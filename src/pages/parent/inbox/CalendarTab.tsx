@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { EVENT_STYLE } from '@/lib/design'
 import { formatDate, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
 import {
-  calendarEvents,
+  getEventsOn,
   getHoliday,
   getPtmBooking,
   getPtmSlots,
@@ -33,7 +33,7 @@ function shiftMonth(month: string, n: number) {
 
 /** Calendar events plus named past holidays (e.g. 15 Aug) that aren't calendar events. */
 function eventsOn(day: string): CalendarEvent[] {
-  const events = calendarEvents.filter((e) => e.date <= day && day <= (e.endDate ?? e.date))
+  const events = getEventsOn(day)
   const holiday = getHoliday(day)
   if (holiday && !events.some((e) => e.type === 'holiday')) events.push({ id: `hol-${day}`, title: holiday, date: day, type: 'holiday' })
   return events
