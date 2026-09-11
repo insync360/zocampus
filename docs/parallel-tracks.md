@@ -29,6 +29,8 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - When the shared below-75% selector exists, switch Ask AI's `belowAnswer` in `src/mock/copilot.ts` to it too.
 - The teacher's `MarkAttendance` (Prompt 10) starts period registers all-present, so submitting it unchanged hides morning absences from parents, because parents see the latest register of the day. Carry morning absences and leave over as the console's `RegisterPanel` does, e.g. start them as A or LV with a "Absent in morning register" note.
 - The dashboard alert "not marked by 10:30" still lists a section after it's marked at 1:10 PM. Drop marked sections, or say "marked late at 1:10 PM".
+- Compliance's unmarked-register Fix link points to the `attendance-register?status=unmarked` report. Point it to `/admin/attendance?filter=unmarked`, which exists now.
+- Reports' below-threshold attendance report defaults to under 85% because no sample student is under 75%. Switch it to the shared below-75% selector with the other screens.
 - Make one holiday source: the attendance screens and `getHoliday` should read HR's editable holiday list (`getHolidays` / `findHoliday`) instead of the static list.
 - The grade-pill colour rule is duplicated in the parent Marks tab and `src/pages/staff/marks/grading.ts`. Move it into one shared helper, e.g. next to `cbseGrade` in `src/lib/grades.ts`.
 
