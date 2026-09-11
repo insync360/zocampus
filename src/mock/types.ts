@@ -285,7 +285,7 @@ export interface FeeAccount {
   instalments: FeeInstalment[]
 }
 
-export type PaymentMode = 'upi' | 'card' | 'netbanking' | 'cash' | 'cheque'
+export type PaymentMode = 'upi' | 'card' | 'netbanking' | 'cash' | 'cheque' | 'dd'
 
 export interface Payment {
   id: string
@@ -299,6 +299,13 @@ export interface Payment {
   status: 'success' | 'pending' | 'failed'
   /** "11:05" for payments made in the app */
   time?: string
+  /** Where it was taken. Unset on older records: cash, cheque and DD count as counter, the rest as online. */
+  channel?: 'online' | 'counter'
+  /** Staff id of the cashier (counter payments). */
+  collectedBy?: string
+  /** Cheque / DD number, UPI transaction id or card approval code. */
+  reference?: string
+  remarks?: string
 }
 
 export type Channel = 'push' | 'whatsapp' | 'sms'
@@ -491,4 +498,103 @@ export interface FunnelStage {
 }
 // #endregion track-console types
 // #region track-ops types
+/** How a fee head is billed. Amounts are annual; termly heads are split across the three terms. */
+export type FeeFrequency = 'termly' | 'annual' | 'monthly' | 'one_time'
+
+export interface FeeHeadSetting {
+  name: string
+  /** Annual amount */
+  amount: number
+  frequency: FeeFrequency
+  /** Only charged to students who use the school bus (Transport). */
+  busOnly?: boolean
+}
+
+/** A class's fee heads as set up on the console Structure tab. */
+export interface ClassFeeSetup {
+  className: string
+  heads: FeeHeadSetting[]
+}
+
+export interface RouteFee {
+  routeId: string
+  /** Annual */
+  amount: number
+}
+
+export interface OneTimeFee {
+  name: string
+  amount: number
+  refundable: boolean
+  note: string
+}
+
+export interface ConcessionRule {
+  id: string
+  /** Matches the concession line on fee accounts, e.g. "Sibling discount". */
+  name: string
+  kind: 'percent' | 'fixed' | 'discretionary'
+  /** Percent for 'percent', rupees for 'fixed', unused for 'discretionary'. */
+  value: number
+  appliesTo: 'Tuition' | 'All heads'
+  /** Upper limit in rupees for percentage rules. */
+  cap?: number
+  eligibility: string
+  approver: 'Accountant' | 'Principal' | 'Admin'
+  active: boolean
+}
+
+export interface ConcessionRequest {
+  id: string
+  studentId: string
+  ruleId: string
+  /** Rupees off the annual fee */
+  amount: number
+  reason: string
+  /** Staff id */
+  requestedBy: string
+  requestedOn: ISODate
+  status: 'pending' | 'approved' | 'rejected'
+  decidedBy?: string
+  decidedOn?: ISODate
+}
+
+/** received (at the counter) → in_clearing (deposited at day close) → cleared, or bounced. */
+export type ChequeStatus = 'received' | 'in_clearing' | 'cleared' | 'bounced'
+
+export interface ChequeEntry {
+  id: string
+  kind: 'cheque' | 'dd'
+  number: string
+  bank: string
+  studentId: string
+  amount: number
+  receivedOn: ISODate
+  status: ChequeStatus
+  /** The payment it credited (a bounced cheque never credited one). */
+  paymentId?: string
+  depositedOn?: ISODate
+  clearedOn?: ISODate
+  note?: string
+}
+
+/** The latest fee reminder sent to a student's family. */
+export interface FeeReminder {
+  studentId: string
+  sentOn: ISODate
+  channel: 'whatsapp' | 'sms'
+}
+
+/** A closed counter day. Totals are computed from the payments. */
+export interface DayClosing {
+  date: ISODate
+  /** "17:05" */
+  closedAt: string
+  /** Staff id */
+  closedBy: string
+  /** Deposit slip number, e.g. "DS-0910" */
+  slipNo: string
+  /** Payments locked by this closing (set for closings made in the app). */
+  paymentIds?: string[]
+}
 // #endregion track-ops types

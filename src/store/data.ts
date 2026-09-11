@@ -36,6 +36,8 @@ import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots 
 import { SETUP_STEPS } from '@/mock/data/console'
 // #endregion track-console imports
 // #region track-ops imports
+import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, RouteFee } from '@/mock/types'
+import { chequeEntries, concessionRequests, concessionRules, dayClosings, feeReminders, feeSetup, routeFees } from '@/mock/data/fees'
 // #endregion track-ops imports
 
 /**
@@ -74,6 +76,17 @@ interface DataCollections {
   setupStepsDone: number
   // #endregion track-console collections
   // #region track-ops collections
+  /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
+  feeSetup: ClassFeeSetup[]
+  routeFees: RouteFee[]
+  concessionRules: ConcessionRule[]
+  concessionRequests: ConcessionRequest[]
+  /** Cheques and DDs: received at the counter → in clearing (after day close) → cleared or bounced. */
+  cheques: ChequeEntry[]
+  /** Latest fee reminder per student. */
+  feeReminders: FeeReminder[]
+  /** Counter closings; today's lists the payments it locked. */
+  dayClosings: DayClosing[]
   // #endregion track-ops collections
 }
 
@@ -122,6 +135,26 @@ interface DataActions {
   setSetupStepsDone: (n: number) => void
   // #endregion track-console action types
   // #region track-ops action types
+  /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
+  collectAtCounter: (input: {
+    studentId: string
+    amount: number
+    mode: PaymentMode
+    reference?: string
+    bank?: string
+    remarks?: string
+    collectedBy: string
+  }) => Payment | undefined
+  updateFeeHead: (className: string, index: number, patch: Partial<FeeHeadSetting>) => void
+  setFeeHeads: (className: string, heads: FeeHeadSetting[]) => void
+  updateRouteFee: (routeId: string, amount: number) => void
+  toggleConcessionRule: (id: string) => void
+  /** Approving takes the amount off the student's unpaid instalments (latest first) and adds a concession line to the account. */
+  decideConcession: (id: string, status: 'approved' | 'rejected', by: string) => void
+  /** Records the latest reminder per student. */
+  sendFeeReminders: (reminders: FeeReminder[]) => void
+  /** Closes today's counter: locks today's payments into the closing and sends received cheques and DDs to clearing. */
+  closeDay: (by: string) => DayClosing | undefined
   // #endregion track-ops action types
   reset: () => void
 }
@@ -154,6 +187,13 @@ function initial(): DataCollections {
     setupStepsDone: SETUP_STEPS.completed,
     // #endregion track-console initial
     // #region track-ops initial
+    feeSetup,
+    routeFees,
+    concessionRules,
+    concessionRequests,
+    cheques: chequeEntries,
+    feeReminders,
+    dayClosings,
     // #endregion track-ops initial
   })
 }
@@ -375,6 +415,101 @@ export const useDataStore = create<DataState>()((set, get) => ({
   setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),
   // #endregion track-console actions
   // #region track-ops actions
+  collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {
+    const paid = get().payFees({ studentId, amount, mode })
+    if (!paid) return undefined
+    const payment: Payment = { ...paid, channel: 'counter', collectedBy, reference: reference?.trim() || undefined, remarks: remarks?.trim() || undefined }
+    const cheque: ChequeEntry | undefined =
+      mode === 'cheque' || mode === 'dd'
+        ? {
+            id: newId('chq'),
+            kind: mode,
+            number: payment.reference ?? '',
+            bank: bank?.trim() ?? '',
+            studentId,
+            amount: payment.amount,
+            receivedOn: payment.date,
+            status: 'received',
+            paymentId: payment.id,
+          }
+        : undefined
+    set((s) => ({
+      payments: s.payments.map((p) => (p.id === payment.id ? payment : p)),
+      cheques: cheque ? [cheque, ...s.cheques] : s.cheques,
+    }))
+    return payment
+  },
+
+  updateFeeHead: (className, index, patch) =>
+    set((s) => ({
+      feeSetup: s.feeSetup.map((f) => (f.className !== className ? f : { ...f, heads: f.heads.map((h, i) => (i === index ? { ...h, ...patch } : h)) })),
+    })),
+  setFeeHeads: (className, heads) => set((s) => ({ feeSetup: s.feeSetup.map((f) => (f.className === className ? { ...f, heads } : f)) })),
+  updateRouteFee: (routeId, amount) =>
+    set((s) => ({
+      routeFees: s.routeFees.some((r) => r.routeId === routeId)
+        ? s.routeFees.map((r) => (r.routeId === routeId ? { ...r, amount } : r))
+        : [...s.routeFees, { routeId, amount }],
+    })),
+  toggleConcessionRule: (id) => set((s) => ({ concessionRules: s.concessionRules.map((r) => (r.id === id ? { ...r, active: !r.active } : r)) })),
+
+  decideConcession: (id, status, by) => {
+    const { concessionRequests, concessionRules, feeAccounts } = get()
+    const req = concessionRequests.find((r) => r.id === id)
+    if (!req || req.status !== 'pending') return
+    const decided = concessionRequests.map((r) => (r.id === id ? { ...r, status, decidedBy: by, decidedOn: TODAY_ISO } : r))
+    const account = feeAccounts.find((a) => a.studentId === req.studentId)
+    if (status !== 'approved' || !account) {
+      set({ concessionRequests: decided })
+      return
+    }
+    // Take the concession off the unpaid instalments, latest first (never more than is still unpaid).
+    let left = Math.min(req.amount, account.instalments.reduce((t, i) => t + instalmentRemaining(i), 0))
+    const applied = left
+    const instalments = [...account.instalments]
+      .reverse()
+      .map((inst) => {
+        const remaining = instalmentRemaining(inst)
+        if (!remaining || !left) return inst
+        const cut = Math.min(remaining, left)
+        left -= cut
+        const amount = inst.amount - cut
+        return (inst.paidAmount ?? 0) >= amount
+          ? { ...inst, amount, status: 'paid' as const, paidAmount: amount, paidOn: inst.paidOn ?? TODAY_ISO }
+          : { ...inst, amount }
+      })
+      .reverse()
+    const due = account.due - applied
+    const overdue = instalments.some((i) => instalmentRemaining(i) > 0 && i.dueDate < TODAY_ISO)
+    const feeStatus = overdue ? ('overdue' as const) : due <= 0 ? ('paid' as const) : ('due' as const)
+    const name = concessionRules.find((r) => r.id === req.ruleId)?.name ?? 'Concession'
+    set((s) => ({
+      concessionRequests: decided,
+      feeAccounts: s.feeAccounts.map((a) =>
+        a.studentId === req.studentId ? { ...a, instalments, annualFee: a.annualFee - applied, due, concessions: [...a.concessions, { name, amount: applied }] } : a,
+      ),
+      students: s.students.map((st) => (st.id === req.studentId ? { ...st, feeStatus } : st)),
+    }))
+  },
+
+  sendFeeReminders: (reminders) =>
+    set((s) => {
+      const ids = new Set(reminders.map((r) => r.studentId))
+      return { feeReminders: [...s.feeReminders.filter((r) => !ids.has(r.studentId)), ...reminders] }
+    }),
+
+  closeDay: (by) => {
+    if (get().dayClosings.some((c) => c.date === TODAY_ISO)) return undefined
+    const paymentIds = get()
+      .payments.filter((p) => p.date === TODAY_ISO && p.status === 'success')
+      .map((p) => p.id)
+    const closing: DayClosing = { date: TODAY_ISO, closedAt: NOW_TIME, closedBy: by, slipNo: `DS-${TODAY_ISO.slice(5, 7)}${TODAY_ISO.slice(8)}`, paymentIds }
+    set((s) => ({
+      dayClosings: [closing, ...s.dayClosings],
+      cheques: s.cheques.map((c) => (c.status === 'received' ? { ...c, status: 'in_clearing' as const, depositedOn: TODAY_ISO } : c)),
+    }))
+    return closing
+  },
   // #endregion track-ops actions
 
   reset: () => set(initial()),

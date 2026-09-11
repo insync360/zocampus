@@ -55,6 +55,10 @@ import { formatINRShort as consoleINRShort } from '@/lib/format'
 export { schoolSections, syllabusSnapshots, feeCollections, admissionsThisWeek, STUDENTS_BELOW_75, SETUP_STEPS, UNMARKED_SECTION_IDS } from './data/console'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
+import { AY_START, CONCESSION_APPROVERS } from './data/fees'
+import type { ChequeEntry, ConcessionRequest, DayClosing, FeeAccount, FeeReminder, Payment, PaymentMode } from './types'
+import { instalmentRemaining } from '@/lib/fees'
+export { AY_START, REMINDER_COST, SCHOOL_BANK, concessionAmount, oneTimeFees, previousYearHeads } from './data/fees'
 // #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
@@ -791,4 +795,200 @@ export function getFeeCollection(days = 30) {
 // #endregion track-console selectors
 
 // #region track-ops selectors
+// ── Fees console ──────────────────────────────────────────────────────────────
+const sumAmount = (list: { amount: number }[]) => list.reduce((s, x) => s + x.amount, 0)
+const successfulPayments = () => live().payments.filter((p) => p.status === 'success')
+
+/** Counter (cash, cheque, DD, or anything a cashier recorded) or online (parent app). */
+export function paymentChannel(p: Payment): 'counter' | 'online' {
+  return p.channel ?? (p.mode === 'cash' || p.mode === 'cheque' || p.mode === 'dd' ? 'counter' : 'online')
+}
+
+/** Successful payments on a date (default today), newest first. */
+export function getCollections(date: string = TODAY_ISO): Payment[] {
+  return successfulPayments()
+    .filter((p) => p.date === date)
+    .sort((a, b) => (b.time ?? '').localeCompare(a.time ?? '') || b.receiptNo.localeCompare(a.receiptNo))
+}
+
+/** Count and amount per payment mode, cash first. */
+export function totalsByMode(list: Payment[]): { mode: PaymentMode; count: number; amount: number }[] {
+  const modes: PaymentMode[] = ['cash', 'cheque', 'dd', 'upi', 'card', 'netbanking']
+  return modes.map((mode) => {
+    const ps = list.filter((p) => p.mode === mode)
+    return { mode, count: ps.length, amount: sumAmount(ps) }
+  })
+}
+
+export function getDayClosing(date: string = TODAY_ISO): DayClosing | undefined {
+  return live().dayClosings.find((c) => c.date === date)
+}
+
+/** Counter closings, newest first, with the totals of the payments each one covered. */
+export function getDayClosings() {
+  const all = successfulPayments()
+  return [...live().dayClosings]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((c) => {
+      const list = all.filter((p) => (c.paymentIds ? c.paymentIds.includes(p.id) : p.date === c.date))
+      const instruments = list.filter((p) => p.mode === 'cheque' || p.mode === 'dd')
+      return {
+        ...c,
+        count: list.length,
+        total: sumAmount(list),
+        cash: sumAmount(list.filter((p) => p.mode === 'cash')),
+        instruments: sumAmount(instruments),
+        instrumentCount: instruments.length,
+      }
+    })
+}
+
+export interface FeeDefaulter {
+  student: Student
+  account: FeeAccount
+  /** Past its due date and still unpaid. */
+  overdue: number
+  /** Everything still due, including instalments not yet due. */
+  due: number
+  /** Oldest missed due date. */
+  since: string
+  daysOverdue: number
+  guardian?: Guardian
+  lastReminder?: FeeReminder
+}
+
+/** Students with an instalment past its due date, longest overdue first. */
+export function getFeeDefaulters(): FeeDefaulter[] {
+  const { students, feeAccounts, feeReminders } = live()
+  const today = parseISODate(TODAY_ISO).getTime()
+  return students
+    .flatMap((student): FeeDefaulter[] => {
+      const account = feeAccounts.find((a) => a.studentId === student.id)
+      const late = account?.instalments.filter((i) => instalmentRemaining(i) > 0 && i.dueDate < TODAY_ISO) ?? []
+      if (!account || !late.length) return []
+      const since = late.reduce((d, i) => (i.dueDate < d ? i.dueDate : d), late[0].dueDate)
+      return [
+        {
+          student,
+          account,
+          overdue: late.reduce((s, i) => s + instalmentRemaining(i), 0),
+          due: account.due,
+          since,
+          daysOverdue: Math.round((today - parseISODate(since).getTime()) / 86_400_000),
+          guardian: getGuardiansOf(student.id)[0],
+          lastReminder: feeReminders.find((r) => r.studentId === student.id),
+        },
+      ]
+    })
+    .sort((a, b) => b.daysOverdue - a.daysOverdue || b.overdue - a.overdue)
+}
+
+export function getFeeSetup(className: string) {
+  return live().feeSetup.find((f) => f.className === className)
+}
+
+/** Every bus route with its annual fee and how many students (sample sections) ride it. */
+export function getRouteFees() {
+  const { routeFees, students } = live()
+  return routes.map((route) => ({
+    route,
+    amount: routeFees.find((f) => f.routeId === route.id)?.amount ?? 0,
+    students: students.filter((s) => s.routeId === route.id).length,
+  }))
+}
+
+/** Pending first, then the most recently decided. */
+export function getConcessionRequests(): ConcessionRequest[] {
+  return [...live().concessionRequests].sort(
+    (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || (b.decidedOn ?? b.requestedOn).localeCompare(a.decidedOn ?? a.requestedOn),
+  )
+}
+
+export interface ConcessionRegisterRow {
+  id: string
+  student: Student
+  name: string
+  amount: number
+  /** Staff id */
+  approvedBy: string
+  approvedOn: string
+}
+
+/** Every concession on a fee account, newest approval first. Those set up at the start of the year are dated 1 Apr. */
+export function getConcessionRegister(): ConcessionRegisterRow[] {
+  const { feeAccounts, concessionRequests, concessionRules } = live()
+  return feeAccounts
+    .flatMap((a) => {
+      const student = getStudent(a.studentId)
+      if (!student) return []
+      return a.concessions.map((c, i) => {
+        const rule = concessionRules.find((r) => r.name === c.name)
+        const req = concessionRequests.find((r) => r.studentId === a.studentId && r.status === 'approved' && r.ruleId === rule?.id)
+        return {
+          id: `${a.studentId}-${i}`,
+          student,
+          name: c.name,
+          amount: c.amount,
+          approvedBy: req?.decidedBy ?? CONCESSION_APPROVERS[rule?.approver ?? 'Principal'],
+          approvedOn: req?.decidedOn ?? AY_START,
+        }
+      })
+    })
+    .sort((a, b) => b.approvedOn.localeCompare(a.approvedOn) || a.student.sectionId.localeCompare(b.student.sectionId))
+}
+
+/** Cheques and DDs, latest first. */
+export function getCheques(): ChequeEntry[] {
+  return [...live().cheques].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn) || b.id.localeCompare(a.id))
+}
+
+/**
+ * Whole-school collections from the console fixture (`feeCollections`, the dashboard's series, so the numbers agree):
+ * per day for the last 30 days, or per month. key = "2026-09-10" or "2026-09". The history starts mid-July, so that
+ * month carries `startsOn`; the current month carries `toDate`.
+ */
+export function getCollectionSeries(by: 'day' | 'month'): { key: string; amount: number; startsOn?: string; toDate?: boolean }[] {
+  if (by === 'day') return feeCollections.slice(-30).map((d) => ({ key: d.date, amount: d.amount }))
+  const first = feeCollections[0]?.date ?? TODAY_ISO
+  const months = [...new Set(feeCollections.map((d) => d.date.slice(0, 7)))]
+  return months.map((key) => ({
+    key,
+    amount: sumAmount(feeCollections.filter((d) => d.date.startsWith(key))),
+    startsOn: key === first.slice(0, 7) && !first.endsWith('-01') ? first : undefined,
+    toDate: key === TODAY_ISO.slice(0, 7) || undefined,
+  }))
+}
+
+/** Collections split across fee heads in proportion to each student's heads, largest first. */
+export function getCollectionByHead(): { name: string; amount: number }[] {
+  const accounts = new Map(live().feeAccounts.map((a) => [a.studentId, a]))
+  const byHead = new Map<string, number>()
+  for (const p of successfulPayments()) {
+    const heads = accounts.get(p.studentId)?.heads ?? []
+    const gross = sumAmount(heads)
+    for (const h of heads) byHead.set(h.name, (byHead.get(h.name) ?? 0) + (gross ? (p.amount * h.amount) / gross : 0))
+  }
+  return [...byHead].map(([name, amount]) => ({ name, amount: Math.round(amount) })).sort((a, b) => b.amount - a.amount)
+}
+
+/** Collections per section. */
+export function getCollectionByClass(): { sectionId: string; amount: number; count: number }[] {
+  const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
+  const all = successfulPayments()
+  return sections.map((sec) => {
+    const ps = all.filter((p) => sectionOf.get(p.studentId) === sec.id)
+    return { sectionId: sec.id, amount: sumAmount(ps), count: ps.length }
+  })
+}
+
+/** Still due per section, the overdue part, and how many students owe anything. */
+export function getOutstandingByClass(): { sectionId: string; due: number; overdue: number; students: number }[] {
+  const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
+  const accounts = live().feeAccounts
+  return sections.map((sec) => {
+    const mine = accounts.filter((a) => sectionOf.get(a.studentId) === sec.id)
+    const overdue = mine.reduce((s, a) => s + a.instalments.filter((i) => i.dueDate < TODAY_ISO).reduce((t, i) => t + instalmentRemaining(i), 0), 0)
+    return { sectionId: sec.id, due: sumAmount(mine.map((a) => ({ amount: a.due }))), overdue, students: mine.filter((a) => a.due > 0).length }
+  })
+}
 // #endregion track-ops selectors

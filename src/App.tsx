@@ -20,6 +20,7 @@ import TeacherClass from '@/pages/staff/class/TeacherClass'
 import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
 // #endregion track-console imports
 // #region track-ops imports
+import AdminFees from '@/pages/admin/fees/AdminFees'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -40,6 +41,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin': <AdminDashboard />,
   // #endregion track-console screens
   // #region track-ops screens
+  '/admin/fees': <AdminFees />,
   // #endregion track-ops screens
 }
 

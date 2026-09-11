@@ -20,4 +20,5 @@ export const PAYMENT_MODE_LABEL: Record<PaymentMode, string> = {
   netbanking: 'Net banking',
   cash: 'Cash',
   cheque: 'Cheque',
+  dd: 'DD',
 }
