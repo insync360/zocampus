@@ -45,13 +45,14 @@ export * from './styleguide'
 import { homeworkSeenBy } from './data/staffClass'
 import { buildMarksImportRows, examPublishedOn } from './data/staffMarks'
 import { sum, toISO } from './data/util'
-import type { ClassSubject, MarksImportRow, PayslipView, ReimbursementClaim, StudentRemark } from './types'
+import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PayslipView, ReimbursementClaim, StudentRemark } from './types'
 import { attendancePctOf } from './data/students'
 import { payslips as staffPayslips } from './data/staff'
 import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_HISTORY_MONTHS, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
+export { ASK_AI_SUGGESTIONS } from './data/principal'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 import { feeCollections, schoolSections, STUDENTS_BELOW_75, syllabusSnapshots } from './data/console'
@@ -798,6 +799,35 @@ export function getClaims(staffId: string): ReimbursementClaim[] {
 /** A teacher's own week across every section they teach. */
 export function getTeacherTimetable(teacherId: string): TimetableSlot[] {
   return timetableSlots.filter((t) => t.teacherId === teacherId)
+}
+
+// ── Principal Today (Prompt 14) ──
+/** One card in the principal's "Waiting for you". */
+export type PrincipalQueueItem =
+  | { kind: 'leave'; id: string; leave: LeaveRequest }
+  | { kind: 'claim'; id: string; claim: ReimbursementClaim }
+  | { kind: 'marks'; id: string; submission: MarkSubmission }
+  | { kind: 'exam'; id: string; examId: string; title: string; detail: string }
+
+/**
+ * Everything waiting for the principal. Leave requests and exams in moderation come from getPendingApprovals(), the
+ * same list the rest of the app uses. Submitted reimbursement claims and teachers' marks submissions are added on top.
+ */
+export function getPrincipalQueue(): PrincipalQueueItem[] {
+  const { leaveRequests, claims, markSubmissions } = live()
+  const approvals = getPendingApprovals()
+  const leaves = approvals
+    .filter((a) => a.kind === 'leave')
+    .map((a) => leaveRequests.find((l) => l.id === a.refId))
+    .filter((l): l is LeaveRequest => Boolean(l))
+    .sort((a, b) => b.appliedOn.localeCompare(a.appliedOn) || a.from.localeCompare(b.from))
+    .map((leave) => ({ kind: 'leave' as const, id: `leave-${leave.id}`, leave }))
+  const pendingClaims = claims.filter((c) => c.status === 'submitted').map((claim) => ({ kind: 'claim' as const, id: `claim-${claim.id}`, claim }))
+  const marks = markSubmissions
+    .filter((m) => m.status !== 'approved')
+    .map((submission) => ({ kind: 'marks' as const, id: `marks-${submission.examId}-${submission.sectionId}-${submission.subjectId}`, submission }))
+  const exams = approvals.filter((a) => a.kind === 'marks').map((a) => ({ kind: 'exam' as const, id: a.id, examId: a.refId, title: a.title, detail: a.detail }))
+  return [...leaves, ...pendingClaims, ...marks, ...exams]
 }
 // #endregion track-staff selectors
 

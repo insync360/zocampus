@@ -174,6 +174,10 @@ interface DataActions {
   addStudentRemark: (r: Omit<StudentRemark, 'id' | 'date'>) => StudentRemark
   /** Adds a claim as "submitted", numbered after the latest (CLM-0037 onwards). */
   submitClaim: (c: Omit<ReimbursementClaim, 'id' | 'status' | 'submittedOn'>) => ReimbursementClaim
+  /** Approve or reject a reimbursement claim (the principal's "Waiting for you"). */
+  setClaimStatus: (id: string, status: ReimbursementClaim['status']) => void
+  /** The principal approves a class's submitted marks, or sends them back: the submission is removed and the teacher can edit again. */
+  decideMarkSubmission: (input: { examId: string; sectionId: string; subjectId: string; decision: 'approved' | 'returned'; by: string }) => void
   // #endregion track-staff action types
   // #region track-console action types
   /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
@@ -283,10 +287,6 @@ function initial(): DataCollections {
 
 let seq = 0
 const newId = (prefix: string) => `${prefix}-new-${++seq}`
-const nowTime = () => {
-  const d = new Date()
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
 
 export const useDataStore = create<DataState>()((set, get) => ({
   ...initial(),
@@ -345,7 +345,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
     })),
 
   addAnnouncement: (a) => {
-    const created: Announcement = { ...a, id: newId('an'), sentAt: `${TODAY_ISO}T${nowTime()}`, delivered: 0, read: 0, unread: false }
+    const created: Announcement = { ...a, id: newId('an'), sentAt: `${TODAY_ISO}T${NOW_TIME}`, delivered: 0, read: 0, unread: false }
     set((s) => ({ announcements: [created, ...s.announcements] }))
     return created
   },
@@ -510,6 +510,17 @@ export const useDataStore = create<DataState>()((set, get) => ({
     set((s) => ({ claims: [created, ...s.claims] }))
     return created
   },
+  setClaimStatus: (id, status) => set((s) => ({ claims: s.claims.map((c) => (c.id === id ? { ...c, status } : c)) })),
+  decideMarkSubmission: ({ examId, sectionId, subjectId, decision, by }) =>
+    set((s) => {
+      const same = (m: MarkSubmission) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId
+      return {
+        markSubmissions:
+          decision === 'returned'
+            ? s.markSubmissions.filter((m) => !same(m))
+            : s.markSubmissions.map((m) => (same(m) ? { ...m, status: 'approved' as const, decidedBy: by } : m)),
+      }
+    }),
   // #endregion track-staff actions
   // #region track-console actions
   setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),

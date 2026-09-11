@@ -229,7 +229,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   const statusPill = published ? (
     <StatusPill variant="good">{publishedOn ? `Published on ${formatDayMonth(parseISODate(publishedOn))}` : 'Published'}</StatusPill>
   ) : submission ? (
-    <StatusPill variant="good">Submitted · awaiting HOD</StatusPill>
+    <StatusPill variant="good">{submission.status === 'approved' ? 'Approved by the principal' : 'Submitted · awaiting HOD'}</StatusPill>
   ) : exam.status === 'moderation' ? (
     <StatusPill variant="warn">In moderation</StatusPill>
   ) : (
@@ -265,7 +265,9 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   const lockNote = published
     ? `Published to parents${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}. These marks are read-only.`
     : submission
-      ? `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}. The marks are locked while the HOD moderates them.`
+      ? submission.status === 'approved'
+        ? `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}, and approved by ${getStaff(submission.decidedBy ?? '')?.name ?? 'the principal'}. The marks stay locked.`
+        : `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}. The marks are locked while the HOD moderates them.`
       : exam.status === 'moderation'
         ? 'This exam is in moderation. Marks are read-only.'
         : undefined
