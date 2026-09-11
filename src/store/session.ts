@@ -66,6 +66,12 @@ export const ROLE_PROFILES: Record<AppRole, RoleProfile> = {
   accountant: { role: 'accountant', label: 'Accountant', user: staffUser('stf-shalini'), home: '/admin/fees', summary: 'Fees counter, collections, dues and receipts.' },
 }
 
+/** A user's first language: a parent gets the language on their guardian record; staff start in English. */
+export function defaultLanguageFor(user: CurrentUser): UiLanguage {
+  if (user.kind === 'guardian') return guardians.find((g) => g.id === user.id)?.language ?? 'en'
+  return 'en'
+}
+
 const ALL_MODULES = Object.fromEntries(MODULE_KEYS.map((k) => [k, true])) as Record<ModuleKey, boolean>
 
 interface SessionState {
@@ -75,14 +81,17 @@ interface SessionState {
   selectedChildId: string | null
   activeModules: Record<ModuleKey, boolean>
   sidebarCollapsed: boolean
-  /** UI only for now; translations arrive in the polish phase. */
+  /** The signed-in user's language: the one source of truth for the app language (see src/i18n). */
   language: UiLanguage
+  /** Each user's chosen language, so switching roles restores it. */
+  languageByUser: Record<string, UiLanguage>
   academicYear: string
   signInAs: (role: AppRole) => RoleProfile
   signOut: () => void
   selectChild: (studentId: string) => void
   setModuleActive: (module: ModuleKey, active: boolean) => void
   toggleSidebar: () => void
+  /** Sets the language for the signed-in user (user menu, Settings → Templates & languages, Ask AI). */
   setLanguage: (language: UiLanguage) => void
   setAcademicYear: (year: string) => void
 }
@@ -90,37 +99,41 @@ interface SessionState {
 /** Who is using the app, plus shell preferences. Persisted in localStorage so a reload keeps them. */
 export const useSession = create<SessionState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       currentRole: null,
       currentUser: null,
       selectedChildId: null,
       activeModules: ALL_MODULES,
       sidebarCollapsed: false,
       language: 'en',
+      languageByUser: {},
       academicYear: '2026-27',
       signInAs: (role) => {
         const profile = ROLE_PROFILES[role]
         const firstChild = role === 'parent' ? (students.find((s) => s.guardianIds.includes(profile.user.id))?.id ?? null) : null
-        set({ currentRole: role, currentUser: profile.user, selectedChildId: firstChild })
+        const language = get().languageByUser[profile.user.id] ?? defaultLanguageFor(profile.user)
+        set({ currentRole: role, currentUser: profile.user, selectedChildId: firstChild, language })
         return profile
       },
       signOut: () => set({ currentRole: null, currentUser: null, selectedChildId: null }),
       selectChild: (studentId) => set({ selectedChildId: studentId }),
       setModuleActive: (module, active) => set((s) => ({ activeModules: { ...s.activeModules, [module]: active } })),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
-      setLanguage: (language) => set({ language }),
+      setLanguage: (language) =>
+        set((s) => ({ language, languageByUser: s.currentUser ? { ...s.languageByUser, [s.currentUser.id]: language } : s.languageByUser })),
       setAcademicYear: (academicYear) => set({ academicYear }),
     }),
     {
       name: 'school-os-session',
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, academicYear }) => ({
+      partialize: ({ currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear }) => ({
         currentRole,
         currentUser,
         selectedChildId,
         activeModules,
         sidebarCollapsed,
         language,
+        languageByUser,
         academicYear,
       }),
     },

@@ -1,5 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { NotebookPen } from 'lucide-react'
+import { useT } from '@/i18n'
 import {
   getClassHomework,
   getSection,
@@ -36,6 +37,8 @@ export default function TeacherClass() {
 function ClassPage() {
   useLiveData()
   const navigate = useNavigate()
+  const t = useT('teacher')
+  const c = useT('common')
   const user = useSession((s) => s.currentUser)
   const [params, setParams] = useSearchParams()
   const teacherId = user?.id ?? ''
@@ -62,12 +65,12 @@ function ClassPage() {
   if (!current) {
     return (
       <>
-        <PageHeader module="aca" title="Class" />
+        <PageHeader module="aca" title={c('class')} />
         <EmptyState
           module="aca"
-          title="No classes assigned yet"
-          description="Your classes appear here once the office adds you to the timetable."
-          action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+          title={t('class.emptyTitle')}
+          description={t('class.emptyDesc')}
+          action={{ label: t('backToToday'), onClick: () => navigate('/staff') }}
         />
       </>
     )
@@ -92,12 +95,12 @@ function ClassPage() {
     <>
       <PageHeader
         module="aca"
-        title="Class"
-        subtitle="Syllabus progress and homework for the classes you teach"
+        title={c('class')}
+        subtitle={t('class.subtitle')}
         actions={
           <Button onClick={openCompose}>
             <NotebookPen />
-            Post homework
+            {t('postHomework')}
           </Button>
         }
       />
@@ -113,7 +116,7 @@ function ClassPage() {
             })
           }}
         >
-          <SelectTrigger aria-label="Class and subject" className="w-48 bg-paper font-semibold text-ink">
+          <SelectTrigger aria-label={t('class.selectAria')} className="w-48 bg-paper font-semibold text-ink">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">
@@ -124,18 +127,18 @@ function ClassPage() {
             ))}
           </SelectContent>
         </Select>
-        <p className="text-sm text-ink3">
-          {getSubject(current.subjectId)?.name} · {studentCount} students
+        <p className="min-w-0 text-sm text-ink3">
+          {getSubject(current.subjectId)?.name} · {c('students', { count: studentCount })}
           {section ? ` · ${section.room}` : ''}
-          {section?.classTeacherId === teacherId ? ' · You are the class teacher' : ''}
+          {section?.classTeacherId === teacherId ? ` · ${t('class.youAreClassTeacher')}` : ''}
         </p>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => update((p) => (v === 'syllabus' ? p.delete('tab') : p.set('tab', v)))}>
         <TabsList>
-          <TabsTrigger value="syllabus">Syllabus</TabsTrigger>
+          <TabsTrigger value="syllabus">{c('syllabus')}</TabsTrigger>
           <TabsTrigger value="homework" count={homework.length}>
-            Homework
+            {c('homework')}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="syllabus">

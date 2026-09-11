@@ -1,11 +1,15 @@
 import { Check, X } from 'lucide-react'
 import type { ModuleKey } from '@/lib/design'
 import { formatDate, formatDateTime, formatINR, parseISODate } from '@/lib/format'
-import { getExamsForSection, getLeaveBalance, getStaff, sectionLabel, subjectShort, TODAY_ISO, type PrincipalQueueItem } from '@/mock'
+import { getAllExams, getExamsForSection, getLeaveBalance, getStaff, sectionLabel, subjectShort, TODAY_ISO, type PrincipalQueueItem, type ReimbursementClaim } from '@/mock'
 import { useDataStore } from '@/store'
+import { useT, type Key } from '@/i18n'
 import { Avatar, ModuleChip, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { dateRange, daysText, leaveDays } from '../me/leave'
+import { dateRange, leaveDays } from '../me/leave'
+import { daysLabel } from './labels'
+
+const CLAIM_TYPE: Record<ReimbursementClaim['type'], Key<'principal'>> = { Travel: 'claimType.Travel', Other: 'claimType.Other' }
 
 interface CardView {
   who: string
@@ -22,6 +26,8 @@ interface CardView {
 
 /** One request in the principal's "Waiting for you", with Approve / Reject that update the store and toast. */
 export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; principalId: string }) {
+  const t = useT('principal')
+  const tc = useT('common')
   const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
   const setClaimStatus = useDataStore((s) => s.setClaimStatus)
   const decideMarks = useDataStore((s) => s.decideMarkSubmission)
@@ -43,7 +49,7 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           <p className="mt-1 text-xs text-ink3">{view.meta}</p>
         </div>
       </div>
-      <div className="mt-3 flex justify-end gap-2">
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button size="sm" variant="outline" onClick={view.onReject}>
           <X />
           {view.rejectLabel}
@@ -67,41 +73,44 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
         return {
           who,
           module: 'hr',
-          chip: `${l.type} leave`,
-          headline: `${range} · ${daysText(leaveDays(l))}`,
+          chip: t('waiting.leave.chip', { type: l.type }),
+          headline: `${range} · ${daysLabel(leaveDays(l), tc)}`,
           detail: l.reason,
-          meta: [person?.designation, `applied ${formatDate(parseISODate(l.appliedOn))}`, left != null && `${left} ${l.type} left`].filter(Boolean).join(' · '),
-          approveLabel: 'Approve',
-          rejectLabel: 'Reject',
+          meta: [person?.designation, t('waiting.applied', { date: formatDate(parseISODate(l.appliedOn)) }), left != null && t('waiting.left', { count: left, type: l.type })]
+            .filter(Boolean)
+            .join(' · '),
+          approveLabel: tc('approve'),
+          rejectLabel: tc('reject'),
           onApprove: () => {
             setLeaveStatus(l.id, 'approved')
-            toast.success('Leave approved', { description: `${who} · ${l.type} · ${range}` })
+            toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` })
           },
           onReject: () => {
             setLeaveStatus(l.id, 'rejected')
-            toast.info('Leave rejected', { description: `${who} · ${l.type} · ${range}` })
+            toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` })
           },
         }
       }
       case 'claim': {
         const c = i.claim
         const who = getStaff(c.staffId)?.name ?? c.staffId
+        const receipt = c.receiptName ? t('waiting.claim.receipt', { name: c.receiptName }) : t('waiting.claim.noReceipt')
         return {
           who,
           module: 'fin',
-          chip: 'Claim',
-          headline: `${formatINR(c.amount)} · ${c.type} · ${c.id}`,
+          chip: t('waiting.claim.chip'),
+          headline: `${formatINR(c.amount)} · ${t(CLAIM_TYPE[c.type])} · ${c.id}`,
           detail: c.description,
-          meta: `${c.receiptName ? `Receipt ${c.receiptName}` : 'No receipt'} · submitted ${formatDate(parseISODate(c.submittedOn))}`,
-          approveLabel: 'Approve',
-          rejectLabel: 'Reject',
+          meta: `${receipt} · ${t('waiting.claim.submitted', { date: formatDate(parseISODate(c.submittedOn)) })}`,
+          approveLabel: tc('approve'),
+          rejectLabel: tc('reject'),
           onApprove: () => {
             setClaimStatus(c.id, 'approved')
-            toast.success('Claim approved', { description: `${who} · ${formatINR(c.amount)} · paid with the next salary` })
+            toast.success(t('waiting.claimApproved'), { description: t('waiting.claimApprovedDesc', { who, amount: formatINR(c.amount) }) })
           },
           onReject: () => {
             setClaimStatus(c.id, 'rejected')
-            toast.info('Claim rejected', { description: `${who} · ${c.id}` })
+            toast.info(t('waiting.claimRejected'), { description: `${who} · ${c.id}` })
           },
         }
       }
@@ -109,46 +118,50 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
         const m = i.submission
         const who = getStaff(m.by)?.name ?? m.by
         const exam = getExamsForSection(m.sectionId).find((e) => e.id === m.examId)
-        const what = `${exam?.name ?? 'Exam'} · ${sectionLabel(m.sectionId)} ${subjectShort(m.subjectId)}`
+        const what = `${exam?.name ?? t('waiting.exam')} · ${sectionLabel(m.sectionId)} ${subjectShort(m.subjectId)}`
         return {
           who,
           module: 'aca',
-          chip: 'Marks',
+          chip: tc('marks'),
           headline: what,
-          detail: 'Sent for moderation',
-          meta: `Submitted ${formatDateTime(m.at, TODAY_ISO)}`,
-          approveLabel: 'Approve',
-          rejectLabel: 'Send back',
+          detail: t('waiting.marks.detail'),
+          meta: t('waiting.marks.submitted', { when: formatDateTime(m.at, TODAY_ISO) }),
+          approveLabel: tc('approve'),
+          rejectLabel: t('waiting.sendBack'),
           onApprove: () => {
             decideMarks({ examId: m.examId, sectionId: m.sectionId, subjectId: m.subjectId, decision: 'approved', by: principalId })
-            toast.success('Marks approved', { description: what })
+            toast.success(t('waiting.marksApproved'), { description: what })
           },
           onReject: () => {
             decideMarks({ examId: m.examId, sectionId: m.sectionId, subjectId: m.subjectId, decision: 'returned', by: principalId })
-            toast.info('Marks sent back', { description: `${who} can edit ${what} again` })
+            toast.info(t('waiting.marksSentBack'), { description: t('waiting.marksSentBackDesc', { who, what }) })
           },
         }
       }
-      case 'exam':
+      case 'exam': {
+        // The queue's title/detail are English ("<exam>: publish marks", "4 sections"), so they are rebuilt from the exam.
+        const exam = getAllExams().find((e) => e.id === i.examId)
+        const name = exam?.name ?? i.examId
         return {
-          who: 'Exam cell',
+          who: t('waiting.examCell'),
           module: 'aca',
-          chip: 'Publish',
-          headline: i.title,
-          detail: i.detail,
-          meta: 'All marks are in and moderated',
-          approveLabel: 'Publish',
-          rejectLabel: 'Send back',
+          chip: t('waiting.publish'),
+          headline: t('waiting.exam.title', { exam: name }),
+          detail: exam ? t('waiting.exam.sections', { count: exam.sectionIds.length }) : i.detail,
+          meta: t('waiting.exam.meta'),
+          approveLabel: t('waiting.publish'),
+          rejectLabel: t('waiting.sendBack'),
           onApprove: () => {
             // Same action as the exam cell's Publish results: dated today, report cards, and the audit log.
             publishExam(i.examId)
-            toast.success('Marks published', { description: `${i.title.replace(': publish marks', '')} · parents can see the results` })
+            toast.success(t('waiting.marksPublished'), { description: t('waiting.marksPublishedDesc', { exam: name }) })
           },
           onReject: () => {
             setExamStatus(i.examId, 'marks_entry')
-            toast.info('Sent back to teachers', { description: i.title.replace(': publish marks', '') })
+            toast.info(t('waiting.sentBackToTeachers'), { description: name })
           },
         }
+      }
     }
   }
 }

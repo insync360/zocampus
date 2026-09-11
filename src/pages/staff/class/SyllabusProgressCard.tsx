@@ -1,5 +1,6 @@
 import { CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
+import { formatDate, formatDayMonth, monthName, parseISODate } from '@/lib/format'
+import { useT } from '@/i18n'
 import { getSyllabusProgress, getSyllabusTrend, sectionLabel, subjectShort, TODAY_ISO, type SyllabusPlan } from '@/mock'
 import { SectionCard, StatusPill } from '@/components/app'
 import { gapStatus } from './syllabus'
@@ -9,14 +10,18 @@ import { gapStatus } from './syllabus'
 const ACTUAL = 'var(--color-aca)'
 const EXPECTED = 'var(--color-hr)'
 
-const monthShort = (t: number) => formatDayMonth(new Date(t)).split(' ')[1]
-
 /** The ring (actual vs expected), the gap pill, and expected vs actual across the term with a table view. */
 export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
+  const t = useT('teacher')
+  const c = useT('common')
   const { actualPct, expectedPct } = getSyllabusProgress(plan)
   const gap = gapStatus(actualPct, expectedPct)
-  const count = (s: string) => plan.chapters.filter((c) => c.status === s).length
-  const updated = plan.lastUpdated ? (plan.lastUpdated === TODAY_ISO ? 'today' : formatDate(parseISODate(plan.lastUpdated))) : 'never'
+  const count = (s: string) => plan.chapters.filter((ch) => ch.status === s).length
+  const updated = !plan.lastUpdated
+    ? t('syl.lastUpdatedNever')
+    : plan.lastUpdated === TODAY_ISO
+      ? t('syl.lastUpdatedToday')
+      : t('syl.lastUpdated', { date: formatDate(parseISODate(plan.lastUpdated)) })
 
   const trend = getSyllabusTrend(plan).map((p) => ({ ...p, t: parseISODate(p.date).getTime() }))
   const ticks = trend.filter((p) => p.date.endsWith('-01')).map((p) => p.t)
@@ -25,30 +30,35 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
   const todayT = parseISODate(TODAY_ISO).getTime()
 
   return (
-    <SectionCard title="Progress" aside={`${sectionLabel(plan.sectionId)} ${subjectShort(plan.subjectId)}`}>
+    <SectionCard title={t('progress')} aside={`${sectionLabel(plan.sectionId)} ${subjectShort(plan.subjectId)}`}>
       <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-4 text-center">
         <ProgressRing actual={actualPct} expected={expectedPct} />
         <p className="mt-1 flex items-center gap-2 text-sm text-ink2">
           <span aria-hidden className="h-3.5 w-[3px] rounded-full" style={{ background: EXPECTED }} />
-          Expected <span className="font-bold text-ink tabular-nums">{expectedPct}%</span>
+          {t('syl.expected')} <span className="font-bold text-ink tabular-nums">{expectedPct}%</span>
         </p>
         <StatusPill variant={gap.variant}>{gap.label}</StatusPill>
-        <p className="text-xs text-ink3">Expected is based on your chapter target dates</p>
+        <p className="text-xs text-ink3">{t('syl.expectedHint')}</p>
       </div>
       <p className="border-t border-line px-5 py-3 text-xs text-ink3">
-        {count('completed')} completed · {count('in_progress')} in progress · {count('not_started')} not started · Last updated {updated}
+        {[
+          t('syl.nCompleted', { count: count('completed') }),
+          t('syl.nInProgress', { count: count('in_progress') }),
+          t('syl.nNotStarted', { count: count('not_started') }),
+          updated,
+        ].join(' · ')}
       </p>
 
       <div className="border-t border-line p-5">
-        <h3 className="text-sm font-bold text-ink">Across the term</h3>
-        <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink2" aria-label="Legend">
+        <h3 className="text-sm font-bold text-ink">{t('syl.acrossTerm')}</h3>
+        <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink2" aria-label={t('legend')}>
           <li className="flex items-center gap-1.5">
             <span aria-hidden className="w-4 border-t-2" style={{ borderColor: ACTUAL }} />
-            Actual
+            {t('syl.actual')}
           </li>
           <li className="flex items-center gap-1.5">
             <span aria-hidden className="w-4 border-t-2 border-dashed" style={{ borderColor: EXPECTED }} />
-            Expected
+            {t('syl.expected')}
           </li>
         </ul>
         <div className="mt-2 h-[210px]">
@@ -61,7 +71,8 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
                 domain={['dataMin', 'dataMax']}
                 ticks={ticks}
                 interval={0}
-                tickFormatter={monthShort}
+                // Inline so the month names re-render in the new language.
+                tickFormatter={(v: number) => monthName(new Date(v).getMonth(), 'short', t.lang)}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--color-line)' }}
                 tick={{ fill: 'var(--color-ink3)', fontSize: 11 }}
@@ -75,11 +86,11 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
                 width={42}
                 tick={{ fill: 'var(--color-ink3)', fontSize: 11 }}
               />
-              <ReferenceLine x={todayT} stroke="var(--color-ink3)" strokeDasharray="3 3" label={{ value: 'Today', position: 'top', fill: 'var(--color-ink3)', fontSize: 11 }} />
+              <ReferenceLine x={todayT} stroke="var(--color-ink3)" strokeDasharray="3 3" label={{ value: c('today'), position: 'top', fill: 'var(--color-ink3)', fontSize: 11 }} />
               <Tooltip cursor={{ stroke: 'var(--color-ink3)', strokeWidth: 1 }} content={(p) => <TrendTooltip {...p} />} />
               <Line
                 dataKey="expectedPct"
-                name="Expected"
+                name={t('syl.expected')}
                 stroke={EXPECTED}
                 strokeWidth={2}
                 strokeDasharray="6 4"
@@ -92,7 +103,7 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
               </Line>
               <Line
                 dataKey="actualPct"
-                name="Actual"
+                name={t('syl.actual')}
                 stroke={ACTUAL}
                 strokeWidth={2}
                 strokeLinecap="round"
@@ -110,31 +121,33 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
 
         {/* Table view of the same numbers. */}
         <table className="mt-4 w-full text-xs">
-          <caption className="sr-only">Expected and actual syllabus progress by date</caption>
+          <caption className="sr-only">{t('syl.tableCaption')}</caption>
           <thead>
             <tr className="text-left text-ink3">
               <th scope="col" className="py-1.5 font-semibold">
-                Date
+                {c('date')}
               </th>
               <th scope="col" className="py-1.5 text-right font-semibold">
-                Actual
+                {t('syl.actual')}
               </th>
               <th scope="col" className="py-1.5 text-right font-semibold">
-                Expected
+                {t('syl.expected')}
               </th>
             </tr>
           </thead>
           <tbody>
             {trend.map((p) => (
               <tr key={p.date} className="border-t border-line">
-                <td className="py-1.5 text-ink2">{p.date === TODAY_ISO ? `Today, ${formatDayMonth(parseISODate(p.date))}` : formatDayMonth(parseISODate(p.date))}</td>
+                <td className="py-1.5 text-ink2">
+                  {p.date === TODAY_ISO ? t('syl.todayDate', { date: formatDayMonth(parseISODate(p.date)) }) : formatDayMonth(parseISODate(p.date))}
+                </td>
                 <td className="py-1.5 text-right font-semibold text-ink tabular-nums">{p.actualPct == null ? '—' : `${p.actualPct}%`}</td>
                 <td className="py-1.5 text-right text-ink2 tabular-nums">{p.expectedPct}%</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-ink3">Earlier points count chapters completed by that date. Today includes chapters in progress.</p>
+        <p className="mt-2 text-[11px] text-ink3">{t('syl.chartNote')}</p>
       </div>
     </SectionCard>
   )
@@ -142,6 +155,7 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
 
 /** Actual as a violet arc; expected as an orange tick on the ring. */
 function ProgressRing({ actual, expected }: { actual: number; expected: number }) {
+  const t = useT('teacher')
   const size = 152
   const stroke = 14
   const pad = 6
@@ -156,7 +170,7 @@ function ProgressRing({ actual, expected }: { actual: number; expected: number }
 
   return (
     <div className="relative" style={{ width: box, height: box }}>
-      <svg width={box} height={box} viewBox={`0 0 ${box} ${box}`} role="img" aria-label={`Actual progress ${actual}%, expected ${expected}%`}>
+      <svg width={box} height={box} viewBox={`0 0 ${box} ${box}`} role="img" aria-label={t('syl.ringAria', { actual, expected })}>
         <circle cx={mid} cy={mid} r={r} fill="none" stroke="var(--color-line)" strokeWidth={stroke} />
         <circle
           cx={mid}
@@ -178,7 +192,7 @@ function ProgressRing({ actual, expected }: { actual: number; expected: number }
         <span className="text-3xl font-extrabold text-ink tabular-nums" data-testid="syllabus-actual">
           {actual}%
         </span>
-        <span className="text-xs font-semibold text-ink3">Actual</span>
+        <span className="text-xs font-semibold text-ink3">{t('syl.actual')}</span>
       </div>
     </div>
   )
@@ -197,19 +211,20 @@ function PointLabel(props: { x?: unknown; y?: unknown; value?: unknown; index?: 
 }
 
 function TrendTooltip({ active, payload, label }: { active?: boolean; payload?: ReadonlyArray<{ dataKey?: unknown; value?: unknown }>; label?: unknown }) {
+  const t = useT('teacher')
   if (!active || !payload?.length) return null
   const date = new Date(Number(label))
   const isToday = date.getTime() === parseISODate(TODAY_ISO).getTime()
   const rows = payload.filter((p) => p.value != null)
   return (
     <div className="rounded-control border border-line bg-paper px-3 py-2 text-xs shadow-md">
-      <p className="mb-1 font-semibold text-ink">{isToday ? `Today, ${formatDayMonth(date)}` : formatDate(date)}</p>
+      <p className="mb-1 font-semibold text-ink">{isToday ? t('syl.todayDate', { date: formatDayMonth(date) }) : formatDate(date)}</p>
       {rows.map((r) => {
         const actual = r.dataKey === 'actualPct'
         return (
           <p key={String(r.dataKey)} className="flex items-center gap-2 text-ink2">
             <span aria-hidden className={actual ? 'w-3 border-t-2' : 'w-3 border-t-2 border-dashed'} style={{ borderColor: actual ? ACTUAL : EXPECTED }} />
-            {actual ? 'Actual' : 'Expected'}
+            {actual ? t('syl.actual') : t('syl.expected')}
             <span className="ml-auto pl-3 font-semibold text-ink tabular-nums">{String(r.value)}%</span>
           </p>
         )

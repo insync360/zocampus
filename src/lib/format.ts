@@ -1,12 +1,76 @@
 // Indian formatting helpers. Every screen formats numbers, money, dates and percentages through these.
+// Month and day names follow the active language (src/i18n sets it). Numbers stay Indian in every language:
+// the ₹ symbol, lakh and crore grouping, and Latin digits.
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MONTHS_LONG = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-]
+export type FormatLang = 'en' | 'hi' | 'kn'
+
+interface Names {
+  weekdays: string[]
+  weekdaysLong: string[]
+  months: string[]
+  monthsLong: string[]
+  /** Capitalised, for "Today, 5:30 PM". */
+  today: string
+  yesterday: string
+  /** Lower case in English, for use inside a sentence ("due today"). */
+  relative: { today: string; tomorrow: string; yesterday: string }
+}
+
+const NAMES: Record<FormatLang, Names> = {
+  en: {
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    weekdaysLong: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    // Built by hand because en-IN/en-GB Intl output "Sept".
+    months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    monthsLong: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    today: 'Today',
+    yesterday: 'Yesterday',
+    relative: { today: 'today', tomorrow: 'tomorrow', yesterday: 'yesterday' },
+  },
+  hi: {
+    weekdays: ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'],
+    weekdaysLong: ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'],
+    months: ['जन॰', 'फ़र॰', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुल॰', 'अग॰', 'सित॰', 'अक्तू॰', 'नव॰', 'दिस॰'],
+    monthsLong: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्तूबर', 'नवंबर', 'दिसंबर'],
+    today: 'आज',
+    yesterday: 'बीता कल',
+    relative: { today: 'आज', tomorrow: 'कल', yesterday: 'बीता कल' },
+  },
+  kn: {
+    weekdays: ['ಭಾನು', 'ಸೋಮ', 'ಮಂಗಳ', 'ಬುಧ', 'ಗುರು', 'ಶುಕ್ರ', 'ಶನಿ'],
+    weekdaysLong: ['ಭಾನುವಾರ', 'ಸೋಮವಾರ', 'ಮಂಗಳವಾರ', 'ಬುಧವಾರ', 'ಗುರುವಾರ', 'ಶುಕ್ರವಾರ', 'ಶನಿವಾರ'],
+    months: ['ಜನ', 'ಫೆಬ್ರ', 'ಮಾರ್ಚ್', 'ಏಪ್ರಿ', 'ಮೇ', 'ಜೂನ್', 'ಜುಲೈ', 'ಆಗ', 'ಸೆಪ್ಟೆಂ', 'ಅಕ್ಟೋ', 'ನವೆಂ', 'ಡಿಸೆಂ'],
+    monthsLong: ['ಜನವರಿ', 'ಫೆಬ್ರವರಿ', 'ಮಾರ್ಚ್', 'ಏಪ್ರಿಲ್', 'ಮೇ', 'ಜೂನ್', 'ಜುಲೈ', 'ಆಗಸ್ಟ್', 'ಸೆಪ್ಟೆಂಬರ್', 'ಅಕ್ಟೋಬರ್', 'ನವೆಂಬರ್', 'ಡಿಸೆಂಬರ್'],
+    today: 'ಇಂದು',
+    yesterday: 'ನಿನ್ನೆ',
+    relative: { today: 'ಇಂದು', tomorrow: 'ನಾಳೆ', yesterday: 'ನಿನ್ನೆ' },
+  },
+}
+
+let current: FormatLang = 'en'
+
+/** Called by src/i18n when the active language changes. */
+export function setFormatLanguage(lang: FormatLang) {
+  current = lang
+}
+
+export function getFormatLanguage(): FormatLang {
+  return current
+}
+
+const names = (lang?: FormatLang) => NAMES[lang ?? current]
+
+/** Day of the week (0 = Sunday) in the active language: "Thu" / "Thursday". For calendar headers. */
+export function weekdayName(day: number, style: 'short' | 'long' = 'short', lang?: FormatLang): string {
+  const n = names(lang)
+  return (style === 'long' ? n.weekdaysLong : n.weekdays)[day]
+}
+
+/** Month (0 = January) in the active language: "Sep" / "September". */
+export function monthName(month: number, style: 'short' | 'long' = 'short', lang?: FormatLang): string {
+  const n = names(lang)
+  return (style === 'long' ? n.monthsLong : n.months)[month]
+}
 
 const enIN = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 
@@ -41,51 +105,64 @@ export function parseISODate(iso: string): Date {
   return new Date(y, m - 1, d)
 }
 
-/** → "Thu, 10 Sep" (or "Thu, 10 Sep 2026" with year). Built by hand because en-IN/en-GB Intl output "Sept". */
-export function formatDate(d: Date, opts?: { year?: boolean }): string {
-  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${opts?.year ? ` ${d.getFullYear()}` : ''}`
+/** → "Thu, 10 Sep" (or "Thu, 10 Sep 2026" with year); "गुरु, 10 सित॰" in Hindi. */
+export function formatDate(d: Date, opts?: { year?: boolean; lang?: FormatLang }): string {
+  const n = names(opts?.lang)
+  return `${n.weekdays[d.getDay()]}, ${d.getDate()} ${n.months[d.getMonth()]}${opts?.year ? ` ${d.getFullYear()}` : ''}`
 }
 
 /** "2026-09" → "September 2026" */
-export function formatMonthYear(month: string): string {
+export function formatMonthYear(month: string, lang?: FormatLang): string {
   const [y, m] = month.split('-').map(Number)
-  return `${MONTHS_LONG[m - 1]} ${y}`
+  return `${names(lang).monthsLong[m - 1]} ${y}`
 }
 
 /** → "15 Sep" */
-export function formatDayMonth(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`
+export function formatDayMonth(d: Date, lang?: FormatLang): string {
+  return `${d.getDate()} ${names(lang).months[d.getMonth()]}`
 }
 
-/** "2026-09-11" relative to todayISO → "today" | "tomorrow" | "yesterday" | "Tue, 15 Sep" */
-export function formatRelativeDay(iso: string, todayISO: string): string {
+/**
+ * Which relative day an ISO date is, in any language: 'today' | 'tomorrow' | 'yesterday' | null.
+ * Compare this, never the text of formatRelativeDay (which is translated).
+ */
+export function relativeDay(iso: string, todayISO: string): 'today' | 'tomorrow' | 'yesterday' | null {
   const diff = Math.round((parseISODate(iso).getTime() - parseISODate(todayISO).getTime()) / 86_400_000)
-  if (diff === 0) return 'today'
-  if (diff === 1) return 'tomorrow'
-  if (diff === -1) return 'yesterday'
-  return formatDate(parseISODate(iso))
+  return diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff === -1 ? 'yesterday' : null
+}
+
+/** "2026-09-11" relative to todayISO → "today" | "tomorrow" | "yesterday" | "Tue, 15 Sep" (in the active language). */
+export function formatRelativeDay(iso: string, todayISO: string, lang?: FormatLang): string {
+  const diff = Math.round((parseISODate(iso).getTime() - parseISODate(todayISO).getTime()) / 86_400_000)
+  const rel = names(lang).relative
+  if (diff === 0) return rel.today
+  if (diff === 1) return rel.tomorrow
+  if (diff === -1) return rel.yesterday
+  return formatDate(parseISODate(iso), { lang })
 }
 
 /** "2026-09-09T17:30" → "Wed, 9 Sep, 5:30 PM"; with todayISO, same day → "Today, 5:30 PM" and the day before → "Yesterday, …". */
-export function formatDateTime(isoDateTime: string, todayISO?: string): string {
+export function formatDateTime(isoDateTime: string, todayISO?: string, lang?: FormatLang): string {
   const [date, time = '00:00'] = isoDateTime.split('T')
   const t = formatTime(time)
+  const n = names(lang)
   if (todayISO) {
-    if (date === todayISO) return `Today, ${t}`
+    if (date === todayISO) return `${n.today}, ${t}`
     const y = parseISODate(todayISO)
     y.setDate(y.getDate() - 1)
     const yISO = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`
-    if (date === yISO) return `Yesterday, ${t}`
+    if (date === yISO) return `${n.yesterday}, ${t}`
   }
-  return `${formatDate(parseISODate(date))}, ${t}`
+  return `${formatDate(parseISODate(date), { lang })}, ${t}`
 }
 
 /** → "Thursday, 10 September 2026" (or "Thursday, 10 September" with { year: false }) */
-export function formatDateLong(d: Date, opts?: { year?: boolean }): string {
-  return `${WEEKDAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}${opts?.year === false ? '' : ` ${d.getFullYear()}`}`
+export function formatDateLong(d: Date, opts?: { year?: boolean; lang?: FormatLang }): string {
+  const n = names(opts?.lang)
+  return `${n.weekdaysLong[d.getDay()]}, ${d.getDate()} ${n.monthsLong[d.getMonth()]}${opts?.year === false ? '' : ` ${d.getFullYear()}`}`
 }
 
-/** Date or "HH:mm" (24h) → "8:55 AM" */
+/** Date or "HH:mm" (24h) → "8:55 AM" (AM/PM in every language, as Indian apps print it). */
 export function formatTime(t: Date | string): string {
   let h: number
   let m: number
@@ -140,7 +217,7 @@ function integerWords(n: number): string {
     .join(' ')
 }
 
-/** 20000 → "Rupees twenty thousand only"; 245050.5 → "Rupees two lakh forty-five thousand fifty and fifty paise only" */
+/** 20000 → "Rupees twenty thousand only" (receipts print amounts in English words in every language). */
 export function amountInWords(amount: number): string {
   const abs = Math.abs(amount)
   const rupees = Math.floor(abs)

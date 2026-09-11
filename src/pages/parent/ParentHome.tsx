@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, CircleCheck, IndianRupee, MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { EVENT_STYLE, MODULES, STATUS, type ModuleKey, type StatusKey } from '@/lib/design'
+import { EVENT_STYLE, MODULES, type ModuleKey, type StatusKey } from '@/lib/design'
 import {
   formatDate,
   formatDateLong,
@@ -12,6 +12,7 @@ import {
   formatRelativeDay,
   formatTime,
   parseISODate,
+  weekdayName,
 } from '@/lib/format'
 import { cbseGrade } from '@/lib/grades'
 import {
@@ -36,19 +37,19 @@ import {
   type AttendanceStatus,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { useT, type Key } from '@/i18n'
 import { Avatar, EmptyState, PageHeader, StatTileLight, StatusDot, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
 import { BusPanel } from './BusPanel'
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const ATTENDANCE_TEXT: Record<AttendanceStatus, [string, StatusKey]> = {
-  present: ['Marked present', 'good'],
-  absent: ['Marked absent', 'bad'],
-  late: ['Marked late', 'warn'],
-  halfday: ['Marked half day', 'warn'],
-  leave: ['On leave today', 'neutral'],
-  holiday: ['School holiday', 'neutral'],
+const ATTENDANCE_TEXT: Record<AttendanceStatus, [Key<'parentCore'>, StatusKey]> = {
+  present: ['home.att.present', 'good'],
+  absent: ['home.att.absent', 'bad'],
+  late: ['home.att.late', 'warn'],
+  halfday: ['home.att.halfday', 'warn'],
+  leave: ['home.att.leave', 'neutral'],
+  holiday: ['home.att.holiday', 'neutral'],
 }
 
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -74,6 +75,8 @@ interface FeedItem {
 /** /parent: the selected child's day. Everything follows the child switcher in the sidebar. */
 export default function ParentHome() {
   useLiveData()
+  const t = useT('parentCore')
+  const c = useT('common')
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
@@ -82,13 +85,13 @@ export default function ParentHome() {
   const [leaveOpen, setLeaveOpen] = useState(false)
 
   const children = user ? getChildrenOf(user.id) : []
-  const child = children.find((c) => c.id === selectedId) ?? children[0]
+  const child = children.find((ch) => ch.id === selectedId) ?? children[0]
   if (!child) {
     return (
       <EmptyState
-        title="No children linked yet"
-        description="Ask the school office to link your child to this account."
-        action={{ label: 'Switch role', onClick: () => navigate('/switch') }}
+        title={t('noChild.title')}
+        description={t('noChild.description')}
+        action={{ label: t('noChild.switchRole'), onClick: () => navigate('/switch') }}
       />
     )
   }
@@ -110,31 +113,31 @@ export default function ParentHome() {
 
   const attendance = getTodayAttendance(child.id)
   if (attendance) {
-    const [text, status] = ATTENDANCE_TEXT[attendance.status]
+    const [textKey, status] = ATTENDANCE_TEXT[attendance.status]
     const leaveApplied = getStudentLeaves(child.id).some((l) => l.status !== 'rejected' && l.from <= TODAY_ISO && TODAY_ISO <= l.to)
     feed.push({
       id: 'attendance',
       module: 'att',
-      title: `${text}${attendance.markedAt ? `, ${formatTime(attendance.markedAt)}` : ''}`,
+      title: `${t(textKey)}${attendance.markedAt ? `, ${formatTime(attendance.markedAt)}` : ''}`,
       subtitle: attendance.period
-        ? `Period ${attendance.period} register${attendance.markedBy ? ` · ${getStaff(attendance.markedBy)?.name}` : ''}`
-        : `Morning register${classTeacher ? ` · ${classTeacher.name}` : ''}`,
-      time: 'Today',
+        ? `${t('home.feed.periodRegister', { n: attendance.period })}${attendance.markedBy ? ` · ${getStaff(attendance.markedBy)?.name}` : ''}`
+        : `${t('home.feed.morningRegister')}${classTeacher ? ` · ${classTeacher.name}` : ''}`,
+      time: c('today'),
       to: '/parent/attendance',
       status,
-      action: attendance.status === 'absent' && !leaveApplied ? { label: 'Apply leave', onClick: () => setLeaveOpen(true) } : undefined,
-      badge: attendance.status === 'absent' && leaveApplied ? <StatusPill size="sm">Leave applied</StatusPill> : undefined,
+      action: attendance.status === 'absent' && !leaveApplied ? { label: t('applyLeave'), onClick: () => setLeaveOpen(true) } : undefined,
+      badge: attendance.status === 'absent' && leaveApplied ? <StatusPill size="sm">{t('home.feed.leaveApplied')}</StatusPill> : undefined,
     })
   }
 
   const homework = getHomework(child.sectionId)[0]
   if (homework && homework.postedAt.slice(0, 10) >= yesterdayISO) {
-    const when = formatRelativeDay(homework.dueDate, TODAY_ISO)
+    const hw = { subject: subjectShort(homework.subjectId), title: homework.title, when: formatRelativeDay(homework.dueDate, TODAY_ISO) }
     feed.push({
       id: `hw-${homework.id}`,
       module: 'aca',
-      title: `${subjectShort(homework.subjectId)}: ${homework.title}, ${homework.dueDate < TODAY_ISO ? `was due ${when}` : `due ${when}`}`,
-      subtitle: `Posted by ${getStaff(homework.teacherId)?.name ?? 'the teacher'}${homework.attachmentName ? ' · 1 attachment' : ''}`,
+      title: homework.dueDate < TODAY_ISO ? t('home.feed.hwWasDue', hw) : t('home.feed.hwDue', hw),
+      subtitle: `${t('home.feed.postedBy', { name: getStaff(homework.teacherId)?.name ?? t('home.feed.theTeacher') })}${homework.attachmentName ? ` · ${t('home.feed.oneAttachment')}` : ''}`,
       time: formatDateTime(homework.postedAt, TODAY_ISO),
       to: '/parent/learning',
     })
@@ -146,7 +149,7 @@ export default function ParentHome() {
       id: `notice-${notice.id}`,
       module: 'com',
       title: notice.title,
-      subtitle: `From ${notice.sentBy}${notice.unread ? ' · Unread' : ''}`,
+      subtitle: `${t('home.feed.from', { name: notice.sentBy })}${notice.unread ? ` · ${t('home.feed.unread')}` : ''}`,
       time: formatDateTime(notice.sentAt, TODAY_ISO),
       to: '/parent/inbox',
       onOpen: () => markAnnouncementRead(notice.id),
@@ -158,8 +161,8 @@ export default function ParentHome() {
     feed.push({
       id: `report-${report.id}`,
       module: 'stu',
-      title: `${report.title} is ready`,
-      subtitle: 'Marks, attendance and teacher remarks',
+      title: t('home.feed.reportReady', { title: report.title }),
+      subtitle: t('home.feed.reportSub'),
       time: formatDate(parseISODate(report.publishedOn)),
       to: '/parent/learning?tab=reports',
     })
@@ -177,26 +180,26 @@ export default function ParentHome() {
 
   return (
     <>
-      <PageHeader title={`${child.firstName}'s day`} subtitle={formatDateLong(TODAY)} />
+      <PageHeader title={t('home.title', { name: child.firstName })} subtitle={formatDateLong(TODAY)} />
 
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
         {/* ── Left column (40%) ── */}
         <div className="flex min-w-0 flex-col gap-4">
-          <section aria-label={`${child.firstName}'s details`} className="rounded-card bg-role-tint p-5 ring-1 ring-role/15 ring-inset">
+          <section aria-label={t('home.details', { name: child.firstName })} className="rounded-card bg-role-tint p-5 ring-1 ring-role/15 ring-inset">
             <div className="flex items-center gap-4">
               <Avatar name={fullName(child)} size="xl" className="ring-2 ring-paper" />
               <div className="min-w-0">
-                <h2 className="truncate text-xl font-bold text-ink">{fullName(child)}</h2>
-                <p className="text-sm text-ink2">
-                  Class {sectionLabel(child.sectionId)} · Roll {child.rollNo}
-                </p>
-                <p className="text-sm text-ink2">{child.house} house</p>
+                <h2 className="truncate text-xl font-bold text-ink" title={fullName(child)}>
+                  {fullName(child)}
+                </h2>
+                <p className="text-sm text-ink2">{t('classRoll', { section: sectionLabel(child.sectionId), roll: child.rollNo })}</p>
+                <p className="text-sm text-ink2">{t('home.house', { house: child.house })}</p>
               </div>
             </div>
             {classTeacher && (
               <div className="mt-4 flex items-center justify-between gap-3 rounded-control bg-paper/80 px-3 py-2">
-                <span className="min-w-0 truncate text-sm">
-                  <span className="text-ink3">Class teacher </span>
+                <span className="min-w-0 truncate text-sm" title={`${t('home.classTeacher')} ${classTeacher.name}`}>
+                  <span className="text-ink3">{t('home.classTeacher')} </span>
                   <span className="font-semibold text-ink">{classTeacher.name}</span>
                 </span>
                 <Link
@@ -204,28 +207,39 @@ export default function ParentHome() {
                   className="inline-flex shrink-0 items-center gap-1 rounded-sm text-sm font-semibold text-role hover:underline"
                 >
                   <MessageSquare className="size-4" aria-hidden />
-                  Message
+                  {t('home.message')}
                 </Link>
               </div>
             )}
           </section>
 
           <div className="grid grid-cols-3 gap-3">
-            <StatTileLight compact module="att" label="Attendance" value={`${child.attendancePct}%`} sub="This term" onClick={() => navigate('/parent/attendance')} />
+            <StatTileLight
+              compact
+              module="att"
+              label={c('attendance')}
+              value={`${child.attendancePct}%`}
+              sub={t('home.tile.thisTerm')}
+              onClick={() => navigate('/parent/attendance')}
+            />
             <StatTileLight
               compact
               module="fin"
-              label="Fees due"
-              value={due > 0 ? formatINR(due) : 'Paid'}
-              sub={nextDue ? `${overdue ? 'Overdue' : 'By'} ${formatDayMonth(parseISODate(nextDue.dueDate))}` : 'All clear'}
+              label={t('home.tile.feesDue')}
+              value={due > 0 ? formatINR(due) : t('home.tile.paid')}
+              sub={
+                nextDue
+                  ? t(overdue ? 'home.tile.overdueOn' : 'home.tile.by', { date: formatDayMonth(parseISODate(nextDue.dueDate)) })
+                  : t('home.tile.allClear')
+              }
               onClick={() => navigate('/parent/fees')}
             />
             <StatTileLight
               compact
               module="ops"
-              label="Bus"
-              value={stop ? formatTime(stop.time) : 'None'}
-              sub={route ? `${route.name} pickup` : 'Not on a bus'}
+              label={t('home.tile.bus')}
+              value={stop ? formatTime(stop.time) : t('home.tile.none')}
+              sub={route ? t('home.tile.pickup', { route: route.name }) : t('home.tile.noBus')}
               onClick={() => setBusOpen(true)}
             />
           </div>
@@ -233,12 +247,14 @@ export default function ParentHome() {
           {due > 0 && nextDue ? (
             <Button size="lg" className="w-full bg-fin text-white hover:bg-fin/90" onClick={() => navigate('/parent/fees')}>
               <IndianRupee />
-              {overdue ? `Pay ${formatINR(due)} now, overdue` : `Pay ${formatINR(due)} by ${formatDayMonth(parseISODate(nextDue.dueDate))}`}
+              {overdue
+                ? t('home.payOverdue', { amount: formatINR(due) })
+                : t('home.payBy', { amount: formatINR(due), date: formatDayMonth(parseISODate(nextDue.dueDate)) })}
             </Button>
           ) : (
             <Button size="lg" disabled className="w-full bg-paper2 text-ink2 ring-1 ring-line ring-inset disabled:opacity-100">
               <CircleCheck className="text-good" />
-              All fees paid
+              {t('allFeesPaid')}
             </Button>
           )}
 
@@ -247,7 +263,7 @@ export default function ParentHome() {
 
         {/* ── Right column (60%) ── */}
         <div className="flex min-w-0 flex-col gap-4">
-          <Card title="Today" aside={formatDate(TODAY)}>
+          <Card title={c('today')} aside={formatDate(TODAY)}>
             {feed.length ? (
               <div className="divide-y divide-line">
                 {feed.map((item) => (
@@ -257,19 +273,19 @@ export default function ParentHome() {
             ) : (
               <EmptyState
                 compact
-                title="Nothing new yet today"
-                description="You'll see attendance, homework and circulars here."
-                action={{ label: 'Open inbox', onClick: () => navigate('/parent/inbox') }}
+                title={t('home.empty.title')}
+                description={t('home.empty.description')}
+                action={{ label: t('home.empty.action'), onClick: () => navigate('/parent/inbox') }}
               />
             )}
           </Card>
 
           <Card
-            title="Latest marks"
+            title={t('home.marks.title')}
             aside={marks?.exam.name}
             action={
-              <Link to="/parent/learning?tab=marks" className="rounded-sm text-sm font-semibold text-role hover:underline">
-                See all
+              <Link to="/parent/learning?tab=marks" className="shrink-0 rounded-sm text-sm font-semibold whitespace-nowrap text-role hover:underline">
+                {c('seeAll')}
               </Link>
             }
           >
@@ -277,9 +293,15 @@ export default function ParentHome() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-ink3">
-                    <th scope="col" className="px-5 py-2 font-semibold">Subject</th>
-                    <th scope="col" className="px-3 py-2 text-right font-semibold">Marks</th>
-                    <th scope="col" className="px-5 py-2 text-right font-semibold">Grade</th>
+                    <th scope="col" className="px-5 py-2 font-semibold">
+                      {c('subject')}
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-semibold">
+                      {c('marks')}
+                    </th>
+                    <th scope="col" className="px-5 py-2 text-right font-semibold">
+                      {c('grade')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -288,9 +310,9 @@ export default function ParentHome() {
                       <td className="h-row-dense px-5 text-ink">{getSubject(r.subjectId)?.name}</td>
                       <td className="px-3 text-right tabular-nums">
                         {r.absent ? (
-                          <StatusPill size="sm">Absent</StatusPill>
+                          <StatusPill size="sm">{c('att.absent')}</StatusPill>
                         ) : r.marks == null ? (
-                          <span className="text-ink3">Not entered</span>
+                          <span className="text-ink3">{t('home.marks.notEntered')}</span>
                         ) : (
                           <>
                             <span className="font-semibold text-ink">{r.marks}</span>
@@ -305,7 +327,9 @@ export default function ParentHome() {
                 {totalMax > 0 && (
                   <tfoot>
                     <tr className="border-t border-line bg-paper2">
-                      <th scope="row" className="h-row-dense px-5 text-left font-bold text-ink">Total</th>
+                      <th scope="row" className="h-row-dense px-5 text-left font-bold text-ink">
+                        {c('total')}
+                      </th>
                       <td className="px-3 text-right tabular-nums">
                         <span className="font-bold text-ink">{total}</span>
                         <span className="text-ink3">/{totalMax}</span>
@@ -320,9 +344,9 @@ export default function ParentHome() {
               <EmptyState
                 compact
                 module="aca"
-                title="No results published yet"
-                description="Marks appear here as soon as the school publishes them."
-                action={{ label: 'Open Learning', onClick: () => navigate('/parent/learning') }}
+                title={t('home.marks.emptyTitle')}
+                description={t('home.marks.emptyDescription')}
+                action={{ label: t('home.marks.emptyAction'), onClick: () => navigate('/parent/learning') }}
               />
             )}
           </Card>
@@ -339,7 +363,7 @@ function Card({ title, aside, action, children }: { title: string; aside?: React
   return (
     <section className="overflow-hidden rounded-card border border-line bg-paper">
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-        <div className="flex items-baseline gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <h2 className="text-base font-bold text-ink">{title}</h2>
           {aside && <span className="text-sm text-ink3">{aside}</span>}
         </div>
@@ -351,6 +375,7 @@ function Card({ title, aside, action, children }: { title: string; aside?: React
 }
 
 function FeedRow({ item, onOpen }: { item: FeedItem; onOpen: () => void }) {
+  const t = useT('parentCore')
   const m = MODULES[item.module]
   const Icon = m.icon
 
@@ -372,12 +397,16 @@ function FeedRow({ item, onOpen }: { item: FeedItem; onOpen: () => void }) {
           {item.status && (
             <>
               <StatusDot variant={item.status} className="mt-1.5 size-2" />
-              <span className="sr-only">{STATUS[item.status].label}:</span>
+              <span className="sr-only">{t(`srStatus.${item.status}` as const)}:</span>
             </>
           )}
-          <span className="line-clamp-2">{item.title}</span>
+          <span className="line-clamp-2" title={item.title}>
+            {item.title}
+          </span>
         </p>
-        <p className="truncate text-xs text-ink3">{item.subtitle}</p>
+        <p className="truncate text-xs text-ink3" title={item.subtitle}>
+          {item.subtitle}
+        </p>
       </div>
       {item.action && (
         <Button
@@ -400,6 +429,9 @@ function FeedRow({ item, onOpen }: { item: FeedItem; onOpen: () => void }) {
 
 /** Today plus the next six days, with a dot per event. */
 function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
+  const t = useT('parentCore')
+  const c = useT('common')
+  const kindOf = (type: keyof typeof EVENT_STYLE) => c(`event.${type}` as const)
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = shiftDays(i)
     const iso = isoOf(d)
@@ -413,30 +445,31 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
 
   return (
     <section aria-labelledby="this-week" className="rounded-card border border-line bg-paper p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h2 id="this-week" className="text-base font-bold text-ink">
-          This week
+          {t('home.week.title')}
         </h2>
         <button type="button" onClick={() => onPick(TODAY_ISO)} className="cursor-pointer rounded-sm text-sm font-semibold text-role hover:underline">
-          Calendar
+          {t('home.week.calendar')}
         </button>
       </div>
       <div className="mt-3 grid grid-cols-7 gap-1">
         {days.map(({ d, iso, events }) => {
           const isToday = iso === TODAY_ISO
+          const summary = events.map((e) => `${e.title} (${kindOf(e.type)})`).join(', ')
           return (
             <button
               key={iso}
               type="button"
               onClick={() => onPick(iso)}
-              aria-label={`${formatDate(d)}: ${events.length ? events.map((e) => `${e.title} (${EVENT_STYLE[e.type].label})`).join(', ') : 'nothing scheduled'}`}
-              title={events.map((e) => `${e.title} (${EVENT_STYLE[e.type].label})`).join(', ') || undefined}
+              aria-label={`${formatDate(d)}: ${summary || t('home.week.nothing')}`}
+              title={summary || undefined}
               className={cn(
-                'flex cursor-pointer flex-col items-center gap-1 rounded-control py-2 hover:bg-paper2',
+                'flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-control py-2 hover:bg-paper2',
                 isToday && 'bg-role-tint ring-1 ring-role/30 ring-inset hover:bg-role-tint',
               )}
             >
-              <span className={cn('text-[11px] font-semibold', isToday ? 'text-role' : 'text-ink3')}>{WEEKDAYS[d.getDay()]}</span>
+              <span className={cn('max-w-full truncate text-[11px] font-semibold', isToday ? 'text-role' : 'text-ink3')}>{weekdayName(d.getDay())}</span>
               <span className={cn('text-base font-bold tabular-nums', isToday ? 'text-role' : d.getDay() === 0 ? 'text-ink3' : 'text-ink')}>{d.getDate()}</span>
               <span className="flex h-1.5 gap-0.5" aria-hidden>
                 {events.slice(0, 3).map((e) => (
@@ -452,10 +485,10 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
           {listed.map(({ iso, e }) => (
             <li key={e.id}>
               <button type="button" onClick={() => onPick(iso)} className="flex w-full cursor-pointer items-center gap-2 rounded-sm text-left text-sm hover:text-ink">
-                <span aria-hidden title={EVENT_STYLE[e.type].label} className={cn('size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
-                <span className="w-24 shrink-0 text-ink3">{formatDate(parseISODate(e.date))}</span>
-                <span className="truncate text-ink2">
-                  <span className="sr-only">{EVENT_STYLE[e.type].label}: </span>
+                <span aria-hidden title={kindOf(e.type)} className={cn('size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
+                <span className="min-w-24 shrink-0 whitespace-nowrap text-ink3">{formatDate(parseISODate(e.date))}</span>
+                <span className="min-w-0 truncate text-ink2" title={e.title}>
+                  <span className="sr-only">{kindOf(e.type)}: </span>
                   {e.title}
                 </span>
               </button>

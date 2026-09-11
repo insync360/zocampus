@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Slider } from 'radix-ui'
 import { formatDate, parseISODate } from '@/lib/format'
+import { useT } from '@/i18n'
 import { TODAY_ISO, type Chapter } from '@/mock'
 import { SidePanel, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -19,57 +20,59 @@ interface UpdateProgressPanelProps {
 
 /** Slider 0–100 in steps of 5; the status follows the value. */
 export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSave }: UpdateProgressPanelProps) {
+  const t = useT('teacher')
+  const c = useT('common')
   const [value, setValue] = useState(chapter?.progressPct ?? 0)
   const [note, setNote] = useState(chapter?.note ?? '')
   if (!chapter) return null
 
-  const status = CHAPTER_STATUS[statusFor(value)]
+  const statusNow = statusFor(value)
   const completedOn = value >= 100 ? (chapter.actualEnd ?? TODAY_ISO) : undefined
 
   return (
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      title="Update progress"
-      description={`Chapter ${number ?? ''} · ${chapter.title}`}
+      title={t('upd.title')}
+      description={t('upd.chapter', { n: number ?? '', title: chapter.title })}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {c('cancel')}
           </Button>
-          <Button onClick={() => onSave(chapter, value, note)}>Save</Button>
+          <Button onClick={() => onSave(chapter, value, note)}>{c('save')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-6">
         <dl className="grid grid-cols-2 gap-3 rounded-card bg-paper2 p-4 text-sm">
           <div>
-            <dt className="text-xs text-ink3">Target dates</dt>
+            <dt className="text-xs text-ink3">{t('upd.targetDates')}</dt>
             <dd className="mt-0.5 font-semibold text-ink">{targetRange(chapter)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-ink3">Saved progress</dt>
+            <dt className="text-xs text-ink3">{t('upd.savedProgress')}</dt>
             <dd className="mt-0.5 font-semibold text-ink">
-              {chapter.progressPct}% · {CHAPTER_STATUS[chapter.status].label}
+              {chapter.progressPct}% · {t(`chapter.${chapter.status}`)}
             </dd>
           </div>
         </dl>
 
         {isOverdue(chapter) && value < 100 && (
-          <p className="flex items-center gap-2 text-sm text-ink2">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-ink2">
             <StatusPill variant="bad" size="sm">
-              Overdue
+              {t('overdue')}
             </StatusPill>
-            The target end date has passed.
+            {t('upd.overdueHint')}
           </p>
         )}
 
         <div>
           <div className="flex items-center justify-between gap-3">
             <Label id="chapter-progress-label" className="text-ink">
-              Progress
+              {t('progress')}
             </Label>
-            <StatusPill variant={status.variant}>{status.label}</StatusPill>
+            <StatusPill variant={CHAPTER_STATUS[statusNow].variant}>{t(`chapter.${statusNow}`)}</StatusPill>
           </div>
           <p className="mt-2 text-4xl font-extrabold text-ink tabular-nums" aria-live="polite">
             {value}%
@@ -87,7 +90,7 @@ export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSav
               <Slider.Range className="absolute h-full rounded-full bg-aca" />
             </Slider.Track>
             <Slider.Thumb
-              aria-label="Chapter progress"
+              aria-label={t('upd.sliderAria')}
               className="block size-5 cursor-grab rounded-full border-2 border-aca bg-paper shadow-sm active:cursor-grabbing"
             />
           </Slider.Root>
@@ -96,25 +99,19 @@ export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSav
               <span key={n}>{n}%</span>
             ))}
           </div>
-          <p className="mt-3 text-xs text-ink3">The status follows the slider: 0% is not started and 100% is completed. Arrow keys move in steps of 5.</p>
+          <p className="mt-3 text-xs text-ink3">{t('upd.hint')}</p>
           {completedOn && (
             <p className="mt-2 text-sm text-ink2">
-              Completed on <span className="font-semibold text-ink">{formatDate(parseISODate(completedOn))}</span>
+              {t.rich('upd.completedOn', { date: <span className="font-semibold text-ink">{formatDate(parseISODate(completedOn))}</span> })}
             </p>
           )}
         </div>
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="chapter-note" className="text-ink">
-            Note <span className="font-normal text-ink3">· Optional</span>
+            {c('note')} <span className="font-normal text-ink3">· {t('optional')}</span>
           </Label>
-          <Textarea
-            id="chapter-note"
-            rows={3}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. Word problems done. Revision test on Monday."
-          />
+          <Textarea id="chapter-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('upd.notePlaceholder')} />
         </div>
       </div>
     </SidePanel>

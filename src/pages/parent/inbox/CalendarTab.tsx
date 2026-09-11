@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react'
+import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { EVENT_STYLE } from '@/lib/design'
-import { formatDate, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
+import { EVENT_STYLE, type EventTypeKey } from '@/lib/design'
+import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
 import {
   getEventsOn,
   getHoliday,
@@ -22,7 +23,8 @@ import { Button } from '@/components/ui/button'
 
 const FIRST_MONTH = '2026-06'
 const LAST_MONTH = '2027-03'
-const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** Monday-first week, as weekday numbers (0 = Sunday) for weekdayName. */
+const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 function shiftMonth(month: string, n: number) {
@@ -41,11 +43,15 @@ function eventsOn(day: string): CalendarEvent[] {
 
 /** Month grid with type-coloured events, an agenda on the right, and PTM slot booking (one booking per child and PTM). */
 export function CalendarTab({ child, initialDate }: { child: Student; initialDate?: string | null }) {
+  const t = useT('parentInbox')
+  const c = useT('common')
   const validDate = initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : null
   const [month, setMonth] = useState((validDate ?? TODAY_ISO).slice(0, 7))
   const [selectedDate, setSelectedDate] = useState<string | null>(validDate)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [bookingEventId, setBookingEventId] = useState<string | null>(null)
+
+  const eventLabel = (k: EventTypeKey) => c(`event.${k}` as const)
 
   const teacher = getStaff(getSection(child.sectionId)?.classTeacherId ?? '')
   // PTMs this family can book: the 12 Sep PTM and any set up in Communication → PTM for the child's section and class teacher.
@@ -66,21 +72,21 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
       <section className="overflow-hidden rounded-card border border-line bg-paper">
-        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label="Previous month" disabled={month <= FIRST_MONTH} onClick={() => setMonth(shiftMonth(month, -1))}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('calendar.prevMonth')} disabled={month <= FIRST_MONTH} onClick={() => setMonth(shiftMonth(month, -1))}>
               <ChevronLeft />
             </Button>
             <h3 className="min-w-40 text-center text-base font-bold text-ink" aria-live="polite">
               {formatMonthYear(month)}
             </h3>
-            <Button variant="ghost" size="icon-sm" aria-label="Next month" disabled={month >= LAST_MONTH} onClick={() => setMonth(shiftMonth(month, 1))}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('calendar.nextMonth')} disabled={month >= LAST_MONTH} onClick={() => setMonth(shiftMonth(month, 1))}>
               <ChevronRight />
             </Button>
           </div>
           {month !== TODAY_ISO.slice(0, 7) && (
             <Button variant="outline" size="sm" onClick={() => setMonth(TODAY_ISO.slice(0, 7))}>
-              This month
+              {t('calendar.thisMonth')}
             </Button>
           )}
         </header>
@@ -88,7 +94,7 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
           <div className="grid grid-cols-7 gap-1">
             {WEEK.map((d) => (
               <div key={d} className="pb-1 text-center text-xs font-semibold text-ink3">
-                {d}
+                {weekdayName(d)}
               </div>
             ))}
             {Array.from({ length: offset }, (_, i) => (
@@ -107,7 +113,7 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
                   aria-pressed={selected}
                   aria-label={`${formatDate(d)}${events.length ? `: ${events.map((e) => e.title).join(', ')}` : ''}`}
                   className={cn(
-                    'flex min-h-24 cursor-pointer flex-col gap-1 rounded-control p-1.5 text-left hover:bg-paper2',
+                    'flex min-h-24 min-w-0 cursor-pointer flex-col gap-1 rounded-control p-1.5 text-left hover:bg-paper2',
                     d.getDay() === 0 && 'bg-paper2/60',
                     selected && 'bg-role-tint hover:bg-role-tint',
                     isToday && 'ring-2 ring-role ring-inset',
@@ -116,22 +122,23 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
                   <span className={cn('text-xs font-bold tabular-nums', isToday ? 'text-role' : d.getDay() === 0 ? 'text-ink3' : 'text-ink2')}>{d.getDate()}</span>
                   {events.slice(0, 2).map((e) => {
                     const booked = e.type === 'ptm' ? bookingFor(e.id) : undefined
+                    const label = booked ? t('calendar.ptmAt', { time: formatTime(booked.time) }) : e.title
                     return (
-                      <span key={e.id} className={cn('truncate rounded-sm px-1.5 py-0.5 text-[11px] leading-tight font-semibold', EVENT_STYLE[e.type].chip)}>
-                        {booked ? `PTM · ${formatTime(booked.time)}` : e.title}
+                      <span key={e.id} title={label} className={cn('truncate rounded-sm px-1.5 py-0.5 text-[11px] leading-tight font-semibold', EVENT_STYLE[e.type].chip)}>
+                        {label}
                       </span>
                     )
                   })}
-                  {events.length > 2 && <span className="px-1 text-[11px] text-ink3">+{events.length - 2} more</span>}
+                  {events.length > 2 && <span className="px-1 text-[11px] text-ink3">{t('calendar.more', { count: events.length - 2 })}</span>}
                 </button>
               )
             })}
           </div>
-          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line pt-3 text-xs text-ink2" aria-label="Legend">
-            {(Object.keys(EVENT_STYLE) as (keyof typeof EVENT_STYLE)[]).map((k) => (
+          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line pt-3 text-xs text-ink2" aria-label={t('calendar.legend')}>
+            {(Object.keys(EVENT_STYLE) as EventTypeKey[]).map((k) => (
               <li key={k} className="flex items-center gap-1.5">
                 <span aria-hidden className={cn('size-2.5 rounded-sm', EVENT_STYLE[k].dot)} />
-                {EVENT_STYLE[k].label}
+                {eventLabel(k)}
               </li>
             ))}
           </ul>
@@ -139,21 +146,21 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
       </section>
 
       <section aria-labelledby="agenda" className="overflow-hidden rounded-card border border-line bg-paper">
-        <header className="flex items-baseline justify-between gap-2 border-b border-line px-5 py-3.5">
+        <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-5 py-3.5">
           <h3 id="agenda" className="text-base font-bold text-ink">
-            Agenda
+            {t('calendar.agenda')}
           </h3>
           <span className="text-sm text-ink3">{formatMonthYear(month)}</span>
         </header>
         {selectedDate && eventsOn(selectedDate).length === 0 && (
-          <p className="border-b border-line bg-paper2 px-5 py-2.5 text-sm text-ink2">Nothing scheduled on {formatDate(parseISODate(selectedDate))}.</p>
+          <p className="border-b border-line bg-paper2 px-5 py-2.5 text-sm text-ink2">{t('calendar.nothingOn', { date: formatDate(parseISODate(selectedDate)) })}</p>
         )}
         {agenda.length === 0 ? (
           <EmptyState
             compact
-            title={`No events in ${formatMonthYear(month)}`}
-            description="School events, exams and holidays appear here."
-            action={month !== TODAY_ISO.slice(0, 7) ? { label: 'Go to this month', onClick: () => setMonth(TODAY_ISO.slice(0, 7)) } : undefined}
+            title={t('calendar.empty.title', { month: formatMonthYear(month) })}
+            description={t('calendar.empty.description')}
+            action={month !== TODAY_ISO.slice(0, 7) ? { label: t('calendar.empty.action'), onClick: () => setMonth(TODAY_ISO.slice(0, 7)) } : undefined}
           />
         ) : (
           <ul className="divide-y divide-line">
@@ -164,19 +171,19 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
               return (
                 <li key={e.id} className={cn('flex gap-3 px-5 py-3.5', highlighted && 'bg-role-tint')}>
                   <span className="flex w-11 shrink-0 flex-col items-center rounded-control bg-paper2 py-1">
-                    <span className="text-[10px] font-bold text-ink3 uppercase">{formatDate(d).slice(0, 3)}</span>
+                    <span className="text-[10px] font-bold text-ink3 uppercase">{weekdayName(d.getDay())}</span>
                     <span className="text-lg leading-none font-extrabold text-ink tabular-nums">{d.getDate()}</span>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cn('inline-block rounded-sm px-1.5 py-0.5 text-[11px] font-semibold', EVENT_STYLE[e.type].chip)}>{EVENT_STYLE[e.type].label}</span>
+                    <span className={cn('inline-block rounded-sm px-1.5 py-0.5 text-[11px] font-semibold', EVENT_STYLE[e.type].chip)}>{eventLabel(e.type)}</span>
                     <span className="mt-1 block text-sm font-semibold text-ink">{e.title}</span>
                     <span className="block text-xs text-ink3">
-                      {e.endDate ? `${formatDate(d)} to ${formatDate(parseISODate(e.endDate))}` : formatDate(parseISODate(day))}
+                      {e.endDate ? t('calendar.range', { from: formatDate(d), to: formatDate(parseISODate(e.endDate)) }) : formatDate(parseISODate(day))}
                     </span>
                     {isBookable(e.id) &&
                       (booked ? (
-                        <StatusPill variant="good" size="sm" className="mt-2">
-                          Booked: {formatTime(booked.time)} with {teacher?.name}
+                        <StatusPill variant="good" size="sm" className="mt-2 h-auto max-w-full py-0.5 whitespace-normal">
+                          {t('calendar.booked', { time: formatTime(booked.time), name: teacher?.name ?? '' })}
                         </StatusPill>
                       ) : (
                         e.date >= TODAY_ISO && (
@@ -188,7 +195,7 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
                               setBookingOpen(true)
                             }}
                           >
-                            Book a slot
+                            {t('calendar.bookSlot')}
                           </Button>
                         )
                       ))}
@@ -231,6 +238,8 @@ interface PtmBookingPanelProps {
 
 /** Slots with the class teacher on one PTM day. One booking per child and PTM; taken slots are disabled. */
 function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, eventId, date, slotMinutes }: PtmBookingPanelProps) {
+  const t = useT('parentInbox')
+  const c = useT('common')
   const bookPtmSlot = useDataStore((s) => s.bookPtmSlot)
   const [picked, setPicked] = useState<string | null>(null)
   const booking = getPtmBooking(child.id, eventId)
@@ -239,13 +248,16 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, ev
   function book() {
     if (!picked) return
     if (bookPtmSlot({ eventId, studentId: child.id, staffId: teacherId, time: picked })) {
-      toast.success('Slot booked', { description: `${formatTime(picked)} with ${teacherName} · ${formatDate(parseISODate(date))}` })
+      toast.success(t('ptm.bookedToast'), { description: t('ptm.bookedToastDesc', { time: formatTime(picked), name: teacherName, date: formatDate(parseISODate(date)) }) })
       setPicked(null)
       onOpenChange(false)
     } else {
-      toast.error('That slot is no longer free', { description: 'Pick another time.' })
+      toast.error(t('ptm.takenToast'), { description: t('ptm.takenToastDesc') })
     }
   }
+
+  const slotStatus = (status: 'free' | 'taken' | 'mine', chosen: boolean) =>
+    status === 'mine' ? t('ptm.slot.mine') : status === 'taken' ? t('ptm.slot.taken') : chosen ? t('ptm.slot.selected') : t('ptm.slot.free')
 
   return (
     <SidePanel
@@ -254,16 +266,16 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, ev
         onOpenChange(o)
         if (!o) setPicked(null)
       }}
-      title="Book a PTM slot"
-      description={`${formatDate(parseISODate(date))} · ${teacherName}, class teacher of ${sectionLabel(child.sectionId)}`}
+      title={t('ptm.title')}
+      description={t('ptm.description', { date: formatDate(parseISODate(date)), name: teacherName, class: sectionLabel(child.sectionId) })}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {booking ? 'Close' : 'Cancel'}
+            {booking ? c('close') : c('cancel')}
           </Button>
           {!booking && (
             <Button disabled={!picked} onClick={book}>
-              {picked ? `Book ${formatTime(picked)}` : 'Pick a slot'}
+              {picked ? t('ptm.bookAt', { time: formatTime(picked) }) : t('ptm.pick')}
             </Button>
           )}
         </>
@@ -274,19 +286,15 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, ev
           <div className="flex items-start gap-3 rounded-card bg-paper2 p-4">
             <CircleCheck className="mt-0.5 size-5 shrink-0 text-good" aria-hidden />
             <div>
-              <p className="text-sm font-bold text-ink">
-                Booked: {formatTime(booking.time)} with {teacherName}
-              </p>
-              <p className="text-xs text-ink3">A slot can be booked once per PTM. To change it, message the class teacher.</p>
+              <p className="text-sm font-bold text-ink">{t('calendar.booked', { time: formatTime(booking.time), name: teacherName })}</p>
+              <p className="text-xs text-ink3">{t('ptm.once')}</p>
             </div>
           </div>
         ) : (
-          <p className="text-sm text-ink2">
-            Each meeting is {slotMinutes} minutes. Pick a free slot for {child.firstName}.
-          </p>
+          <p className="text-sm text-ink2">{t('ptm.intro', { minutes: slotMinutes, name: child.firstName })}</p>
         )}
 
-        <div role="radiogroup" aria-label="PTM slots" className="grid grid-cols-3 gap-2">
+        <div role="radiogroup" aria-label={t('ptm.slots')} className="grid grid-cols-3 gap-2">
           {slots.map((s) => {
             const disabled = Boolean(booking) || s.status !== 'free'
             const chosen = picked === s.time
@@ -299,7 +307,7 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, ev
                 disabled={disabled}
                 onClick={() => setPicked(s.time)}
                 className={cn(
-                  'flex h-14 flex-col items-center justify-center rounded-control border text-sm font-semibold transition-colors',
+                  'flex min-h-14 flex-col items-center justify-center rounded-control border px-1 py-1 text-center text-sm font-semibold transition-colors',
                   s.status === 'mine' && 'border-role bg-role-tint text-role',
                   s.status === 'taken' && 'cursor-not-allowed border-line bg-paper2 text-ink3 line-through',
                   s.status === 'free' && !disabled && (chosen ? 'cursor-pointer border-role bg-role-tint text-role ring-2 ring-role/30' : 'cursor-pointer border-line text-ink hover:bg-paper2'),
@@ -307,7 +315,7 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, ev
                 )}
               >
                 {formatTime(s.time)}
-                <span className="text-[10px] font-medium no-underline">{s.status === 'mine' ? 'Your slot' : s.status === 'taken' ? 'Taken' : chosen ? 'Selected' : 'Free'}</span>
+                <span className="text-[10px] font-medium no-underline">{slotStatus(s.status, chosen)}</span>
               </button>
             )
           })}

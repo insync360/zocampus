@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, StickyNote } from 'lucide-react'
 import { formatDayMonth, parseISODate } from '@/lib/format'
+import { useT } from '@/i18n'
 import { getSyllabus, getSyllabusProgress, sectionLabel, subjectShort, TODAY_ISO, type Chapter } from '@/mock'
 import { useDataStore } from '@/store'
 import { DataTable, EmptyState, StatusPill, toast, type Column } from '@/components/app'
@@ -14,6 +15,7 @@ import { UpdateProgressPanel } from './UpdateProgressPanel'
 /** Chapters (65%) and progress (35%) for one class-subject. Row click opens "Update progress". */
 export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subjectId: string }) {
   const navigate = useNavigate()
+  const t = useT('teacher')
   const updateChapter = useDataStore((s) => s.updateChapter)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -27,9 +29,9 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
     return (
       <EmptyState
         module="aca"
-        title={`No syllabus plan for ${label} yet`}
-        description="The academic coordinator sets up the chapter plan. You can still post homework for this class."
-        action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+        title={t('syl.noPlan', { label })}
+        description={t('syl.noPlanDesc')}
+        action={{ label: t('backToToday'), onClick: () => navigate('/staff') }}
       />
     )
   }
@@ -61,12 +63,12 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
       note: note.trim() || undefined,
     })
     setPanelOpen(false)
-    toast.success('Progress saved', { description: `${ch.title} · ${progressPct}% · Actual progress now ${actualNow()}%` })
+    toast.success(t('syl.saved'), { description: t('syl.savedDesc', { title: ch.title, pct: progressPct, now: actualNow() }) })
   }
 
   function markCompleted(ch: Chapter) {
     updateChapter(plan!.id, ch.id, { progressPct: 100, status: 'completed', actualEnd: TODAY_ISO })
-    toast.success('Marked completed', { description: `${ch.title} · Actual progress now ${actualNow()}%` })
+    toast.success(t('syl.markedCompleted'), { description: t('syl.markedCompletedDesc', { title: ch.title, now: actualNow() }) })
   }
 
   const columns: Column<Chapter>[] = [
@@ -82,7 +84,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
     },
     {
       id: 'chapter',
-      header: 'Chapter · target dates',
+      header: t('syl.colChapter'),
       hideable: false,
       sortable: true,
       accessor: (c) => c.title,
@@ -93,7 +95,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
             {c.note && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex text-ink3" aria-label={`Note: ${c.note}`}>
+                  <span className="inline-flex text-ink3" aria-label={t('syl.noteAria', { note: c.note })}>
                     <StickyNote className="size-3.5" aria-hidden />
                   </span>
                 </TooltipTrigger>
@@ -105,7 +107,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
             {targetRange(c)}
             {isOverdue(c) && (
               <StatusPill variant="bad" size="sm">
-                Overdue
+                {t('overdue')}
               </StatusPill>
             )}
           </p>
@@ -114,19 +116,19 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
     },
     {
       id: 'status',
-      header: 'Status',
+      header: t('status'),
       width: '128px',
       sortable: true,
       accessor: (c) => CHAPTER_STATUS[c.status].order,
       cell: (c) => (
         <StatusPill variant={CHAPTER_STATUS[c.status].variant} size="sm">
-          {CHAPTER_STATUS[c.status].label}
+          {t(`chapter.${c.status}`)}
         </StatusPill>
       ),
     },
     {
       id: 'progress',
-      header: 'Progress',
+      header: t('progress'),
       width: '136px',
       sortable: true,
       accessor: (c) => c.progressPct,
@@ -134,7 +136,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
         <span className="flex items-center gap-2">
           <span
             role="progressbar"
-            aria-label={`${c.title} progress`}
+            aria-label={t('syl.progressAria', { title: c.title })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={c.progressPct}
@@ -148,7 +150,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
     },
     {
       id: 'completed',
-      header: 'Completed on',
+      header: t('syl.colCompletedOn'),
       width: '156px',
       sortable: true,
       accessor: (c) => c.actualEnd,
@@ -159,14 +161,14 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
           <Button
             size="sm"
             variant="outline"
-            className="h-8 px-2.5 text-xs"
+            className="h-auto min-h-8 px-2.5 py-1 text-left text-xs whitespace-normal"
             onClick={(e) => {
               e.stopPropagation()
               markCompleted(c)
             }}
           >
             <Check />
-            Mark completed
+            {t('syl.markCompleted')}
           </Button>
         ) : (
           <span className="text-ink3">—</span>
@@ -174,11 +176,21 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
     },
   ]
 
+  const summary = [
+    t('syl.nChapters', { count: chapters.length }),
+    t('syl.nCompleted', { count: count('completed') }),
+    t('syl.nInProgress', { count: count('in_progress') }),
+    t('syl.nNotStarted', { count: count('not_started') }),
+    overdue ? t('syl.nOverdue', { count: overdue }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
     <>
       <div className="grid grid-cols-[minmax(0,65fr)_minmax(0,35fr)] items-start gap-6">
         <DataTable
-          label={`Chapters for ${label}`}
+          label={t('syl.tableLabel', { label })}
           data={chapters}
           columns={columns}
           getRowId={(c) => c.id}
@@ -186,12 +198,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
           pagination={false}
           controls={false}
           maxHeight="none"
-          toolbar={
-            <p className="text-sm text-ink3">
-              {chapters.length} chapters · {count('completed')} completed · {count('in_progress')} in progress · {count('not_started')} not started
-              {overdue ? ` · ${overdue} overdue` : ''}. Click a chapter to update it.
-            </p>
-          }
+          toolbar={<p className="text-sm text-ink3">{t('syl.toolbar', { list: summary })}</p>}
         />
         <SyllabusProgressCard plan={plan} />
       </div>

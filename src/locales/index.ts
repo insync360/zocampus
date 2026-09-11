@@ -1,0 +1,86 @@
+// Locale registry (Prompt 31). English is the source of truth; Hindi and Kannada follow its keys.
+// Each namespace is one file per language, owned by the screens listed in its English file.
+import type { Translation } from './types'
+import enCommon from './en/common'
+import enShell from './en/shell'
+import enUi from './en/ui'
+import enParentCore from './en/parentCore'
+import enParentLearn from './en/parentLearn'
+import enParentInbox from './en/parentInbox'
+import enTeacher from './en/teacher'
+import enMarks from './en/marks'
+import enStudents from './en/students'
+import enMe from './en/me'
+import enPrincipal from './en/principal'
+import hiCommon from './hi/common'
+import hiShell from './hi/shell'
+import hiUi from './hi/ui'
+import hiParentCore from './hi/parentCore'
+import hiParentLearn from './hi/parentLearn'
+import hiParentInbox from './hi/parentInbox'
+import hiTeacher from './hi/teacher'
+import hiMarks from './hi/marks'
+import hiStudents from './hi/students'
+import hiMe from './hi/me'
+import hiPrincipal from './hi/principal'
+import knCommon from './kn/common'
+import knShell from './kn/shell'
+import knUi from './kn/ui'
+import knParentCore from './kn/parentCore'
+import knParentLearn from './kn/parentLearn'
+import knParentInbox from './kn/parentInbox'
+import knTeacher from './kn/teacher'
+import knMarks from './kn/marks'
+import knStudents from './kn/students'
+import knMe from './kn/me'
+import knPrincipal from './kn/principal'
+
+export type Lang = 'en' | 'hi' | 'kn'
+
+export const EN = {
+  common: enCommon,
+  shell: enShell,
+  ui: enUi,
+  parentCore: enParentCore,
+  parentLearn: enParentLearn,
+  parentInbox: enParentInbox,
+  teacher: enTeacher,
+  marks: enMarks,
+  students: enStudents,
+  me: enMe,
+  principal: enPrincipal,
+}
+
+export type Namespace = keyof typeof EN
+
+export type Locale = { [N in Namespace]: Translation<(typeof EN)[N]> }
+
+const HI: Locale = {
+  common: hiCommon,
+  shell: hiShell,
+  ui: hiUi,
+  parentCore: hiParentCore,
+  parentLearn: hiParentLearn,
+  parentInbox: hiParentInbox,
+  teacher: hiTeacher,
+  marks: hiMarks,
+  students: hiStudents,
+  me: hiMe,
+  principal: hiPrincipal,
+}
+
+const KN: Locale = {
+  common: knCommon,
+  shell: knShell,
+  ui: knUi,
+  parentCore: knParentCore,
+  parentLearn: knParentLearn,
+  parentInbox: knParentInbox,
+  teacher: knTeacher,
+  marks: knMarks,
+  students: knStudents,
+  me: knMe,
+  principal: knPrincipal,
+}
+
+export const LOCALES: Record<Lang, Locale> = { en: EN, hi: HI, kn: KN }

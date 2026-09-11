@@ -4,7 +4,7 @@ import { ChevronDown, CircleCheck, Clock, Download, Eye, IndianRupee } from 'luc
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDayMonth, formatINR, formatTime, parseISODate } from '@/lib/format'
-import { instalmentRemaining, PAYMENT_MODE_LABEL } from '@/lib/fees'
+import { instalmentRemaining } from '@/lib/fees'
 import {
   fullName,
   getChildrenOf,
@@ -17,31 +17,25 @@ import {
   type Payment,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useT } from '@/i18n'
 import { DataTable, EmptyState, MoneyText, PageHeader, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { PayFeesDialog } from '@/components/parent/PayFeesDialog'
+import { feeName, modeKey, PayFeesDialog } from '@/components/parent/PayFeesDialog'
 
-const PAYMENT_STATUS: Record<Payment['status'], { variant: StatusKey; label: string }> = {
-  success: { variant: 'good', label: 'Paid' },
-  pending: { variant: 'warn', label: 'Pending' },
-  failed: { variant: 'bad', label: 'Failed' },
+const PAYMENT_STATUS: Record<Payment['status'], StatusKey> = {
+  success: 'good',
+  pending: 'warn',
+  failed: 'bad',
 }
 
 const daysUntil = (iso: string) => Math.round((parseISODate(iso).getTime() - parseISODate(TODAY_ISO).getTime()) / 86_400_000)
 const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 
-/** Warn within 7 days, bad when overdue, nothing further out. */
-function duePill(inst: FeeInstalment): { variant: StatusKey; label: string } | undefined {
-  if (inst.dueDate < TODAY_ISO) return { variant: 'bad', label: 'Overdue' }
-  const d = daysUntil(inst.dueDate)
-  if (d === 0) return { variant: 'warn', label: 'Due today' }
-  if (d <= 7) return { variant: 'warn', label: `Due in ${d} ${d === 1 ? 'day' : 'days'}` }
-  return undefined
-}
-
 /** /parent/fees: summary + instalments (55%), fee structure + payment history (45%). */
 export default function ParentFees() {
   useLiveData()
+  const t = useT('parentCore')
+  const c = useT('common')
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
@@ -49,21 +43,32 @@ export default function ParentFees() {
   const [structureOpen, setStructureOpen] = useState(true)
 
   const children = user ? getChildrenOf(user.id) : []
-  const child = children.find((c) => c.id === selectedId) ?? children[0]
+  const child = children.find((ch) => ch.id === selectedId) ?? children[0]
   if (!child) {
     return (
       <EmptyState
-        title="No children linked yet"
-        description="Ask the school office to link your child to this account."
-        action={{ label: 'Switch role', onClick: () => navigate('/switch') }}
+        title={t('noChild.title')}
+        description={t('noChild.description')}
+        action={{ label: t('noChild.switchRole'), onClick: () => navigate('/switch') }}
       />
     )
   }
 
   const account = getFeeAccount(child.id)
   if (!account) {
-    return <EmptyState module="fin" title="Fee details not available" description="Contact the accounts office to set up the fee account." />
+    return <EmptyState module="fin" title={t('fees.notAvailableTitle')} description={t('fees.notAvailableDesc')} />
   }
+
+  /** Warn within 7 days, bad when overdue, nothing further out. */
+  const duePill = (inst: FeeInstalment): { variant: StatusKey; label: string } | undefined => {
+    if (inst.dueDate < TODAY_ISO) return { variant: 'bad', label: c('fee.overdue') }
+    const d = daysUntil(inst.dueDate)
+    if (d === 0) return { variant: 'warn', label: t('fees.dueToday') }
+    if (d <= 7) return { variant: 'warn', label: t('fees.dueIn', { count: d }) }
+    return undefined
+  }
+  const paymentStatusLabel = (status: Payment['status']) =>
+    status === 'success' ? t('fees.status.paid') : status === 'pending' ? c('status.pending') : t('fees.status.failed')
 
   const payments = getPayments(child.id)
   const paidPct = account.annualFee ? Math.round((account.paid / account.annualFee) * 100) : 0
@@ -76,13 +81,13 @@ export default function ParentFees() {
   const amountUpTo = (inst: FeeInstalment) =>
     account.instalments.filter((i) => i.dueDate <= inst.dueDate).reduce((s, i) => s + instalmentRemaining(i), 0)
   const paymentByReceipt = (receiptNo?: string) => payments.find((p) => p.receiptNo === receiptNo)
-  const downloadReceipt = (receiptNo?: string) => toast.success('Receipt downloaded', { description: receiptNo })
+  const downloadReceipt = (receiptNo?: string) => toast.success(t('receiptDownloaded'), { description: receiptNo })
   const viewReceipt = (receiptNo?: string) => navigate(`/print/receipt/${paymentByReceipt(receiptNo)?.id ?? receiptNo}`)
 
   const historyColumns: Column<Payment>[] = [
     {
       id: 'date',
-      header: 'Date',
+      header: c('date'),
       accessor: (p) => `${p.date}${p.time ?? ''}`,
       sortable: true,
       cell: (p) => (
@@ -92,29 +97,34 @@ export default function ParentFees() {
         </span>
       ),
     },
-    { id: 'receipt', header: 'Receipt no.', accessor: (p) => p.receiptNo, cell: (p) => <span className="font-semibold whitespace-nowrap tabular-nums">{p.receiptNo}</span> },
-    { id: 'mode', header: 'Mode', accessor: (p) => PAYMENT_MODE_LABEL[p.mode] },
-    { id: 'amount', header: 'Amount', align: 'right', accessor: (p) => p.amount, sortable: true, cell: (p) => <MoneyText amount={p.amount} /> },
+    {
+      id: 'receipt',
+      header: t('fees.col.receiptNo'),
+      accessor: (p) => p.receiptNo,
+      cell: (p) => <span className="font-semibold whitespace-nowrap tabular-nums">{p.receiptNo}</span>,
+    },
+    { id: 'mode', header: t('fees.col.mode'), accessor: (p) => t(modeKey(p.mode)) },
+    { id: 'amount', header: c('amount'), align: 'right', accessor: (p) => p.amount, sortable: true, cell: (p) => <MoneyText amount={p.amount} /> },
     {
       id: 'status',
-      header: 'Status',
+      header: t('fees.col.status'),
       cell: (p) => (
-        <StatusPill variant={PAYMENT_STATUS[p.status].variant} size="sm">
-          {PAYMENT_STATUS[p.status].label}
+        <StatusPill variant={PAYMENT_STATUS[p.status]} size="sm">
+          {paymentStatusLabel(p.status)}
         </StatusPill>
       ),
     },
     {
       id: 'actions',
-      header: 'Receipt',
+      header: t('fees.col.receipt'),
       hideable: false,
       align: 'right',
       cell: (p) => (
         <span className="inline-flex gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label={`Download receipt ${p.receiptNo}`} onClick={() => downloadReceipt(p.receiptNo)}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('fees.downloadReceiptNo', { no: p.receiptNo })} onClick={() => downloadReceipt(p.receiptNo)}>
             <Download />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`View receipt ${p.receiptNo}`} onClick={() => navigate(`/print/receipt/${p.id}`)}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('fees.viewReceiptNo', { no: p.receiptNo })} onClick={() => navigate(`/print/receipt/${p.id}`)}>
             <Eye />
           </Button>
         </span>
@@ -124,7 +134,10 @@ export default function ParentFees() {
 
   return (
     <>
-      <PageHeader title="Fees" subtitle={`${fullName(child)} · Class ${sectionLabel(child.sectionId)} · ${school.academicYear}`} />
+      <PageHeader
+        title={c('fees')}
+        subtitle={`${fullName(child)} · ${t('classSection', { section: sectionLabel(child.sectionId) })} · ${school.academicYear}`}
+      />
 
       <div className="grid grid-cols-[minmax(0,11fr)_minmax(0,9fr)] items-start gap-6">
         {/* ── Left (55%): summary and instalments ── */}
@@ -132,25 +145,25 @@ export default function ParentFees() {
           <section aria-labelledby="fee-summary" className="rounded-card border border-line bg-paper p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 id="fee-summary" className="text-base font-bold text-ink">
-                Fees for {school.academicYear}
+                {t('fees.forYear', { year: school.academicYear })}
               </h2>
-              {account.due === 0 && <StatusPill variant="good">All paid</StatusPill>}
+              {account.due === 0 && <StatusPill variant="good">{t('fees.allPaid')}</StatusPill>}
             </div>
             <dl className="mt-4 grid grid-cols-3 gap-4">
-              <div>
-                <dt className="text-xs font-semibold text-ink3">Annual fee</dt>
+              <div className="min-w-0">
+                <dt className="text-xs font-semibold text-ink3">{t('fees.annualFee')}</dt>
                 <dd>
                   <MoneyText amount={account.annualFee} className="text-2xl font-extrabold" />
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs font-semibold text-ink3">Paid</dt>
+              <div className="min-w-0">
+                <dt className="text-xs font-semibold text-ink3">{t('fees.paid')}</dt>
                 <dd>
                   <MoneyText amount={account.paid} tone="fin" className="text-2xl font-extrabold" />
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs font-semibold text-ink3">Due</dt>
+              <div className="min-w-0">
+                <dt className="text-xs font-semibold text-ink3">{c('fee.due')}</dt>
                 <dd>
                   <MoneyText amount={account.due} tone={account.due ? 'default' : 'muted'} className="text-2xl font-extrabold" />
                 </dd>
@@ -158,7 +171,7 @@ export default function ParentFees() {
             </dl>
             <div
               role="progressbar"
-              aria-label="Share of the annual fee paid"
+              aria-label={t('fees.progressLabel')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={paidPct}
@@ -166,33 +179,36 @@ export default function ParentFees() {
             >
               <div className="h-full rounded-full bg-fin transition-[width]" style={{ width: `${paidPct}%` }} />
             </div>
-            <p className="mt-1.5 text-xs text-ink3">{paidPct}% paid</p>
+            <p className="mt-1.5 text-xs text-ink3">{t('fees.pctPaid', { pct: paidPct })}</p>
 
             {next ? (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control bg-paper2 px-4 py-3">
                 <p className="text-sm text-ink2">
-                  Next due: <span className="font-bold text-ink">{formatINR(instalmentRemaining(next))}</span> on {dayMonth(next.dueDate)}
+                  {t.rich('fees.nextDue', {
+                    amount: <span className="font-bold text-ink">{formatINR(instalmentRemaining(next))}</span>,
+                    date: dayMonth(next.dueDate),
+                  })}
                 </p>
                 {nextPill && <StatusPill variant={nextPill.variant}>{nextPill.label}</StatusPill>}
               </div>
             ) : (
-              <p className="mt-4 rounded-control bg-paper2 px-4 py-3 text-sm text-ink2">Nothing more is due this year.</p>
+              <p className="mt-4 rounded-control bg-paper2 px-4 py-3 text-sm text-ink2">{t('fees.nothingMore')}</p>
             )}
 
             {account.due > 0 ? (
               <Button size="lg" className="mt-4 w-full bg-fin text-white hover:bg-fin/90" onClick={() => openPay(account.due)}>
                 <IndianRupee />
-                Pay {formatINR(account.due)}
+                {t('payAmount', { amount: formatINR(account.due) })}
               </Button>
             ) : (
               <Button size="lg" disabled className="mt-4 w-full bg-paper2 text-ink2 ring-1 ring-line ring-inset disabled:opacity-100">
                 <CircleCheck className="text-good" />
-                All fees paid
+                {t('allFeesPaid')}
               </Button>
             )}
           </section>
 
-          <SectionCard title="Instalments" aside={`${paidCount} of ${account.instalments.length} paid`}>
+          <SectionCard title={t('fees.instalments')} aside={t('fees.paidCount', { paid: paidCount, total: account.instalments.length })}>
             <ul className="divide-y divide-line">
               {account.instalments.map((inst) => {
                 const remaining = instalmentRemaining(inst)
@@ -211,36 +227,36 @@ export default function ParentFees() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold text-ink">
-                        {inst.name}
+                        {feeName(inst.name, t)}
                         <MoneyText amount={inst.amount} className="font-bold" />
                       </p>
                       <p className="text-xs text-ink3">
                         {paid
-                          ? `Paid ${inst.paidOn ? dayMonth(inst.paidOn) : ''} · ${inst.receiptNo ?? ''}`
+                          ? t('fees.paidOn', { date: inst.paidOn ? dayMonth(inst.paidOn) : '', receipt: inst.receiptNo ?? '' })
                           : partPaid
-                            ? `${formatINR(inst.paidAmount ?? 0)} paid · ${formatINR(remaining)} left · due ${dayMonth(inst.dueDate)}`
-                            : `Due ${dayMonth(inst.dueDate)}`}
+                            ? t('fees.partPaid', { paid: formatINR(inst.paidAmount ?? 0), left: formatINR(remaining), date: dayMonth(inst.dueDate) })
+                            : t('fees.dueOn', { date: dayMonth(inst.dueDate) })}
                       </p>
                     </div>
                     {paid ? (
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         <Button size="sm" variant="outline" onClick={() => downloadReceipt(inst.receiptNo)}>
                           <Download />
-                          Download receipt
+                          {t('downloadReceipt')}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => viewReceipt(inst.receiptNo)}>
-                          View
+                          {c('view')}
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {pill && (
                           <StatusPill variant={pill.variant} size="sm">
                             {pill.label}
                           </StatusPill>
                         )}
                         <Button size="sm" className="bg-fin text-white hover:bg-fin/90" onClick={() => openPay(amountUpTo(inst))}>
-                          Pay now
+                          {t('fees.payNow')}
                         </Button>
                       </div>
                     )}
@@ -261,17 +277,17 @@ export default function ParentFees() {
               onClick={() => setStructureOpen((o) => !o)}
               className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-paper2"
             >
-              <span className="text-base font-bold text-ink">Fee structure</span>
-              <span className="flex items-center gap-2 text-sm text-ink3">
-                Class {sectionLabel(child.sectionId).split('-')[0]}
+              <span className="text-base font-bold text-ink">{t('fees.structure')}</span>
+              <span className="flex shrink-0 items-center gap-2 text-sm text-ink3">
+                {t('classSection', { section: sectionLabel(child.sectionId).split('-')[0] })}
                 <ChevronDown className={cn('size-4 transition-transform', structureOpen && 'rotate-180')} aria-hidden />
               </span>
             </button>
             {structureOpen && (
               <dl id="fee-structure" className="border-t border-line px-5 py-2 text-sm">
                 {account.heads.map((h) => (
-                  <div key={h.name} className="flex items-center justify-between py-2">
-                    <dt className="text-ink2">{h.name}</dt>
+                  <div key={h.name} className="flex items-center justify-between gap-3 py-2">
+                    <dt className="text-ink2">{feeName(h.name, t)}</dt>
                     <dd>
                       <MoneyText amount={h.amount} className="font-medium" />
                     </dd>
@@ -279,44 +295,42 @@ export default function ParentFees() {
                 ))}
                 {account.concessions.length > 0 && (
                   <>
-                    <div className="flex items-center justify-between border-t border-line py-2">
-                      <dt className="text-ink2">Total fees</dt>
+                    <div className="flex items-center justify-between gap-3 border-t border-line py-2">
+                      <dt className="text-ink2">{t('fees.totalFees')}</dt>
                       <dd>
                         <MoneyText amount={grossFees} className="font-medium" />
                       </dd>
                     </div>
-                    {account.concessions.map((c) => (
-                      <div key={c.name} className="flex items-center justify-between py-2">
-                        <dt className="font-medium text-fin">{c.name}</dt>
-                        <dd className="font-semibold text-fin tabular-nums">−{formatINR(c.amount)}</dd>
+                    {account.concessions.map((con) => (
+                      <div key={con.name} className="flex items-center justify-between gap-3 py-2">
+                        <dt className="font-medium text-fin">{feeName(con.name, t)}</dt>
+                        <dd className="font-semibold whitespace-nowrap text-fin tabular-nums">−{formatINR(con.amount)}</dd>
                       </div>
                     ))}
                   </>
                 )}
-                <div className="flex items-center justify-between border-t border-line py-2.5">
-                  <dt className="font-bold text-ink">{account.concessions.length ? 'Total payable' : 'Total'}</dt>
+                <div className="flex items-center justify-between gap-3 border-t border-line py-2.5">
+                  <dt className="font-bold text-ink">{account.concessions.length ? t('fees.totalPayable') : c('total')}</dt>
                   <dd>
                     <MoneyText amount={account.annualFee} className="font-extrabold" />
                   </dd>
                 </div>
                 {!account.heads.some((h) => h.name === 'Transport') && (
-                  <p className="pb-2 text-xs text-ink3">Transport is not included: {child.firstName} doesn't use the school bus.</p>
+                  <p className="pb-2 text-xs text-ink3">{t('fees.noTransport', { name: child.firstName })}</p>
                 )}
               </dl>
             )}
           </section>
 
           <section aria-labelledby="payment-history">
-            <div className="mb-2 flex items-baseline justify-between gap-3">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
               <h2 id="payment-history" className="text-base font-bold text-ink">
-                Payment history
+                {t('fees.history')}
               </h2>
-              <span className="text-sm text-ink3">
-                {payments.length} {payments.length === 1 ? 'payment' : 'payments'}
-              </span>
+              <span className="text-sm text-ink3">{t('fees.paymentCount', { count: payments.length })}</span>
             </div>
             <DataTable
-              label="Payment history"
+              label={t('fees.history')}
               data={payments}
               columns={historyColumns}
               getRowId={(p) => p.id}
@@ -327,15 +341,13 @@ export default function ParentFees() {
                 <EmptyState
                   compact
                   module="fin"
-                  title="No payments yet"
-                  description="Payments you make appear here with their receipts."
-                  action={account.due > 0 ? { label: `Pay ${formatINR(account.due)}`, onClick: () => openPay(account.due) } : undefined}
+                  title={t('fees.noPaymentsTitle')}
+                  description={t('fees.noPaymentsDesc')}
+                  action={account.due > 0 ? { label: t('payAmount', { amount: formatINR(account.due) }), onClick: () => openPay(account.due) } : undefined}
                 />
               }
             />
-            <p className="mt-2 text-xs text-ink3">
-              Last updated {formatDate(parseISODate(TODAY_ISO))}. Receipts are also sent to the parent's registered email.
-            </p>
+            <p className="mt-2 text-xs text-ink3">{t('fees.lastUpdated', { date: formatDate(parseISODate(TODAY_ISO)) })}</p>
           </section>
         </div>
       </div>

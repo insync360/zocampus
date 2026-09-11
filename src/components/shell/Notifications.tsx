@@ -6,6 +6,7 @@ import { MODULES } from '@/lib/design'
 import { formatDateTime } from '@/lib/format'
 import { getNotifications, TODAY_ISO, type NotificationItem } from '@/mock'
 import { useDataStore, useLiveData, useSession, type AppRole } from '@/store'
+import { useT } from '@/i18n'
 import { toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,9 +25,10 @@ const DESTINATIONS: Record<NotificationItem['kind'], string[]> = {
   task: ['/staff/class/marks'],
 }
 
-/** Bell with the five latest items for the role. */
+/** Bell with the five latest items for the role. Item titles are notice titles and names, so they stay as written. */
 export function Notifications({ role }: { role: AppRole }) {
   useLiveData()
+  const t = useT('shell')
   const user = useSession((s) => s.currentUser)
   const markAnnouncementRead = useDataStore((s) => s.markAnnouncementRead)
   const navigate = useNavigate()
@@ -52,13 +54,13 @@ export function Notifications({ role }: { role: AppRole }) {
 
   function markAll() {
     items.filter((n) => n.unread).forEach(markRead)
-    toast.success('Notifications marked as read')
+    toast.success(t('markedRead'))
   }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative text-ink2">
+        <Button variant="ghost" size="icon" aria-label={unread ? t('notificationsUnread', { count: unread }) : t('notifications')} className="relative text-ink2">
           <Bell className="size-5" />
           {unread > 0 && (
             <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-role px-1 text-[10px] font-bold text-white ring-2 ring-paper tabular-nums">
@@ -68,12 +70,12 @@ export function Notifications({ role }: { role: AppRole }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-96 p-0">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <p className="text-sm font-bold text-ink">Notifications</p>
-          <span className="text-xs text-ink3">{unread ? `${unread} unread` : 'All caught up'}</span>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <p className="text-sm font-bold text-ink">{t('notifications')}</p>
+          <span className="text-xs text-ink3">{unread ? t('unread', { count: unread }) : t('allCaughtUp')}</span>
         </div>
         {latest.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-ink3">Nothing new. Notices and approvals will appear here.</p>
+          <p className="px-4 py-8 text-center text-sm text-ink3">{t('nothingNew')}</p>
         ) : (
           latest.map((n) => {
             const Icon = MODULES[n.module].icon
@@ -86,22 +88,22 @@ export function Notifications({ role }: { role: AppRole }) {
                   <span className={cn('block text-sm leading-snug', n.unread ? 'font-semibold text-ink' : 'text-ink2')}>{n.title}</span>
                   <span className="block text-xs text-ink3">{formatDateTime(n.at, TODAY_ISO)}</span>
                 </span>
-                {n.unread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-role" aria-label="Unread" />}
+                {n.unread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-role" aria-label={t('unreadDot')} />}
               </DropdownMenuItem>
             )
           })
         )}
         <DropdownMenuSeparator className="my-0" />
         <div className="flex">
-          <DropdownMenuItem disabled={!unread} onSelect={markAll} className="flex-1 justify-center rounded-none py-2.5 font-semibold text-role">
-            Mark all as read
+          <DropdownMenuItem disabled={!unread} onSelect={markAll} className="flex-1 justify-center rounded-none py-2.5 text-center font-semibold text-role">
+            {t('markAllRead')}
           </DropdownMenuItem>
           {DESTINATIONS.announcement.some((p) => paths.includes(p)) && (
             <DropdownMenuItem
               onSelect={() => navigate(DESTINATIONS.announcement.find((p) => paths.includes(p))!)}
-              className="flex-1 justify-center rounded-none py-2.5 font-semibold text-ink2"
+              className="flex-1 justify-center rounded-none py-2.5 text-center font-semibold text-ink2"
             >
-              View all
+              {t('viewAll')}
             </DropdownMenuItem>
           )}
         </div>

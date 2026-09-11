@@ -1,4 +1,5 @@
 import { cbseGrade } from '@/lib/grades'
+import { translate } from '@/i18n'
 import type { ExamStatus } from '@/mock'
 
 // The grade-pill colour rule lives next to cbseGrade (one helper for every marks screen).
@@ -6,24 +7,33 @@ export { gradeVariant } from '@/lib/grades'
 
 export type ParsedMark = { state: 'empty' } | { state: 'ok'; value: number } | { state: 'error'; message: string }
 
-/** Whole or half marks from 0 to max. Blank means "not entered yet". */
+/** Whole or half marks from 0 to max. Blank means "not entered yet". Messages follow the active language (English in the console). */
 export function parseMark(raw: string, max: number): ParsedMark {
   const text = raw.trim()
   if (!text) return { state: 'empty' }
-  if (!/^\d+(\.5)?$/.test(text)) return { state: 'error', message: `Enter 0 to ${max}` }
+  if (!/^\d+(\.5)?$/.test(text)) return { state: 'error', message: translate('marks', 'error.range', { max }) }
   const value = Number(text)
-  if (value > max) return { state: 'error', message: `Above max ${max}` }
+  if (value > max) return { state: 'error', message: translate('marks', 'error.aboveMax', { max }) }
   return { state: 'ok', value }
 }
 
 /** CBSE grade on the percentage (A1 91–100 … E below 33). */
 export const gradeOf = (value: number, max: number) => cbseGrade((value / max) * 100)
 
+/** Exam status wording for the exam selector, read in the active language. */
 export const EXAM_STATUS_LABEL: Record<ExamStatus, string> = {
-  draft: 'draft',
-  marks_entry: 'marks entry',
-  moderation: 'in moderation',
-  published: 'published, read-only',
+  get draft() {
+    return translate('marks', 'examStatus.draft')
+  },
+  get marks_entry() {
+    return translate('marks', 'examStatus.marks_entry')
+  },
+  get moderation() {
+    return translate('marks', 'examStatus.moderation')
+  },
+  get published() {
+    return translate('marks', 'examStatus.published')
+  },
 }
 
 export const round1 = (n: number) => Math.round(n * 10) / 10
@@ -54,4 +64,7 @@ export function computeStats(scored: { name: string; value: number }[], absent: 
 }
 
 /** "Aarav Shah, Diya Rao +2 more" */
-export const namesText = (names: string[]) => `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2} more` : ''}`
+export const namesText = (names: string[]) => {
+  const shown = names.slice(0, 2).join(', ')
+  return names.length > 2 ? translate('marks', 'names.more', { names: shown, count: names.length - 2 }) : shown
+}

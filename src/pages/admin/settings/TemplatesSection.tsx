@@ -72,12 +72,16 @@ export function TemplatesSection({ onNavigate }: SectionProps) {
                 </SelectContent>
               </Select>
             </Field>
-            <Field id="tl-ui" label="Your app language" hint="Stored for your account.">
+            <Field
+              id="tl-ui"
+              label="Your app language"
+              hint="Remembered for your account, the same setting as the user menu. It applies to the parent and staff portals; the console stays in English for now."
+            >
               <Select
                 value={language}
                 onValueChange={(v) => {
                   setLanguage(v as UiLanguage)
-                  toast.success('App language saved', { description: UI_LANGUAGES.find((l) => l.value === v)?.label })
+                  toast.success('App language saved', { description: `${UI_LANGUAGES.find((l) => l.value === v)?.label} · parent and staff portals` })
                 }}
               >
                 <SelectTrigger id="tl-ui" className="w-full bg-paper">

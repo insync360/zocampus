@@ -2,6 +2,7 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Rows2, Rows4, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
+import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -110,6 +111,7 @@ export function DataTable<T>({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(columns.filter((c) => c.defaultHidden).map((c) => c.id)))
   const [density, setDensity] = useState<Density>(defaultDensity)
+  const t = useT('ui')
 
   const visibleColumns = columns.filter((c) => !hidden.has(c.id))
   const hideableColumns = columns.filter((c) => c.hideable !== false)
@@ -177,11 +179,11 @@ export function DataTable<T>({
         <div className="min-w-0 flex-1">{toolbar}</div>
         {controls && (
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-control border border-line bg-paper p-0.5" role="group" aria-label="Row density">
+          <div className="inline-flex rounded-control border border-line bg-paper p-0.5" role="group" aria-label={t('dataTable.rowDensity')}>
             {(
               [
-                ['comfortable', Rows2, 'Comfortable rows'],
-                ['dense', Rows4, 'Dense rows'],
+                ['comfortable', Rows2, t('dataTable.comfortable')],
+                ['dense', Rows4, t('dataTable.dense')],
               ] as const
             ).map(([value, Icon, text]) => (
               <button
@@ -205,11 +207,11 @@ export function DataTable<T>({
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="h-9">
                   <Columns3 />
-                  Columns
+                  {t('dataTable.columns')}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                <DropdownMenuLabel>{t('dataTable.showColumns')}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {hideableColumns.map((c) => (
                   <DropdownMenuCheckboxItem
@@ -237,15 +239,15 @@ export function DataTable<T>({
       )}
 
       {selectable && selectedRows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-control bg-role-tint px-4 py-2 ring-1 ring-role/20 ring-inset" role="region" aria-label="Bulk actions">
-          <span className="text-sm font-bold text-ink">{formatNumber(selectedRows.length)} selected</span>
+        <div className="flex flex-wrap items-center gap-3 rounded-control bg-role-tint px-4 py-2 ring-1 ring-role/20 ring-inset" role="region" aria-label={t('dataTable.bulkActions')}>
+          <span className="text-sm font-bold text-ink">{t('dataTable.selected', { count: formatNumber(selectedRows.length) })}</span>
           {selectedRows.length < data.length && (
             <button
               type="button"
               className="cursor-pointer rounded-sm text-sm font-semibold text-role hover:underline"
               onClick={() => setSelected(new Set(data.map(getRowId)))}
             >
-              Select all {formatNumber(data.length)}
+              {t('dataTable.selectAll', { count: formatNumber(data.length) })}
             </button>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -256,7 +258,7 @@ export function DataTable<T>({
               </Button>
             ))}
             <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-              Clear selection
+              {t('dataTable.clearSelection')}
             </Button>
           </div>
         </div>
@@ -269,7 +271,7 @@ export function DataTable<T>({
               {selectable && (
                 <th scope="col" className="w-11 px-3 shadow-[inset_0_-1px_0_var(--color-line)]">
                   <Checkbox
-                    aria-label="Select all rows on this page"
+                    aria-label={t('dataTable.selectPage')}
                     checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
                     onCheckedChange={(c) => togglePage(c === true)}
                   />
@@ -315,7 +317,7 @@ export function DataTable<T>({
               <tr>
                 <td colSpan={colSpan}>
                   {emptyState ?? (
-                    <EmptyState compact title="Nothing here yet" description="Clear the filters or add a new record to see it here." />
+                    <EmptyState compact title={t('dataTable.emptyTitle')} description={t('dataTable.emptyDescription')} />
                   )}
                 </td>
               </tr>
@@ -349,7 +351,7 @@ export function DataTable<T>({
                   >
                     {selectable && (
                       <td className={cn('border-b border-line px-3 group-last/row:border-0', cellHeight)} onClick={(e) => e.stopPropagation()}>
-                        <Checkbox aria-label="Select row" checked={isSelected} onCheckedChange={(c) => toggleRow(id, c === true)} />
+                        <Checkbox aria-label={t('dataTable.selectRow')} checked={isSelected} onCheckedChange={(c) => toggleRow(id, c === true)} />
                       </td>
                     )}
                     {visibleColumns.map((c) => (
@@ -383,12 +385,15 @@ export function DataTable<T>({
       {pagination && sorted.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink3">
           <span className="tabular-nums">
-            Showing {formatNumber(safePage * pageSize + 1)}–{formatNumber(Math.min((safePage + 1) * pageSize, sorted.length))} of{' '}
-            {formatNumber(sorted.length)}
+            {t('dataTable.showing', {
+              from: formatNumber(safePage * pageSize + 1),
+              to: formatNumber(Math.min((safePage + 1) * pageSize, sorted.length)),
+              total: formatNumber(sorted.length),
+            })}
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="flex items-center gap-2">
-              Rows per page
+              {t('dataTable.rowsPerPage')}
               <Select
                 value={String(pageSize)}
                 onValueChange={(v) => {
@@ -396,7 +401,7 @@ export function DataTable<T>({
                   setPage(0)
                 }}
               >
-                <SelectTrigger size="sm" aria-label="Rows per page" className="bg-paper">
+                <SelectTrigger size="sm" aria-label={t('dataTable.rowsPerPage')} className="bg-paper">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -409,16 +414,16 @@ export function DataTable<T>({
               </Select>
             </span>
             <span className="tabular-nums">
-              Page {safePage + 1} of {pageCount}
+              {t('dataTable.pageOf', { page: formatNumber(safePage + 1), pages: formatNumber(pageCount) })}
             </span>
             <div className="flex gap-1">
-              <Button variant="outline" size="icon-sm" aria-label="Previous page" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+              <Button variant="outline" size="icon-sm" aria-label={t('dataTable.previousPage')} disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
                 <ChevronLeft />
               </Button>
               <Button
                 variant="outline"
                 size="icon-sm"
-                aria-label="Next page"
+                aria-label={t('dataTable.nextPage')}
                 disabled={safePage >= pageCount - 1}
                 onClick={() => setPage(safePage + 1)}
               >

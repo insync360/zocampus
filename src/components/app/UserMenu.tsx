@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Languages, LogOut, Repeat } from 'lucide-react'
-import { ROLE_PROFILES, useSession, type UiLanguage } from '@/store'
+import { getChildrenOf, sectionLabel } from '@/mock'
+import { useSession } from '@/store'
+import { isConsoleRole, LANGUAGE_NAME, LANGUAGES, translate, useT, type Lang } from '@/i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,10 +16,12 @@ import {
 import { Avatar } from './Avatar'
 import { toast } from './Toast'
 
-const LANGUAGES: Record<UiLanguage, string> = { en: 'English', hi: 'हिन्दी', kn: 'ಕನ್ನಡ' }
-
-/** Signed-in user with a dropdown: language (UI only), "Switch role" (development builds only) and sign out. */
+/**
+ * Signed-in user with a dropdown: language (applies instantly to the parent and staff portals and is remembered
+ * per user; the console stays in English), "Switch role" (development builds only) and sign out.
+ */
 export function UserMenu() {
+  const t = useT('shell')
   const user = useSession((s) => s.currentUser)
   const role = useSession((s) => s.currentRole)
   const language = useSession((s) => s.language)
@@ -26,36 +30,46 @@ export function UserMenu() {
   const navigate = useNavigate()
   if (!user || !role) return null
 
+  const console = isConsoleRole(role)
+  const title =
+    user.kind === 'guardian'
+      ? t('parentOf', { children: getChildrenOf(user.id).map((c) => `${c.firstName} (${sectionLabel(c.sectionId)})`).join(t('and')) })
+      : user.title
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left hover:bg-paper2">
         <Avatar name={user.name} size="sm" />
         <span className="hidden min-w-0 sm:block">
           <span className="block max-w-40 truncate text-sm leading-tight font-semibold text-ink">{user.name}</span>
-          <span className="block text-xs leading-tight text-ink3">{ROLE_PROFILES[role].label}</span>
+          <span className="block max-w-40 truncate text-xs leading-tight text-ink3">{t(`role.${role}`)}</span>
         </span>
         <ChevronDown className="size-4 text-ink3" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuLabel className="font-normal">
           <p className="font-semibold text-ink">{user.name}</p>
-          <p className="text-xs text-ink3">{user.title}</p>
+          <p className="text-xs text-ink3">{title}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="flex items-center gap-2 text-xs font-semibold text-ink3">
           <Languages className="size-3.5" aria-hidden />
-          Language
+          {t('language')}
         </DropdownMenuLabel>
+        {console && <p className="px-2 pb-1.5 text-[11px] leading-snug text-ink3">{t('consoleEnglish')}</p>}
         <DropdownMenuRadioGroup
           value={language}
           onValueChange={(v) => {
-            setLanguage(v as UiLanguage)
-            toast.info(`Language set to ${LANGUAGES[v as UiLanguage]}`, { description: 'Translations arrive in a later step.' })
+            const next = v as Lang
+            setLanguage(next)
+            // In the new language, so the confirmation reads the way the screen now does.
+            toast.info(translate('shell', 'languageSet', { language: LANGUAGE_NAME[next] }, console ? 'en' : next))
           }}
         >
-          {(Object.keys(LANGUAGES) as UiLanguage[]).map((l) => (
-            <DropdownMenuRadioItem key={l} value={l} lang={l}>
-              {LANGUAGES[l]}
+          {LANGUAGES.map((l) => (
+            <DropdownMenuRadioItem key={l.value} value={l.value} lang={l.value}>
+              {l.name}
+              {l.value !== 'en' && <span className="ml-auto text-xs text-ink3">{l.english}</span>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -63,19 +77,19 @@ export function UserMenu() {
         {import.meta.env.DEV && (
           <DropdownMenuItem onSelect={() => navigate('/switch')}>
             <Repeat />
-            Switch role
-            <span className="ml-auto text-[10px] font-bold tracking-wide text-ink3 uppercase">Dev</span>
+            {t('switchRole')}
+            <span className="ml-auto text-[10px] font-bold tracking-wide text-ink3 uppercase">{t('dev')}</span>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
           onSelect={() => {
             signOut()
             navigate('/switch')
-            toast.info('Signed out')
+            toast.info(t('signedOut'))
           }}
         >
           <LogOut />
-          Sign out
+          {t('signOut')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

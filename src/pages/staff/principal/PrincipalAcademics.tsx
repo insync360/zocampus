@@ -18,27 +18,36 @@ import {
   TODAY_ISO,
   WEEK_START_ISO,
   type Chapter,
+  type ChapterStatus,
   type Exam,
   type SyllabusGapRow,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useT, type Key, type TFunction } from '@/i18n'
 import { DataTable, EmptyState, PageHeader, SectionCard, SidePanel, StatusDot, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { CHAPTER_STATUS, gapStatus, isOverdue, targetRange } from '../class/syllabus'
 import { gradeVariant, round1 } from '../marks/grading'
 import { FilterChips } from './FilterChips'
+import { gapLabel } from './labels'
 import { useQueryParam } from './useQueryParam'
 
 const TABS = ['syllabus', 'exams'] as const
 type Tab = (typeof TABS)[number]
 type SyllabusFilter = 'all' | 'behind' | 'stale'
 
+const CHAPTER_LABEL: Record<ChapterStatus, Key<'principal'>> = {
+  not_started: 'chapter.not_started',
+  in_progress: 'chapter.in_progress',
+  completed: 'chapter.completed',
+}
+
 const teacherName = (id: string) => getStaff(id)?.name ?? id
 const daysSince = (iso: string) => Math.round((parseISODate(TODAY_ISO).getTime() - parseISODate(iso).getTime()) / 86_400_000)
-const agoText = (iso: string) => {
+const agoText = (iso: string, t: TFunction<'principal'>) => {
   const d = daysSince(iso)
-  return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+  return d === 0 ? t('ago.today') : d === 1 ? t('ago.yesterday') : t('ago.days', { count: d })
 }
 const isBehind = (r: SyllabusGapRow) => r.gap > 10
 
@@ -50,19 +59,21 @@ export default function PrincipalAcademics() {
 
 function AcademicsPage() {
   useLiveData()
+  const t = useT('principal')
+  const tc = useT('common')
   const [rawTab, setTab] = useTabParam<Tab>('syllabus')
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? rawTab : 'syllabus'
   const behind = getSchoolSyllabus().filter(isBehind).length
 
   return (
     <>
-      <PageHeader module="aca" title="Academics" subtitle="Syllabus progress and exams across the school" />
+      <PageHeader module="aca" title={t('aca.title')} subtitle={t('aca.subtitle')} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="syllabus" count={behind || undefined}>
-            Syllabus
+            {tc('syllabus')}
           </TabsTrigger>
-          <TabsTrigger value="exams">Exams</TabsTrigger>
+          <TabsTrigger value="exams">{t('aca.tab.exams')}</TabsTrigger>
         </TabsList>
         <TabsContent value="syllabus">
           <SyllabusTab />
@@ -77,6 +88,8 @@ function AcademicsPage() {
 
 // ── Syllabus ──────────────────────────────────────────────────────────────────
 function SyllabusTab() {
+  const t = useT('principal')
+  const tc = useT('common')
   const [rawFilter, setFilter] = useQueryParam('filter')
   const filter: SyllabusFilter = rawFilter === 'behind' || rawFilter === 'stale' ? rawFilter : 'all'
   const [selected, setSelected] = useState<SyllabusGapRow | null>(null)
@@ -89,7 +102,7 @@ function SyllabusTab() {
   const columns: Column<SyllabusGapRow>[] = [
     {
       id: 'class',
-      header: 'Class · subject',
+      header: t('aca.col.classSubject'),
       hideable: false,
       sortable: true,
       accessor: (r) => `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)}`,
@@ -99,38 +112,35 @@ function SyllabusTab() {
         </span>
       ),
     },
-    { id: 'teacher', header: 'Teacher', sortable: true, accessor: (r) => teacherName(r.teacherId) },
-    { id: 'expected', header: 'Expected', align: 'right', width: '110px', sortable: true, accessor: (r) => r.expectedPct, cell: (r) => <span className="text-ink2 tabular-nums">{r.expectedPct}%</span> },
-    { id: 'actual', header: 'Actual', align: 'right', width: '100px', sortable: true, accessor: (r) => r.actualPct, cell: (r) => <span className="font-semibold text-ink tabular-nums">{r.actualPct}%</span> },
+    { id: 'teacher', header: t('aca.col.teacher'), sortable: true, accessor: (r) => teacherName(r.teacherId) },
+    { id: 'expected', header: t('aca.col.expected'), align: 'right', width: '110px', sortable: true, accessor: (r) => r.expectedPct, cell: (r) => <span className="text-ink2 tabular-nums">{r.expectedPct}%</span> },
+    { id: 'actual', header: t('aca.col.actual'), align: 'right', width: '100px', sortable: true, accessor: (r) => r.actualPct, cell: (r) => <span className="font-semibold text-ink tabular-nums">{r.actualPct}%</span> },
     {
       id: 'gap',
-      header: 'Gap',
+      header: t('aca.col.gap'),
       width: '140px',
       sortable: true,
       accessor: (r) => r.gap,
-      cell: (r) => {
-        const g = gapStatus(r.actualPct, r.expectedPct)
-        return (
-          <StatusPill size="sm" variant={g.variant}>
-            {g.label}
-          </StatusPill>
-        )
-      },
+      cell: (r) => (
+        <StatusPill size="sm" variant={gapStatus(r.actualPct, r.expectedPct).variant}>
+          {gapLabel(r.actualPct, r.expectedPct, t)}
+        </StatusPill>
+      ),
     },
     {
       id: 'updated',
-      header: 'Last updated',
+      header: t('aca.col.updated'),
       width: '210px',
       sortable: true,
       accessor: (r) => r.lastUpdated ?? '',
       cell: (r) =>
         r.lastUpdated ? (
-          <span className="flex items-center gap-2 whitespace-nowrap text-ink2">
+          <span className="flex items-center gap-2 text-ink2">
             {isStaleSyllabus(r) && <StatusDot variant="warn" />}
-            {formatDate(parseISODate(r.lastUpdated))} · {agoText(r.lastUpdated)}
+            {formatDate(parseISODate(r.lastUpdated))} · {agoText(r.lastUpdated, t)}
           </span>
         ) : (
-          <span className="text-ink3">Never</span>
+          <span className="text-ink3">{t('aca.never')}</span>
         ),
     },
   ]
@@ -139,7 +149,7 @@ function SyllabusTab() {
     <>
       <DataTable
         key={filter}
-        label="Syllabus progress by class and subject"
+        label={t('aca.tableLabel')}
         data={visible}
         columns={columns}
         getRowId={(r) => r.id}
@@ -151,25 +161,25 @@ function SyllabusTab() {
         toolbar={
           <div className="flex flex-wrap items-center gap-3">
             <FilterChips
-              label="Filter classes"
+              label={t('aca.filterLabel')}
               value={filter}
               onChange={(v) => setFilter(v === 'all' ? null : v)}
               options={[
-                { value: 'all', label: 'All', count: rows.length },
-                { value: 'behind', label: 'Behind schedule', count: rows.filter(isBehind).length },
-                { value: 'stale', label: 'Not updated this week', count: rows.filter(isStaleSyllabus).length },
+                { value: 'all', label: tc('all'), count: rows.length },
+                { value: 'behind', label: t('aca.filter.behind'), count: rows.filter(isBehind).length },
+                { value: 'stale', label: t('aca.filter.stale'), count: rows.filter(isStaleSyllabus).length },
               ]}
             />
-            <p className="text-xs text-ink3">Behind = more than 10% behind the plan · this week = since {formatDate(parseISODate(WEEK_START_ISO))}</p>
+            <p className="text-xs text-ink3">{t('aca.filterNote', { date: formatDate(parseISODate(WEEK_START_ISO)) })}</p>
           </div>
         }
         emptyState={
           <EmptyState
             compact
             module="aca"
-            title={filter === 'behind' ? 'No class is more than 10% behind' : 'Every plan was updated this week'}
-            description="Classes that need attention appear here."
-            action={{ label: 'Show all classes', onClick: () => setFilter(null) }}
+            title={filter === 'behind' ? t('aca.empty.behind') : t('aca.empty.stale')}
+            description={t('aca.empty.desc')}
+            action={{ label: t('aca.empty.action'), onClick: () => setFilter(null) }}
           />
         }
       />
@@ -179,9 +189,12 @@ function SyllabusTab() {
 }
 
 function SyllabusPanel({ row, open, onOpenChange }: { row: SyllabusGapRow; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT('principal')
+  const tc = useT('common')
   const plan = getSyllabus(row.sectionId, row.subjectId)
   const teacher = teacherName(row.teacherId)
-  const g = gapStatus(row.actualPct, row.expectedPct)
+  const variant = gapStatus(row.actualPct, row.expectedPct).variant
+  const gap = gapLabel(row.actualPct, row.expectedPct, t)
   const label = `${sectionLabel(row.sectionId)} ${subjectShort(row.subjectId)}`
 
   return (
@@ -190,39 +203,38 @@ function SyllabusPanel({ row, open, onOpenChange }: { row: SyllabusGapRow; open:
       onOpenChange={onOpenChange}
       size="wide"
       title={label}
-      description={`${teacher} · last updated ${row.lastUpdated ? `${formatDate(parseISODate(row.lastUpdated))} (${agoText(row.lastUpdated)})` : 'never'}`}
+      description={
+        row.lastUpdated
+          ? t('aca.panel.updated', { teacher, date: formatDate(parseISODate(row.lastUpdated)), ago: agoText(row.lastUpdated, t) })
+          : t('aca.panel.never', { teacher })
+      }
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {tc('close')}
           </Button>
-          <Button onClick={() => toast.success('Teacher nudged', { description: `Reminder sent to ${teacher} · ${label} · ${g.label}` })}>
+          <Button onClick={() => toast.success(t('aca.nudged'), { description: t('aca.nudgedDesc', { teacher, label, gap }) })}>
             <Bell />
-            Nudge teacher
+            {t('aca.nudge')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <dl className="grid grid-cols-3 gap-3">
-          <Figure label="Expected" value={`${row.expectedPct}%`} />
-          <Figure label="Actual" value={`${row.actualPct}%`} />
+          <Figure label={t('aca.col.expected')} value={`${row.expectedPct}%`} />
+          <Figure label={t('aca.col.actual')} value={`${row.actualPct}%`} />
           <div className="rounded-card bg-paper2 p-3">
-            <dt className="text-xs font-semibold text-ink3">Gap</dt>
+            <dt className="text-xs font-semibold text-ink3">{t('aca.col.gap')}</dt>
             <dd className="mt-1.5">
-              <StatusPill variant={g.variant}>{g.label}</StatusPill>
+              <StatusPill variant={variant}>{gap}</StatusPill>
             </dd>
           </div>
         </dl>
         {plan ? (
           <ChapterTable chapters={plan.chapters} label={label} />
         ) : (
-          <EmptyState
-            compact
-            module="aca"
-            title="No chapter plan on School OS for this class"
-            description="Only the sample classes have chapter-by-chapter plans. These figures are the teacher's latest update."
-          />
+          <EmptyState compact module="aca" title={t('aca.noPlan.title')} description={t('aca.noPlan.desc')} />
         )}
       </div>
     </SidePanel>
@@ -231,20 +243,21 @@ function SyllabusPanel({ row, open, onOpenChange }: { row: SyllabusGapRow; open:
 
 /** The teacher's chapter list, read-only. */
 function ChapterTable({ chapters, label }: { chapters: Chapter[]; label: string }) {
-  const numberOf = new Map(chapters.map((c, i) => [c.id, i + 1]))
+  const t = useT('principal')
+  const numberOf = new Map(chapters.map((ch, i) => [ch.id, i + 1]))
   const columns: Column<Chapter>[] = [
-    { id: 'n', header: '#', width: '48px', align: 'right', cell: (c) => <span className="font-semibold text-ink3 tabular-nums">{numberOf.get(c.id)}</span> },
+    { id: 'n', header: '#', width: '48px', align: 'right', cell: (ch) => <span className="font-semibold text-ink3 tabular-nums">{numberOf.get(ch.id)}</span> },
     {
       id: 'chapter',
-      header: 'Chapter · target dates',
-      cell: (c) => (
+      header: t('aca.col.chapter'),
+      cell: (ch) => (
         <div className="py-1.5">
-          <p className="font-semibold text-ink">{c.title}</p>
+          <p className="font-semibold text-ink">{ch.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink3">
-            {targetRange(c)}
-            {isOverdue(c) && (
+            {targetRange(ch)}
+            {isOverdue(ch) && (
               <StatusPill variant="bad" size="sm">
-                Overdue
+                {t('aca.overdue')}
               </StatusPill>
             )}
           </p>
@@ -253,30 +266,35 @@ function ChapterTable({ chapters, label }: { chapters: Chapter[]; label: string 
     },
     {
       id: 'status',
-      header: 'Status',
-      width: '120px',
-      cell: (c) => (
-        <StatusPill size="sm" variant={CHAPTER_STATUS[c.status].variant}>
-          {CHAPTER_STATUS[c.status].label}
+      header: t('aca.col.status'),
+      width: '130px',
+      cell: (ch) => (
+        <StatusPill size="sm" variant={CHAPTER_STATUS[ch.status].variant}>
+          {t(CHAPTER_LABEL[ch.status])}
         </StatusPill>
       ),
     },
     {
       id: 'progress',
-      header: 'Progress',
+      header: t('aca.col.progress'),
       width: '120px',
-      cell: (c) => (
+      cell: (ch) => (
         <span className="flex items-center gap-2">
           <span className="h-1.5 w-12 overflow-hidden rounded-full bg-paper2 ring-1 ring-line ring-inset" aria-hidden>
-            <span className="block h-full rounded-full bg-aca" style={{ width: `${c.progressPct}%` }} />
+            <span className="block h-full rounded-full bg-aca" style={{ width: `${ch.progressPct}%` }} />
           </span>
-          <span className="text-xs font-semibold text-ink2 tabular-nums">{c.progressPct}%</span>
+          <span className="text-xs font-semibold text-ink2 tabular-nums">{ch.progressPct}%</span>
         </span>
       ),
     },
-    { id: 'done', header: 'Completed', width: '100px', cell: (c) => (c.actualEnd ? <span className="text-ink2">{formatDayMonth(parseISODate(c.actualEnd))}</span> : <span className="text-ink3">—</span>) },
+    {
+      id: 'done',
+      header: t('aca.col.completed'),
+      width: '110px',
+      cell: (ch) => (ch.actualEnd ? <span className="text-ink2">{formatDayMonth(parseISODate(ch.actualEnd))}</span> : <span className="text-ink3">—</span>),
+    },
   ]
-  return <DataTable label={`Chapters for ${label}`} data={chapters} columns={columns} getRowId={(c) => c.id} pagination={false} controls={false} maxHeight="none" />
+  return <DataTable label={t('aca.chaptersFor', { label })} data={chapters} columns={columns} getRowId={(ch) => ch.id} pagination={false} controls={false} maxHeight="none" />
 }
 
 function Figure({ label, value }: { label: string; value: string }) {
@@ -290,13 +308,14 @@ function Figure({ label, value }: { label: string; value: string }) {
 
 // ── Exams ─────────────────────────────────────────────────────────────────────
 function ExamsTab() {
+  const t = useT('principal')
   const exams = getAllExams()
   const published = exams.filter((e) => e.status === 'published')
   const [selectedId, setSelectedId] = useState(published[0]?.id)
   const selected = published.find((e) => e.id === selectedId)
 
   if (!exams.length) {
-    return <EmptyState module="aca" title="No exams yet" description="Exams appear here once the exam cell schedules them." />
+    return <EmptyState module="aca" title={t('aca.exams.emptyTitle')} description={t('aca.exams.emptyDesc')} />
   }
 
   return (
@@ -309,13 +328,14 @@ function ExamsTab() {
       {selected ? (
         <ExamResults exam={selected} />
       ) : (
-        <EmptyState compact module="aca" title="No published results yet" description="Pick a published exam above to see class averages and toppers." />
+        <EmptyState compact module="aca" title={t('aca.exams.noResultsTitle')} description={t('aca.exams.noResultsDesc')} />
       )}
     </div>
   )
 }
 
 function ExamCard({ exam, selected, onSelect }: { exam: Exam; selected: boolean; onSelect: () => void }) {
+  const t = useT('principal')
   const dates = exam.subjects.map((s) => s.date).sort()
   const range = `${formatDayMonth(parseISODate(dates[0]))} – ${formatDayMonth(parseISODate(dates[dates.length - 1]))}`
   const publishedOn = getExamPublishedOn(exam.id)
@@ -328,15 +348,13 @@ function ExamCard({ exam, selected, onSelect }: { exam: Exam; selected: boolean;
       <h3 className="mt-1 text-base font-bold text-ink">{exam.name}</h3>
       <div className="mt-3">
         {exam.status === 'published' ? (
-          <StatusPill variant="good">Published{publishedOn ? ` · ${formatDayMonth(parseISODate(publishedOn))}` : ''}</StatusPill>
+          <StatusPill variant="good">{publishedOn ? t('aca.exam.publishedOn', { date: formatDayMonth(parseISODate(publishedOn)) }) : t('aca.exam.published')}</StatusPill>
         ) : progress ? (
-          <StatusPill variant="warn">
-            Marks entry · {progress.done} of {progress.total} papers
-          </StatusPill>
+          <StatusPill variant="warn">{t('aca.exam.marksEntry', { done: progress.done, total: progress.total })}</StatusPill>
         ) : exam.status === 'moderation' ? (
-          <StatusPill>In moderation</StatusPill>
+          <StatusPill>{t('aca.exam.moderation')}</StatusPill>
         ) : (
-          <StatusPill>Draft</StatusPill>
+          <StatusPill>{t('aca.exam.draft')}</StatusPill>
         )}
       </div>
       {progress && (
@@ -344,7 +362,7 @@ function ExamCard({ exam, selected, onSelect }: { exam: Exam; selected: boolean;
           <div className="h-full rounded-full bg-aca" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
         </div>
       )}
-      <p className="mt-3 text-xs text-ink3">{exam.status === 'published' ? (selected ? 'Showing results below' : 'View results') : 'Results appear after publishing'}</p>
+      <p className="mt-3 text-xs text-ink3">{exam.status === 'published' ? (selected ? t('aca.exam.showing') : t('aca.exam.view')) : t('aca.exam.afterPublish')}</p>
     </>
   )
   return exam.status === 'published' ? (
@@ -362,41 +380,43 @@ function ExamCard({ exam, selected, onSelect }: { exam: Exam; selected: boolean;
 }
 
 function ExamResults({ exam }: { exam: Exam }) {
+  const t = useT('principal')
+  const tc = useT('common')
   const a = getExamAnalytics(exam.id)
   if (!a) return null
   const chart = a.bySubject.map((s) => ({ name: subjectShort(s.subjectId), avg: s.avgPct == null ? null : round1(s.avgPct) }))
 
   return (
     <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
-      <SectionCard title="Class averages" aside={exam.name}>
+      <SectionCard title={t('aca.results.classAverages')} aside={exam.name}>
         <table className="w-full text-sm">
-          <caption className="sr-only">{exam.name}: class averages and top students</caption>
+          <caption className="sr-only">{t('aca.results.caption', { exam: exam.name })}</caption>
           <thead>
             <tr className="border-b border-line bg-paper2 text-left text-xs text-ink2">
               <th scope="col" className="px-5 py-2.5 font-bold">
-                Class
+                {tc('class')}
               </th>
               <th scope="col" className="py-2.5 text-right font-bold">
-                Average
+                {t('aca.results.average')}
               </th>
               <th scope="col" className="px-4 py-2.5 font-bold">
-                Grade
+                {tc('grade')}
               </th>
               <th scope="col" className="py-2.5 pr-5 font-bold">
-                Top 3
+                {t('aca.results.top3')}
               </th>
             </tr>
           </thead>
           <tbody>
-            {a.byClass.map((c) => {
-              const grade = c.avgPct == null ? null : cbseGrade(c.avgPct)
+            {a.byClass.map((row) => {
+              const grade = row.avgPct == null ? null : cbseGrade(row.avgPct)
               return (
-                <tr key={c.sectionId} className="border-b border-line align-top last:border-0">
+                <tr key={row.sectionId} className="border-b border-line align-top last:border-0">
                   <td className="px-5 py-3 font-semibold text-ink">
-                    {sectionLabel(c.sectionId)}
-                    <span className="block text-xs font-normal text-ink3">{c.students} students</span>
+                    {sectionLabel(row.sectionId)}
+                    <span className="block text-xs font-normal text-ink3">{tc('students', { count: row.students })}</span>
                   </td>
-                  <td className="py-3 text-right font-semibold text-ink tabular-nums">{c.avgPct == null ? '—' : `${round1(c.avgPct)}%`}</td>
+                  <td className="py-3 text-right font-semibold text-ink tabular-nums">{row.avgPct == null ? '—' : `${round1(row.avgPct)}%`}</td>
                   <td className="px-4 py-3">
                     {grade && (
                       <StatusPill size="sm" variant={gradeVariant(grade)}>
@@ -406,10 +426,10 @@ function ExamResults({ exam }: { exam: Exam }) {
                   </td>
                   <td className="py-3 pr-5">
                     <ol className="space-y-0.5">
-                      {c.top.map((t, i) => (
-                        <li key={t.studentId} className="text-sm text-ink2">
+                      {row.top.map((s, i) => (
+                        <li key={s.studentId} className="text-sm text-ink2">
                           <span className="mr-1 text-xs text-ink3 tabular-nums">{i + 1}.</span>
-                          {t.name} <span className="font-semibold text-ink tabular-nums">{round1(t.pct)}%</span>
+                          {s.name} <span className="font-semibold text-ink tabular-nums">{round1(s.pct)}%</span>
                         </li>
                       ))}
                     </ol>
@@ -421,7 +441,7 @@ function ExamResults({ exam }: { exam: Exam }) {
         </table>
       </SectionCard>
 
-      <SectionCard title="Subject averages" aside="All classes">
+      <SectionCard title={t('aca.results.subjectAverages')} aside={t('aca.results.allClasses')}>
         <div className="p-5">
           <div className="h-[230px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -430,19 +450,19 @@ function ExamResults({ exam }: { exam: Exam }) {
                 <XAxis dataKey="name" interval={0} tickLine={false} axisLine={{ stroke: 'var(--color-line)' }} tick={{ fill: 'var(--color-ink3)', fontSize: 12 }} />
                 <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v: number) => `${v}%`} tickLine={false} axisLine={false} width={42} tick={{ fill: 'var(--color-ink3)', fontSize: 12 }} />
                 <Tooltip cursor={{ fill: 'var(--color-paper2)' }} content={(p) => <BarTip {...p} />} />
-                <Bar dataKey="avg" name="Average" fill="var(--color-aca)" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+                <Bar dataKey="avg" name={t('aca.results.average')} fill="var(--color-aca)" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
           <table className="mt-4 w-full text-xs">
-            <caption className="sr-only">Subject averages</caption>
+            <caption className="sr-only">{t('aca.results.subjectAverages')}</caption>
             <thead>
               <tr className="text-left text-ink3">
                 <th scope="col" className="py-1.5 font-semibold">
-                  Subject
+                  {tc('subject')}
                 </th>
                 <th scope="col" className="py-1.5 text-right font-semibold">
-                  Average
+                  {t('aca.results.average')}
                 </th>
               </tr>
             </thead>
@@ -462,12 +482,13 @@ function ExamResults({ exam }: { exam: Exam }) {
 }
 
 function BarTip({ active, payload, label }: { active?: boolean; payload?: ReadonlyArray<{ value?: unknown }>; label?: unknown }) {
+  const t = useT('principal')
   if (!active || !payload?.length) return null
   return (
     <div className="rounded-control border border-line bg-paper px-3 py-2 text-xs shadow-md">
       <p className="font-semibold text-ink">{String(label)}</p>
       <p className="text-ink2">
-        Average <span className="font-semibold text-ink tabular-nums">{String(payload[0].value)}%</span>
+        {t('aca.results.average')} <span className="font-semibold text-ink tabular-nums">{String(payload[0].value)}%</span>
       </p>
     </div>
   )

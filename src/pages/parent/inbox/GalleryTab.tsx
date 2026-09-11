@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Image, Images } from 'lucide-react'
+import { useT } from '@/i18n'
 import { formatDate, parseISODate } from '@/lib/format'
 import { galleryAlbums } from '@/mock'
 import { Dialog, EmptyState, toast } from '@/components/app'
@@ -7,6 +8,8 @@ import { Button } from '@/components/ui/button'
 
 /** Photo albums from school events. Photos are placeholders in this UI-only build. */
 export function GalleryTab() {
+  const t = useT('parentInbox')
+  const c = useT('common')
   const [albumId, setAlbumId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<number | null>(null)
   const album = galleryAlbums.find((a) => a.id === albumId)
@@ -23,7 +26,7 @@ export function GalleryTab() {
   }, [photo, album])
 
   if (galleryAlbums.length === 0) {
-    return <EmptyState module="com" icon={Images} title="No albums yet" description="Photos from school events appear here after each event." />
+    return <EmptyState module="com" icon={Images} title={t('gallery.empty.title')} description={t('gallery.empty.description')} />
   }
 
   if (!album) {
@@ -38,7 +41,9 @@ export function GalleryTab() {
           >
             <span className="relative flex aspect-[4/3] items-center justify-center bg-paper2">
               <Images className="size-12 text-ink3/50 transition-transform group-hover:scale-105" aria-hidden />
-              <span className="absolute right-3 bottom-3 rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink2 shadow-sm">{a.photoCount} photos</span>
+              <span className="absolute right-3 bottom-3 rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink2 shadow-sm">
+                {t('gallery.photos', { count: a.photoCount })}
+              </span>
             </span>
             <span className="block p-4">
               <span className="block text-base font-bold text-ink">{a.title}</span>
@@ -54,15 +59,15 @@ export function GalleryTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Button variant="outline" size="sm" onClick={() => setAlbumId(null)}>
             <ArrowLeft />
-            All albums
+            {t('gallery.allAlbums')}
           </Button>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-bold text-ink">{album.title}</h3>
             <p className="text-xs text-ink3">
-              {formatDate(parseISODate(album.date), { year: true })} · {album.photoCount} photos
+              {formatDate(parseISODate(album.date), { year: true })} · {t('gallery.photos', { count: album.photoCount })}
             </p>
           </div>
         </div>
@@ -73,7 +78,7 @@ export function GalleryTab() {
             key={n}
             type="button"
             onClick={() => setPhoto(n)}
-            aria-label={`Open photo ${n} of ${album.photoCount}`}
+            aria-label={t('gallery.openPhoto', { n, total: album.photoCount })}
             className="relative flex aspect-square cursor-pointer items-center justify-center rounded-control bg-paper2 ring-1 ring-line ring-inset hover:ring-2 hover:ring-role"
           >
             <Image className="size-8 text-ink3/50" aria-hidden />
@@ -87,20 +92,20 @@ export function GalleryTab() {
         onOpenChange={(o) => !o && setPhoto(null)}
         size="lg"
         title={album.title}
-        description={photo != null ? `Photo ${photo} of ${album.photoCount}` : undefined}
+        description={photo != null ? t('gallery.photoOf', { n: photo, total: album.photoCount }) : undefined}
         footer={
           <>
             <Button variant="outline" disabled={photo === 1} onClick={() => setPhoto((p) => (p == null ? p : p - 1))}>
               <ChevronLeft />
-              Previous
+              {c('previous')}
             </Button>
             <Button variant="outline" disabled={photo === album.photoCount} onClick={() => setPhoto((p) => (p == null ? p : p + 1))}>
-              Next
+              {c('next')}
               <ChevronRight />
             </Button>
-            <Button onClick={() => toast.success('Photo downloaded', { description: `${album.title}, photo ${photo}` })}>
+            <Button onClick={() => toast.success(t('gallery.downloaded'), { description: t('gallery.downloadedDesc', { album: album.title, n: photo ?? '' }) })}>
               <Download />
-              Download
+              {c('download')}
             </Button>
           </>
         }
@@ -108,7 +113,7 @@ export function GalleryTab() {
         <div className="flex aspect-video items-center justify-center rounded-card bg-paper2">
           <Image className="size-16 text-ink3/50" aria-hidden />
         </div>
-        <p className="mt-2 text-center text-xs text-ink3">Use ← and → to move between photos.</p>
+        <p className="mt-2 text-center text-xs text-ink3">{t('gallery.keys')}</p>
       </Dialog>
     </div>
   )

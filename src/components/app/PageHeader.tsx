@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 import type { ModuleKey } from '@/lib/design'
 import { ModuleChip } from './ModuleChip'
 
@@ -17,6 +18,7 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, subtitle, back, module, actions, className }: PageHeaderProps) {
+  const c = useT('common')
   return (
     <header className={cn('flex flex-wrap items-end justify-between gap-4 pb-6', className)}>
       <div className="min-w-0">
@@ -26,7 +28,7 @@ export function PageHeader({ title, subtitle, back, module, actions, className }
             className="mb-2 inline-flex items-center gap-1 rounded-sm text-sm font-medium text-ink3 hover:text-ink"
           >
             <ArrowLeft className="size-4" aria-hidden />
-            {back.label ?? 'Back'}
+            {back.label ?? c('back')}
           </Link>
         )}
         {module && <ModuleChip module={module} className="mb-2" />}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, FileText } from 'lucide-react'
-import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
+import { useT } from '@/i18n'
+import { formatDate, formatMonthYear, monthName, parseISODate } from '@/lib/format'
 import {
   attendancePctOf,
   fullName,
@@ -20,12 +21,14 @@ const daysBetween = (a: string, b: string) => Math.round((parseISODate(b).getTim
 
 /** Monthly progress reports: list on the left, the selected report on the right. */
 export function ReportsTab({ child }: { child: Student }) {
+  const t = useT('parentLearn')
+  const c = useT('common')
   const reports = getReportsFor(child.id)
   const [selectedId, setSelectedId] = useState(reports[0]?.id)
   const report = reports.find((r) => r.id === selectedId) ?? reports[0]
 
   if (!report) {
-    return <EmptyState module="stu" title="No reports yet" description="Monthly progress reports appear here when the class teacher publishes them." />
+    return <EmptyState module="stu" title={t('reports.empty.title')} description={t('reports.empty.description')} />
   }
 
   const teacher = getStaff(getSection(child.sectionId)?.classTeacherId ?? '')
@@ -34,18 +37,19 @@ export function ReportsTab({ child }: { child: Student }) {
   const monthPct = attendancePctOf(records.filter((r) => r.date.startsWith(report.month)))
   const termPct = attendancePctOf(records.filter((r) => r.date.slice(0, 7) <= report.month))
 
+  // Remark values are the class teacher's own words (mock data) and stay as written.
   const fields: [string, string, string?][] = [
-    ['Attendance', `${monthPct}%`, `Term to date ${termPct}%`],
-    ['Academics', remark.academics],
-    ['Behaviour', remark.behaviour],
-    ['Sports', remark.sports],
-    ['Interest', remark.interest],
+    [c('attendance'), `${monthPct}%`, t('reports.termToDate', { pct: termPct })],
+    [t('reports.academics'), remark.academics],
+    [t('reports.behaviour'), remark.behaviour],
+    [t('reports.sports'), remark.sports],
+    [t('reports.interest'), remark.interest],
   ]
 
   return (
     <MasterDetail
       className="min-h-[520px]"
-      listTitle="Monthly reports"
+      listTitle={t('reports.listTitle')}
       list={reports.map((r) => (
         <MasterListItem key={r.id} selected={r.id === report.id} onClick={() => setSelectedId(r.id)}>
           <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-stu-tint text-stu">
@@ -53,27 +57,33 @@ export function ReportsTab({ child }: { child: Student }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-ink">{formatMonthYear(r.month)}</span>
-            <span className="block text-xs text-ink3">Published {formatDate(parseISODate(r.publishedOn))}</span>
+            <span className="block text-xs text-ink3">{t('reports.publishedOn', { date: formatDate(parseISODate(r.publishedOn)) })}</span>
           </span>
-          {daysBetween(r.publishedOn, TODAY_ISO) <= 7 && <StatusPill size="sm">New</StatusPill>}
+          {daysBetween(r.publishedOn, TODAY_ISO) <= 7 && <StatusPill size="sm">{t('reports.new')}</StatusPill>}
         </MasterListItem>
       ))}
       detail={
         <article className="flex flex-col gap-6 p-6">
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
-            <div className="flex items-center gap-4">
+            <div className="flex min-w-0 items-center gap-4">
               <Avatar name={fullName(child)} size="lg" />
-              <div>
-                <p className="text-xs font-bold tracking-wide text-stu uppercase">Progress report</p>
+              <div className="min-w-0">
+                <p className="text-xs font-bold tracking-wide text-stu uppercase">{t('reports.progressReport')}</p>
                 <h3 className="text-xl font-bold text-ink">{fullName(child)}</h3>
                 <p className="text-sm text-ink3">
-                  Class {sectionLabel(child.sectionId)} · Roll {child.rollNo} · {formatMonthYear(report.month)}
+                  {t('reports.meta', { class: sectionLabel(child.sectionId), roll: child.rollNo, month: formatMonthYear(report.month) })}
                 </p>
               </div>
             </div>
-            <Button onClick={() => toast.success('Report downloaded', { description: `${report.title}, ${fullName(child)} (PDF)` })}>
+            <Button
+              onClick={() =>
+                toast.success(t('reports.downloaded'), {
+                  description: t('reports.downloadedDesc', { month: monthName(Number(report.month.slice(5, 7)) - 1, 'long'), name: fullName(child) }),
+                })
+              }
+            >
               <Download />
-              Download PDF
+              {t('reports.downloadPdf')}
             </Button>
           </header>
 
@@ -88,7 +98,7 @@ export function ReportsTab({ child }: { child: Student }) {
           </dl>
 
           <section>
-            <h4 className="mb-2 text-sm font-bold text-ink">Teacher observation</h4>
+            <h4 className="mb-2 text-sm font-bold text-ink">{t('reports.observation')}</h4>
             <blockquote className="rounded-card border-l-4 border-stu bg-stu-tint px-4 py-3 text-sm text-ink2">“{remark.observation}”</blockquote>
           </section>
 
@@ -96,8 +106,8 @@ export function ReportsTab({ child }: { child: Student }) {
             <footer className="flex items-center gap-3 border-t border-line pt-4">
               <Avatar name={teacher.name} size="sm" />
               <div>
-                <p className="text-sm font-semibold text-ink">{teacher.name}, Class teacher</p>
-                <p className="text-xs text-ink3">Signed {formatDate(parseISODate(report.publishedOn))}</p>
+                <p className="text-sm font-semibold text-ink">{t('reports.classTeacher', { name: teacher.name })}</p>
+                <p className="text-xs text-ink3">{t('reports.signed', { date: formatDate(parseISODate(report.publishedOn)) })}</p>
               </div>
             </footer>
           )}

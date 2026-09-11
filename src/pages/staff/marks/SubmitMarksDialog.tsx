@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cbseGrade } from '@/lib/grades'
+import { useT } from '@/i18n'
 import { Dialog, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { gradeVariant, namesText, round1, type MarksStats } from './grading'
@@ -15,25 +16,29 @@ interface SubmitMarksDialogProps {
 
 /** Confirmation with the class average and the highest and lowest marks. */
 export function SubmitMarksDialog({ open, onOpenChange, title, max, stats, onConfirm }: SubmitMarksDialogProps) {
+  const t = useT('marks')
+  const c = useT('common')
   const avgPct = stats.average == null ? null : (stats.average / max) * 100
+  const highestNames = stats.highest && namesText(stats.highest.names)
+  const lowestNames = stats.lowest && namesText(stats.lowest.names)
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      description="After you submit, the marks are locked and go to the HOD for moderation."
+      description={t('submit.desc')}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Back
+            {c('back')}
           </Button>
-          <Button onClick={onConfirm}>Submit marks</Button>
+          <Button onClick={onConfirm}>{t('submit.confirm')}</Button>
         </>
       }
     >
       <dl className="grid grid-cols-3 gap-3">
         <Figure
-          label="Class average"
+          label={t('summary.average')}
           value={stats.average == null ? '—' : `${round1(stats.average)}/${max}`}
           sub={
             avgPct != null && (
@@ -46,22 +51,24 @@ export function SubmitMarksDialog({ open, onOpenChange, title, max, stats, onCon
             )
           }
         />
-        <Figure label="Highest" value={stats.highest ? `${stats.highest.value}/${max}` : '—'} sub={stats.highest && namesText(stats.highest.names)} />
-        <Figure label="Lowest" value={stats.lowest ? `${stats.lowest.value}/${max}` : '—'} sub={stats.lowest && namesText(stats.lowest.names)} />
+        <Figure label={t('submit.highest')} value={stats.highest ? `${stats.highest.value}/${max}` : '—'} sub={highestNames} subTitle={highestNames} />
+        <Figure label={t('submit.lowest')} value={stats.lowest ? `${stats.lowest.value}/${max}` : '—'} sub={lowestNames} subTitle={lowestNames} />
       </dl>
-      <p className="mt-4 text-sm text-ink2">
-        {stats.present} with marks · {stats.absent} absent · {stats.total} students
-      </p>
+      <p className="mt-4 text-sm text-ink2">{t('submit.counts', { present: stats.present, absent: stats.absent, total: stats.total })}</p>
     </Dialog>
   )
 }
 
-function Figure({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
+function Figure({ label, value, sub, subTitle }: { label: string; value: string; sub?: ReactNode; subTitle?: string }) {
   return (
     <div className="min-w-0 rounded-card bg-paper2 p-3">
       <dt className="text-xs font-semibold text-ink3">{label}</dt>
       <dd className="mt-1 text-xl font-extrabold text-ink tabular-nums">{value}</dd>
-      {sub && <dd className="mt-1 truncate text-xs text-ink2">{sub}</dd>}
+      {sub && (
+        <dd className="mt-1 truncate text-xs text-ink2" title={subTitle}>
+          {sub}
+        </dd>
+      )}
     </div>
   )
 }

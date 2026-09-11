@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { formatDate, parseISODate } from '@/lib/format'
 import { getSection, getStaff, TODAY_ISO, type Student } from '@/mock'
 import { useDataStore, useSession } from '@/store'
+import { useT, type Key } from '@/i18n'
 import { SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,7 +10,22 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 
-const REASONS = ['Sick', 'Family function', 'Travel', 'Other']
+/** The stored value stays English (teachers and the console read it); the label follows the language. */
+const REASONS: { value: string; key: Key<'parentCore'> }[] = [
+  { value: 'Sick', key: 'leave.reason.sick' },
+  { value: 'Family function', key: 'leave.reason.family' },
+  { value: 'Travel', key: 'leave.reason.travel' },
+  { value: 'Other', key: 'leave.reason.other' },
+]
+
+/** A leave reason in the active language: the four reasons parents choose from; anything else prints as stored. */
+export function useLeaveReasonLabel() {
+  const t = useT('parentCore')
+  return (reason: string) => {
+    const known = REASONS.find((r) => r.value === reason)
+    return known ? t(known.key) : reason
+  }
+}
 
 /** School days (Mon–Sat) from `from` to `to`, inclusive. */
 function schoolDays(from: string, to: string): number {
@@ -29,6 +45,8 @@ interface ApplyLeavePanelProps {
 
 /** A parent applies leave for a child. Used on Parent Home (absent today) and the Attendance page. */
 export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TODAY_ISO, defaultTo }: ApplyLeavePanelProps) {
+  const t = useT('parentCore')
+  const c = useT('common')
   const applyStudentLeave = useDataStore((s) => s.applyStudentLeave)
   const user = useSession((s) => s.currentUser)
   const [from, setFrom] = useState(defaultFrom)
@@ -49,8 +67,8 @@ export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TOD
 
   const teacher = getStaff(getSection(student.sectionId)?.classTeacherId ?? '')
   const errors = {
-    reason: reason ? '' : 'Choose a reason.',
-    to: to >= from ? '' : 'The last day must be on or after the first day.',
+    reason: reason ? '' : t('leave.errReason'),
+    to: to >= from ? '' : t('leave.errTo'),
   }
   const days = schoolDays(from, to)
 
@@ -59,61 +77,62 @@ export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TOD
     if (errors.reason || errors.to) return
     applyStudentLeave({ studentId: student.id, from, to, reason, note: note.trim() || undefined, appliedBy: user?.id ?? '' })
     onOpenChange(false)
-    toast.success('Leave requested', { description: `Waiting for ${teacher?.name ?? 'the class teacher'} to approve.` })
+    toast.success(t('leave.toast'), { description: t('leave.toastWaiting', { name: teacher?.name ?? t('leave.theClassTeacher') }) })
   }
 
   return (
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      title="Apply leave"
-      description={`For ${student.firstName} ${student.lastName}`}
+      title={t('applyLeave')}
+      description={t('leave.for', { name: `${student.firstName} ${student.lastName}` })}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {c('cancel')}
           </Button>
-          <Button onClick={submit}>Submit request</Button>
+          <Button onClick={submit}>{t('leave.submit')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First day" htmlFor="leave-from">
+          <Field label={t('leave.firstDay')} htmlFor="leave-from">
             <Input id="leave-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
-          <Field label="Last day" htmlFor="leave-to" error={submitted ? errors.to : ''}>
+          <Field label={t('leave.lastDay')} htmlFor="leave-to" error={submitted ? errors.to : ''}>
             <Input id="leave-to" type="date" value={to} min={from} aria-invalid={Boolean(submitted && errors.to)} onChange={(e) => setTo(e.target.value)} />
           </Field>
         </div>
         {days > 0 && (
           <p className="-mt-2 text-sm text-ink3">
-            {days} school {days === 1 ? 'day' : 'days'}: {formatDate(parseISODate(from))}
-            {to !== from && ` to ${formatDate(parseISODate(to))}`}
+            {to !== from
+              ? t('leave.daysRange', { count: days, from: formatDate(parseISODate(from)), to: formatDate(parseISODate(to)) })
+              : t('leave.days', { count: days, from: formatDate(parseISODate(from)) })}
           </p>
         )}
 
-        <Field label="Reason" htmlFor="leave-reason" error={submitted ? errors.reason : ''}>
+        <Field label={c('reason')} htmlFor="leave-reason" error={submitted ? errors.reason : ''}>
           <Select value={reason} onValueChange={setReason}>
             <SelectTrigger id="leave-reason" className="w-full" aria-invalid={Boolean(submitted && errors.reason)}>
-              <SelectValue placeholder="Choose a reason" />
+              <SelectValue placeholder={t('leave.choose')} />
             </SelectTrigger>
             <SelectContent>
               {REASONS.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {r}
+                <SelectItem key={r.value} value={r.value}>
+                  {t(r.key)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
 
-        <Field label="Note for the class teacher (optional)" htmlFor="leave-note">
-          <Textarea id="leave-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything the teacher should know" />
+        <Field label={t('leave.noteLabel')} htmlFor="leave-note">
+          <Textarea id="leave-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('leave.notePlaceholder')} />
         </Field>
 
         <p className="rounded-control bg-paper2 px-3 py-2.5 text-sm text-ink2">
-          {teacher ? `${teacher.name}, the class teacher,` : 'The class teacher'} sees this request straight away. You'll get a message when it's approved.
+          {teacher ? t('leave.infoNamed', { name: teacher.name }) : t('leave.info')}
         </p>
       </div>
     </SidePanel>

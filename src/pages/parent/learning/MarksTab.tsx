@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useT, type TFunction } from '@/i18n'
 import { formatDate, parseISODate } from '@/lib/format'
 import { cbseGrade, gradeVariant } from '@/lib/grades'
 import { getExamResult, getExamsForSection, getSubject, type Exam, type Student } from '@/mock'
@@ -12,15 +13,17 @@ const CHILD = 'var(--color-role-parent)'
 const CLASS = 'var(--color-stu)'
 
 const round1 = (n: number) => Math.round(n * 10) / 10
-const dateRange = (e: Exam) => {
+const dateRange = (e: Exam, t: TFunction<'parentLearn'>) => {
   const dates = e.subjects.map((s) => s.date).sort()
-  return `${formatDate(parseISODate(dates[0]))} to ${formatDate(parseISODate(dates[dates.length - 1]))}`
+  return t('marks.dateRange', { from: formatDate(parseISODate(dates[0])), to: formatDate(parseISODate(dates[dates.length - 1])) })
 }
 
 type ResultRow = NonNullable<ReturnType<typeof getExamResult>>['rows'][number]
 
 /** Marks for a chosen exam against the class average, plus the child's percentage across published exams. */
 export function MarksTab({ child }: { child: Student }) {
+  const t = useT('parentLearn')
+  const c = useT('common')
   const exams = getExamsForSection(child.sectionId)
   const published = exams.filter((e) => e.status === 'published')
   const latestPublished = published[published.length - 1]
@@ -28,7 +31,7 @@ export function MarksTab({ child }: { child: Student }) {
   const exam = exams.find((e) => e.id === examId)
 
   if (!exam) {
-    return <EmptyState module="aca" title="No exams yet" description="Exam results appear here after the school publishes them." />
+    return <EmptyState module="aca" title={t('marks.empty.title')} description={t('marks.empty.description')} />
   }
 
   const result = exam.status === 'published' ? getExamResult(exam.id, child.id) : undefined
@@ -36,18 +39,18 @@ export function MarksTab({ child }: { child: Student }) {
   const fullMax = result?.rows.reduce((a, r) => a + r.maxMarks, 0) ?? 0
 
   const columns: Column<ResultRow>[] = [
-    { id: 'subject', header: 'Subject', accessor: (r) => getSubject(r.subjectId)?.name ?? r.subjectId, sortable: true, hideable: false },
+    { id: 'subject', header: c('subject'), accessor: (r) => getSubject(r.subjectId)?.name ?? r.subjectId, sortable: true, hideable: false },
     {
       id: 'marks',
-      header: 'Marks',
+      header: c('marks'),
       align: 'right',
       sortable: true,
       accessor: (r) => (r.marks == null ? null : r.marks / r.maxMarks),
       cell: (r) =>
         r.absent ? (
-          <StatusPill size="sm">Absent</StatusPill>
+          <StatusPill size="sm">{c('att.absent')}</StatusPill>
         ) : r.marks == null ? (
-          <span className="text-ink3">Not entered</span>
+          <span className="text-ink3">{t('marks.notEntered')}</span>
         ) : (
           <span className="tabular-nums">
             <span className="font-semibold text-ink">{r.marks}</span>
@@ -57,7 +60,7 @@ export function MarksTab({ child }: { child: Student }) {
     },
     {
       id: 'grade',
-      header: 'Grade',
+      header: c('grade'),
       align: 'center',
       cell: (r) => {
         if (r.marks == null) return <span className="text-ink3">—</span>
@@ -71,7 +74,7 @@ export function MarksTab({ child }: { child: Student }) {
     },
     {
       id: 'classAvg',
-      header: 'Class average',
+      header: t('marks.classAverage'),
       align: 'right',
       sortable: true,
       accessor: (r) => r.classAvg,
@@ -79,7 +82,7 @@ export function MarksTab({ child }: { child: Student }) {
     },
     {
       id: 'compare',
-      header: 'Compared with class',
+      header: t('marks.compared'),
       width: '220px',
       cell: (r) => (
         <CompareBar
@@ -107,40 +110,41 @@ export function MarksTab({ child }: { child: Student }) {
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <Select value={exam.id} onValueChange={setExamId}>
-            <SelectTrigger aria-label="Exam" className="w-72 bg-paper font-semibold">
+            <SelectTrigger aria-label={t('marks.exam')} className="w-72 bg-paper font-semibold">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {exams.map((e) => (
                 <SelectItem key={e.id} value={e.id}>
-                  {e.name}
-                  {e.status !== 'published' ? ' · results pending' : ''}
+                  {e.status !== 'published' ? t('marks.examPending', { exam: e.name }) : e.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <StatusPill variant={exam.status === 'published' ? 'good' : 'neutral'}>{exam.status === 'published' ? 'Published' : 'Not published'}</StatusPill>
-          <span className="text-sm text-ink3">{dateRange(exam)}</span>
+          <StatusPill variant={exam.status === 'published' ? 'good' : 'neutral'}>
+            {exam.status === 'published' ? t('marks.published') : t('marks.notPublished')}
+          </StatusPill>
+          <span className="text-sm text-ink3">{dateRange(exam, t)}</span>
         </div>
 
         {!result ? (
           <EmptyState
             module="aca"
-            title="Results not published yet"
-            description={`${exam.name} results appear here after the school publishes them.`}
-            action={latestPublished ? { label: `View ${latestPublished.name}`, onClick: () => setExamId(latestPublished.id) } : undefined}
+            title={t('marks.pending.title')}
+            description={t('marks.pending.description', { exam: exam.name })}
+            action={latestPublished ? { label: t('marks.pending.action', { exam: latestPublished.name }), onClick: () => setExamId(latestPublished.id) } : undefined}
           />
         ) : (
           <>
             <DataTable
-              label={`${exam.name} marks for ${child.firstName}`}
+              label={t('marks.tableLabel', { exam: exam.name, name: child.firstName })}
               data={result.rows}
               columns={columns}
               getRowId={(r) => r.subjectId}
               pagination={false}
               controls={false}
               footerRow={{
-                subject: 'Total',
+                subject: c('total'),
                 marks: (
                   <span className="tabular-nums">
                     {result.total}
@@ -162,11 +166,11 @@ export function MarksTab({ child }: { child: Student }) {
                     </span>
                   ) : undefined,
                 compare: result.rank ? (
-                  <span className="font-semibold text-ink">
-                    Rank {result.rank} of {result.rankOf}
-                  </span>
+                  <span className="font-semibold text-ink">{t('marks.rank', { rank: result.rank, of: result.rankOf })}</span>
                 ) : (
-                  <span className="text-xs font-medium text-ink3">Rank not available{absentPapers ? ` · absent for ${absentPapers} ${absentPapers === 1 ? 'paper' : 'papers'}` : ''}</span>
+                  <span className="text-xs font-medium text-ink3">
+                    {absentPapers ? t('marks.rankUnavailableAbsent', { count: absentPapers }) : t('marks.rankUnavailable')}
+                  </span>
                 ),
               }}
             />
@@ -175,9 +179,9 @@ export function MarksTab({ child }: { child: Student }) {
         )}
       </div>
 
-      <SectionCard title="Progress across exams" aside="Percentage">
+      <SectionCard title={t('marks.progress.title')} aside={t('marks.progress.aside')}>
         {trend.length === 0 ? (
-          <EmptyState compact module="aca" title="No published results yet" description="The line appears once the first exam is published." />
+          <EmptyState compact module="aca" title={t('marks.progress.empty.title')} description={t('marks.progress.empty.description')} />
         ) : (
           <div className="p-5">
             <Legend name={child.firstName} line />
@@ -205,7 +209,7 @@ export function MarksTab({ child }: { child: Student }) {
                   <Tooltip cursor={{ stroke: 'var(--color-ink3)', strokeWidth: 1 }} content={(p) => <ChartTooltip {...p} name={child.firstName} />} />
                   <Line
                     dataKey="classAvg"
-                    name="Class average"
+                    name={t('marks.classAverage')}
                     stroke={CLASS}
                     strokeWidth={2}
                     strokeLinecap="round"
@@ -234,12 +238,18 @@ export function MarksTab({ child }: { child: Student }) {
             </div>
             {/* Table view of the same numbers. */}
             <table className="mt-4 w-full text-sm">
-              <caption className="sr-only">Percentage by exam</caption>
+              <caption className="sr-only">{t('marks.progress.caption')}</caption>
               <thead>
                 <tr className="text-left text-xs text-ink3">
-                  <th scope="col" className="py-1.5 font-semibold">Exam</th>
-                  <th scope="col" className="py-1.5 text-right font-semibold">{child.firstName}</th>
-                  <th scope="col" className="py-1.5 text-right font-semibold">Class</th>
+                  <th scope="col" className="py-1.5 font-semibold">
+                    {t('marks.exam')}
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-semibold">
+                    {child.firstName}
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-semibold">
+                    {c('class')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -261,13 +271,18 @@ export function MarksTab({ child }: { child: Student }) {
 
 /** Child bar against a class-average tick, both on a 0–100% track. */
 function CompareBar({ name, value, avg }: { name: string; value: number | null; avg: number | null }) {
+  const t = useT('parentLearn')
   if (value == null) return <span className="text-xs text-ink3">—</span>
   const diff = avg == null ? null : Math.round(value - avg)
   return (
     <div className="flex items-center gap-2">
       <div
         role="img"
-        aria-label={`${name} ${Math.round(value)}%${avg == null ? '' : `, class average ${Math.round(avg)}%`}`}
+        aria-label={
+          avg == null
+            ? t('marks.compare.aria', { name, value: Math.round(value) })
+            : t('marks.compare.ariaAvg', { name, value: Math.round(value), avg: Math.round(avg) })
+        }
         className="relative h-2 w-28 shrink-0 rounded-full bg-paper2 ring-1 ring-line ring-inset"
       >
         <div className="h-full rounded-full" style={{ width: `${value}%`, background: CHILD }} />
@@ -275,7 +290,7 @@ function CompareBar({ name, value, avg }: { name: string; value: number | null; 
       </div>
       {diff != null && (
         <span className="text-xs whitespace-nowrap text-ink2 tabular-nums">
-          {diff > 0 ? `+${diff}` : diff < 0 ? `−${Math.abs(diff)}` : '±0'} pts
+          {t('marks.compare.pts', { diff: diff > 0 ? `+${diff}` : diff < 0 ? `−${Math.abs(diff)}` : '±0' })}
         </span>
       )}
     </div>
@@ -283,17 +298,18 @@ function CompareBar({ name, value, avg }: { name: string; value: number | null; 
 }
 
 function Legend({ name, line }: { name: string; line?: boolean }) {
+  const t = useT('parentLearn')
   const key = (color: string) =>
     line ? <span aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: color }} /> : <span aria-hidden className="size-2.5 rounded-full" style={{ background: color }} />
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink2" aria-label="Legend">
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink2" aria-label={t('marks.legend')}>
       <li className="flex items-center gap-1.5">
         {key(CHILD)}
         {name}
       </li>
       <li className="flex items-center gap-1.5">
         {line ? key(CLASS) : <span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: CLASS }} />}
-        Class average
+        {t('marks.classAverage')}
       </li>
     </ul>
   )
@@ -311,6 +327,7 @@ function EndLabel(props: { x?: unknown; y?: unknown; value?: unknown; index?: un
 }
 
 function ChartTooltip({ active, payload, label, name }: { active?: boolean; payload?: ReadonlyArray<{ dataKey?: unknown; value?: unknown }>; label?: unknown; name: string }) {
+  const t = useT('parentLearn')
   if (!active || !payload?.length) return null
   const rows = payload.map((p) => ({ key: String(p.dataKey), value: p.value }))
   return (
@@ -319,7 +336,7 @@ function ChartTooltip({ active, payload, label, name }: { active?: boolean; payl
       {rows.map((r) => (
         <p key={r.key} className="flex items-center gap-2 text-ink2">
           <span aria-hidden className="h-0.5 w-3 rounded-full" style={{ background: r.key === 'child' ? CHILD : CLASS }} />
-          {r.key === 'child' ? name : 'Class average'}
+          {r.key === 'child' ? name : t('marks.classAverage')}
           <span className="ml-auto pl-3 font-semibold text-ink tabular-nums">{r.value == null ? '—' : `${String(r.value)}%`}</span>
         </p>
       ))}

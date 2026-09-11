@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { STATUS, type ModuleKey, type StatusKey } from '@/lib/design'
+import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { ModuleChip } from './ModuleChip'
 
@@ -20,6 +21,7 @@ interface AlertRowProps {
 }
 
 export function AlertRow({ status, title, meta, module, action, onClick, wrap, className }: AlertRowProps) {
+  const t = useT('ui')
   const clickable = Boolean(onClick)
 
   function handleKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -43,7 +45,7 @@ export function AlertRow({ status, title, meta, module, action, onClick, wrap, c
       )}
     >
       <span className={cn('size-2 shrink-0 rounded-full', STATUS[status].dot)} aria-hidden />
-      <span className="sr-only">{STATUS[status].label}:</span>
+      <span className="sr-only">{t(`status.${status}`)}:</span>
       <div className="min-w-0 flex-1">
         <p className={cn('text-sm font-semibold text-ink', wrap ? 'line-clamp-2' : 'truncate')}>{title}</p>
         {meta && <p className={cn('text-xs text-ink3', wrap ? 'line-clamp-2' : 'truncate')}>{meta}</p>}

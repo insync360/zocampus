@@ -4,9 +4,11 @@ import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'luc
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
 import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getPrincipalQueue, getSchoolFeeStats, NOW_TIME, schoolStats, TODAY, type AttentionKind } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useT, type Key } from '@/i18n'
 import { AlertRow, EmptyState, PageHeader, SectionCard, StatTile } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { alertText } from './labels'
 import { SendCircularPanel } from './SendCircularPanel'
 import { WaitingCard } from './WaitingCard'
 
@@ -19,11 +21,14 @@ const ALERT_ROUTE: Record<AttentionKind, string> = {
   'unmarked-registers': '/staff/people?tab=staff',
 }
 
-const greeting = (time: string) => (time < '12:00' ? 'Good morning' : time < '17:00' ? 'Good afternoon' : 'Good evening')
+const greetingKey = (time: string): Key<'principal'> =>
+  time < '12:00' ? 'today.greeting.morning' : time < '17:00' ? 'today.greeting.afternoon' : 'today.greeting.evening'
 
 /** /staff for the principal: school-wide tiles, the alerts, what's waiting for approval, and an Ask AI entry. */
 export default function PrincipalToday() {
   useLiveData()
+  const t = useT('principal')
+  const tc = useT('common')
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const waitingRef = useRef<HTMLDivElement>(null)
@@ -35,12 +40,12 @@ export default function PrincipalToday() {
 
   useEffect(() => {
     if (menuOpen || !focusWaitingAfterMenu.current) return
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       focusWaitingAfterMenu.current = false
       waitingRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
       waitingRef.current?.focus({ preventScroll: true })
     }, 250)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [menuOpen])
 
   const firstName = user?.name.split(' ')[0] ?? ''
@@ -57,19 +62,19 @@ export default function PrincipalToday() {
     <div className="flex flex-col gap-6">
       <PageHeader
         className="pb-0"
-        title={`${greeting(NOW_TIME)}, ${firstName}`}
+        title={t(greetingKey(NOW_TIME), { name: firstName })}
         subtitle={formatDateLong(TODAY)}
         actions={
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button>
-                Quick actions
+                {t('today.quickActions')}
                 <ChevronDown />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-52"
+              className="w-56"
               onCloseAutoFocus={(e) => {
                 // "Approve leave" moves focus to the Waiting for you block instead of back to the button.
                 if (focusWaitingAfterMenu.current) e.preventDefault()
@@ -82,56 +87,75 @@ export default function PrincipalToday() {
                 }}
               >
                 <Megaphone />
-                Send circular
+                {t('today.sendCircular')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => (focusWaitingAfterMenu.current = true)}>
                 <CalendarCheck />
-                Approve leave
+                {t('today.approveLeave')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => navigate('/staff/ask')}>
                 <Sparkles className="text-brand" />
-                Ask AI
+                {t('today.askAi')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         }
       />
 
-      <section aria-label="Today at a glance" className="grid grid-cols-4 gap-4">
-        <StatTile module="att" label="Student attendance" value={pct(studentAttendance)} sub={`${formatNumber(students)} students`} onClick={() => navigate('/staff/people?tab=students')} />
+      <section aria-label={t('today.glance')} className="grid grid-cols-4 gap-4">
+        <StatTile
+          module="att"
+          label={t('today.tile.studentAttendance')}
+          value={pct(studentAttendance)}
+          sub={tc('students', { count: formatNumber(students) })}
+          onClick={() => navigate('/staff/people?tab=students')}
+        />
         <StatTile
           module="hr"
-          label="Staff attendance"
+          label={t('today.tile.staffAttendance')}
           value={pct(staffAttendance.rate)}
-          sub={`${staffAttendance.present} of ${staffAttendance.total} present`}
+          sub={t('today.tile.staffSub', { present: staffAttendance.present, total: staffAttendance.total })}
           onClick={() => navigate('/staff/people?tab=staff')}
         />
-        <StatTile module="fin" label="Collected today" value={formatINRShort(fees.collectedToday)} sub={`${formatINRShort(fees.outstanding)} outstanding`} onClick={() => navigate('/staff/money')} />
-        <StatTile module="aca" label="Syllabus" value={pct(academicProgress.actual)} sub={`expected ${pct(academicProgress.expected)}`} onClick={() => navigate('/staff/academics')} />
+        <StatTile
+          module="fin"
+          label={t('today.tile.collectedToday')}
+          value={formatINRShort(fees.collectedToday)}
+          sub={t('today.tile.outstandingSub', { amount: formatINRShort(fees.outstanding) })}
+          onClick={() => navigate('/staff/money')}
+        />
+        <StatTile
+          module="aca"
+          label={tc('syllabus')}
+          value={pct(academicProgress.actual)}
+          sub={t('today.tile.expectedSub', { pct: pct(academicProgress.expected) })}
+          onClick={() => navigate('/staff/academics')}
+        />
       </section>
 
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
-        <SectionCard title="Needs your attention" aside={alerts.length ? String(alerts.length) : undefined}>
+        <SectionCard title={t('today.attention.title')} aside={alerts.length ? String(alerts.length) : undefined}>
           {alerts.length ? (
             <div className="divide-y divide-line p-1.5">
-              {alerts.map((a) => (
-                <AlertRow key={a.kind} wrap status={a.status} title={a.title} meta={a.meta} onClick={() => navigate(ALERT_ROUTE[a.kind])} />
-              ))}
+              {alerts.map((a) => {
+                const text = alertText(a, t)
+                return <AlertRow key={a.kind} wrap status={a.status} title={text.title} meta={text.meta} onClick={() => navigate(ALERT_ROUTE[a.kind])} />
+              })}
             </div>
           ) : (
             <EmptyState
               compact
-              title="Nothing needs your attention"
-              description="Alerts for syllabus, attendance, fees and registers appear here."
-              action={{ label: 'Open academics', onClick: () => navigate('/staff/academics') }}
+              title={t('today.attention.emptyTitle')}
+              description={t('today.attention.emptyDesc')}
+              action={{ label: t('today.attention.emptyAction'), onClick: () => navigate('/staff/academics') }}
             />
           )}
         </SectionCard>
 
         <div ref={waitingRef} tabIndex={-1} id="waiting-for-you" className="scroll-mt-4 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-role">
-          <SectionCard title="Waiting for you" aside={queue.length ? String(queue.length) : undefined}>
+          <SectionCard title={t('today.waiting.title')} aside={queue.length ? String(queue.length) : undefined}>
             {queue.length ? (
-              <ul className="flex flex-col gap-3 p-4" aria-label="Waiting for your approval">
+              <ul className="flex flex-col gap-3 p-4" aria-label={t('today.waiting.listLabel')}>
                 {queue.map((item) => (
                   <WaitingCard key={item.id} item={item} principalId={user?.id ?? ''} />
                 ))}
@@ -139,9 +163,9 @@ export default function PrincipalToday() {
             ) : (
               <EmptyState
                 compact
-                title="Nothing waiting"
-                description="Leave requests, claims and marks sent for approval appear here."
-                action={{ label: 'See staff', onClick: () => navigate('/staff/people?tab=staff') }}
+                title={t('today.waiting.emptyTitle')}
+                description={t('today.waiting.emptyDesc')}
+                action={{ label: t('today.waiting.emptyAction'), onClick: () => navigate('/staff/people?tab=staff') }}
               />
             )}
           </SectionCard>
@@ -155,16 +179,20 @@ export default function PrincipalToday() {
   )
 }
 
-/** A wide input with the AI gradient border. Enter (or Ask) opens Ask AI with the question; the chips ask a suggested one. */
+/**
+ * A wide input with the AI gradient border. Enter (or Ask) opens Ask AI with the question; the chips ask a suggested one.
+ * The suggestions are the keyword questions the mocked Copilot matches, so they stay in English.
+ */
 function AskAiBox({ onAsk }: { onAsk: (question: string) => void }) {
+  const t = useT('principal')
   const [question, setQuestion] = useState('')
   return (
-    <section aria-label="Ask AI" className="flex flex-col gap-3">
+    <section aria-label={t('today.askAi')} className="flex flex-col gap-3">
       <div className="rounded-card bg-ai p-[2px]">
         <div className="flex items-center gap-3 rounded-[10px] bg-paper px-4">
           <Sparkles className="size-5 shrink-0 text-brand" aria-hidden />
           <input
-            aria-label="Ask anything about the school"
+            aria-label={t('today.ask.inputLabel')}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
@@ -173,17 +201,17 @@ function AskAiBox({ onAsk }: { onAsk: (question: string) => void }) {
                 onAsk(question)
               }
             }}
-            placeholder="Ask anything about the school…"
+            placeholder={t('today.ask.placeholder')}
             className="h-14 min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink3 focus-visible:outline-none"
           />
           <Button variant="ghost" size="sm" disabled={!question.trim()} onClick={() => onAsk(question)}>
-            Ask
+            {t('today.ask.button')}
             <ArrowRight />
           </Button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold text-ink3">Try</span>
+        <span className="text-xs font-semibold text-ink3">{t('today.ask.try')}</span>
         {ASK_AI_SUGGESTIONS.map((s) => (
           <button
             key={s}

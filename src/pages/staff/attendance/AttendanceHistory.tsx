@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatDate, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
+import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
+import { useT, type TFunction } from '@/i18n'
 import {
   getPeriodSlot,
   getRegisterSummaries,
@@ -47,6 +48,8 @@ export default function AttendanceHistory() {
 
 function TeacherAttendance() {
   useLiveData()
+  const t = useT('teacher')
+  const c = useT('common')
   const user = useSession((s) => s.currentUser)
   const [rawTab, setTab] = useTabParam<Tab>('classes')
   const tab: Tab = TABS.includes(rawTab) ? rawTab : 'classes'
@@ -55,11 +58,11 @@ function TeacherAttendance() {
 
   return (
     <>
-      <PageHeader title="Attendance" subtitle={`${teacher.name} · ${teacher.sectionIds.map(sectionLabel).join(', ')}`} module="att" />
+      <PageHeader title={c('attendance')} subtitle={`${teacher.name} · ${teacher.sectionIds.map(sectionLabel).join(', ')}`} module="att" />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="classes">My classes</TabsTrigger>
-          <TabsTrigger value="mine">My attendance</TabsTrigger>
+          <TabsTrigger value="classes">{t('myClasses')}</TabsTrigger>
+          <TabsTrigger value="mine">{t('history.myAttendance')}</TabsTrigger>
         </TabsList>
         <TabsContent value="classes">
           <ClassRegisters sectionIds={teacher.sectionIds} />
@@ -75,14 +78,16 @@ function TeacherAttendance() {
 // ── My classes ────────────────────────────────────────────────────────────────
 const registerUrl = (r: RegisterSummary) => `/staff/attendance/mark/${r.sectionId}?date=${r.date}${r.period ? `&period=${r.period}` : ''}`
 
-function registerLabel(r: RegisterSummary) {
-  if (!r.period) return 'Daily register'
+function registerLabel(r: RegisterSummary, t: TFunction<'teacher'>, c: TFunction<'common'>) {
+  if (!r.period) return t('dailyRegister')
   const slot = getPeriodSlot(r.sectionId, r.date, r.period)
-  return `Period ${r.period}${slot ? ` · ${subjectShort(slot.subjectId)}` : ''}`
+  return `${c('periodN', { n: r.period })}${slot ? ` · ${subjectShort(slot.subjectId)}` : ''}`
 }
 
 function ClassRegisters({ sectionIds }: { sectionIds: string[] }) {
   const navigate = useNavigate()
+  const t = useT('teacher')
+  const c = useT('common')
   const [filters, setFilters] = useState<FilterValues>({})
   const fromDate = HISTORY_DAYS[Math.max(0, HISTORY_DAYS.length - 30)]
   const rows = getRegisterSummaries(sectionIds, fromDate).filter(
@@ -92,44 +97,50 @@ function ClassRegisters({ sectionIds }: { sectionIds: string[] }) {
   const columns: Column<RegisterSummary>[] = [
     {
       id: 'date',
-      header: 'Date',
+      header: c('date'),
       sortable: true,
       accessor: (r) => `${r.date}${String(r.period ?? 0).padStart(2, '0')}`,
       cell: (r) => (
         <span className="whitespace-nowrap">
           {formatDate(parseISODate(r.date))}
-          {r.date === TODAY_ISO && <span className="ml-1.5 text-xs font-semibold text-role">Today</span>}
+          {r.date === TODAY_ISO && <span className="ml-1.5 text-xs font-semibold text-role">{c('today')}</span>}
         </span>
       ),
     },
-    { id: 'class', header: 'Class', accessor: (r) => sectionLabel(r.sectionId), sortable: true, cell: (r) => <span className="font-semibold">{sectionLabel(r.sectionId)}</span> },
-    { id: 'register', header: 'Register', accessor: registerLabel },
+    { id: 'class', header: c('class'), accessor: (r) => sectionLabel(r.sectionId), sortable: true, cell: (r) => <span className="font-semibold">{sectionLabel(r.sectionId)}</span> },
+    { id: 'register', header: t('history.register'), accessor: (r) => registerLabel(r, t, c) },
     {
       id: 'attendance',
-      header: 'Attendance',
+      header: c('attendance'),
       accessor: (r) => r.present / r.total,
       sortable: true,
       cell: (r) => (
-        <span className="flex items-center gap-2 whitespace-nowrap">
-          <span className="font-semibold text-ink tabular-nums">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold whitespace-nowrap text-ink tabular-nums">
             {r.present}/{r.total}
           </span>
-          <span className="text-ink3">· {r.absent} absent</span>
+          <span className="whitespace-nowrap text-ink3">· {t('nAbsent', { count: r.absent })}</span>
           {r.absent === 0 && (
             <StatusPill variant="good" size="sm">
-              All present
+              {t('history.allPresent')}
             </StatusPill>
           )}
         </span>
       ),
     },
-    { id: 'late', header: 'Late', align: 'right', accessor: (r) => r.late, sortable: true },
-    { id: 'marked', header: 'Marked', align: 'right', accessor: (r) => r.markedAt ?? null, cell: (r) => <span className="text-ink3">{r.markedAt ? formatTime(r.markedAt) : '—'}</span> },
+    { id: 'late', header: c('att.late'), align: 'right', accessor: (r) => r.late, sortable: true },
+    {
+      id: 'marked',
+      header: t('history.marked'),
+      align: 'right',
+      accessor: (r) => r.markedAt ?? null,
+      cell: (r) => <span className="whitespace-nowrap text-ink3">{r.markedAt ? formatTime(r.markedAt) : '—'}</span>,
+    },
   ]
 
   return (
     <DataTable
-      label="Class registers"
+      label={t('history.tableLabel')}
       data={rows}
       columns={columns}
       getRowId={(r) => `${r.date}|${r.sectionId}|${r.period ?? 0}`}
@@ -137,28 +148,37 @@ function ClassRegisters({ sectionIds }: { sectionIds: string[] }) {
       toolbar={
         <FilterBar
           filters={[
-            { type: 'select', id: 'class', label: 'Class', options: sectionIds.map((s) => ({ value: s, label: sectionLabel(s) })) },
-            { type: 'toggle', id: 'absences', label: 'With absences' },
+            { type: 'select', id: 'class', label: c('class'), options: sectionIds.map((s) => ({ value: s, label: sectionLabel(s) })) },
+            { type: 'toggle', id: 'absences', label: t('history.withAbsences') },
           ]}
           values={filters}
           onChange={setFilters}
         />
       }
-      emptyState={<EmptyState compact module="att" title="No registers match" description="Clear the filters to see every register." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+      emptyState={
+        <EmptyState
+          compact
+          module="att"
+          title={t('history.emptyTitle')}
+          description={t('history.emptyDesc')}
+          action={{ label: c('clearFilters'), onClick: () => setFilters({}) }}
+        />
+      }
     />
   )
 }
 
 // ── My attendance ─────────────────────────────────────────────────────────────
-const DOT: Record<AttendanceStatus, { label: string; dot: string }> = {
-  present: { label: 'Present', dot: 'bg-good' },
-  late: { label: 'Late', dot: 'bg-warn' },
-  leave: { label: 'On leave', dot: 'bg-stu' },
-  absent: { label: 'Absent', dot: 'bg-bad' },
-  halfday: { label: 'Half day', dot: 'bg-[linear-gradient(90deg,var(--color-good)_50%,transparent_50%)] ring-1 ring-good ring-inset' },
-  holiday: { label: 'Holiday', dot: 'bg-ink3/40' },
+const DOT: Record<AttendanceStatus, string> = {
+  present: 'bg-good',
+  late: 'bg-warn',
+  leave: 'bg-stu',
+  absent: 'bg-bad',
+  halfday: 'bg-[linear-gradient(90deg,var(--color-good)_50%,transparent_50%)] ring-1 ring-good ring-inset',
+  holiday: 'bg-ink3/40',
 }
-const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** Monday first (0 = Sunday, as Date.getDay). */
+const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const FIRST_MONTH = HISTORY_DAYS[0].slice(0, 7)
 const CURRENT_MONTH = TODAY_ISO.slice(0, 7)
 
@@ -169,6 +189,8 @@ function shiftMonth(month: string, n: number) {
 }
 
 function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance: { CL: number; SL: number; EL: number } }) {
+  const t = useT('teacher')
+  const c = useT('common')
   const [month, setMonth] = useState(CURRENT_MONTH)
   const today = getStaffToday(staffId)
   // The biometric history, today's live check-in, and any manual entry the office made (Staff console → Attendance).
@@ -178,6 +200,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
   const attended = monthRecords.filter((r) => r.status === 'present' || r.status === 'late').length + monthRecords.filter((r) => r.status === 'halfday').length * 0.5
   const pct = monthRecords.length ? Math.round((attended / monthRecords.length) * 100) : 0
   const tally = (s: AttendanceStatus) => monthRecords.filter((r) => r.status === s).length
+  const dotLabel = (s: AttendanceStatus) => (s === 'leave' ? t('history.onLeave') : c(s === 'halfday' ? 'att.halfDay' : `att.${s}`))
 
   const [y, m] = month.split('-').map(Number)
   const days = new Date(y, m, 0).getDate()
@@ -187,13 +210,13 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
     <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
       <section className="overflow-hidden rounded-card border border-line bg-paper">
         <header className="flex items-center gap-1 border-b border-line px-4 py-2.5">
-          <Button variant="ghost" size="icon-sm" aria-label="Previous month" disabled={month <= FIRST_MONTH} onClick={() => setMonth(shiftMonth(month, -1))}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('history.prevMonth')} disabled={month <= FIRST_MONTH} onClick={() => setMonth(shiftMonth(month, -1))}>
             <ChevronLeft />
           </Button>
           <h3 className="min-w-40 text-center text-base font-bold text-ink" aria-live="polite">
             {formatMonthYear(month)}
           </h3>
-          <Button variant="ghost" size="icon-sm" aria-label="Next month" disabled={month >= CURRENT_MONTH} onClick={() => setMonth(shiftMonth(month, 1))}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('history.nextMonth')} disabled={month >= CURRENT_MONTH} onClick={() => setMonth(shiftMonth(month, 1))}>
             <ChevronRight />
           </Button>
         </header>
@@ -201,7 +224,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
           <div className="grid grid-cols-7 gap-1.5">
             {WEEK.map((d) => (
               <div key={d} className="pb-1 text-center text-xs font-semibold text-ink3">
-                {d}
+                {weekdayName(d)}
               </div>
             ))}
             {Array.from({ length: offset }, (_, i) => (
@@ -214,14 +237,14 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
               const label = rec
                 ? [
                     formatDate(d),
-                    DOT[rec.status].label,
-                    rec.checkIn && `in ${formatTime(rec.checkIn)}`,
-                    rec.checkOut && `out ${formatTime(rec.checkOut)}`,
-                    rec.manual && 'entered by the office',
+                    dotLabel(rec.status),
+                    rec.checkIn && t('history.in', { time: formatTime(rec.checkIn) }),
+                    rec.checkOut && t('history.out', { time: formatTime(rec.checkOut) }),
+                    rec.manual && t('history.manual'),
                   ]
                     .filter(Boolean)
                     .join(' · ')
-                : `${formatDate(d)}${iso > TODAY_ISO ? ', upcoming' : d.getDay() === 0 ? ', Sunday' : ', no record'}`
+                : t(iso > TODAY_ISO ? 'history.upcoming' : d.getDay() === 0 ? 'history.sunday' : 'history.noRecord', { date: formatDate(d) })
               return (
                 <div
                   key={iso}
@@ -235,41 +258,49 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
                   )}
                 >
                   {i + 1}
-                  <span aria-hidden className={cn('size-2.5 rounded-full', rec ? DOT[rec.status].dot : 'bg-transparent')} />
+                  <span aria-hidden className={cn('size-2.5 rounded-full', rec ? DOT[rec.status] : 'bg-transparent')} />
                 </div>
               )
             })}
           </div>
-          <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line pt-3 text-xs text-ink2" aria-label="Legend">
+          <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line pt-3 text-xs text-ink2" aria-label={t('legend')}>
             {(['present', 'late', 'leave', 'absent'] as AttendanceStatus[]).map((s) => (
               <li key={s} className="flex items-center gap-1.5">
-                <span aria-hidden className={cn('size-2.5 rounded-full', DOT[s].dot)} />
-                {DOT[s].label}
+                <span aria-hidden className={cn('size-2.5 rounded-full', DOT[s])} />
+                {dotLabel(s)}
               </li>
             ))}
           </ul>
         </div>
       </section>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <section className="rounded-card border border-line bg-paper p-5">
           <p className="text-sm font-semibold text-ink2">{formatMonthYear(month)}</p>
           <p className="mt-1 text-3xl font-extrabold tracking-tight text-ink">
-            {attended % 1 ? attended.toFixed(1) : attended} of {monthRecords.length} days · {pct}%
+            {t('history.summary', { attended: attended % 1 ? attended.toFixed(1) : attended, total: monthRecords.length, pct })}
           </p>
-          <p className="mt-1 text-sm text-ink3">Days present (including late) out of working days recorded.</p>
+          <p className="mt-1 text-sm text-ink3">{t('history.summaryHint')}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <StatusPill variant="good">Present {tally('present')}</StatusPill>
-            <StatusPill variant="warn">Late {tally('late')}</StatusPill>
-            <StatusPill>Leave {tally('leave')}</StatusPill>
-            <StatusPill variant="bad">Absent {tally('absent')}</StatusPill>
+            <StatusPill variant="good">
+              {c('att.present')} {tally('present')}
+            </StatusPill>
+            <StatusPill variant="warn">
+              {c('att.late')} {tally('late')}
+            </StatusPill>
+            <StatusPill>
+              {c('att.leave')} {tally('leave')}
+            </StatusPill>
+            <StatusPill variant="bad">
+              {c('att.absent')} {tally('absent')}
+            </StatusPill>
           </div>
         </section>
-        <SectionCard title="Leave balance" aside={school.academicYear}>
+        <SectionCard title={t('history.leaveBalance')} aside={school.academicYear}>
           <dl className="grid grid-cols-3 divide-x divide-line">
             {(['CL', 'SL', 'EL'] as const).map((k) => (
               <div key={k} className="px-5 py-4 text-center">
-                <dt className="text-xs font-semibold text-ink3">{k === 'CL' ? 'Casual' : k === 'SL' ? 'Sick' : 'Earned'}</dt>
+                <dt className="text-xs font-semibold text-ink3">{t(`history.leave.${k}`)}</dt>
                 <dd className="text-2xl font-extrabold text-ink tabular-nums">{leaveBalance[k]}</dd>
               </div>
             ))}
@@ -277,8 +308,9 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
         </SectionCard>
         {today?.checkIn && (
           <p className="text-sm text-ink3">
-            Today: checked in {formatTime(today.checkIn)}
-            {today.checkOut ? `, checked out ${formatTime(today.checkOut)}` : ''} · inside school
+            {today.checkOut
+              ? t('history.todayInOut', { in: formatTime(today.checkIn), out: formatTime(today.checkOut) })
+              : t('history.todayIn', { in: formatTime(today.checkIn) })}
           </p>
         )}
       </div>

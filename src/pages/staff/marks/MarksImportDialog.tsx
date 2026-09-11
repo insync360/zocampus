@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, FileSpreadsheet, Upload, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 import { getMarksImportPreview, MARKS_IMPORT_FILE, sectionLabel, type MarksImportRow } from '@/mock'
 import { Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,8 @@ interface MarksImportDialogProps {
 
 /** Upload (a mock dropzone) → Preview (parsed rows with errors highlighted) → import the valid rows. */
 export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subjectId, max, onImport }: MarksImportDialogProps) {
+  const t = useT('marks')
+  const c = useT('common')
   const [step, setStep] = useState<0 | 1>(0)
   const [fileChosen, setFileChosen] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -24,34 +27,37 @@ export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subje
   const rows = step === 1 ? getMarksImportPreview(examId, sectionId, subjectId) : []
   const valid = rows.filter((r) => !r.error && r.studentId)
   const problems = rows.filter((r) => r.error || !r.studentId)
+  // The mock sheet's messages are English; rebuild them from the row: an unmatched roll, or marks above the paper's max.
+  const errorText = (r: MarksImportRow) =>
+    !r.studentId ? t('import.error.notFound', { roll: r.rollNo }) : t('import.error.overMax', { marks: r.marks, max })
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
-      steps={['Upload', 'Preview']}
+      steps={[t('import.steps.upload'), t('import.steps.preview')]}
       currentStep={step}
-      title="Import marks from Excel"
+      title={t('import.title')}
       description={
         step === 0
-          ? `One row per ${sectionLabel(sectionId)} student: roll, name and marks out of ${max}.`
-          : `${rows.length} rows read from ${MARKS_IMPORT_FILE} · ${valid.length} ready · ${problems.length} need fixing`
+          ? t('import.desc.upload', { section: sectionLabel(sectionId), max })
+          : t('import.desc.preview', { rows: rows.length, file: MARKS_IMPORT_FILE, ready: valid.length, problems: problems.length })
       }
       footer={
         step === 0 ? (
           <>
             <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {c('cancel')}
             </Button>
             <Button disabled={!fileChosen} onClick={() => setStep(1)}>
-              Preview
+              {t('import.previewAction')}
             </Button>
           </>
         ) : (
           <>
             <Button variant="outline" onClick={() => setStep(0)}>
-              Back
+              {c('back')}
             </Button>
             <Button
               disabled={!valid.length}
@@ -60,7 +66,7 @@ export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subje
                 onOpenChange(false)
               }}
             >
-              Import valid rows ({valid.length})
+              {t('import.importValid', { count: valid.length })}
             </Button>
           </>
         )
@@ -74,10 +80,12 @@ export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subje
                 <FileSpreadsheet className="size-5" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-ink">{MARKS_IMPORT_FILE}</span>
-                <span className="block text-xs text-ink3">Ready to preview</span>
+                <span className="block truncate text-sm font-semibold text-ink" title={MARKS_IMPORT_FILE}>
+                  {MARKS_IMPORT_FILE}
+                </span>
+                <span className="block text-xs text-ink3">{t('import.ready')}</span>
               </span>
-              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${MARKS_IMPORT_FILE}`} onClick={() => setFileChosen(false)}>
+              <Button variant="ghost" size="icon-sm" aria-label={t('import.removeFile', { file: MARKS_IMPORT_FILE })} onClick={() => setFileChosen(false)}>
                 <X />
               </Button>
             </div>
@@ -101,49 +109,49 @@ export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subje
               )}
             >
               <Upload className="size-6 text-ink3" aria-hidden />
-              <span className="text-sm font-semibold text-ink">Drop your Excel file here</span>
-              <span className="text-xs text-ink3">or click to browse · .xlsx or .csv</span>
+              <span className="text-sm font-semibold text-ink">{t('import.drop')}</span>
+              <span className="text-xs text-ink3">{t('import.browse')}</span>
             </button>
           )}
           <Button
             variant="link"
             className="self-start px-0"
-            onClick={() => toast.success('Template downloaded', { description: 'Marks-template.xlsx · roll, name, marks' })}
+            onClick={() => toast.success(t('import.templateToast'), { description: t('import.templateDesc') })}
           >
             <Download />
-            Download template
+            {t('import.template')}
           </Button>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           {problems.length > 0 && (
-            <ul className="space-y-1.5 rounded-card border border-line p-3" aria-label="Rows that need fixing">
+            <ul className="space-y-1.5 rounded-card border border-line p-3" aria-label={t('import.problemsAria')}>
               {problems.map((r) => (
-                <li key={r.rollNo} className="flex items-center gap-2 text-sm text-ink2">
+                <li key={r.rollNo} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink2">
                   <StatusPill variant="bad" size="sm">
-                    Row {r.rollNo}
+                    {t('import.row', { roll: r.rollNo })}
                   </StatusPill>
-                  {r.error}
-                  <span className="text-ink3">· skipped</span>
+                  {errorText(r)}
+                  <span className="text-ink3">· {t('import.skipped')}</span>
                 </li>
               ))}
             </ul>
           )}
           <table className="w-full text-sm">
-            <caption className="sr-only">Rows read from {MARKS_IMPORT_FILE}</caption>
+            <caption className="sr-only">{t('import.caption', { file: MARKS_IMPORT_FILE })}</caption>
             <thead className="sticky top-0 bg-paper">
               <tr className="text-left text-xs text-ink3">
                 <th scope="col" className="w-14 py-2 pr-3 text-right font-semibold">
-                  Roll
+                  {c('roll')}
                 </th>
                 <th scope="col" className="py-2 font-semibold">
-                  Name
+                  {t('import.col.name')}
                 </th>
                 <th scope="col" className="w-20 py-2 text-right font-semibold">
-                  Marks
+                  {c('marks')}
                 </th>
                 <th scope="col" className="w-52 py-2 pl-4 font-semibold">
-                  Check
+                  {t('import.col.check')}
                 </th>
               </tr>
             </thead>
@@ -158,10 +166,10 @@ export function MarksImportDialog({ open, onOpenChange, examId, sectionId, subje
                   </td>
                   <td className="py-1.5 pl-4">
                     {r.error ? (
-                      <span className="text-xs font-semibold text-bad">{r.error}</span>
+                      <span className="text-xs font-semibold text-bad">{errorText(r)}</span>
                     ) : (
                       <StatusPill variant="good" size="sm">
-                        Ready
+                        {t('import.pillReady')}
                       </StatusPill>
                     )}
                   </td>

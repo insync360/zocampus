@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useT } from '@/i18n'
 import { fullName, getChildrenOf, getHomework, sectionLabel, TODAY_ISO } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
@@ -12,6 +13,8 @@ type Tab = (typeof TABS)[number]
 
 /** /parent/learning: Homework | Timetable | Marks | Reports for the selected child. ?tab= selects the tab. */
 export default function ParentLearning() {
+  const t = useT('parentLearn')
+  const c = useT('common')
   const data = useLiveData()
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
@@ -20,13 +23,13 @@ export default function ParentLearning() {
   const tab: Tab = TABS.includes(rawTab) ? rawTab : 'homework'
 
   const children = user ? getChildrenOf(user.id) : []
-  const child = children.find((c) => c.id === selectedId) ?? children[0]
+  const child = children.find((ch) => ch.id === selectedId) ?? children[0]
   if (!child) {
     return (
       <EmptyState
-        title="No children linked yet"
-        description="Ask the school office to link your child to this account."
-        action={{ label: 'Switch role', onClick: () => navigate('/switch') }}
+        title={t('noChildren.title')}
+        description={t('noChildren.description')}
+        action={{ label: t('noChildren.action'), onClick: () => navigate('/switch') }}
       />
     )
   }
@@ -35,15 +38,15 @@ export default function ParentLearning() {
 
   return (
     <>
-      <PageHeader title="Learning" subtitle={`${fullName(child)} · Class ${sectionLabel(child.sectionId)} · Roll ${child.rollNo}`} />
+      <PageHeader title={t('title')} subtitle={t('subtitle', { name: fullName(child), class: sectionLabel(child.sectionId), roll: child.rollNo })} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="homework" count={pending || undefined}>
-            Homework
+            {c('homework')}
           </TabsTrigger>
-          <TabsTrigger value="timetable">Timetable</TabsTrigger>
-          <TabsTrigger value="marks">Marks</TabsTrigger>
-          <TabsTrigger value="reports">Reports</TabsTrigger>
+          <TabsTrigger value="timetable">{c('timetable')}</TabsTrigger>
+          <TabsTrigger value="marks">{c('marks')}</TabsTrigger>
+          <TabsTrigger value="reports">{t('tab.reports')}</TabsTrigger>
         </TabsList>
         {/* key={child.id} resets each tab's local selection when the child changes. */}
         <TabsContent value="homework">

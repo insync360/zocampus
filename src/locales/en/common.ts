@@ -1,0 +1,101 @@
+import type { Dict } from '../types'
+
+/**
+ * Words shared by parent and staff screens. Owned by the main session: page namespaces may use these keys
+ * (useT('common')) but add their own wording to their own namespace.
+ */
+export default {
+  // Actions
+  cancel: 'Cancel',
+  save: 'Save',
+  saveChanges: 'Save changes',
+  submit: 'Submit',
+  close: 'Close',
+  back: 'Back',
+  edit: 'Edit',
+  view: 'View',
+  open: 'Open',
+  download: 'Download',
+  print: 'Print',
+  search: 'Search',
+  clearFilters: 'Clear filters',
+  clearSearch: 'Clear search',
+  seeAll: 'See all',
+  apply: 'Apply',
+  approve: 'Approve',
+  reject: 'Reject',
+  decline: 'Decline',
+  send: 'Send',
+  retry: 'Try again',
+  done: 'Done',
+  next: 'Next',
+  previous: 'Previous',
+  continue: 'Continue',
+  confirm: 'Confirm',
+  remove: 'Remove',
+  add: 'Add',
+
+  // Attendance
+  'att.present': 'Present',
+  'att.absent': 'Absent',
+  'att.late': 'Late',
+  'att.halfDay': 'Half day',
+  'att.leave': 'Leave',
+  'att.holiday': 'Holiday',
+  'att.notMarked': 'Not marked',
+
+  // Requests and tickets
+  'status.pending': 'Pending',
+  'status.approved': 'Approved',
+  'status.declined': 'Declined',
+  'status.rejected': 'Rejected',
+  'status.resolved': 'Resolved',
+  'status.inProgress': 'In progress',
+  'status.open': 'Open',
+
+  // Fees
+  'fee.paid': 'Paid',
+  'fee.due': 'Due',
+  'fee.overdue': 'Overdue',
+  'fee.partPaid': 'Part paid',
+
+  // Calendar event kinds (EVENT_STYLE in src/lib/design.ts)
+  'event.holiday': 'Holiday',
+  'event.exam': 'Exam',
+  'event.ptm': 'PTM',
+  'event.event': 'Event',
+  'event.fee_due': 'Fee due',
+
+  // Words
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  yesterday: 'Yesterday',
+  now: 'Now',
+  class: 'Class',
+  section: 'Section',
+  roll: 'Roll',
+  rollNo: 'Roll {roll}',
+  period: 'Period',
+  periodN: 'Period {n}',
+  lunch: 'Lunch',
+  subject: 'Subject',
+  date: 'Date',
+  time: 'Time',
+  amount: 'Amount',
+  total: 'Total',
+  reason: 'Reason',
+  note: 'Note',
+  optional: 'optional',
+  all: 'All',
+  none: 'None',
+  student: 'Student',
+  students: { one: '{count} student', other: '{count} students' },
+  days: { one: '{count} day', other: '{count} days' },
+  marks: 'Marks',
+  grade: 'Grade',
+  attendance: 'Attendance',
+  homework: 'Homework',
+  fees: 'Fees',
+  timetable: 'Timetable',
+  syllabus: 'Syllabus',
+} satisfies Dict

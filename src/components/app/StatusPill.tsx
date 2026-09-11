@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { STATUS, type StatusKey } from '@/lib/design'
+import { useT } from '@/i18n'
 
 interface StatusPillProps {
   variant?: StatusKey
@@ -12,6 +13,7 @@ interface StatusPillProps {
 
 /** Status is shown as a dot + label. Status colours are for pills and dots only. */
 export function StatusPill({ variant = 'neutral', children, size = 'md', className }: StatusPillProps) {
+  const t = useT('ui')
   const s = STATUS[variant]
   return (
     <span
@@ -23,7 +25,7 @@ export function StatusPill({ variant = 'neutral', children, size = 'md', classNa
       )}
     >
       <StatusDot variant={variant} />
-      {children ?? s.label}
+      {children ?? t(`status.${variant}`)}
     </span>
   )
 }

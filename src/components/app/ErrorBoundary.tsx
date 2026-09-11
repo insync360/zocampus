@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -7,20 +8,22 @@ import { Button } from '@/components/ui/button'
  * page in one, keyed by the path, so moving to another page also clears the error.
  */
 export function ErrorFallback({ onRetry, homeHref }: { onRetry: () => void; homeHref?: string }) {
+  const t = useT('ui')
+  const c = useT('common')
   return (
     <div role="alert" className="flex flex-col items-center justify-center rounded-card border border-dashed border-line bg-paper px-6 py-16 text-center">
       <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-paper2 text-bad">
         <TriangleAlert className="size-6" aria-hidden />
       </div>
-      <h2 className="text-lg font-bold text-ink">Something went wrong</h2>
-      <p className="mt-1 max-w-sm text-sm text-ink3">This page couldn't load. Try again, and if it keeps happening, go back to your home page.</p>
-      <div className="mt-4 flex gap-2">
+      <h2 className="text-lg font-bold text-ink">{t('error.title')}</h2>
+      <p className="mt-1 max-w-sm text-sm text-ink3">{t('error.body')}</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
         {homeHref && (
           <Button variant="outline" asChild>
-            <a href={homeHref}>Go to home</a>
+            <a href={homeHref}>{t('error.home')}</a>
           </Button>
         )}
-        <Button onClick={onRetry}>Try again</Button>
+        <Button onClick={onRetry}>{c('retry')}</Button>
       </div>
     </div>
   )

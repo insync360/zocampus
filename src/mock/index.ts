@@ -443,6 +443,30 @@ export function getInboxFor(studentId: string): Announcement[] {
   return s ? getInbox('parent').filter((a) => isForStudent(a, s)) : []
 }
 
+// Prompt 31: circulars written from a message template can be read in the template's Hindi or Kannada wording.
+import { formatDate as i18nFormatDate, formatINR as i18nFormatINR, parseISODate as i18nParseISODate } from '@/lib/format'
+
+/**
+ * A circular's body in Hindi or Kannada, from its message template (Communication → Templates, with this session's
+ * edits), filled for one child's family. Undefined when the circular wasn't written from a template.
+ */
+export function getCircularTranslation(a: Announcement, lang: 'hi' | 'kn', studentId: string): string | undefined {
+  if (!a.templateId) return undefined
+  const template = getTemplates().find((t) => t.id === a.templateId)
+  const s = getStudent(studentId)
+  if (!template || !s) return undefined
+  const next = getFeeAccount(studentId)?.instalments.find((i) => i.status !== 'paid')
+  const dateIn = (iso?: string) => (iso ? i18nFormatDate(i18nParseISODate(iso), { lang }) : '')
+  const vars: Record<string, string> = {
+    student_name: fullName(s),
+    class: sectionLabel(s.sectionId),
+    due_amount: next ? i18nFormatINR(Math.max(0, next.amount - (next.paidAmount ?? 0))) : '',
+    due_date: dateIn(next?.dueDate),
+    ...Object.fromEntries(Object.entries(a.templateVars ?? {}).map(([k, v]) => [k, /^\d{4}-\d{2}-\d{2}$/.test(v) ? dateIn(v) : v])),
+  }
+  return template.bodies[lang].replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)
+}
+
 /** The student's marks in the most recent published exam for their section. */
 export function getLatestExamMarks(studentId: string) {
   const s = getStudent(studentId)

@@ -29,10 +29,13 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '@/lib/design'
+import type { ShellKey } from '@/i18n'
 import type { AppRole } from '@/store'
 
 export interface NavItem {
   label: string
+  /** Parent and staff menus are translated (Prompt 31); console items keep `label` in English. */
+  labelKey?: ShellKey
   to: string
   icon: LucideIcon
   /** Hidden when this module is switched off. Also colours the admin dot. */
@@ -72,18 +75,18 @@ const A = {
   setup: { label: 'Setup wizard', to: '/admin/setup', icon: WandSparkles },
 } satisfies Record<string, NavItem>
 
-const today: NavItem = { label: 'Today', to: '/staff', icon: Sun }
-const me: NavItem = { label: 'Me', to: '/staff/me', icon: CircleUserRound }
+const today: NavItem = { label: 'Today', labelKey: 'nav.today', to: '/staff', icon: Sun }
+const me: NavItem = { label: 'Me', labelKey: 'nav.me', to: '/staff/me', icon: CircleUserRound }
 
 export const NAV: Record<AppRole, NavGroup[]> = {
   parent: [
     {
       items: [
-        { label: 'Home', to: '/parent', icon: House },
-        { label: 'Attendance', to: '/parent/attendance', icon: CalendarCheck, module: 'att' },
-        { label: 'Learning', to: '/parent/learning', icon: BookOpen, module: 'aca' },
-        { label: 'Fees', to: '/parent/fees', icon: Wallet, module: 'fin' },
-        { label: 'Inbox', to: '/parent/inbox', icon: Inbox, module: 'com', badge: 'inbox' },
+        { label: 'Home', labelKey: 'nav.home', to: '/parent', icon: House },
+        { label: 'Attendance', labelKey: 'nav.attendance', to: '/parent/attendance', icon: CalendarCheck, module: 'att' },
+        { label: 'Learning', labelKey: 'nav.learning', to: '/parent/learning', icon: BookOpen, module: 'aca' },
+        { label: 'Fees', labelKey: 'nav.fees', to: '/parent/fees', icon: Wallet, module: 'fin' },
+        { label: 'Inbox', labelKey: 'nav.inbox', to: '/parent/inbox', icon: Inbox, module: 'com', badge: 'inbox' },
       ],
     },
   ],
@@ -91,10 +94,10 @@ export const NAV: Record<AppRole, NavGroup[]> = {
     {
       items: [
         today,
-        { label: 'Attendance', to: '/staff/attendance', icon: CalendarCheck, module: 'att' },
-        { label: 'Class', to: '/staff/class', icon: Presentation, module: 'aca' },
-        { label: 'Marks', to: '/staff/class/marks', icon: ClipboardList, module: 'aca' },
-        { label: 'Students', to: '/staff/students', icon: GraduationCap, module: 'stu' },
+        { label: 'Attendance', labelKey: 'nav.attendance', to: '/staff/attendance', icon: CalendarCheck, module: 'att' },
+        { label: 'Class', labelKey: 'nav.class', to: '/staff/class', icon: Presentation, module: 'aca' },
+        { label: 'Marks', labelKey: 'nav.marks', to: '/staff/class/marks', icon: ClipboardList, module: 'aca' },
+        { label: 'Students', labelKey: 'nav.students', to: '/staff/students', icon: GraduationCap, module: 'stu' },
         me,
       ],
     },
@@ -103,10 +106,10 @@ export const NAV: Record<AppRole, NavGroup[]> = {
     {
       items: [
         today,
-        { label: 'Academics', to: '/staff/academics', icon: BookOpen, module: 'aca' },
-        { label: 'People', to: '/staff/people', icon: Users },
-        { label: 'Money', to: '/staff/money', icon: Wallet, module: 'fin' },
-        { label: 'Ask AI', to: '/staff/ask', icon: Sparkles, module: 'ai' },
+        { label: 'Academics', labelKey: 'nav.academics', to: '/staff/academics', icon: BookOpen, module: 'aca' },
+        { label: 'People', labelKey: 'nav.people', to: '/staff/people', icon: Users },
+        { label: 'Money', labelKey: 'nav.money', to: '/staff/money', icon: Wallet, module: 'fin' },
+        { label: 'Ask AI', labelKey: 'nav.askAi', to: '/staff/ask', icon: Sparkles, module: 'ai' },
       ],
     },
   ],

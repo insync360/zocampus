@@ -7,26 +7,25 @@ import { formatDateTime } from '@/lib/format'
 import { TODAY_ISO } from '@/mock'
 import { askCopilot, COPILOT_SUGGESTIONS, type CopilotAnswer, type CopilotTable } from '@/mock/copilot'
 import { useDataStore, useSession } from '@/store'
-import type { UiLanguage } from '@/store/session'
+import { LANGUAGES, translate, useT } from '@/i18n'
 import { DataTable, SectionCard, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 
 /** How long the typing dots show before an answer. */
 const TYPING_MS = 800
-const LANGUAGES: { value: UiLanguage; label: string; name: string }[] = [
-  { value: 'en', label: 'EN', name: 'English' },
-  { value: 'hi', label: 'हि', name: 'हिन्दी' },
-  { value: 'kn', label: 'ಕ', name: 'ಕನ್ನಡ' },
-]
 
-/** /staff/ask (?q= asks on arrival): the mocked School Copilot for the principal. */
+/**
+ * /staff/ask (?q= asks on arrival): the mocked School Copilot for the principal. The chat chrome follows the app
+ * language; the answers and suggested questions come from src/mock/copilot.ts (keyword matching) and stay in English.
+ */
 export default function AskAi() {
   const role = useSession((s) => s.currentRole)
   return role === 'principal' ? <AskPage /> : <PlaceholderPage />
 }
 
 function AskPage() {
+  const t = useT('principal')
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const questions = useDataStore((s) => s.copilotQuestions)
@@ -78,14 +77,14 @@ function AskPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_280px] gap-6">
-      <section aria-label="Ask AI chat" className="mx-auto flex h-[calc(100vh-116px)] w-full max-w-[880px] min-w-0 flex-col">
+      <section aria-label={t('ask.chatLabel')} className="mx-auto flex h-[calc(100vh-116px)] w-full max-w-[880px] min-w-0 flex-col">
         <header className="flex items-start justify-between gap-3 pb-4">
-          <div>
+          <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
               <Sparkles className={cn('size-6', MODULES.ai.iconText)} aria-hidden />
-              <span className="text-ai">Ask AI</span>
+              <span className="text-ai">{t('ask.title')}</span>
             </h1>
-            <p className="mt-1 text-sm text-ink3">Answers use only your school's records</p>
+            <p className="mt-1 text-sm text-ink3">{t('ask.subtitle')}</p>
           </div>
           {questions.length > 0 && (
             <Button
@@ -94,11 +93,11 @@ function AskPage() {
               onClick={() => {
                 clearQuestions()
                 setTypingId(null)
-                toast.info('New chat started', { description: 'Your earlier questions are cleared.' })
+                toast.info(t('ask.newChatStarted'), { description: t('ask.newChatDesc') })
               }}
             >
               <RotateCcw />
-              New chat
+              {t('ask.newChat')}
             </Button>
           )}
         </header>
@@ -107,7 +106,7 @@ function AskPage() {
           {questions.length === 0 ? (
             <Welcome onAsk={send} />
           ) : (
-            <ol className="flex flex-col gap-6 p-5" aria-label="Conversation">
+            <ol className="flex flex-col gap-6 p-5" aria-label={t('ask.conversation')}>
               {questions.map((item) => (
                 <li key={item.id} className="flex flex-col gap-3" data-question-id={item.id}>
                   <div className="ml-auto max-w-[80%] rounded-card rounded-br-sm bg-role-tint px-4 py-2.5">
@@ -126,7 +125,7 @@ function AskPage() {
       </section>
 
       <aside className="flex min-w-0 flex-col gap-4">
-        <SectionCard title="Recent questions" aside={recent.length ? String(recent.length) : undefined}>
+        <SectionCard title={t('ask.recent')} aside={recent.length ? String(recent.length) : undefined}>
           {recent.length ? (
             <ul className="divide-y divide-line">
               {recent.map((r) => (
@@ -139,10 +138,10 @@ function AskPage() {
               ))}
             </ul>
           ) : (
-            <p className="px-4 py-3 text-sm text-ink3">Questions you ask appear here. Pick a suggestion below to start.</p>
+            <p className="px-4 py-3 text-sm text-ink3">{t('ask.recentEmpty')}</p>
           )}
         </SectionCard>
-        <SectionCard title="Suggested questions">
+        <SectionCard title={t('ask.suggested')}>
           <ul className="flex flex-col gap-2 p-3">
             {COPILOT_SUGGESTIONS.map((s) => (
               <li key={s}>
@@ -171,14 +170,15 @@ function AiAvatar() {
 }
 
 function Welcome({ onAsk }: { onAsk: (q: string) => void }) {
+  const t = useT('principal')
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-10 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-ai text-white" aria-hidden>
         <Sparkles className="size-6" />
       </span>
       <div>
-        <h2 className="text-base font-bold text-ink">Ask about attendance, fees, syllabus, staff or exams</h2>
-        <p className="mt-1 text-sm text-ink3">Every answer shows the records it is based on. Try one of these:</p>
+        <h2 className="text-base font-bold text-ink">{t('ask.welcomeTitle')}</h2>
+        <p className="mt-1 text-sm text-ink3">{t('ask.welcomeDesc')}</p>
       </div>
       <SuggestionChips questions={COPILOT_SUGGESTIONS} onAsk={onAsk} centered />
     </div>
@@ -203,8 +203,9 @@ function SuggestionChips({ questions, onAsk, centered }: { questions: string[]; 
 }
 
 function Typing() {
+  const t = useT('principal')
   return (
-    <div className="flex items-center gap-3" role="status" aria-label="Ask AI is typing">
+    <div className="flex items-center gap-3" role="status" aria-label={t('ask.typing')}>
       <AiAvatar />
       <span className="flex items-center gap-1 rounded-card rounded-tl-sm border border-line bg-paper px-4 py-3.5">
         {[0, 1, 2].map((i) => (
@@ -215,6 +216,7 @@ function Typing() {
   )
 }
 
+/** One Copilot answer. Its text, table, link label and sources line are mock content from askCopilot (English). */
 function AnswerCard({ answer, onAsk, onOpen }: { answer: CopilotAnswer; onAsk: (q: string) => void; onOpen: (to: string) => void }) {
   return (
     <div className="flex gap-3" data-answer-kind={answer.kind}>
@@ -245,9 +247,10 @@ function AnswerCard({ answer, onAsk, onOpen }: { answer: CopilotAnswer; onAsk: (
 
 /** A horizontal bar list in Finance green (fees answers). */
 function BarList({ bars }: { bars: NonNullable<CopilotAnswer['bars']> }) {
+  const t = useT('principal')
   const max = Math.max(1, ...bars.map((b) => b.value))
   return (
-    <ul className="mt-3 flex flex-col gap-2" aria-label="Amount by class">
+    <ul className="mt-3 flex flex-col gap-2" aria-label={t('ask.amountByClass')}>
       {bars.map((b) => (
         <li key={b.label} className="grid grid-cols-[48px_minmax(0,1fr)_96px] items-center gap-3 text-sm">
           <span className="font-semibold text-ink2">{b.label}</span>
@@ -264,6 +267,7 @@ function BarList({ bars }: { bars: NonNullable<CopilotAnswer['bars']> }) {
 type Row = CopilotTable['rows'][number]
 
 function AnswerTable({ table }: { table: CopilotTable }) {
+  const t = useT('principal')
   const columns: Column<Row>[] = table.columns.map((c) => ({
     id: c.id,
     header: c.header,
@@ -275,7 +279,7 @@ function AnswerTable({ table }: { table: CopilotTable }) {
   return (
     <DataTable
       className="mt-3"
-      label="Answer table"
+      label={t('ask.answerTable')}
       data={table.rows}
       columns={columns}
       getRowId={(r) => r.id}
@@ -289,6 +293,7 @@ function AnswerTable({ table }: { table: CopilotTable }) {
 }
 
 function Composer({ draft, onDraftChange, onSend }: { draft: string; onDraftChange: (v: string) => void; onSend: () => void }) {
+  const t = useT('principal')
   const language = useSession((s) => s.language)
   const setLanguage = useSession((s) => s.setLanguage)
   return (
@@ -300,16 +305,17 @@ function Composer({ draft, onDraftChange, onSend }: { draft: string; onDraftChan
       }}
     >
       <input
-        aria-label="Ask a question"
+        aria-label={t('ask.inputLabel')}
         value={draft}
         onChange={(e) => onDraftChange(e.target.value)}
-        placeholder="Ask anything about the school…"
+        placeholder={t('ask.placeholder')}
         className="h-10 min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-ink3 focus-visible:outline-none"
       />
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Voice input" onClick={() => toast.info('Voice input is coming soon', { description: 'Type your question for now.' })}>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={t('ask.voice')} onClick={() => toast.info(t('ask.voiceSoon'), { description: t('ask.voiceSoonDesc') })}>
         <Mic />
       </Button>
-      <div role="radiogroup" aria-label="Answer language" className="inline-flex rounded-control border border-line bg-paper p-0.5">
+      {/* Sets the one app language (as the user menu does); answers stay in English for now. */}
+      <div role="radiogroup" aria-label={t('ask.answerLanguage')} className="inline-flex shrink-0 rounded-control border border-line bg-paper p-0.5">
         {LANGUAGES.map((l) => (
           <button
             key={l.value}
@@ -319,17 +325,20 @@ function Composer({ draft, onDraftChange, onSend }: { draft: string; onDraftChan
             aria-label={l.name}
             onClick={() => {
               setLanguage(l.value)
-              if (l.value !== 'en') toast.info(`Answers in ${l.name} are coming soon`, { description: 'For now, answers are in English.' })
+              // Worded in the language just chosen, since the whole screen switches with it.
+              if (l.value !== 'en') {
+                toast.info(translate('principal', 'ask.langSoon', { language: l.name }, l.value), { description: translate('principal', 'ask.langSoonDesc', undefined, l.value) })
+              }
             }}
             className={cn('h-7 min-w-8 cursor-pointer rounded-[6px] px-2 text-xs font-bold', language === l.value ? 'bg-role-tint text-role' : 'text-ink3 hover:bg-paper2')}
           >
-            {l.label}
+            {l.short}
           </button>
         ))}
       </div>
-      <Button type="submit" size="sm" disabled={!draft.trim()}>
+      <Button type="submit" size="sm" disabled={!draft.trim()} className="shrink-0">
         <Send />
-        Ask
+        {t('ask.send')}
       </Button>
     </form>
   )

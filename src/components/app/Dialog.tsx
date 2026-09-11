@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { Check, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import {
   Dialog as UIDialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -29,10 +31,12 @@ interface DialogProps {
 
 /** Centered modal for confirmations and short flows. Use SidePanel for forms. */
 export function Dialog({ open, onOpenChange, title, description, children, footer, steps, currentStep = 0, size = 'md' }: DialogProps) {
+  const c = useT('common')
   return (
     <UIDialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         {...(description ? {} : { 'aria-describedby': undefined })}
+        showCloseButton={false}
         className={cn('gap-0 rounded-panel p-0', SIZES[size])}
       >
         <div className="px-6 pt-6 pb-4">
@@ -44,14 +48,20 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         </div>
         {children && <div className="max-h-[60vh] overflow-y-auto px-6 pb-5">{children}</div>}
         {footer && <DialogFooter className="border-t border-line px-6 py-4">{footer}</DialogFooter>}
+        {/* The primitive's own close button, with a translated label. */}
+        <DialogClose className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
+          <XIcon />
+          <span className="sr-only">{c('close')}</span>
+        </DialogClose>
       </DialogContent>
     </UIDialog>
   )
 }
 
 export function StepIndicator({ steps, current, className }: { steps: string[]; current: number; className?: string }) {
+  const t = useT('ui')
   return (
-    <ol className={cn('flex items-center gap-2', className)} aria-label={`Step ${current + 1} of ${steps.length}`}>
+    <ol className={cn('flex items-center gap-2', className)} aria-label={t('dialog.stepOf', { current: current + 1, total: steps.length })}>
       {steps.map((label, i) => {
         const done = i < current
         const active = i === current
@@ -83,12 +93,14 @@ interface ConfirmDialogProps {
   description?: ReactNode
   /** Names the action, e.g. "Delete homework". */
   confirmLabel: string
+  /** Defaults to "Cancel" in the active language. */
   cancelLabel?: string
   tone?: 'default' | 'destructive'
   onConfirm: () => void
 }
 
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', tone = 'default', onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel, tone = 'default', onConfirm }: ConfirmDialogProps) {
+  const c = useT('common')
   return (
     <Dialog
       open={open}
@@ -99,7 +111,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {cancelLabel}
+            {cancelLabel ?? c('cancel')}
           </Button>
           <Button
             variant={tone === 'destructive' ? 'destructive' : 'default'}

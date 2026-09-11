@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { NotebookPen, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatDate, formatDateTime, formatRelativeDay, parseISODate } from '@/lib/format'
+import { formatDate, formatDateTime, formatRelativeDay, parseISODate, relativeDay } from '@/lib/format'
+import { useT } from '@/i18n'
 import { getHomeworkSeen, getSubject, sectionLabel, subjectShort, TODAY_ISO, type Homework } from '@/mock'
 import { AttachmentPreview, DataTable, EmptyState, type Column } from '@/components/app'
 
@@ -15,13 +16,15 @@ interface ClassHomeworkTabProps {
 
 /** Homework posted for the class-subject, newest first, with mock read receipts. */
 export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: ClassHomeworkTabProps) {
+  const t = useT('teacher')
+  const c = useT('common')
   const [preview, setPreview] = useState<Homework | null>(null)
   const label = `${sectionLabel(sectionId)} ${subjectShort(subjectId)}`
 
   const columns: Column<Homework>[] = [
     {
       id: 'title',
-      header: 'Homework',
+      header: c('homework'),
       hideable: false,
       sortable: true,
       accessor: (h) => h.title,
@@ -29,7 +32,7 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
     },
     {
       id: 'description',
-      header: 'Description',
+      header: t('hw.description'),
       cell: (h) =>
         h.description ? (
           <span className="block max-w-[320px] truncate text-ink2" title={h.description}>
@@ -39,10 +42,10 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
           <span className="text-ink3">—</span>
         ),
     },
-    { id: 'due', header: 'Due', width: '170px', sortable: true, accessor: (h) => h.dueDate, cell: (h) => <DueDate iso={h.dueDate} /> },
+    { id: 'due', header: t('hw.due'), width: '170px', sortable: true, accessor: (h) => h.dueDate, cell: (h) => <DueDate iso={h.dueDate} /> },
     {
       id: 'attachment',
-      header: 'Attachment',
+      header: t('hw.attachment'),
       width: '200px',
       cell: (h) =>
         h.attachmentName ? (
@@ -50,7 +53,8 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
             type="button"
             onClick={() => setPreview(h)}
             className="inline-flex max-w-[180px] cursor-pointer items-center gap-1.5 rounded-sm font-medium text-role hover:underline"
-            aria-label={`Preview ${h.attachmentName}`}
+            aria-label={t('hw.preview', { name: h.attachmentName })}
+            title={h.attachmentName}
           >
             <Paperclip className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{h.attachmentName}</span>
@@ -61,7 +65,7 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
     },
     {
       id: 'posted',
-      header: 'Posted',
+      header: t('hw.posted'),
       width: '170px',
       sortable: true,
       accessor: (h) => h.postedAt,
@@ -69,17 +73,13 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
     },
     {
       id: 'seen',
-      header: 'Seen by',
+      header: t('hw.seenByCol'),
       width: '200px',
       sortable: true,
       accessor: (h) => getHomeworkSeen(h).seen,
       cell: (h) => {
         const { seen, total } = getHomeworkSeen(h)
-        return (
-          <span className="whitespace-nowrap text-ink2">
-            Seen by <span className="font-semibold text-ink tabular-nums">{seen}</span> of {total} parents
-          </span>
-        )
+        return <span className="text-ink2">{t.rich('hw.seenBy', { seen: <span className="font-semibold text-ink tabular-nums">{seen}</span>, total })}</span>
       },
     },
   ]
@@ -87,22 +87,18 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
   return (
     <>
       <DataTable
-        label={`Homework for ${label}`}
+        label={t('hw.tableLabel', { label })}
         data={homework}
         columns={columns}
         getRowId={(h) => h.id}
-        toolbar={
-          <p className="pt-2 text-sm text-ink3">
-            {homework.length} posted for {label} · newest first · parents see new homework in their app straight away
-          </p>
-        }
+        toolbar={<p className="pt-2 text-sm text-ink3">{t('hw.toolbar', { count: homework.length, label })}</p>}
         emptyState={
           <EmptyState
             compact
             module="aca"
-            title={`No homework posted for ${label} yet`}
-            description={`Post homework and the parents of ${sectionLabel(sectionId)} see it in their app straight away.`}
-            action={{ label: 'Post homework', onClick: onPost, icon: NotebookPen }}
+            title={t('hw.emptyTitle', { label })}
+            description={t('hw.emptyDesc', { section: sectionLabel(sectionId) })}
+            action={{ label: t('postHomework'), onClick: onPost, icon: NotebookPen }}
           />
         }
       />
@@ -120,12 +116,12 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
 }
 
 function DueDate({ iso }: { iso: string }) {
-  const rel = formatRelativeDay(iso, TODAY_ISO)
-  const near = rel === 'today' || rel === 'tomorrow' || rel === 'yesterday'
+  // Compare the relative day, never its (translated) text.
+  const near = relativeDay(iso, TODAY_ISO) !== null
   return (
     <span className={cn('whitespace-nowrap', iso < TODAY_ISO ? 'text-ink3' : 'text-ink')}>
       {formatDate(parseISODate(iso))}
-      {near && <span className="text-ink3"> · {rel}</span>}
+      {near && <span className="text-ink3"> · {formatRelativeDay(iso, TODAY_ISO)}</span>}
     </span>
   )
 }
