@@ -172,7 +172,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
     }),
 
   addHomework: (hw) => {
-    const created: Homework = { ...hw, id: newId('hw'), postedAt: `${TODAY_ISO}T${nowTime()}` }
+    const created: Homework = { ...hw, id: newId('hw'), postedAt: `${TODAY_ISO}T${NOW_TIME}` }
     set((s) => ({ homework: [created, ...s.homework] }))
     return created
   },

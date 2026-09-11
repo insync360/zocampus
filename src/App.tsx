@@ -14,6 +14,7 @@ import MarkAttendance from '@/pages/staff/attendance/MarkAttendance'
 import AttendanceHistory from '@/pages/staff/attendance/AttendanceHistory'
 import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 // #region track-staff imports
+import TeacherClass from '@/pages/staff/class/TeacherClass'
 // #endregion track-staff imports
 // #region track-console imports
 // #endregion track-console imports
@@ -32,6 +33,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/staff': <StaffHome />,
   '/staff/attendance': <AttendanceHistory />,
   // #region track-staff screens
+  '/staff/class': <TeacherClass />,
   // #endregion track-staff screens
   // #region track-console screens
   // #endregion track-console screens

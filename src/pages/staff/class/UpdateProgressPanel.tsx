@@ -1,0 +1,122 @@
+import { useState } from 'react'
+import { Slider } from 'radix-ui'
+import { formatDate, parseISODate } from '@/lib/format'
+import { TODAY_ISO, type Chapter } from '@/mock'
+import { SidePanel, StatusPill } from '@/components/app'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { CHAPTER_STATUS, isOverdue, statusFor, targetRange } from './syllabus'
+
+interface UpdateProgressPanelProps {
+  chapter?: Chapter
+  /** Chapter number in the plan. */
+  number?: number
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (chapter: Chapter, progressPct: number, note: string) => void
+}
+
+/** Slider 0–100 in steps of 5; the status follows the value. */
+export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSave }: UpdateProgressPanelProps) {
+  const [value, setValue] = useState(chapter?.progressPct ?? 0)
+  const [note, setNote] = useState(chapter?.note ?? '')
+  if (!chapter) return null
+
+  const status = CHAPTER_STATUS[statusFor(value)]
+  const completedOn = value >= 100 ? (chapter.actualEnd ?? TODAY_ISO) : undefined
+
+  return (
+    <SidePanel
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Update progress"
+      description={`Chapter ${number ?? ''} · ${chapter.title}`}
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => onSave(chapter, value, note)}>Save</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-6">
+        <dl className="grid grid-cols-2 gap-3 rounded-card bg-paper2 p-4 text-sm">
+          <div>
+            <dt className="text-xs text-ink3">Target dates</dt>
+            <dd className="mt-0.5 font-semibold text-ink">{targetRange(chapter)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink3">Saved progress</dt>
+            <dd className="mt-0.5 font-semibold text-ink">
+              {chapter.progressPct}% · {CHAPTER_STATUS[chapter.status].label}
+            </dd>
+          </div>
+        </dl>
+
+        {isOverdue(chapter) && value < 100 && (
+          <p className="flex items-center gap-2 text-sm text-ink2">
+            <StatusPill variant="bad" size="sm">
+              Overdue
+            </StatusPill>
+            The target end date has passed.
+          </p>
+        )}
+
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <Label id="chapter-progress-label" className="text-ink">
+              Progress
+            </Label>
+            <StatusPill variant={status.variant}>{status.label}</StatusPill>
+          </div>
+          <p className="mt-2 text-4xl font-extrabold text-ink tabular-nums" aria-live="polite">
+            {value}%
+          </p>
+          <Slider.Root
+            value={[value]}
+            onValueChange={(v) => setValue(v[0] ?? 0)}
+            min={0}
+            max={100}
+            step={5}
+            aria-labelledby="chapter-progress-label"
+            className="relative mt-4 flex h-6 w-full cursor-pointer touch-none items-center select-none"
+          >
+            <Slider.Track className="relative h-2 grow overflow-hidden rounded-full bg-paper2 ring-1 ring-line ring-inset">
+              <Slider.Range className="absolute h-full rounded-full bg-aca" />
+            </Slider.Track>
+            <Slider.Thumb
+              aria-label="Chapter progress"
+              className="block size-5 cursor-grab rounded-full border-2 border-aca bg-paper shadow-sm active:cursor-grabbing"
+            />
+          </Slider.Root>
+          <div className="mt-1.5 flex justify-between text-xs text-ink3 tabular-nums" aria-hidden>
+            {[0, 25, 50, 75, 100].map((n) => (
+              <span key={n}>{n}%</span>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-ink3">The status follows the slider: 0% is not started and 100% is completed. Arrow keys move in steps of 5.</p>
+          {completedOn && (
+            <p className="mt-2 text-sm text-ink2">
+              Completed on <span className="font-semibold text-ink">{formatDate(parseISODate(completedOn))}</span>
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="chapter-note" className="text-ink">
+            Note <span className="font-normal text-ink3">· Optional</span>
+          </Label>
+          <Textarea
+            id="chapter-note"
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. Word problems done. Revision test on Monday."
+          />
+        </div>
+      </div>
+    </SidePanel>
+  )
+}

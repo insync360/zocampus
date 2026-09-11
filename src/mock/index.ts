@@ -42,6 +42,10 @@ export { progressReports } from './data/academics'
 export * from './styleguide'
 // Parallel tracks: each track adds imports, re-exports and selectors only inside its own regions.
 // #region track-staff imports and exports
+import { homeworkSeenBy } from './data/staffClass'
+import { toISO } from './data/util'
+import type { ClassSubject } from './types'
+export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 // #endregion track-console imports and exports
@@ -589,6 +593,71 @@ export function getReportsFor(studentId: string): ProgressReport[] {
 }
 
 // #region track-staff selectors
+/** Tomorrow's date: the default due date for new homework. */
+export const TOMORROW_ISO = addDays(TODAY_ISO, 1)
+
+/** The class-subjects a teacher teaches (from the timetable), highest class first: 10-A Maths, 9-B Maths, 8-A Maths. */
+export function getTeacherClassSubjects(teacherId: string): ClassSubject[] {
+  const found = new Map<string, ClassSubject>()
+  for (const t of timetableSlots) {
+    const key = `${t.sectionId}|${t.subjectId}`
+    if (t.teacherId === teacherId && !found.has(key)) found.set(key, { sectionId: t.sectionId, subjectId: t.subjectId })
+  }
+  const grade = (c: ClassSubject) => Number(getSection(c.sectionId)?.className ?? 0)
+  return [...found.values()].sort(
+    (a, b) =>
+      grade(b) - grade(a) ||
+      sectionLabel(a.sectionId).localeCompare(sectionLabel(b.sectionId)) ||
+      subjectShort(a.subjectId).localeCompare(subjectShort(b.subjectId)),
+  )
+}
+
+/** Homework posted for one class-subject, newest first. */
+export function getClassHomework(sectionId: string, subjectId: string): Homework[] {
+  return getHomework(sectionId).filter((h) => h.subjectId === subjectId)
+}
+
+/** Mock read receipts: how many of the class's families have opened a homework. New homework starts at 0. */
+export function getHomeworkSeen(hw: Homework) {
+  const total = getStudentsBySection(hw.sectionId).length
+  return { seen: Math.min(homeworkSeenBy[hw.id] ?? 0, total), total }
+}
+
+export interface SyllabusTrendPoint {
+  date: string
+  /** 0–100 */
+  expectedPct: number
+  /** 0–100; null after today. */
+  actualPct: number | null
+}
+
+/**
+ * Expected vs actual progress across the plan's term: the first target start, the 1st of each month, today and the
+ * last target end. Expected comes from the target dates. Actual counts chapters completed by each date; today's point
+ * is the live figure (it includes chapters in progress). There is no actual after today.
+ */
+export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = TODAY_ISO): SyllabusTrendPoint[] {
+  const { chapters } = plan
+  if (!chapters.length) return []
+  const start = chapters.reduce((m, c) => (c.targetStart < m ? c.targetStart : m), chapters[0].targetStart)
+  const end = chapters.reduce((m, c) => (c.targetEnd > m ? c.targetEnd : m), chapters[0].targetEnd)
+  const dates = new Set([start, end])
+  if (start <= todayISO && todayISO <= end) dates.add(todayISO)
+  const cursor = parseISODate(start)
+  cursor.setDate(1)
+  cursor.setMonth(cursor.getMonth() + 1)
+  while (toISO(cursor) < end) {
+    dates.add(toISO(cursor))
+    cursor.setMonth(cursor.getMonth() + 1)
+  }
+  const current = getSyllabusProgress(plan, todayISO).actualPct
+  return [...dates].sort().map((date) => ({
+    date,
+    expectedPct: getSyllabusProgress(plan, date).expectedPct,
+    actualPct:
+      date > todayISO ? null : date === todayISO ? current : Math.round((chapters.filter((c) => c.actualEnd && c.actualEnd <= date).length * 100) / chapters.length),
+  }))
+}
 // #endregion track-staff selectors
 
 // #region track-console selectors

@@ -208,6 +208,8 @@ export interface Chapter {
   /** 0–100 */
   progressPct: number
   status: ChapterStatus
+  /** The teacher's note from the last progress update. */
+  note?: string
 }
 
 export interface SyllabusPlan {
@@ -439,6 +441,11 @@ export interface BusRoute {
 
 // Parallel tracks: each track adds new types only inside its own region.
 // #region track-staff types
+/** One class-subject a teacher teaches, e.g. 10-A Maths. */
+export interface ClassSubject {
+  sectionId: string
+  subjectId: string
+}
 // #endregion track-staff types
 // #region track-console types
 // #endregion track-console types

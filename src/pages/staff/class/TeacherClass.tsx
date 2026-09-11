@@ -1,0 +1,161 @@
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { NotebookPen } from 'lucide-react'
+import {
+  getClassHomework,
+  getSection,
+  getStudentsBySection,
+  getSubject,
+  getTeacherClassSubjects,
+  sectionLabel,
+  subjectShort,
+  type ClassSubject,
+  type Homework,
+} from '@/mock'
+import { useLiveData, useSession } from '@/store'
+import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/app'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import PlaceholderPage from '@/pages/PlaceholderPage'
+import { SyllabusTab } from './SyllabusTab'
+import { ClassHomeworkTab } from './ClassHomeworkTab'
+import { PostHomeworkPanel } from './PostHomeworkPanel'
+
+const TABS = ['syllabus', 'homework'] as const
+type Tab = (typeof TABS)[number]
+
+const keyOf = (c: ClassSubject) => `${c.sectionId}|${c.subjectId}`
+/** "10-A Maths" */
+const labelOf = (c: ClassSubject) => `${sectionLabel(c.sectionId)} ${subjectShort(c.subjectId)}`
+
+/** /staff/class?section=&subject=&tab=syllabus|homework&compose=1: syllabus progress and homework for one class-subject. */
+export default function TeacherClass() {
+  const role = useSession((s) => s.currentRole)
+  return role === 'teacher' ? <ClassPage /> : <PlaceholderPage />
+}
+
+function ClassPage() {
+  useLiveData()
+  const navigate = useNavigate()
+  const user = useSession((s) => s.currentUser)
+  const [params, setParams] = useSearchParams()
+  const teacherId = user?.id ?? ''
+
+  const options = getTeacherClassSubjects(teacherId)
+  const sectionParam = params.get('section')
+  const subjectParam = params.get('subject')
+  const current = options.find((o) => o.sectionId === sectionParam && (!subjectParam || o.subjectId === subjectParam)) ?? options[0]
+  const rawTab = params.get('tab') ?? ''
+  const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? (rawTab as Tab) : 'syllabus'
+  const composing = params.get('compose') === '1'
+
+  /** Several params can change in one URL update. */
+  const update = (mutate: (p: URLSearchParams) => void) =>
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        mutate(p)
+        return p
+      },
+      { replace: true },
+    )
+
+  if (!current) {
+    return (
+      <>
+        <PageHeader module="aca" title="Class" />
+        <EmptyState
+          module="aca"
+          title="No classes assigned yet"
+          description="Your classes appear here once the office adds you to the timetable."
+          action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+        />
+      </>
+    )
+  }
+
+  const k = keyOf(current)
+  const section = getSection(current.sectionId)
+  const studentCount = getStudentsBySection(current.sectionId).length
+  const homework = getClassHomework(current.sectionId, current.subjectId)
+  const subjectsHere = options.filter((o) => o.sectionId === current.sectionId).map((o) => o.subjectId)
+
+  const openCompose = () => update((p) => p.set('compose', '1'))
+  const onPosted = (hw: Homework) =>
+    update((p) => {
+      p.delete('compose')
+      p.set('section', hw.sectionId)
+      p.set('subject', hw.subjectId)
+      p.set('tab', 'homework')
+    })
+
+  return (
+    <>
+      <PageHeader
+        module="aca"
+        title="Class"
+        subtitle="Syllabus progress and homework for the classes you teach"
+        actions={
+          <Button onClick={openCompose}>
+            <NotebookPen />
+            Post homework
+          </Button>
+        }
+      />
+
+      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Select
+          value={k}
+          onValueChange={(v) => {
+            const [sectionId, subjectId] = v.split('|')
+            update((p) => {
+              p.set('section', sectionId)
+              p.set('subject', subjectId)
+            })
+          }}
+        >
+          <SelectTrigger aria-label="Class and subject" className="w-48 bg-paper font-semibold text-ink">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="start">
+            {options.map((o) => (
+              <SelectItem key={keyOf(o)} value={keyOf(o)}>
+                {labelOf(o)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-sm text-ink3">
+          {getSubject(current.subjectId)?.name} · {studentCount} students
+          {section ? ` · ${section.room}` : ''}
+          {section?.classTeacherId === teacherId ? ' · You are the class teacher' : ''}
+        </p>
+      </div>
+
+      <Tabs value={tab} onValueChange={(v) => update((p) => (v === 'syllabus' ? p.delete('tab') : p.set('tab', v)))}>
+        <TabsList>
+          <TabsTrigger value="syllabus">Syllabus</TabsTrigger>
+          <TabsTrigger value="homework" count={homework.length}>
+            Homework
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="syllabus">
+          <SyllabusTab key={k} sectionId={current.sectionId} subjectId={current.subjectId} />
+        </TabsContent>
+        <TabsContent value="homework">
+          <ClassHomeworkTab key={k} sectionId={current.sectionId} subjectId={current.subjectId} homework={homework} onPost={openCompose} />
+        </TabsContent>
+      </Tabs>
+
+      <PostHomeworkPanel
+        key={k}
+        open={composing}
+        onOpenChange={(o) => update((p) => (o ? p.set('compose', '1') : p.delete('compose')))}
+        sectionId={current.sectionId}
+        subjectIds={subjectsHere}
+        defaultSubjectId={current.subjectId}
+        teacherId={teacherId}
+        onPosted={onPosted}
+      />
+    </>
+  )
+}
