@@ -663,4 +663,36 @@ export interface DayClosing {
   /** Payments locked by this closing (set for closings made in the app). */
   paymentIds?: string[]
 }
+
+/**
+ * Admissions pipeline fields on an enquiry (Prompt 25), declared here so they merge into the Enquiry interface above.
+ * Details for the seed enquiries are in data/admissions.ts (ENQUIRY_EXTRAS); store values win.
+ */
+export interface Enquiry {
+  /** "16:30", goes with nextFollowUp */
+  followUpTime?: string
+  lostReason?: string
+  /** The stage it was lost from, for the funnel. */
+  lostFromStage?: EnquiryStage
+  /** Assessment or interaction slot, "2026-09-12T10:30" */
+  testSlot?: string
+  testResult?: string
+  childDob?: ISODate
+  childGender?: Gender
+  /** The student created on admission. */
+  admittedStudentId?: string
+}
+
+/** A closed enquiry from earlier in the season (analytics only; not on the board). */
+export interface ArchivedEnquiry {
+  id: string
+  classApplying: string
+  source: EnquirySource
+  counsellorId: string
+  createdOn: ISODate
+  /** The furthest stage reached */
+  reached: EnquiryStage
+  outcome: 'admitted' | 'lost'
+  lostReason?: string
+}
 // #endregion track-ops types

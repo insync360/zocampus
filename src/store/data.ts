@@ -38,8 +38,10 @@ import { reimbursementClaims, studentRemarks } from '@/mock/data/staffMe'
 import { SETUP_STEPS } from '@/mock/data/console'
 // #endregion track-console imports
 // #region track-ops imports
-import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, RouteFee } from '@/mock/types'
+import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, Gender, Guardian, RouteFee } from '@/mock/types'
 import { chequeEntries, concessionRequests, concessionRules, dayClosings, feeReminders, feeSetup, routeFees } from '@/mock/data/fees'
+import { schoolSections } from '@/mock/data/console'
+import { admissionFees, buildAdmissionAccount, HOUSES } from '@/lib/admissions'
 // #endregion track-ops imports
 
 /**
@@ -95,6 +97,8 @@ interface DataCollections {
   feeReminders: FeeReminder[]
   /** Counter closings; today's lists the payments it locked. */
   dayClosings: DayClosing[]
+  /** Guardians created when an enquiry is admitted (getGuardian looks here after the fixture). */
+  admittedGuardians: Guardian[]
   // #endregion track-ops collections
 }
 
@@ -169,6 +173,19 @@ interface DataActions {
   sendFeeReminders: (reminders: FeeReminder[]) => void
   /** Closes today's counter: locks today's payments into the closing and sends received cheques and DDs to clearing. */
   closeDay: (by: string) => DayClosing | undefined
+  /**
+   * Admits an enquiry: creates the student (with a guardian and a fee account for the rest of the year) and moves the
+   * card to Admitted. Returns undefined if the enquiry or section is missing, or the enquiry is already admitted.
+   */
+  admitEnquiry: (input: {
+    enquiryId: string
+    sectionId: string
+    dob: string
+    gender: Gender
+    routeId?: string
+    stopName?: string
+    concessionRuleIds: string[]
+  }) => Student | undefined
   // #endregion track-ops action types
   reset: () => void
 }
@@ -211,6 +228,7 @@ function initial(): DataCollections {
     cheques: chequeEntries,
     feeReminders,
     dayClosings,
+    admittedGuardians: [] as Guardian[],
     // #endregion track-ops initial
   })
 }
@@ -274,7 +292,8 @@ export const useDataStore = create<DataState>()((set, get) => ({
   updateEnquiry: (id, patch) => set((s) => ({ enquiries: s.enquiries.map((e) => (e.id === id ? { ...e, ...patch } : e)) })),
   addEnquiryNote: (id, text) =>
     set((s) => ({
-      enquiries: s.enquiries.map((e) => (e.id === id ? { ...e, notes: [...e.notes, { at: `${TODAY_ISO}T${nowTime()}`, text }] } : e)),
+      // The app's fixed clock (NOW_TIME), so notes sort and read like the rest of the demo day.
+      enquiries: s.enquiries.map((e) => (e.id === id ? { ...e, notes: [...e.notes, { at: `${TODAY_ISO}T${NOW_TIME}`, text }] } : e)),
     })),
 
   addAnnouncement: (a) => {
@@ -542,6 +561,57 @@ export const useDataStore = create<DataState>()((set, get) => ({
       cheques: s.cheques.map((c) => (c.status === 'received' ? { ...c, status: 'in_clearing' as const, depositedOn: TODAY_ISO } : c)),
     }))
     return closing
+  },
+
+  admitEnquiry: ({ enquiryId, sectionId, dob, gender, routeId, stopName, concessionRuleIds }) => {
+    const s = get()
+    const enquiry = s.enquiries.find((e) => e.id === enquiryId)
+    const section = schoolSections.find((x) => x.id === sectionId)
+    if (!enquiry || !section || enquiry.stage === 'admitted') return undefined
+
+    const label = `${section.className}-${section.sectionName}`
+    const inSection = s.students.filter((st) => st.sectionId === sectionId)
+    // Sample sections hold their students in the store; other sections only have a strength in the console fixture.
+    const rollNo = section.sample ? Math.max(0, ...inSection.map((st) => st.rollNo)) + 1 : section.strength + inSection.length + 1
+    const lastNo = s.students.reduce((m, st) => Math.max(m, Number(st.admissionNo.split('-')[2]) || 0), 0)
+    const admissionNo = `APS-2026-${lastNo + 1}`
+    const guardian: Guardian = { id: newId('gdn'), name: enquiry.guardianName, relation: 'guardian', phone: enquiry.phone, language: 'en', hasWhatsApp: true }
+    const [firstName, ...rest] = enquiry.childName.trim().split(/\s+/)
+    const studentId = newId('stu')
+    const heads = s.feeSetup.find((f) => f.className === section.className)?.heads ?? []
+    const routeFee = routeId ? s.routeFees.find((r) => r.routeId === routeId)?.amount : undefined
+    const rules = s.concessionRules.filter((r) => concessionRuleIds.includes(r.id))
+    const account = buildAdmissionAccount(studentId, admissionFees(heads, { routeFee, rules }))
+    const student: Student = {
+      id: studentId,
+      admissionNo,
+      firstName,
+      lastName: rest.join(' '),
+      sectionId,
+      rollNo,
+      dob,
+      gender,
+      house: HOUSES[s.students.length % HOUSES.length],
+      guardianIds: [guardian.id],
+      siblingIds: [],
+      routeId,
+      stopName,
+      apaarId: '',
+      attendancePct: 100,
+      feeStatus: account.due > 0 ? 'due' : 'paid',
+    }
+    const at = `${TODAY_ISO}T${NOW_TIME}`
+    set((st) => ({
+      students: [...st.students, student],
+      feeAccounts: [...st.feeAccounts, account],
+      admittedGuardians: [...st.admittedGuardians, guardian],
+      enquiries: st.enquiries.map((e) =>
+        e.id === enquiryId
+          ? { ...e, stage: 'admitted' as const, admittedStudentId: studentId, notes: [...e.notes, { at, text: `Admitted to ${label} as roll ${rollNo} · ${admissionNo}.` }] }
+          : e,
+      ),
+    }))
+    return student
   },
   // #endregion track-ops actions
 

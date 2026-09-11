@@ -19,15 +19,37 @@ import { addDays, createRng, weekdayOf } from './util'
 
 const rng = createRng(2424)
 
-/** Fee heads per class. Amounts are annual; "termly" heads are split across the three terms (as every account is today). */
-export const feeSetup: ClassFeeSetup[] = feeStructures.map((f) => ({
-  className: f.className,
-  heads: f.heads.map((h) => ({ name: h.name, amount: h.amount, frequency: 'termly' as const, busOnly: h.name === 'Transport' ? true : undefined })),
-}))
+/** Classes the school fixture has no structure for (1–5 and 7): [tuition, activities, exam], priced around the sample classes. */
+const OTHER_CLASSES: Record<string, [number, number, number]> = {
+  '1': [26_000, 4_000, 3_000],
+  '2': [26_000, 4_000, 3_000],
+  '3': [28_000, 4_000, 3_000],
+  '4': [28_000, 4_000, 3_000],
+  '5': [28_000, 4_500, 3_000],
+  '7': [32_000, 4_500, 3_500],
+}
+
+/**
+ * Fee heads for Classes 1–10 (the sample classes 6, 8, 9 and 10 use the school fixture). Amounts are annual;
+ * "termly" heads are split across the three terms, as every account is today.
+ */
+export const feeSetup: ClassFeeSetup[] = Array.from({ length: 10 }, (_, i) => String(i + 1)).map((className) => {
+  const [tuition, activities, exam] = OTHER_CLASSES[className] ?? [0, 0, 0]
+  const heads: LineItem[] = feeStructures.find((f) => f.className === className)?.heads ?? [
+    { name: 'Tuition', amount: tuition },
+    { name: 'Transport', amount: 10_000 },
+    { name: 'Activities', amount: activities },
+    { name: 'Exam', amount: exam },
+  ]
+  return {
+    className,
+    heads: heads.map((h) => ({ name: h.name, amount: h.amount, frequency: 'termly' as const, busOnly: h.name === 'Transport' ? true : undefined })),
+  }
+})
 
 /** 2025-26 amounts, for "Copy from previous year": about 7% lower, rounded to ₹500 (Transport was ₹9,500). */
 export const previousYearHeads: Record<string, LineItem[]> = Object.fromEntries(
-  feeStructures.map((f) => [f.className, f.heads.map((h) => ({ name: h.name, amount: Math.round(h.amount / 1.07 / 500) * 500 }))]),
+  feeSetup.map((f) => [f.className, f.heads.map((h) => ({ name: h.name, amount: Math.round(h.amount / 1.07 / 500) * 500 }))]),
 )
 
 /** Annual transport fee per route. Every route is ₹10,000 this year, matching the fee accounts. */

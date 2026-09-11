@@ -62,9 +62,11 @@ export { schoolSections, syllabusSnapshots, feeCollections, admissionsThisWeek, 
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS } from './data/fees'
-import type { ChequeEntry, ConcessionRequest, DayClosing, FeeAccount, FeeReminder, Payment, PaymentMode } from './types'
+import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
+import type { ChequeEntry, ConcessionRequest, DayClosing, EnquirySource, FeeAccount, FeeReminder, Payment, PaymentMode } from './types'
 import { instalmentRemaining } from '@/lib/fees'
 export { AY_START, REMINDER_COST, SCHOOL_BANK, concessionAmount, oneTimeFees, previousYearHeads } from './data/fees'
+export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEATS_PER_SECTION } from './data/admissions'
 // #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
@@ -79,7 +81,8 @@ export const sectionLabel = (id: string) => {
 }
 export const getSubject = (id: string) => subjects.find((s) => s.id === id)
 export const getStaff = (id: string) => staff.find((s) => s.id === id)
-export const getGuardian = (id: string) => guardians.find((g) => g.id === id)
+/** Fixture guardians, then guardians created when an enquiry is admitted (store). */
+export const getGuardian = (id: string) => guardians.find((g) => g.id === id) ?? live().admittedGuardians.find((g) => g.id === id)
 export const getRoute = (id: string) => routes.find((r) => r.id === id)
 
 // ── Selectors ─────────────────────────────────────────────────────────────────
@@ -1094,5 +1097,174 @@ export function getOutstandingByClass(): { sectionId: string; due: number; overd
     const overdue = mine.reduce((s, a) => s + a.instalments.filter((i) => i.dueDate < TODAY_ISO).reduce((t, i) => t + instalmentRemaining(i), 0), 0)
     return { sectionId: sec.id, due: sumAmount(mine.map((a) => ({ amount: a.due }))), overdue, students: mine.filter((a) => a.due > 0).length }
   })
+}
+
+// ── Admissions ────────────────────────────────────────────────────────────────
+const BOARD_ORDER: EnquiryStage[] = ['new', 'contacted', 'visit', 'applied', 'test', 'offered', 'admitted']
+
+/** An enquiry with the fixture details filled in (child's date of birth, follow-up time, assessment…). Store values win. */
+function withExtras(e: Enquiry): Enquiry {
+  return { ...ENQUIRY_EXTRAS[e.id], ...e }
+}
+
+/** Every enquiry in the store, with fixture details. */
+export function getEnquiries(): Enquiry[] {
+  return live().enquiries.map(withExtras)
+}
+
+export function getEnquiry(id: string): Enquiry | undefined {
+  const e = live().enquiries.find((x) => x.id === id)
+  return e && withExtras(e)
+}
+
+/** When the enquiry came in (its first note). */
+export const enquiryReceivedOn = (e: Enquiry) => e.notes[0]?.at.slice(0, 10) ?? TODAY_ISO
+
+/** An open enquiry whose follow-up date has passed. */
+export const isFollowUpOverdue = (e: Enquiry) => e.stage !== 'admitted' && e.stage !== 'lost' && e.nextFollowUp < TODAY_ISO
+
+/** A class's sections across the school, with current strength and seats left (students admitted this session included). */
+export function getClassSections(className: string) {
+  const students = live().students
+  return schoolSections
+    .filter((s) => s.className === className)
+    .map((s) => {
+      const inStore = students.filter((st) => st.sectionId === s.id).length
+      const strength = s.sample ? inStore : s.strength + inStore
+      return { id: s.id, label: `${s.className}-${s.sectionName}`, strength, seats: SEATS_PER_SECTION, left: Math.max(0, SEATS_PER_SECTION - strength) }
+    })
+}
+
+export interface SeatRow {
+  className: string
+  /** Section letters */
+  sections: string[]
+  seats: number
+  admitted: number
+  offered: number
+  waitlist: number
+  available: number
+  rteSeats: number
+  rteFilled: number
+}
+
+/** Seats per class (Classes 1–10, whole school). Available = seats − admitted − offered. RTE seats are 25% of the seats in Classes 1–8. */
+export function getSeatMatrix(): SeatRow[] {
+  const enquiries = getEnquiries()
+  const classes = [...new Set(schoolSections.map((s) => s.className))].sort((a, b) => Number(a) - Number(b))
+  return classes.map((className) => {
+    const secs = getClassSections(className)
+    const seats = secs.length * SEATS_PER_SECTION
+    const admitted = secs.reduce((s, x) => s + x.strength, 0)
+    const offered = enquiries.filter((e) => e.stage === 'offered' && e.classApplying === className).length
+    const rteSeats = Number(className) <= 8 ? Math.round(seats * 0.25) : 0
+    return {
+      className,
+      sections: secs.map((s) => s.label.split('-')[1]),
+      seats,
+      admitted,
+      offered,
+      waitlist: WAITLIST[className] ?? 0,
+      available: Math.max(0, seats - admitted - offered),
+      rteSeats,
+      rteFilled: Math.min(rteSeats, RTE_FILLED[className] ?? 0),
+    }
+  })
+}
+
+interface SeasonEntry {
+  /** Index in the board order of the furthest stage reached */
+  reached: number
+  source: EnquirySource
+  counsellorId: string
+  createdOn: string
+  outcome: 'open' | 'admitted' | 'lost'
+  lostReason?: string
+}
+
+/** The season so far: every enquiry on the board plus the closed ones from earlier in the season. */
+function seasonEntries(): SeasonEntry[] {
+  const board = getEnquiries().map(
+    (e): SeasonEntry => ({
+      reached: BOARD_ORDER.indexOf(e.stage === 'lost' ? (e.lostFromStage ?? 'new') : e.stage),
+      source: e.source,
+      counsellorId: e.counsellorId,
+      createdOn: enquiryReceivedOn(e),
+      outcome: e.stage === 'admitted' ? 'admitted' : e.stage === 'lost' ? 'lost' : 'open',
+      lostReason: e.lostReason,
+    }),
+  )
+  const earlier = admissionsArchive.map(
+    (a): SeasonEntry => ({ reached: BOARD_ORDER.indexOf(a.reached), source: a.source, counsellorId: a.counsellorId, createdOn: a.createdOn, outcome: a.outcome, lostReason: a.lostReason }),
+  )
+  return [...board, ...earlier]
+}
+
+/** Season totals: every enquiry, admitted, lost and still open. */
+export function getSeasonTotals() {
+  const all = seasonEntries()
+  return {
+    total: all.length,
+    admitted: all.filter((e) => e.outcome === 'admitted').length,
+    lost: all.filter((e) => e.outcome === 'lost').length,
+    open: all.filter((e) => e.outcome === 'open').length,
+  }
+}
+
+/** How many of the season's enquiries reached each stage, New → Admitted. */
+export function getAdmissionFunnel(): { stage: EnquiryStage; count: number }[] {
+  const all = seasonEntries()
+  return BOARD_ORDER.map((stage, i) => ({ stage, count: all.filter((e) => e.reached >= i).length }))
+}
+
+/** Season enquiries and admissions per source, most enquiries first. */
+export function getEnquiriesBySource(): { source: EnquirySource; count: number; admitted: number }[] {
+  const all = seasonEntries()
+  const sources: EnquirySource[] = ['website', 'walk-in', 'referral', 'phone', 'whatsapp']
+  return sources
+    .map((source) => {
+      const mine = all.filter((e) => e.source === source)
+      return { source, count: mine.length, admitted: mine.filter((e) => e.outcome === 'admitted').length }
+    })
+    .sort((a, b) => b.count - a.count)
+}
+
+/** Season enquiries per counsellor, with open, admitted and lost counts. */
+export function getCounsellorStats() {
+  const all = seasonEntries()
+  return [...new Set(all.map((e) => e.counsellorId))]
+    .map((counsellorId) => {
+      const mine = all.filter((e) => e.counsellorId === counsellorId)
+      return {
+        counsellorId,
+        enquiries: mine.length,
+        open: mine.filter((e) => e.outcome === 'open').length,
+        admitted: mine.filter((e) => e.outcome === 'admitted').length,
+        lost: mine.filter((e) => e.outcome === 'lost').length,
+      }
+    })
+    .sort((a, b) => b.enquiries - a.enquiries)
+}
+
+/** Why the season's enquiries were lost, most common first. */
+export function getLostReasons(): { reason: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const e of seasonEntries()) {
+    if (e.outcome !== 'lost') continue
+    const reason = e.lostReason ?? 'No reason given'
+    counts.set(reason, (counts.get(reason) ?? 0) + 1)
+  }
+  return [...counts].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count)
+}
+
+/** Enquiries received per week (weeks start on Monday) for the last `weeks` weeks, ending with this week. */
+export function getEnquiryTrend(weeks = 14): { weekStart: string; count: number }[] {
+  const monday = (iso: string) => addDays(iso, -((parseISODate(iso).getDay() + 6) % 7))
+  const thisWeek = monday(TODAY_ISO)
+  const all = seasonEntries()
+  return Array.from({ length: weeks }, (_, i) => addDays(thisWeek, (i - weeks + 1) * 7)).map((weekStart) => ({
+    weekStart,
+    count: all.filter((e) => monday(e.createdOn) === weekStart).length,
+  }))
 }
 // #endregion track-ops selectors
