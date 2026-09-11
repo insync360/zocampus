@@ -15,6 +15,12 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - The setup wizard (Prompt 29) calls `setSetupStepsDone(7)` when it finishes.
 - Whole-school numbers come from `src/mock/data/console.ts` and `schoolStats`. Don't create a second whole-school fixture.
 
+## Follow-ups for Prompt 30 (consistency pass, on `main`)
+
+- Whole-school fee figures (dashboard tiles, Fees reports' tiles and collections line) should include in-session collections through one shared selector. Today they read the static `schoolStats` / `feeCollections`.
+- Replace the validated raw-hex series colours in `src/pages/admin/fees/chartColours.ts` with categorical chart tokens in `src/index.css`.
+- Re-check the accountant's view of `/admin` (menu-limited links; the Prompt 17 check was partial).
+
 ## Rules for track agents
 
 **Start of the track.** Work only inside your worktree. Read `CLAUDE.md` in full, then the `## Prompt 0` section of `School-OS-UI-Build-Prompts.md` (the product context). CLAUDE.md wins if they disagree.
