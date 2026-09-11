@@ -9,6 +9,8 @@ import ParentAttendance from '@/pages/parent/ParentAttendance'
 import ParentLearning from '@/pages/parent/learning/ParentLearning'
 import ParentFees from '@/pages/parent/ParentFees'
 import ParentInbox from '@/pages/parent/inbox/ParentInbox'
+import StaffHome from '@/pages/staff/StaffHome'
+import MarkAttendancePlaceholder from '@/pages/staff/MarkAttendancePlaceholder'
 import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -20,6 +22,12 @@ const SCREENS: Record<string, ReactElement> = {
   '/parent/learning': <ParentLearning />,
   '/parent/fees': <ParentFees />,
   '/parent/inbox': <ParentInbox />,
+  '/staff': <StaffHome />,
+}
+
+/** Routes that aren't menu items (deep links such as a period's register). */
+const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement }[]>> = {
+  staff: [{ path: 'attendance/mark/:sectionId', element: <MarkAttendancePlaceholder /> }],
 }
 
 /** Child routes for a portal: a built screen if there is one, otherwise the placeholder. */
@@ -30,6 +38,7 @@ function portalRoutes(portal: Portal) {
       const element = SCREENS[p] ?? <PlaceholderPage />
       return p === base ? <Route key={p} index element={element} /> : <Route key={p} path={p.slice(base.length + 1)} element={element} />
     }),
+    ...(EXTRA_ROUTES[portal] ?? []).map((r) => <Route key={r.path} path={r.path} element={r.element} />),
     <Route key="*" path="*" element={<PlaceholderPage />} />,
   ]
 }

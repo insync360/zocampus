@@ -8,6 +8,7 @@ import type {
   ParentQuery,
   PtmBooking,
   QueryCategory,
+  StaffAttendance,
   Enquiry,
   Exam,
   ExamStatus,
@@ -25,7 +26,7 @@ import { NOW_TIME, TODAY_ISO } from '@/mock/data/school'
 import { instalmentRemaining, nextReceiptNo } from '@/lib/fees'
 import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, students } from '@/mock/data/students'
 import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
-import { leaveRequests } from '@/mock/data/staff'
+import { leaveRequests, staffAttendance } from '@/mock/data/staff'
 import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots } from '@/mock/data/comms'
 
 /**
@@ -53,6 +54,8 @@ interface DataCollections {
   /** Slots this session's parents booked (other parents' slots are in ptmTakenSlots). */
   ptmBookings: PtmBooking[]
   queries: ParentQuery[]
+  /** Today's staff check-ins (history stays in the static staffAttendance fixture). */
+  staffToday: StaffAttendance[]
 }
 
 interface DataActions {
@@ -88,6 +91,9 @@ interface DataActions {
   /** Books a PTM slot once per student and event. Returns false if already booked or the slot is taken. */
   bookPtmSlot: (booking: Omit<PtmBooking, 'bookedAt'>) => boolean
   raiseQuery: (q: { studentId: string; guardianId: string; category: QueryCategory; text: string; author: string }) => ParentQuery
+  /** Staff check-in / check-out for today at NOW_TIME (mock geofence: inside school). */
+  checkIn: (staffId: string) => void
+  checkOut: (staffId: string) => void
   replyToQuery: (id: string, text: string, author: string) => void
   reset: () => void
 }
@@ -112,6 +118,7 @@ function initial(): DataCollections {
     messageThreads,
     ptmBookings: [] as PtmBooking[],
     queries: parentQueries,
+    staffToday: staffAttendance.filter((r) => r.date === TODAY_ISO),
   })
 }
 
@@ -145,7 +152,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
   updateChapter: (planId, chapterId, patch) =>
     set((s) => ({
       syllabus: s.syllabus.map((p) =>
-        p.id !== planId ? p : { ...p, chapters: p.chapters.map((c) => (c.id === chapterId ? { ...c, ...patch } : c)) },
+        p.id !== planId ? p : { ...p, lastUpdated: TODAY_ISO, chapters: p.chapters.map((c) => (c.id === chapterId ? { ...c, ...patch } : c)) },
       ),
     })),
 
@@ -313,6 +320,15 @@ export const useDataStore = create<DataState>()((set, get) => ({
             },
       ),
     })),
+
+  checkIn: (staffId) =>
+    set((s) => {
+      const existing = s.staffToday.find((r) => r.staffId === staffId)
+      const record: StaffAttendance = { ...(existing ?? { staffId, date: TODAY_ISO }), status: 'present', checkIn: NOW_TIME, checkOut: undefined }
+      return { staffToday: [...s.staffToday.filter((r) => r.staffId !== staffId), record] }
+    }),
+  checkOut: (staffId) =>
+    set((s) => ({ staffToday: s.staffToday.map((r) => (r.staffId === staffId ? { ...r, checkOut: NOW_TIME } : r)) })),
 
   reset: () => set(initial()),
 }))

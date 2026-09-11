@@ -1,6 +1,6 @@
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { formatDateLong } from '@/lib/format'
-import { TODAY } from '@/mock'
+import { getSubject, sectionLabel, TODAY } from '@/mock'
 import { ROLE_PROFILES, useSession } from '@/store'
 import { EmptyState, PageHeader } from '@/components/app'
 import { visibleNav } from '@/components/shell/nav'
@@ -11,7 +11,15 @@ export default function PlaceholderPage() {
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   if (!role) return <Navigate to="/switch" replace />
+
+  // Deep links preselect a class, e.g. ?section=sec-10a&subject=sub-mat&tab=syllabus.
+  const section = params.get('section')
+  const subject = params.get('subject')
+  const context = section
+    ? [`For ${sectionLabel(section)}`, subject && getSubject(subject)?.name, params.get('tab'), params.get('compose') && 'new'].filter(Boolean).join(' · ')
+    : undefined
 
   const groups = visibleNav(role, activeModules)
   const items = groups.flatMap((g) => g.items)
@@ -24,7 +32,7 @@ export default function PlaceholderPage() {
 
   return (
     <>
-      <PageHeader title={item.label} subtitle={isHome ? formatDateLong(TODAY) : undefined} module={item.module} />
+      <PageHeader title={item.label} subtitle={isHome ? formatDateLong(TODAY) : context} module={item.module} />
       <EmptyState
         icon={item.icon}
         module={item.module}

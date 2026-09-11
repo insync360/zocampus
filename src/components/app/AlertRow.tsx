@@ -14,10 +14,12 @@ interface AlertRowProps {
   action?: { label: string; onClick: () => void }
   /** Makes the whole row clickable (drill-down). */
   onClick?: () => void
+  /** Let the title and meta wrap to two lines instead of truncating (narrow columns). */
+  wrap?: boolean
   className?: string
 }
 
-export function AlertRow({ status, title, meta, module, action, onClick, className }: AlertRowProps) {
+export function AlertRow({ status, title, meta, module, action, onClick, wrap, className }: AlertRowProps) {
   const clickable = Boolean(onClick)
 
   function handleKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -43,8 +45,8 @@ export function AlertRow({ status, title, meta, module, action, onClick, classNa
       <span className={cn('size-2 shrink-0 rounded-full', STATUS[status].dot)} aria-hidden />
       <span className="sr-only">{STATUS[status].label}:</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{title}</p>
-        {meta && <p className="truncate text-xs text-ink3">{meta}</p>}
+        <p className={cn('text-sm font-semibold text-ink', wrap ? 'line-clamp-2' : 'truncate')}>{title}</p>
+        {meta && <p className={cn('text-xs text-ink3', wrap ? 'line-clamp-2' : 'truncate')}>{meta}</p>}
       </div>
       {module && <ModuleChip module={module} />}
       {action && (

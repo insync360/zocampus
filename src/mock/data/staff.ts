@@ -113,7 +113,9 @@ function build() {
   let n = 0
   const staff = all.map(([[id, name, department, designation, basic, joiningDate, subjectIds = []], type]) => {
     const records = HISTORY_DAYS.map((d) => dayRecord(id, d, LEAVE_DAYS[id]?.includes(d) ?? false, false))
-    attendance.push(...records, dayRecord(id, TODAY_ISO, false, true))
+    const today = dayRecord(id, TODAY_ISO, false, true)
+    // Priya checked in at 8:21 AM (shown on her Today page).
+    attendance.push(...records, id === 'stf-priya' ? { ...today, status: 'present', checkIn: '08:21' } : today)
     const present = records.filter((r) => r.status === 'present' || r.status === 'late').length
     const employeeId = id === PRINCIPAL[0] ? 'APS-P-001' : type === 'teaching' ? `APS-T-${String(++t).padStart(3, '0')}` : `APS-N-${String(++n).padStart(3, '0')}`
     const sectionIds = Object.keys(TEACHING).filter((sec) => Object.values(TEACHING[sec]).includes(id))
@@ -149,6 +151,7 @@ export const leaveRequests: LeaveRequest[] = [
   { id: 'lv-4', staffId: 'stf-priya', type: 'CL', from: '2026-08-21', to: '2026-08-21', reason: 'Family function', status: 'approved', appliedOn: '2026-08-17' },
   { id: 'lv-5', staffId: 'stf-rebecca', type: 'SL', from: '2026-08-03', to: '2026-08-04', reason: 'Fever', status: 'approved', appliedOn: '2026-08-03' },
   { id: 'lv-6', staffId: 'stf-deepa', type: 'CL', from: '2026-09-15', to: '2026-09-15', reason: 'Personal work', status: 'rejected', appliedOn: '2026-09-05' },
+  { id: 'lv-7', staffId: 'stf-priya', type: 'CL', from: '2026-09-18', to: '2026-09-18', reason: "Sister's engagement", status: 'approved', appliedOn: '2026-09-07' },
 ]
 
 /** August 2026 payslips for every staff member. */

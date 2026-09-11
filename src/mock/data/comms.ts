@@ -1,5 +1,6 @@
 import type { Announcement, Enquiry, EnquirySource, EnquiryStage, GalleryAlbum, MessageThread, ParentQuery } from '../types'
 import { TODAY_ISO } from './school'
+import { students } from './students'
 import { addDays, createRng } from './util'
 
 export const announcements: Announcement[] = [
@@ -35,6 +36,22 @@ export const messageThreads: MessageThread[] = [
     ],
   },
 ]
+
+/** Two parents waiting on Priya Sharma's reply (drives her "parent messages waiting" reminder). */
+function waitingThread(studentId: string, id: string, text: (firstName: string) => string, at: string): MessageThread {
+  const s = students.find((x) => x.id === studentId)!
+  return {
+    id,
+    studentId,
+    staffId: 'stf-priya',
+    guardianId: s.guardianIds[0],
+    messages: [{ id: `${id}-1`, from: 'parent', authorId: s.guardianIds[0], text: text(s.firstName), at }],
+  }
+}
+messageThreads.push(
+  waitingThread('stu-10a-05', 'th-10a-05', (n) => `Good morning, ma'am. ${n} has had viral fever since Monday and will be back next week. We will send a medical certificate.`, '2026-09-10T08:05'),
+  waitingThread('stu-9b-08', 'th-9b-08', (n) => `Good evening, ma'am. ${n} could not follow question 4 of Exercise 2.2. Could you go over it in class tomorrow?`, '2026-09-09T19:40'),
+)
 
 /** Parents may message between 9 AM and 5 PM on school days (Mon–Sat). */
 export const MESSAGING_HOURS = { start: '09:00', end: '17:00' }

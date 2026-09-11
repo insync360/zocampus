@@ -198,6 +198,8 @@ export interface SyllabusPlan {
   subjectId: string
   teacherId: string
   chapters: Chapter[]
+  /** Last time the teacher updated progress. */
+  lastUpdated?: ISODate
 }
 
 export interface Homework {

@@ -296,6 +296,19 @@ for (const section of sections) {
   }
 }
 
+/** Period registers Priya already submitted today (P2 9-B, P3 8-A). Her later periods are still to mark. */
+const PERIOD_REGISTERS = [
+  { sectionId: 'sec-9b', period: 2, markedAt: '09:20' },
+  { sectionId: 'sec-8a', period: 3, markedAt: '10:05' },
+]
+for (const reg of PERIOD_REGISTERS) {
+  for (const s of students.filter((x) => x.sectionId === reg.sectionId)) {
+    const morning = attendanceRecords.find((r) => r.studentId === s.id && r.date === TODAY_ISO && !r.period)
+    const status: AttendanceStatus = morning?.status === 'absent' || morning?.status === 'leave' ? morning.status : 'present'
+    attendanceRecords.push({ id: `att-${s.id}-${TODAY_ISO}-p${reg.period}`, studentId: s.id, date: TODAY_ISO, status, period: reg.period, markedAt: reg.markedAt })
+  }
+}
+
 /** Parents' leave requests for their children. Rahul's 27 Aug absence was an approved family function. */
 export const studentLeaveRequests: StudentLeaveRequest[] = [
   { id: 'slv-1', studentId: 'stu-rahul', from: '2026-08-27', to: '2026-08-27', reason: 'Family function', note: "Cousin's wedding in Mysuru", status: 'approved', appliedOn: '2026-08-24', appliedBy: 'gdn-kavita' },

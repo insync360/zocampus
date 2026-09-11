@@ -1,6 +1,6 @@
 import type { Chapter, ChapterStatus, Exam, Homework, Mark, ProgressReport, ReportRemark, SyllabusPlan } from '../types'
 import { attendanceRecords, students } from './students'
-import { createRng } from './util'
+import { createRng, toISO } from './util'
 
 // ── Syllabus: Grade 10 Maths, 10-A, Priya Sharma ────────────────────────────
 // Actual 61% (11 completed + 75% + 45%) vs expected 75% (15 of 20 chapters due by today).
@@ -39,8 +39,48 @@ const chapters: Chapter[] = MATHS_10.map(([title, targetStart, targetEnd, status
   status,
 }))
 
+/** A plan with chapters spread evenly from June to December; the first `done` are complete. */
+function simplePlan(id: string, sectionId: string, titles: string[], done: number, inProgressPct: number, lastUpdated: string): SyllabusPlan {
+  const start = new Date(2026, 5, 1).getTime()
+  const per = (190 * 86_400_000) / titles.length
+  return {
+    id,
+    sectionId,
+    subjectId: 'sub-mat',
+    teacherId: 'stf-priya',
+    lastUpdated,
+    chapters: titles.map((title, i) => {
+      const targetStart = toISO(new Date(start + i * per))
+      const targetEnd = toISO(new Date(start + (i + 1) * per - 86_400_000))
+      const status: ChapterStatus = i < done ? 'completed' : i === done ? 'in_progress' : 'not_started'
+      return {
+        id: `ch-${id.slice(4)}-${String(i + 1).padStart(2, '0')}`,
+        title,
+        targetStart,
+        targetEnd,
+        actualEnd: i < done ? targetEnd : undefined,
+        progressPct: i < done ? 100 : i === done ? inProgressPct : 0,
+        status,
+      }
+    }),
+  }
+}
+
+const MATHS_9 = [
+  'Number Systems', 'Polynomials', 'Coordinate Geometry', 'Linear Equations in Two Variables', "Introduction to Euclid's Geometry",
+  'Lines and Angles', 'Triangles', 'Quadrilaterals', 'Circles', "Heron's Formula", 'Surface Areas and Volumes', 'Statistics',
+]
+const MATHS_8 = [
+  'Rational Numbers', 'Linear Equations in One Variable', 'Understanding Quadrilaterals', 'Data Handling', 'Squares and Square Roots',
+  'Cubes and Cube Roots', 'Comparing Quantities', 'Algebraic Expressions and Identities', 'Mensuration', 'Exponents and Powers',
+  'Direct and Inverse Proportions', 'Factorisation', 'Introduction to Graphs',
+]
+
+/** Priya Sharma's Maths plans. 9-B was last updated 6 days ago (drives her reminder). */
 export const syllabusPlans: SyllabusPlan[] = [
-  { id: 'syl-10a-mat', sectionId: 'sec-10a', subjectId: 'sub-mat', teacherId: 'stf-priya', chapters },
+  { id: 'syl-10a-mat', sectionId: 'sec-10a', subjectId: 'sub-mat', teacherId: 'stf-priya', chapters, lastUpdated: '2026-09-08' },
+  simplePlan('syl-9b-mat', 'sec-9b', MATHS_9, 5, 40, '2026-09-04'),
+  simplePlan('syl-8a-mat', 'sec-8a', MATHS_8, 6, 60, '2026-09-09'),
 ]
 
 // ── Homework (recent) ─────────────────────────────────────────────────────────

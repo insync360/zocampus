@@ -75,9 +75,9 @@ export function formatDateTime(isoDateTime: string, todayISO?: string): string {
   return `${formatDate(parseISODate(date))}, ${t}`
 }
 
-/** → "Thursday, 10 September 2026" */
-export function formatDateLong(d: Date): string {
-  return `${WEEKDAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`
+/** → "Thursday, 10 September 2026" (or "Thursday, 10 September" with { year: false }) */
+export function formatDateLong(d: Date, opts?: { year?: boolean }): string {
+  return `${WEEKDAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}${opts?.year === false ? '' : ` ${d.getFullYear()}`}`
 }
 
 /** Date or "HH:mm" (24h) → "8:55 AM" */

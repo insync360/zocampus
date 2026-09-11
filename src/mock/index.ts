@@ -11,6 +11,7 @@ import { staff } from './data/staff'
 import { guardians } from './data/students'
 import { timetableSlots } from './data/timetable'
 import { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, ptmTakenSlots } from './data/comms'
+import { addDays } from './data/util'
 import type {
   Announcement,
   AttendanceRecord,
@@ -402,6 +403,58 @@ export function getReportRemark(reportId: string, studentId: string): ReportRema
   if (found) return found
   const s = getStudent(studentId)
   return { reportId, studentId, academics: 'Good', behaviour: 'Good', sports: '—', interest: '—', observation: `${s?.firstName ?? 'The student'} is making steady progress.` }
+}
+
+// ── Teacher portal ────────────────────────────────────────────────────────────
+/** A period's register for a section today: present count, class size, when it was marked. Undefined if not submitted. */
+export function getPeriodRegister(sectionId: string, period: number, date: string = TODAY_ISO) {
+  const recs = live().attendance.filter((r) => r.date === date && r.period === period && getStudent(r.studentId)?.sectionId === sectionId)
+  if (!recs.length) return undefined
+  const present = recs.filter((r) => r.status === 'present' || r.status === 'late' || r.status === 'halfday').length
+  return { present, total: recs.length, markedAt: recs[0].markedAt }
+}
+
+/** Today's check-in record for a staff member. */
+export function getStaffToday(staffId: string) {
+  return live().staffToday.find((r) => r.staffId === staffId)
+}
+
+/** Threads where a parent wrote last and the teacher hasn't replied. */
+export function getWaitingMessages(staffId: string) {
+  return live().messageThreads.filter((t) => t.staffId === staffId && t.messages[t.messages.length - 1]?.from === 'parent')
+}
+
+/** Calendar events from today through the next `days - 1` days. */
+export function getUpcomingEvents(days = 7) {
+  const end = addDays(TODAY_ISO, days - 1)
+  return calendarEvents.filter((e) => (e.endDate ?? e.date) >= TODAY_ISO && e.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+export function getTeacherPlans(teacherId: string) {
+  return live().syllabus.filter((p) => p.teacherId === teacherId)
+}
+
+/** Exams in marks entry where the teacher still has blank (not absent) marks, with the sections affected. */
+export function getPendingMarkExams(teacherId: string) {
+  const teacher = getStaff(teacherId)
+  const { exams, marks } = live()
+  return exams
+    .filter((e) => e.status === 'marks_entry')
+    .flatMap((exam) =>
+      (teacher?.subjectIds ?? []).map((subjectId) => ({
+        exam,
+        subjectId,
+        sectionIds: (teacher?.sectionIds ?? []).filter(
+          (sec) =>
+            exam.sectionIds.includes(sec) &&
+            getStudentsBySection(sec).some((st) => {
+              const m = marks.find((x) => x.examId === exam.id && x.studentId === st.id && x.subjectId === subjectId)
+              return !m || (m.marks == null && !m.absent)
+            }),
+        ),
+      })),
+    )
+    .filter((x) => x.sectionIds.length > 0)
 }
 
 // ── Parent inbox ──────────────────────────────────────────────────────────────

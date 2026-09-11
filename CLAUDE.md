@@ -47,7 +47,8 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 | `src/components/parent/` | Pieces shared by parent screens: `ApplyLeavePanel` (student leave SidePanel, used on Home and Attendance) and `PayFeesDialog` (amount + method → 1.5 s processing → receipt; records the payment when it succeeds). |
 | `src/lib/fees.ts` | `instalmentRemaining`, `nextReceiptNo` (AY26-0001 series), `PAYMENT_MODE_LABEL`. (`src/lib/grades.ts` has `cbseGrade`.) |
 | `src/pages/parent/` | Parent screens: `ParentHome` (/parent) + `BusPanel`; `ParentAttendance` (/parent/attendance) + `AttendanceCalendar` (month grid, `DAY_META` dot colours, `LEAVE_STATUS` labels); `learning/ParentLearning` (/parent/learning, `?tab=homework|timetable|marks|reports`) with `HomeworkTab`, `TimetableTab`, `MarksTab`, `ReportsTab`. `ParentFees` (/parent/fees); `inbox/ParentInbox` (/parent/inbox, `?tab=circulars|messages|calendar|gallery|queries`, `?to=<staffId>` opens that teacher's thread, `?date=YYYY-MM-DD` opens the calendar on that day) with `CircularsTab`, `MessagesTab`, `CalendarTab` (+ PTM booking panel), `GalleryTab`, `QueriesTab`, and a shared `Chat` (`ChatThread` + `Composer`). `src/pages/print/PrintPlaceholder` serves `/print/timetable/:sectionId` and `/print/receipt/:id` (payment id) until print layouts exist. |
-| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
+| `src/pages/staff/` | `StaffHome` (/staff: teachers get `TeacherToday`, the principal and non-teaching staff get a placeholder), `TeacherToday`, and `MarkAttendancePlaceholder` (/staff/attendance/mark/:sectionId?period=n until Prompt 10). |
+| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
 ## Surfaces
 
@@ -119,7 +120,7 @@ All are demonstrated on `/styleguide`.
 | `StatTile` / `StatTileLight` | `label`, `value`, `sub`, `module`, optional `icon` / `onClick`. Solid module colour for headline numbers; the light version is tinted, for dense grids. `compact` (light only) gives tighter padding and a smaller value for narrow columns. |
 | `StatusPill`, `StatusDot` | `variant` good/warn/bad/neutral; the label defaults to Good/Attention/Action/Neutral. |
 | `ModuleChip` | `module`, optional `label` and `icon`. |
-| `AlertRow` | `status`, `title`, `meta`, `module`, `action {label,onClick}`, `onClick` (the whole row is clickable, Enter works too). |
+| `AlertRow` | `status`, `title`, `meta`, `module`, `action {label,onClick}`, `onClick` (the whole row is clickable, Enter works too), `wrap` (text uses up to two lines, for narrow columns). |
 | `PageHeader` | `title`, `subtitle`, `back {to,label}`, `module`, `actions` (primary last). |
 | `SectionCard` | White card with a titled header: `title`, `aside` (muted text), `action` (e.g. "See all"). Use it for dashboard sections and lists. (Parent Home still has an identical local copy.) |
 | `Tabs`, `TabsList`, `TabsTrigger` (`count`), `TabsContent`, `useTabParam(default, param='tab')` | Underline tabs in the role accent; `useTabParam` syncs `?tab=`. |
@@ -141,10 +142,10 @@ All are demonstrated on `/styleguide`.
 ## Mock school (lives in `src/mock`)
 
 - **Aarambh Public School**, Bengaluru. CBSE. Academic year 2026-27.
-- **Today is Thursday 10 September 2026**. Use `TODAY` from `@/mock`, never `new Date()`. The clock is fixed at `NOW_TIME` = 11:05 AM, so period 4 is in progress; `getCurrentPeriod()` gives "Now" markers.
+- **Today is Thursday 10 September 2026**. Use `TODAY` from `@/mock`, never `new Date()`. The clock is fixed at `NOW_TIME` = 1:10 PM, so period 6 is in progress (Priya is teaching 10-A Maths); `getCurrentPeriod()` gives "Now" markers.
 - **Lists show sample sections; aggregates show the whole school.** Lists cover 4 sample sections (10-A, 9-B, 8-A, 6-B × 40 = 160 students). Dashboard totals come from the `schoolStats` constants (1,250 students).
 - **Numbers:** fields named `…Pct` are 0–100 (`attendancePct: 94`, `progressPct: 75`). Other rates (`schoolStats`) are fractions (`0.945`). `pct()` takes a fraction, so write `pct(s.attendancePct / 100)`.
-- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`. Parent selectors: `subjectShort` ("Maths"), `getTodayAttendance`, `isForStudent` / `getInboxFor(studentId)` (notices matched by audience text), `getLatestExamMarks`, `getStudentLeaves`, `getEventsOn(iso)` (spans multi-day events), `getReportsFor`, `getReportRemark`, `getSectionTimetable`, `getCurrentPeriod`, `getExamsForSection`, `getExamResult(examId, studentId)` (per-subject class averages, totals, rank among classmates with every paper marked). Inbox selectors: `getThreadsForGuardian`, `canMessageNow`, `getPtmBooking`, `getPtmSlots(staffId, studentId)` (free / taken / mine), `getQueriesFor`.
+- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`. Parent selectors: `subjectShort` ("Maths"), `getTodayAttendance`, `isForStudent` / `getInboxFor(studentId)` (notices matched by audience text), `getLatestExamMarks`, `getStudentLeaves`, `getEventsOn(iso)` (spans multi-day events), `getReportsFor`, `getReportRemark`, `getSectionTimetable`, `getCurrentPeriod`, `getExamsForSection`, `getExamResult(examId, studentId)` (per-subject class averages, totals, rank among classmates with every paper marked). Inbox selectors: `getThreadsForGuardian`, `canMessageNow`, `getPtmBooking`, `getPtmSlots(staffId, studentId)` (free / taken / mine), `getQueriesFor`. Teacher selectors: `getPeriodRegister(sectionId, period)`, `getStaffToday`, `getWaitingMessages(staffId)`, `getUpcomingEvents(days)`, `getTeacherPlans`, `getPendingMarkExams`.
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload. Fees go through `payFees({ studentId, amount, mode })`: any amount up to the total due, oldest term first, one AY26 receipt per payment, and it updates the account, the payments list and `student.feeStatus`.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
@@ -157,7 +158,7 @@ All are demonstrated on `/styleguide`.
   - **Ananya Sharma**, 6-B, roll 7, same bus, sibling discount ₹3,000 (annual ₹45,000: three terms of ₹15,000).
 - **Fixture facts screens rely on:**
   - **Timetable:** 8 periods, 8:30 AM–3:30 PM, lunch 11:30–12:10 after period 4, Monday–Saturday. It is generated with no teacher clashes. Priya teaches Maths in 10-A, 9-B and 8-A (5 periods on Thursday).
-  - **Attendance:** 60 school days of history, 1 Jul–9 Sep, about 6% absent, plus **today's morning register**. `markedAt` is 10-A 8:55, 9-B 8:50, 8-A 9:02 and 6-B 9:10. Rahul is present today and **Ananya is absent today**, which shows the parent's absent flow. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days and are still absent today. `attendancePct` includes today.
+  - **Attendance:** 60 school days of history, 1 Jul–9 Sep, about 6% absent, plus **today's morning register**. `markedAt` is 10-A 8:55, 9-B 8:50, 8-A 9:02 and 6-B 9:10. Rahul is present today and **Ananya is absent today**, which shows the parent's absent flow. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days and are still absent today. `attendancePct` includes today. Period registers (with `period` set) exist for Priya's P2 9-B (marked 9:20) and P3 8-A (10:05); her P6–P8 are still to mark. The morning register (no `period`) is separate.
   - **Homework and reports:** Rahul's latest homework is Maths "Exercise 4.2", due tomorrow (11 Sep). `progressReports` holds the monthly reports; the August report was published 9 Sep.
   - **Student leave:** `studentLeaves` in the store starts with one approved request (Rahul, 27 Aug, family function).
     - Parents add requests with `applyStudentLeave`. They start as `pending`, shown as "Waiting for class teacher".
@@ -167,20 +168,21 @@ All are demonstrated on `/styleguide`.
   - **Homework done:** `homeworkDone` in the store holds `"studentId:homeworkId"` keys that parents ticked (`toggleHomeworkDone`). It lasts for the session.
   - **Report remarks:** `reportRemarks` has class-teacher remarks for Rahul and Ananya (July and August). Other students get a generic remark from `getReportRemark`.
   - **Inbox data:**
-    - `messageThreads` holds one class-teacher thread per child: Rahul ↔ Priya Sharma, and Ananya ↔ Farah Siddiqui (this morning's fever note).
+    - `messageThreads` holds one class-teacher thread per child: Rahul ↔ Priya Sharma, and Ananya ↔ Farah Siddiqui (this morning's fever note). Two more threads, from the parents of 10-A roll 5 and 9-B roll 8, are waiting on Priya's reply.
     - Messaging is allowed 9 AM–5 PM on school days (`MESSAGING_HOURS`, `canMessageNow`).
     - PTM on Sat 12 Sep runs 9:00–12:30 in 15-minute slots (`PTM`). Other parents' slots are in `ptmTakenSlots`; 10:30 AM is free with Priya Sharma.
     - Three `galleryAlbums`, whose photos are placeholders.
     - `parentQueries` holds Q-1021 (Transport, resolved) and Q-1024 (Fees, in progress).
     - The PTM circular (an-1) carries `PTM-schedule.pdf`.
     - Store actions: `sendMessage`, `bookPtmSlot` (once per child and event; returns false if the slot is taken), `raiseQuery` (numbered from Q-1025) and `replyToQuery`.
-  - **Syllabus:** 10-A Maths has 20 chapters. Actual progress is 61% against 75% expected, and Quadratic Equations is 75% done (in progress).
+  - **Syllabus:** 10-A Maths has 20 chapters. Actual progress is 61% against 75% expected, and Quadratic Equations is 75% done (in progress). Priya also has 9-B Maths (12 chapters, last updated 4 Sep, 6 days ago) and 8-A Maths (13 chapters, updated 9 Sep). `SyllabusPlan.lastUpdated` is set by `updateChapter`.
   - **Exams:** in date order, June Class Test (published, out of 20, 22–27 Jun) → Unit Test 1 (published, out of 25) → Mid-term (marks entry; Maths except 6-B and Social Science still blank). The class test draws from its own random stream, so Unit Test 1 and Mid-term marks didn't change when it was added.
   - **Fees:** three terms per year: Term 1 (10 Jun), Term 2 (10 Jul), Term 3 (15 Sep). Rahul paid Term 1 on 10 Jun and Term 2 on 10 Jul.
     - About 25% of students have paid in full and 8% are overdue.
     - Receipts are numbered `AY26-0001` onwards (`nextReceiptNo` in `src/lib/fees.ts`).
     - A part-paid term keeps its status and records `paidAmount`; `instalmentRemaining(i)` gives what's left.
-  - **Leave:** 6 requests, 2 pending (Ravi Kumar, Anitha Rao).
+  - **Leave:** 7 requests, 2 pending (Ravi Kumar, Anitha Rao). Priya's CL on 18 Sep is approved.
+  - **Staff check-ins** for today live in the store (`staffToday`, with `checkIn` / `checkOut` at `NOW_TIME`). Priya checked in at 8:21 AM.
   - **Other fixtures:** 25 enquiries across all stages, 12 announcements, 10 calendar events (PTM Sat 12 Sep, Ganesh Chaturthi Mon 14 Sep, Unit Test 2 and fee due Tue 15 Sep, Dussehra holidays 19–24 Oct), and August 2026 payslips.
 
 When a screen needs more data, add it to `src/mock` so that every screen agrees. Do not add it inline in the screen.
@@ -191,7 +193,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 |---|---|---|
 | 1 Foundation | 0–3 | Done |
 | 2 Parent portal | 4–8 | Done |
-| 3 Teacher portal | 9–13 | — |
+| 3 Teacher portal | 9–13 | Prompt 9 done |
 | 4 Principal portal | 14–16 | — |
 | 5 Console V1 | 17–23 | — |
 | 6 Console V1.5–V2 | 24–29 | — |
@@ -245,3 +247,8 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **Gallery:** album cards, a photo grid, and a lightbox with ← / →.
   - **My queries:** "Raise a query" SidePanel, a ticket DataTable, and a thread SidePanel with replies.
   - Parent Home's week-strip dots now use `EVENT_STYLE`, so holidays show grey.
+- **Prompt 9**: Teacher Today (`/staff` for the teacher role): left 25%, centre 50%, right 25%.
+  - **Left:** a time-aware greeting; a check-in card (Check in → "Checked in · Inside school" → Check out, stored in the store); four quick-stat tiles (classes, students, syllabus with a "% behind" pill, pending marks).
+  - **Centre:** a timeline of all 8 periods and lunch from `getTodayPeriods`. The current period has a "Now" pill and a teal left border, past periods are muted, and free periods are quiet rows. Each class has Mark attendance (or an "Attendance marked · x/y" pill that opens the register), Update syllabus and Post homework, each deep-linking with the class preselected.
+  - **Right:** Reminders computed from the store (unmarked started periods, stale syllabus, waiting parent messages, upcoming approved leave) and "This week".
+  - **Data:** the clock moved to 1:10 PM, and I added period registers, Priya's 9-B and 8-A plans, two waiting parent threads, her 8:21 check-in, and her approved leave for 18 Sep.
