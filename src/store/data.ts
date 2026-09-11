@@ -52,7 +52,7 @@ import type {
 } from '@/mock/types'
 import { profileForNewStaff, staffDocumentFiles, staffObservations, staffProfiles } from '@/mock/data/staffRecords'
 import { staff as staffFixture } from '@/mock/data/staff'
-import type { NewStaffInput, SalaryChange, Staff as ConsoleStaffRecord, StaffAttendanceEntry, StaffDocumentFile, StaffObservation, StaffProfile } from '@/mock/types'
+import type { NewStaffInput, Staff as ConsoleStaffRecord, StaffAttendanceEntry, StaffDocumentFile, StaffObservation, StaffProfile } from '@/mock/types'
 // #endregion track-console imports
 // #region track-ops imports
 import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, Gender, Guardian, RouteFee } from '@/mock/types'
@@ -125,8 +125,6 @@ interface DataCollections {
   staffObservations: StaffObservation[]
   /** Manual attendance entries made in the console (override the biometric record for that day). */
   staffAttendanceEntries: StaffAttendanceEntry[]
-  /** Saved salary structure changes, applied from a future payroll month. */
-  salaryChanges: SalaryChange[]
   // #endregion track-console collections
   // #region track-ops collections
   /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
@@ -225,7 +223,6 @@ interface DataActions {
   addStaffObservation: (o: Omit<StaffObservation, 'id'>) => void
   /** Manual entry for one day (upsert). Today's entry also updates staffToday. */
   recordStaffAttendance: (e: Omit<StaffAttendanceEntry, 'at'>) => void
-  saveSalaryChange: (c: Omit<SalaryChange, 'id' | 'savedOn'>) => void
   // #endregion track-console action types
   // #region track-ops action types
   /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
@@ -322,7 +319,6 @@ function initial(): DataCollections {
     staffDocumentFiles,
     staffObservations,
     staffAttendanceEntries: [] as StaffAttendanceEntry[],
-    salaryChanges: [] as SalaryChange[],
     // #endregion track-console initial
     // #region track-ops initial
     feeSetup,
@@ -717,14 +713,6 @@ export const useDataStore = create<DataState>()((set, get) => ({
       const today = { staffId: e.staffId, date: e.date, status: e.status, checkIn: e.checkIn, checkOut: e.checkOut }
       return { staffAttendanceEntries: entries, staffToday: [...s.staffToday.filter((r) => r.staffId !== e.staffId), today] }
     }),
-
-  saveSalaryChange: (c) =>
-    set((s) => ({
-      salaryChanges: [
-        { ...c, id: newId('sal'), savedOn: TODAY_ISO },
-        ...s.salaryChanges.filter((x) => !(x.staffId === c.staffId && x.effectiveFrom === c.effectiveFrom)),
-      ],
-    })),
   // #endregion track-console actions
   // #region track-ops actions
   collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {

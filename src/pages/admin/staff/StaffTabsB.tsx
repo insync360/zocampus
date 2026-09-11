@@ -7,18 +7,20 @@ import { amountInWords, formatDate, formatINR, formatMonthYear, parseISODate } f
 import {
   bellSchedule,
   getPayslipsFor,
-  getSalaryChanges,
+  getSalaryAssignment,
   getSchoolSyllabus,
   getStaffObservations,
   getTeacherTimetable,
   lunchBreak,
   PERIOD_NORM,
+  salaryFromTemplate,
   sectionLabel,
   subjectShort,
   TODAY,
   TODAY_ISO,
   type LineItem,
   type PayslipView,
+  type SalaryTemplateId,
   type Staff,
   type StaffObservation,
   type SyllabusGapRow,
@@ -29,6 +31,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NEXT_EFFECTIVE } from '@/pages/admin/hr/meta'
 import { Field, useStaffName } from '../students/studentsUi'
 
 const day = (iso: string) => formatDate(parseISODate(iso))
@@ -74,10 +77,12 @@ export function TimetableTab({ member }: { member: Staff }) {
           <div className="h-full rounded-full bg-aca" style={{ width: `${(n / scale) * 100}%` }} />
           <span className="absolute top-1/2 h-4 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink ring-2 ring-paper" style={{ left: `${(PERIOD_NORM / scale) * 100}%` }} />
         </div>
-        <div className="mt-1.5 flex justify-between text-xs text-ink3">
-          <span>0</span>
-          <span style={{ marginLeft: `${(PERIOD_NORM / scale) * 100 - 10}%` }}>Norm {PERIOD_NORM}</span>
-          <span>{scale}</span>
+        <div className="relative mt-1.5 h-4 text-xs text-ink3">
+          <span className="absolute left-0">0</span>
+          <span className="absolute -translate-x-1/2" style={{ left: `${(PERIOD_NORM / scale) * 100}%` }}>
+            Norm {PERIOD_NORM}
+          </span>
+          <span className="absolute right-0">{scale}</span>
         </div>
       </section>
 
@@ -156,9 +161,13 @@ function Lines({ items, total, totalLabel }: { items: LineItem[]; total: number;
   )
 }
 
+const netOf = (s: Staff['salary']) => s.basic + sum(s.allowances) - sum(s.deductions)
+
+/** Salary structure from the staff record (the one source the payslips and payroll use); the template comes from HR. */
 export function PayrollTab({ member }: { member: Staff }) {
   useLiveData()
   const navigate = useNavigate()
+  const templates = useDataStore((s) => s.salaryTemplates)
   const [editing, setEditing] = useState(false)
   const [viewing, setViewing] = useState<PayslipView | null>(null)
   const earnings = [{ name: 'Basic', amount: member.salary.basic }, ...member.salary.allowances]
@@ -167,7 +176,10 @@ export function PayrollTab({ member }: { member: Staff }) {
   const net = gross - deductions
   const slips = getPayslipsFor(member.id).filter((p) => p.month >= member.joiningDate.slice(0, 7))
   const latest = slips[0]
-  const upcoming = getSalaryChanges(member.id).filter((c) => c.effectiveFrom > TODAY_ISO)
+  const { current, upcoming } = getSalaryAssignment(member.id)
+  const currentTemplate = templates.find((t) => t.id === current?.templateId)
+  const upcomingTemplate = templates.find((t) => t.id === upcoming?.templateId)
+  const templateChanges = (currentTemplate?.changes ?? []).filter((c) => c.effectiveFrom > TODAY_ISO)
 
   const columns: Column<PayslipView>[] = [
     { id: 'month', header: 'Month', accessor: (p) => p.month, sortable: true, cell: (p) => <span className="font-semibold">{formatMonthYear(p.month)}</span> },
@@ -199,7 +211,7 @@ export function PayrollTab({ member }: { member: Staff }) {
       <div className="flex flex-col gap-4">
         <SectionCard
           title="Salary structure"
-          aside="Monthly"
+          aside={currentTemplate ? `${currentTemplate.name} · since ${day(current!.effectiveFrom)}` : 'Monthly'}
           action={
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
               <Pencil />
@@ -234,32 +246,38 @@ export function PayrollTab({ member }: { member: Staff }) {
           </div>
         </SectionCard>
 
-        {upcoming.map((c) => {
-          const g = c.basic + sum(c.allowances)
-          const nn = g - sum(c.deductions)
-          return (
-            <section key={c.id} aria-label="Upcoming salary change" className="rounded-card border border-line bg-paper p-4 text-sm">
-              <div className="flex items-center gap-2">
-                <StatusPill variant="neutral" size="sm">
-                  From {day(c.effectiveFrom)}
-                </StatusPill>
-                <span className="font-semibold text-ink">
-                  Gross {formatINR(g)} · net {formatINR(nn)}
-                </span>
-              </div>
-              <p className="mt-1 text-ink2">
-                {nn >= net ? '+' : '−'}
-                {formatINR(Math.abs(nn - net))} a month in net pay · {c.reason}
-              </p>
-              <p className="mt-1 text-xs text-ink3">
-                Saved by {c.by} on {day(c.savedOn)}. Payroll picks it up from the {formatMonthYear(c.effectiveFrom.slice(0, 7))} run.
-              </p>
-            </section>
-          )
-        })}
+        {upcoming && upcomingTemplate && (
+          <section aria-label="Upcoming salary change" className="rounded-card border border-line bg-paper p-4 text-sm">
+            {(() => {
+              const next = salaryFromTemplate(upcomingTemplate, member.salary.basic)
+              const nextNet = netOf(next)
+              return (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill variant="neutral" size="sm">
+                      From {day(upcoming.effectiveFrom)}
+                    </StatusPill>
+                    <span className="font-semibold text-ink">
+                      {upcomingTemplate.name} structure · net {formatINR(nextNet)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-ink2">
+                    {nextNet === net ? 'Same net pay' : `${nextNet > net ? '+' : '−'}${formatINR(Math.abs(nextNet - net))} a month in net pay`} on the same basic of {formatINR(member.salary.basic)}.
+                  </p>
+                  <p className="mt-1 text-xs text-ink3">Payroll picks it up from the {formatMonthYear(upcoming.effectiveFrom.slice(0, 7))} run.</p>
+                </>
+              )
+            })()}
+          </section>
+        )}
+        {templateChanges.map((c) => (
+          <p key={c.id} className="rounded-control bg-paper2 px-3 py-2.5 text-sm text-ink2">
+            {currentTemplate?.name} components change from {day(c.effectiveFrom)}: {c.summary}.
+          </p>
+        ))}
 
         <p className="text-xs text-ink3">
-          Salary runs, statutory deductions and bank files are done in{' '}
+          Salary runs, template components, statutory deductions and bank files are in{' '}
           <Link to="/admin/hr" className="rounded-sm font-semibold text-role hover:underline">
             Payroll
           </Link>
@@ -297,45 +315,41 @@ export function PayrollTab({ member }: { member: Staff }) {
   )
 }
 
-/** The next three payroll months. */
-const EFFECTIVE_MONTHS = [1, 2, 3].map((n) => {
-  const d = new Date(TODAY.getFullYear(), TODAY.getMonth() + n, 1)
+/** The next three payroll months, starting with HR's earliest effective date. */
+const EFFECTIVE_MONTHS = [0, 1, 2].map((n) => {
+  const start = parseISODate(NEXT_EFFECTIVE)
+  const d = new Date(start.getFullYear(), start.getMonth() + n, 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
 })
 
+/** Moves a staff member to one of HR's salary templates from a future payroll month (assignSalaryTemplate). */
 function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const save = useDataStore((s) => s.saveSalaryChange)
-  const by = useStaffName()
+  const templates = useDataStore((s) => s.salaryTemplates)
+  const assign = useDataStore((s) => s.assignSalaryTemplate)
+  const { current, upcoming } = getSalaryAssignment(member.id)
+  const [templateId, setTemplateId] = useState<SalaryTemplateId | ''>('')
   const [effectiveFrom, setEffectiveFrom] = useState(EFFECTIVE_MONTHS[0])
-  const [basic, setBasic] = useState(member.salary.basic)
-  const [allowances, setAllowances] = useState(member.salary.allowances)
-  const [deductions, setDeductions] = useState(member.salary.deductions)
-  const [reason, setReason] = useState('')
   const [submitted, setSubmitted] = useState(false)
   useEffect(() => {
     if (!open) return
-    setEffectiveFrom(EFFECTIVE_MONTHS[0])
-    setBasic(member.salary.basic)
-    setAllowances(member.salary.allowances.map((a) => ({ ...a })))
-    setDeductions(member.salary.deductions.map((d) => ({ ...d })))
-    setReason('')
+    setTemplateId(upcoming?.templateId ?? current?.templateId ?? '')
+    setEffectiveFrom(upcoming?.effectiveFrom ?? EFFECTIVE_MONTHS[0])
     setSubmitted(false)
-  }, [open, member])
+    // Reset when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
-  const gross = basic + sum(allowances)
-  const net = gross - sum(deductions)
-  const currentNet = member.salary.basic + sum(member.salary.allowances) - sum(member.salary.deductions)
-  const errors = { basic: basic > 0 ? '' : 'Enter the basic pay.', net: net > 0 ? '' : 'Deductions can’t be more than the gross pay.', reason: reason.trim() ? '' : 'Say why, e.g. "Annual increment 2026-27".' }
-  const amount = (label: string, value: number, onChange: (n: number) => void) => (
-    <Input aria-label={label} inputMode="numeric" className="h-9 w-32 text-right" value={value ? String(value) : ''} onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '')) || 0)} />
-  )
+  const template = templates.find((t) => t.id === templateId)
+  const preview = template ? salaryFromTemplate(template, member.salary.basic) : undefined
+  const currentNet = netOf(member.salary)
+  const error = !templateId ? 'Choose a structure.' : templateId === current?.templateId && !upcoming ? `${member.name.split(' ')[0]} is already on ${template?.name}.` : ''
 
   function submit() {
     setSubmitted(true)
-    if (Object.values(errors).some(Boolean)) return
-    save({ staffId: member.id, effectiveFrom, basic, allowances, deductions, reason: reason.trim(), by })
+    if (error || !templateId) return
+    assign(member.id, templateId, effectiveFrom)
     onOpenChange(false)
-    toast.success('Salary structure saved', { description: `${member.name} · applies from the ${formatMonthYear(effectiveFrom.slice(0, 7))} payroll` })
+    toast.success('Salary structure saved', { description: `${member.name} · ${template?.name} from ${formatDate(parseISODate(effectiveFrom), { year: true })}` })
   }
 
   return (
@@ -354,7 +368,22 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Effective from" htmlFor="sal-from" hint="Changes apply from a future payroll month; past payslips don't change.">
+        <Field label="Structure" htmlFor="sal-template" error={submitted ? error : ''} hint="HR's templates. Their components are edited in Payroll → Structures.">
+          <Select value={templateId} onValueChange={(v) => setTemplateId(v as SalaryTemplateId)}>
+            <SelectTrigger id="sal-template" className="w-full">
+              <SelectValue placeholder="Choose a structure" />
+            </SelectTrigger>
+            <SelectContent>
+              {templates.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name} · {t.description}
+                  {t.id === current?.templateId ? ' (current)' : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Effective from" htmlFor="sal-from" hint="From a future payroll month, so the open run and past payslips don't change.">
           <Select value={effectiveFrom} onValueChange={setEffectiveFrom}>
             <SelectTrigger id="sal-from" className="w-full">
               <SelectValue />
@@ -368,41 +397,34 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
             </SelectContent>
           </Select>
         </Field>
-        <section aria-label="New structure" className="rounded-card border border-line">
-          <ul className="divide-y divide-line text-sm">
-            <li className="flex items-center justify-between px-4 py-2">
-              <span className="text-ink2">Basic</span>
-              {amount('Basic', basic, setBasic)}
-            </li>
-            {allowances.map((a, i) => (
-              <li key={a.name} className="flex items-center justify-between px-4 py-2">
-                <span className="text-ink2">{a.name}</span>
-                {amount(a.name, a.amount, (n) => setAllowances((list) => list.map((x, j) => (j === i ? { ...x, amount: n } : x))))}
+        {preview && (
+          <section aria-label="New structure" className="rounded-card border border-line">
+            <ul className="divide-y divide-line text-sm">
+              {[{ name: 'Basic', amount: preview.basic }, ...preview.allowances].map((a) => (
+                <li key={a.name} className="flex justify-between px-4 py-2">
+                  <span className="text-ink2">{a.name}</span>
+                  <span className="text-ink tabular-nums">{formatINR(a.amount)}</span>
+                </li>
+              ))}
+              {preview.deductions.map((d) => (
+                <li key={d.name} className="flex justify-between px-4 py-2">
+                  <span className="text-ink2">{d.name}</span>
+                  <span className="text-ink tabular-nums">−{formatINR(d.amount)}</span>
+                </li>
+              ))}
+              <li className="flex justify-between bg-fin-tint px-4 py-3 font-extrabold text-fin">
+                <span>Net pay</span>
+                <span className="tabular-nums">{formatINR(netOf(preview))}</span>
               </li>
-            ))}
-            <li className="flex justify-between bg-paper2 px-4 py-2.5 font-bold text-ink">
-              <span>Gross</span>
-              <span className="tabular-nums">{formatINR(gross)}</span>
-            </li>
-            {deductions.map((d, i) => (
-              <li key={d.name} className="flex items-center justify-between px-4 py-2">
-                <span className="text-ink2">{d.name}</span>
-                {amount(d.name, d.amount, (n) => setDeductions((list) => list.map((x, j) => (j === i ? { ...x, amount: n } : x))))}
-              </li>
-            ))}
-            <li className="flex justify-between bg-fin-tint px-4 py-3 font-extrabold text-fin">
-              <span>Net pay</span>
-              <span className="tabular-nums">{formatINR(net)}</span>
-            </li>
-          </ul>
-        </section>
-        <p className="text-sm text-ink2">
-          {net === currentNet ? 'No change to net pay.' : `${net > currentNet ? '+' : '−'}${formatINR(Math.abs(net - currentNet))} a month against today's ${formatINR(currentNet)}.`}
-        </p>
-        {submitted && (errors.basic || errors.net) && <p className="text-xs font-medium text-bad">{errors.basic || errors.net}</p>}
-        <Field label="Reason" htmlFor="sal-reason" error={submitted ? errors.reason : ''}>
-          <Textarea id="sal-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
+            </ul>
+          </section>
+        )}
+        {preview && (
+          <p className="text-sm text-ink2">
+            {netOf(preview) === currentNet ? 'Same net pay as today.' : `${netOf(preview) > currentNet ? '+' : '−'}${formatINR(Math.abs(netOf(preview) - currentNet))} a month against today's ${formatINR(currentNet)}.`} Basic pay stays{' '}
+            {formatINR(member.salary.basic)} (from the staff record).
+          </p>
+        )}
       </div>
     </SidePanel>
   )

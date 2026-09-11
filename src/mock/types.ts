@@ -723,28 +723,7 @@ export interface StaffAttendanceEntry extends StaffAttendance {
   at: string
 }
 
-/** A new salary structure for a staff member, applied from the payroll month of effectiveFrom. */
-export interface SalaryChange {
-  id: string
-  staffId: string
-  effectiveFrom: ISODate
-  basic: number
-  allowances: LineItem[]
-  deductions: LineItem[]
-  reason: string
-  by: string
-  savedOn: ISODate
-}
-
-export interface SalaryTemplate {
-  id: string
-  label: string
-  basic: number
-  allowances: LineItem[]
-  deductions: LineItem[]
-}
-
-/** What Add staff collects. */
+/** What Add staff collects. Salary structures and templates are HR's (SalaryTemplate, SalaryAssignment). */
 export interface NewStaffInput {
   name: string
   gender: Gender

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatINR } from '@/lib/format'
-import { DEPARTMENTS, getAllStaff, SALARY_TEMPLATES, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type LineItem, type Staff } from '@/mock'
+import { DEPARTMENTS, getAllStaff, salaryFromTemplate, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type SalaryTemplateId, type Staff } from '@/mock'
 import { useDataStore } from '@/store'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { componentValue } from '@/pages/admin/hr/meta'
 import { Field } from '../students/studentsUi'
 
 const STEPS = ['Personal', 'Role & subjects', 'Salary structure']
@@ -26,10 +27,8 @@ interface Form {
   subjectIds: string[]
   sectionIds: string[]
   reportingTo: string
-  templateId: string
+  templateId: SalaryTemplateId | ''
   basic: string
-  allowances: LineItem[]
-  deductions: LineItem[]
 }
 
 const blank = (): Form => ({
@@ -48,16 +47,19 @@ const blank = (): Form => ({
   reportingTo: 'stf-meera',
   templateId: '',
   basic: '',
-  allowances: [],
-  deductions: [],
 })
 
 const digits = (s: string) => s.replace(/\D/g, '')
-const total = (items: LineItem[]) => items.reduce((s, i) => s + (Number(i.amount) || 0), 0)
+const total = (items: { amount: number }[]) => items.reduce((s, i) => s + i.amount, 0)
 
-/** Add staff: a wide SidePanel in three validated steps. The person joins the list at the top with a "New" pill. */
+/**
+ * Add staff: a wide SidePanel in three validated steps. Step 3 uses HR's salary templates (Payroll → Structures): the
+ * template's rules and the basic pay make the salary on the staff record, and the template is assigned from the joining date.
+ */
 export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded?: (s: Staff) => void }) {
   const addStaff = useDataStore((s) => s.addStaff)
+  const assignSalaryTemplate = useDataStore((s) => s.assignSalaryTemplate)
+  const templates = useDataStore((s) => s.salaryTemplates)
   const [step, setStep] = useState(0)
   const [shown, setShown] = useState([false, false, false])
   const [form, setForm] = useState<Form>(blank)
@@ -71,17 +73,14 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const toggle = (k: 'subjectIds' | 'sectionIds', id: string) => setForm((f) => ({ ...f, [k]: f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id] }))
-  function applyTemplate(id: string) {
-    const t = SALARY_TEMPLATES.find((x) => x.id === id)
-    if (!t) return
-    setForm((f) => ({ ...f, templateId: id, basic: String(t.basic), allowances: t.allowances.map((a) => ({ ...a })), deductions: t.deductions.map((d) => ({ ...d })) }))
-  }
 
+  const template = templates.find((t) => t.id === form.templateId)
   const basic = Number(form.basic) || 0
-  const gross = basic + total(form.allowances)
-  const deductions = total(form.deductions)
-  const net = gross - deductions
-  const managers = getAllStaff().filter((s) => s.id === 'stf-meera' || s.id === 'stf-ramesh' || s.id === 'stf-shalini' || s.id === 'stf-imran')
+  const salary = template && basic ? salaryFromTemplate(template, basic) : undefined
+  const gross = salary ? salary.basic + total(salary.allowances) : 0
+  const deductions = salary ? total(salary.deductions) : 0
+  const extras = template?.components.filter((c) => c.kind !== 'fixed') ?? []
+  const managers = getAllStaff().filter((s) => ['stf-meera', 'stf-ramesh', 'stf-shalini', 'stf-imran'].includes(s.id))
 
   const errors: Record<string, string>[] = [
     {
@@ -97,20 +96,26 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
       subjectIds: form.type === 'teaching' && !form.subjectIds.length ? 'Choose at least one subject.' : '',
     },
     {
-      templateId: form.templateId ? '' : 'Choose a template to start from.',
-      basic: basic > 0 ? '' : 'Enter the basic pay.',
-      net: form.templateId && net <= 0 ? 'Deductions can’t be more than the gross pay.' : '',
+      templateId: form.templateId ? '' : 'Choose a salary structure.',
+      basic: !template ? '' : basic < template.basicRange[0] || basic > template.basicRange[1] ? `Basic pay for ${template.name} is ${formatINR(template.basicRange[0])} to ${formatINR(template.basicRange[1])}.` : '',
     },
   ]
   const err = (i: number, k: string) => (shown[i] ? errors[i][k] : '')
+
+  function chooseTemplate(id: string) {
+    const t = templates.find((x) => x.id === id)
+    setForm((f) => ({ ...f, templateId: id as SalaryTemplateId, basic: f.basic || (t ? String(t.basicRange[0]) : '') }))
+  }
 
   function next() {
     setShown((s) => s.map((v, i) => (i === step ? true : v)))
     if (Object.values(errors[step]).some(Boolean)) return
     if (step < 2) {
+      if (step === 1 && !form.templateId) chooseTemplate(form.type === 'teaching' ? 'tgt' : 'office')
       setStep(step + 1)
       return
     }
+    if (!salary || !form.templateId) return
     const d = digits(form.phone)
     const member = addStaff({
       name: form.name,
@@ -126,16 +131,13 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
       subjectIds: form.type === 'teaching' ? form.subjectIds : [],
       sectionIds: form.type === 'teaching' ? form.sectionIds : [],
       reportingTo: form.reportingTo || undefined,
-      salary: { basic, allowances: form.allowances.filter((a) => a.amount > 0), deductions: form.deductions.filter((x) => x.amount > 0) },
+      salary,
     })
+    assignSalaryTemplate(member.id, form.templateId, form.joiningDate)
     toast.success('Staff added', { description: `${member.name} · ${member.employeeId} · ${member.designation}` })
     onOpenChange(false)
     onAdded?.(member)
   }
-
-  const amountInput = (label: string, value: number, onChange: (n: number) => void) => (
-    <Input aria-label={label} inputMode="numeric" className="h-9 w-32 text-right" value={value ? String(value) : ''} onChange={(e) => onChange(Number(digits(e.target.value)) || 0)} />
-  )
 
   return (
     <SidePanel
@@ -296,42 +298,48 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
 
       {step === 2 && (
         <div className="flex flex-col gap-4">
-          <Field label="Start from a template" htmlFor="st-template" error={err(2, 'templateId')}>
-            <Select value={form.templateId} onValueChange={applyTemplate}>
-              <SelectTrigger id="st-template" className="w-full">
-                <SelectValue placeholder="Choose a salary template" />
-              </SelectTrigger>
-              <SelectContent>
-                {SALARY_TEMPLATES.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.label} · {formatINR(t.basic + total(t.allowances))} gross
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          {form.templateId && (
+          <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
+            <Field label="Salary structure" htmlFor="st-template" error={err(2, 'templateId')} hint="HR's templates (Payroll → Structures).">
+              <Select value={form.templateId} onValueChange={chooseTemplate}>
+                <SelectTrigger id="st-template" className="w-full">
+                  <SelectValue placeholder="Choose a template" />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name} · {t.description}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field
+              label="Basic pay (₹ a month)"
+              htmlFor="st-basic"
+              error={err(2, 'basic')}
+              hint={template ? `${formatINR(template.basicRange[0])} to ${formatINR(template.basicRange[1])}` : undefined}
+            >
+              <Input id="st-basic" inputMode="numeric" value={form.basic} onChange={(e) => set('basic', digits(e.target.value))} />
+            </Field>
+          </div>
+          {salary && (
             <section aria-label="Salary structure" className="rounded-card border border-line">
-              <h3 className="border-b border-line px-4 py-2.5 text-sm font-bold text-ink">Monthly salary</h3>
+              <h3 className="border-b border-line px-4 py-2.5 text-sm font-bold text-ink">Monthly salary · {template?.name}</h3>
               <ul className="divide-y divide-line text-sm">
-                <li className="flex items-center justify-between px-4 py-2">
-                  <span className="text-ink2">Basic</span>
-                  {amountInput('Basic', basic, (n) => set('basic', String(n)))}
-                </li>
-                {form.allowances.map((a, i) => (
-                  <li key={a.name} className="flex items-center justify-between px-4 py-2">
+                {[{ name: 'Basic', amount: salary.basic }, ...salary.allowances].map((a) => (
+                  <li key={a.name} className="flex justify-between px-4 py-2">
                     <span className="text-ink2">{a.name}</span>
-                    {amountInput(a.name, a.amount, (n) => set('allowances', form.allowances.map((x, j) => (j === i ? { ...x, amount: n } : x))))}
+                    <span className="text-ink tabular-nums">{formatINR(a.amount)}</span>
                   </li>
                 ))}
                 <li className="flex justify-between bg-paper2 px-4 py-2.5 font-bold text-ink">
                   <span>Gross</span>
                   <span className="tabular-nums">{formatINR(gross)}</span>
                 </li>
-                {form.deductions.map((d, i) => (
-                  <li key={d.name} className="flex items-center justify-between px-4 py-2">
+                {salary.deductions.map((d) => (
+                  <li key={d.name} className="flex justify-between px-4 py-2">
                     <span className="text-ink2">{d.name}</span>
-                    {amountInput(d.name, d.amount, (n) => set('deductions', form.deductions.map((x, j) => (j === i ? { ...x, amount: n } : x))))}
+                    <span className="text-ink tabular-nums">{formatINR(d.amount)}</span>
                   </li>
                 ))}
                 <li className="flex justify-between px-4 py-2.5 font-semibold text-ink2">
@@ -340,12 +348,16 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
                 </li>
                 <li className="flex justify-between bg-fin-tint px-4 py-3 font-extrabold text-fin">
                   <span>Net pay</span>
-                  <span className="tabular-nums">{formatINR(net)}</span>
+                  <span className="tabular-nums">{formatINR(gross - deductions)}</span>
                 </li>
               </ul>
             </section>
           )}
-          {(err(2, 'basic') || err(2, 'net')) && <p className="text-xs font-medium text-bad">{err(2, 'basic') || err(2, 'net')}</p>}
+          {extras.length > 0 && (
+            <p className="text-sm text-ink2">
+              Also paid when they occur: {extras.map((c) => `${c.name} (${componentValue(c).toLowerCase()})`).join(', ')}.
+            </p>
+          )}
           <p className="rounded-control bg-paper2 px-3 py-2.5 text-sm text-ink2">Pay starts from the joining date. The first payslip comes with the next salary run in Payroll.</p>
         </div>
       )}

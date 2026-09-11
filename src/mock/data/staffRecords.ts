@@ -4,7 +4,7 @@ import type { NewStaffInput, SalaryTemplate, Staff, StaffDocumentFile, StaffObse
 import { staff } from './staff'
 import { sections } from './school'
 import { subjects } from './school'
-import { createRng } from './util'
+import { createRng, sum } from './util'
 
 const rng = createRng(2121)
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -145,57 +145,28 @@ export const staffObservations: StaffObservation[] = staff
     })
   })
 
-// ── Salary templates (Add staff) ──────────────────────────────────────────────
-/** "Junior teacher" is the blueprint's structure: ₹35,000 gross, ₹1,500 PF and PT, ₹33,500 net. */
-export const SALARY_TEMPLATES: SalaryTemplate[] = [
-  {
-    id: 'junior-teacher',
-    label: 'Junior teacher',
-    basic: 30_000,
-    allowances: [
-      { name: 'Travel', amount: 3_000 },
-      { name: 'Other', amount: 2_000 },
-    ],
-    deductions: [
-      { name: 'Provident fund', amount: 1_300 },
-      { name: 'Professional tax', amount: 200 },
-    ],
-  },
-  {
-    id: 'senior-teacher',
-    label: 'Senior teacher',
-    basic: 45_000,
-    allowances: [
-      { name: 'HRA', amount: 18_000 },
-      { name: 'DA', amount: 4_500 },
-      { name: 'Transport allowance', amount: 1_600 },
-    ],
-    deductions: [
-      { name: 'Provident fund', amount: 1_800 },
-      { name: 'Professional tax', amount: 200 },
-    ],
-  },
-  {
-    id: 'office-staff',
-    label: 'Office staff',
-    basic: 22_000,
-    allowances: [
-      { name: 'Travel', amount: 2_000 },
-      { name: 'Other', amount: 1_000 },
-    ],
-    deductions: [
-      { name: 'Provident fund', amount: 1_800 },
-      { name: 'Professional tax', amount: 200 },
-    ],
-  },
-  {
-    id: 'support-staff',
-    label: 'Support staff',
-    basic: 16_000,
-    allowances: [{ name: 'Travel', amount: 1_500 }],
-    deductions: [{ name: 'Provident fund', amount: 1_800 }],
-  },
-]
+// ── Salary from an HR template ────────────────────────────────────────────────
+/**
+ * A template's fixed monthly structure for a basic pay, by the same rules as the payslips and the payroll run:
+ * percentages of basic, fixed ₹ a month, PF 12% up to ₹1,800, PT only from ₹25,000 gross, TDS 10% above ₹60,000.
+ * Variable (per day) and claim components are paid as they occur, so they're not part of the fixed structure.
+ * TGT with Priya's ₹52,000 basic gives her record exactly: gross ₹79,600, deductions ₹4,000, net ₹75,600.
+ */
+export function salaryFromTemplate(template: SalaryTemplate, basic: number): Staff['salary'] {
+  const fixed = template.components.filter((c) => c.kind === 'fixed' && c.unit !== 'staff')
+  const amountOf = (c: (typeof fixed)[number]) => (c.unit === 'percent' ? Math.round((basic * c.value) / 100) : c.value)
+  const allowances = fixed.filter((c) => !c.deduction).map((c) => ({ name: c.name, amount: amountOf(c) }))
+  const gross = basic + sum(allowances)
+  const deductions = fixed
+    .filter((c) => c.deduction)
+    .map((c) => {
+      if (c.id === 'pf') return { name: c.name, amount: Math.min(amountOf(c), 1_800) }
+      if (c.id === 'pt') return { name: c.name, amount: gross >= 25_000 ? amountOf(c) : 0 }
+      return { name: c.name, amount: amountOf(c) }
+    })
+  if (gross > 60_000) deductions.push({ name: 'TDS', amount: Math.round(((gross - 60_000) * 0.1) / 100) * 100 })
+  return { basic, allowances, deductions: deductions.filter((d) => d.amount > 0) }
+}
 
 /** Departments for Add staff, in the order the school lists them. */
 export const DEPARTMENTS = [...new Set(staff.map((s: Staff) => s.department))]

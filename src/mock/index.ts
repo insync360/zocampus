@@ -80,7 +80,7 @@ export {
 } from './data/studentRecords'
 import type { Staff as ConsoleStaff, StaffAttendance as ConsoleStaffAttendance, StaffAttendanceEntry } from './types'
 import { staffAttendance as consoleStaffDays } from './data/staff'
-export { DEPARTMENTS, PERIOD_NORM, SALARY_TEMPLATES, STAFF_DOCUMENT_TYPES } from './data/staffRecords'
+export { DEPARTMENTS, PERIOD_NORM, STAFF_DOCUMENT_TYPES, salaryFromTemplate } from './data/staffRecords'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS } from './data/fees'
@@ -1213,13 +1213,6 @@ export function getStaffAttendanceDays(staffId: string, month = ''): (ConsoleSta
   if (today && TODAY_ISO.startsWith(month)) byDate.set(TODAY_ISO, today)
   for (const e of live().staffAttendanceEntries) if (e.staffId === staffId && e.date.startsWith(month)) byDate.set(e.date, { ...e, manual: e })
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
-}
-
-/** Salary changes saved for a staff member, soonest effective first. */
-export function getSalaryChanges(staffId: string) {
-  return live()
-    .salaryChanges.filter((c) => c.staffId === staffId)
-    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
 }
 // #endregion track-console selectors
 
