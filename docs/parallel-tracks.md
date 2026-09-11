@@ -42,6 +42,10 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 
 Small edits to existing lines (an optional field on an existing type, an extra export) are fine when the prompt needs them. Keep them minimal and list them in your report.
 
+**Time:** never read the real clock (`new Date()`) in store actions or screens. Use `TODAY`, `TODAY_ISO` and `NOW_TIME`.
+
+**Unused code after merges:** two tracks can each remove the last-but-one use of something, which breaks the build only once both are merged. After `git merge main`, always run `npm run build` before starting work.
+
 **New fixture data** goes in new files under `src/mock/data/` (fixed seeds, consistent with the existing fixtures and the facts in CLAUDE.md). Never inline data in a screen.
 
 **Other screens.** Don't change screens outside your prompt unless a done-when item requires it; say so in the report. Before building a new shared component, check `src/components/app` and `/styleguide`. Prefer a local component in your page folder unless it's clearly generic. New shared components need a styleguide demo.

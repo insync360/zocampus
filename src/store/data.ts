@@ -239,10 +239,6 @@ function initial(): DataCollections {
 
 let seq = 0
 const newId = (prefix: string) => `${prefix}-new-${++seq}`
-const nowTime = () => {
-  const d = new Date()
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
 
 export const useDataStore = create<DataState>()((set, get) => ({
   ...initial(),
