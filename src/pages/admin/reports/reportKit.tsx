@@ -25,11 +25,11 @@ export function ReportActions({ reportId, title, rows }: { reportId: string; tit
   const file = `${reportId}-${TODAY_ISO}`
   return (
     <>
-      <Button variant="outline" onClick={() => toast.success('Excel file ready', { description: `${file}.xlsx · ${rows} ${rows === 1 ? 'row' : 'rows'}` })}>
+      <Button variant="outline" onClick={() => toast.success('Excel exported', { description: `${file}.xlsx · ${rows} ${rows === 1 ? 'row' : 'rows'}` })}>
         <FileSpreadsheet />
         Export Excel
       </Button>
-      <Button variant="outline" onClick={() => toast.success('PDF ready', { description: `${file}.pdf · ${title}` })}>
+      <Button variant="outline" onClick={() => toast.success('PDF exported', { description: `${file}.pdf · ${title}` })}>
         <FileDown />
         Export PDF
       </Button>

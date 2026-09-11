@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatINR } from '@/lib/format'
-import { DEPARTMENTS, getAllStaff, salaryFromTemplate, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type SalaryTemplateId, type Staff } from '@/mock'
+import { DEPARTMENTS, getAllStaff, salaryFromTemplate, school, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type SalaryTemplateId, type Staff } from '@/mock'
 import { useDataStore } from '@/store'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -145,7 +145,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
       onOpenChange={onOpenChange}
       size="wide"
       title="Add staff"
-      description="New joiner for 2026-27"
+      description={`New joiner for ${school.academicYear}`}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

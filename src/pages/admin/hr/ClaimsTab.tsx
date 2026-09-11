@@ -136,7 +136,7 @@ export function ClaimsTab() {
               title={payrollLocked ? `${monthName} payroll is locked` : undefined}
               onClick={() => {
                 updateClaim(c.id, { payout: 'payroll', payrollMonth: OPEN_MONTH })
-                toast.success(`Added to ${monthName} payroll`, { description: `${who(c)} · ${formatINR(c.amount)} as a reimbursement` })
+                toast.success(`Claim set to pay in ${monthName} payroll`, { description: `${who(c)} · ${formatINR(c.amount)} as a reimbursement` })
               }}
             >
               Pay in {monthName} payroll

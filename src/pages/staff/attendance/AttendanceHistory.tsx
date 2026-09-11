@@ -10,6 +10,7 @@ import {
   getStaffAttendanceDays,
   getStaffToday,
   HISTORY_DAYS,
+  school,
   sectionLabel,
   subjectShort,
   TODAY_ISO,
@@ -264,7 +265,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
             <StatusPill variant="bad">Absent {tally('absent')}</StatusPill>
           </div>
         </section>
-        <SectionCard title="Leave balance" aside="2026-27">
+        <SectionCard title="Leave balance" aside={school.academicYear}>
           <dl className="grid grid-cols-3 divide-x divide-line">
             {(['CL', 'SL', 'EL'] as const).map((k) => (
               <div key={k} className="px-5 py-4 text-center">

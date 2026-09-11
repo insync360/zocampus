@@ -164,7 +164,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       changed.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: existing.get(s.id)?.markedAt, markedBy: existing.get(s.id)?.markedBy })),
     )
     recordCorrection({ sectionId, date, period, by: userId, reason: reason ?? 'Other', changes: changed.length })
-    toast.success('Attendance corrected', { description: `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} · ${reason}` })
+    toast.success('Changes saved', { description: `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} · ${reason}` })
     setEditing(false)
     setReason(null)
   }
@@ -324,7 +324,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           maxHeight="none"
           rowClassName={(s) => cn(META[statuses[s.id]].tint, 'scroll-mt-2 scroll-mb-24')}
           onRowKeyDown={onRowKeyDown}
-          emptyState={<EmptyState compact title="No student matches" description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />}
+          emptyState={<EmptyState compact title={q ? `No students match "${query.trim()}"` : 'No student matches'} description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />}
         />
       </div>
 

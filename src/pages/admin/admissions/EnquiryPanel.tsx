@@ -80,6 +80,7 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
   const [scheduling, setScheduling] = useState(false)
   const [date, setDate] = useState(e.nextFollowUp > TODAY_ISO ? e.nextFollowUp : TOMORROW_ISO)
   const [time, setTime] = useState(e.followUpTime ?? '11:00')
+  const [followUpError, setFollowUpError] = useState('')
   const [note, setNote] = useState('')
   const [slot, setSlot] = useState(e.testSlot ?? '')
   const [result, setResult] = useState(e.testResult ?? '')
@@ -120,12 +121,13 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
 
   function saveFollowUp() {
     if (!date || date < TODAY_ISO) {
-      toast.error('Follow-up not scheduled', { description: 'Pick today or a later date.' })
+      setFollowUpError(date ? 'Pick today or a later date.' : 'Pick a date.')
       return
     }
+    setFollowUpError('')
     update(e.id, { nextFollowUp: date, followUpTime: time || undefined })
     addNote(e.id, `Follow-up scheduled for ${when(date, time)}.`)
-    toast.success('Follow-up scheduled', { description: when(date, time) })
+    toast.success('Follow-up saved', { description: when(date, time) })
     setScheduling(false)
   }
 
@@ -260,7 +262,16 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
                 <Label htmlFor="fu-date" className="text-xs text-ink3">
                   Date
                 </Label>
-                <Input id="fu-date" type="date" min={TODAY_ISO} value={date} onChange={(ev) => setDate(ev.target.value)} className="w-40 bg-paper" />
+                <Input
+                  id="fu-date"
+                  type="date"
+                  min={TODAY_ISO}
+                  value={date}
+                  onChange={(ev) => setDate(ev.target.value)}
+                  aria-invalid={Boolean(followUpError) || undefined}
+                  aria-describedby={followUpError ? 'fu-date-error' : undefined}
+                  className="w-40 bg-paper"
+                />
               </div>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="fu-time" className="text-xs text-ink3">
@@ -268,12 +279,24 @@ function EnquiryDetail({ e, onAdmit }: { e: Enquiry; onAdmit: (id: string) => vo
                 </Label>
                 <Input id="fu-time" type="time" value={time} onChange={(ev) => setTime(ev.target.value)} className="w-32 bg-paper" />
               </div>
-              <Button size="sm" variant="ghost" onClick={() => setScheduling(false)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setScheduling(false)
+                  setFollowUpError('')
+                }}
+              >
                 Cancel
               </Button>
               <Button size="sm" onClick={saveFollowUp}>
                 Save follow-up
               </Button>
+              {followUpError && (
+                <p id="fu-date-error" className="basis-full text-xs font-medium text-bad">
+                  {followUpError}
+                </p>
+              )}
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-2">

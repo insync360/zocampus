@@ -167,7 +167,7 @@ function AcademicsList() {
           <EmptyState
             compact
             module="aca"
-            title={filters.behind && !filters.stale && !filters.class && !q ? 'No class is more than 10% behind' : 'No plans match these filters'}
+            title={filters.behind && !filters.stale && !filters.class && !q ? 'No class is more than 10% behind' : q ? `No plans match "${String(filters.q).trim()}"` : 'No plans match these filters'}
             description="Clear the filters to see every tracked class and subject."
             action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
           />

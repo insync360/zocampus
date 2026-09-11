@@ -193,7 +193,19 @@ export function DocumentsTab({ member }: { member: Staff }) {
             ))}
           </ul>
         ) : (
-          <EmptyState compact module="hr" title="No documents yet" description="Upload PAN, Aadhaar, certificates and bank details below." />
+          <EmptyState
+            compact
+            module="hr"
+            title="No documents yet"
+            description="Upload PAN, Aadhaar, certificates and bank details below."
+            action={{
+              label: 'Upload documents',
+              onClick: () => {
+                target.current = null
+                inputRef.current?.click()
+              },
+            }}
+          />
         )}
       </SectionCard>
 
@@ -381,7 +393,12 @@ export function AttendanceTab({ member }: { member: Staff }) {
               ))}
             </ul>
           ) : (
-            <EmptyState compact title="No manual entries" description="When the device misses a check-in, add it with Manual entry. The reason is kept." />
+            <EmptyState
+              compact
+              title="No manual entries"
+              description="When the device misses a check-in, add it with Manual entry. The reason is kept."
+              action={{ label: 'Manual entry', onClick: () => setEntryOn(TODAY_ISO) }}
+            />
           )}
         </SectionCard>
       </div>

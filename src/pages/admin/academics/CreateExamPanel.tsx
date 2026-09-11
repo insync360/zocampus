@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarRange } from 'lucide-react'
-import { formatDate, parseISODate } from '@/lib/format'
+import { formatDate, formatTime, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getHoliday, getStudentsBySection, sectionLabel, sections, subjects, TERMS, TODAY_ISO } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
@@ -15,6 +15,8 @@ import { addDaysISO, sectionsText } from './academicsUi'
 const EXAM_SUBJECTS = subjects.filter((s) => s.id !== 'sub-lib')
 const CORE = ['sub-mat', 'sub-sci', 'sub-eng', 'sub-sst', 'sub-hin', 'sub-kan']
 const DEFAULT_TERM = TERMS[1]
+/** Papers start after the morning assembly and register, 30 minutes into the day (school starts 8:30). */
+const EXAM_START = '09:00'
 
 type PaperRow = { on: boolean; max: string; date: string }
 const blankRows = (): Record<string, PaperRow> => Object.fromEntries(EXAM_SUBJECTS.map((s) => [s.id, { on: CORE.includes(s.id), max: CORE.includes(s.id) ? '80' : '50', date: '' }]))
@@ -107,7 +109,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
       for (const id of ordered) {
         addAnnouncement({
           title: `${exam.name}: exam timetable`,
-          body: `Dear parents, here is the ${exam.name} timetable for Class ${sectionLabel(id)}:\n${lines}\nPapers start at 9:00 AM.`,
+          body: `Dear parents, here is the ${exam.name} timetable for Class ${sectionLabel(id)}:\n${lines}\nPapers start at ${formatTime(EXAM_START)}.`,
           audience: `Class ${sectionLabel(id)} parents`,
           channels: ['push', 'whatsapp'],
           sentBy: 'Exam cell',

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { CalendarClock, Paperclip, Send, Upload, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatDate, formatDayMonth, formatINR, formatNumber, formatTime, parseISODate } from '@/lib/format'
+import { formatDate, formatDayMonth, formatINR, formatINRPaise, formatMonthYear, formatNumber, formatTime, parseISODate } from '@/lib/format'
 import { instalmentRemaining } from '@/lib/fees'
 import {
   COMPOSE_VARIABLES,
@@ -46,7 +46,14 @@ const FILE_TYPES = /\.(pdf|jpe?g|png)$/i
 const MAX_BYTES = 10 * 1024 * 1024
 const UNIT = { parents: 'parents', staff: 'staff', numbers: 'numbers' } as const
 /** Whole rupees, or paise for small totals ("₹0.30"). */
-const rupees = (x: number) => (x < 10 ? `₹${x.toFixed(2)}` : formatINR(Math.round(x)))
+const rupees = (x: number) => (x < 10 ? formatINRPaise(x) : formatINR(Math.round(x)))
+/** "August" when today is in September: the {month} a fee or report circular usually refers to. */
+const LAST_MONTH = (() => {
+  const d = parseISODate(TODAY_ISO)
+  d.setDate(1)
+  d.setMonth(d.getMonth() - 1)
+  return formatMonthYear(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`).split(' ')[0]
+})()
 
 /** "98450 12345" or "+91 9845012345" → "9845012345"; anything that isn't an Indian mobile → null. */
 function phoneOf(raw: string) {
@@ -91,6 +98,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   const [body, setBody] = useState('')
   const [templateId, setTemplateId] = useState('')
   const [file, setFile] = useState<{ name: string; size: number } | null>(null)
+  const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
   const [kind, setKind] = useState<Kind>('all_parents')
   const [value, setValue] = useState('')
@@ -149,7 +157,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
         due_amount: formatINR(due ? instalmentRemaining(due) : 0),
         due_date: due ? formatDayMonth(parseISODate(due.dueDate)) : 'no dues',
         date: formatDate(parseISODate(TODAY_ISO)),
-        month: 'August',
+        month: LAST_MONTH,
         receipt_no: 'AY26-0306',
       }
     : GENERIC_VALUES
@@ -182,8 +190,9 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   function pickFile(f?: File | null) {
     setDragging(false)
     if (!f) return
-    if (!FILE_TYPES.test(f.name)) return toast.error('Attach a PDF, JPG or PNG', { description: f.name })
-    if (f.size > MAX_BYTES) return toast.error('That file is over 10 MB', { description: `${f.name} · ${fileSize(f.size)}` })
+    if (!FILE_TYPES.test(f.name)) return setFileError(`${f.name} isn't a PDF, JPG or PNG. Attach one of those.`)
+    if (f.size > MAX_BYTES) return setFileError(`${f.name} is ${fileSize(f.size)}. Attach a file up to 10 MB.`)
+    setFileError('')
     setFile({ name: f.name, size: f.size })
   }
 
@@ -200,6 +209,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     setBody('')
     setTemplateId('')
     setFile(null)
+    setFileError('')
     setNumbersText('')
     setScheduling(false)
     setTried(false)
@@ -333,12 +343,19 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png"
                   className="sr-only"
+                  aria-invalid={Boolean(fileError) || undefined}
+                  aria-describedby={fileError ? 'circ-file-error' : undefined}
                   onChange={(ev) => {
                     pickFile(ev.target.files?.[0])
                     ev.target.value = ''
                   }}
                 />
               </label>
+            )}
+            {!file && fileError && (
+              <p id="circ-file-error" className="text-xs font-medium text-bad">
+                {fileError}
+              </p>
             )}
           </div>
 
@@ -433,11 +450,11 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
             <legend className="mb-2 text-sm font-medium text-ink2">Channels</legend>
             <div className="divide-y divide-line rounded-card ring-1 ring-line ring-inset">
               <ChannelRow id="ch-push" label="Push notification" hint="Always on · free" checked disabled />
-              <ChannelRow id="ch-whatsapp" label="WhatsApp" hint={`₹${MESSAGE_RATES.whatsapp.toFixed(2)} a message`} checked={whatsapp} onChange={setWhatsapp} />
+              <ChannelRow id="ch-whatsapp" label="WhatsApp" hint={`${formatINRPaise(MESSAGE_RATES.whatsapp)} a message`} checked={whatsapp} onChange={setWhatsapp} />
               <ChannelRow
                 id="ch-sms"
                 label="SMS fallback"
-                hint={reach?.unit === 'staff' ? 'Every staff member is on WhatsApp' : `For parents without WhatsApp · ₹${MESSAGE_RATES.sms.toFixed(2)} a message`}
+                hint={reach?.unit === 'staff' ? 'Every staff member is on WhatsApp' : `For parents without WhatsApp · ${formatINRPaise(MESSAGE_RATES.sms)} a message`}
                 checked={sms}
                 onChange={setSms}
               />

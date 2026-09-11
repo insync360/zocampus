@@ -141,7 +141,7 @@ export function EnquiriesTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
         <EmptyState
           compact
           module="adm"
-          title={all.length ? 'No enquiries match these filters' : 'No enquiries yet'}
+          title={all.length ? (q.trim() ? `No enquiries match "${String(filters.q).trim()}"` : 'No enquiries match these filters') : 'No enquiries yet'}
           description={all.length ? 'Clear the filters to see every enquiry.' : 'Add the first enquiry from a call, walk-in or the website.'}
           action={all.length ? { label: 'Clear filters', onClick: () => setFilters({}) } : { label: 'New enquiry', onClick: onNew }}
         />

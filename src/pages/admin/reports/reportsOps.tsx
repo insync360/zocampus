@@ -52,6 +52,7 @@ export function FunnelReport() {
         controls={false}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="admissions-funnel" title="Admissions funnel" rows={rows.length} />} />}
         footerRow={{ stage: 'Conversion', count: rows[rows.length - 1]?.count ?? 0, ofAll: first ? pct((rows[rows.length - 1]?.count ?? 0) / first, 0) : '—' }}
+        emptyState={<EmptyState compact module="adm" title="No enquiries match these filters" description="Clear the filters to see the whole season." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
       <ReportNote>
         Season so far: {season.total} enquiries, {season.admitted} admitted, {season.lost} lost, {season.open} open (Admissions → Analytics). "Received this week" is the dashboard's funnel.
@@ -109,7 +110,7 @@ export function TransportRosterReport() {
         pageSize={25}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="transport-roster" title="Transport roster" rows={rows.length} />} />}
         footerRow={{ route: `${rows.length} riders` }}
-        emptyState={<EmptyState compact module="ops" title="No riders on this route" description="Assign students from Transport → Routes." />}
+        emptyState={<EmptyState compact module="ops" title="No riders on this route" description="Assign students from Transport → Routes, or clear the filters to see every route." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
     </div>
   )

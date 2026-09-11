@@ -164,7 +164,7 @@ export function LeaveTab() {
           pageSize={10}
           toolbar={<FilterBar filters={[{ type: 'search', id: 'q', placeholder: 'Name or department' }]} values={filters} onChange={setFilters} />}
           emptyState={
-            <EmptyState compact module="hr" title="No staff match" description="Clear the search to see everyone." action={{ label: 'Clear search', onClick: () => setFilters({}) }} />
+            <EmptyState compact module="hr" title={q.trim() ? `No staff match "${String(filters.q).trim()}"` : 'No staff match these filters'} description="Clear the search to see everyone." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />
           }
         />
       </section>

@@ -1,8 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, FileSpreadsheet, Plus, Trash2, Upload, X } from 'lucide-react'
-import { formatDate, formatINR, formatNumber, parseISODate } from '@/lib/format'
-import { CBSE_PRESETS, getAllStaff, getMissingApaarStudents, LANGUAGE_OPTIONS, schoolSections, schoolStats, TODAY_ISO, type SetupTerm } from '@/mock'
+import { formatDate, formatDayMonth, formatINR, formatNumber, parseISODate } from '@/lib/format'
+import { CBSE_PRESETS, feeStructures, getAllStaff, getMissingApaarStudents, LANGUAGE_OPTIONS, school, schoolSections, schoolStats, TODAY_ISO, type SetupTerm } from '@/mock'
 import { useDataStore, useSession } from '@/store'
 import { StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -245,13 +245,15 @@ function ImportStep({ kind, complete, back }: StepProps & { kind: 'staff' | 'stu
   const draft = useDataStore((s) => s.setupDraft)
   const update = useDataStore((s) => s.updateSetupDraft)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [fileError, setFileError] = useState('')
   const imp = kind === 'staff' ? draft.staffImport : draft.studentImport
   const now = kind === 'staff' ? getAllStaff().length : schoolStats.students
   const apaar = kind === 'students' ? getMissingApaarStudents().length : 0
 
   function checkFile(file?: File) {
     if (!file) return
-    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return toast.error('Choose an Excel or CSV file')
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return setFileError(`${file.name} isn't an Excel or CSV file. Choose a .xlsx, .xls or .csv file.`)
+    setFileError('')
     update({ [kind === 'staff' ? 'staffImport' : 'studentImport']: { file: file.name, rows: now, on: TODAY_ISO } })
     toast.success('File checked', { description: `${file.name} · matches the ${kind} list, nothing new to add` })
   }
@@ -278,7 +280,19 @@ function ImportStep({ kind, complete, back }: StepProps & { kind: 'staff' | 'stu
           {apaar > 0 && ` ${apaar} still need an APAAR ID; you can add them after going live.`}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label={`Upload an updated ${kind} file`} onChange={(e) => checkFile(e.target.files?.[0])} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            className="sr-only"
+            aria-label={`Upload an updated ${kind} file`}
+            aria-invalid={Boolean(fileError) || undefined}
+            aria-describedby={fileError ? `import-${kind}-error` : undefined}
+            onChange={(e) => {
+              checkFile(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
           <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
             <Upload />
             Upload an updated file
@@ -288,6 +302,11 @@ function ImportStep({ kind, complete, back }: StepProps & { kind: 'staff' | 'stu
             <ArrowRight />
           </Button>
         </div>
+        {fileError && (
+          <p id={`import-${kind}-error`} className="mt-2 text-xs font-medium text-bad">
+            {fileError}
+          </p>
+        )}
       </Panel>
       <Footer back={back}>
         <Button onClick={() => complete(`${formatNumber(now)} ${kind}`)}>Continue</Button>
@@ -329,7 +348,10 @@ function FeeStep({ complete, back }: StepProps) {
   const rows = [...feeSetup].sort((a, b) => Number(a.className) - Number(b.className))
   return (
     <>
-      <Panel title="Fee structure, 2026-27" description="Annual fees per class, paid in three instalments (10 Jun, 10 Jul, 15 Sep). Transport is charged only to bus users.">
+      <Panel
+        title={`Fee structure, ${school.academicYear}`}
+        description={`Annual fees per class, paid in ${feeStructures[0].instalments.length} instalments (${feeStructures[0].instalments.map((i) => formatDayMonth(parseISODate(i.dueDate))).join(', ')}). Transport is charged only to bus users.`}
+      >
         <table className="w-full max-w-2xl text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs text-ink3">

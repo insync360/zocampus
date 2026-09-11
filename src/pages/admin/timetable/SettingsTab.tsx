@@ -15,7 +15,7 @@ import {
 } from '@/mock'
 import { defaultTimetableSettings } from '@/mock/data/timetableConsole'
 import { useDataStore, useLiveData } from '@/store'
-import { DataTable, FilterBar, SectionCard, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
+import { DataTable, EmptyState, FilterBar, SectionCard, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -332,6 +332,15 @@ function SubjectTeachers({ focusSectionId }: { focusSectionId?: string }) {
           getRowId={(r) => r.id}
           pageSize={20}
           toolbar={<FilterBar filters={defs} values={filters} onChange={setFilters} />}
+          emptyState={
+            <EmptyState
+              compact
+              module="aca"
+              title={q ? `No subjects match "${String(filters.q).trim()}"` : 'No subjects match these filters'}
+              description="Clear the filters to see every section and subject."
+              action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
+            />
+          }
         />
       </div>
     </SectionCard>

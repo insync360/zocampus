@@ -134,7 +134,7 @@ export function SentTab() {
         rowClassName={(r) => (isFresh(r.id) ? 'bg-com-tint/60' : undefined)}
         pageSize={25}
         toolbar={<FilterBar filters={filterDefs} values={filters} onChange={setFilters} />}
-        emptyState={<EmptyState compact module="com" title="No circulars match" description="Clear the filters, or send a circular from Compose." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+        emptyState={<EmptyState compact module="com" title={q ? `No circulars match "${String(filters.q).trim()}"` : 'No circulars match these filters'} description="Clear the filters, or send a circular from Compose." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
       />
       {open && <CircularPanel key={open.id} row={open} open onOpenChange={(o) => !o && setOpen(null)} onSentNow={(id) => setOpen(id)} />}
     </>

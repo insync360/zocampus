@@ -113,7 +113,7 @@ export function EarlyExitTab() {
               title={`Record ${teacherName(p)}'s approval`}
               onClick={() => {
                 const pass = setEarlyExitStatus(p.id, 'approved', classTeacherOf(p.studentId)?.id ?? user?.id ?? '')
-                toast.success('Pass issued', { description: `${pass?.passNo} · ${p.pickupName} at ${formatTime(p.pickupTime)} · approved by ${teacherName(p)}` })
+                toast.success('Pass approved', { description: `${pass?.passNo} · ${p.pickupName} at ${formatTime(p.pickupTime)} · approved by ${teacherName(p)}` })
               }}
             >
               <Check />

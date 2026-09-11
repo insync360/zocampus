@@ -3,19 +3,25 @@ import { useNavigate } from 'react-router-dom'
 import { CircleAlert, CircleCheck, FileCog, TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
-import { formatDate, parseISODate } from '@/lib/format'
-import { COMPLIANCE_DUE, getComplianceChecks, SCHOOL_CODES, TODAY_ISO, type ComplianceCheck, type ComplianceReportId } from '@/mock'
+import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
+import { COMPLIANCE_DUE, getComplianceChecks, school, SCHOOL_CODES, TODAY_ISO, type ComplianceCheck, type ComplianceReportId } from '@/mock'
 import { useDataStore } from '@/store'
 import { Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { OPEN_MONTH } from '../hr/meta'
+
+/** "2026-09" → "sep-2026"; "2026-09-10" → "10-sep-2026" (for file names). */
+const monthSlug = (ym: string) => `${formatMonthYear(ym).slice(0, 3).toLowerCase()}-${ym.slice(0, 4)}`
+const daySlug = (iso: string) => `${Number(iso.slice(8, 10))}-${monthSlug(iso.slice(0, 7))}`
+const YEAR = school.academicYear
 
 const FILINGS: { id: ComplianceReportId; title: string; description: string; file: string }[] = [
-  { id: 'udise', title: 'UDISE+ export', description: `School, enrolment and teacher data for the national portal (UDISE ${SCHOOL_CODES.udise}).`, file: 'udise-plus-2026-27.xlsx' },
+  { id: 'udise', title: 'UDISE+ export', description: `School, enrolment and teacher data for the national portal (UDISE ${SCHOOL_CODES.udise}).`, file: `udise-plus-${YEAR}.xlsx` },
   { id: 'cbse-loc', title: 'Board registration list', description: `Class 10 candidates in the CBSE LOC format (affiliation ${SCHOOL_CODES.cbseAffiliation}).`, file: 'cbse-loc-class-10.xlsx' },
-  { id: 'rte', title: 'RTE quota and reimbursement claim', description: 'RTE seats filled in Classes 1–8 and the state reimbursement claim.', file: 'rte-claim-2026-27.pdf' },
-  { id: 'payroll-filings', title: 'Statutory payroll filings', description: 'EPF ECR, ESI, Professional Tax and TDS for the payroll month.', file: 'statutory-filings-sep-2026.zip' },
-  { id: 'fee-return', title: 'State fee-regulation return', description: 'Fee structure, increase, concessions and collections for the state return.', file: 'fee-regulation-return-2026-27.pdf' },
-  { id: 'inspection', title: 'Inspection pack', description: 'Attendance, fee, staff, admissions and exam registers bundled as one PDF.', file: 'inspection-pack-10-sep-2026.pdf' },
+  { id: 'rte', title: 'RTE quota and reimbursement claim', description: 'RTE seats filled in Classes 1–8 and the state reimbursement claim.', file: `rte-claim-${YEAR}.pdf` },
+  { id: 'payroll-filings', title: 'Statutory payroll filings', description: 'EPF ECR, ESI, Professional Tax and TDS for the payroll month.', file: `statutory-filings-${monthSlug(OPEN_MONTH)}.zip` },
+  { id: 'fee-return', title: 'State fee-regulation return', description: 'Fee structure, increase, concessions and collections for the state return.', file: `fee-regulation-return-${YEAR}.pdf` },
+  { id: 'inspection', title: 'Inspection pack', description: 'Attendance, fee, staff, admissions and exam registers bundled as one PDF.', file: `inspection-pack-${daySlug(TODAY_ISO)}.pdf` },
 ]
 
 const STATUS: Record<ComplianceCheck['status'], { variant: StatusKey; label: string; icon: typeof CircleCheck; color: string }> = {
@@ -90,7 +96,7 @@ function FilingDialog({ filing, onClose }: { filing?: (typeof FILINGS)[number]; 
   useEffect(() => {
     if (progress !== 100 || !filing) return
     markGenerated(filing.id)
-    toast.success('File ready', { description: `${filing.file}${gaps ? ` · ${gaps} ${gaps === 1 ? 'item' : 'items'} still to fix` : ''}` })
+    toast.success('File generated', { description: `${filing.file}${gaps ? ` · ${gaps} ${gaps === 1 ? 'item' : 'items'} still to fix` : ''}` })
     setProgress(null)
   }, [progress, filing, gaps, markGenerated])
 

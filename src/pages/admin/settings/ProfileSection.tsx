@@ -30,6 +30,7 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
   const setAcademicYear = useSession((s) => s.setAcademicYear)
   const [draft, setDraft] = useState(profile)
   const [touched, setTouched] = useState(false)
+  const [logoError, setLogoError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => setDraft(profile), [profile])
@@ -40,8 +41,9 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
 
   function pickLogo(file?: File) {
     if (!file) return
-    if (!file.type.startsWith('image/')) return toast.error('Choose an image file', { description: 'PNG, JPG or SVG.' })
-    if (file.size > 1_000_000) return toast.error('Choose an image under 1 MB')
+    if (!file.type.startsWith('image/')) return setLogoError(`${file.name} isn't an image. Choose a PNG, JPG or SVG.`)
+    if (file.size > 1_000_000) return setLogoError(`${file.name} is over 1 MB. Choose a smaller image.`)
+    setLogoError('')
     const reader = new FileReader()
     reader.onload = () => set('logoUrl', String(reader.result))
     reader.readAsDataURL(file)
@@ -80,11 +82,28 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
             <div>
               <p className="text-sm font-medium text-ink2">Logo</p>
               <p className="text-xs text-ink3">Square PNG, JPG or SVG under 1 MB. Shown in the top bar, receipts and certificates.</p>
-              <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload logo" onChange={(e) => pickLogo(e.target.files?.[0])} />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                aria-label="Upload logo"
+                aria-invalid={Boolean(logoError) || undefined}
+                aria-describedby={logoError ? 'sp-logo-error' : undefined}
+                onChange={(e) => {
+                  pickLogo(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
               <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => fileRef.current?.click()}>
                 <ImageUp />
                 Upload logo
               </Button>
+              {logoError && (
+                <p id="sp-logo-error" className="mt-1.5 text-xs font-medium text-bad">
+                  {logoError}
+                </p>
+              )}
             </div>
           </div>
           <Field id="sp-board" label="Board">

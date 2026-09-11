@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { cn } from '@/lib/utils'
 import { formatDayMonth, parseISODate, pct } from '@/lib/format'
-import { admissionsThisWeek, getAdmissionFunnel, getCounsellorStats, getEnquiriesBySource, getEnquiryTrend, getLostReasons, getSeasonTotals, getStaff } from '@/mock'
+import { admissionsThisWeek, getAdmissionFunnel, getCounsellorStats, getEnquiriesBySource, getEnquiryTrend, getLostReasons, getSeasonTotals, getStaff, SEASON_START } from '@/mock'
 import { DataTable, SectionCard, StatTileLight, type Column } from '@/components/app'
 import { SOURCE_META, STAGE_LABEL } from './meta'
 
@@ -46,7 +46,7 @@ export function AnalyticsTab() {
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-4 gap-4">
-        <StatTileLight module="adm" label="Enquiries this season" value={season.total} sub="Since 1 June" />
+        <StatTileLight module="adm" label="Enquiries this season" value={season.total} sub={`Since ${formatDayMonth(parseISODate(SEASON_START))}`} />
         <StatTileLight module="adm" label="Admitted" value={season.admitted} sub={`${season.total ? pct(season.admitted / season.total) : '0%'} of enquiries`} />
         <StatTileLight module="adm" label="Open on the board" value={season.open} sub="New to Offered" />
         <StatTileLight module="adm" label="Lost" value={season.lost} sub={`${season.total ? pct(season.lost / season.total) : '0%'} of enquiries`} />

@@ -96,7 +96,7 @@ export { ONCE_A_DAY_SUBJECTS, SUBJECT_ROOMS, weeklyPlanFor } from './data/timeta
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS, previousYearHeads as opsPreviousYearHeads } from './data/fees'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
-import { ATTENDANCE_NOT_LOCKED, FORM16 as opsForm16, OTHER_DEDUCTIONS, STAFF_BANK } from './data/hr'
+import { ATTENDANCE_NOT_LOCKED, ESI_WAGE_LIMIT, FORM16 as opsForm16, OTHER_DEDUCTIONS, PT_MONTHLY, STAFF_BANK } from './data/hr'
 import { AUDITED_ACCOUNTS, FEE_INCREASE_CAP, RTE_INCOME_CERTIFICATES_PENDING, RTE_REIMBURSEMENT_PER_CHILD, SCHOOL_CODES, UDISE_PROFILE_UPDATED } from './data/compliance'
 import { schoolStats as opsSchoolStats } from './data/school'
 import { formatMonthYear as opsFormatMonthYear, formatNumber as opsFormatNumber } from '@/lib/format'
@@ -125,8 +125,8 @@ import { FINE_PER_DAY, LIBRARY_BOOKS } from './data/library'
 import { VEHICLES } from './data/transport'
 import type { BusVehicle, EarlyExitPass, LibraryBook, LibraryLoan, PickupPerson, TransportAlertSettings, VisitorEntry } from './types'
 export { AY_START, REMINDER_COST, SCHOOL_BANK, concessionAmount, oneTimeFees, previousYearHeads } from './data/fees'
-export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEATS_PER_SECTION } from './data/admissions'
-export { FORM16, LEAVE_POLICIES, STAFF_BANK } from './data/hr'
+export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEASON_START, SEATS_PER_SECTION } from './data/admissions'
+export { ESI_WAGE_LIMIT, FORM16, LEAVE_POLICIES, PT_MONTHLY, STAFF_BANK } from './data/hr'
 export { TRANSPORT_ALERT_LOG, VEHICLES } from './data/transport'
 export { FINE_PER_DAY, LOAN_DAYS, STAFF_LOAN_DAYS } from './data/library'
 import { APP_ROLE_PERMISSION, DLT_TEMPLATES as opsDltTemplates, emailFor as opsEmailFor } from './data/settings'
@@ -2418,8 +2418,8 @@ function computePayrollRow(s: Staff, month: string): PayrollRow {
   const reimbursements = sum(live().claims.filter((c) => c.staffId === s.id && c.status === 'approved' && c.payout === 'payroll' && c.payrollMonth === month))
   const regular = basic + allowances
   const pf = Math.min(Math.round(basic * 0.12), 1_800)
-  const esi = regular <= 21_000 ? Math.ceil(regular * 0.0075) : 0
-  const pt = regular >= 25_000 ? 200 : 0
+  const esi = regular <= ESI_WAGE_LIMIT ? Math.ceil(regular * 0.0075) : 0
+  const pt = regular >= 25_000 ? PT_MONTHLY : 0
   const tds = regular > 60_000 ? Math.round(((regular - 60_000) * 0.1) / 100) * 100 : 0
   const other = sum(OTHER_DEDUCTIONS[s.id] ?? [])
   const gross = regular + reimbursements

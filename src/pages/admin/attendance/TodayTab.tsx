@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
-import { formatTime, pct } from '@/lib/format'
+import { formatNumber, formatTime, pct } from '@/lib/format'
 import {
   fullName,
   getCurrentPeriod,
@@ -54,7 +54,7 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] gap-3">
-        <StatTileLight module="att" label="School attendance" value={total ? pct(present / total) : '—'} sub={`${present.toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')} in marked sections`} />
+        <StatTileLight module="att" label="School attendance" value={total ? pct(present / total) : '—'} sub={`${formatNumber(present)} of ${formatNumber(total)} in marked sections`} />
         <StatTileLight
           module="att"
           label="Sections marked"

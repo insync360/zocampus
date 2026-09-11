@@ -45,7 +45,7 @@ export function PayrollTab() {
     if (!generating || progress < 100) return
     markPayslipsGenerated(month)
     setGenerating(false)
-    toast.success(`${rows.length} payslips ready`, { description: `${label} · staff can see them on their Me page` })
+    toast.success('Payslips generated', { description: `${rows.length} payslips · ${label} · staff can see them on their Me page` })
   }, [generating, progress, markPayslipsGenerated, month, rows.length, label])
 
   function approveAndLock() {

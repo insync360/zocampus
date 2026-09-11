@@ -1,14 +1,17 @@
 import { useNavigate } from 'react-router-dom'
-import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, parseISODate } from '@/lib/format'
+import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, formatNumber, parseISODate } from '@/lib/format'
 import {
+  feeStructures,
   fullName,
   getCollectionSeries,
   getConcessionRegister,
   getFeeDefaulters,
   getOutstandingByClass,
+  getSchoolFeeStats,
   getStaff,
   sectionLabel,
   sections,
+  TODAY_ISO,
   type ConcessionRegisterRow,
   type FeeDefaulter,
 } from '@/mock'
@@ -17,6 +20,8 @@ import { FIN } from '../fees/chartColours'
 import { BarPanel, LinePanel, ReportActions, ReportNote, useReportFilters } from './reportKit'
 
 const SECTION_OPTIONS = sections.map((s) => ({ value: s.id, label: sectionLabel(s.id) }))
+/** The year's last instalment (every class shares the term dates). */
+const LAST_TERM = feeStructures[0].instalments[feeStructures[0].instalments.length - 1]
 
 /** Whole-school collections by day (30 days) or month: the dashboard's and Fees → Reports' figures. */
 export function FeeCollectionReport() {
@@ -24,6 +29,7 @@ export function FeeCollectionReport() {
   const [values, setValues] = useReportFilters(['period'])
   const by = values.period === 'month' ? 'month' : 'day'
   const series = getCollectionSeries(by)
+  const fees = getSchoolFeeStats()
   const rows = [...series].reverse()
   const total = series.reduce((s, p) => s + p.amount, 0)
   const label = (p: (typeof series)[number]) =>
@@ -53,8 +59,12 @@ export function FeeCollectionReport() {
         pageSize={by === 'day' ? 10 : 25}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="fee-collection" title="Fee collection" rows={rows.length} />} />}
         footerRow={{ period: 'Total', amount: <MoneyText amount={total} className="font-extrabold" /> }}
+        emptyState={<EmptyState compact module="fin" title="No collections match these filters" description="Clear the filters to see the last 30 days." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
-      <ReportNote>Whole school, the same series as the admin dashboard and Fees → Reports (September to date is ₹18,40,000; today ₹2,45,000).</ReportNote>
+      <ReportNote>
+        Whole school, the same series as the admin dashboard and Fees → Reports ({formatMonthYear(TODAY_ISO.slice(0, 7)).split(' ')[0]} to date is {formatINR(fees.collectedThisMonth)}; today{' '}
+        {formatINR(fees.collectedToday)}).
+      </ReportNote>
     </div>
   )
 }
@@ -67,6 +77,7 @@ export function OutstandingReport() {
   const [values, setValues] = useReportFilters([])
   const rows = getOutstandingByClass().filter((r) => !values.overdue || r.overdue > 0)
   const sum = (k: 'due' | 'overdue' | 'students') => rows.reduce((s, r) => s + r[k], 0)
+  const fees = getSchoolFeeStats()
 
   const columns: Column<OutstandingRow>[] = [
     { id: 'class', header: 'Class', accessor: (r) => sectionLabel(r.sectionId), sortable: true, hideable: false },
@@ -77,7 +88,7 @@ export function OutstandingReport() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BarPanel title="Outstanding by class" aside="Includes Term 3, due 15 Sep" data={rows.map((r) => ({ label: sectionLabel(r.sectionId), value: r.due }))} color={FIN} name="Outstanding" format={formatINRShort} />
+      <BarPanel title="Outstanding by class" aside={`Includes ${LAST_TERM.name}, due ${formatDayMonth(parseISODate(LAST_TERM.dueDate))}`} data={rows.map((r) => ({ label: sectionLabel(r.sectionId), value: r.due }))} color={FIN} name="Outstanding" format={formatINRShort} />
       <DataTable
         label="Outstanding by class"
         data={rows}
@@ -87,8 +98,11 @@ export function OutstandingReport() {
         controls={false}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="outstanding-by-class" title="Outstanding by class" rows={rows.length} />} />}
         footerRow={{ class: 'Total', students: sum('students'), overdue: <MoneyText amount={sum('overdue')} />, due: <MoneyText amount={sum('due')} className="font-extrabold" /> }}
+        emptyState={<EmptyState compact module="fin" title="No classes match these filters" description="Clear the filters to see every class with dues." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
-      <ReportNote>Sample sections, the same as Fees → Reports → Outstanding by class. The whole school's overdue fees are ₹6,20,000 across 127 students.</ReportNote>
+      <ReportNote>Sample sections, the same as Fees → Reports → Outstanding by class. The whole school's overdue fees are {formatINR(fees.outstanding)} across{' '}
+        {formatNumber(fees.outstandingStudents)} students.
+      </ReportNote>
     </div>
   )
 }

@@ -160,7 +160,13 @@ export function CounterTab() {
           }
         >
           {today.length === 0 ? (
-            <EmptyState compact module="fin" title="No collections yet today" description="Receipts appear here as you collect fees." />
+            <EmptyState
+              compact
+              module="fin"
+              title="No collections yet today"
+              description="Receipts appear here as you collect fees."
+              action={closing ? undefined : { label: 'Find a student', onClick: () => document.getElementById(SEARCH_ID)?.focus() }}
+            />
           ) : (
             <ul className="max-h-80 divide-y divide-line overflow-y-auto">
               {today.map((p) => {
@@ -473,7 +479,7 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
       toast.error('Could not collect', { description: 'Nothing is due on this account.' })
       return
     }
-    toast.success(`${formatINR(payment.amount)} collected`, { description: `${payment.receiptNo} · ${fullName(student)}` })
+    toast.success(`Fee collected ${formatINR(payment.amount)}`, { description: `${payment.receiptNo} · ${fullName(student)}` })
     onCollected(payment)
   }
 

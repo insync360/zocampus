@@ -70,7 +70,7 @@ export function AuditSection() {
             }
           />
         }
-        emptyState={<EmptyState compact title="No changes match" description="Clear the filters to see the whole log." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+        emptyState={<EmptyState compact title={q ? `No changes match "${String(values.q).trim()}"` : 'No changes match these filters'} description="Clear the filters to see the whole log." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
     </>
   )

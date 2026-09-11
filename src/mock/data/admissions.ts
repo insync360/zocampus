@@ -70,10 +70,13 @@ function weighted<T>(items: [T, number][]): T {
   return items[0][0]
 }
 
+/** The admissions season opened on this day (Analytics counts from it). */
+export const SEASON_START = '2026-06-01'
+
 /** About 15 a week in June, tapering to 8 by August. About a third were admitted. Analytics only; not on the board. */
 export const admissionsArchive: ArchivedEnquiry[] = []
 for (let week = 0; week < 12; week++) {
-  const weekStart = addDays('2026-06-01', week * 7)
+  const weekStart = addDays(SEASON_START, week * 7)
   const count = Math.max(4, Math.round(15 - week * 0.6 + rng.normal() * 1.5))
   for (let n = 0; n < count; n++) {
     const admitted = rng.chance(0.34)

@@ -3,7 +3,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EVENT_STYLE, type EventTypeKey } from '@/lib/design'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { getAudienceReach, getCalendarEvents, getEventAudience, getHolidaysToImport, isConsoleEvent, TODAY_ISO } from '@/mock'
+import { getAudienceReach, getCalendarEvents, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
 import { ConfirmDialog, EmptyState, SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -74,7 +74,7 @@ export function EventsCalendar() {
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} disabled={!toImport.length}>
               <Download />
-              {toImport.length ? 'Import Karnataka holidays 2026-27' : 'Karnataka holidays imported'}
+              {toImport.length ? `Import Karnataka holidays ${school.academicYear}` : 'Karnataka holidays imported'}
             </Button>
             <Button size="sm" onClick={() => setAddOpen(true)}>
               <CalendarPlus />
@@ -190,7 +190,7 @@ export function EventsCalendar() {
         open={importOpen}
         onOpenChange={setImportOpen}
         title={`Import ${toImport.length} Karnataka ${toImport.length === 1 ? 'holiday' : 'holidays'}?`}
-        description={`${toImport.map((h) => `${h.name} (${formatDate(parseISODate(h.date))})`).join(', ')}. From the 2026-27 holiday list. Parents see them in their calendar.`}
+        description={`${toImport.map((h) => `${h.name} (${formatDate(parseISODate(h.date))})`).join(', ')}. From the ${school.academicYear} holiday list. Parents see them in their calendar.`}
         confirmLabel="Import holidays"
         onConfirm={importHolidays}
       />

@@ -30,6 +30,11 @@ export function formatINRShort(n: number): string {
   return formatINR(n)
 }
 
+/** 0.4 → "₹0.40"; 1234.5 → "₹1,234.50" (paise, e.g. per-message costs, which formatINR rounds away) */
+export function formatINRPaise(n: number): string {
+  return `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
 /** "2026-09-15" → local Date (avoids the UTC shift of new Date('2026-09-15')). */
 export function parseISODate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)

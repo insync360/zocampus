@@ -1,4 +1,6 @@
 import type { ModuleKey } from '@/lib/design'
+import { formatINR } from '@/lib/format'
+import { FINE_PER_DAY } from '@/mock'
 
 export interface ReportMeta {
   id: string
@@ -22,7 +24,7 @@ export const REPORTS: ReportMeta[] = [
   { id: 'exam-analysis', title: 'Exam analysis', module: 'aca', description: 'Class averages, toppers and subject averages for an exam.' },
   { id: 'admissions-funnel', title: 'Admissions funnel', module: 'adm', description: 'How far enquiries got, stage by stage, for the season or this week.' },
   { id: 'transport-roster', title: 'Transport roster', module: 'ops', description: 'Who rides each bus, by stop and pickup time, with a parent phone.' },
-  { id: 'library-overdue', title: 'Library overdue', module: 'ops', description: 'Books past their due date and the fine so far (₹2 a day).' },
+  { id: 'library-overdue', title: 'Library overdue', module: 'ops', description: `Books past their due date and the fine so far (${formatINR(FINE_PER_DAY)} a day).` },
   { id: 'data-gaps', title: 'Missing student data', module: 'stu', description: 'Students with a field that UDISE+ or the board needs still blank.', hidden: true },
 ]
 

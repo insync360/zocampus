@@ -344,9 +344,12 @@ export default function TeacherToday() {
             <ul className="divide-y divide-line">
               {upcoming.map((e) => (
                 <li key={e.id} className="flex items-start gap-2.5 px-5 py-3">
-                  <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
+                  <span aria-hidden title={EVENT_STYLE[e.type].label} className={cn('mt-1.5 size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-ink">{e.title}</span>
+                    <span className="block text-sm font-semibold text-ink">
+                      <span className="sr-only">{EVENT_STYLE[e.type].label}: </span>
+                      {e.title}
+                    </span>
                     <span className="block text-xs text-ink3">{formatDate(parseISODate(e.date))}</span>
                   </span>
                 </li>

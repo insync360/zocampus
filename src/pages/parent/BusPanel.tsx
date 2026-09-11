@@ -77,15 +77,19 @@ export function BusPanel({ open, onOpenChange, student }: BusPanelProps) {
             <ol className="relative ml-1.5 border-l-2 border-line">
               {route.stops.map((s, i) => {
                 const mine = i === stopIndex
+                const passed = i < stopIndex
+                const state = mine ? `${student.firstName}'s stop` : passed ? 'Passed' : 'Upcoming'
                 return (
-                  <li key={s.name} className="relative flex items-center justify-between gap-3 pb-4 pl-5 last:pb-0">
+                  <li key={s.name} title={`${s.name} · ${state} · ${formatTime(s.time)}`} className="relative flex items-center justify-between gap-3 pb-4 pl-5 last:pb-0">
                     <span
                       aria-hidden
-                      className={cn('absolute top-1 -left-[7px] size-3 rounded-full ring-2 ring-paper', mine ? 'bg-ops' : i < stopIndex ? 'bg-ops/40' : 'bg-line')}
+                      className={cn('absolute top-1 -left-[7px] size-3 rounded-full ring-2 ring-paper', mine ? 'bg-ops' : passed ? 'bg-ops/40' : 'bg-line')}
                     />
                     <span className={cn('text-sm', mine ? 'font-bold text-ink' : 'text-ink2')}>
                       {s.name}
-                      {mine && <span className="ml-2 text-xs font-semibold text-ops">{student.firstName}'s stop</span>}
+                      {mine && <span className="ml-2 text-xs font-semibold text-ops">{state}</span>}
+                      {passed && <span className="ml-2 text-xs text-ink3">{state}</span>}
+                      {!mine && !passed && <span className="sr-only"> · {state}</span>}
                     </span>
                     <span className="text-sm text-ink3 tabular-nums">{formatTime(s.time)}</span>
                   </li>

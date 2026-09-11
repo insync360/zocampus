@@ -442,7 +442,7 @@ function StaffTab() {
             onChange={setFilters}
           />
         }
-        emptyState={<EmptyState compact module="hr" title="No staff match" description="Clear the search or the type filter." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+        emptyState={<EmptyState compact module="hr" title={q ? `No staff match "${(filters.q as string).trim()}"` : 'No staff match'} description="Clear the search or the type filter." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
       />
 
       <SectionCard title="Leave requests" aside={pending ? `${pending} pending` : 'Nothing pending'}>

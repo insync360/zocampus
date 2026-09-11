@@ -46,7 +46,7 @@ function PlanPage() {
   const label = `${sectionLabel(row.sectionId)} ${subjectShort(row.subjectId)}`
   const teacher = teacherName(row.teacherId)
   const g = gapStatus(row.actualPct, row.expectedPct)
-  const nudge = () => toast.success(`Reminder sent to ${teacher}`, { description: `${label} · ${g.label}` })
+  const nudge = () => toast.success('Teacher nudged', { description: `${teacher} · ${label} · ${g.label}` })
 
   // Recalculate expected: spread the unfinished chapters evenly from today to the plan's last target date.
   const unfinished = plan?.chapters.filter((c) => c.status !== 'completed') ?? []
@@ -132,25 +132,31 @@ function replan(plan: SyllabusPlan, lastEnd: string): Chapter[] {
 function ChapterEditor({ plan, label, onChange }: { plan: SyllabusPlan; label: string; onChange: (chapters: Chapter[]) => void }) {
   const numberOf = new Map(plan.chapters.map((c, i) => [c.id, i + 1]))
   const commit = (id: string, patch: Partial<Chapter>) => onChange(plan.chapters.map((c) => (c.id === id ? { ...c, ...patch } : c)))
+  // Inline date errors per chapter, shown under the field the user just changed.
+  const [dateErrors, setDateErrors] = useState<Record<string, { end?: string; done?: string }>>({})
+  const setDateError = (id: string, key: 'end' | 'done', message?: string) => setDateErrors((e) => ({ ...e, [id]: { ...e[id], [key]: message } }))
 
   function setStart(c: Chapter, v: string) {
     if (!v) return
+    setDateError(c.id, 'end', undefined)
     commit(c.id, v > c.targetEnd ? { targetStart: v, targetEnd: v } : { targetStart: v })
   }
   function setEnd(c: Chapter, v: string) {
     if (!v) return
     if (v < c.targetStart) {
-      toast.error('The end date is before the start date', { description: `${c.title} starts ${formatDate(parseISODate(c.targetStart))}` })
+      setDateError(c.id, 'end', `Pick ${formatDate(parseISODate(c.targetStart))} or later, when it starts.`)
       return
     }
+    setDateError(c.id, 'end', undefined)
     commit(c.id, { targetEnd: v })
   }
   function setDone(c: Chapter, v: string) {
     if (!v) return
     if (v > TODAY_ISO) {
-      toast.error("A chapter can't be completed in the future", { description: c.title })
+      setDateError(c.id, 'done', "Can't be later than today.")
       return
     }
+    setDateError(c.id, 'done', undefined)
     commit(c.id, { actualEnd: v })
   }
   function setProgress(c: Chapter, pct: number) {
@@ -188,23 +194,40 @@ function ChapterEditor({ plan, label, onChange }: { plan: SyllabusPlan; label: s
       id: 'end',
       header: 'Target end',
       width: '160px',
-      cell: (c) => <Input type="date" aria-label={`Target end for ${c.title}`} className="h-9 w-[146px]" value={c.targetEnd} min={c.targetStart} onChange={(ev) => setEnd(c, ev.target.value)} />,
+      cell: (c) => (
+        <div className="flex flex-col gap-0.5 py-1">
+          <Input
+            type="date"
+            aria-label={`Target end for ${c.title}`}
+            aria-invalid={Boolean(dateErrors[c.id]?.end) || undefined}
+            className="h-9 w-[146px]"
+            value={c.targetEnd}
+            min={c.targetStart}
+            onChange={(ev) => setEnd(c, ev.target.value)}
+          />
+          {dateErrors[c.id]?.end && <p className="w-[146px] text-xs font-medium text-bad">{dateErrors[c.id]?.end}</p>}
+        </div>
+      ),
     },
     {
       id: 'done',
       header: 'Completed on',
       width: '160px',
       cell: (c) => (
-        <Input
-          type="date"
-          aria-label={`Completed on for ${c.title}`}
-          className="h-9 w-[146px] disabled:bg-paper2"
-          value={c.actualEnd ?? ''}
-          max={TODAY_ISO}
-          disabled={c.progressPct < 100}
-          title={c.progressPct < 100 ? 'Set progress to 100% first' : undefined}
-          onChange={(ev) => setDone(c, ev.target.value)}
-        />
+        <div className="flex flex-col gap-0.5 py-1">
+          <Input
+            type="date"
+            aria-label={`Completed on for ${c.title}`}
+            aria-invalid={Boolean(dateErrors[c.id]?.done) || undefined}
+            className="h-9 w-[146px] disabled:bg-paper2"
+            value={c.actualEnd ?? ''}
+            max={TODAY_ISO}
+            disabled={c.progressPct < 100}
+            title={c.progressPct < 100 ? 'Set progress to 100% first' : undefined}
+            onChange={(ev) => setDone(c, ev.target.value)}
+          />
+          {dateErrors[c.id]?.done && <p className="w-[146px] text-xs font-medium text-bad">{dateErrors[c.id]?.done}</p>}
+        </div>
       ),
     },
     {

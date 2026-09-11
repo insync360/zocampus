@@ -96,7 +96,7 @@ export function CatalogueTab() {
           onChange={setFilters}
         />
       }
-      emptyState={<EmptyState compact module="ops" title="No books match" description="Try another title or author." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+      emptyState={<EmptyState compact module="ops" title={q.trim() ? `No books match "${String(filters.q).trim()}"` : 'No books match these filters'} description="Try another title or author." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
     />
   )
 }

@@ -154,7 +154,15 @@ export default function StaffList() {
         onRowClick={(r) => navigate(staffUrl(r.staff.id))}
         pageSize={25}
         toolbar={<FilterBar filters={filterDefs} values={filters} onChange={setFilters} />}
-        emptyState={<EmptyState compact module="hr" title="No staff match these filters" description="Clear the filters or search for a different name." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+        emptyState={
+          <EmptyState
+            compact
+            module="hr"
+            title={q ? `No staff match "${(filters.q as string).trim()}"` : 'No staff match these filters'}
+            description="Clear the filters or search for a different name."
+            action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
+          />
+        }
       />
       <AddStaffPanel open={addOpen} onOpenChange={setAddOpen} onAdded={() => setFilters({})} />
     </>

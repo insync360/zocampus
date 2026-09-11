@@ -116,7 +116,7 @@ export function CorrectionsTab() {
         <EmptyState
           compact
           module="att"
-          title="No corrections match"
+          title={q ? `No corrections match "${(filters.q as string).trim()}"` : 'No corrections match'}
           description="Corrections made from registers or student profiles appear here with who made them and why."
           action={{
             label: 'Clear filters',

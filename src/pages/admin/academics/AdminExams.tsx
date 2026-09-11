@@ -157,7 +157,7 @@ function ExamsList() {
         onRowClick={(r) => navigate(examUrl(r.exam.id))}
         toolbar={<FilterBar filters={filterDefs} values={filters} onChange={setFilters} />}
         emptyState={
-          <EmptyState compact module="aca" title="No exams match these filters" description="Clear the filters, or create an exam." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />
+          <EmptyState compact module="aca" title={q ? `No exams match "${String(filters.q).trim()}"` : 'No exams match these filters'} description="Clear the filters, or create an exam." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />
         }
       />
       <CreateExamPanel open={createOpen} onOpenChange={setCreateOpen} onCreated={(id) => navigate(examUrl(id))} />

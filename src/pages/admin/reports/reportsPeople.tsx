@@ -89,6 +89,7 @@ export function PayrollReport() {
         pageSize={10}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="payroll-register" title="Payroll register" rows={rows.length} />} />}
         footerRow={{ staff: `${t.headcount} staff`, gross: <MoneyText amount={t.gross} />, deductions: <MoneyText amount={t.deductions} />, net: <MoneyText amount={t.net} className="font-extrabold" /> }}
+        emptyState={<EmptyState compact module="hr" title="No staff match these filters" description="Clear the filters to see the whole register." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
     </div>
   )
@@ -164,7 +165,7 @@ export function ExamReport() {
   const examId = typeof values.exam === 'string' ? values.exam : latest?.id
   const analytics = examId ? getExamAnalytics(examId) : undefined
 
-  if (!analytics) return <EmptyState module="aca" title="No exams yet" description="Exam analysis appears once an exam has marks." />
+  if (!analytics) return <EmptyState module="aca" title="No exams yet" description="Exam analysis appears once an exam has marks." action={{ label: 'Go to Exams', onClick: () => navigate('/admin/exams') }} />
 
   const rows = analytics.byClass
   const students = rows.reduce((s, r) => s + r.students, 0)
@@ -215,6 +216,7 @@ export function ExamReport() {
         controls={false}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="exam-analysis" title={`Exam analysis · ${analytics.exam.name}`} rows={rows.length} />} />}
         footerRow={{ class: 'All classes', students, avg: pct0(weighted) }}
+        emptyState={<EmptyState compact module="aca" title="No classes match these filters" description="Clear the filters to see the latest published exam." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
     </div>
   )

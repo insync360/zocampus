@@ -17,7 +17,7 @@ import {
   type Payment,
 } from '@/mock'
 import { useDataStore, useSession } from '@/store'
-import { ConfirmDialog, DataTable, EmptyState, MoneyText, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
+import { ConfirmDialog, DataTable, EmptyState, MoneyText, SectionCard, StatTileLight, toast, useTabParam, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { cashierOf, ReceiptDialog } from './ReceiptDialog'
 
@@ -29,6 +29,7 @@ const isInstrument = (p: Payment) => p.mode === 'cheque' || p.mode === 'dd'
 export function DayEndTab() {
   const user = useSession((s) => s.currentUser)
   const closeDay = useDataStore((s) => s.closeDay)
+  const [, setTab] = useTabParam('counter')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [receipt, setReceipt] = useState<{ open: boolean; payment?: Payment }>({ open: false })
 
@@ -166,7 +167,15 @@ export function DayEndTab() {
               onRowClick={(p) => setReceipt({ open: true, payment: p })}
               defaultDensity="dense"
               controls={false}
-              emptyState={<EmptyState compact module="fin" title="No collections yet today" description="Collect fees on the Counter tab; receipts appear here." />}
+              emptyState={
+                <EmptyState
+                  compact
+                  module="fin"
+                  title="No collections yet today"
+                  description="Collect fees on the Counter tab; receipts appear here."
+                  action={closing ? undefined : { label: 'Go to the counter', onClick: () => setTab('counter') }}
+                />
+              }
             />
           </section>
         </div>
@@ -277,7 +286,15 @@ export function DayEndTab() {
           getRowId={(c) => c.date}
           initialSort={{ id: 'date', dir: 'desc' }}
           defaultDensity="dense"
-          emptyState={<EmptyState compact module="fin" title="No closings yet" description="Each day you close appears here with its deposit." />}
+          emptyState={
+            <EmptyState
+              compact
+              module="fin"
+              title="No closings yet"
+              description="Each day you close appears here with its deposit."
+              action={closing ? undefined : { label: 'Close day', onClick: () => setConfirmOpen(true) }}
+            />
+          }
         />
       </section>
 

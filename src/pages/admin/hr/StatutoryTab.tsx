@@ -1,14 +1,22 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
-import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
-import { FORM16, getStaff, getStatutory, type Form16Record } from '@/mock'
+import { formatDate, formatDayMonth, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
+import { ESI_WAGE_LIMIT, FORM16, getStaff, getStatutory, PT_MONTHLY, type Form16Record } from '@/mock'
 import { DataTable, EmptyState, FilterBar, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { FORM16_STATUS, OPEN_MONTH } from './meta'
 
 /** Statutory: this month's EPF, ESI, Professional Tax and TDS (from the payroll run), with challan data, and Form 16. */
+/** Financial years with Form 16 records, newest first ("2025-26", "2024-25"). */
+const FORM16_YEARS = [...new Set(FORM16.map((f) => f.fy))].sort().reverse()
+/** Challans for the open month fall due in the following month: "15 Oct". */
+const dueNextMonth = (day: number) => {
+  const [y, m] = OPEN_MONTH.split('-').map(Number)
+  return `Due by ${formatDayMonth(new Date(y, m, day))}`
+}
+
 export function StatutoryTab() {
-  const [filters, setFilters] = useState<FilterValues>({ fy: '2025-26' })
+  const [filters, setFilters] = useState<FilterValues>({ fy: FORM16_YEARS[0] })
   const st = getStatutory(OPEN_MONTH)
   const month = formatMonthYear(OPEN_MONTH)
   const rows = FORM16.filter((f) => (!filters.fy || f.fy === filters.fy) && (!filters.status || f.status === filters.status))
@@ -19,19 +27,21 @@ export function StatutoryTab() {
       name: 'EPF',
       amount: st.epfEmployee + st.epfEmployer,
       detail: `Employee ${formatINR(st.epfEmployee)} + employer ${formatINR(st.epfEmployer)} · ${st.epfMembers} members`,
-      due: 'Due by 15 Oct',
+      due: dueNextMonth(15),
       file: 'ECR file',
     },
     {
       id: 'esi',
       name: 'ESI',
       amount: st.esi,
-      detail: st.esiMembers ? `${st.esiMembers} staff earn ₹21,000 a month or less` : 'Nobody earns ₹21,000 a month or less, so no ESI is due',
-      due: 'Due by 15 Oct',
+      detail: st.esiMembers
+        ? `${st.esiMembers} staff earn ${formatINR(ESI_WAGE_LIMIT)} a month or less`
+        : `Nobody earns ${formatINR(ESI_WAGE_LIMIT)} a month or less, so no ESI is due`,
+      due: dueNextMonth(15),
       file: 'ESI contribution file',
     },
-    { id: 'pt', name: 'Professional Tax', amount: st.pt, detail: `${st.ptMembers} staff · Karnataka, ₹200 a month`, due: 'Due by 20 Oct', file: 'PT return data' },
-    { id: 'tds', name: 'TDS', amount: st.tds, detail: `${st.tdsMembers} staff · section 192 (salaries)`, due: 'Due by 7 Oct', file: 'Challan 281 data' },
+    { id: 'pt', name: 'Professional Tax', amount: st.pt, detail: `${st.ptMembers} staff · Karnataka, ${formatINR(PT_MONTHLY)} a month`, due: dueNextMonth(20), file: 'PT return data' },
+    { id: 'tds', name: 'TDS', amount: st.tds, detail: `${st.tdsMembers} staff · section 192 (salaries)`, due: dueNextMonth(7), file: 'Challan 281 data' },
   ]
 
   const columns: Column<Form16Record>[] = [
@@ -118,7 +128,7 @@ export function StatutoryTab() {
           toolbar={
             <FilterBar
               filters={[
-                { type: 'select', id: 'fy', label: 'Year', options: [{ value: '2025-26', label: '2025-26' }, { value: '2024-25', label: '2024-25' }] },
+                { type: 'select', id: 'fy', label: 'Year', options: FORM16_YEARS.map((fy) => ({ value: fy, label: fy })) },
                 { type: 'select', id: 'status', label: 'Status', options: Object.entries(FORM16_STATUS).map(([value, s]) => ({ value, label: s.label })) },
               ]}
               values={filters}

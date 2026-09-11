@@ -17,6 +17,7 @@ import {
   getStudentTimeline,
   INCIDENT_CATEGORIES,
   nextCertificateSerial,
+  school,
   schoolSections,
   TEACHER_REMARK_CATEGORIES,
   TODAY_ISO,
@@ -124,10 +125,19 @@ export function FeesTab({ student }: { student: Student }) {
           )
         }
       >
-        <DataTable label="Instalments" data={account.instalments} columns={instalmentColumns} getRowId={(i) => i.name} pagination={false} controls={false} className="[&>div]:rounded-none [&>div]:border-0" />
+        <DataTable
+          label="Instalments"
+          data={account.instalments}
+          columns={instalmentColumns}
+          getRowId={(i) => i.name}
+          pagination={false}
+          controls={false}
+          className="[&>div]:rounded-none [&>div]:border-0"
+          emptyState={<EmptyState compact module="fin" title="No instalments" description="Instalments appear once the class fee structure has a payment plan." action={{ label: 'Open fees', onClick: () => navigate('/admin/fees?tab=structure') }} />}
+        />
       </SectionCard>
 
-      <SectionCard title="Ledger" aside="2026-27">
+      <SectionCard title="Ledger" aside={school.academicYear}>
         <DataTable
           label="Fee ledger"
           data={ledger}
@@ -135,6 +145,7 @@ export function FeesTab({ student }: { student: Student }) {
           getRowId={(r) => r.id}
           pagination={false}
           controls={false}
+          emptyState={<EmptyState compact module="fin" title="No ledger entries yet" description="Fees charged and payments collected appear here." action={{ label: 'Collect fee', onClick: collect }} />}
           footerRow={{ particulars: 'Balance due', balance: <span className="tabular-nums">{formatINR(account.due)}</span> }}
           className="[&>div]:rounded-none [&>div]:border-0"
         />
@@ -244,7 +255,7 @@ export function HealthTab({ student }: { student: Student }) {
   const h = getStudentHealth(student.id)
   const save = (patch: Partial<Omit<StudentHealth, 'studentId'>>, what: string) => {
     update(student.id, patch)
-    toast.success('Health record updated', { description: what })
+    toast.success('Health record saved', { description: what })
   }
   const setContact = (k: keyof StudentHealth['emergencyContact'], v: string, what: string) => save({ emergencyContact: { ...h.emergencyContact, [k]: v } }, what)
   const setMeasure = (term: string, k: 'heightCm' | 'weightKg', v: number | null) =>
@@ -631,7 +642,13 @@ export function CertificatesTab({ student }: { student: Student }) {
             ))}
           </ul>
         ) : (
-          <EmptyState compact module="stu" title="No certificates issued yet" description="Choose a certificate above to preview it. Printing or downloading issues it with the next serial number." />
+          <EmptyState
+            compact
+            module="stu"
+            title="No certificates issued yet"
+            description="Choose a certificate above to preview it. Printing or downloading issues it with the next serial number."
+            action={{ label: `Issue ${CERTIFICATE_TYPES.bonafide.label.toLowerCase()}`, onClick: () => setOpen('bonafide') }}
+          />
         )}
       </SectionCard>
 
