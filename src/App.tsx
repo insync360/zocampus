@@ -16,6 +16,8 @@ import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 // #region track-staff imports
 import TeacherClass from '@/pages/staff/class/TeacherClass'
 import TeacherMarks from '@/pages/staff/marks/TeacherMarks'
+import TeacherStudents from '@/pages/staff/students/TeacherStudents'
+import StaffMe from '@/pages/staff/me/StaffMe'
 // #endregion track-staff imports
 // #region track-console imports
 import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
@@ -38,6 +40,8 @@ const SCREENS: Record<string, ReactElement> = {
   // #region track-staff screens
   '/staff/class': <TeacherClass />,
   '/staff/class/marks': <TeacherMarks />,
+  '/staff/students': <TeacherStudents />,
+  '/staff/me': <StaffMe />,
   // #endregion track-staff screens
   // #region track-console screens
   '/admin': <AdminDashboard />,
@@ -52,6 +56,7 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
   staff: [
     { path: 'attendance/mark/:sectionId', element: <MarkAttendance /> },
     // #region track-staff extra routes
+    { path: 'students/:id', element: <TeacherStudents /> },
     // #endregion track-staff extra routes
   ],
   admin: [
@@ -91,6 +96,7 @@ export default function App() {
       </Route>
       <Route path="/print/timetable/:sectionId" element={<PrintPlaceholder kind="timetable" />} />
       <Route path="/print/receipt/:id" element={<PrintPlaceholder kind="receipt" />} />
+      <Route path="/print/payslip/:id" element={<PrintPlaceholder kind="payslip" />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/debug" element={<Debug />} />
       <Route path="*" element={<Navigate to="/switch" replace />} />

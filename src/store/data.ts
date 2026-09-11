@@ -31,7 +31,8 @@ import { leaveRequests, staffAttendance } from '@/mock/data/staff'
 import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots } from '@/mock/data/comms'
 // Parallel tracks: each track adds its imports, collections and actions only inside its own regions.
 // #region track-staff imports
-import type { MarkSubmission } from '@/mock/types'
+import type { MarkSubmission, ReimbursementClaim, StudentRemark } from '@/mock/types'
+import { reimbursementClaims, studentRemarks } from '@/mock/data/staffMe'
 // #endregion track-staff imports
 // #region track-console imports
 import { SETUP_STEPS } from '@/mock/data/console'
@@ -73,6 +74,10 @@ interface DataCollections {
   // #region track-staff collections
   /** Exam marks a teacher submitted for moderation, per class and subject (locked until the HOD acts). */
   markSubmissions: MarkSubmission[]
+  /** Teachers' remarks on students (Students → Remarks). */
+  studentRemarks: StudentRemark[]
+  /** Staff reimbursement claims (Me → Claims). */
+  claims: ReimbursementClaim[]
   // #endregion track-staff collections
   // #region track-console collections
   /** Setup wizard steps completed (of SETUP_STEPS.total). The dashboard banner shows until all are done. */
@@ -134,6 +139,10 @@ interface DataActions {
   // #region track-staff action types
   /** Saves the marks and locks the exam-subject for the class ("Submitted · awaiting HOD"). */
   submitMarks: (input: { examId: string; sectionId: string; subjectId: string; by: string; marks: Mark[] }) => void
+  /** Adds a remark dated today. */
+  addStudentRemark: (r: Omit<StudentRemark, 'id' | 'date'>) => StudentRemark
+  /** Adds a claim as "submitted", numbered after the latest (CLM-0037 onwards). */
+  submitClaim: (c: Omit<ReimbursementClaim, 'id' | 'status' | 'submittedOn'>) => ReimbursementClaim
   // #endregion track-staff action types
   // #region track-console action types
   /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
@@ -188,6 +197,8 @@ function initial(): DataCollections {
     attendanceCorrections: [] as AttendanceCorrection[],
     // #region track-staff initial
     markSubmissions: [] as MarkSubmission[],
+    studentRemarks,
+    claims: reimbursementClaims,
     // #endregion track-staff initial
     // #region track-console initial
     setupStepsDone: SETUP_STEPS.completed,
@@ -420,6 +431,17 @@ export const useDataStore = create<DataState>()((set, get) => ({
     get().saveMarks(marks)
     const same = (m: MarkSubmission) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId
     set((s) => ({ markSubmissions: [...s.markSubmissions.filter((m) => !same(m)), { examId, sectionId, subjectId, by, at: `${TODAY_ISO}T${NOW_TIME}` }] }))
+  },
+  addStudentRemark: (r) => {
+    const created: StudentRemark = { ...r, id: newId('rm'), date: TODAY_ISO }
+    set((s) => ({ studentRemarks: [created, ...s.studentRemarks] }))
+    return created
+  },
+  submitClaim: (c) => {
+    const next = 1 + get().claims.reduce((m, x) => Math.max(m, Number(x.id.split('-')[1]) || 0), 0)
+    const created: ReimbursementClaim = { ...c, id: `CLM-${String(next).padStart(4, '0')}`, status: 'submitted', submittedOn: TODAY_ISO }
+    set((s) => ({ claims: [created, ...s.claims] }))
+    return created
   },
   // #endregion track-staff actions
   // #region track-console actions

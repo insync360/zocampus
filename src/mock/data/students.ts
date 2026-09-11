@@ -317,6 +317,8 @@ export const studentLeaveRequests: StudentLeaveRequest[] = [
     id: 'slv-2', studentId: 'stu-10a-22', from: TODAY_ISO, to: '2026-09-11', reason: 'Family function', note: 'Family wedding in Hubballi', status: 'approved', appliedOn: '2026-09-07',
     appliedBy: students.find((s) => s.id === 'stu-10a-22')?.guardianIds[0] ?? '',
   },
+  // Kavita explained Rahul's 12 Aug absence late. It waits for Priya on Students → Requests; approving it turns the day blue on the parent's calendar.
+  { id: 'slv-3', studentId: 'stu-rahul', from: '2026-08-12', to: '2026-08-12', reason: 'Sick', note: 'Fever; the doctor advised a day of rest', status: 'pending', appliedOn: '2026-09-09', appliedBy: 'gdn-kavita' },
 ]
 
 /** Every successful payment, oldest first, with sequential receipt numbers. */
