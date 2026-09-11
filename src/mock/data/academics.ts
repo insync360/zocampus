@@ -113,10 +113,13 @@ export const exams: Exam[] = [
   { id: 'ex-mid', name: 'Mid-term Examination', term: 'Term 1', sectionIds: SECTION_IDS, subjects: CORE.map((subjectId, i) => ({ subjectId, maxMarks: 80, date: MID_DATES[i] })), status: 'marks_entry' },
 ]
 
-/** Mid-term subjects whose marks are already entered. Maths (except 6-B) and Social Science are still pending. */
-function midTermEntered(sectionId: string, subjectId: string) {
+/**
+ * Mid-term marks already entered. Social Science is still pending. Maths is done for 6-B, 10-A is a draft up to
+ * roll 32 ("32 of 40 entered" on the teacher's marks screen), and 9-B and 8-A are blank.
+ */
+function midTermEntered(sectionId: string, subjectId: string, rollNo: number) {
   if (subjectId === 'sub-sst') return false
-  if (subjectId === 'sub-mat') return sectionId === 'sec-6b'
+  if (subjectId === 'sub-mat') return sectionId === 'sec-6b' || (sectionId === 'sec-10a' && rollNo <= 32)
   return true
 }
 
@@ -131,7 +134,7 @@ function buildMarks(): Mark[] {
     for (const exam of exams) {
       const r = exam.id === 'ex-ct1' ? ctRng : rng
       for (const { subjectId, maxMarks, date } of exam.subjects) {
-        const entered = exam.id !== 'ex-mid' || midTermEntered(s.sectionId, subjectId)
+        const entered = exam.id !== 'ex-mid' || midTermEntered(s.sectionId, subjectId, s.rollNo)
         const absent = entered && absentOn.has(`${s.id}|${date}`)
         const score = Math.min(1, Math.max(0.15, ability + r.normal() * 0.08))
         marks.push({ examId: exam.id, studentId: s.id, subjectId, marks: entered && !absent ? Math.round(score * maxMarks) : null, absent })
