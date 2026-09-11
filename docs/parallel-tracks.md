@@ -14,6 +14,9 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Prompt 14 (Principal Today) reuses `getAttentionAlerts()` from the admin dashboard, so both screens show the same alerts.
 - The setup wizard (Prompt 29) calls `setSetupStepsDone(7)` when it finishes.
 - Whole-school numbers come from `src/mock/data/console.ts` and `schoolStats`. Don't create a second whole-school fixture.
+- Payroll (Prompt 26) builds on the existing `payslips` fixture and the Me screen's payslip selectors (`getPayslipsFor`, `getPayslip`). Priya's net stays ₹75,600 (gross ₹79,600 − ₹4,000). Move the derived July payslip into the fixture there, rather than keeping a second source.
+- Roles and permissions (Prompt 29) should absorb `ROLE_PERMISSIONS` from `src/mock/data/staffMe.ts` (teachers can't see fees), so there's one permission table.
+- Staff leave: teacher requests (`addLeaveRequest`) feed the principal's approvals (`getPendingApprovals`) and HR (Prompt 26). Balances come from each staff record.
 
 ## Follow-ups for Prompt 30 (consistency pass, on `main`)
 
