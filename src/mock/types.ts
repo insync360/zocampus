@@ -768,6 +768,33 @@ export interface NewStaffInput {
   qualification?: string
   salary: Staff['salary']
 }
+
+/** A teacher covering another teacher's period on one date (Timetable → Substitutions). */
+export interface Substitution {
+  id: string
+  date: ISODate
+  sectionId: string
+  period: number
+  subjectId: string
+  /** The teacher who is away */
+  absentTeacherId: string
+  substituteId: string
+  /** "13:10" */
+  assignedAt: string
+  /** "Notify teachers" has been sent */
+  notified: boolean
+}
+
+/** Timetable → Settings. The builder's grid follows these. */
+export interface TimetableSettings {
+  periodsPerDay: number
+  /** One entry per period, in order */
+  bells: BellPeriod[]
+  /** Lunch comes after this period */
+  lunchAfter: number
+  lunch: { startTime: string; endTime: string }
+  workingDays: Weekday[]
+}
 // #endregion track-console types
 // #region track-ops types
 /** How a fee head is billed. Amounts are annual; termly heads are split across the three terms. */

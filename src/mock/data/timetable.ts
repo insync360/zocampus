@@ -3,15 +3,15 @@ import { bellSchedule, sections } from './school'
 import { TEACHING } from './staff'
 import { createRng } from './util'
 
-// Weekly periods per subject (48 = 6 days × 8 periods).
-const SENIOR: Record<string, number> = {
+// Weekly periods per subject (48 = 6 days × 8 periods). Exported for the timetable builder (timetableConsole.ts).
+export const SENIOR: Record<string, number> = {
   'sub-mat': 8, 'sub-sci': 8, 'sub-eng': 7, 'sub-sst': 7, 'sub-hin': 5, 'sub-kan': 5, 'sub-cs': 3, 'sub-pe': 3, 'sub-lib': 2,
 }
-const MIDDLE: Record<string, number> = {
+export const MIDDLE: Record<string, number> = {
   'sub-mat': 7, 'sub-sci': 7, 'sub-eng': 7, 'sub-sst': 6, 'sub-hin': 5, 'sub-kan': 5, 'sub-cs': 3, 'sub-pe': 3, 'sub-art': 3, 'sub-lib': 2,
 }
-const ONCE_A_DAY = new Set(['sub-hin', 'sub-kan', 'sub-cs', 'sub-pe', 'sub-art', 'sub-lib'])
-const ROOMS: Record<string, string> = { 'sub-cs': 'Computer Lab', 'sub-pe': 'Playground', 'sub-lib': 'Library', 'sub-art': 'Art Room' }
+export const ONCE_A_DAY = new Set(['sub-hin', 'sub-kan', 'sub-cs', 'sub-pe', 'sub-art', 'sub-lib'])
+export const ROOMS: Record<string, string> = { 'sub-cs': 'Computer Lab', 'sub-pe': 'Playground', 'sub-lib': 'Library', 'sub-art': 'Art Room' }
 
 /** Greedy, clash-free timetable: a teacher is never in two sections in the same period. */
 function build(): TimetableSlot[] {

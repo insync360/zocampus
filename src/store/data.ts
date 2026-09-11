@@ -55,6 +55,9 @@ import { staff as staffFixture } from '@/mock/data/staff'
 import { seededAttendanceAudit } from '@/mock/data/attendanceConsole'
 import type { SectionHeadcount } from '@/mock/types'
 import type { NewStaffInput, Staff as ConsoleStaffRecord, StaffAttendanceEntry, StaffDocumentFile, StaffObservation, StaffProfile } from '@/mock/types'
+import { timetableSlots as timetableFixture } from '@/mock/data/timetable'
+import { defaultTimetableSettings, initialSubjectTeachers } from '@/mock/data/timetableConsole'
+import type { Substitution, TimetableSettings, TimetableSlot as ConsoleTimetableSlot } from '@/mock/types'
 // #endregion track-console imports
 // #region track-ops imports
 import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, Gender, Guardian, RouteFee } from '@/mock/types'
@@ -139,6 +142,13 @@ interface DataCollections {
   staffAttendanceEntries: StaffAttendanceEntry[]
   /** Head counts for sections whose students aren't on School OS (paper registers). */
   sectionHeadcounts: SectionHeadcount[]
+  /** The weekly timetable. Starts as the timetableSlots fixture; getSectionTimetable, getTodayPeriods and getTeacherTimetable read it. */
+  timetable: ConsoleTimetableSlot[]
+  /** Section → subject → teacher (Timetable → Settings). New cells and Auto-fill use it. */
+  subjectTeachers: Record<string, Record<string, string>>
+  timetableSettings: TimetableSettings
+  /** Cover for teachers who are away on a date. getTodayPeriods gives the period to the substitute. */
+  substitutions: Substitution[]
   // #endregion track-console collections
   // #region track-ops collections
   /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
@@ -269,6 +279,15 @@ interface DataActions {
   recordSectionHeadcount: (h: Omit<SectionHeadcount, 'markedAt'>) => void
   /** Per-student audit notes for a register correction made in the console (the records are saved separately). */
   logAttendanceAudit: (notes: Omit<AttendanceAuditNote, 'id' | 'at'>[]) => void
+  /** Writes cells (one per section + day + period, replacing what was there) and empties the `clear` cells. */
+  updateTimetable: (cells: ConsoleTimetableSlot[], clear?: { sectionId: string; day: number; period: number }[]) => void
+  setSubjectTeacher: (sectionId: string, subjectId: string, teacherId: string) => void
+  saveTimetableSettings: (settings: TimetableSettings) => void
+  /** One substitute per date + section + period (replaces an earlier one). */
+  assignSubstitute: (s: Omit<Substitution, 'id' | 'assignedAt' | 'notified'>) => void
+  removeSubstitute: (id: string) => void
+  /** Marks a date's substitutions as sent to the teachers. */
+  notifySubstitutes: (date: string) => void
   // #endregion track-console action types
   // #region track-ops action types
   /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
@@ -386,6 +405,10 @@ function initial(): DataCollections {
     staffObservations,
     staffAttendanceEntries: [] as StaffAttendanceEntry[],
     sectionHeadcounts: [] as SectionHeadcount[],
+    timetable: timetableFixture,
+    subjectTeachers: initialSubjectTeachers,
+    timetableSettings: defaultTimetableSettings,
+    substitutions: [] as Substitution[],
     // #endregion track-console initial
     // #region track-ops initial
     feeSetup,
@@ -823,6 +846,25 @@ export const useDataStore = create<DataState>()((set, get) => ({
     set((s) => ({ sectionHeadcounts: [...s.sectionHeadcounts.filter((x) => !(x.sectionId === h.sectionId && x.date === h.date)), { ...h, markedAt: NOW_TIME }] })),
 
   logAttendanceAudit: (notes) => set((s) => ({ attendanceAudit: [...notes.map((n) => ({ ...n, id: newId('audit'), at: NOW_TIME })), ...s.attendanceAudit] })),
+
+  updateTimetable: (cells, clear = []) =>
+    set((s) => {
+      const key = (t: { sectionId: string; day: number; period: number }) => `${t.sectionId}|${t.day}|${t.period}`
+      const drop = new Set([...cells, ...clear].map(key))
+      return { timetable: [...s.timetable.filter((t) => !drop.has(key(t))), ...cells.map((t) => ({ ...t, id: `tt-${t.sectionId}-${t.day}-${t.period}` }))] }
+    }),
+  setSubjectTeacher: (sectionId, subjectId, teacherId) =>
+    set((s) => ({ subjectTeachers: { ...s.subjectTeachers, [sectionId]: { ...s.subjectTeachers[sectionId], [subjectId]: teacherId } } })),
+  saveTimetableSettings: (settings) => set({ timetableSettings: settings }),
+  assignSubstitute: (sub) =>
+    set((s) => ({
+      substitutions: [
+        ...s.substitutions.filter((x) => !(x.date === sub.date && x.sectionId === sub.sectionId && x.period === sub.period)),
+        { ...sub, id: newId('sub'), assignedAt: NOW_TIME, notified: false },
+      ],
+    })),
+  removeSubstitute: (id) => set((s) => ({ substitutions: s.substitutions.filter((x) => x.id !== id) })),
+  notifySubstitutes: (date) => set((s) => ({ substitutions: s.substitutions.map((x) => (x.date === date ? { ...x, notified: true } : x)) })),
   // #endregion track-console actions
   // #region track-ops actions
   collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {
