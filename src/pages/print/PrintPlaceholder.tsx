@@ -6,8 +6,8 @@ import { useDataStore } from '@/store'
 import { EmptyState } from '@/components/app'
 
 /** Stand-in for printable pages (/print/...) until the polish phase builds the print layouts. */
-export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receipt' | 'payslip' | 'certificate' }) {
-  const { sectionId = '', id = '' } = useParams()
+export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receipt' | 'payslip' | 'certificate' | 'register' }) {
+  const { sectionId = '', id = '', month = '' } = useParams()
   const payments = useDataStore((s) => s.payments)
   const certificates = useDataStore((s) => s.certificatesIssued)
   const navigate = useNavigate()
@@ -20,7 +20,9 @@ export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receip
         ? `Printable payslip${payslip ? ` for ${formatMonthYear(payslip.month)}` : ` ${id}`}`
         : kind === 'certificate'
           ? `Printable certificate ${certificates.find((c) => c.id === id)?.serial ?? id}`
-          : `Printable receipt ${payments.find((p) => p.id === id)?.receiptNo ?? id}`
+          : kind === 'register'
+            ? `Printable attendance register for ${sectionLabel(sectionId)} · ${/^\d{4}-\d{2}$/.test(month) ? formatMonthYear(month) : month}`
+            : `Printable receipt ${payments.find((p) => p.id === id)?.receiptNo ?? id}`
 
   return (
     <div className="min-h-screen bg-paper px-6 py-16">

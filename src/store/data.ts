@@ -52,6 +52,8 @@ import type {
 } from '@/mock/types'
 import { profileForNewStaff, staffDocumentFiles, staffObservations, staffProfiles } from '@/mock/data/staffRecords'
 import { staff as staffFixture } from '@/mock/data/staff'
+import { seededAttendanceAudit } from '@/mock/data/attendanceConsole'
+import type { SectionHeadcount } from '@/mock/types'
 import type { NewStaffInput, Staff as ConsoleStaffRecord, StaffAttendanceEntry, StaffDocumentFile, StaffObservation, StaffProfile } from '@/mock/types'
 // #endregion track-console imports
 // #region track-ops imports
@@ -132,6 +134,8 @@ interface DataCollections {
   staffObservations: StaffObservation[]
   /** Manual attendance entries made in the console (override the biometric record for that day). */
   staffAttendanceEntries: StaffAttendanceEntry[]
+  /** Head counts for sections whose students aren't on School OS (paper registers). */
+  sectionHeadcounts: SectionHeadcount[]
   // #endregion track-console collections
   // #region track-ops collections
   /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
@@ -244,6 +248,10 @@ interface DataActions {
   addStaffObservation: (o: Omit<StaffObservation, 'id'>) => void
   /** Manual entry for one day (upsert). Today's entry also updates staffToday. */
   recordStaffAttendance: (e: Omit<StaffAttendanceEntry, 'at'>) => void
+  /** Today's head count for a section without students on School OS (upsert by section + date). */
+  recordSectionHeadcount: (h: Omit<SectionHeadcount, 'markedAt'>) => void
+  /** Per-student audit notes for a register correction made in the console (the records are saved separately). */
+  logAttendanceAudit: (notes: Omit<AttendanceAuditNote, 'id' | 'at'>[]) => void
   // #endregion track-console action types
   // #region track-ops action types
   /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
@@ -348,7 +356,7 @@ function initial(): DataCollections {
     studentNotes,
     studentHealth,
     studentDocuments,
-    attendanceAudit: [] as AttendanceAuditNote[],
+    attendanceAudit: seededAttendanceAudit,
     certificatesIssued: [] as IssuedCertificate[],
     extraStaff: [] as ConsoleStaffRecord[],
     newStaffIds: [] as string[],
@@ -356,6 +364,7 @@ function initial(): DataCollections {
     staffDocumentFiles,
     staffObservations,
     staffAttendanceEntries: [] as StaffAttendanceEntry[],
+    sectionHeadcounts: [] as SectionHeadcount[],
     // #endregion track-console initial
     // #region track-ops initial
     feeSetup,
@@ -761,6 +770,11 @@ export const useDataStore = create<DataState>()((set, get) => ({
       const today = { staffId: e.staffId, date: e.date, status: e.status, checkIn: e.checkIn, checkOut: e.checkOut }
       return { staffAttendanceEntries: entries, staffToday: [...s.staffToday.filter((r) => r.staffId !== e.staffId), today] }
     }),
+
+  recordSectionHeadcount: (h) =>
+    set((s) => ({ sectionHeadcounts: [...s.sectionHeadcounts.filter((x) => !(x.sectionId === h.sectionId && x.date === h.date)), { ...h, markedAt: NOW_TIME }] })),
+
+  logAttendanceAudit: (notes) => set((s) => ({ attendanceAudit: [...notes.map((n) => ({ ...n, id: newId('audit'), at: NOW_TIME })), ...s.attendanceAudit] })),
   // #endregion track-console actions
   // #region track-ops actions
   collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {

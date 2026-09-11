@@ -618,6 +618,20 @@ export interface AttendanceAuditNote {
   by: string
   /** "13:10" */
   at: string
+  /** The period register corrected; undefined = the morning (or the day's latest) register. */
+  period?: number
+}
+
+/** A head count for a section whose students aren't on School OS yet (from the paper register). */
+export interface SectionHeadcount {
+  sectionId: string
+  date: ISODate
+  present: number
+  total: number
+  /** "13:10" */
+  markedAt: string
+  /** Staff id */
+  markedBy: string
 }
 
 export type CertificateType = 'bonafide' | 'study' | 'conduct' | 'transfer'
