@@ -1,0 +1,52 @@
+import { Link } from 'react-router-dom'
+import { formatDate } from '@/lib/format'
+import { academicYears, school, TODAY } from '@/mock'
+import { ROLE_PROFILES, useSession, type AppRole } from '@/store'
+import { toast, UserMenu } from '@/components/app'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { GlobalSearch } from './GlobalSearch'
+import { Notifications } from './Notifications'
+
+export function TopBar({ role }: { role: AppRole }) {
+  const year = useSession((s) => s.academicYear)
+  const setYear = useSession((s) => s.setAcademicYear)
+
+  return (
+    <header className="flex h-[60px] shrink-0 items-center gap-4 border-b border-line bg-paper px-4">
+      <div className="flex shrink-0 items-center gap-3">
+        <Link to={ROLE_PROFILES[role].home} className="flex items-center gap-2.5 rounded-control">
+          <img src={school.logoUrl} alt="" className="size-8" />
+          <span className="text-sm font-bold whitespace-nowrap text-ink">{school.name}</span>
+        </Link>
+        <Select
+          value={year}
+          onValueChange={(v) => {
+            setYear(v)
+            toast.info(`Viewing ${v}`, v === school.academicYear ? undefined : { description: 'Demo data covers 2026-27 only.' })
+          }}
+        >
+          <SelectTrigger size="sm" aria-label="Academic year" className="bg-paper font-semibold text-ink2">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {academicYears.map((y) => (
+              <SelectItem key={y} value={y}>
+                {y}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex min-w-0 flex-1 justify-center">
+        <GlobalSearch role={role} />
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1">
+        <span className="px-2 text-sm font-medium whitespace-nowrap text-ink2">{formatDate(TODAY, { year: true })}</span>
+        <Notifications role={role} />
+        <UserMenu />
+      </div>
+    </header>
+  )
+}

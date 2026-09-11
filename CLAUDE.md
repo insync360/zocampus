@@ -1,0 +1,185 @@
+# School OS — UI build
+
+One app. One school. Everything in one place.
+
+School OS runs the day-to-day operation of an Indian K-12 school. **This repo is UI only, with mock data**: no backend, no auth, no API calls. Every screen must be fully clickable using local state. Backend wiring (Supabase or a custom API) is a separate, later playbook.
+
+## How this project is built
+
+The UI is built from a numbered prompt playbook (Prompts 0–35), **one prompt per message, in order**.
+
+- Prompt 0 (product context) is the source of truth for colours, names and layouts. If a later request seems to contradict it, follow this file and flag the conflict.
+- Build **only** the screen or component the current prompt asks for. Do not touch other routes, and do not restyle existing screens.
+- Reuse the design system and the shared components in `src/components/app`. Check `/styleguide` before creating anything new.
+- Fix prompts and feature prompts arrive separately. A fix touches only what is broken.
+- End every task with a short list of what was built and any assumptions, and update the progress log at the bottom of this file.
+
+## Stack and commands
+
+React 19 + Vite 8 + TypeScript 7 + Tailwind CSS v4 (`@tailwindcss/vite`, CSS-first config in `src/index.css`) + shadcn/ui (Radix via the `radix-ui` package) + lucide-react + react-router-dom v7 + recharts + sonner (toasts).
+
+```
+npm run dev        # dev server (5173 is often taken on this machine; use: npm run dev -- --port 5199)
+npm run build      # typecheck (tsc -b) + production build
+npm run typecheck  # tsc -b only
+npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/components/ui
+```
+
+- Path alias: `@/` → `src/`.
+- **After every `shadcn add`**, check that the generated files import `cn` from `@/lib/utils`. The CLI has written `from "cn"` and installed an unrelated npm package called `cn`; fix the imports and `npm uninstall cn`. Do not install `next-themes` (the app is light only).
+- Primitives that were edited after generation: `button` (default height `h-control` = 40px, semibold), `input` and `select` (40px), `checkbox` (indeterminate state shows a dash), `sonner` (light theme, status-coloured icons).
+- lucide-react v1 removed old aliases: use `ChartColumn` rather than `BarChart3`. If an icon name fails to resolve, check `node_modules/lucide-react/dist/lucide-react.d.ts`.
+
+## Directory conventions
+
+| Path | Contents |
+|---|---|
+| `src/mock/` | **All** mock data. `types.ts` (types) · `data/*.ts` (fixtures, generated with fixed seeds so every reload is identical) · `index.ts` (exports + selectors; import from `@/mock`) · `styleguide.ts` (styleguide-only samples). |
+| `src/store/` | zustand. `data.ts`: mutable session copies + actions + `useLiveData()`. `session.ts`: role, current user, selected child, active modules (persisted in localStorage) + `ROLE_PROFILES`. Import from `@/store`. |
+| `src/lib/format.ts` | Indian formatting helpers (below). |
+| `src/lib/design.ts` | Design metadata: `MODULES` (name, hex, icon and class names per module), `ROLE_ACCENTS`, `STATUS`, `NEUTRALS`. Class names are full literals so Tailwind sees them. |
+| `src/lib/utils.ts` | `cn()` class-name helper. |
+| `src/components/ui/` | shadcn/ui primitives (generated, lightly edited). |
+| `src/components/app/` | Shared School OS components. Import from `@/components/app`. |
+| `src/pages/` | Route screens. `src/pages/styleguide/` is the living styleguide. |
+| `src/components/shell/` | The app shell: `AppShell` (layout + role guard), `Sidebar` (+ parent child switcher), `TopBar`, `GlobalSearch`, `Notifications`, and `nav.ts`. **`nav.ts` is the single source of the menus**: per-role `NAV` groups, `visibleNav` (hides switched-off modules), `findActiveItem` (longest path wins) and `portalPaths` (route generation). |
+| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, replace its placeholder route in `App.tsx`**, keeping the path from `nav.ts`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
+
+## Surfaces
+
+All three are web portals in one codebase, sharing **one app shell** (left sidebar + top bar).
+
+1. **Parent portal** (`/parent`): parents see their children's attendance, homework, marks, fees and messages.
+2. **Staff portal** (`/staff`): teachers mark attendance, update syllabus, post homework, enter marks and apply for leave. The **principal** uses the same shell with different navigation: Today dashboard, Academics, People, Money, Ask AI.
+3. **Admin console** (`/admin`): admin/HM, accountant and front office handle setup, students, staff, attendance registers, timetable, exams, communication, fees counter, admissions, payroll, reports and settings.
+
+**Desktop first:** design for a 1280–1440px laptop. No mobile layouts, phone frames or bottom tab bars until the responsive phase (Prompts 34–35). Use fluid grid/flex with max-widths. Never use fixed page widths.
+
+## Design system (exact values, use everywhere)
+
+Tokens live in `src/index.css` (`@theme`). Use the named Tailwind classes, **never raw hex in screens**.
+
+### Modules: each has one colour + tint
+| Module | Colour | Tint | Classes |
+|---|---|---|---|
+| Admissions | `#A21CAF` | `#FDF4FF` | `bg-adm` `text-adm` `bg-adm-tint` |
+| Students | `#2563EB` | `#EFF6FF` | `bg-stu` … `-tint` |
+| Attendance | `#0F766E` | `#F0FDFA` | `bg-att` … |
+| Academics | `#6D28D9` | `#F5F3FF` | `bg-aca` … |
+| Finance | `#047857` | `#ECFDF5` | `bg-fin` … |
+| HR & Payroll | `#C2410C` | `#FFF7ED` | `bg-hr` … |
+| Communication | `#BE123C` | `#FFF1F2` | `bg-com` … |
+| Operations | `#4D7C0F` | `#F7FEE7` | `bg-ops` … |
+| Reports | `#475569` | `#F8FAFC` | `bg-rep` … |
+| AI Copilot | gradient `#4338CA` → `#DB2777`, 100deg (the **only** gradient in the app) | | `bg-ai`, `text-ai` (gradient text) |
+
+For the AI module, `text-ai` makes text transparent, so it can't colour an SVG. Use `MODULES.ai.iconText` (`text-brand`) for icons.
+
+### Status: pills and dots only, never section backgrounds
+good `#16A34A` (`text-good`, `bg-good`) · attention `#D97706` (`warn`) · action `#DC2626` (`bad`). Use `<StatusPill>` / `<StatusDot>`.
+
+### Role accents: primary button + active nav item
+Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE123C` · Admin blue `#2563EB` · Accountant green `#047857`. Fixed classes: `bg-role-principal`, `text-role-teacher` and so on. Front office uses the admin accent.
+
+**The active accent is dynamic:** call `useRoleAccent(role)` (it sets `<html data-role="…">`), then use `bg-role`, `text-role`, `border-role` and `bg-role-tint`. shadcn `primary` and `ring` map to the active accent, so `<Button>` and the focus rings follow it automatically, including inside portalled panels and dialogs. Each portal shell calls `useRoleAccent` once.
+
+### Neutrals
+`ink` #14213D (text) · `ink2` #3D4663 · `ink3` #6B7390 · `paper` #FFFFFF · `paper2` #F4F6FB (section backgrounds) · `line` #E3E7F0 (borders) · `brand` #4338CA
+
+### Radius and sizes
+`rounded-control` 8px (controls; shadcn's `rounded-md` is also 8px) · `rounded-card` 12px · `rounded-panel` 16px (panels, dialogs). `h-control` 40px controls · `h-row` 44px table rows · `h-row-dense` 36px.
+
+### Rules
+- Light theme only (`dark:` only matches inside a `.dark` ancestor, which is never rendered). Colourful, but every colour means something: module identity, status or role. No decorative gradients.
+- Font: **Plus Jakarta Sans** (400–800), falling back to **Noto Sans** (plus Noto Sans Devanagari/Kannada/Tamil) so Hindi, Kannada and Tamil render. Loaded in `index.html`. Stat tiles use big numbers (`text-3xl font-extrabold tabular-nums`).
+- **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date).
+- Visible keyboard focus everywhere (global `:focus-visible` outline in the role accent; shadcn primitives draw a ring). `prefers-reduced-motion` disables animations and transitions.
+- Web patterns: left sidebar nav · page header with actions on the right · master-detail splits · 480px right-side panels for forms · centred dialogs for confirmations · data tables with sort/filter/selection · keyboard shortcuts where entry is repetitive (attendance, marks).
+- Each role's first screen is a to-do list, not a menu: teachers see today's periods, principals see alerts, parents see their child.
+- Empty states say what to do next and include the action. An illustration alone is not enough.
+- Buttons name the action, and the toast reuses that name: "Mark attendance" → `toast.success('Attendance marked')`.
+- Every interactive element does something visible: navigate, open a panel, update state or show a toast.
+
+## Shared components (`@/components/app`)
+
+All are demonstrated on `/styleguide`.
+
+| Component | Use |
+|---|---|
+| `StatTile` / `StatTileLight` | `label`, `value`, `sub`, `module`, optional `icon` / `onClick`. Solid module colour for headline numbers; the light version is tinted, for dense grids. |
+| `StatusPill`, `StatusDot` | `variant` good/warn/bad/neutral; the label defaults to Good/Attention/Action/Neutral. |
+| `ModuleChip` | `module`, optional `label` and `icon`. |
+| `AlertRow` | `status`, `title`, `meta`, `module`, `action {label,onClick}`, `onClick` (the whole row is clickable, Enter works too). |
+| `PageHeader` | `title`, `subtitle`, `back {to,label}`, `module`, `actions` (primary last). |
+| `Tabs`, `TabsList`, `TabsTrigger` (`count`), `TabsContent`, `useTabParam(default, param='tab')` | Underline tabs in the role accent; `useTabParam` syncs `?tab=`. |
+| `SidePanel` | `open`, `onOpenChange`, `title`, `description`, `size` default (480px) or wide (640px), `footer`. **The default container for forms.** |
+| `Dialog`, `ConfirmDialog`, `StepIndicator` | Centred modal for confirmations and short flows; `steps` + `currentStep` show a step indicator. `ConfirmDialog` takes `confirmLabel` and `tone="destructive"`. |
+| `EmptyState` | `icon` or `module`, `title`, `description`, `action`, `compact`. |
+| `DataTable<T>` | `columns: Column<T>[]` (`id`, `header`, `accessor`, `cell`, `sortable`, `align`, `width`, `hideable`, `defaultHidden`), `getRowId`, `onRowClick`, `selectable` + `bulkActions`, `toolbar` (put a FilterBar here), `emptyState`, `pageSize`, `defaultDensity`, `maxHeight` (sticky header). |
+| `FilterBar` | Config-driven `filters` (search/select/toggle) plus controlled `values`/`onChange`; shows applied-filter chips and Clear; `actions` slot. |
+| `MoneyText` | `amount`, `short`, `tone`. |
+| `Avatar` | `name`, `size` sm/md/lg/xl, `src`; initials with a colour derived from the name. |
+| `MasterDetail`, `MasterListItem` | 360px list + detail; `collapsible`, `listTitle`. |
+| `toast`, `Toaster` | `toast.success / info / error(message, opts)`. `Toaster` is mounted once in `main.tsx`. |
+| `useRoleAccent(role)` | Sets the active role accent. |
+| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ, stored but UI only), "Switch role" (development builds only), and "Sign out" → `/switch`. |
+
+**Shell layout:** top bar 60px (logo + school name + academic-year select · global search, where "/" focuses it · date, notification bell with the 5 latest, user menu). Sidebar 240px, collapsible to a 64px rail (collapsed rows get tooltips); the state is remembered. Content area uses 28px padding, max 1440px, centred; it scrolls, not the window. Active nav item = `bg-role-tint` + `text-role` + a 3px `bg-role` bar on the left. The admin and accountant menus are grouped by suite, with a square module-colour dot instead of an icon. The Ask AI item uses the `bg-ai` gradient icon. Page transitions: none.
+
+## Mock school (lives in `src/mock`)
+
+- **Aarambh Public School**, Bengaluru. CBSE. Academic year 2026-27.
+- **Today is Thursday 10 September 2026**. Use `TODAY` from `@/mock`, never `new Date()`.
+- **Lists show sample sections; aggregates show the whole school.** Lists cover 4 sample sections (10-A, 9-B, 8-A, 6-B × 40 = 160 students). Dashboard totals come from the `schoolStats` constants (1,250 students).
+- **Numbers:** fields named `…Pct` are 0–100 (`attendancePct: 94`, `progressPct: 75`). Other rates (`schoolStats`) are fractions (`0.945`). `pct()` takes a fraction, so write `pct(s.attendancePct / 100)`.
+- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`.
+- **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload.
+- **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
+  - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
+  - Demo users: Parent = Suresh Sharma (gdn-suresh), Teacher = Priya Sharma (stf-priya), Principal = Meera Nair (stf-meera), Non-teaching staff = Mary Thomas (stf-mary, school nurse; reached from the "Also try" link on `/switch`), Admin = Ramesh Pai (stf-ramesh, office administrator), Accountant = Shalini Kamath (stf-shalini). Admissions counsellor: Divya Shetty (stf-divya).
+- School-wide (`schoolStats`): 1,250 students · 75 teachers · student attendance today 94.5% · staff attendance 96% (72 of 75) · fee collected today ₹2,45,000 · this month ₹18,40,000 · outstanding ₹6,20,000 across 127 students · collection 89% · academic progress 72% vs expected 76%.
+- **Principal:** Meera Nair.
+- **Teachers:** Priya Sharma (Maths, class teacher of 10-A) · Ravi Kumar (Science) · Anitha Rao (English).
+- **Parent login, the Sharma family:** father Suresh Sharma, mother Kavita Sharma. Children:
+  - **Rahul Sharma**, 10-A, roll 12. Attendance 94%. Annual fee ₹60,000 (Tuition 40,000 · Transport 10,000 · Activities 5,000 · Exam 5,000), paid ₹40,000, ₹20,000 due on 15 Sep. Bus Route 3, Jayanagar, 7:42 AM.
+  - **Ananya Sharma**, 6-B, roll 7, same bus, sibling concession ₹2,000 (annual ₹46,000).
+- **Fixture facts screens rely on:**
+  - **Timetable:** 8 periods, 8:30 AM–3:30 PM, lunch 11:30–12:10 after period 4, Monday–Saturday. It is generated with no teacher clashes. Priya teaches Maths in 10-A, 9-B and 8-A (5 periods on Thursday).
+  - **Attendance:** 60 school days of history, 1 Jul–9 Sep (today is not marked yet), about 6% absent. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days.
+  - **Syllabus:** 10-A Maths has 20 chapters. Actual progress is 61% against 75% expected, and Quadratic Equations is 75% done (in progress).
+  - **Exams:** Unit Test 1 is published. The Mid-term is in marks entry; Maths (except 6-B) and Social Science marks are still blank.
+  - **Fees:** three instalments per year (10 Apr, 10 Jul, 15 Sep). About 25% of students have paid in full and 8% are overdue. Receipts are numbered `APS/26-27/00001`.
+  - **Leave:** 6 requests, 2 pending (Ravi Kumar, Anitha Rao).
+  - **Other fixtures:** 25 enquiries across all stages, 12 announcements, 10 calendar events (PTM Sat 12 Sep, Ganesh Chaturthi Mon 14 Sep, Unit Test 2 and fee due Tue 15 Sep, Dussehra holidays 19–24 Oct), and August 2026 payslips.
+
+When a screen needs more data, add it to `src/mock` so that every screen agrees. Do not add it inline in the screen.
+
+## Build progress
+
+| Phase | Prompts | Status |
+|---|---|---|
+| 1 Foundation | 0–3 | Done |
+| 2 Parent portal | 4–8 | — |
+| 3 Teacher portal | 9–13 | — |
+| 4 Principal portal | 14–16 | — |
+| 5 Console V1 | 17–23 | — |
+| 6 Console V1.5–V2 | 24–29 | — |
+| 7 Polish | 30–33 | — |
+| 8 Responsive | 34–35 | — |
+
+### Log
+- **Prompt 0**: Vite + React + TS + Tailwind v4 scaffold, `@/` alias, shadcn `components.json`, fonts, `src/mock` (school, stats, people, Sharma family), `src/lib/format.ts`.
+- **Prompt 1**: Design system. Tailwind tokens (neutrals, modules + tints, status, role accents, `bg-ai`, radius, heights), dynamic role accent (`data-role` + `useRoleAccent`), shadcn primitives mapped to the palette, extended format helpers, all 15 shared components in `src/components/app`, and `/styleguide` covering palette, typography, tokens, format checks and every component. Mock rates switched to fractions. The temporary foundation page was removed, and `*` now redirects to `/styleguide`.
+- **Prompt 2**: Mock data layer and role switcher.
+  - Typed fixtures in `src/mock/data`: 160 students, 299 guardians, 36 staff, 192 timetable slots, 9,600 attendance records, 1,920 marks, 335 payments and more.
+  - Selectors in `src/mock/index.ts`.
+  - zustand data store and a persisted session store in `src/store`.
+  - `/switch` with five role cards, `UserMenu` (Switch role in dev), `RoleHome` placeholders for `/parent`, `/staff` and `/admin`, a `/debug` data check, and `public/logo.svg` (also the favicon).
+  - `/` now redirects to `/switch`.
+  - The Prompt 0 mock files (`people.ts`, `school.ts`) were replaced, and the styleguide stories now read the new selectors.
+- **Prompt 3**: App shell (`src/components/shell`).
+  - One `AppShell` configured per role from `nav.ts`, with menus for parent, teacher, principal, non-teaching staff, admin and accountant.
+  - Parent child switcher, collapsible rail, top bar with year select, global search, notifications and user menu (language selector), and menu items that hide when their module is off.
+  - `PlaceholderPage` for every menu path.
+  - Added the non-teaching staff role (Mary Thomas) and the session preferences.
+  - `RoleHome.tsx` was removed.

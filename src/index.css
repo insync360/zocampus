@@ -1,0 +1,162 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* No dark mode: `dark:` only applies inside a `.dark` ancestor, which the app never renders. */
+@custom-variant dark (&:is(.dark *));
+
+/* ───────────────────────── Design tokens (School OS) ─────────────────────────
+   Exact hex values from the product context. Use the named classes
+   (bg-att, text-fin, bg-adm-tint, text-good, bg-role …), never raw hex in screens. */
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada",
+    "Noto Sans Tamil", system-ui, sans-serif;
+
+  /* Neutrals */
+  --color-ink: #14213d;
+  --color-ink2: #3d4663;
+  --color-ink3: #6b7390;
+  --color-paper: #ffffff;
+  --color-paper2: #f4f6fb;
+  --color-line: #e3e7f0;
+  --color-brand: #4338ca;
+
+  /* Modules */
+  --color-adm: #a21caf;
+  --color-adm-tint: #fdf4ff;
+  --color-stu: #2563eb;
+  --color-stu-tint: #eff6ff;
+  --color-att: #0f766e;
+  --color-att-tint: #f0fdfa;
+  --color-aca: #6d28d9;
+  --color-aca-tint: #f5f3ff;
+  --color-fin: #047857;
+  --color-fin-tint: #ecfdf5;
+  --color-hr: #c2410c;
+  --color-hr-tint: #fff7ed;
+  --color-com: #be123c;
+  --color-com-tint: #fff1f2;
+  --color-ops: #4d7c0f;
+  --color-ops-tint: #f7fee7;
+  --color-rep: #475569;
+  --color-rep-tint: #f8fafc;
+  --color-ai-from: #4338ca;
+  --color-ai-to: #db2777;
+
+  /* Status: pills and dots only, never section backgrounds */
+  --color-good: #16a34a;
+  --color-warn: #d97706;
+  --color-bad: #dc2626;
+
+  /* Role accents (fixed values, for display and explicit use) */
+  --color-role-principal: #4338ca;
+  --color-role-teacher: #0f766e;
+  --color-role-parent: #be123c;
+  --color-role-admin: #2563eb;
+  --color-role-accountant: #047857;
+
+  /* Radius: 8px controls, 12px cards, 16px panels and dialogs */
+  --radius-md: 8px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+
+  /* Sizes: h-control (40px controls), h-row (44px table rows), h-row-dense (36px) */
+  --spacing-control: 40px;
+  --spacing-row: 44px;
+  --spacing-row-dense: 36px;
+}
+
+/* The active role accent. Set on <html data-role="…"> via useRoleAccent(), so portalled
+   panels, dialogs and menus pick it up too. */
+:root {
+  --role-accent: #4338ca;
+
+  /* shadcn/ui semantic tokens mapped onto the School OS palette */
+  --background: #ffffff;
+  --foreground: #14213d;
+  --card: #ffffff;
+  --card-foreground: #14213d;
+  --popover: #ffffff;
+  --popover-foreground: #14213d;
+  --primary: var(--role-accent);
+  --primary-foreground: #ffffff;
+  --secondary: #f4f6fb;
+  --secondary-foreground: #14213d;
+  --muted: #f4f6fb;
+  --muted-foreground: #6b7390;
+  --accent: #f4f6fb;
+  --accent-foreground: #14213d;
+  --destructive: #dc2626;
+  --border: #e3e7f0;
+  --input: #e3e7f0;
+  --ring: var(--role-accent);
+  --radius: 8px;
+}
+:root[data-role="principal"] { --role-accent: #4338ca; }
+:root[data-role="teacher"] { --role-accent: #0f766e; }
+:root[data-role="parent"] { --role-accent: #be123c; }
+:root[data-role="admin"] { --role-accent: #2563eb; }
+:root[data-role="accountant"] { --role-accent: #047857; }
+
+@theme inline {
+  --color-role: var(--role-accent);
+  --color-role-tint: color-mix(in srgb, var(--role-accent) 9%, white);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+/* The only gradient in the app: AI Copilot. */
+@utility bg-ai {
+  background-image: linear-gradient(100deg, #4338ca, #db2777);
+}
+@utility text-ai {
+  background-image: linear-gradient(100deg, #4338ca, #db2777);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+  /* Visible keyboard focus everywhere. shadcn primitives draw their own ring via utilities. */
+  :focus-visible {
+    outline: 2px solid var(--role-accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

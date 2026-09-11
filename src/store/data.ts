@@ -1,0 +1,187 @@
+import { create } from 'zustand'
+import type {
+  Announcement,
+  AttendanceRecord,
+  Chapter,
+  Enquiry,
+  Exam,
+  ExamStatus,
+  FeeAccount,
+  Homework,
+  LeaveRequest,
+  Mark,
+  Payment,
+  PaymentMode,
+  Student,
+  SyllabusPlan,
+} from '@/mock/types'
+import { TODAY_ISO } from '@/mock/data/school'
+import { attendanceRecords, feeAccounts, payments, students } from '@/mock/data/students'
+import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
+import { leaveRequests } from '@/mock/data/staff'
+import { announcements, enquiries } from '@/mock/data/comms'
+
+/**
+ * Session-scoped, mutable copies of the data screens can change. Every screen reads through the
+ * selectors in '@/mock' (which read this store), so a write here shows up everywhere.
+ * Resets on page reload.
+ */
+interface DataCollections {
+  students: Student[]
+  attendance: AttendanceRecord[]
+  homework: Homework[]
+  syllabus: SyllabusPlan[]
+  exams: Exam[]
+  marks: Mark[]
+  leaveRequests: LeaveRequest[]
+  enquiries: Enquiry[]
+  announcements: Announcement[]
+  payments: Payment[]
+  feeAccounts: FeeAccount[]
+}
+
+interface DataActions {
+  /** Upserts by student + date (+ period). */
+  saveAttendance: (records: Omit<AttendanceRecord, 'id'>[]) => void
+  addHomework: (hw: Omit<Homework, 'id' | 'postedAt'>) => Homework
+  updateHomework: (id: string, patch: Partial<Homework>) => void
+  deleteHomework: (id: string) => void
+  updateChapter: (planId: string, chapterId: string, patch: Partial<Chapter>) => void
+  /** Upserts by exam + student + subject. */
+  saveMarks: (marks: Mark[]) => void
+  setExamStatus: (examId: string, status: ExamStatus) => void
+  addLeaveRequest: (req: Omit<LeaveRequest, 'id' | 'status' | 'appliedOn'>) => LeaveRequest
+  setLeaveStatus: (id: string, status: LeaveRequest['status']) => void
+  addEnquiry: (e: Omit<Enquiry, 'id'>) => Enquiry
+  updateEnquiry: (id: string, patch: Partial<Enquiry>) => void
+  addEnquiryNote: (id: string, text: string) => void
+  addAnnouncement: (a: Omit<Announcement, 'id' | 'sentAt' | 'delivered' | 'read' | 'unread'>) => Announcement
+  markAnnouncementRead: (id: string) => void
+  /** Pays the named instalments in full. Returns the payment (one receipt per transaction). */
+  recordPayment: (input: { studentId: string; instalmentNames: string[]; mode: PaymentMode; date?: string }) => Payment | undefined
+  reset: () => void
+}
+
+export type DataState = DataCollections & DataActions
+
+function initial(): DataCollections {
+  return structuredClone({
+    students,
+    attendance: attendanceRecords,
+    homework,
+    syllabus: syllabusPlans,
+    exams,
+    marks,
+    leaveRequests,
+    enquiries,
+    announcements,
+    payments,
+    feeAccounts,
+  })
+}
+
+let seq = 0
+const newId = (prefix: string) => `${prefix}-new-${++seq}`
+const nowTime = () => {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+export const useDataStore = create<DataState>()((set, get) => ({
+  ...initial(),
+
+  saveAttendance: (records) =>
+    set((s) => {
+      const key = (r: Omit<AttendanceRecord, 'id'>) => `${r.studentId}|${r.date}|${r.period ?? ''}`
+      const incoming = new Map(records.map((r) => [key(r), r]))
+      const kept = s.attendance.filter((r) => !incoming.has(key(r)))
+      const added = records.map((r) => ({ ...r, id: `att-${r.studentId}-${r.date}${r.period ? `-p${r.period}` : ''}` }))
+      return { attendance: [...kept, ...added] }
+    }),
+
+  addHomework: (hw) => {
+    const created: Homework = { ...hw, id: newId('hw'), postedAt: `${TODAY_ISO}T${nowTime()}` }
+    set((s) => ({ homework: [created, ...s.homework] }))
+    return created
+  },
+  updateHomework: (id, patch) => set((s) => ({ homework: s.homework.map((h) => (h.id === id ? { ...h, ...patch } : h)) })),
+  deleteHomework: (id) => set((s) => ({ homework: s.homework.filter((h) => h.id !== id) })),
+
+  updateChapter: (planId, chapterId, patch) =>
+    set((s) => ({
+      syllabus: s.syllabus.map((p) =>
+        p.id !== planId ? p : { ...p, chapters: p.chapters.map((c) => (c.id === chapterId ? { ...c, ...patch } : c)) },
+      ),
+    })),
+
+  saveMarks: (incoming) =>
+    set((s) => {
+      const key = (m: Mark) => `${m.examId}|${m.studentId}|${m.subjectId}`
+      const byKey = new Map(incoming.map((m) => [key(m), m]))
+      const updated = s.marks.map((m) => byKey.get(key(m)) ?? m)
+      const existing = new Set(s.marks.map(key))
+      return { marks: [...updated, ...incoming.filter((m) => !existing.has(key(m)))] }
+    }),
+  setExamStatus: (examId, status) => set((s) => ({ exams: s.exams.map((e) => (e.id === examId ? { ...e, status } : e)) })),
+
+  addLeaveRequest: (req) => {
+    const created: LeaveRequest = { ...req, id: newId('lv'), status: 'pending', appliedOn: TODAY_ISO }
+    set((s) => ({ leaveRequests: [created, ...s.leaveRequests] }))
+    return created
+  },
+  setLeaveStatus: (id, status) => set((s) => ({ leaveRequests: s.leaveRequests.map((l) => (l.id === id ? { ...l, status } : l)) })),
+
+  addEnquiry: (e) => {
+    const created: Enquiry = { ...e, id: newId('enq') }
+    set((s) => ({ enquiries: [created, ...s.enquiries] }))
+    return created
+  },
+  updateEnquiry: (id, patch) => set((s) => ({ enquiries: s.enquiries.map((e) => (e.id === id ? { ...e, ...patch } : e)) })),
+  addEnquiryNote: (id, text) =>
+    set((s) => ({
+      enquiries: s.enquiries.map((e) => (e.id === id ? { ...e, notes: [...e.notes, { at: `${TODAY_ISO}T${nowTime()}`, text }] } : e)),
+    })),
+
+  addAnnouncement: (a) => {
+    const created: Announcement = { ...a, id: newId('an'), sentAt: `${TODAY_ISO}T${nowTime()}`, delivered: 0, read: 0, unread: false }
+    set((s) => ({ announcements: [created, ...s.announcements] }))
+    return created
+  },
+  markAnnouncementRead: (id) => set((s) => ({ announcements: s.announcements.map((a) => (a.id === id ? { ...a, unread: false } : a)) })),
+
+  recordPayment: ({ studentId, instalmentNames, mode, date = TODAY_ISO }) => {
+    const account = get().feeAccounts.find((a) => a.studentId === studentId)
+    if (!account) return undefined
+    const toPay = account.instalments.filter((i) => instalmentNames.includes(i.name) && i.status !== 'paid')
+    if (!toPay.length) return undefined
+
+    const amount = toPay.reduce((sum, i) => sum + i.amount, 0)
+    const receiptNo = `APS/26-27/${String(get().payments.length + 1).padStart(5, '0')}`
+    const payment: Payment = { id: newId('pay'), studentId, date, amount, mode, receiptNo, head: toPay.map((i) => i.name).join(', '), status: 'success' }
+
+    set((s) => {
+      const feeAccounts = s.feeAccounts.map((a) => {
+        if (a.studentId !== studentId) return a
+        const instalments = a.instalments.map((i) =>
+          instalmentNames.includes(i.name) && i.status !== 'paid' ? { ...i, status: 'paid' as const, paidOn: date, receiptNo } : i,
+        )
+        return { ...a, instalments, paid: a.paid + amount, due: a.due - amount }
+      })
+      const updated = feeAccounts.find((a) => a.studentId === studentId)!
+      const feeStatus = updated.instalments.some((i) => i.status === 'overdue') ? 'overdue' : updated.due === 0 ? 'paid' : 'due'
+      return {
+        feeAccounts,
+        payments: [...s.payments, payment],
+        students: s.students.map((st) => (st.id === studentId ? { ...st, feeStatus } : st)),
+      }
+    })
+    return payment
+  },
+
+  reset: () => set(initial()),
+}))
+
+/** Subscribe a component to every store change. Call it once in a screen that reads live data through the '@/mock' selectors. */
+export function useLiveData() {
+  return useDataStore()
+}

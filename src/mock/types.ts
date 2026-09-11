@@ -1,0 +1,313 @@
+// Mock data types. Dates are ISO strings ("2026-09-10"); times are "HH:mm" (24h), formatted with formatTime().
+// Fields named …Pct are 0–100 (94 means 94%). Rates in SchoolStats are fractions (0.945). pct() takes a fraction.
+
+export type ISODate = string
+
+export interface LineItem {
+  name: string
+  amount: number
+}
+
+export interface School {
+  name: string
+  board: string
+  academicYear: string
+  logoUrl: string
+  address: string
+}
+
+/** School-wide dashboard numbers. Rates are fractions. */
+export interface SchoolStats {
+  students: number
+  teachers: number
+  studentAttendance: number
+  staffAttendance: { present: number; total: number; rate: number }
+  fees: {
+    collectedToday: number
+    collectedThisMonth: number
+    outstanding: number
+    outstandingStudents: number
+    collectionRate: number
+  }
+  academicProgress: { actual: number; expected: number }
+}
+
+export interface Section {
+  id: string
+  /** "10" */
+  className: string
+  /** "A" */
+  sectionName: string
+  classTeacherId: string
+  room: string
+}
+
+export interface Subject {
+  id: string
+  name: string
+  code: string
+}
+
+export type Gender = 'M' | 'F'
+export type FeeStatus = 'paid' | 'due' | 'overdue'
+
+export interface Student {
+  id: string
+  admissionNo: string
+  firstName: string
+  lastName: string
+  photoUrl?: string
+  sectionId: string
+  rollNo: number
+  dob: ISODate
+  gender: Gender
+  house: string
+  guardianIds: string[]
+  siblingIds: string[]
+  routeId?: string
+  stopName?: string
+  apaarId: string
+  /** 0–100, from the attendance history */
+  attendancePct: number
+  feeStatus: FeeStatus
+}
+
+export type Language = 'en' | 'hi' | 'kn'
+
+export interface Guardian {
+  id: string
+  name: string
+  relation: 'father' | 'mother' | 'guardian'
+  phone: string
+  email?: string
+  language: Language
+  hasWhatsApp: boolean
+}
+
+export interface Staff {
+  id: string
+  employeeId: string
+  name: string
+  type: 'teaching' | 'non-teaching'
+  department: string
+  designation: string
+  subjectIds: string[]
+  sectionIds: string[]
+  joiningDate: ISODate
+  /** 0–100 */
+  attendancePct: number
+  leaveBalance: { CL: number; SL: number; EL: number }
+  salary: { basic: number; allowances: LineItem[]; deductions: LineItem[] }
+}
+
+/** 1 = Monday … 6 = Saturday */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6
+
+export interface BellPeriod {
+  period: number
+  startTime: string
+  endTime: string
+}
+
+export interface TimetableSlot {
+  id: string
+  sectionId: string
+  day: Weekday
+  /** 1–8 */
+  period: number
+  startTime: string
+  endTime: string
+  subjectId: string
+  teacherId: string
+  room: string
+}
+
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'halfday' | 'leave' | 'holiday'
+
+export interface AttendanceRecord {
+  id: string
+  studentId: string
+  date: ISODate
+  status: AttendanceStatus
+  period?: number
+}
+
+export interface StaffAttendance {
+  staffId: string
+  date: ISODate
+  status: AttendanceStatus
+  checkIn?: string
+  checkOut?: string
+}
+
+export type ChapterStatus = 'not_started' | 'in_progress' | 'completed'
+
+export interface Chapter {
+  id: string
+  title: string
+  targetStart: ISODate
+  targetEnd: ISODate
+  actualEnd?: ISODate
+  /** 0–100 */
+  progressPct: number
+  status: ChapterStatus
+}
+
+export interface SyllabusPlan {
+  id: string
+  sectionId: string
+  subjectId: string
+  teacherId: string
+  chapters: Chapter[]
+}
+
+export interface Homework {
+  id: string
+  sectionId: string
+  subjectId: string
+  teacherId: string
+  title: string
+  description: string
+  dueDate: ISODate
+  /** ISO date-time, "2026-09-09T15:10" */
+  postedAt: string
+  attachmentName?: string
+}
+
+export type ExamStatus = 'draft' | 'marks_entry' | 'moderation' | 'published'
+
+export interface Exam {
+  id: string
+  name: string
+  term: string
+  sectionIds: string[]
+  subjects: { subjectId: string; maxMarks: number; date: ISODate }[]
+  status: ExamStatus
+}
+
+export interface Mark {
+  examId: string
+  studentId: string
+  subjectId: string
+  /** null = not entered yet (or absent) */
+  marks: number | null
+  absent: boolean
+}
+
+export interface FeeStructure {
+  className: string
+  heads: LineItem[]
+  instalments: { name: string; dueDate: ISODate; amount: number }[]
+}
+
+export interface FeeInstalment {
+  name: string
+  dueDate: ISODate
+  amount: number
+  status: FeeStatus
+  paidOn?: ISODate
+  receiptNo?: string
+}
+
+export interface FeeAccount {
+  studentId: string
+  /** Fee heads that apply to this student (Transport only for bus users). */
+  heads: LineItem[]
+  annualFee: number
+  paid: number
+  due: number
+  concessions: LineItem[]
+  instalments: FeeInstalment[]
+}
+
+export type PaymentMode = 'upi' | 'card' | 'netbanking' | 'cash' | 'cheque'
+
+export interface Payment {
+  id: string
+  studentId: string
+  date: ISODate
+  amount: number
+  mode: PaymentMode
+  receiptNo: string
+  /** e.g. "Instalment 2" */
+  head: string
+  status: 'success' | 'pending' | 'failed'
+}
+
+export type Channel = 'push' | 'whatsapp' | 'sms'
+
+export interface Announcement {
+  id: string
+  title: string
+  body: string
+  /** e.g. "All parents", "Class 10-A parents", "All staff" */
+  audience: string
+  channels: Channel[]
+  /** ISO date-time */
+  sentAt: string
+  sentBy: string
+  delivered: number
+  read: number
+  attachmentName?: string
+  /** Unread for the signed-in parent. */
+  unread: boolean
+}
+
+export type CalendarEventType = 'holiday' | 'exam' | 'ptm' | 'event' | 'fee_due'
+
+export interface CalendarEvent {
+  id: string
+  title: string
+  date: ISODate
+  /** For multi-day events such as Dussehra holidays. */
+  endDate?: ISODate
+  type: CalendarEventType
+}
+
+export type LeaveType = 'CL' | 'SL' | 'EL'
+
+export interface LeaveRequest {
+  id: string
+  staffId: string
+  type: LeaveType
+  from: ISODate
+  to: ISODate
+  reason: string
+  status: 'pending' | 'approved' | 'rejected'
+  appliedOn: ISODate
+}
+
+export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone'
+export type EnquiryStage = 'new' | 'contacted' | 'visit' | 'applied' | 'test' | 'offered' | 'admitted' | 'lost'
+
+export interface Enquiry {
+  id: string
+  childName: string
+  classApplying: string
+  guardianName: string
+  phone: string
+  source: EnquirySource
+  stage: EnquiryStage
+  counsellorId: string
+  nextFollowUp: ISODate
+  notes: { at: string; text: string }[]
+  documents: { name: string; received: boolean }[]
+}
+
+export interface Payslip {
+  staffId: string
+  /** "2026-08" */
+  month: string
+  earnings: LineItem[]
+  deductions: LineItem[]
+  net: number
+}
+
+export interface BusRoute {
+  id: string
+  name: string
+  area: string
+  vehicleNo: string
+  driverId?: string
+  stops: { name: string; time: string }[]
+}
