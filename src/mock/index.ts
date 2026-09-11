@@ -81,6 +81,8 @@ export {
 import type { Staff as ConsoleStaff, StaffAttendance as ConsoleStaffAttendance, StaffAttendanceEntry } from './types'
 import { staffAttendance as consoleStaffDays } from './data/staff'
 export { DEPARTMENTS, PERIOD_NORM, STAFF_DOCUMENT_TYPES, salaryFromTemplate } from './data/staffRecords'
+export { APP_CHECKIN_STAFF } from './data/attendanceConsole'
+import type { AttendanceStatus as ConsoleAttendanceStatus } from './types'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS } from './data/fees'
@@ -958,21 +960,67 @@ export interface SchoolRegisterRow {
 
 /** Today's morning register for every section in the school, in class order. The sample sections read the live store. */
 export function getSchoolRegisters(): SchoolRegisterRow[] {
+  const headcounts = live().sectionHeadcounts.filter((h) => h.date === TODAY_ISO)
   return schoolSections.map((s) => {
     const base = { sectionId: s.id, label: `${s.className}-${s.sectionName}`, classTeacher: s.classTeacher, classTeacherId: s.classTeacherId }
-    if (s.sample) {
-      const reg = getPeriodRegister(s.id)
-      return {
-        ...base,
-        total: reg?.total ?? getStudentsBySection(s.id).length,
-        present: reg?.present,
-        markedAt: reg?.markedAt,
-        // Registers without a recorded marker were taken by the class teacher.
-        markedBy: reg ? (reg.markedBy ? (getStaff(reg.markedBy)?.name ?? reg.markedBy) : s.classTeacher) : undefined,
-      }
+    // A register marked on School OS (sample sections, or students imported / admitted this session).
+    const reg = getPeriodRegister(s.id)
+    if (reg) {
+      // Registers without a recorded marker were taken by the class teacher.
+      return { ...base, total: reg.total, present: reg.present, markedAt: reg.markedAt, markedBy: reg.markedBy ? (getStaff(reg.markedBy)?.name ?? reg.markedBy) : s.classTeacher }
     }
+    // A head count recorded in the console for a section still on paper.
+    const hc = headcounts.find((h) => h.sectionId === s.id)
+    if (hc) return { ...base, total: hc.total, present: hc.present, markedAt: hc.markedAt, markedBy: getStaff(hc.markedBy)?.name ?? hc.markedBy }
+    if (s.sample) return { ...base, total: getStudentsBySection(s.id).length }
     return { ...base, total: s.strength, present: s.register?.present, markedAt: s.register?.markedAt, markedBy: s.register ? s.classTeacher : undefined }
   })
+}
+
+/** Students absent today in the daily view (their latest register today), in section and roll order. */
+export function getTodayAbsentees(): { student: Student; period?: number }[] {
+  const latest = new Map<string, AttendanceRecord>()
+  for (const r of live().attendance) {
+    if (r.date !== TODAY_ISO) continue
+    const prev = latest.get(r.studentId)
+    if (!prev || (r.period ?? 0) >= (prev.period ?? 0)) latest.set(r.studentId, r)
+  }
+  return live()
+    .students.filter((s) => latest.get(s.id)?.status === 'absent')
+    .sort((a, b) => a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo)
+    .map((student) => ({ student, period: latest.get(student.id)?.period }))
+}
+
+/** One row of the corrections audit: a student's change, or a teacher's register correction (count only). */
+export interface CorrectionRow {
+  id: string
+  date: string
+  sectionId: string
+  period?: number
+  studentId?: string
+  from?: ConsoleAttendanceStatus
+  to?: ConsoleAttendanceStatus
+  /** Register-level corrections: how many students changed. */
+  changes?: number
+  reason: string
+  /** Display name */
+  by: string
+  at: string
+}
+
+/**
+ * Every attendance correction: per-student notes (student profile and console registers) plus teachers' register
+ * corrections from the Mark attendance screen that have no per-student detail. Newest first.
+ */
+export function getAllAttendanceCorrections(): CorrectionRow[] {
+  const { attendanceAudit, attendanceCorrections, students } = live()
+  const sectionOf = new Map(students.map((s) => [s.id, s.sectionId]))
+  const perStudent: CorrectionRow[] = attendanceAudit.map((a) => ({ ...a, sectionId: sectionOf.get(a.studentId) ?? '' }))
+  const covered = new Set(perStudent.map((r) => `${r.sectionId}|${r.date}|${r.period ?? ''}|${r.reason}`))
+  const registers: CorrectionRow[] = attendanceCorrections
+    .filter((c) => !covered.has(`${c.sectionId}|${c.date}|${c.period ?? ''}|${c.reason}`))
+    .map((c) => ({ id: c.id, date: c.date, sectionId: c.sectionId, period: c.period, changes: c.changes, reason: c.reason, by: getStaff(c.by)?.name ?? c.by, at: c.at }))
+  return [...perStudent, ...registers].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at))
 }
 
 export interface SyllabusGapRow {

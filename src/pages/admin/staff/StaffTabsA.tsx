@@ -391,7 +391,8 @@ export function AttendanceTab({ member }: { member: Staff }) {
   )
 }
 
-function ManualEntryPanel({ member, date, onClose }: { member: Staff; date: string | null; onClose: () => void }) {
+/** Manual staff attendance entry (also used by the console's Attendance → Staff tab). */
+export function ManualEntryPanel({ member, date, onClose }: { member: Staff; date: string | null; onClose: () => void }) {
   const record = useDataStore((s) => s.recordStaffAttendance)
   const by = useStaffName()
   const [on, setOn] = useState(TODAY_ISO)
