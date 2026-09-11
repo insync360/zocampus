@@ -44,6 +44,8 @@ import AdminLibrary from '@/pages/admin/library/AdminLibrary'
 import AdminGate from '@/pages/admin/gate/AdminGate'
 import AdminReports from '@/pages/admin/reports/AdminReports'
 import ReportViewer from '@/pages/admin/reports/ReportViewer'
+import AdminSettings from '@/pages/admin/settings/AdminSettings'
+import SetupWizard from '@/pages/admin/settings/setup/SetupWizard'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -83,6 +85,8 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin/library': <AdminLibrary />,
   '/admin/gate': <AdminGate />,
   '/admin/reports': <AdminReports />,
+  '/admin/settings': <AdminSettings />,
+  '/admin/setup': <SetupWizard />,
   // #endregion track-ops screens
 }
 
