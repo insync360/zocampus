@@ -23,6 +23,7 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Whole-school fee figures (dashboard tiles, Fees reports' tiles and collections line) should include in-session collections through one shared selector. Today they read the static `schoolStats` / `feeCollections`.
 - Replace the validated raw-hex series colours in `src/pages/admin/fees/chartColours.ts` with categorical chart tokens in `src/index.css`.
 - Re-check the accountant's view of `/admin` (menu-limited links; the Prompt 17 check was partial).
+- The dashboard / Principal Today alert "18 students below 75%" opens an empty list, because no sample student is below 75%. Make the three 10-A `ABSENT_STREAK_IDS` students chronic absentees (below 75%) in the attendance fixture, and label list counts "in sample sections" vs whole-school figures. Re-check Parent Home, the teacher registers and class averages afterwards.
 - The grade-pill colour rule is duplicated in the parent Marks tab and `src/pages/staff/marks/grading.ts`. Move it into one shared helper, e.g. next to `cbseGrade` in `src/lib/grades.ts`.
 
 ## Rules for track agents
