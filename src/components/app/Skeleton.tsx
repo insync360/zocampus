@@ -1,0 +1,50 @@
+import type { CSSProperties } from 'react'
+import { cn } from '@/lib/utils'
+
+/** A grey placeholder block. Pulses, except under prefers-reduced-motion (the global rule stops the animation). */
+export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
+  return <div aria-hidden className={cn('animate-pulse rounded-control bg-line/70', className)} style={style} />
+}
+
+/**
+ * The page-level loading state: a header, a row of stat tiles and a table of rows. AppShell shows it for 400ms the first
+ * time each page opens in a session, so demos feel like real data is loading.
+ */
+export function PageSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="flex flex-col gap-6">
+      <span className="sr-only">Loading…</span>
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-7 w-64 max-w-full" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <Skeleton className="h-control w-36" />
+      </div>
+      <div className="grid grid-cols-4 gap-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-card border border-line bg-paper">
+        <div className="flex h-10 items-center gap-6 border-b border-line bg-paper2 px-4">
+          {[24, 32, 20, 28].map((w, i) => (
+            <Skeleton key={i} className="h-3" style={{ width: `${w * 4}px` }} />
+          ))}
+        </div>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex h-row items-center gap-6 border-b border-line px-4 last:border-0">
+            <Skeleton className="size-7 rounded-full" />
+            <Skeleton className="h-3.5 w-48" />
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="ml-auto h-5 w-16 rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -26,6 +26,7 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
   const setClaimStatus = useDataStore((s) => s.setClaimStatus)
   const decideMarks = useDataStore((s) => s.decideMarkSubmission)
   const setExamStatus = useDataStore((s) => s.setExamStatus)
+  const publishExam = useDataStore((s) => s.publishExam)
   const view = describe(item)
 
   return (
@@ -139,7 +140,8 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           approveLabel: 'Publish',
           rejectLabel: 'Send back',
           onApprove: () => {
-            setExamStatus(i.examId, 'published')
+            // Same action as the exam cell's Publish results: dated today, report cards, and the audit log.
+            publishExam(i.examId)
             toast.success('Marks published', { description: `${i.title.replace(': publish marks', '')} · parents can see the results` })
           },
           onReject: () => {

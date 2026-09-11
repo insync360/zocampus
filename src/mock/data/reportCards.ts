@@ -31,3 +31,12 @@ function build(): Record<string, string[]> {
 
 /** studentId → one grade per CO_SCHOLASTIC_AREAS entry. Students added this session get B. */
 export const coScholasticGrades: Record<string, string[]> = build()
+
+/**
+ * The class teacher's remark for the term on the report card (the monthly reports carry "this month" remarks). They agree
+ * with the Sharma children's July and August remarks; everyone else gets a generic term remark.
+ */
+export const termRemarks: Record<string, string> = {
+  'stu-rahul': 'Rahul has shown consistent improvement this term and takes an active part in Maths. Regular revision will help him before the board exams.',
+  'stu-ananya': 'Ananya has had a confident term: she reads fluently, helps classmates in group work and should keep practising her multiplication tables.',
+}

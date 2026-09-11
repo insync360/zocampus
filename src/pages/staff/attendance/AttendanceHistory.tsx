@@ -4,14 +4,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
 import {
+  getPeriodSlot,
   getRegisterSummaries,
   getStaff,
+  getStaffAttendanceDays,
   getStaffToday,
   HISTORY_DAYS,
   sectionLabel,
-  staffAttendance,
   subjectShort,
-  timetableSlots,
   TODAY_ISO,
   type AttendanceStatus,
   type RegisterSummary,
@@ -76,8 +76,7 @@ const registerUrl = (r: RegisterSummary) => `/staff/attendance/mark/${r.sectionI
 
 function registerLabel(r: RegisterSummary) {
   if (!r.period) return 'Daily register'
-  const day = parseISODate(r.date).getDay()
-  const slot = timetableSlots.find((t) => t.sectionId === r.sectionId && t.day === day && t.period === r.period)
+  const slot = getPeriodSlot(r.sectionId, r.date, r.period)
   return `Period ${r.period}${slot ? ` · ${subjectShort(slot.subjectId)}` : ''}`
 }
 
@@ -171,8 +170,8 @@ function shiftMonth(month: string, n: number) {
 function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance: { CL: number; SL: number; EL: number } }) {
   const [month, setMonth] = useState(CURRENT_MONTH)
   const today = getStaffToday(staffId)
-  // History from the fixture; today's live record (check-in/out) from the store.
-  const records = [...staffAttendance.filter((r) => r.staffId === staffId && r.date !== TODAY_ISO), ...(today ? [today] : [])]
+  // The biometric history, today's live check-in, and any manual entry the office made (Staff console → Attendance).
+  const records = getStaffAttendanceDays(staffId)
   const monthRecords = records.filter((r) => r.date.startsWith(month) && r.status !== 'holiday')
   const byDate = new Map(monthRecords.map((r) => [r.date, r]))
   const attended = monthRecords.filter((r) => r.status === 'present' || r.status === 'late').length + monthRecords.filter((r) => r.status === 'halfday').length * 0.5
@@ -212,7 +211,15 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
               const rec = byDate.get(iso)
               const d = parseISODate(iso)
               const label = rec
-                ? [formatDate(d), DOT[rec.status].label, rec.checkIn && `in ${formatTime(rec.checkIn)}`, rec.checkOut && `out ${formatTime(rec.checkOut)}`].filter(Boolean).join(' · ')
+                ? [
+                    formatDate(d),
+                    DOT[rec.status].label,
+                    rec.checkIn && `in ${formatTime(rec.checkIn)}`,
+                    rec.checkOut && `out ${formatTime(rec.checkOut)}`,
+                    rec.manual && 'entered by the office',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : `${formatDate(d)}${iso > TODAY_ISO ? ', upcoming' : d.getDay() === 0 ? ', Sunday' : ', no record'}`
               return (
                 <div

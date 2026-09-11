@@ -1,10 +1,34 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { accentOf, ROLE_PROFILES, useSession } from '@/store'
-import { useRoleAccent } from '@/components/app'
+import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+
+/** Pages already opened this session: the loading skeleton only shows the first time. */
+const loadedPaths = new Set<string>()
+const LOADING_MS = 400
+
+/** Shows the page skeleton for 400ms the first time a page opens in the session, so demos feel like data is loading. */
+function useFirstLoad(pathname: string) {
+  const [loading, setLoading] = useState(() => !loadedPaths.has(pathname))
+  const [shownFor, setShownFor] = useState(pathname)
+  // A new page: decide during render, so the page never flashes before its skeleton.
+  if (shownFor !== pathname) {
+    setShownFor(pathname)
+    setLoading(!loadedPaths.has(pathname))
+  }
+  useEffect(() => {
+    if (!loading) return
+    const t = window.setTimeout(() => {
+      loadedPaths.add(pathname)
+      setLoading(false)
+    }, LOADING_MS)
+    return () => window.clearTimeout(t)
+  }, [loading, pathname])
+  return loading
+}
 
 /**
  * The one shell for /parent/*, /staff/* and /admin/*: top bar (60px), sidebar (240px, collapsible to
@@ -15,6 +39,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
+  const loading = useFirstLoad(pathname)
   useRoleAccent(accentOf(role ?? 'principal'))
 
   // The content column scrolls, not the window, so reset it on navigation.
@@ -44,7 +69,10 @@ export default function AppShell({ portal }: { portal: Portal }) {
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1440px] p-7">
-            <Outlet />
+            {/* Keyed by the path: another page starts with a clean error state. */}
+            <ErrorBoundary key={pathname} homeHref={ROLE_PROFILES[role].home}>
+              {loading ? <PageSkeleton /> : <Outlet />}
+            </ErrorBoundary>
           </div>
         </main>
       </div>

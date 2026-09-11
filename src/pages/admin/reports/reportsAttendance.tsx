@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import { formatDate, formatNumber, formatTime, parseISODate, pct } from '@/lib/format'
 import {
+  ATTENDANCE_THRESHOLD,
   fullName,
   getGuardiansOf,
+  getStudentsBelow75,
   getMissingApaarStudents,
   getSchoolRegisters,
   schoolSections,
@@ -105,18 +107,20 @@ export function BelowThresholdReport() {
       type: 'select',
       id: 'threshold',
       label: 'Attendance',
-      allLabel: 'Below 85%',
+      allLabel: `Below ${ATTENDANCE_THRESHOLD}%`,
       options: [
-        { value: '75', label: 'Below 75%' },
         { value: '80', label: 'Below 80%' },
+        { value: '85', label: 'Below 85%' },
         { value: '90', label: 'Below 90%' },
       ],
     },
     { type: 'select', id: 'section', label: 'Class', options: [...new Set(students.map((s) => s.sectionId))].map((id) => ({ value: id, label: sectionLabel(id) })) },
   ]
   const [values, setValues] = useReportFilters(['threshold', 'section'])
-  const threshold = Number(values.threshold ?? 85)
-  const rows = students.filter((s) => s.attendancePct < threshold && (!values.section || s.sectionId === values.section)).sort((a, b) => a.attendancePct - b.attendancePct)
+  const threshold = Number(values.threshold ?? ATTENDANCE_THRESHOLD)
+  // At 75% it's the shared list the dashboard alert, principal People, the students console and Ask AI use.
+  const base = threshold === ATTENDANCE_THRESHOLD ? getStudentsBelow75() : students.filter((s) => s.attendancePct < threshold).sort((a, b) => a.attendancePct - b.attendancePct)
+  const rows = base.filter((s) => !values.section || s.sectionId === values.section)
   const lowest = students.reduce((m, s) => Math.min(m, s.attendancePct), 100)
   const avg = rows.length ? rows.reduce((s, r) => s + r.attendancePct, 0) / rows.length : 0
 
@@ -170,7 +174,8 @@ export function BelowThresholdReport() {
         }
       />
       <ReportNote>
-        Covers the 160 students in the sample sections (attendance includes today). Across the whole school, {STUDENTS_BELOW_75} students are below 75% (the dashboard's figure).
+        Covers the {formatNumber(students.length)} students in the sample sections (attendance includes today). Below 75% it is the same list as the dashboard alert:{' '}
+        {getStudentsBelow75().length} of the {STUDENTS_BELOW_75} students below 75% across the whole school.
       </ReportNote>
     </div>
   )

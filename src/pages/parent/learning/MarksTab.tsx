@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { StatusKey } from '@/lib/design'
 import { formatDate, parseISODate } from '@/lib/format'
-import { cbseGrade } from '@/lib/grades'
+import { cbseGrade, gradeVariant } from '@/lib/grades'
 import { getExamResult, getExamsForSection, getSubject, type Exam, type Student } from '@/mock'
 import { DataTable, EmptyState, SectionCard, StatusPill, type Column } from '@/components/app'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -11,12 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 // the child = parent rose, the class = Students blue. Text never wears these colours.
 const CHILD = 'var(--color-role-parent)'
 const CLASS = 'var(--color-stu)'
-
-function gradeVariant(grade: string): StatusKey {
-  if (grade === 'A1' || grade === 'A2' || grade === 'B1') return 'good'
-  if (grade === 'D' || grade === 'E') return 'bad'
-  return 'warn'
-}
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 const dateRange = (e: Exam) => {

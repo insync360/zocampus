@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Pencil, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { StatusKey } from '@/lib/design'
 import { formatDate, formatINR, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
-import { cbseGrade } from '@/lib/grades'
+import { cbseGrade, gradeVariant } from '@/lib/grades'
 import {
   fullName,
   getAttendanceAudit,
@@ -42,7 +41,6 @@ import { ATTENDANCE_OPTIONS, attendanceLabel, attendanceVariant, Field, profileU
 
 const THIS_MONTH = TODAY_ISO.slice(0, 7)
 const LANGUAGE_LABEL: Record<Guardian['language'], string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
-const gradeVariant = (g: string): StatusKey => (['A1', 'A2', 'B1'].includes(g) ? 'good' : g === 'D' || g === 'E' ? 'bad' : 'warn')
 
 // ── Overview ──────────────────────────────────────────────────────────────────
 export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTab: (tab: string) => void }) {

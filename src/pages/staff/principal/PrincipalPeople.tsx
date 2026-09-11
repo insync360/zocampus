@@ -5,18 +5,18 @@ import { formatDate, formatNumber, formatTime, parseISODate } from '@/lib/format
 import {
   fullName,
   getAllLeaveRequests,
+  getAllStaff,
   getAttentionAlerts,
-  getLowestAttendance,
   getSchoolRegisters,
   getStaff,
   getStaffToday,
+  getStudentsBelow75,
   getStudentsBySection,
   getTeacherTimetable,
   getTodayAttendance,
   schoolStats,
   sectionLabel,
   sections,
-  staff,
   STUDENTS_BELOW_75,
   type FeeStatus,
   type LeaveRequest,
@@ -121,7 +121,7 @@ function StudentsTab({ principalId }: { principalId: string }) {
   const absentToday = (s: Student) => getTodayAttendance(s.id)?.status === 'absent'
   const lists: Record<StudentFilter, Student[]> = {
     all: everyone,
-    below75: getLowestAttendance(STUDENTS_BELOW_75),
+    below75: getStudentsBelow75(),
     absent: everyone.filter(absentToday),
     fees: everyone.filter((s) => s.feeStatus !== 'paid'),
   }
@@ -194,8 +194,9 @@ function StudentsTab({ principalId }: { principalId: string }) {
     <div className="flex flex-col gap-3">
       {filter === 'below75' && (
         <p className="rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="below75-note">
-          The Today alert counts {STUDENTS_BELOW_75} students below 75% attendance across all {formatNumber(schoolStats.students)} students. None of them are in the
-          classes on School OS yet (10-A, 9-B, 8-A, 6-B), so this list shows the {STUDENTS_BELOW_75} students with the lowest attendance here, lowest first.
+          The Today alert counts {STUDENTS_BELOW_75} students below 75% attendance across all {formatNumber(schoolStats.students)} students. {lists.below75.length} of them{' '}
+          {lists.below75.length === 1 ? 'is' : 'are'} in the classes on School OS ({sections.map((s) => sectionLabel(s.id)).join(', ')}) and listed here, lowest first; the rest are
+          in sections whose registers are still on paper.
         </p>
       )}
       <DataTable
@@ -228,7 +229,15 @@ function StudentsTab({ principalId }: { principalId: string }) {
             }
           />
         }
-        emptyState={<EmptyState compact module="stu" title="No students match" description="Clear the search or pick another filter." action={{ label: 'Show all students', onClick: () => { setQuery(''); setFilter(null) } }} />}
+        emptyState={
+          <EmptyState
+            compact
+            module="stu"
+            title={query.trim() ? `No students match "${query.trim()}"` : 'No students match'}
+            description="Clear the search or pick another filter."
+            action={{ label: 'Clear filters', onClick: () => { setQuery(''); setFilter(null) } }}
+          />
+        }
       />
       {selected && (
         <SidePanel
@@ -261,7 +270,7 @@ function StaffTab() {
   const pending = leaves.filter((l) => l.status === 'pending').length
 
   const q = ((filters.q as string | undefined) ?? '').trim().toLowerCase()
-  const rows = staff.filter(
+  const rows = getAllStaff().filter(
     (s) => (!filters.type || s.type === filters.type) && (!q || [s.name, s.designation, s.employeeId, s.department].some((v) => v.toLowerCase().includes(q))),
   )
 

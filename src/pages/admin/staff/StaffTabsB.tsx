@@ -6,6 +6,7 @@ import type { StatusKey } from '@/lib/design'
 import { amountInWords, formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import {
   bellSchedule,
+  canSeeSalaries,
   getPayslipsFor,
   getSalaryAssignment,
   getSchoolSyllabus,
@@ -25,13 +26,14 @@ import {
   type StaffObservation,
   type SyllabusGapRow,
 } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useDataStore, useLiveData, useSession } from '@/store'
 import { DataTable, EmptyState, MoneyText, SectionCard, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { NEXT_EFFECTIVE } from '@/pages/admin/hr/meta'
+import { SalariesHidden } from '@/pages/admin/hr/SalariesHidden'
 import { Field, useStaffName } from '../students/studentsUi'
 
 const day = (iso: string) => formatDate(parseISODate(iso))
@@ -170,6 +172,8 @@ export function PayrollTab({ member }: { member: Staff }) {
   const templates = useDataStore((s) => s.salaryTemplates)
   const [editing, setEditing] = useState(false)
   const [viewing, setViewing] = useState<PayslipView | null>(null)
+  const role = useSession((s) => s.currentRole)
+  if (!canSeeSalaries(role)) return <SalariesHidden />
   const earnings = [{ name: 'Basic', amount: member.salary.basic }, ...member.salary.allowances]
   const gross = sum(earnings)
   const deductions = sum(member.salary.deductions)

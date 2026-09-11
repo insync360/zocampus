@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Award, Download, FileSpreadsheet, MessageSquare, UserPlus } from 'lucide-react'
 import { formatDate, formatNumber, parseISODate } from '@/lib/format'
-import { fullName, getGuardian, getLastRemarkDates, routes, schoolSections, schoolStats, TODAY_ISO, type Guardian, type Student } from '@/mock'
+import { fullName, getGuardian, getLastRemarkDates, getStudentsBelow75, routes, schoolSections, STUDENTS_BELOW_75, TODAY_ISO, type Guardian, type Student } from '@/mock'
 import { useLiveData } from '@/store'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -90,7 +90,10 @@ export default function StudentsList() {
     setFilters(next)
   }
 
-  const q = typeof filters.q === 'string' ? filters.q.trim().toLowerCase() : ''
+  // The same below-75% list as the dashboard alert, principal People, Reports and Ask AI.
+  const below75 = new Set(getStudentsBelow75().map((s) => s.id))
+  const rawQuery = typeof filters.q === 'string' ? filters.q.trim() : ''
+  const q = rawQuery.toLowerCase()
   const qDigits = q.replace(/\D/g, '')
   const matches = (r: Row) =>
     [fullName(r.student), r.student.admissionNo, r.guardian?.name ?? ''].some((v) => v.toLowerCase().includes(q)) ||
@@ -100,7 +103,7 @@ export default function StudentsList() {
       (!filters.class || r.className === filters.class) &&
       (!filters.section || r.sectionName === filters.section) &&
       (!filters.fee || r.student.feeStatus === filters.fee) &&
-      (!filters.below75 || (r.hasAttendance && r.student.attendancePct < 75)) &&
+      (!filters.below75 || below75.has(r.student.id)) &&
       (!filters.route || (filters.route === 'none' ? !r.student.routeId : r.student.routeId === filters.route)) &&
       (!q || matches(r)),
   )
@@ -206,6 +209,12 @@ export default function StudentsList() {
         }
       />
 
+      {filters.below75 && (
+        <p className="mb-3 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2">
+          {below75.size} {below75.size === 1 ? 'student' : 'students'} in the sample sections {below75.size === 1 ? 'is' : 'are'} below 75% attendance. The dashboard's{' '}
+          {STUDENTS_BELOW_75} counts the whole school, including sections whose registers are still on paper.
+        </p>
+      )}
       <DataTable
         label="Students"
         data={filtered}
@@ -229,11 +238,11 @@ export default function StudentsList() {
           <EmptyState
             compact
             module="stu"
-            title="No students match these filters"
+            title={rawQuery ? `No students match "${rawQuery}"` : 'No students match these filters'}
             description={
               filters.below75
-                ? `None of the ${formatNumber(data.students.length)} students on School OS are below 75%. The dashboard counts all ${formatNumber(schoolStats.students)} students, including sections not on School OS yet.`
-                : 'Clear the filters or search for a different name.'
+                ? 'Nobody else in these filters is below 75% attendance.'
+                : 'Clear the filters or search for a different name, admission number or guardian.'
             }
             action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
           />

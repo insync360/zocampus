@@ -8,6 +8,7 @@ import {
   getApprovedLeave,
   getCorrections,
   getPeriodRegister,
+  getPeriodSlot,
   getRegisterRecords,
   getSection,
   getStaff,
@@ -15,7 +16,6 @@ import {
   NOW_TIME,
   sectionLabel,
   subjectShort,
-  timetableSlots,
   TODAY_ISO,
   type AttendanceStatus,
   type Student,
@@ -66,18 +66,24 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   const submitted = existing.size > 0
   const register = getPeriodRegister(sectionId, period, date)
   const corrections = getCorrections(sectionId, date, period)
-  const weekday = parseISODate(date).getDay()
-  const slot = period ? timetableSlots.find((t) => t.sectionId === sectionId && t.day === weekday && t.period === period) : undefined
+  // The live timetable (with the day's substitute), so timetable edits reach the header.
+  const slot = period ? getPeriodSlot(sectionId, date, period) : undefined
   const markerId = register?.markedBy ?? slot?.teacherId ?? section?.classTeacherId
   const isToday = date === TODAY_ISO
 
-  const initial = () =>
-    Object.fromEntries(
-      roster.map((s) => {
-        const rec = existing.get(s.id)
-        return [s.id, rec ? asMark(rec.status) : getApprovedLeave(s.id, date) ? 'leave' : 'present']
-      }),
-    ) as Record<string, MarkStatus>
+  // A new period register starts from the morning register, as the console's does: students absent or on leave this
+  // morning start that way, so submitting it unchanged doesn't hide their absence from parents (who see the latest register).
+  const morning = period && !submitted ? getRegisterRecords(sectionId, date) : undefined
+  const absentThisMorning = (id: string) => morning?.get(id)?.status === 'absent'
+  const startFor = (s: Student): MarkStatus => {
+    const rec = existing.get(s.id)
+    if (rec) return asMark(rec.status)
+    if (getApprovedLeave(s.id, date)) return 'leave'
+    const am = morning?.get(s.id)?.status
+    return am === 'absent' || am === 'leave' ? am : 'present'
+  }
+  const initial = () => Object.fromEntries(roster.map((s) => [s.id, startFor(s)])) as Record<string, MarkStatus>
+  const carried = roster.filter((s) => absentThisMorning(s.id)).length
 
   const [statuses, setStatuses] = useState<Record<string, MarkStatus>>(initial)
   const [editing, setEditing] = useState(false)
@@ -201,6 +207,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           <span className="flex items-center gap-2.5">
             <Avatar name={fullName(s)} size="sm" />
             <span className="font-semibold text-ink">{fullName(s)}</span>
+            {absentThisMorning(s.id) && <span className="text-xs text-ink3">Absent in morning register</span>}
             {leave && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -298,6 +305,11 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
         <p className="mt-2 flex items-center gap-1.5 text-xs text-ink3">
           <Keyboard className="size-3.5" aria-hidden />
           Keyboard: ↑ ↓ move between students · P A L H V set the status · Enter goes to the next student
+        </p>
+      )}
+      {carried > 0 && (
+        <p className="mt-1 text-xs text-ink3">
+          {carried} {carried === 1 ? 'student was' : 'students were'} absent in the morning register and {carried === 1 ? 'starts' : 'start'} as absent. Mark P if they have arrived.
         </p>
       )}
 

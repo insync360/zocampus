@@ -12,6 +12,7 @@ import {
   getCollectionByHead,
   getCollectionSeries,
   getOutstandingByClass,
+  getSchoolFeeStats,
   getStudent,
   schoolStats,
   sectionLabel,
@@ -43,7 +44,7 @@ export function ReportsTab() {
   const [by, setBy] = useState<'day' | 'month'>('day')
   const [chequeFilters, setChequeFilters] = useState<FilterValues>({})
 
-  const fees = schoolStats.fees
+  const fees = getSchoolFeeStats()
   const series = getCollectionSeries(by)
   const heads = getCollectionByHead()
   const headTotal = heads.reduce((s, h) => s + h.amount, 0)

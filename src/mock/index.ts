@@ -8,8 +8,7 @@ import { useDataStore } from '@/store/data'
 import { TODAY, TODAY_ISO, NOW_TIME, bellSchedule, calendarEvents, holidayNames, lunchBreak, sections, subjects, routes } from './data/school'
 import { progressReports, reportRemarks } from './data/academics'
 import { staff } from './data/staff'
-import { guardians } from './data/students'
-import { timetableSlots } from './data/timetable'
+import { feeAccounts as fixtureFeeAccounts, guardians, payments as fixturePayments } from './data/students'
 import { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, ptmTakenSlots } from './data/comms'
 import { addDays } from './data/util'
 import type {
@@ -23,14 +22,16 @@ import type {
   Homework,
   Mark,
   ProgressReport,
+  DailyCollection,
   ReportRemark,
+  SchoolStats,
   Student,
   StudentLeaveRequest,
   SyllabusPlan,
   TimetableSlot,
 } from './types'
 import type { ModuleKey } from '@/lib/design'
-import { formatDate, formatINR, parseISODate } from '@/lib/format'
+import { formatDate, formatINR, formatTime, parseISODate } from '@/lib/format'
 
 export * from './types'
 export { school, academicYears, TODAY, TODAY_ISO, NOW_TIME, schoolStats, sections, subjects, bellSchedule, lunchBreak, routes, calendarEvents, feeStructures } from './data/school'
@@ -53,7 +54,7 @@ export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
 export { ASK_AI_SUGGESTIONS, expensesThisMonth } from './data/principal'
-import { coScholasticGrades, CO_SCHOLASTIC_AREAS } from './data/reportCards'
+import { coScholasticGrades, CO_SCHOLASTIC_AREAS, termRemarks } from './data/reportCards'
 export { CO_SCHOLASTIC_AREAS, CO_SCHOLASTIC_SCALE, TERMS } from './data/reportCards'
 import { COMM_TEMPLATES, ptmTakenBy, QUERY_TEAM } from './data/communication'
 import type { ConsolePtm, MessageTemplate } from './types'
@@ -463,9 +464,12 @@ export function getStudentLeaves(studentId: string): StudentLeaveRequest[] {
   return live().studentLeaves.filter((l) => l.studentId === studentId)
 }
 
-/** The holiday's name if the school is closed that day (past holidays and calendar holidays). */
+/**
+ * The holiday's name if the school is closed that day. One source: HR's editable holiday list (HR → Holidays), plus any
+ * holiday added in Communication → Calendar this session. The fixture calendar's holidays are the same days as HR's list.
+ */
 export function getHoliday(iso: string): string | undefined {
-  return holidayNames[iso] ?? getCalendarEvents().find((e) => e.type === 'holiday' && e.date <= iso && iso <= (e.endDate ?? e.date))?.title
+  return findHoliday(iso)?.name ?? live().extraEvents.find((e) => e.type === 'holiday' && e.date <= iso && iso <= (e.endDate ?? e.date))?.title
 }
 
 /** Calendar events on a date, including multi-day events that span it. */
@@ -672,16 +676,22 @@ export function getPtmBooking(studentId: string, eventId: string = PTM.eventId) 
   return live().ptmBookings.find((b) => b.eventId === eventId && b.studentId === studentId)
 }
 
-/** Every 15-minute PTM slot with a teacher: free, taken by another parent, or this student's booking. */
+/**
+ * Every PTM slot with a teacher for one PTM (the fixture PTM on 12 Sep, or one set up in Communication → PTM): free,
+ * taken by another parent, or this student's booking. Other families' fixture bookings only apply to the fixture PTM.
+ */
 export function getPtmSlots(staffId: string, studentId: string, eventId: string = PTM.eventId) {
   const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
   const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const setup = getPtmSetups().find((p) => p.eventId === eventId)
+  const { start, end, slotMinutes } = setup ?? PTM
+  const others = eventId === PTM.eventId ? (ptmTakenSlots[staffId] ?? []) : []
   const bookings = live().ptmBookings.filter((b) => b.eventId === eventId && b.staffId === staffId)
   const slots: { time: string; status: 'free' | 'taken' | 'mine' }[] = []
-  for (let m = toMin(PTM.start); m < toMin(PTM.end); m += PTM.slotMinutes) {
+  for (let m = toMin(start); m < toMin(end); m += slotMinutes) {
     const time = toTime(m)
     const mine = bookings.some((b) => b.time === time && b.studentId === studentId)
-    const taken = (ptmTakenSlots[staffId] ?? []).includes(time) || bookings.some((b) => b.time === time && b.studentId !== studentId)
+    const taken = others.includes(time) || bookings.some((b) => b.time === time && b.studentId !== studentId)
     slots.push({ time, status: mine ? 'mine' : taken ? 'taken' : 'free' })
   }
   return slots
@@ -706,10 +716,10 @@ export function getReportsFor(studentId: string): ProgressReport[] {
 /** Tomorrow's date: the default due date for new homework. */
 export const TOMORROW_ISO = addDays(TODAY_ISO, 1)
 
-/** The class-subjects a teacher teaches (from the timetable), highest class first: 10-A Maths, 9-B Maths, 8-A Maths. */
+/** The class-subjects a teacher teaches (from the live timetable), highest class first: 10-A Maths, 9-B Maths, 8-A Maths. */
 export function getTeacherClassSubjects(teacherId: string): ClassSubject[] {
   const found = new Map<string, ClassSubject>()
-  for (const t of timetableSlots) {
+  for (const t of live().timetable) {
     const key = `${t.sectionId}|${t.subjectId}`
     if (t.teacherId === teacherId && !found.has(key)) found.set(key, { sectionId: t.sectionId, subjectId: t.subjectId })
   }
@@ -972,6 +982,21 @@ export function getLowestAttendance(n: number): Student[] {
   return [...live().students].sort((a, b) => a.attendancePct - b.attendancePct || a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo).slice(0, n)
 }
 
+/** The attendance level the school flags ("below 75%"). */
+export const ATTENDANCE_THRESHOLD = 75
+
+/**
+ * Students on School OS with attendance records who are below 75% this term, lowest first: the one list behind the
+ * dashboard and principal alert, the console's ?filter=below75, principal People, the Reports below-threshold report
+ * and Ask AI. These are the sample sections' share (3 chronic absentees in 10-A) of the whole-school STUDENTS_BELOW_75.
+ */
+export function getStudentsBelow75(): Student[] {
+  const withRecords = new Set(live().attendance.map((r) => r.studentId))
+  return live()
+    .students.filter((s) => withRecords.has(s.id) && s.attendancePct < ATTENDANCE_THRESHOLD)
+    .sort((a, b) => a.attendancePct - b.attendancePct || a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo)
+}
+
 /** Every staff leave request: pending first, then newest. */
 export function getAllLeaveRequests(): LeaveRequest[] {
   return [...live().leaveRequests].sort(
@@ -1057,7 +1082,7 @@ export function getPreviousPublishedExam(examId: string): Exam | undefined {
 /**
  * Everything on a student's CBSE-style report card for an exam: marks and grades (getExamResult), guardians, the class
  * teacher and principal, attendance so far this year (daily view), co-scholastic grades and the class teacher's
- * remark from the latest monthly report.
+ * term remark (termRemarks; the monthly reports keep their "this month" remarks).
  */
 export function getReportCard(studentId: string, examId: string) {
   const student = getStudent(studentId)
@@ -1067,7 +1092,6 @@ export function getReportCard(studentId: string, examId: string) {
   const guardians = getGuardiansOf(studentId)
   const records = getDailyAttendance(studentId, '').filter((r) => r.status !== 'holiday')
   const attended = records.reduce((a, r) => a + (r.status === 'present' || r.status === 'late' ? 1 : r.status === 'halfday' ? 0.5 : 0), 0)
-  const report = getReportsFor(studentId)[0]
   const grades = coScholasticGrades[studentId]
   return {
     student,
@@ -1078,7 +1102,7 @@ export function getReportCard(studentId: string, examId: string) {
     mother: guardians.find((g) => g.relation === 'mother')?.name,
     attendance: { attended, working: records.length, pct: attendancePctOf(records), from: records[0]?.date, to: records[records.length - 1]?.date },
     coScholastic: CO_SCHOLASTIC_AREAS.map((area, i) => ({ area, grade: grades?.[i] ?? 'B' })),
-    remark: report ? getReportRemark(report.id, studentId).observation : `${student.firstName} is making steady progress.`,
+    remark: termRemarks[studentId] ?? `${student.firstName} has made steady progress this term.`,
     published: result.exam.status === 'published',
   }
 }
@@ -1494,9 +1518,13 @@ export function getAttentionAlerts(): AttentionAlert[] {
   const behind = new Set(behindRows.map((r) => r.sectionId))
   const weekStart = addDays(TODAY_ISO, 1 - TODAY.getDay())
   const stale = [...new Set(syllabus.filter((r) => !r.lastUpdated || r.lastUpdated < weekStart).map((r) => r.teacherId))]
-  const unmarked = getSchoolRegisters().filter((r) => r.present == null || (r.markedAt ?? '') > '10:30')
+  // Registers still open drive the count; sections marked after 10:30 drop out of it and are named as "marked late".
+  const registers = getSchoolRegisters()
+  const unmarked = registers.filter((r) => r.present == null)
+  const late = registers.filter((r) => r.present != null && (r.markedAt ?? '') > '10:30')
   const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= TODAY_ISO)
-  const { fees } = consoleStats
+  const fees = getSchoolFeeStats()
+  const belowHere = getStudentsBelow75().length
 
   const alerts: AttentionAlert[] = [
     {
@@ -1506,7 +1534,13 @@ export function getAttentionAlerts(): AttentionAlert[] {
       title: `${plural(behind.size, 'class', 'classes')} more than 10% behind syllabus`,
       meta: behindRows.map((r) => `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)} (${r.gap}% behind)`).join(', '),
     },
-    { kind: 'low-attendance', status: 'warn', count: STUDENTS_BELOW_75, title: `${STUDENTS_BELOW_75} students below 75% attendance`, meta: 'This term, across the school' },
+    {
+      kind: 'low-attendance',
+      status: 'warn',
+      count: STUDENTS_BELOW_75,
+      title: `${STUDENTS_BELOW_75} students below ${ATTENDANCE_THRESHOLD}% attendance`,
+      meta: `This term, across the school · ${belowHere} of them in the sample sections`,
+    },
     {
       kind: 'stale-progress',
       status: 'warn',
@@ -1526,16 +1560,73 @@ export function getAttentionAlerts(): AttentionAlert[] {
       status: 'neutral',
       count: unmarked.length,
       title: `${plural(unmarked.length, 'class', 'classes')} not marked by 10:30`,
-      meta: unmarked.map((r) => `${r.label} (${r.classTeacher})`).join(', '),
+      meta: [
+        unmarked.map((r) => `${r.label} (${r.classTeacher})`).join(', '),
+        late.length ? `marked late: ${late.map((r) => `${r.label} at ${formatTime(r.markedAt ?? '')}`).join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     },
   ]
   return alerts.filter((a) => a.count > 0)
 }
 
-/** Whole-school fee collections: the last `days` days (ending today) and the `days` before them. */
+// ── Whole-school fee figures with this session's collections ──
+const fixturePaymentIds = new Set(fixturePayments.map((p) => p.id))
+const overdueOf = (a: FeeAccount) => a.instalments.filter((i) => i.dueDate < TODAY_ISO).reduce((t, i) => t + instalmentRemaining(i), 0)
+const fixtureOverdue = new Map(fixtureFeeAccounts.map((a) => [a.studentId, overdueOf(a)]))
+
+/** Payments made in this session (the fees counter, parents paying online), which the whole-school fixtures don't know about. */
+function sessionPayments(): Payment[] {
+  return live().payments.filter((p) => p.status === 'success' && !fixturePaymentIds.has(p.id))
+}
+
+/**
+ * The whole-school fee tiles (dashboard, Fees reports, Principal Today and Money, Ask AI, the fees alert): the schoolStats
+ * figures plus this session's collections. Outstanding means past the due date, so it falls by the overdue part a
+ * payment or concession cleared; the collection rate is worked out against the same fees billed so far.
+ */
+export function getSchoolFeeStats(): SchoolStats['fees'] {
+  const base = consoleStats.fees
+  const session = sessionPayments()
+  const month = TODAY_ISO.slice(0, 7)
+  let cleared = 0
+  let clearedStudents = 0
+  for (const a of live().feeAccounts) {
+    const now = overdueOf(a)
+    const before = fixtureOverdue.get(a.studentId)
+    if (before === undefined) {
+      cleared -= now
+      if (now > 0) clearedStudents -= 1
+      continue
+    }
+    cleared += before - now
+    if (before > 0 && now === 0) clearedStudents += 1
+    if (before === 0 && now > 0) clearedStudents -= 1
+  }
+  const billedSoFar = base.outstanding / (1 - base.collectionRate)
+  const outstanding = Math.max(0, base.outstanding - cleared)
+  return {
+    collectedToday: base.collectedToday + sumAmount(session.filter((p) => p.date === TODAY_ISO)),
+    collectedThisMonth: base.collectedThisMonth + sumAmount(session.filter((p) => p.date.startsWith(month))),
+    outstanding,
+    outstandingStudents: Math.max(0, base.outstandingStudents - clearedStudents),
+    collectionRate: Math.min(1, 1 - outstanding / billedSoFar),
+  }
+}
+
+/** The whole-school daily collections (feeCollections) with this session's payments added on their dates. */
+function dailyCollections(): DailyCollection[] {
+  const extra = new Map<string, number>()
+  for (const p of sessionPayments()) extra.set(p.date, (extra.get(p.date) ?? 0) + p.amount)
+  return extra.size ? feeCollections.map((d) => ({ ...d, amount: d.amount + (extra.get(d.date) ?? 0) })) : feeCollections
+}
+
+/** Whole-school fee collections: the last `days` days (ending today) and the `days` before them. Includes this session's payments. */
 export function getFeeCollection(days = 30) {
-  const current = feeCollections.slice(-days)
-  const previous = feeCollections.slice(-2 * days, -days)
+  const all = dailyCollections()
+  const current = all.slice(-days)
+  const previous = all.slice(-2 * days, -days)
   const total = current.reduce((s, d) => s + d.amount, 0)
   const previousTotal = previous.reduce((s, d) => s + d.amount, 0)
   return { current, previous, total, previousTotal, changePct: previousTotal ? ((total - previousTotal) / previousTotal) * 100 : null }
@@ -1709,6 +1800,18 @@ function withSubstitutions(slots: TimetableSlot[], date: Date): TimetableSlot[] 
     const sub = subs.find((s) => s.sectionId === t.sectionId && s.period === t.period)
     return sub ? { ...t, id: `sub-${sub.id}`, teacherId: sub.substituteId } : t
   })
+}
+
+/**
+ * The live timetable's slot for a section's period on a date, with that day's substitute in place (id "sub-…",
+ * teacherId = the substitute). The registers' headers and history labels read it, so timetable edits reach them.
+ */
+export function getPeriodSlot(sectionId: string, iso: string, period: number): TimetableSlot | undefined {
+  const date = parseISODate(iso)
+  return withSubstitutions(
+    live().timetable.filter((t) => t.sectionId === sectionId && t.day === date.getDay() && t.period === period),
+    date,
+  )[0]
 }
 
 /** Substitutions on a date, in period order. */
@@ -1972,12 +2075,13 @@ export function getCheques(): ChequeEntry[] {
  * month carries `startsOn`; the current month carries `toDate`.
  */
 export function getCollectionSeries(by: 'day' | 'month'): { key: string; amount: number; startsOn?: string; toDate?: boolean }[] {
-  if (by === 'day') return feeCollections.slice(-30).map((d) => ({ key: d.date, amount: d.amount }))
-  const first = feeCollections[0]?.date ?? TODAY_ISO
-  const months = [...new Set(feeCollections.map((d) => d.date.slice(0, 7)))]
+  const all = dailyCollections()
+  if (by === 'day') return all.slice(-30).map((d) => ({ key: d.date, amount: d.amount }))
+  const first = all[0]?.date ?? TODAY_ISO
+  const months = [...new Set(all.map((d) => d.date.slice(0, 7)))]
   return months.map((key) => ({
     key,
-    amount: sumAmount(feeCollections.filter((d) => d.date.startsWith(key))),
+    amount: sumAmount(all.filter((d) => d.date.startsWith(key))),
     startsOn: key === first.slice(0, 7) && !first.endsWith('-01') ? first : undefined,
     toDate: key === TODAY_ISO.slice(0, 7) || undefined,
   }))
@@ -2240,7 +2344,7 @@ export function getStaffOnLeave(iso: string): LeaveRequest[] {
 /** Every staff member's balance (from the staff record) and the days waiting for approval. */
 export function getStaffLeaveBalances() {
   const pending = live().leaveRequests.filter((l) => l.status === 'pending')
-  return staff.map((s) => ({
+  return getAllStaff().map((s) => ({
     staff: s,
     balance: getLeaveBalance(s.id),
     pendingDays: pending.filter((l) => l.staffId === s.id).reduce((t, l) => t + leaveDaysOf(l), 0),
@@ -2334,7 +2438,10 @@ export function getPayrollRows(month: string): PayrollRow[] {
   if (run?.rows) return run.rows
   const slips = staffPayslips.filter((p) => p.month === month)
   if (slips.length) return slips.map((p) => rowFromPayslip(p, month))
-  return staff.map((s) => computePayrollRow(s, month))
+  // Everyone on the staff by the end of the month, including people added with Add staff this session.
+  return getAllStaff()
+    .filter((s) => s.joiningDate <= `${month}-${String(daysInMonth(month)).padStart(2, '0')}`)
+    .map((s) => computePayrollRow(s, month))
 }
 
 type PayrollAmount = 'basic' | 'allowances' | 'reimbursements' | 'gross' | 'pf' | 'esi' | 'pt' | 'tds' | 'other' | 'net'
@@ -2608,7 +2715,7 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   const published = exams.filter((e) => e.status === 'published')
   return [
     unmarked.length
-      ? opsCheck('attendance', 'Attendance registers', 'missing', `Today's register not marked in ${unmarked.map((r) => r.label).join(' and ')}`, { label: 'Fix', to: '/admin/reports/attendance-register?status=unmarked' })
+      ? opsCheck('attendance', 'Attendance registers', 'missing', `Today's register not marked in ${unmarked.map((r) => r.label).join(' and ')}`, { label: 'Fix', to: '/admin/attendance?filter=unmarked' })
       : opsCheck('attendance', 'Attendance registers', 'complete', `All ${schoolSections.length} registers marked today`),
     closed
       ? opsCheck('daybook', 'Fee receipts and day book', 'complete', "Today's counter is closed")
@@ -2633,6 +2740,16 @@ export function roleCanViewFees(role: string | null | undefined): boolean {
   if (role === 'teacher') return fieldPermissions.teachersSeeFeeStatus
   const row = APP_ROLE_PERMISSION[role]
   return Boolean(row && permissions[row].fin?.includes('view'))
+}
+
+/**
+ * Settings → Roles & permissions → "HM can see salaries": the accountant always sees pay figures; the admin / HM and the
+ * principal see them while the flag is on (HR payroll and salary structures, a staff profile's Payroll tab).
+ */
+export function canSeeSalaries(role: string | null | undefined): boolean {
+  if (role === 'accountant') return true
+  if (role === 'admin' || role === 'principal') return live().fieldPermissions.hmSeesSalaries
+  return false
 }
 
 /** Settings → Audit log, newest first (the later entry first within the same minute). */

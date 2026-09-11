@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
-import { getSalaryAssignment, getStaff, staff, TODAY_ISO, type SalaryComponent, type SalaryComponentKind, type SalaryTemplate, type SalaryTemplateId, type Staff } from '@/mock'
+import { getAllStaff, getSalaryAssignment, getStaff, TODAY_ISO, type SalaryComponent, type SalaryComponentKind, type SalaryTemplate, type SalaryTemplateId, type Staff } from '@/mock'
 import { useDataStore, useSession } from '@/store'
 import { DataTable, Dialog, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -23,9 +23,9 @@ export function StructuresTab() {
   const [assigning, setAssigning] = useState<{ staff: Staff; templateId: SalaryTemplateId } | null>(null)
   const [filters, setFilters] = useState<FilterValues>({})
 
-  const countOn = (id: SalaryTemplateId) => staff.filter((s) => getSalaryAssignment(s.id).current?.templateId === id).length
+  const countOn = (id: SalaryTemplateId) => getAllStaff().filter((s) => getSalaryAssignment(s.id).current?.templateId === id).length
   const q = String(filters.q ?? '').toLowerCase()
-  const rows = staff.filter(
+  const rows = getAllStaff().filter(
     (s) => (!q || s.name.toLowerCase().includes(q) || s.designation.toLowerCase().includes(q)) && (!filters.template || getSalaryAssignment(s.id).current?.templateId === filters.template),
   )
   const nameOf = (id?: SalaryTemplateId) => templates.find((t) => t.id === id)?.name ?? id

@@ -161,8 +161,13 @@ const MERIT = new Set(['stu-10a-07', 'stu-9b-10', 'stu-8a-21'])
 // ── Attendance: 60 school days of history ending yesterday, plus today's morning register ──
 export const HISTORY_DAYS = schoolDaysBack(addDays(TODAY_ISO, -1), 60, pastHolidays)
 const STREAK_DAYS = new Set(HISTORY_DAYS.slice(-3))
-/** Absent the last 3 school days in a row (drives the principal's alert). */
+/**
+ * Absent the last 3 school days in a row (drives the principal's alert). They are also the sample sections' chronic
+ * absentees: each misses every nth school day on top of their usual absences, so all three end up below 75% and the
+ * whole-school "18 students below 75%" alert has real names behind it (3 of the 18 are in the sample sections).
+ */
 export const ABSENT_STREAK_IDS = ['stu-10a-05', 'stu-10a-18', 'stu-10a-33']
+const CHRONIC_EVERY: Record<string, number> = { 'stu-10a-05': 4, 'stu-10a-18': 5, 'stu-10a-33': 5 }
 const RAHUL_DAYS: Record<string, AttendanceStatus> = {
   '2026-07-14': 'absent', '2026-08-12': 'absent', '2026-08-27': 'absent', '2026-08-04': 'halfday', '2026-07-08': 'late', '2026-09-02': 'late',
 }
@@ -170,7 +175,10 @@ const RAHUL_DAYS: Record<string, AttendanceStatus> = {
 function statusFor(studentId: string, date: string, rate: number): AttendanceStatus {
   if (studentId === 'stu-rahul') return RAHUL_DAYS[date] ?? 'present'
   if (ABSENT_STREAK_IDS.includes(studentId) && STREAK_DAYS.has(date)) return 'absent'
+  // Draw first so the chronic days don't shift the random stream (every other student's history stays as it was).
   const r = rng.next()
+  const every = CHRONIC_EVERY[studentId]
+  if (every && HISTORY_DAYS.indexOf(date) % every === 1) return 'absent'
   if (r < rate) return 'absent'
   if (r < rate + 0.004) return 'leave'
   if (r < rate + 0.02) return 'late'

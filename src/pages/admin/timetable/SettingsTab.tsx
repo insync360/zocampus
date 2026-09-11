@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatTime } from '@/lib/format'
 import {
+  bellSchedule,
   getSectionSubjects,
   getSectionTimetable,
   getSubjectTeacher,
@@ -153,6 +154,10 @@ export function SettingsTab({ focusSectionId }: { focusSectionId?: string }) {
         </SectionCard>
 
         <SectionCard title="Period timings" aside={`${draft.periodsPerDay} periods · ${formatTime(draft.bells[0].startTime)}–${formatTime(draft.bells[draft.bells.length - 1].endTime)}`}>
+          <p className="border-b border-line bg-paper2 px-4 py-2.5 text-xs text-ink2">
+            Builder only: these timings shape this grid. Teacher Today, the parent timetable and the registers keep the school bell schedule (
+            {bellSchedule.length} periods, {formatTime(bellSchedule[0].startTime)}–{formatTime(bellSchedule[bellSchedule.length - 1].endTime)}).
+          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm" aria-label="Period timings">
               <thead>
