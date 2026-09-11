@@ -110,6 +110,13 @@ export function getFeeAccount(studentId: string) {
   return live().feeAccounts.find((a) => a.studentId === studentId)
 }
 
+/** A student's payments, newest first. */
+export function getPayments(studentId: string) {
+  return live()
+    .payments.filter((p) => p.studentId === studentId)
+    .sort((a, b) => `${b.date}${b.time ?? ''}`.localeCompare(`${a.date}${a.time ?? ''}`) || b.receiptNo.localeCompare(a.receiptNo))
+}
+
 export function getHomework(sectionId: string): Homework[] {
   return live()
     .homework.filter((h) => h.sectionId === sectionId)

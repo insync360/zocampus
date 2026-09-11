@@ -240,11 +240,15 @@ export interface FeeStructure {
 }
 
 export interface FeeInstalment {
+  /** "Term 1" */
   name: string
   dueDate: ISODate
   amount: number
   status: FeeStatus
+  /** Amount paid so far towards a part-paid instalment (status stays due/overdue until covered). */
+  paidAmount?: number
   paidOn?: ISODate
+  /** Latest receipt that paid towards this instalment. */
   receiptNo?: string
 }
 
@@ -268,9 +272,11 @@ export interface Payment {
   amount: number
   mode: PaymentMode
   receiptNo: string
-  /** e.g. "Instalment 2" */
+  /** What it paid for, e.g. "Term 2" or "Term 3 (part)" */
   head: string
   status: 'success' | 'pending' | 'failed'
+  /** "11:05" for payments made in the app */
+  time?: string
 }
 
 export type Channel = 'push' | 'whatsapp' | 'sms'

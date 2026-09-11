@@ -16,7 +16,8 @@ import type {
   StudentLeaveRequest,
   SyllabusPlan,
 } from '@/mock/types'
-import { TODAY_ISO } from '@/mock/data/school'
+import { NOW_TIME, TODAY_ISO } from '@/mock/data/school'
+import { instalmentRemaining, nextReceiptNo } from '@/lib/fees'
 import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, students } from '@/mock/data/students'
 import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
 import { leaveRequests } from '@/mock/data/staff'
@@ -64,6 +65,11 @@ interface DataActions {
   markAnnouncementRead: (id: string) => void
   /** Pays the named instalments in full. Returns the payment (one receipt per transaction). */
   recordPayment: (input: { studentId: string; instalmentNames: string[]; mode: PaymentMode; date?: string }) => Payment | undefined
+  /**
+   * Pays any amount up to the total due. Settles the oldest instalments first; a part-paid instalment
+   * keeps its status until covered. One receipt per payment.
+   */
+  payFees: (input: { studentId: string; amount: number; mode: PaymentMode; date?: string; time?: string }) => Payment | undefined
   applyStudentLeave: (req: Omit<StudentLeaveRequest, 'id' | 'status' | 'appliedOn'>) => StudentLeaveRequest
   /** For the class teacher's Requests tab. */
   setStudentLeaveStatus: (id: string, status: StudentLeaveRequest['status']) => void
@@ -167,7 +173,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
     if (!toPay.length) return undefined
 
     const amount = toPay.reduce((sum, i) => sum + i.amount, 0)
-    const receiptNo = `APS/26-27/${String(get().payments.length + 1).padStart(5, '0')}`
+    const receiptNo = nextReceiptNo(get().payments)
     const payment: Payment = { id: newId('pay'), studentId, date, amount, mode, receiptNo, head: toPay.map((i) => i.name).join(', '), status: 'success' }
 
     set((s) => {
@@ -186,6 +192,43 @@ export const useDataStore = create<DataState>()((set, get) => ({
         students: s.students.map((st) => (st.id === studentId ? { ...st, feeStatus } : st)),
       }
     })
+    return payment
+  },
+
+  payFees: ({ studentId, amount, mode, date = TODAY_ISO, time = NOW_TIME }) => {
+    const account = get().feeAccounts.find((a) => a.studentId === studentId)
+    if (!account) return undefined
+    const outstanding = account.instalments.reduce((s, i) => s + instalmentRemaining(i), 0)
+    const pay = Math.min(Math.round(amount), outstanding)
+    if (pay <= 0) return undefined
+
+    const receiptNo = nextReceiptNo(get().payments)
+    const heads: string[] = []
+    let left = pay
+    const instalments = account.instalments.map((inst) => {
+      const remaining = instalmentRemaining(inst)
+      if (!remaining || !left) return inst
+      const part = Math.min(remaining, left)
+      left -= part
+      const paidSoFar = (inst.paidAmount ?? 0) + part
+      if (paidSoFar >= inst.amount) {
+        heads.push(inst.name)
+        return { ...inst, status: 'paid' as const, paidAmount: inst.amount, paidOn: date, receiptNo }
+      }
+      heads.push(`${inst.name} (part)`)
+      return { ...inst, paidAmount: paidSoFar, receiptNo }
+    })
+
+    const payment: Payment = { id: newId('pay'), studentId, date, time, amount: pay, mode, receiptNo, head: heads.join(', '), status: 'success' }
+    const due = account.due - pay
+    const overdue = instalments.some((i) => instalmentRemaining(i) > 0 && i.dueDate < TODAY_ISO)
+    const feeStatus = overdue ? ('overdue' as const) : due <= 0 ? ('paid' as const) : ('due' as const)
+
+    set((s) => ({
+      feeAccounts: s.feeAccounts.map((a) => (a.studentId === studentId ? { ...a, instalments, paid: a.paid + pay, due } : a)),
+      payments: [...s.payments, payment],
+      students: s.students.map((st) => (st.id === studentId ? { ...st, feeStatus } : st)),
+    }))
     return payment
   },
 

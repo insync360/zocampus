@@ -154,7 +154,7 @@ for (const [older, younger] of [['sec-9b:3', 'sec-6b:15'], ['sec-10a:25', 'sec-8
   FIXED[younger] = { family }
 }
 
-/** Younger siblings get a sibling concession; three students hold a merit scholarship. */
+/** Younger siblings get a ₹3,000 sibling discount; three students hold a merit scholarship. */
 const MERIT = new Set(['stu-10a-07', 'stu-9b-10', 'stu-8a-21'])
 
 // ── Attendance: 60 school days of history ending yesterday, plus today's morning register ──
@@ -206,7 +206,7 @@ function feeAccountFor(student: Student, className: string, isYoungerSibling: bo
   const structure = feeStructures.find((f) => f.className === className)!
   const heads = structure.heads.filter((h) => h.name !== 'Transport' || student.routeId)
   const concessions: LineItem[] = []
-  if (isYoungerSibling) concessions.push({ name: 'Sibling concession', amount: 2_000 })
+  if (isYoungerSibling) concessions.push({ name: 'Sibling discount', amount: 3_000 })
   if (MERIT.has(student.id)) concessions.push({ name: 'Merit scholarship', amount: 5_000 })
   const annualFee = sum(heads) - sum(concessions)
   const part = round100(annualFee / 3)
@@ -220,9 +220,9 @@ function feeAccountFor(student: Student, className: string, isYoungerSibling: bo
     const paid = i === 0 || (i === 1 && behaviour !== 'overdue') || (i === 2 && behaviour === 'full')
     if (!paid) return { name: inst.name, dueDate: inst.dueDate, amount, status: inst.dueDate < TODAY_ISO ? 'overdue' : 'due' }
 
-    let paidOn = i === 0 ? `2026-04-0${rng.int(1, 9)}` : i === 1 ? `2026-07-0${rng.int(1, 9)}` : rng.chance(0.15) ? TODAY_ISO : addDays('2026-08-20', rng.int(0, 20))
+    let paidOn = i === 0 ? `2026-06-0${rng.int(1, 9)}` : i === 1 ? `2026-07-0${rng.int(1, 9)}` : rng.chance(0.15) ? TODAY_ISO : addDays('2026-08-20', rng.int(0, 20))
     let mode = rng.pick(MODES)
-    if (student.id === 'stu-rahul') [paidOn, mode] = i === 0 ? ['2026-04-08', 'upi'] : ['2026-07-09', 'netbanking']
+    if (student.id === 'stu-rahul') [paidOn, mode] = i === 0 ? ['2026-06-10', 'upi'] : ['2026-07-10', 'netbanking']
 
     const done: FeeInstalment = { name: inst.name, dueDate: inst.dueDate, amount, status: 'paid', paidOn }
     pendingPayments.push({
@@ -305,7 +305,7 @@ export const studentLeaveRequests: StudentLeaveRequest[] = [
 export const payments: Payment[] = pendingPayments
   .sort((a, b) => a.payment.date.localeCompare(b.payment.date) || a.payment.studentId.localeCompare(b.payment.studentId))
   .map(({ payment, instalment }, i) => {
-    const receiptNo = `APS/26-27/${String(i + 1).padStart(5, '0')}`
+    const receiptNo = `AY26-${String(i + 1).padStart(4, '0')}`
     instalment.receiptNo = receiptNo
     return { ...payment, id: `pay-${i + 1}`, receiptNo }
   })

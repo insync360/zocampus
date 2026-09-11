@@ -96,7 +96,7 @@ export const calendarEvents: CalendarEvent[] = [
   { id: 'ev-ptm', title: 'Parent-teacher meeting', date: '2026-09-12', type: 'ptm' },
   { id: 'ev-ganesh', title: 'Ganesh Chaturthi', date: '2026-09-14', type: 'holiday' },
   { id: 'ev-ut2', title: 'Unit Test 2 begins', date: '2026-09-15', type: 'exam' },
-  { id: 'ev-fee3', title: 'Fee instalment 3 due', date: '2026-09-15', type: 'fee_due' },
+  { id: 'ev-fee3', title: 'Term 3 fees due', date: '2026-09-15', type: 'fee_due' },
   { id: 'ev-sci', title: 'Science exhibition', date: '2026-09-25', type: 'event' },
   { id: 'ev-gandhi', title: 'Gandhi Jayanti', date: '2026-10-02', type: 'holiday' },
   { id: 'ev-midres', title: 'Mid-term results to parents', date: '2026-10-05', type: 'event' },
@@ -105,7 +105,7 @@ export const calendarEvents: CalendarEvent[] = [
   { id: 'ev-board', title: 'Class 10 board exam orientation', date: '2026-10-31', type: 'event' },
 ]
 
-const INSTALMENT_DATES = ['2026-04-10', '2026-07-10', '2026-09-15']
+const INSTALMENT_DATES = ['2026-06-10', '2026-07-10', '2026-09-15']
 
 function structure(className: string, tuition: number, activities: number, exam: number): FeeStructure {
   const heads = [
@@ -120,7 +120,7 @@ function structure(className: string, tuition: number, activities: number, exam:
     className,
     heads,
     instalments: INSTALMENT_DATES.map((dueDate, i) => ({
-      name: `Instalment ${i + 1}`,
+      name: `Term ${i + 1}`,
       dueDate,
       amount: i < 2 ? part : total - part * 2,
     })),

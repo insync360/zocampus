@@ -7,6 +7,7 @@ import PlaceholderPage from '@/pages/PlaceholderPage'
 import ParentHome from '@/pages/parent/ParentHome'
 import ParentAttendance from '@/pages/parent/ParentAttendance'
 import ParentLearning from '@/pages/parent/learning/ParentLearning'
+import ParentFees from '@/pages/parent/ParentFees'
 import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -16,6 +17,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/parent': <ParentHome />,
   '/parent/attendance': <ParentAttendance />,
   '/parent/learning': <ParentLearning />,
+  '/parent/fees': <ParentFees />,
 }
 
 /** Child routes for a portal: a built screen if there is one, otherwise the placeholder. */
@@ -45,6 +47,7 @@ export default function App() {
         {portalRoutes('admin')}
       </Route>
       <Route path="/print/timetable/:sectionId" element={<PrintPlaceholder kind="timetable" />} />
+      <Route path="/print/receipt/:id" element={<PrintPlaceholder kind="receipt" />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/debug" element={<Debug />} />
       <Route path="*" element={<Navigate to="/switch" replace />} />
