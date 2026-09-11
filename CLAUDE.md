@@ -47,12 +47,24 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 | `src/components/shell/` | The app shell: `AppShell` (layout + role guard), `Sidebar` (+ parent child switcher), `TopBar`, `GlobalSearch`, `Notifications`, and `nav.ts`. **`nav.ts` is the single source of the menus**: per-role `NAV` groups, `visibleNav` (hides switched-off modules), `findActiveItem` (longest path wins) and `portalPaths` (route generation). |
 | `src/components/parent/` | Pieces shared by parent screens: `ApplyLeavePanel` (student leave SidePanel, used on Home and Attendance) and `PayFeesDialog` (amount + method → 1.5 s processing → receipt; records the payment when it succeeds). |
 | `src/lib/fees.ts` | `instalmentRemaining`, `nextReceiptNo` (AY26-0001 series), `PAYMENT_MODE_LABEL`. (`src/lib/grades.ts` has `cbseGrade`.) |
-| `src/pages/parent/` | Parent screens: `ParentHome` (/parent) + `BusPanel`; `ParentAttendance` (/parent/attendance) + `AttendanceCalendar` (month grid, `DAY_META` dot colours, `LEAVE_STATUS` labels); `learning/ParentLearning` (/parent/learning, `?tab=homework|timetable|marks|reports`) with `HomeworkTab`, `TimetableTab`, `MarksTab`, `ReportsTab`. `ParentFees` (/parent/fees); `inbox/ParentInbox` (/parent/inbox, `?tab=circulars|messages|calendar|gallery|queries`, `?to=<staffId>` opens that teacher's thread, `?date=YYYY-MM-DD` opens the calendar on that day) with `CircularsTab`, `MessagesTab`, `CalendarTab` (+ PTM booking panel), `GalleryTab`, `QueriesTab`, and a shared `Chat` (`ChatThread` + `Composer`). `src/pages/print/PrintPlaceholder` serves `/print/timetable/:sectionId`, `/print/receipt/:id` (payment id), `/print/payslip/:id`, `/print/certificate/:id` and `/print/register/:sectionId/:month` until print layouts exist. |
+| `src/pages/parent/` | Parent screens: `ParentHome` (/parent) + `BusPanel`; `ParentAttendance` (/parent/attendance) + `AttendanceCalendar` (month grid, `DAY_META` dot colours, `LEAVE_STATUS` labels); `learning/ParentLearning` (/parent/learning, `?tab=homework|timetable|marks|reports`) with `HomeworkTab`, `TimetableTab`, `MarksTab`, `ReportsTab`. `ParentFees` (/parent/fees); `inbox/ParentInbox` (/parent/inbox, `?tab=circulars|messages|calendar|gallery|queries`, `?to=<staffId>` opens that teacher's thread, `?date=YYYY-MM-DD` opens the calendar on that day) with `CircularsTab`, `MessagesTab`, `CalendarTab` (+ PTM booking panel), `GalleryTab`, `QueriesTab`, and a shared `Chat` (`ChatThread` + `Composer`). `src/pages/print/PrintPlaceholder` serves `/print/timetable/:sectionId`, `/print/receipt/:id` (payment id), `/print/payslip/:id`, `/print/certificate/:id`, `/print/register/:sectionId/:month` and `/print/report-card/:studentId/:examId` until print layouts exist. |
 | `src/pages/staff/` | `StaffHome` (/staff: teachers get `TeacherToday`, the principal gets `principal/PrincipalToday` with `WaitingCard` and `SendCircularPanel`, non-teaching staff get a placeholder), `TeacherToday`, the principal's read-only drill-downs `principal/` Academics (/staff/academics: Syllabus / Exams), People (/staff/people: Students / Staff) and Money (/staff/money), which never link into the console because the principal's menu has no `/admin` routes, and `principal/AskAi` (/staff/ask; `?q=` is asked on arrival), `attendance/MarkAttendance` (/staff/attendance/mark/:sectionId?period=n[&date=YYYY-MM-DD]; no `period` = the morning register) and `attendance/AttendanceHistory` (/staff/attendance, `?tab=classes|mine`; teachers only, other staff roles get the placeholder). `class/TeacherClass` (/staff/class, `?section=&subject=&tab=syllabus|homework&compose=1`) with `SyllabusTab`, `UpdateProgressPanel`, `SyllabusProgressCard` and the homework tab. `marks/TeacherMarks` (/staff/class/marks, `?exam=&section=&subject=`) with `MarksEntry`, `MarksImportDialog`, `SubmitMarksDialog` and `grading.ts`. `students/TeacherStudents` (/staff/students, list-detail of the teacher's classes) and `StudentProfile` (/staff/students/:id: guardians, Overview / Remarks / Requests tabs). `me/` (/staff/me: profile + Leave / Payslips / Claims / Timetable tabs; non-teaching staff get it without Timetable). |
 | `src/pages/admin/` | Console screens, one folder per module. `dashboard/AdminDashboard` (/admin) with `FeeCollectionCard` and `Widgets`. `fees/` (/admin/fees, `?tab=counter|structure|concessions|defaulters|reports|day-end`, `?student=` preselects the counter) with one file per tab and `chartColours.ts`. `admissions/` (/admin/admissions, `?tab=pipeline|enquiries|seats|analytics`, `?stage=` highlights a column) with `PipelineTab`, `SeatsTab`, `meta.ts` and the enquiry panel and Admit dialog; helpers in `src/lib/admissions.ts`. `students/` (/admin/students list with `?filter=below75`, `?add=1`; /admin/students/:id 9-tab profile) with `StudentsList`, `StudentProfile`, `ProfileTabsA` / `ProfileTabsB`, `AddStudentPanel` (4 steps), `ImportDialog`, `CertificateDialogs`, `MessagePanel` and `studentsUi`. `hr/` (/admin/hr, `?tab=leave|payroll|structures|claims|statutory|holidays`) with one file per tab and `meta.ts`; data in `src/mock/data/hr.ts`. `staff/` (/admin/staff directory with `?add=1`; /admin/staff/:id 7-tab profile) with `StaffList`, `StaffProfile`, `StaffTabsA` / `StaffTabsB`, `AddStaffPanel` and `staffUi`. `transport/` (/admin/transport: routes, assign panel with a fee preview, vehicles, live replay, alerts; `?tab=`, `?route=`, `?student=`), `library/` (/admin/library: catalogue, issue desk, returns with fines, overdue), `gate/` (/admin/gate: pickup persons, early-exit passes, visitor log); helpers in `src/lib/transport.ts`. `attendance/` (/admin/attendance, with Today, Monthly register, Corrections and Staff tabs; `?filter=unmarked`, `?section=`) contains `AdminAttendance`, `TodayTab`, `MonthlyRegisterTab`, `CorrectionsTab`, `StaffAttendanceTab` and `RegisterPanel`. `RegisterPanel` reuses the exported `STATUSES`, `META`, `HOTKEYS` and `StatusControl` from the teacher's `MarkAttendance`, so both screens mark the same way. `reports/` has three views:
 - `/admin/reports`: a library of 12 report cards grouped by module, plus a Compliance tab with six filings.
 - `/admin/reports/:id`: the report viewer. Filters also read from the URL, and it has a totals row, a chart, mocked exports and "Schedule email".
-- `/admin/reports/data-gaps`: a hidden report listing students with no APAAR ID. |
+- `/admin/reports/data-gaps`: a hidden report listing students with no APAAR ID.
+
+`academics/` is admin only (other roles get the placeholder):
+- `/admin/academics`: every plan, with `?filter=behind|stale`, a class filter, and "Create plan" (a 5-step wide panel).
+- `/admin/academics/:planId`: inline chapter edits, "Recalculate expected" and "Nudge teacher".
+- `/admin/exams` and "Create exam".
+- `/admin/exams/:examId`: a subject × class status matrix, moderation, "Approve all", "Publish results", a report-card preview with "Print run", and an Analysis tab.
+
+`timetable/` (`/admin/timetable`, `?tab=`, `?section=`, `?teacher=`): `AdminTimetable` with Class timetable, Teacher timetable, Substitutions and Settings tabs, plus `plan.ts`.
+
+`settings/`:
+- `/admin/settings`, with sections in a left sub-nav (`?section=`): School profile, Modules, Roles & permissions, Users, Integrations, Templates & languages, Audit log, Data.
+- `settings/setup/SetupWizard` at `/admin/setup`: 7 steps that open at the real state (5 of 7), then a go-live checklist with Fix links, then Go live and a success page. |
 | Deep links between screens | Honour these query params so dashboard links land correctly: `/admin/students?filter=below75`, `?add=1` · `/admin/staff?add=1` · `/admin/academics?filter=behind|stale` · `/admin/attendance?filter=unmarked`, `?section=` · `/admin/communication?compose=1`, `?tab=sent&id=` · `/admin/fees?tab=counter`, `?tab=defaulters` · `/admin/admissions?stage=`. |
 | Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
@@ -171,10 +183,28 @@ All are demonstrated on `/styleguide`.
   - Selectors: `getComplianceChecks`, `getMissingApaarStudents`.
   - Store: `reportSchedules` with `scheduleReport`, and `complianceGenerated`.
   - Every report figure comes from the existing selectors.
+
+  Console academics and exams:
+  - Selectors: `getPaperStatus`, `getExamMatrix`, `getExamScores`, `getPreviousPublishedExam`, `getReportCard`. `getExamPublishedOn` reads the store's `examPublications` first.
+  - Store actions: `addSyllabusPlan`, `setPlanChapters`, `addExam`, `moderatePaper`, `publishExam`.
+  - Types: `PaperStatus`, `PaperCell`.
+
+  Timetable (console):
+  - **Store:** the timetable now lives in the store (`timetable`, seeded from the `timetableSlots` fixture), along with `subjectTeachers`, `timetableSettings` and `substitutions`.
+  - **Readers:** `getSectionTimetable`, `getTodayPeriods` (which swaps in the day's substitutes) and `getTeacherTimetable` read the store, so edits reach Parent Learning, Teacher Today and every teacher timetable. New screens must read these selectors, not `timetableSlots`.
+  - **Selectors:** `getSubstitutions`, `getTeachersAway`, `getFreeTeachers` (same subject first, then lowest load), `getTimetableClash`, `getTeacherLoad`.
+  - **Actions:** `updateTimetable` (a clash blocks Save unless you Swap), `setSubjectTeacher`, `saveTimetableSettings`, `assignSubstitute` / `removeSubstitute`, `notifySubstitutes`.
+  - **Fixture:** `src/mock/data/timetableConsole.ts`. Sections outside the sample four start with an empty grid; their class teacher is mapped to their subject, and Auto-fill places only subjects that have a teacher.
+
+  Settings (`src/mock/data/settings.ts`):
+  - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" is stored, but no screen reads it yet.
+  - **Store:** `auditLog` + `logAudit`, `schoolProfile` (saving also updates `school`, which the top bar reads), and `setupDraft`. Saving setup step 7 makes it 7 of 7, which clears the dashboard banner; Go live marks the school live.
+  - **Other data:** integrations are mocked (Configure / Test / Connect). DPDP consent is 1,212 of 1,250.
 - **Timestamps:** store actions stamp `TODAY_ISO` + `NOW_TIME`, never the real clock, so new items sort first and match the fixed day. (The old real-clock helper `nowTime` was removed.)
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload. Fees go through `payFees({ studentId, amount, mode })`: any amount up to the total due, oldest term first, one AY26 receipt per payment, and it updates the account, the payments list and `student.feeStatus`.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
+  - **Modules:** switching a module off (Settings → Modules, which writes `activeModules`) hides it from every role's menu. `AppShell` redirects its built screens to the first visible menu item. With Fees off, the accountant lands on `/admin`.
   - Demo users: Parent = Suresh Sharma (gdn-suresh), Teacher = Priya Sharma (stf-priya), Principal = Meera Nair (stf-meera), Non-teaching staff = Mary Thomas (stf-mary, school nurse; reached from the "Also try" link on `/switch`), Admin = Ramesh Pai (stf-ramesh, office administrator), Accountant = Shalini Kamath (stf-shalini). Admissions counsellor: Divya Shetty (stf-divya).
 - School-wide (`schoolStats`): 1,250 students · 75 teachers · student attendance today 94.5% · staff attendance 96% (72 of 75) · fee collected today ₹2,45,000 · this month ₹18,40,000 · outstanding ₹6,20,000 across 127 students · collection 89% · academic progress 72% vs expected 76%.
 - **Principal:** Meera Nair.
@@ -210,7 +240,15 @@ All are demonstrated on `/styleguide`.
     - The PTM circular (an-1) carries `PTM-schedule.pdf`.
     - Store actions: `sendMessage`, `bookPtmSlot` (once per child and event; returns false if the slot is taken), `raiseQuery` (numbered from Q-1025) and `replyToQuery`.
   - **Syllabus:** 10-A Maths has 20 chapters. Actual progress is 61% against 75% expected, and Quadratic Equations is 75% done (in progress). Priya also has 9-B Maths (12 chapters, last updated 4 Sep, 6 days ago) and 8-A Maths (13 chapters, updated 9 Sep). `SyllabusPlan.lastUpdated` is set by `updateChapter`.
-  - **Exams:** in date order, June Class Test (published, out of 20, 22–27 Jun) → Unit Test 1 (published, out of 25) → Mid-term (marks entry; Mid-term Maths is complete for 6-B, a draft up to roll 32 for 10-A ("32 of 40 entered"), and blank for 9-B and 8-A; Social Science is blank). `src/mock/data/staffMarks.ts` has the publish dates (Class Test 3 Jul, Unit Test 1 28 Aug) and a seeded import sheet with errors on rolls 9 and 17. The class test draws from its own random stream, so Unit Test 1 and Mid-term marks didn't change when it was added.
+  - **Exams:** in date order, June Class Test (published, out of 20, 22–27 Jun) → Unit Test 1 (published, out of 25) → Mid-term (marks entry; Mid-term Maths is complete for 6-B, a draft up to roll 32 for 10-A ("32 of 40 entered"), and blank for 9-B and 8-A; Social Science is blank). `src/mock/data/staffMarks.ts` has the publish dates (Class Test 3 Jul, Unit Test 1 28 Aug) and a seeded import sheet with errors on rolls 9 and 17.
+
+    Exam cell (console):
+    - A paper counts as Submitted when the teacher submitted it or all its marks are in, so the Mid-term opens at 17 of 24 papers.
+    - `moderatePaper` locks the paper for the teacher, labelled "Moderated by the exam cell". A principal's approval reads "Approved by the principal".
+    - The exam stays `marks_entry` until the admin runs `publishExam`. That dates the exam today, generates report cards for all 160 students, and shows the Mid-term to parents: Rahul gets 398/480, rank 4 of 29.
+    - `src/mock/data/reportCards.ts` holds the terms and seeded co-scholastic grades.
+    - Report-card attendance counts a half day as 0.5; Rahul has 57.5 of 61 days.
+    - A new syllabus plan counts as updated today. The class test draws from its own random stream, so Unit Test 1 and Mid-term marks didn't change when it was added.
   - **Fees:** three terms per year: Term 1 (10 Jun), Term 2 (10 Jul), Term 3 (15 Sep). Rahul paid Term 1 on 10 Jun and Term 2 on 10 Jul.
     - About 25% of students have paid in full and 8% are overdue.
     - Receipts are numbered `AY26-0001` onwards (`nextReceiptNo` in `src/lib/fees.ts`).
@@ -284,8 +322,8 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 2 Parent portal | 4–8 | Done |
 | 3 Teacher portal | 9–13 | Done |
 | 4 Principal portal | 14–16 | Done |
-| 5 Console V1 | 17–23 | Prompts 17–20 done (22–23 moved to the staff track) |
-| 6 Console V1.5–V2 | 24–29 | Prompts 24–28 done |
+| 5 Console V1 | 17–23 | Prompts 17–22 done; 23 in progress on the staff track |
+| 6 Console V1.5–V2 | 24–29 | Done |
 | 7 Polish | 30–33 | — |
 | 8 Responsive | 34–35 | — |
 
@@ -453,3 +491,24 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **Viewer** (`/admin/reports/:id`): filters that follow the URL, a table with a totals row, and a chart where it helps. Excel and PDF exports are toasts. "Schedule email" opens a SidePanel that saves to the store.
   - **Compliance tab:** six filings. Each opens a checklist dialog with Fix links; "Generate" shows a progress bar, then "File ready".
   - Checked: all 12 reports open with data that matches its source screen (attendance 1,110 / 1,175 = 94.5%, strength 1,250, payroll 36, funnel 48 admitted, library 12 overdue / ₹218). Every Fix link lands correctly.
+- **Prompt 22** (staff track): Console Academics and Exams.
+  - **Academics:** a plan list with Behind / Not updated this week filters. A plan page has inline chapter edits, Recalculate expected (after a confirm) and Nudge teacher. Create plan: class-subject-teacher → term → paste chapters → spread dates → preview; duplicates are blocked.
+  - **Exams:** a list and Create exam. The exam page has a status matrix; moderation with editable marks and "Fill blanks from marks sheet" (its rows 9 and 17 must be fixed first); Approve all; Publish behind a confirm; a report-card preview with Print run; and Analysis (averages, grade histogram, top 10, 10+ point drops).
+  - Checked: creating a plan works, and moderation → publish reaches Rahul's parent and the principal's Academics while Priya's paper stays locked. Report cards show real data, and the dashboard's behind (3) and stale (4) links match their alerts.
+- **Prompt 29** (ops track): Settings, modules, roles, integrations and the setup wizard.
+  - **Settings** (`/admin/settings`):
+    - School profile edits the school data the top bar shows.
+    - Modules: switches with "Active: N of 10".
+    - Roles & permissions: 6 roles × 10 modules (View / Edit / Approve), plus field flags.
+    - Users: role changes and invites.
+    - Integrations: seven mocked cards.
+    - Templates & languages → `/admin/communication?tab=templates`.
+    - Audit log with filters, and Data (export, backups, DPDP consent, retention).
+  - **Setup wizard** (`/admin/setup`): opens at step 6 of 7, then a go-live checklist, Go live and a success page.
+  - Checked: Fees off hides it from every sidebar and redirects its pages. The wizard runs end to end and clears the dashboard banner. The audit log records every change. `canViewFees` follows the teacher flag.
+- **Prompt 21** (console track): Timetable builder and substitutions (`/admin/timetable`).
+  - **Class timetable:** a week grid where clicking a cell sets subject and teacher. A clash shows "Clash: teaching 9-B" and blocks Save unless you Swap. Also a workload rail against the norm of 28, Auto-fill gaps, Copy to section, and Print (→ `/print/timetable/:sectionId`).
+  - **Teacher timetable:** free periods in green, and cover shown as "Sub for …".
+  - **Substitutions:** who's away today (approved leave plus absent check-ins, with a quick "A teacher called in sick?" control), free teachers per period with Assign, and Notify teachers.
+  - **Settings:** periods per day, timings with validation, lunch, working days, and the subject-teacher map.
+  - Checked: clash detection, a clash-free Auto-fill, and a substitute (Priya covering 10-A P5 Science for an absent Ravi) showing in the grid and on Priya's Teacher Today.

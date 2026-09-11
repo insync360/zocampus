@@ -8,16 +8,6 @@ export const LEAVE_TYPE_NAME = { CL: 'Casual leave', SL: 'Sick leave', EL: 'Earn
 /** Salary is credited on the last day of the month. (The July and August payslips are in data/staff.ts.) */
 export const PAYSLIP_PAID_ON: Record<string, string> = { '2026-08': '2026-08-31', '2026-07': '2026-07-31' }
 
-/** Who can see fee details on a student's profile. Teachers see "Fee details are visible to the office". */
-export const ROLE_PERMISSIONS: Record<string, { viewFees: boolean }> = {
-  teacher: { viewFees: false },
-  staff: { viewFees: false },
-  principal: { viewFees: true },
-  admin: { viewFees: true },
-  accountant: { viewFees: true },
-  parent: { viewFees: true },
-}
-
 /** The demo file the "Attach receipt" button adds to a claim. */
 export const DEMO_RECEIPT_FILE = 'receipt-auto-fare.jpg'
 

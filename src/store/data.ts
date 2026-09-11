@@ -55,6 +55,9 @@ import { staff as staffFixture } from '@/mock/data/staff'
 import { seededAttendanceAudit } from '@/mock/data/attendanceConsole'
 import type { SectionHeadcount } from '@/mock/types'
 import type { NewStaffInput, Staff as ConsoleStaffRecord, StaffAttendanceEntry, StaffDocumentFile, StaffObservation, StaffProfile } from '@/mock/types'
+import { timetableSlots as timetableFixture } from '@/mock/data/timetable'
+import { defaultTimetableSettings, initialSubjectTeachers } from '@/mock/data/timetableConsole'
+import type { Substitution, TimetableSettings, TimetableSlot as ConsoleTimetableSlot } from '@/mock/types'
 // #endregion track-console imports
 // #region track-ops imports
 import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, Gender, Guardian, RouteFee } from '@/mock/types'
@@ -69,6 +72,40 @@ import { FINE_PER_DAY, libraryLoans } from '@/mock/data/library'
 import { earlyExits, pickupPersons, visitors } from '@/mock/data/gate'
 import { applyTransportChange, feeStatusOf } from '@/lib/transport'
 import type { ComplianceReportId, ReportSchedule } from '@/mock/types'
+import type {
+  AuditEntry,
+  FieldPermissions,
+  IntegrationId,
+  IntegrationState,
+  LoginRole,
+  PermissionLevel,
+  PermissionMatrix,
+  PermissionRole,
+  RetentionSettings,
+  SchoolProfile,
+  SetupDraft,
+  UserLogin,
+} from '@/mock/types'
+import {
+  applySchoolProfile,
+  AUDIT_SEED,
+  DEFAULT_FIELD_PERMISSIONS,
+  DEFAULT_INTEGRATIONS,
+  DEFAULT_PERMISSIONS,
+  DEFAULT_RETENTION,
+  DEFAULT_SETUP_DRAFT,
+  defaultSchoolProfile,
+  FIELD_PERMISSION_LABEL,
+  INTEGRATION_NAME,
+  LOGIN_ROLE_LABEL,
+  PERMISSION_LEVELS,
+  PERMISSION_ROLE_LABEL,
+  RETENTION_LABEL,
+  RETENTION_OPTIONS,
+  userLogins,
+} from '@/mock/data/settings'
+import { MODULES, type ModuleKey } from '@/lib/design'
+import { useSession } from './session'
 // #endregion track-ops imports
 
 /**
@@ -139,6 +176,13 @@ interface DataCollections {
   staffAttendanceEntries: StaffAttendanceEntry[]
   /** Head counts for sections whose students aren't on School OS (paper registers). */
   sectionHeadcounts: SectionHeadcount[]
+  /** The weekly timetable. Starts as the timetableSlots fixture; getSectionTimetable, getTodayPeriods and getTeacherTimetable read it. */
+  timetable: ConsoleTimetableSlot[]
+  /** Section → subject → teacher (Timetable → Settings). New cells and Auto-fill use it. */
+  subjectTeachers: Record<string, Record<string, string>>
+  timetableSettings: TimetableSettings
+  /** Cover for teachers who are away on a date. getTodayPeriods gives the period to the substitute. */
+  substitutions: Substitution[]
   // #endregion track-console collections
   // #region track-ops collections
   /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
@@ -175,6 +219,19 @@ interface DataCollections {
   reportSchedules: ReportSchedule[]
   /** Compliance files generated this session: id → date */
   complianceGenerated: Partial<Record<ComplianceReportId, string>>
+  /** Settings → School profile. Saving also updates the shared `school` object the shell reads. */
+  schoolProfile: SchoolProfile
+  /** Settings → Roles & permissions: the one permission table (canViewFees reads it). */
+  permissions: PermissionMatrix
+  fieldPermissions: FieldPermissions
+  /** Staff logins (Settings → Users). Staff without one show as "No login". */
+  userLogins: UserLogin[]
+  integrations: IntegrationState[]
+  /** Settings → Audit log, in the order recorded (getAuditLog sorts newest first). */
+  auditLog: AuditEntry[]
+  retention: RetentionSettings
+  /** The setup wizard's answers. Steps done = setupStepsDone. */
+  setupDraft: SetupDraft
   // #endregion track-ops collections
 }
 
@@ -269,6 +326,15 @@ interface DataActions {
   recordSectionHeadcount: (h: Omit<SectionHeadcount, 'markedAt'>) => void
   /** Per-student audit notes for a register correction made in the console (the records are saved separately). */
   logAttendanceAudit: (notes: Omit<AttendanceAuditNote, 'id' | 'at'>[]) => void
+  /** Writes cells (one per section + day + period, replacing what was there) and empties the `clear` cells. */
+  updateTimetable: (cells: ConsoleTimetableSlot[], clear?: { sectionId: string; day: number; period: number }[]) => void
+  setSubjectTeacher: (sectionId: string, subjectId: string, teacherId: string) => void
+  saveTimetableSettings: (settings: TimetableSettings) => void
+  /** One substitute per date + section + period (replaces an earlier one). */
+  assignSubstitute: (s: Omit<Substitution, 'id' | 'assignedAt' | 'notified'>) => void
+  removeSubstitute: (id: string) => void
+  /** Marks a date's substitutions as sent to the teachers. */
+  notifySubstitutes: (date: string) => void
   // #endregion track-console action types
   // #region track-ops action types
   /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
@@ -336,6 +402,25 @@ interface DataActions {
   /** Replaces any existing schedule for the same report. */
   scheduleReport: (schedule: Omit<ReportSchedule, 'createdOn'>) => void
   markComplianceGenerated: (id: ComplianceReportId) => void
+  /** Records a change in the audit log at TODAY_ISO + NOW_TIME, by the signed-in user. */
+  logAudit: (entry: Omit<AuditEntry, 'id' | 'at' | 'user'>) => void
+  /** Saves profile fields (one audit entry per changed field) and updates the shared `school` object. */
+  updateSchoolProfile: (patch: Partial<SchoolProfile>) => void
+  /** Edit or Approve also grant View; removing View removes everything. */
+  setPermission: (role: PermissionRole, module: string, level: PermissionLevel, on: boolean) => void
+  setFieldPermission: (key: keyof FieldPermissions, on: boolean) => void
+  inviteUser: (u: { name: string; email: string; role: LoginRole; staffId?: string }) => UserLogin
+  setUserRole: (loginId: string, role: LoginRole) => void
+  resetUserPassword: (loginId: string) => void
+  setIntegrationConnected: (id: IntegrationId, connected: boolean) => void
+  saveIntegrationConfig: (id: IntegrationId, config: Record<string, string>) => void
+  recordIntegrationTest: (id: IntegrationId) => void
+  setRetention: (r: RetentionSettings) => void
+  updateSetupDraft: (patch: Partial<SetupDraft>) => void
+  /** Marks a wizard step done (setupStepsDone never goes down) and records it. */
+  completeSetupStep: (step: number, label: string, detail?: string) => void
+  /** Finishes the wizard: setSetupStepsDone(7), so the dashboard banner goes. */
+  goLive: () => void
   // #endregion track-ops action types
   reset: () => void
 }
@@ -386,6 +471,10 @@ function initial(): DataCollections {
     staffObservations,
     staffAttendanceEntries: [] as StaffAttendanceEntry[],
     sectionHeadcounts: [] as SectionHeadcount[],
+    timetable: timetableFixture,
+    subjectTeachers: initialSubjectTeachers,
+    timetableSettings: defaultTimetableSettings,
+    substitutions: [] as Substitution[],
     // #endregion track-console initial
     // #region track-ops initial
     feeSetup,
@@ -407,6 +496,14 @@ function initial(): DataCollections {
     visitors,
     reportSchedules: [] as ReportSchedule[],
     complianceGenerated: {} as Partial<Record<ComplianceReportId, string>>,
+    schoolProfile: defaultSchoolProfile(),
+    permissions: DEFAULT_PERMISSIONS,
+    fieldPermissions: DEFAULT_FIELD_PERMISSIONS,
+    userLogins,
+    integrations: DEFAULT_INTEGRATIONS,
+    auditLog: AUDIT_SEED,
+    retention: DEFAULT_RETENTION,
+    setupDraft: DEFAULT_SETUP_DRAFT,
     // #endregion track-ops initial
   })
 }
@@ -823,6 +920,25 @@ export const useDataStore = create<DataState>()((set, get) => ({
     set((s) => ({ sectionHeadcounts: [...s.sectionHeadcounts.filter((x) => !(x.sectionId === h.sectionId && x.date === h.date)), { ...h, markedAt: NOW_TIME }] })),
 
   logAttendanceAudit: (notes) => set((s) => ({ attendanceAudit: [...notes.map((n) => ({ ...n, id: newId('audit'), at: NOW_TIME })), ...s.attendanceAudit] })),
+
+  updateTimetable: (cells, clear = []) =>
+    set((s) => {
+      const key = (t: { sectionId: string; day: number; period: number }) => `${t.sectionId}|${t.day}|${t.period}`
+      const drop = new Set([...cells, ...clear].map(key))
+      return { timetable: [...s.timetable.filter((t) => !drop.has(key(t))), ...cells.map((t) => ({ ...t, id: `tt-${t.sectionId}-${t.day}-${t.period}` }))] }
+    }),
+  setSubjectTeacher: (sectionId, subjectId, teacherId) =>
+    set((s) => ({ subjectTeachers: { ...s.subjectTeachers, [sectionId]: { ...s.subjectTeachers[sectionId], [subjectId]: teacherId } } })),
+  saveTimetableSettings: (settings) => set({ timetableSettings: settings }),
+  assignSubstitute: (sub) =>
+    set((s) => ({
+      substitutions: [
+        ...s.substitutions.filter((x) => !(x.date === sub.date && x.sectionId === sub.sectionId && x.period === sub.period)),
+        { ...sub, id: newId('sub'), assignedAt: NOW_TIME, notified: false },
+      ],
+    })),
+  removeSubstitute: (id) => set((s) => ({ substitutions: s.substitutions.filter((x) => x.id !== id) })),
+  notifySubstitutes: (date) => set((s) => ({ substitutions: s.substitutions.map((x) => (x.date === date ? { ...x, notified: true } : x)) })),
   // #endregion track-console actions
   // #region track-ops actions
   collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {
@@ -1084,6 +1200,113 @@ export const useDataStore = create<DataState>()((set, get) => ({
   scheduleReport: (schedule) =>
     set((s) => ({ reportSchedules: [...s.reportSchedules.filter((r) => r.reportId !== schedule.reportId), { ...schedule, createdOn: TODAY_ISO }] })),
   markComplianceGenerated: (id) => set((s) => ({ complianceGenerated: { ...s.complianceGenerated, [id]: TODAY_ISO } })),
+
+  logAudit: (entry) =>
+    set((s) => ({
+      auditLog: [...s.auditLog, { ...entry, id: newId('aud'), at: `${TODAY_ISO}T${NOW_TIME}`, user: useSession.getState().currentUser?.name ?? 'System' }],
+    })),
+  updateSchoolProfile: (patch) => {
+    const before = get().schoolProfile
+    const next = { ...before, ...patch }
+    applySchoolProfile(next)
+    set({ schoolProfile: next })
+    const LABEL: Partial<Record<keyof SchoolProfile, string>> = {
+      name: 'School name',
+      board: 'Board',
+      address: 'Address',
+      phone: 'Phone',
+      email: 'Email',
+      website: 'Website',
+      academicYear: 'Academic year',
+      financialYear: 'Financial year',
+      languages: 'Languages offered',
+      logoUrl: 'Logo',
+    }
+    const show = (v: unknown) => (Array.isArray(v) ? v.join(', ') : String(v ?? '')) || '—'
+    for (const key of Object.keys(patch) as (keyof SchoolProfile)[]) {
+      if (JSON.stringify(before[key]) === JSON.stringify(next[key])) continue
+      const logo = key === 'logoUrl'
+      get().logAudit({ area: 'School profile', action: 'Profile updated', entity: LABEL[key] ?? key, before: logo ? 'Previous logo' : show(before[key]), after: logo ? 'New logo' : show(next[key]) })
+    }
+  },
+  setPermission: (role, module, level, on) => {
+    const current = get().permissions[role][module] ?? []
+    const wanted = new Set<PermissionLevel>(current)
+    if (on) {
+      wanted.add(level)
+      wanted.add('view')
+    } else if (level === 'view') wanted.clear()
+    else wanted.delete(level)
+    const next = PERMISSION_LEVELS.filter((l) => wanted.has(l))
+    if (next.join() === current.join()) return
+    set((s) => ({ permissions: { ...s.permissions, [role]: { ...s.permissions[role], [module]: next } } }))
+    const show = (l: PermissionLevel[]) => (l.length ? l.map((x) => x[0].toUpperCase() + x.slice(1)).join(' + ') : 'No access')
+    get().logAudit({
+      area: 'Roles & permissions',
+      action: 'Permission changed',
+      entity: `${PERMISSION_ROLE_LABEL[role]} · ${MODULES[module as ModuleKey]?.name ?? module}`,
+      before: show(current),
+      after: show(next),
+    })
+  },
+  setFieldPermission: (key, on) => {
+    if (get().fieldPermissions[key] === on) return
+    set((s) => ({ fieldPermissions: { ...s.fieldPermissions, [key]: on } }))
+    get().logAudit({ area: 'Roles & permissions', action: 'Field permission changed', entity: FIELD_PERMISSION_LABEL[key], before: on ? 'Off' : 'On', after: on ? 'On' : 'Off' })
+  },
+  inviteUser: (u) => {
+    const created: UserLogin = { id: newId('usr'), staffId: u.staffId, name: u.name, email: u.email, role: u.role, status: 'invited', invitedOn: TODAY_ISO }
+    set((s) => ({ userLogins: [...s.userLogins.filter((l) => !u.staffId || l.staffId !== u.staffId), created] }))
+    get().logAudit({ area: 'Users', action: 'User invited', entity: u.name, after: LOGIN_ROLE_LABEL[u.role] })
+    return created
+  },
+  setUserRole: (loginId, role) => {
+    const login = get().userLogins.find((l) => l.id === loginId)
+    if (!login || login.role === role) return
+    set((s) => ({ userLogins: s.userLogins.map((l) => (l.id === loginId ? { ...l, role } : l)) }))
+    get().logAudit({ area: 'Users', action: 'Role changed', entity: login.name, before: LOGIN_ROLE_LABEL[login.role], after: LOGIN_ROLE_LABEL[role] })
+  },
+  resetUserPassword: (loginId) => {
+    const login = get().userLogins.find((l) => l.id === loginId)
+    if (login) get().logAudit({ area: 'Users', action: 'Password reset link sent', entity: login.name, after: login.email })
+  },
+  setIntegrationConnected: (id, connected) => {
+    set((s) => ({ integrations: s.integrations.map((i) => (i.id === id ? { ...i, connected } : i)) }))
+    get().logAudit({
+      area: 'Integrations',
+      action: connected ? 'Integration connected' : 'Integration disconnected',
+      entity: INTEGRATION_NAME[id],
+      before: connected ? 'Not connected' : 'Connected',
+      after: connected ? 'Connected' : 'Not connected',
+    })
+  },
+  saveIntegrationConfig: (id, config) => {
+    set((s) => ({ integrations: s.integrations.map((i) => (i.id === id ? { ...i, config: { ...i.config, ...config } } : i)) }))
+    get().logAudit({ area: 'Integrations', action: 'Integration settings saved', entity: INTEGRATION_NAME[id] })
+  },
+  recordIntegrationTest: (id) => {
+    set((s) => ({ integrations: s.integrations.map((i) => (i.id === id ? { ...i, lastTested: `${TODAY_ISO}T${NOW_TIME}` } : i)) }))
+    get().logAudit({ area: 'Integrations', action: 'Integration tested', entity: INTEGRATION_NAME[id], after: 'OK' })
+  },
+  setRetention: (r) => {
+    const before = get().retention
+    set({ retention: r })
+    const label = (k: keyof RetentionSettings, v: string) => RETENTION_OPTIONS[k].find((o) => o.value === v)?.label ?? v
+    for (const k of Object.keys(r) as (keyof RetentionSettings)[]) {
+      if (before[k] !== r[k]) get().logAudit({ area: 'Data', action: 'Retention changed', entity: RETENTION_LABEL[k], before: label(k, before[k]), after: label(k, r[k]) })
+    }
+  },
+  updateSetupDraft: (patch) => set((s) => ({ setupDraft: { ...s.setupDraft, ...patch } })),
+  completeSetupStep: (step, label, detail) => {
+    const first = step > get().setupStepsDone
+    get().setSetupStepsDone(Math.max(get().setupStepsDone, step))
+    get().logAudit({ area: 'Setup wizard', action: first ? 'Step completed' : 'Step updated', entity: label, after: detail })
+  },
+  goLive: () => {
+    set((s) => ({ setupDraft: { ...s.setupDraft, wentLiveOn: `${TODAY_ISO}T${NOW_TIME}` } }))
+    get().setSetupStepsDone(7)
+    get().logAudit({ area: 'Setup wizard', action: 'Went live', entity: get().schoolProfile.name, before: 'Setting up', after: 'Live' })
+  },
   // #endregion track-ops actions
 
   reset: () => set(initial()),

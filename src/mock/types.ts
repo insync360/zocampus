@@ -768,6 +768,33 @@ export interface NewStaffInput {
   qualification?: string
   salary: Staff['salary']
 }
+
+/** A teacher covering another teacher's period on one date (Timetable → Substitutions). */
+export interface Substitution {
+  id: string
+  date: ISODate
+  sectionId: string
+  period: number
+  subjectId: string
+  /** The teacher who is away */
+  absentTeacherId: string
+  substituteId: string
+  /** "13:10" */
+  assignedAt: string
+  /** "Notify teachers" has been sent */
+  notified: boolean
+}
+
+/** Timetable → Settings. The builder's grid follows these. */
+export interface TimetableSettings {
+  periodsPerDay: number
+  /** One entry per period, in order */
+  bells: BellPeriod[]
+  /** Lunch comes after this period */
+  lunchAfter: number
+  lunch: { startTime: string; endTime: string }
+  workingDays: Weekday[]
+}
 // #endregion track-console types
 // #region track-ops types
 /** How a fee head is billed. Amounts are annual; termly heads are split across the three terms. */
@@ -1144,5 +1171,107 @@ export interface ReportSchedule {
   day: string
   recipients: string[]
   createdOn: ISODate
+}
+
+// ── Settings, permissions and the setup wizard (Prompt 29) ──
+/** Roles in the permission matrix (Settings → Roles & permissions). */
+export type PermissionRole = 'principal' | 'admin' | 'accountant' | 'teacher' | 'counsellor' | 'parent'
+export type PermissionLevel = 'view' | 'edit' | 'approve'
+/** Role → module key → the levels granted. A module a role can't use is missing or empty. */
+export type PermissionMatrix = Record<PermissionRole, Record<string, PermissionLevel[]>>
+
+/** Field-level exceptions to the matrix. */
+export interface FieldPermissions {
+  /** Teachers see fee status on a student's profile (teacher portal → Students). */
+  teachersSeeFeeStatus: boolean
+  /** Admin / HM sees salary figures in HR and payroll. */
+  hmSeesSalaries: boolean
+}
+
+/** Settings → School profile. Saving also updates the shared `school` object the shell and printouts read. */
+export interface SchoolProfile extends School {
+  phone: string
+  email: string
+  website: string
+  financialYear: 'apr-mar' | 'jan-dec'
+  languages: string[]
+}
+
+/** Staff login roles. Parents sign in through the parent app, not from Settings → Users. */
+export type LoginRole = Exclude<PermissionRole, 'parent'> | 'staff'
+
+export interface UserLogin {
+  id: string
+  /** Set when the login belongs to someone on the staff list. */
+  staffId?: string
+  name: string
+  email: string
+  role: LoginRole
+  status: 'active' | 'invited' | 'disabled'
+  /** "2026-09-10T08:21" */
+  lastActive?: string
+  invitedOn?: ISODate
+}
+
+export type IntegrationId = 'whatsapp' | 'sms' | 'payment' | 'biometric' | 'gps' | 'tally' | 'google'
+
+export interface IntegrationState {
+  id: IntegrationId
+  connected: boolean
+  /** The Configure panel's fields (mock values). */
+  config: Record<string, string>
+  /** "2026-09-09T16:40" */
+  lastTested?: string
+}
+
+/** One change recorded in Settings → Audit log. */
+export interface AuditEntry {
+  id: string
+  /** "2026-09-10T13:10" */
+  at: string
+  user: string
+  /** Where the change was made, e.g. "Modules" or "Fees". */
+  area: string
+  action: string
+  entity: string
+  before?: string
+  after?: string
+}
+
+export interface RetentionSettings {
+  attendanceYears: string
+  feeYears: string
+  visitorDays: string
+  leaverMonths: string
+}
+
+export interface SetupTerm {
+  name: string
+  from: ISODate
+  to: ISODate
+}
+
+export interface SetupImport {
+  file: string
+  rows: number
+  on: ISODate
+}
+
+/** The setup wizard's saved answers. How many steps are done is the store's setupStepsDone. */
+export interface SetupDraft {
+  yearStart: ISODate
+  yearEnd: ISODate
+  terms: SetupTerm[]
+  /** className → subject names */
+  classSubjects: Record<string, string[]>
+  staffImport: SetupImport
+  studentImport: SetupImport
+  /** Step 6 was skipped because Fees was switched off. */
+  feeSkipped: boolean
+  /** 'app' | 'sms' | 'whatsapp' */
+  channels: string[]
+  parentLanguage: string
+  /** "2026-09-10T13:10" once the school has gone live. */
+  wentLiveOn?: string
 }
 // #endregion track-ops types

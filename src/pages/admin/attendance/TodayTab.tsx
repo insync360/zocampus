@@ -14,8 +14,10 @@ import {
   sectionLabel,
   sections,
   subjectShort,
-  timetableSlots,
+  getSectionTimetable,
+  getSubstitution,
   TODAY,
+  TODAY_ISO,
   type SchoolRegisterRow,
 } from '@/mock'
 import { useLiveData } from '@/store'
@@ -151,7 +153,8 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
 function SampleCard({ row, nowPeriod, onOpen }: { row: SchoolRegisterRow; nowPeriod?: number; onOpen: (sectionId: string, period?: number) => void }) {
   const roster = getStudentsBySection(row.sectionId)
   const absentees = getTodayAbsentees().filter((a) => a.student.sectionId === row.sectionId)
-  const slot = nowPeriod ? timetableSlots.find((t) => t.sectionId === row.sectionId && t.day === TODAY.getDay() && t.period === nowPeriod) : undefined
+  const slot = nowPeriod ? getSectionTimetable(row.sectionId).find((t) => t.day === TODAY.getDay() && t.period === nowPeriod) : undefined
+  const sub = slot ? getSubstitution(TODAY_ISO, row.sectionId, slot.period) : undefined
   const periodReg = slot ? getPeriodRegister(row.sectionId, nowPeriod) : undefined
   const isMarked = row.present != null
   const f = isMarked ? row.present! / row.total : 0
@@ -201,7 +204,7 @@ function SampleCard({ row, nowPeriod, onOpen }: { row: SchoolRegisterRow; nowPer
             <span className="font-semibold text-ink">
               Period {nowPeriod} · {subjectShort(slot.subjectId)}
             </span>{' '}
-            <span className="text-ink3">· {getStaff(slot.teacherId)?.name}</span>
+            <span className="text-ink3">· {sub ? `Sub: ${getStaff(sub.substituteId)?.name}` : getStaff(slot.teacherId)?.name}</span>
           </span>
           {periodReg ? (
             <button type="button" onClick={() => onOpen(row.sectionId, nowPeriod)} className="cursor-pointer rounded-full" aria-label={`Period ${nowPeriod} register marked, ${periodReg.present} of ${periodReg.total}. Open it`}>

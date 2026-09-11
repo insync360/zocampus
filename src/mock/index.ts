@@ -48,7 +48,7 @@ import { sum, toISO } from './data/util'
 import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PaperCell, PaperStatus, PayslipView, ReimbursementClaim, StudentRemark } from './types'
 import { attendancePctOf } from './data/students'
 import { payslips as staffPayslips } from './data/staff'
-import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
+import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON } from './data/staffMe'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
@@ -85,6 +85,9 @@ import { staffAttendance as consoleStaffDays } from './data/staff'
 export { DEPARTMENTS, PERIOD_NORM, STAFF_DOCUMENT_TYPES, salaryFromTemplate } from './data/staffRecords'
 export { APP_CHECKIN_STAFF } from './data/attendanceConsole'
 import type { AttendanceStatus as ConsoleAttendanceStatus } from './types'
+import type { Substitution as ConsoleSubstitution } from './types'
+import { weeklyPlanFor } from './data/timetableConsole'
+export { ONCE_A_DAY_SUBJECTS, SUBJECT_ROOMS, weeklyPlanFor } from './data/timetableConsole'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS, previousYearHeads as opsPreviousYearHeads } from './data/fees'
@@ -122,6 +125,26 @@ export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEATS_PER_SECTION } fr
 export { FORM16, LEAVE_POLICIES, STAFF_BANK } from './data/hr'
 export { TRANSPORT_ALERT_LOG, VEHICLES } from './data/transport'
 export { FINE_PER_DAY, LOAN_DAYS, STAFF_LOAN_DAYS } from './data/library'
+import { APP_ROLE_PERMISSION, DLT_TEMPLATES as opsDltTemplates, emailFor as opsEmailFor } from './data/settings'
+import type { AuditEntry, LoginRole, UserLogin } from './types'
+export {
+  BACKUPS,
+  BIOMETRIC_DEVICES,
+  BOARDS,
+  CBSE_PRESETS,
+  DLT_TEMPLATES,
+  DPDP_CONSENT,
+  FIELD_PERMISSION_LABEL,
+  INTEGRATION_NAME,
+  LANGUAGE_OPTIONS,
+  LOGIN_ROLE_LABEL,
+  PERMISSION_LEVELS,
+  PERMISSION_ROLES,
+  PERMISSION_ROLE_LABEL,
+  RETENTION_LABEL,
+  RETENTION_OPTIONS,
+  emailFor,
+} from './data/settings'
 // #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
@@ -170,7 +193,10 @@ export function getChildrenOf(guardianId: string): Student[] {
 export function getTodayPeriods(teacherId: string, date: Date = TODAY): TimetableSlot[] {
   const day = date.getDay()
   if (day === 0) return []
-  return timetableSlots.filter((t) => t.teacherId === teacherId && t.day === day).sort((a, b) => a.period - b.period)
+  // The timetable lives in the store (Timetable builder); a substitute takes the period of a teacher who is away that day.
+  return withSubstitutions(live().timetable.filter((t) => t.day === day), date)
+    .filter((t) => t.teacherId === teacherId)
+    .sort((a, b) => a.period - b.period)
 }
 
 /** month = "2026-09" */
@@ -446,7 +472,7 @@ export function getEventsOn(iso: string): CalendarEvent[] {
 
 /** The section's weekly timetable (Mon–Sat × 8 periods). */
 export function getSectionTimetable(sectionId: string): TimetableSlot[] {
-  return timetableSlots.filter((t) => t.sectionId === sectionId)
+  return live().timetable.filter((t) => t.sectionId === sectionId)
 }
 
 /** The period in progress at a time ("11:05" → 4), "lunch", or undefined outside school hours. */
@@ -795,7 +821,8 @@ export function getPendingStudentLeaves(studentId: string) {
 }
 
 /** Whether a role may see fee details on a student's profile. */
-export const canViewFees = (role: string | null | undefined) => Boolean(role && ROLE_PERMISSIONS[role]?.viewFees)
+/** Reads the one permission table, Settings → Roles & permissions (roleCanViewFees in the track-ops selectors). */
+export const canViewFees = (role: string | null | undefined) => roleCanViewFees(role)
 
 /** A staff member's leave requests, newest first. */
 export function getStaffLeaveRequests(staffId: string) {
@@ -832,7 +859,7 @@ export function getClaims(staffId: string): ReimbursementClaim[] {
 
 /** A teacher's own week across every section they teach. */
 export function getTeacherTimetable(teacherId: string): TimetableSlot[] {
-  return timetableSlots.filter((t) => t.teacherId === teacherId)
+  return live().timetable.filter((t) => t.teacherId === teacherId)
 }
 
 // ── Principal Today (Prompt 14) ──
@@ -1377,6 +1404,127 @@ export function getStaffAttendanceDays(staffId: string, month = ''): (ConsoleSta
   if (today && TODAY_ISO.startsWith(month)) byDate.set(TODAY_ISO, today)
   for (const e of live().staffAttendanceEntries) if (e.staffId === staffId && e.date.startsWith(month)) byDate.set(e.date, { ...e, manual: e })
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+// Timetable builder and substitutions (Prompt 21)
+function isoOfDate(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** A date's slots with that day's substitutes in place of the teacher who is away (their id starts with "sub-"). */
+function withSubstitutions(slots: TimetableSlot[], date: Date): TimetableSlot[] {
+  const subs = getSubstitutions(isoOfDate(date))
+  if (!subs.length) return slots
+  return slots.map((t) => {
+    const sub = subs.find((s) => s.sectionId === t.sectionId && s.period === t.period)
+    return sub ? { ...t, id: `sub-${sub.id}`, teacherId: sub.substituteId } : t
+  })
+}
+
+/** Substitutions on a date, in period order. */
+export function getSubstitutions(iso: string): ConsoleSubstitution[] {
+  return live()
+    .substitutions.filter((s) => s.date === iso)
+    .sort((a, b) => a.period - b.period || sectionLabel(a.sectionId).localeCompare(sectionLabel(b.sectionId)))
+}
+
+export function getSubstitution(iso: string, sectionId: string, period: number): ConsoleSubstitution | undefined {
+  return live().substitutions.find((s) => s.date === iso && s.sectionId === sectionId && s.period === period)
+}
+
+/** The builder's settings: periods per day, timings, lunch and working days. */
+export const getTimetableSettings = () => live().timetableSettings
+
+/** The subjects a section is taught and periods a week for each (its class's plan). */
+export function getSectionSubjects(sectionId: string): { subjectId: string; perWeek: number }[] {
+  const s = getSection(sectionId) ?? schoolSections.find((x) => x.id === sectionId)
+  if (!s) return []
+  return Object.entries(weeklyPlanFor(s.className)).map(([subjectId, perWeek]) => ({ subjectId, perWeek }))
+}
+
+/** Who takes a subject in a section (Timetable → Settings). */
+export const getSubjectTeacher = (sectionId: string, subjectId: string): string | undefined => live().subjectTeachers[sectionId]?.[subjectId]
+
+/** Teaching staff who can take a subject (their subjectIds include it), by name. */
+export function getTeachersForSubject(subjectId: string): ConsoleStaff[] {
+  return getAllStaff()
+    .filter((s) => s.type === 'teaching' && s.subjectIds.includes(subjectId))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Everyone who takes periods (teaching staff with a subject), by name. */
+export function getTimetableTeachers(): ConsoleStaff[] {
+  return getAllStaff()
+    .filter((s) => s.type === 'teaching' && s.subjectIds.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Where a teacher already is in a day and period, outside `exceptSectionId`. A teacher can't be in two sections at once. */
+export function getTimetableClash(teacherId: string, day: number, period: number, exceptSectionId?: string): TimetableSlot | undefined {
+  return live().timetable.find((t) => t.teacherId === teacherId && t.day === day && t.period === period && t.sectionId !== exceptSectionId)
+}
+
+/** Periods a week in the timetable (the norm is PERIOD_NORM). */
+export const getTeacherLoad = (teacherId: string) => live().timetable.filter((t) => t.teacherId === teacherId).length
+
+/** Cells where a teacher is in two sections at once. The builder keeps this at 0. */
+export function countTimetableClashes(): number {
+  const keys = live().timetable.map((t) => `${t.teacherId}|${t.day}|${t.period}`)
+  return keys.length - new Set(keys).size
+}
+
+export interface TeacherAway {
+  teacher: ConsoleStaff
+  kind: 'leave' | 'absent'
+  note: string
+  /** Their periods that weekday, in order. */
+  periods: TimetableSlot[]
+}
+
+/** Teachers away on a date: approved leave, and today also anyone whose check-in shows absent or on leave. */
+export function getTeachersAway(iso: string): TeacherAway[] {
+  const day = parseISODate(iso).getDay()
+  if (day === 0 || getHoliday(iso)) return []
+  const out = new Map<string, TeacherAway>()
+  const add = (staffId: string, kind: TeacherAway['kind'], note: string) => {
+    const teacher = getAllStaff().find((s) => s.id === staffId)
+    if (!teacher || teacher.type !== 'teaching' || !teacher.subjectIds.length || out.has(staffId)) return
+    const periods = live().timetable.filter((t) => t.teacherId === staffId && t.day === day).sort((a, b) => a.period - b.period)
+    out.set(staffId, { teacher, kind, note, periods })
+  }
+  for (const l of live().leaveRequests) if (l.status === 'approved' && l.from <= iso && iso <= l.to) add(l.staffId, 'leave', `${l.type} · ${l.reason}`)
+  if (iso === TODAY_ISO) {
+    for (const r of live().staffToday) {
+      if (r.status !== 'absent' && r.status !== 'leave') continue
+      const entry = live().staffAttendanceEntries.find((e) => e.staffId === r.staffId && e.date === iso)
+      add(r.staffId, r.status === 'leave' ? 'leave' : 'absent', entry?.reason || (r.status === 'leave' ? 'On leave today' : 'Absent today · no leave applied'))
+    }
+  }
+  return [...out.values()].sort((a, b) => b.periods.length - a.periods.length || a.teacher.name.localeCompare(b.teacher.name))
+}
+
+export interface FreeTeacher {
+  teacher: ConsoleStaff
+  /** Periods a week plus cover already taken that day */
+  load: number
+  sameSubject: boolean
+}
+
+/** Teachers free in a period on a date (not away, not teaching, not already covering): same subject first, then lowest load. */
+export function getFreeTeachers(iso: string, period: number, subjectId: string): FreeTeacher[] {
+  const day = parseISODate(iso).getDay()
+  const away = new Set(getTeachersAway(iso).map((a) => a.teacher.id))
+  const subs = getSubstitutions(iso)
+  const busy = new Set(live().timetable.filter((t) => t.day === day && t.period === period).map((t) => t.teacherId))
+  for (const s of subs) if (s.period === period) busy.add(s.substituteId)
+  return getTimetableTeachers()
+    .filter((s) => !away.has(s.id) && !busy.has(s.id))
+    .map((teacher) => ({
+      teacher,
+      load: getTeacherLoad(teacher.id) + subs.filter((x) => x.substituteId === teacher.id).length,
+      sameSubject: teacher.subjectIds.includes(subjectId),
+    }))
+    .sort((a, b) => Number(b.sameSubject) - Number(a.sameSubject) || a.load - b.load || a.teacher.name.localeCompare(b.teacher.name))
 }
 // #endregion track-console selectors
 
@@ -2182,5 +2330,114 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
       ? opsCheck('library', 'Library register', 'attention', `${opsCount(overdue.length, 'book')} overdue`, { label: 'See overdue', to: '/admin/library?tab=overdue' })
       : opsCheck('library', 'Library register', 'complete', 'Nothing overdue'),
   ]
+}
+
+// ── Settings and the setup wizard ─────────────────────────────────────────────
+/**
+ * Whether a role sees fee details on a student's profile, from Settings → Roles & permissions (the one permission table;
+ * canViewFees delegates here). Teachers need the "Teachers can see fee status" flag; other roles need View on Finance.
+ */
+export function roleCanViewFees(role: string | null | undefined): boolean {
+  if (!role) return false
+  const { permissions, fieldPermissions } = live()
+  if (role === 'teacher') return fieldPermissions.teachersSeeFeeStatus
+  const row = APP_ROLE_PERMISSION[role]
+  return Boolean(row && permissions[row].fin?.includes('view'))
+}
+
+/** Settings → Audit log, newest first (the later entry first within the same minute). */
+export function getAuditLog(): AuditEntry[] {
+  return [...live().auditLog].reverse().sort((a, b) => b.at.localeCompare(a.at))
+}
+
+export interface AppUserRow {
+  id: string
+  loginId?: string
+  staffId?: string
+  name: string
+  email: string
+  role?: LoginRole
+  status: UserLogin['status'] | 'none'
+  designation?: string
+  department?: string
+  lastActive?: string
+  invitedOn?: string
+}
+
+/** Everyone on the staff list with their login (or "none"), then invited people who aren't on the staff list. */
+export function getAppUsers(): AppUserRow[] {
+  const logins = live().userLogins
+  const fromStaff = getAllStaff().map((s): AppUserRow => {
+    const l = logins.find((x) => x.staffId === s.id)
+    return {
+      id: l?.id ?? `staff-${s.id}`,
+      loginId: l?.id,
+      staffId: s.id,
+      name: s.name,
+      email: l?.email ?? opsEmailFor(s.name),
+      role: l?.role,
+      status: l?.status ?? 'none',
+      designation: s.designation,
+      department: s.department,
+      lastActive: l?.lastActive,
+      invitedOn: l?.invitedOn,
+    }
+  })
+  const others = logins
+    .filter((l) => !l.staffId)
+    .map((l): AppUserRow => ({ id: l.id, loginId: l.id, name: l.name, email: l.email, role: l.role, status: l.status, lastActive: l.lastActive, invitedOn: l.invitedOn }))
+  return [...fromStaff, ...others]
+}
+
+const OPS_CHANNEL_LABEL: Record<string, string> = { app: 'Parent app', sms: 'SMS', whatsapp: 'WhatsApp' }
+
+/** The go-live checklist: the wizard's steps plus what the school needs before parents are invited. */
+export function getSetupChecklist(activeModules: Partial<Record<ModuleKey, boolean>>): ComplianceCheck[] {
+  const { schoolProfile: p, setupDraft: d, setupStepsDone: done, integrations, userLogins } = live()
+  const feesOn = activeModules.fin !== false
+  const step = (n: number) => ({ label: 'Fix', to: `/admin/setup?step=${n}` })
+  const settings = (section: string) => ({ label: 'Fix', to: `/admin/settings?section=${section}` })
+  const profileGaps = [!p.name.trim() && 'name', !p.address.trim() && 'address', !p.phone.trim() && 'phone', !p.email.trim() && 'email'].filter(Boolean)
+  const classes = [...new Set(schoolSections.map((s) => s.className))].sort((a, b) => Number(a) - Number(b))
+  const noSubjects = classes.filter((c) => !d.classSubjects[c]?.length)
+  const payment = integrations.find((i) => i.id === 'payment')
+  const pendingDlt = opsDltTemplates.filter((t) => t.status === 'pending').length
+  const apaar = getMissingApaarStudents().length
+  const keyLogins = (['principal', 'accountant'] as const).every((r) => userLogins.some((l) => l.role === r && l.status === 'active'))
+  const checks: (ComplianceCheck | false)[] = [
+    profileGaps.length
+      ? opsCheck('profile', 'School profile', 'missing', `Add the school's ${profileGaps.join(', ')}`, step(1))
+      : opsCheck('profile', 'School profile', 'complete', `${p.name} · ${p.board} · ${p.academicYear}`),
+    d.terms.length
+      ? opsCheck('year', 'Academic year and terms', 'complete', `${formatDate(parseISODate(d.yearStart), { year: true })} to ${formatDate(parseISODate(d.yearEnd), { year: true })} · ${d.terms.length} terms`)
+      : opsCheck('year', 'Academic year and terms', 'missing', 'Add at least one term', step(2)),
+    noSubjects.length
+      ? opsCheck('classes', 'Classes, sections and subjects', 'missing', `No subjects yet for Class ${noSubjects.join(', ')}`, step(3))
+      : opsCheck('classes', 'Classes, sections and subjects', 'complete', `${schoolSections.length} sections in Classes 1–10, subjects set for every class`),
+    opsCheck('staff', 'Staff', 'complete', `${getAllStaff().length} staff on the list · ${userLogins.filter((l) => l.status === 'active').length} logins active`),
+    opsCheck('students', 'Students', 'complete', `${opsFormatNumber(d.studentImport.rows)} students in ${schoolSections.length} sections`),
+    apaar > 0 && opsCheck('apaar', 'APAAR IDs', 'attention', `Missing for ${opsCount(apaar, 'student')}. You can go live and add them later.`, { label: 'Fix', to: '/admin/reports/data-gaps' }),
+    !feesOn
+      ? opsCheck('fees', 'Fee structure', 'complete', 'Skipped: the Fees module is switched off')
+      : done < 6
+        ? opsCheck('fees', 'Fee structure', 'missing', 'Confirm the fee structure for Classes 1–10', step(6))
+        : d.feeSkipped
+          ? opsCheck('fees', 'Fee structure', 'missing', 'Skipped while Fees was off. Confirm it now that Fees is on.', step(6))
+          : opsCheck('fees', 'Fee structure', 'complete', 'Classes 1–10, three instalments (10 Jun, 10 Jul, 15 Sep)'),
+    done < 7
+      ? opsCheck('messages', 'Messages and languages', 'missing', 'Choose how parents hear from the school', step(7))
+      : opsCheck('messages', 'Messages and languages', 'complete', `${d.channels.map((c) => OPS_CHANNEL_LABEL[c] ?? c).join(', ')} · parents' language ${d.parentLanguage}`),
+    feesOn &&
+      (payment?.connected
+        ? opsCheck('payment', 'Payment gateway', 'complete', `${payment.config.provider || 'Gateway'} connected, so parents can pay online`)
+        : opsCheck('payment', 'Payment gateway', 'missing', "Not connected, so parents can't pay fees online", settings('integrations'))),
+    pendingDlt
+      ? opsCheck('dlt', 'SMS templates', 'attention', `${pendingDlt} of ${opsDltTemplates.length} DLT templates still waiting for approval`, settings('integrations'))
+      : opsCheck('dlt', 'SMS templates', 'complete', 'Every DLT template is approved'),
+    keyLogins
+      ? opsCheck('logins', 'Principal and accountant logins', 'complete', 'Both are active')
+      : opsCheck('logins', 'Principal and accountant logins', 'missing', 'The principal or the accountant has no active login', settings('users')),
+  ]
+  return checks.filter((c): c is ComplianceCheck => Boolean(c))
 }
 // #endregion track-ops selectors

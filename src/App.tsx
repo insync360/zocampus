@@ -34,6 +34,7 @@ import StudentProfile from '@/pages/admin/students/StudentProfile'
 import StaffList from '@/pages/admin/staff/StaffList'
 import StaffProfile from '@/pages/admin/staff/StaffProfile'
 import AdminAttendance from '@/pages/admin/attendance/AdminAttendance'
+import AdminTimetable from '@/pages/admin/timetable/AdminTimetable'
 // #endregion track-console imports
 // #region track-ops imports
 import AdminFees from '@/pages/admin/fees/AdminFees'
@@ -44,6 +45,8 @@ import AdminLibrary from '@/pages/admin/library/AdminLibrary'
 import AdminGate from '@/pages/admin/gate/AdminGate'
 import AdminReports from '@/pages/admin/reports/AdminReports'
 import ReportViewer from '@/pages/admin/reports/ReportViewer'
+import AdminSettings from '@/pages/admin/settings/AdminSettings'
+import SetupWizard from '@/pages/admin/settings/setup/SetupWizard'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -74,6 +77,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin/students': <StudentsList />,
   '/admin/staff': <StaffList />,
   '/admin/attendance': <AdminAttendance />,
+  '/admin/timetable': <AdminTimetable />,
   // #endregion track-console screens
   // #region track-ops screens
   '/admin/fees': <AdminFees />,
@@ -83,6 +87,8 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin/library': <AdminLibrary />,
   '/admin/gate': <AdminGate />,
   '/admin/reports': <AdminReports />,
+  '/admin/settings': <AdminSettings />,
+  '/admin/setup': <SetupWizard />,
   // #endregion track-ops screens
 }
 
@@ -140,8 +146,13 @@ export default function App() {
       <Route path="/print/receipt/:id" element={<PrintPlaceholder kind="receipt" />} />
       <Route path="/print/payslip/:id" element={<PrintPlaceholder kind="payslip" />} />
       <Route path="/print/certificate/:id" element={<PrintPlaceholder kind="certificate" />} />
+<<<<<<< HEAD
       <Route path="/print/report-card/:studentId/:examId" element={<PrintPlaceholder kind="report-card" />} />
       <Route path="/print/register/:sectionId/:month" element={<PrintPlaceholder kind="register" />} />
+=======
+      <Route path="/print/register/:sectionId/:month" element={<PrintPlaceholder kind="register" />} />
+      <Route path="/print/report-card/:studentId/:examId" element={<PrintPlaceholder kind="report-card" />} />
+>>>>>>> main
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/debug" element={<Debug />} />
       <Route path="*" element={<Navigate to="/switch" replace />} />
