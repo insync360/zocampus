@@ -54,7 +54,7 @@ export function AnalyticsTab() {
 
       <SectionCard
         title="Admissions funnel"
-        aside={funnelBy === 'season' ? 'This season · how far enquiries got' : 'Enquiries received this week (same as the dashboard)'}
+        aside={funnelBy === 'season' ? "How far this season's enquiries got" : 'Received this week and how far they got · same as the dashboard'}
         action={
           <div className="inline-flex rounded-control border border-line bg-paper p-0.5" role="group" aria-label="Funnel period">
             {(['season', 'week'] as const).map((v) => (

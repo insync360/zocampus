@@ -154,9 +154,14 @@ export const leaveRequests: LeaveRequest[] = [
   { id: 'lv-7', staffId: 'stf-priya', type: 'CL', from: '2026-09-18', to: '2026-09-18', reason: "Sister's engagement", status: 'approved', appliedOn: '2026-09-07' },
 ]
 
-/** August 2026 payslips for every staff member. */
-export const payslips: Payslip[] = staff.map((s) => {
-  const earnings = [{ name: 'Basic', amount: s.salary.basic }, ...s.salary.allowances]
-  const deductions = s.salary.deductions
-  return { staffId: s.id, month: '2026-08', earnings, deductions, net: sum(earnings) - sum(deductions) }
-})
+/** Months with processed payroll: their payslips are below (Me → Payslips, and HR's processed payroll months). */
+export const PAYSLIP_MONTHS = ['2026-07', '2026-08']
+
+/** July and August 2026 payslips for every staff member, from each staff record's salary. Priya's net is ₹75,600. */
+export const payslips: Payslip[] = PAYSLIP_MONTHS.flatMap((month) =>
+  staff.map((s) => {
+    const earnings = [{ name: 'Basic', amount: s.salary.basic }, ...s.salary.allowances]
+    const deductions = s.salary.deductions
+    return { staffId: s.id, month, earnings, deductions, net: sum(earnings) - sum(deductions) }
+  }),
+)

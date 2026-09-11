@@ -1,0 +1,225 @@
+import { useState } from 'react'
+import { BellRing } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { formatDate, formatINR, formatINRShort, parseISODate, pct } from '@/lib/format'
+import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getOutstandingByClass, REMINDER_COST, schoolStats, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
+import { useDataStore, useLiveData, useSession } from '@/store'
+import { DataTable, Dialog, EmptyState, MoneyText, PageHeader, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
+import { Button } from '@/components/ui/button'
+import PlaceholderPage from '@/pages/PlaceholderPage'
+import { telHref } from '../students/helpers'
+
+/** /staff/money: fee collection at a glance, what's overdue by class, this month's expenses and the top defaulters. */
+export default function PrincipalMoney() {
+  const role = useSession((s) => s.currentRole)
+  return role === 'principal' ? <MoneyPage /> : <PlaceholderPage />
+}
+
+function MoneyPage() {
+  useLiveData()
+  const sendFeeReminders = useDataStore((s) => s.sendFeeReminders)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const { fees } = schoolStats
+  const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= TODAY_ISO)
+
+  const defaulters = getFeeDefaulters()
+  // "Outstanding" on the school tiles means fees past their due date (127 students, ₹6.2L), so the chart shows
+  // the overdue part per class. Term 3 (not due until 15 Sep) is listed separately in the table.
+  const byClass = getOutstandingByClass()
+    .map((r) => ({
+      name: sectionLabel(r.sectionId),
+      overdue: r.overdue,
+      upcoming: r.due - r.overdue,
+      students: defaulters.filter((d) => d.student.sectionId === r.sectionId).length,
+    }))
+    .sort((a, b) => b.overdue - a.overdue)
+  const overdueHere = byClass.reduce((s, r) => s + r.overdue, 0)
+  const expenses = expensesThisMonth
+  const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0)
+  const reminderCost = Math.round(fees.outstandingStudents * REMINDER_COST.whatsapp)
+
+  function queueReminders() {
+    sendFeeReminders(defaulters.map((d) => ({ studentId: d.student.id, sentOn: TODAY_ISO, channel: d.guardian?.hasWhatsApp === false ? 'sms' : 'whatsapp' })))
+    setConfirmOpen(false)
+    toast.success('Reminders queued', { description: `${fees.outstandingStudents} parents · WhatsApp, with SMS where a parent doesn't use it` })
+  }
+
+  const columns: Column<FeeDefaulter>[] = [
+    {
+      id: 'student',
+      header: 'Student',
+      hideable: false,
+      sortable: true,
+      accessor: (d) => fullName(d.student),
+      cell: (d) => (
+        <span className="min-w-0">
+          <span className="block font-semibold whitespace-nowrap text-ink">{fullName(d.student)}</span>
+          <span className="block text-xs whitespace-nowrap text-ink3">{d.student.admissionNo}</span>
+        </span>
+      ),
+    },
+    { id: 'class', header: 'Class', width: '80px', sortable: true, accessor: (d) => sectionLabel(d.student.sectionId) },
+    { id: 'due', header: 'Overdue', width: '110px', align: 'right', sortable: true, accessor: (d) => d.overdue, cell: (d) => <MoneyText amount={d.overdue} tone="bad" /> },
+    { id: 'days', header: 'Days overdue', width: '120px', align: 'right', sortable: true, accessor: (d) => d.daysOverdue, cell: (d) => <span className="text-ink2 tabular-nums">{d.daysOverdue} days</span> },
+    {
+      id: 'phone',
+      header: 'Guardian',
+      width: '170px',
+      cell: (d) =>
+        d.guardian ? (
+          <a href={telHref(d.guardian.phone)} className="rounded-sm whitespace-nowrap text-role hover:underline" aria-label={`Call ${d.guardian.name}`}>
+            {d.guardian.phone}
+          </a>
+        ) : (
+          <span className="text-ink3">—</span>
+        ),
+    },
+  ]
+
+  return (
+    <>
+      <PageHeader module="fin" title="Money" subtitle="Fees across the school, as of today" />
+
+      <section aria-label="Fees at a glance" className="mb-6 grid grid-cols-4 gap-4">
+        <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub="Online and at the counter" />
+        <StatTileLight module="fin" label="This month" value={formatINR(fees.collectedThisMonth)} sub="1–10 September" />
+        <StatTileLight module="fin" label="Outstanding" value={formatINR(fees.outstanding)} sub={`${fees.outstandingStudents} students, past the due date`} />
+        <StatTileLight module="fin" label="Collection" value={pct(fees.collectionRate)} sub="Of this year's fees billed so far" />
+      </section>
+
+      <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
+          <SectionCard title="Outstanding by class" aside="Past the due date · classes on School OS">
+            <div className="p-5">
+              {overdueHere > 0 ? (
+                <>
+                  <div style={{ height: Math.max(160, byClass.length * 48) }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={byClass} layout="vertical" margin={{ top: 4, right: 16, bottom: 0, left: 0 }}>
+                        <CartesianGrid horizontal={false} stroke="var(--color-line)" />
+                        <XAxis type="number" tickFormatter={(v: number) => formatINRShort(v)} tickLine={false} axisLine={false} tick={{ fill: 'var(--color-ink3)', fontSize: 12 }} />
+                        <YAxis type="category" dataKey="name" width={44} tickLine={false} axisLine={false} tick={{ fill: 'var(--color-ink2)', fontSize: 12, fontWeight: 600 }} />
+                        <Tooltip cursor={{ fill: 'var(--color-paper2)' }} content={(p) => <OverdueTip {...p} />} />
+                        <Bar dataKey="overdue" name="Overdue" fill="var(--color-fin)" radius={[0, 4, 4, 0]} maxBarSize={24} isAnimationActive={false} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <table className="mt-4 w-full text-xs">
+                    <caption className="sr-only">Overdue and upcoming fees by class</caption>
+                    <thead>
+                      <tr className="text-left text-ink3">
+                        <th scope="col" className="py-1.5 font-semibold">
+                          Class
+                        </th>
+                        <th scope="col" className="py-1.5 text-right font-semibold">
+                          Students overdue
+                        </th>
+                        <th scope="col" className="py-1.5 text-right font-semibold">
+                          Overdue
+                        </th>
+                        <th scope="col" className="py-1.5 text-right font-semibold">
+                          {feeDue ? `Due ${formatDate(parseISODate(feeDue.date)).split(', ')[1]}` : 'Not yet due'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {byClass.map((r) => (
+                        <tr key={r.name} className="border-t border-line">
+                          <td className="py-1.5 font-semibold text-ink2">{r.name}</td>
+                          <td className="py-1.5 text-right text-ink2 tabular-nums">{r.students}</td>
+                          <td className="py-1.5 text-right font-semibold text-ink tabular-nums">{formatINR(r.overdue)}</td>
+                          <td className="py-1.5 text-right text-ink2 tabular-nums">{formatINR(r.upcoming)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="mt-2 text-[11px] text-ink3" data-testid="outstanding-note">
+                    {formatINRShort(overdueHere)} is overdue in the classes on School OS, part of the {formatINRShort(fees.outstanding)} outstanding across the school. The
+                    rest is in classes that aren't on School OS yet.
+                  </p>
+                </>
+              ) : (
+                <EmptyState compact module="fin" title="Nothing overdue" description="Classes with fees past their due date appear here." />
+              )}
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Expenses this month" aside={<MoneyText amount={expenseTotal} tone="muted" />}>
+            <ul className="divide-y divide-line">
+              {expenses.map((e) => (
+                <li key={e.category} className="px-5 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">{e.category}</span>
+                      <span className="block text-xs text-ink3">{e.note}</span>
+                    </span>
+                    <MoneyText amount={e.amount} />
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper2 ring-1 ring-line ring-inset" aria-hidden>
+                    <div className="h-full rounded-full bg-fin" style={{ width: `${(e.amount / expenseTotal) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-line px-5 py-2.5 text-xs text-ink3">Salaries are paid at the end of the month through payroll and aren't included.</p>
+          </SectionCard>
+        </div>
+
+        <SectionCard
+          title="Top defaulters"
+          aside={`${defaulters.length} overdue`}
+          action={
+            <Button size="sm" onClick={() => setConfirmOpen(true)}>
+              <BellRing />
+              Send reminders to all pending
+            </Button>
+          }
+        >
+          <div className="p-4">
+            <DataTable
+              label="Top fee defaulters"
+              data={defaulters}
+              columns={columns}
+              getRowId={(d) => d.student.id}
+              controls={false}
+              pageSize={10}
+              emptyState={<EmptyState compact module="fin" title="No overdue fees" description="Families with overdue instalments appear here, longest overdue first." />}
+            />
+          </div>
+        </SectionCard>
+      </div>
+
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Send fee reminders?"
+        description={`${fees.outstandingStudents} parents · ≈ ${formatINR(reminderCost)} on WhatsApp`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={queueReminders}>Queue reminders</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-ink2">
+          Every family with pending fees gets a reminder{feeDue ? ` about ${feeDue.title} (${formatDate(parseISODate(feeDue.date))})` : ''}. Parents who don't use WhatsApp get an SMS
+          instead. The estimate uses the same message rates as the fees console.
+        </p>
+      </Dialog>
+    </>
+  )
+}
+
+function OverdueTip({ active, payload, label }: { active?: boolean; payload?: ReadonlyArray<{ value?: unknown }>; label?: unknown }) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="rounded-control border border-line bg-paper px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-ink">{String(label)}</p>
+      <p className="text-ink2">
+        Overdue <span className="font-semibold text-ink tabular-nums">{formatINR(Number(payload[0].value))}</span>
+      </p>
+    </div>
+  )
+}

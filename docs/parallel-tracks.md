@@ -23,6 +23,8 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Whole-school fee figures (dashboard tiles, Fees reports' tiles and collections line) should include in-session collections through one shared selector. Today they read the static `schoolStats` / `feeCollections`.
 - Replace the validated raw-hex series colours in `src/pages/admin/fees/chartColours.ts` with categorical chart tokens in `src/index.css`.
 - Re-check the accountant's view of `/admin` (menu-limited links; the Prompt 17 check was partial).
+- The dashboard / Principal Today alert "18 students below 75%" opens an empty list, because no sample student is below 75%. Make the three 10-A `ABSENT_STREAK_IDS` students chronic absentees (below 75%) in the attendance fixture, and label list counts "in sample sections" vs whole-school figures. The console (`/admin/students?filter=below75`, empty today) and the principal's People → Below 75% (shows the "18 lowest" with a note today) must then share one selector. Re-check Parent Home, the teacher registers and class averages afterwards.
+- Make one holiday source: the attendance screens and `getHoliday` should read HR's editable holiday list (`getHolidays` / `findHoliday`) instead of the static list.
 - The grade-pill colour rule is duplicated in the parent Marks tab and `src/pages/staff/marks/grading.ts`. Move it into one shared helper, e.g. next to `cbseGrade` in `src/lib/grades.ts`.
 
 ## Rules for track agents
@@ -44,7 +46,7 @@ Small edits to existing lines (an optional field on an existing type, an extra e
 
 **Time:** never read the real clock (`new Date()`) in store actions or screens. Use `TODAY`, `TODAY_ISO` and `NOW_TIME`.
 
-**Unused code after merges:** two tracks can each remove the last-but-one use of something, which breaks the build only once both are merged. After `git merge main`, always run `npm run build` before starting work.
+**Unused code after merges:** two tracks can each remove the last-but-one use of something, which breaks the build only once both are merged. After `git merge main`, always run `npm run build` before starting work. The same goes for imports: before importing a name in your region, check that no other region in that file already imports it, or the merged file fails with "Duplicate identifier".
 
 **New fixture data** goes in new files under `src/mock/data/` (fixed seeds, consistent with the existing fixtures and the facts in CLAUDE.md). Never inline data in a screen.
 
