@@ -68,6 +68,7 @@ import { TRANSPORT_ALERT_DEFAULTS } from '@/mock/data/transport'
 import { FINE_PER_DAY, libraryLoans } from '@/mock/data/library'
 import { earlyExits, pickupPersons, visitors } from '@/mock/data/gate'
 import { applyTransportChange, feeStatusOf } from '@/lib/transport'
+import type { ComplianceReportId, ReportSchedule } from '@/mock/types'
 // #endregion track-ops imports
 
 /**
@@ -168,6 +169,10 @@ interface DataCollections {
   earlyExits: EarlyExitPass[]
   /** Today's visitor log. */
   visitors: VisitorEntry[]
+  /** Reports → Schedule email (one schedule per report) */
+  reportSchedules: ReportSchedule[]
+  /** Compliance files generated this session: id → date */
+  complianceGenerated: Partial<Record<ComplianceReportId, string>>
   // #endregion track-ops collections
 }
 
@@ -316,6 +321,9 @@ interface DataActions {
   /** Checks a visitor in at NOW_TIME with the next badge number. */
   checkInVisitor: (v: Omit<VisitorEntry, 'id' | 'inAt' | 'badgeNo'>) => VisitorEntry
   checkOutVisitor: (id: string) => void
+  /** Replaces any existing schedule for the same report. */
+  scheduleReport: (schedule: Omit<ReportSchedule, 'createdOn'>) => void
+  markComplianceGenerated: (id: ComplianceReportId) => void
   // #endregion track-ops action types
   reset: () => void
 }
@@ -384,6 +392,8 @@ function initial(): DataCollections {
     pickupPersons,
     earlyExits,
     visitors,
+    reportSchedules: [] as ReportSchedule[],
+    complianceGenerated: {} as Partial<Record<ComplianceReportId, string>>,
     // #endregion track-ops initial
   })
 }
@@ -1033,6 +1043,9 @@ export const useDataStore = create<DataState>()((set, get) => ({
     return created
   },
   checkOutVisitor: (id) => set((s) => ({ visitors: s.visitors.map((x) => (x.id === id ? { ...x, outAt: NOW_TIME } : x)) })),
+  scheduleReport: (schedule) =>
+    set((s) => ({ reportSchedules: [...s.reportSchedules.filter((r) => r.reportId !== schedule.reportId), { ...schedule, createdOn: TODAY_ISO }] })),
+  markComplianceGenerated: (id) => set((s) => ({ complianceGenerated: { ...s.complianceGenerated, [id]: TODAY_ISO } })),
   // #endregion track-ops actions
 
   reset: () => set(initial()),

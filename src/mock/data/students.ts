@@ -297,6 +297,12 @@ for (const section of sections) {
   }
 }
 
+// 14 students are still waiting for an APAAR ID (UDISE+ and the CBSE registration list flag them). They're every 11th
+// student from the 7th, which never lands on the Sharma children; set after generation so nothing else shifts.
+students.forEach((s, i) => {
+  if (i % 11 === 6) s.apaarId = ''
+})
+
 /** Period registers Priya already submitted today (P2 9-B, P3 8-A). Her later periods are still to mark. */
 const PERIOD_REGISTERS = [
   { sectionId: 'sec-9b', period: 2, markedAt: '09:20' },

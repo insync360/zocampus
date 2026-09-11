@@ -1108,4 +1108,27 @@ export interface VisitorEntry {
   inAt: string
   outAt?: string
 }
+
+// ── Reports and compliance (Prompt 28) ──
+export type ComplianceReportId = 'udise' | 'cbse-loc' | 'rte' | 'payroll-filings' | 'fee-return' | 'inspection'
+
+/** One line of a compliance file's readiness check, worked out from the live data. */
+export interface ComplianceCheck {
+  id: string
+  label: string
+  status: 'complete' | 'attention' | 'missing'
+  detail: string
+  /** Where to fix it */
+  fix?: { label: string; to: string }
+}
+
+/** A report emailed on a schedule (Reports → Schedule email). */
+export interface ReportSchedule {
+  reportId: string
+  frequency: 'weekly' | 'monthly'
+  /** "Monday", or "1st" for monthly */
+  day: string
+  recipients: string[]
+  createdOn: ISODate
+}
 // #endregion track-ops types
