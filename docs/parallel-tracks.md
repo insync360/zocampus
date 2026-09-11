@@ -8,6 +8,13 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 | `console` (Console V1) | 17–23 | `lane/console` | `C:\ganesh\code\zocampus-console` | 5202 | `src/pages/admin/{dashboard,students,staff,attendance,timetable,academics,communication}/…` |
 | `ops` (Console V1.5–V2) | 24–29 | `lane/ops` | `C:\ganesh\code\zocampus-ops` | 5203 | `src/pages/admin/{fees,admissions,hr,transport,reports,settings}/…` |
 
+## Cross-track contracts
+
+- Deep links between screens are listed in CLAUDE.md ("Deep links between screens"). Support the ones that point at your screens.
+- Prompt 14 (Principal Today) reuses `getAttentionAlerts()` from the admin dashboard, so both screens show the same alerts.
+- The setup wizard (Prompt 29) calls `setSetupStepsDone(7)` when it finishes.
+- Whole-school numbers come from `src/mock/data/console.ts` and `schoolStats`. Don't create a second whole-school fixture.
+
 ## Rules for track agents
 
 **Start of the track.** Work only inside your worktree. Read `CLAUDE.md` in full, then the `## Prompt 0` section of `School-OS-UI-Build-Prompts.md` (the product context). CLAUDE.md wins if they disagree.
