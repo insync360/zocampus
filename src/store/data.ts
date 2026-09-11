@@ -33,6 +33,7 @@ import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots 
 // #region track-staff imports
 // #endregion track-staff imports
 // #region track-console imports
+import { SETUP_STEPS } from '@/mock/data/console'
 // #endregion track-console imports
 // #region track-ops imports
 // #endregion track-ops imports
@@ -69,6 +70,8 @@ interface DataCollections {
   // #region track-staff collections
   // #endregion track-staff collections
   // #region track-console collections
+  /** Setup wizard steps completed (of SETUP_STEPS.total). The dashboard banner shows until all are done. */
+  setupStepsDone: number
   // #endregion track-console collections
   // #region track-ops collections
   // #endregion track-ops collections
@@ -115,6 +118,8 @@ interface DataActions {
   // #region track-staff action types
   // #endregion track-staff action types
   // #region track-console action types
+  /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
+  setSetupStepsDone: (n: number) => void
   // #endregion track-console action types
   // #region track-ops action types
   // #endregion track-ops action types
@@ -146,6 +151,7 @@ function initial(): DataCollections {
     // #region track-staff initial
     // #endregion track-staff initial
     // #region track-console initial
+    setupStepsDone: SETUP_STEPS.completed,
     // #endregion track-console initial
     // #region track-ops initial
     // #endregion track-ops initial
@@ -366,6 +372,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
   // #region track-staff actions
   // #endregion track-staff actions
   // #region track-console actions
+  setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),
   // #endregion track-console actions
   // #region track-ops actions
   // #endregion track-ops actions

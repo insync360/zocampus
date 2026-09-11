@@ -17,6 +17,7 @@ import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 import TeacherClass from '@/pages/staff/class/TeacherClass'
 // #endregion track-staff imports
 // #region track-console imports
+import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
 // #endregion track-console imports
 // #region track-ops imports
 // #endregion track-ops imports
@@ -36,6 +37,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/staff/class': <TeacherClass />,
   // #endregion track-staff screens
   // #region track-console screens
+  '/admin': <AdminDashboard />,
   // #endregion track-console screens
   // #region track-ops screens
   // #endregion track-ops screens

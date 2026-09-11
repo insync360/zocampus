@@ -48,6 +48,11 @@ import type { ClassSubject } from './types'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
+import { feeCollections, schoolSections, STUDENTS_BELOW_75, syllabusSnapshots } from './data/console'
+import { schoolStats as consoleStats } from './data/school'
+import type { StatusKey as ConsoleStatusKey } from '@/lib/design'
+import { formatINRShort as consoleINRShort } from '@/lib/format'
+export { schoolSections, syllabusSnapshots, feeCollections, admissionsThisWeek, STUDENTS_BELOW_75, SETUP_STEPS, UNMARKED_SECTION_IDS } from './data/console'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 // #endregion track-ops imports and exports
@@ -59,7 +64,7 @@ export const fullName = (s: Pick<Student, 'firstName' | 'lastName'>) => `${s.fir
 export const getSection = (id: string) => sections.find((s) => s.id === id)
 /** "sec-10a" → "10-A" */
 export const sectionLabel = (id: string) => {
-  const s = getSection(id)
+  const s = getSection(id) ?? schoolSections.find((x) => x.id === id)
   return s ? `${s.className}-${s.sectionName}` : id
 }
 export const getSubject = (id: string) => subjects.find((s) => s.id === id)
@@ -661,6 +666,128 @@ export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = TODAY_IS
 // #endregion track-staff selectors
 
 // #region track-console selectors
+export interface SchoolRegisterRow {
+  sectionId: string
+  /** "7-C" */
+  label: string
+  classTeacher: string
+  classTeacherId?: string
+  total: number
+  /** Undefined until the morning register is submitted. */
+  present?: number
+  markedAt?: string
+  /** Display name of whoever submitted it. */
+  markedBy?: string
+}
+
+/** Today's morning register for every section in the school, in class order. The sample sections read the live store. */
+export function getSchoolRegisters(): SchoolRegisterRow[] {
+  return schoolSections.map((s) => {
+    const base = { sectionId: s.id, label: `${s.className}-${s.sectionName}`, classTeacher: s.classTeacher, classTeacherId: s.classTeacherId }
+    if (s.sample) {
+      const reg = getPeriodRegister(s.id)
+      return {
+        ...base,
+        total: reg?.total ?? getStudentsBySection(s.id).length,
+        present: reg?.present,
+        markedAt: reg?.markedAt,
+        // Registers without a recorded marker were taken by the class teacher.
+        markedBy: reg ? (reg.markedBy ? (getStaff(reg.markedBy)?.name ?? reg.markedBy) : s.classTeacher) : undefined,
+      }
+    }
+    return { ...base, total: s.strength, present: s.register?.present, markedAt: s.register?.markedAt, markedBy: s.register ? s.classTeacher : undefined }
+  })
+}
+
+export interface SyllabusGapRow {
+  id: string
+  sectionId: string
+  subjectId: string
+  teacherId: string
+  expectedPct: number
+  actualPct: number
+  /** expected − actual, in percentage points (negative = ahead). */
+  gap: number
+  lastUpdated?: string
+}
+
+/** Tracked class-subject plans across the school with their gap to schedule, largest gap first. The sample plans are live. */
+export function getSchoolSyllabus(): SyllabusGapRow[] {
+  const plans = live().syllabus.map((p) => {
+    const { actualPct, expectedPct } = getSyllabusProgress(p)
+    return { id: p.id, sectionId: p.sectionId, subjectId: p.subjectId, teacherId: p.teacherId, expectedPct, actualPct, gap: expectedPct - actualPct, lastUpdated: p.lastUpdated }
+  })
+  const rest = syllabusSnapshots.map((s) => ({ ...s, id: `snap-${s.sectionId}-${s.subjectId}`, gap: s.expectedPct - s.actualPct }))
+  return [...plans, ...rest].sort((a, b) => b.gap - a.gap)
+}
+
+export type AttentionKind = 'syllabus-behind' | 'low-attendance' | 'stale-progress' | 'fees-pending' | 'unmarked-registers'
+
+export interface AttentionAlert {
+  kind: AttentionKind
+  status: ConsoleStatusKey
+  title: string
+  meta: string
+  count: number
+}
+
+/**
+ * The school-wide "Needs attention" list (the principal's five alerts). Each screen maps `kind` to its own route.
+ * Alerts with nothing to report are left out.
+ */
+export function getAttentionAlerts(): AttentionAlert[] {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const syllabus = getSchoolSyllabus()
+  const behindRows = syllabus.filter((r) => r.gap > 10)
+  const behind = new Set(behindRows.map((r) => r.sectionId))
+  const weekStart = addDays(TODAY_ISO, 1 - TODAY.getDay())
+  const stale = [...new Set(syllabus.filter((r) => !r.lastUpdated || r.lastUpdated < weekStart).map((r) => r.teacherId))]
+  const unmarked = getSchoolRegisters().filter((r) => r.present == null || (r.markedAt ?? '') > '10:30')
+  const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= TODAY_ISO)
+  const { fees } = consoleStats
+
+  const alerts: AttentionAlert[] = [
+    {
+      kind: 'syllabus-behind',
+      status: 'bad',
+      count: behind.size,
+      title: `${plural(behind.size, 'class', 'classes')} more than 10% behind syllabus`,
+      meta: behindRows.map((r) => `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)} (${r.gap}% behind)`).join(', '),
+    },
+    { kind: 'low-attendance', status: 'warn', count: STUDENTS_BELOW_75, title: `${STUDENTS_BELOW_75} students below 75% attendance`, meta: 'This term, across the school' },
+    {
+      kind: 'stale-progress',
+      status: 'warn',
+      count: stale.length,
+      title: `${plural(stale.length, 'teacher', 'teachers')} ${stale.length === 1 ? "hasn't" : "haven't"} updated progress this week`,
+      meta: stale.map((id) => getStaff(id)?.name ?? id).join(', '),
+    },
+    {
+      kind: 'fees-pending',
+      status: 'warn',
+      count: fees.outstandingStudents,
+      title: `${fees.outstandingStudents} students with pending fees · ${consoleINRShort(fees.outstanding)}`,
+      meta: feeDue ? `${feeDue.title} · ${formatDate(parseISODate(feeDue.date))}` : 'Outstanding this year',
+    },
+    {
+      kind: 'unmarked-registers',
+      status: 'neutral',
+      count: unmarked.length,
+      title: `${plural(unmarked.length, 'class', 'classes')} not marked by 10:30`,
+      meta: unmarked.map((r) => `${r.label} (${r.classTeacher})`).join(', '),
+    },
+  ]
+  return alerts.filter((a) => a.count > 0)
+}
+
+/** Whole-school fee collections: the last `days` days (ending today) and the `days` before them. */
+export function getFeeCollection(days = 30) {
+  const current = feeCollections.slice(-days)
+  const previous = feeCollections.slice(-2 * days, -days)
+  const total = current.reduce((s, d) => s + d.amount, 0)
+  const previousTotal = previous.reduce((s, d) => s + d.amount, 0)
+  return { current, previous, total, previousTotal, changePct: previousTotal ? ((total - previousTotal) / previousTotal) * 100 : null }
+}
 // #endregion track-console selectors
 
 // #region track-ops selectors

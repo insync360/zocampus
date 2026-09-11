@@ -448,6 +448,47 @@ export interface ClassSubject {
 }
 // #endregion track-staff types
 // #region track-console types
+/**
+ * A section anywhere in the school (32 sections, 1,250 students). The four sample sections keep their ids
+ * and read students, registers and plans from the store; the rest carry summary numbers only.
+ */
+export interface SchoolSection {
+  id: string
+  className: string
+  sectionName: string
+  /** Display name. Primary class teachers are not in the sample staff list. */
+  classTeacher: string
+  /** Set when the class teacher is in the staff fixture. */
+  classTeacherId?: string
+  /** Number of students. */
+  strength: number
+  /** One of the four sample sections (10-A, 9-B, 8-A, 6-B). */
+  sample: boolean
+  /** Today's morning register for non-sample sections (marked by the class teacher). Undefined = not marked yet. */
+  register?: { present: number; markedAt: string }
+}
+
+/** Progress of a class-subject plan outside the sample plans, for whole-school dashboards. Both 0–100. */
+export interface SyllabusSnapshot {
+  sectionId: string
+  subjectId: string
+  teacherId: string
+  expectedPct: number
+  actualPct: number
+  lastUpdated: ISODate
+}
+
+/** Whole-school fee collected on one day (counter and online). */
+export interface DailyCollection {
+  date: ISODate
+  amount: number
+}
+
+export interface FunnelStage {
+  stage: EnquiryStage
+  label: string
+  count: number
+}
 // #endregion track-console types
 // #region track-ops types
 // #endregion track-ops types
