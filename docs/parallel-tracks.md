@@ -51,7 +51,7 @@ Small edits to existing lines (an optional field on an existing type, an extra e
 **Verify.**
 1. `npm run build` must pass.
 2. Memory on this machine is tight. Start the dev server only to verify: `npm run dev -- --port <your port> --strictPort` in the background, and stop it when you're done.
-3. Chrome is shared with the other agents. Open your own tab (`tabs_create_mcp`), never touch other tabs, and close yours when done. Prefer `javascript_tool` page reads and real clicks; screenshots of background tabs can time out. The data store resets on a full reload, so run multi-step flows with in-app navigation. Switch roles on `/switch`.
+3. Chrome is shared with the other agents. Open your own tab (`tabs_create_mcp`), never touch other tabs, and close yours when done. Prefer `javascript_tool` page reads and real clicks; screenshots of background tabs can time out. Background tabs also throttle timers, so a long script with `setTimeout` waits can time out. Keep scripts short, or wait on message-channel ticks instead of timers. The data store resets on a full reload, so run multi-step flows with in-app navigation. Switch roles on `/switch`.
 4. Check every **Done when** item from the prompt, and report each one honestly as pass or fail.
 
 **Commit** on your branch as `Prompt N: <short summary>`, ending with the attribution lines the manager gives you. Don't push, and don't merge into `main`.
