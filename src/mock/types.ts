@@ -325,6 +325,10 @@ export interface Announcement {
   attachmentName?: string
   /** Unread for the signed-in parent. */
   unread: boolean
+  /** A circular written from a message template: parents can "Translate" it to the template's Hindi or Kannada body. */
+  templateId?: string
+  /** Fixed template values (e.g. { date: '2026-09-12' }); the child's name, class and dues are filled per family. */
+  templateVars?: Record<string, string>
 }
 
 export type CalendarEventType = 'holiday' | 'exam' | 'ptm' | 'event' | 'fee_due'

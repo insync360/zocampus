@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { accentOf, ROLE_PROFILES, useSession } from '@/store'
+import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
 import { Sidebar } from './Sidebar'
@@ -40,6 +41,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   const loading = useFirstLoad(pathname)
+  const t = useT('shell')
   useRoleAccent(accentOf(role ?? 'principal'))
 
   // The content column scrolls, not the window, so reset it on navigation.
@@ -62,7 +64,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
         href="#main"
         className="sr-only z-50 rounded-control bg-paper px-3 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
-        Skip to content
+        {t('skipToContent')}
       </a>
       <TopBar role={role} />
       <div className="flex min-h-0 flex-1">

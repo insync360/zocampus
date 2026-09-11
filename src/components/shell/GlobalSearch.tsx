@@ -4,6 +4,7 @@ import { Receipt, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getChildrenOf, searchAll, type SearchResult } from '@/mock'
 import { useLiveData, useSession, type AppRole } from '@/store'
+import { useT } from '@/i18n'
 import { Avatar, toast } from '@/components/app'
 import { Input } from '@/components/ui/input'
 import { NAV } from './nav'
@@ -21,6 +22,7 @@ const isTyping = (t: EventTarget | null) =>
 /** Top-bar search across students, staff and receipts. Press "/" to focus. Parents only see their own children's records. */
 export function GlobalSearch({ role }: { role: AppRole }) {
   useLiveData()
+  const t = useT('shell')
   const user = useSession((s) => s.currentUser)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
@@ -32,9 +34,9 @@ export function GlobalSearch({ role }: { role: AppRole }) {
   const scope = role === 'parent' && user ? { studentIds: getChildrenOf(user.id).map((s) => s.id), teachingStaffOnly: true } : undefined
   const results = searchAll(query, scope)
   const groups: [string, SearchResult[]][] = [
-    ['Students', results.students],
-    ['Staff', results.staff],
-    ['Receipts', results.receipts],
+    [t('search.students'), results.students],
+    [t('search.staff'), results.staff],
+    [t('search.receipts'), results.receipts],
   ]
   const flat = groups.flatMap(([, items]) => items)
   const showPanel = open && query.trim().length >= 2
@@ -63,7 +65,7 @@ export function GlobalSearch({ role }: { role: AppRole }) {
     inputRef.current?.blur()
     const paths = NAV[role].flatMap((g) => g.items.map((i) => i.to))
     const to = DESTINATIONS[r.kind].find((p) => paths.includes(p))
-    toast.info(`Opening ${r.title}`)
+    toast.info(t('opening', { name: r.title }))
     if (to) navigate(to)
   }
 
@@ -91,11 +93,11 @@ export function GlobalSearch({ role }: { role: AppRole }) {
       <Input
         ref={inputRef}
         role="combobox"
-        aria-label="Search"
+        aria-label={t('searchLabel')}
         aria-expanded={showPanel}
         aria-controls="global-search-results"
         aria-activedescendant={showPanel && flat[activeIndex] ? `gs-${flat[activeIndex].id}` : undefined}
-        placeholder={role === 'parent' ? 'Search receipts and teachers' : 'Search students, staff, receipts'}
+        placeholder={role === 'parent' ? t('searchParent') : t('searchStaff')}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)
@@ -114,13 +116,11 @@ export function GlobalSearch({ role }: { role: AppRole }) {
         <div
           id="global-search-results"
           role="listbox"
-          aria-label="Search results"
+          aria-label={t('searchResults')}
           className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-[420px] overflow-y-auto rounded-card border border-line bg-paper p-1.5 shadow-lg"
         >
           {flat.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-ink3">
-              No matches for “{query.trim()}”. Try a name, admission number or receipt number.
-            </p>
+            <p className="px-3 py-6 text-center text-sm text-ink3">{t('searchNoMatch', { query: query.trim() })}</p>
           ) : (
             groups
               .filter(([, items]) => items.length > 0)

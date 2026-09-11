@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { MODULES } from '@/lib/design'
 import { fullName, getChildrenOf, getInbox, sectionLabel, type Student } from '@/mock'
 import { useLiveData, useSession, type AppRole } from '@/store'
+import { useT } from '@/i18n'
 import { Avatar, toast } from '@/components/app'
 import {
   DropdownMenu,
@@ -17,6 +18,7 @@ import { findActiveItem, visibleNav, type NavItem } from './nav'
 
 export function Sidebar({ role }: { role: AppRole }) {
   useLiveData()
+  const t = useT('shell')
   const collapsed = useSession((s) => s.sidebarCollapsed)
   const toggle = useSession((s) => s.toggleSidebar)
   const activeModules = useSession((s) => s.activeModules)
@@ -31,6 +33,7 @@ export function Sidebar({ role }: { role: AppRole }) {
     <NavRow
       key={item.to}
       item={item}
+      label={item.labelKey ? t(item.labelKey) : item.label}
       active={active?.to === item.to}
       collapsed={collapsed}
       dot={isConsole}
@@ -40,7 +43,7 @@ export function Sidebar({ role }: { role: AppRole }) {
 
   return (
     <aside
-      aria-label="Main navigation"
+      aria-label={t('mainNavigation')}
       className={cn('flex h-full shrink-0 flex-col border-r border-line bg-paper transition-[width] duration-150', collapsed ? 'w-16' : 'w-60')}
     >
       {role === 'parent' && (
@@ -65,7 +68,7 @@ export function Sidebar({ role }: { role: AppRole }) {
         <button
           type="button"
           onClick={toggle}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
           aria-expanded={!collapsed}
           className={cn(
             'flex h-9 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm font-medium text-ink3 hover:bg-paper2 hover:text-ink',
@@ -73,14 +76,15 @@ export function Sidebar({ role }: { role: AppRole }) {
           )}
         >
           {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
-          {!collapsed && 'Collapse'}
+          {!collapsed && t('collapse')}
         </button>
       </div>
     </aside>
   )
 }
 
-function NavRow({ item, active, collapsed, dot, badge }: { item: NavItem; active: boolean; collapsed: boolean; dot: boolean; badge: number }) {
+function NavRow({ item, label, active, collapsed, dot, badge }: { item: NavItem; label: string; active: boolean; collapsed: boolean; dot: boolean; badge: number }) {
+  const t = useT('shell')
   const Icon = item.icon
   const isAi = item.module === 'ai'
   const moduleBg = item.module ? MODULES[item.module].bg : 'bg-ink3/40'
@@ -100,7 +104,7 @@ function NavRow({ item, active, collapsed, dot, badge }: { item: NavItem; active
     <Link
       to={item.to}
       aria-current={active ? 'page' : undefined}
-      aria-label={collapsed ? (badge ? `${item.label}, ${badge} unread` : item.label) : undefined}
+      aria-label={collapsed ? (badge ? t('unreadCount', { label, count: badge }) : label) : undefined}
       className={cn(
         'group relative flex h-10 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-colors',
         active ? 'bg-role-tint text-role' : 'text-ink2 hover:bg-paper2 hover:text-ink',
@@ -110,7 +114,7 @@ function NavRow({ item, active, collapsed, dot, badge }: { item: NavItem; active
       {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-role" />}
       {leading}
       {collapsed && dot && item.module && <span aria-hidden className={cn('absolute right-3 bottom-2 size-1.5 rounded-[1px]', moduleBg)} />}
-      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && <span className="flex-1 truncate">{label}</span>}
       {badge > 0 &&
         (collapsed ? (
           <span aria-hidden className="absolute top-1.5 right-3 size-2 rounded-full bg-role ring-2 ring-paper" />
@@ -124,13 +128,14 @@ function NavRow({ item, active, collapsed, dot, badge }: { item: NavItem; active
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{badge ? `${item.label} · ${badge} unread` : item.label}</TooltipContent>
+      <TooltipContent side="right">{badge ? t('unreadTooltip', { label, count: badge }) : label}</TooltipContent>
     </Tooltip>
   )
 }
 
 /** Parent only: which child the portal shows. */
 function ChildSwitcher({ collapsed }: { collapsed: boolean }) {
+  const t = useT('shell')
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
   const selectChild = useSession((s) => s.selectChild)
@@ -143,7 +148,7 @@ function ChildSwitcher({ collapsed }: { collapsed: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Viewing ${label(current)}. Switch child`}
+        aria-label={t('viewingChild', { child: label(current) })}
         className={cn(
           'flex w-full cursor-pointer items-center gap-2.5 rounded-control border border-line bg-paper p-2 text-left hover:bg-paper2',
           collapsed && 'justify-center border-0 p-1',
@@ -153,7 +158,7 @@ function ChildSwitcher({ collapsed }: { collapsed: boolean }) {
         {!collapsed && (
           <>
             <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-semibold text-ink3">Viewing</span>
+              <span className="block text-[11px] font-semibold text-ink3">{t('viewing')}</span>
               <span className="block truncate text-sm font-bold text-ink">{label(current)}</span>
             </span>
             <ChevronsUpDown className="size-4 shrink-0 text-ink3" aria-hidden />
@@ -161,19 +166,19 @@ function ChildSwitcher({ collapsed }: { collapsed: boolean }) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side={collapsed ? 'right' : 'bottom'} className="w-56">
-        <DropdownMenuLabel className="text-xs text-ink3">Your children</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-ink3">{t('yourChildren')}</DropdownMenuLabel>
         {children.map((c) => (
           <DropdownMenuItem
             key={c.id}
             onSelect={() => {
               if (c.id === current.id) return
               selectChild(c.id)
-              toast.info(`Showing ${c.firstName}`)
+              toast.info(t('showingChild', { name: c.firstName }))
             }}
           >
             <Avatar name={fullName(c)} size="sm" />
             <span className="flex-1 font-semibold">{label(c)}</span>
-            {c.id === current.id && <Check className="size-4 text-role" aria-label="Selected" />}
+            {c.id === current.id && <Check className="size-4 text-role" aria-label={t('selected')} />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

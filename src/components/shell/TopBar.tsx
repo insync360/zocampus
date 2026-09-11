@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom'
 import { formatDate } from '@/lib/format'
 import { academicYears, school, TODAY } from '@/mock'
 import { ROLE_PROFILES, useDataStore, useSession, type AppRole } from '@/store'
+import { useT } from '@/i18n'
 import { toast, UserMenu } from '@/components/app'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { GlobalSearch } from './GlobalSearch'
 import { Notifications } from './Notifications'
 
 export function TopBar({ role }: { role: AppRole }) {
+  const t = useT('shell')
   const year = useSession((s) => s.academicYear)
   const setYear = useSession((s) => s.setAcademicYear)
   // Settings → School profile edits the name and logo shown here.
@@ -24,10 +26,10 @@ export function TopBar({ role }: { role: AppRole }) {
           value={year}
           onValueChange={(v) => {
             setYear(v)
-            toast.info(`Viewing ${v}`, v === school.academicYear ? undefined : { description: 'Demo data covers 2026-27 only.' })
+            toast.info(t('viewingYear', { year: v }), v === school.academicYear ? undefined : { description: t('demoYearOnly', { year: school.academicYear }) })
           }}
         >
-          <SelectTrigger size="sm" aria-label="Academic year" className="bg-paper font-semibold text-ink2">
+          <SelectTrigger size="sm" aria-label={t('academicYear')} className="bg-paper font-semibold text-ink2">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
