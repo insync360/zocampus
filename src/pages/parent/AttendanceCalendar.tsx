@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
-import { getAttendance, getHoliday, getStudentLeaves, TODAY_ISO, type AttendanceRecord, type StudentLeaveRequest } from '@/mock'
+import { getDailyAttendance, getHoliday, getStudentLeaves, TODAY_ISO, type AttendanceRecord, type StudentLeaveRequest } from '@/mock'
 import { EmptyState, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -62,7 +62,8 @@ interface AttendanceCalendarProps {
 
 export function AttendanceCalendar({ studentId, firstName, month, minMonth, maxMonth, onMonthChange, onAddReason }: AttendanceCalendarProps) {
   const [openIso, setOpenIso] = useState<string | null>(null)
-  const records = getAttendance(studentId, month).filter((r) => !r.period)
+  // One record per day: the latest register (a period absence overrides the morning register).
+  const records = getDailyAttendance(studentId, month)
   const byDate = new Map(records.map((r) => [r.date, r]))
   const leaves = getStudentLeaves(studentId)
 

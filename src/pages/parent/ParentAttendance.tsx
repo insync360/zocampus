@@ -6,8 +6,8 @@ import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
 import {
   attendancePctOf,
   fullName,
-  getAttendance,
   getChildrenOf,
+  getDailyAttendance,
   getStudentLeaves,
   sectionLabel,
   TODAY_ISO,
@@ -68,7 +68,7 @@ export default function ParentAttendance() {
 
   // ── Month summary ──
   const leaves = getStudentLeaves(child.id)
-  const monthRecords = getAttendance(child.id, month).filter((r) => !r.period && r.status !== 'holiday')
+  const monthRecords = getDailyAttendance(child.id, month).filter((r) => r.status !== 'holiday')
   const kinds = monthRecords.map((r) => kindOf(r, leaveCovering(leaves, r.date)))
   const count = (k: DayKind) => kinds.filter((x) => x === k).length
   const working = monthRecords.length
@@ -81,7 +81,7 @@ export default function ParentAttendance() {
   const monthName = formatMonthYear(month).split(' ')[0]
 
   // ── Term view ──
-  const allRecords = getAttendance(child.id, '').filter((r) => !r.period)
+  const allRecords = getDailyAttendance(child.id, '')
   const termPct = attendancePctOf(allRecords)
   const recentAbsences = allRecords
     .filter((r) => r.status === 'absent' || r.status === 'leave' || r.status === 'halfday')

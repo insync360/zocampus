@@ -67,6 +67,10 @@ interface DataTableProps<T> {
   pagination?: boolean
   /** false hides the density toggle and Columns menu. Default true. */
   controls?: boolean
+  /** Extra classes per row, e.g. a status tint. */
+  rowClassName?: (row: T) => string | undefined
+  /** Makes rows focusable and hands their key presses to the page (keyboard-driven entry). Rows get data-row-index. */
+  onRowKeyDown?: (e: KeyboardEvent<HTMLTableRowElement>, row: T, index: number) => void
   className?: string
 }
 
@@ -95,6 +99,8 @@ export function DataTable<T>({
   footerRow,
   pagination = true,
   controls = true,
+  rowClassName,
+  onRowKeyDown,
   className,
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(initialSort ?? null)
@@ -313,19 +319,30 @@ export function DataTable<T>({
                 </td>
               </tr>
             ) : (
-              pageRows.map((row) => {
+              pageRows.map((row, index) => {
                 const id = getRowId(row)
                 const isSelected = selected.has(id)
+                const focusable = Boolean(onRowClick || onRowKeyDown)
                 return (
                   <tr
                     key={id}
-                    tabIndex={onRowClick ? 0 : undefined}
+                    data-row-index={index}
+                    tabIndex={focusable ? 0 : undefined}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    onKeyDown={onRowClick ? (e) => rowKey(e, row) : undefined}
+                    onKeyDown={
+                      focusable
+                        ? (e) => {
+                            onRowKeyDown?.(e, row, index)
+                            if (!e.defaultPrevented && onRowClick) rowKey(e, row)
+                          }
+                        : undefined
+                    }
                     aria-selected={selectable ? isSelected : undefined}
                     className={cn(
                       'group/row',
                       onRowClick && 'cursor-pointer hover:bg-paper2',
+                      rowClassName?.(row),
+                      onRowKeyDown && 'outline-none focus-visible:bg-role-tint focus-visible:shadow-[inset_4px_0_0_var(--role-accent)]',
                       isSelected && 'bg-role-tint hover:bg-role-tint',
                     )}
                   >

@@ -134,6 +134,24 @@ export interface AttendanceRecord {
   period?: number
   /** "08:55": when the register was marked */
   markedAt?: string
+  /** Staff id of whoever submitted the register */
+  markedBy?: string
+}
+
+/** A teacher's correction to an already-submitted register. */
+export interface AttendanceCorrection {
+  id: string
+  sectionId: string
+  date: ISODate
+  /** undefined for the morning (daily) register */
+  period?: number
+  /** Staff id */
+  by: string
+  /** "13:10" */
+  at: string
+  reason: string
+  /** How many students' statuses changed */
+  changes: number
 }
 
 /** A parent's leave request for a child. */

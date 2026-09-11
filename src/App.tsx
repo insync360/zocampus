@@ -10,7 +10,8 @@ import ParentLearning from '@/pages/parent/learning/ParentLearning'
 import ParentFees from '@/pages/parent/ParentFees'
 import ParentInbox from '@/pages/parent/inbox/ParentInbox'
 import StaffHome from '@/pages/staff/StaffHome'
-import MarkAttendancePlaceholder from '@/pages/staff/MarkAttendancePlaceholder'
+import MarkAttendance from '@/pages/staff/attendance/MarkAttendance'
+import AttendanceHistory from '@/pages/staff/attendance/AttendanceHistory'
 import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -23,11 +24,12 @@ const SCREENS: Record<string, ReactElement> = {
   '/parent/fees': <ParentFees />,
   '/parent/inbox': <ParentInbox />,
   '/staff': <StaffHome />,
+  '/staff/attendance': <AttendanceHistory />,
 }
 
 /** Routes that aren't menu items (deep links such as a period's register). */
 const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement }[]>> = {
-  staff: [{ path: 'attendance/mark/:sectionId', element: <MarkAttendancePlaceholder /> }],
+  staff: [{ path: 'attendance/mark/:sectionId', element: <MarkAttendance /> }],
 }
 
 /** Child routes for a portal: a built screen if there is one, otherwise the placeholder. */

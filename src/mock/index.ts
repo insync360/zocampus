@@ -276,9 +276,31 @@ export const subjectShort = (id: string) => {
   return s?.shortName ?? s?.name ?? id
 }
 
-/** Today's morning register entry for a student, if marked. */
+/**
+ * A student's attendance for a day: the latest register that day (a period register overrides the
+ * morning one, a later period overrides an earlier one). So a period absence reaches the parent.
+ */
+export function getDailyRecord(studentId: string, date: string): AttendanceRecord | undefined {
+  return live()
+    .attendance.filter((r) => r.studentId === studentId && r.date === date)
+    .sort((a, b) => (a.period ?? 0) - (b.period ?? 0))
+    .pop()
+}
+
+/** One record per day (the latest register that day), oldest first. month = "2026-09", or "" for all. */
+export function getDailyAttendance(studentId: string, month: string): AttendanceRecord[] {
+  const byDate = new Map<string, AttendanceRecord>()
+  for (const r of live().attendance) {
+    if (r.studentId !== studentId || !r.date.startsWith(month)) continue
+    const prev = byDate.get(r.date)
+    if (!prev || (r.period ?? 0) >= (prev.period ?? 0)) byDate.set(r.date, r)
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Today's attendance for a student (latest register today), if marked. */
 export function getTodayAttendance(studentId: string): AttendanceRecord | undefined {
-  return live().attendance.find((r) => r.studentId === studentId && r.date === TODAY_ISO && !r.period)
+  return getDailyRecord(studentId, TODAY_ISO)
 }
 
 /** Whether a notice is addressed to this student's parents, judged from its audience. */
@@ -406,12 +428,68 @@ export function getReportRemark(reportId: string, studentId: string): ReportRema
 }
 
 // ── Teacher portal ────────────────────────────────────────────────────────────
-/** A period's register for a section today: present count, class size, when it was marked. Undefined if not submitted. */
-export function getPeriodRegister(sectionId: string, period: number, date: string = TODAY_ISO) {
+/**
+ * A register for a section on a date: present count (incl. late and half day), class size, when and by whom.
+ * period undefined = the morning (daily) register. Undefined if not submitted.
+ */
+export function getPeriodRegister(sectionId: string, period?: number, date: string = TODAY_ISO) {
   const recs = live().attendance.filter((r) => r.date === date && r.period === period && getStudent(r.studentId)?.sectionId === sectionId)
   if (!recs.length) return undefined
   const present = recs.filter((r) => r.status === 'present' || r.status === 'late' || r.status === 'halfday').length
-  return { present, total: recs.length, markedAt: recs[0].markedAt }
+  return { present, total: recs.length, markedAt: recs[0].markedAt, markedBy: recs[0].markedBy }
+}
+
+/** The register's records keyed by student id (empty if not submitted). */
+export function getRegisterRecords(sectionId: string, date: string, period?: number): Map<string, AttendanceRecord> {
+  const ids = new Set(getStudentsBySection(sectionId).map((s) => s.id))
+  return new Map(live().attendance.filter((r) => r.date === date && r.period === period && ids.has(r.studentId)).map((r) => [r.studentId, r]))
+}
+
+export function getCorrections(sectionId: string, date: string, period?: number) {
+  return live().attendanceCorrections.filter((c) => c.sectionId === sectionId && c.date === date && c.period === period)
+}
+
+/** Approved leave (parent request) covering a date for a student. */
+export function getApprovedLeave(studentId: string, date: string = TODAY_ISO) {
+  return live().studentLeaves.find((l) => l.studentId === studentId && l.status === 'approved' && l.from <= date && date <= l.to)
+}
+
+export interface RegisterSummary {
+  date: string
+  sectionId: string
+  period?: number
+  present: number
+  late: number
+  absent: number
+  total: number
+  markedAt?: string
+  markedBy?: string
+}
+
+/** Every submitted register for the sections since `fromDate`, newest first (daily and period registers). */
+export function getRegisterSummaries(sectionIds: string[], fromDate: string): RegisterSummary[] {
+  const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
+  const groups = new Map<string, RegisterSummary>()
+  for (const r of live().attendance) {
+    if (r.date < fromDate) continue
+    const sectionId = sectionOf.get(r.studentId)
+    if (!sectionId || !sectionIds.includes(sectionId)) continue
+    const key = `${r.date}|${sectionId}|${r.period ?? 0}`
+    let g = groups.get(key)
+    if (!g) {
+      g = { date: r.date, sectionId, period: r.period, present: 0, late: 0, absent: 0, total: 0, markedAt: r.markedAt, markedBy: r.markedBy }
+      groups.set(key, g)
+    }
+    g.total += 1
+    if (r.status === 'present' || r.status === 'halfday') g.present += 1
+    else if (r.status === 'late') {
+      g.present += 1
+      g.late += 1
+    } else if (r.status === 'absent' || r.status === 'leave') g.absent += 1
+  }
+  return [...groups.values()].sort(
+    (a, b) => b.date.localeCompare(a.date) || a.sectionId.localeCompare(b.sectionId) || (b.period ?? 0) - (a.period ?? 0),
+  )
 }
 
 /** Today's check-in record for a staff member. */

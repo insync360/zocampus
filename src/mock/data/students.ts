@@ -180,7 +180,7 @@ function statusFor(studentId: string, date: string, rate: number): AttendanceSta
 /** When each class teacher marked today's morning register. */
 const MARKED_AT: Record<string, string> = { 'sec-10a': '08:55', 'sec-9b': '08:50', 'sec-8a': '09:02', 'sec-6b': '09:10' }
 /** Rahul is present today; Ananya is absent (shows the parent's absent flow). */
-const TODAY_FIXED: Record<string, AttendanceStatus> = { 'stu-rahul': 'present', 'stu-ananya': 'absent' }
+const TODAY_FIXED: Record<string, AttendanceStatus> = { 'stu-rahul': 'present', 'stu-ananya': 'absent', 'stu-10a-22': 'leave' }
 // Separate random stream so adding today's register doesn't reshuffle the rest of the roster.
 const todayRng = createRng(910)
 
@@ -312,6 +312,11 @@ for (const reg of PERIOD_REGISTERS) {
 /** Parents' leave requests for their children. Rahul's 27 Aug absence was an approved family function. */
 export const studentLeaveRequests: StudentLeaveRequest[] = [
   { id: 'slv-1', studentId: 'stu-rahul', from: '2026-08-27', to: '2026-08-27', reason: 'Family function', note: "Cousin's wedding in Mysuru", status: 'approved', appliedOn: '2026-08-24', appliedBy: 'gdn-kavita' },
+  // 10-A roll 22 is on approved leave today and tomorrow (starts as "LV" when Priya marks attendance).
+  {
+    id: 'slv-2', studentId: 'stu-10a-22', from: TODAY_ISO, to: '2026-09-11', reason: 'Family function', note: 'Family wedding in Hubballi', status: 'approved', appliedOn: '2026-09-07',
+    appliedBy: students.find((s) => s.id === 'stu-10a-22')?.guardianIds[0] ?? '',
+  },
 ]
 
 /** Every successful payment, oldest first, with sequential receipt numbers. */

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type {
   Announcement,
+  AttendanceCorrection,
   AttendanceRecord,
   Chapter,
   ChatMessage,
@@ -56,6 +57,8 @@ interface DataCollections {
   queries: ParentQuery[]
   /** Today's staff check-ins (history stays in the static staffAttendance fixture). */
   staffToday: StaffAttendance[]
+  /** Corrections to submitted registers ("Corrected by … at …"). */
+  attendanceCorrections: AttendanceCorrection[]
 }
 
 interface DataActions {
@@ -94,6 +97,7 @@ interface DataActions {
   /** Staff check-in / check-out for today at NOW_TIME (mock geofence: inside school). */
   checkIn: (staffId: string) => void
   checkOut: (staffId: string) => void
+  recordAttendanceCorrection: (c: Omit<AttendanceCorrection, 'id' | 'at'>) => void
   replyToQuery: (id: string, text: string, author: string) => void
   reset: () => void
 }
@@ -119,6 +123,7 @@ function initial(): DataCollections {
     ptmBookings: [] as PtmBooking[],
     queries: parentQueries,
     staffToday: staffAttendance.filter((r) => r.date === TODAY_ISO),
+    attendanceCorrections: [] as AttendanceCorrection[],
   })
 }
 
@@ -329,6 +334,9 @@ export const useDataStore = create<DataState>()((set, get) => ({
     }),
   checkOut: (staffId) =>
     set((s) => ({ staffToday: s.staffToday.map((r) => (r.staffId === staffId ? { ...r, checkOut: NOW_TIME } : r)) })),
+
+  recordAttendanceCorrection: (c) =>
+    set((s) => ({ attendanceCorrections: [...s.attendanceCorrections, { ...c, id: newId('corr'), at: NOW_TIME }] })),
 
   reset: () => set(initial()),
 }))

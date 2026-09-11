@@ -116,7 +116,9 @@ export default function ParentHome() {
       id: 'attendance',
       module: 'att',
       title: `${text}${attendance.markedAt ? `, ${formatTime(attendance.markedAt)}` : ''}`,
-      subtitle: `Morning register${classTeacher ? ` · ${classTeacher.name}` : ''}`,
+      subtitle: attendance.period
+        ? `Period ${attendance.period} register${attendance.markedBy ? ` · ${getStaff(attendance.markedBy)?.name}` : ''}`
+        : `Morning register${classTeacher ? ` · ${classTeacher.name}` : ''}`,
       time: 'Today',
       to: '/parent/attendance',
       status,
