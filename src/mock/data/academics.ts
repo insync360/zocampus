@@ -1,4 +1,4 @@
-import type { Chapter, ChapterStatus, Exam, Homework, Mark, ProgressReport, SyllabusPlan } from '../types'
+import type { Chapter, ChapterStatus, Exam, Homework, Mark, ProgressReport, ReportRemark, SyllabusPlan } from '../types'
 import { attendanceRecords, students } from './students'
 import { createRng } from './util'
 
@@ -62,10 +62,13 @@ export const homework: Homework[] = [
 // ── Exams and marks ──────────────────────────────────────────────────────────
 const CORE = ['sub-mat', 'sub-sci', 'sub-eng', 'sub-sst', 'sub-hin', 'sub-kan']
 const SECTION_IDS = ['sec-10a', 'sec-9b', 'sec-8a', 'sec-6b']
+const CT1_DATES = ['2026-06-22', '2026-06-23', '2026-06-24', '2026-06-25', '2026-06-26', '2026-06-27']
 const UT1_DATES = ['2026-07-20', '2026-07-21', '2026-07-22', '2026-07-23', '2026-07-24', '2026-07-25']
 const MID_DATES = ['2026-08-31', '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05']
 
+/** In date order. The June class test gives parents' progress chart a second published point. */
 export const exams: Exam[] = [
+  { id: 'ex-ct1', name: 'June Class Test', term: 'Term 1', sectionIds: SECTION_IDS, subjects: CORE.map((subjectId, i) => ({ subjectId, maxMarks: 20, date: CT1_DATES[i] })), status: 'published' },
   { id: 'ex-ut1', name: 'Unit Test 1', term: 'Term 1', sectionIds: SECTION_IDS, subjects: CORE.map((subjectId, i) => ({ subjectId, maxMarks: 25, date: UT1_DATES[i] })), status: 'published' },
   { id: 'ex-mid', name: 'Mid-term Examination', term: 'Term 1', sectionIds: SECTION_IDS, subjects: CORE.map((subjectId, i) => ({ subjectId, maxMarks: 80, date: MID_DATES[i] })), status: 'marks_entry' },
 ]
@@ -79,15 +82,18 @@ function midTermEntered(sectionId: string, subjectId: string) {
 
 function buildMarks(): Mark[] {
   const rng = createRng(4545)
+  // The June class test draws from its own stream so Unit Test 1 and Mid-term marks stay unchanged.
+  const ctRng = createRng(6262)
   const absentOn = new Set(attendanceRecords.filter((r) => r.status === 'absent').map((r) => `${r.studentId}|${r.date}`))
   const marks: Mark[] = []
   for (const s of students) {
     const ability = s.id === 'stu-rahul' ? 0.82 : Math.min(0.95, Math.max(0.35, 0.7 + rng.normal() * 0.12))
     for (const exam of exams) {
+      const r = exam.id === 'ex-ct1' ? ctRng : rng
       for (const { subjectId, maxMarks, date } of exam.subjects) {
-        const entered = exam.id === 'ex-ut1' || midTermEntered(s.sectionId, subjectId)
+        const entered = exam.id !== 'ex-mid' || midTermEntered(s.sectionId, subjectId)
         const absent = entered && absentOn.has(`${s.id}|${date}`)
-        const score = Math.min(1, Math.max(0.15, ability + rng.normal() * 0.08))
+        const score = Math.min(1, Math.max(0.15, ability + r.normal() * 0.08))
         marks.push({ examId: exam.id, studentId: s.id, subjectId, marks: entered && !absent ? Math.round(score * maxMarks) : null, absent })
       }
     }
@@ -101,4 +107,12 @@ export const marks: Mark[] = buildMarks()
 export const progressReports: ProgressReport[] = [
   { id: 'rep-2026-08', title: 'August progress report', month: '2026-08', publishedOn: '2026-09-09', sectionIds: SECTION_IDS },
   { id: 'rep-2026-07', title: 'July progress report', month: '2026-07', publishedOn: '2026-08-07', sectionIds: SECTION_IDS },
+]
+
+/** Class teachers' remarks for the Sharma children. Other students fall back to a generic remark. */
+export const reportRemarks: ReportRemark[] = [
+  { reportId: 'rep-2026-08', studentId: 'stu-rahul', academics: 'Good', behaviour: 'Very good', sports: 'Cricket', interest: 'Drawing', observation: 'Rahul has shown consistent improvement this month.' },
+  { reportId: 'rep-2026-07', studentId: 'stu-rahul', academics: 'Good', behaviour: 'Good', sports: 'Cricket', interest: 'Drawing', observation: 'Rahul settled well into the new term and takes an active part in Maths.' },
+  { reportId: 'rep-2026-08', studentId: 'stu-ananya', academics: 'Very good', behaviour: 'Very good', sports: 'Athletics', interest: 'Music', observation: 'Ananya reads fluently and helps classmates during group work.' },
+  { reportId: 'rep-2026-07', studentId: 'stu-ananya', academics: 'Good', behaviour: 'Very good', sports: 'Athletics', interest: 'Music', observation: 'Ananya is confident in class discussions and should practise her multiplication tables.' },
 ]

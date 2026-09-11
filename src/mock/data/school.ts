@@ -14,6 +14,8 @@ export const academicYears = ['2026-27', '2025-26', '2024-25']
 /** The app's fixed "now": Thursday 10 September 2026. Never use new Date() for "today" in screens. */
 export const TODAY = new Date(2026, 8, 10)
 export const TODAY_ISO = '2026-09-10'
+/** The app's fixed clock time (period 4 is in progress). Use for "Now" markers. */
+export const NOW_TIME = '11:05'
 
 /**
  * School-wide dashboard constants.

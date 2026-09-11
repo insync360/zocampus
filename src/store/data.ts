@@ -41,6 +41,8 @@ interface DataCollections {
   feeAccounts: FeeAccount[]
   /** Leave requests parents raise for their children. The class teacher approves them. */
   studentLeaves: StudentLeaveRequest[]
+  /** Homework a parent ticked as done, as "studentId:homeworkId" keys. */
+  homeworkDone: string[]
 }
 
 interface DataActions {
@@ -65,6 +67,7 @@ interface DataActions {
   applyStudentLeave: (req: Omit<StudentLeaveRequest, 'id' | 'status' | 'appliedOn'>) => StudentLeaveRequest
   /** For the class teacher's Requests tab. */
   setStudentLeaveStatus: (id: string, status: StudentLeaveRequest['status']) => void
+  toggleHomeworkDone: (studentId: string, homeworkId: string) => void
   reset: () => void
 }
 
@@ -84,6 +87,7 @@ function initial(): DataCollections {
     payments,
     feeAccounts,
     studentLeaves: studentLeaveRequests,
+    homeworkDone: [] as string[],
   })
 }
 
@@ -193,6 +197,12 @@ export const useDataStore = create<DataState>()((set, get) => ({
 
   setStudentLeaveStatus: (id, status) =>
     set((s) => ({ studentLeaves: s.studentLeaves.map((l) => (l.id === id ? { ...l, status } : l)) })),
+
+  toggleHomeworkDone: (studentId, homeworkId) =>
+    set((s) => {
+      const key = `${studentId}:${homeworkId}`
+      return { homeworkDone: s.homeworkDone.includes(key) ? s.homeworkDone.filter((k) => k !== key) : [...s.homeworkDone, key] }
+    }),
 
   reset: () => set(initial()),
 }))

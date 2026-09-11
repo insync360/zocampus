@@ -61,6 +61,12 @@ interface DataTableProps<T> {
   maxHeight?: string
   /** Accessible table name. */
   label?: string
+  /** Summary row under the body, keyed by column id (e.g. totals). */
+  footerRow?: Partial<Record<string, ReactNode>>
+  /** false shows every row with no pagination bar. Default true. */
+  pagination?: boolean
+  /** false hides the density toggle and Columns menu. Default true. */
+  controls?: boolean
   className?: string
 }
 
@@ -86,6 +92,9 @@ export function DataTable<T>({
   emptyState,
   maxHeight = 'min(70vh, 720px)',
   label,
+  footerRow,
+  pagination = true,
+  controls = true,
   className,
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(initialSort ?? null)
@@ -114,7 +123,7 @@ export function DataTable<T>({
 
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
   const safePage = Math.min(page, pageCount - 1)
-  const pageRows = sorted.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const pageRows = pagination ? sorted.slice(safePage * pageSize, (safePage + 1) * pageSize) : sorted
   const pageIds = pageRows.map(getRowId)
 
   const selectedRows = data.filter((r) => selected.has(getRowId(r)))
@@ -156,8 +165,10 @@ export function DataTable<T>({
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-3', className)}>
+      {(toolbar || controls) && (
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">{toolbar}</div>
+        {controls && (
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-control border border-line bg-paper p-0.5" role="group" aria-label="Row density">
             {(
@@ -214,7 +225,9 @@ export function DataTable<T>({
             </DropdownMenu>
           )}
         </div>
+        )}
       </div>
+      )}
 
       {selectable && selectedRows.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-control bg-role-tint px-4 py-2 ring-1 ring-role/20 ring-inset" role="region" aria-label="Bulk actions">
@@ -334,10 +347,22 @@ export function DataTable<T>({
               })
             )}
           </tbody>
+          {footerRow && pageRows.length > 0 && (
+            <tfoot>
+              <tr className="bg-paper2">
+                {selectable && <td className="border-t border-line" />}
+                {visibleColumns.map((c) => (
+                  <td key={c.id} className={cn('h-row border-t border-line px-3 font-bold text-ink', ALIGN[c.align ?? 'left'])}>
+                    {footerRow[c.id]}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 
-      {sorted.length > 0 && (
+      {pagination && sorted.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink3">
           <span className="tabular-nums">
             Showing {formatNumber(safePage * pageSize + 1)}–{formatNumber(Math.min((safePage + 1) * pageSize, sorted.length))} of{' '}

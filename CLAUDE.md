@@ -44,7 +44,7 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 | `src/pages/` | Route screens. `src/pages/styleguide/` is the living styleguide. |
 | `src/components/shell/` | The app shell: `AppShell` (layout + role guard), `Sidebar` (+ parent child switcher), `TopBar`, `GlobalSearch`, `Notifications`, and `nav.ts`. **`nav.ts` is the single source of the menus**: per-role `NAV` groups, `visibleNav` (hides switched-off modules), `findActiveItem` (longest path wins) and `portalPaths` (route generation). |
 | `src/components/parent/` | Pieces shared by parent screens: `ApplyLeavePanel` (student leave SidePanel, used on Home and Attendance). |
-| `src/pages/parent/` | Parent screens: `ParentHome` (/parent) + `BusPanel`; `ParentAttendance` (/parent/attendance) + `AttendanceCalendar` (month grid, `DAY_META` dot colours, `LEAVE_STATUS` labels). |
+| `src/pages/parent/` | Parent screens: `ParentHome` (/parent) + `BusPanel`; `ParentAttendance` (/parent/attendance) + `AttendanceCalendar` (month grid, `DAY_META` dot colours, `LEAVE_STATUS` labels); `learning/ParentLearning` (/parent/learning, `?tab=homework|timetable|marks|reports`) with `HomeworkTab`, `TimetableTab`, `MarksTab`, `ReportsTab`. `src/pages/print/PrintPlaceholder` serves `/print/timetable/:sectionId` until print layouts exist. |
 | Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
 ## Surfaces
@@ -101,6 +101,11 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
 - Empty states say what to do next and include the action. An illustration alone is not enough.
 - Buttons name the action, and the toast reuses that name: "Mark attendance" → `toast.success('Attendance marked')`.
 - Every interactive element does something visible: navigate, open a panel, update state or show a toast.
+- **Charts** (recharts):
+  - **Check colours first:** follow the dataviz skill and run its palette validator before choosing series colours.
+  - **Validated pair:** "this child/entity" = rose `var(--color-role-parent)` (#BE123C) against "the class/group" = Students blue `var(--color-stu)` (#2563EB). Muted ink #6B7390 fails as a series colour (too grey), and violet with blue fails colour-blind separation.
+  - **Marks:** 2px lines, 8px dots with a paper-coloured ring, a hairline grid, one y-axis.
+  - **Labels:** an HTML legend in ink text, direct labels on the last point only, a hover tooltip, and a small table view beside every chart.
 
 ## Shared components (`@/components/app`)
 
@@ -118,7 +123,7 @@ All are demonstrated on `/styleguide`.
 | `SidePanel` | `open`, `onOpenChange`, `title`, `description`, `size` default (480px) or wide (640px), `footer`. **The default container for forms.** |
 | `Dialog`, `ConfirmDialog`, `StepIndicator` | Centred modal for confirmations and short flows; `steps` + `currentStep` show a step indicator. `ConfirmDialog` takes `confirmLabel` and `tone="destructive"`. |
 | `EmptyState` | `icon` or `module`, `title`, `description`, `action`, `compact`. |
-| `DataTable<T>` | `columns: Column<T>[]` (`id`, `header`, `accessor`, `cell`, `sortable`, `align`, `width`, `hideable`, `defaultHidden`), `getRowId`, `onRowClick`, `selectable` + `bulkActions`, `toolbar` (put a FilterBar here), `emptyState`, `pageSize`, `defaultDensity`, `maxHeight` (sticky header). |
+| `DataTable<T>` | `columns: Column<T>[]` (`id`, `header`, `accessor`, `cell`, `sortable`, `align`, `width`, `hideable`, `defaultHidden`), `getRowId`, `onRowClick`, `selectable` + `bulkActions`, `toolbar` (put a FilterBar here), `emptyState`, `pageSize`, `defaultDensity`, `maxHeight` (sticky header), `footerRow` (a totals row keyed by column id), `pagination={false}` (show all rows), `controls={false}` (hide the density toggle and Columns menu). |
 | `FilterBar` | Config-driven `filters` (search/select/toggle) plus controlled `values`/`onChange`; shows applied-filter chips and Clear; `actions` slot. |
 | `MoneyText` | `amount`, `short`, `tone`. |
 | `Avatar` | `name`, `size` sm/md/lg/xl, `src`; initials with a colour derived from the name. |
@@ -132,10 +137,10 @@ All are demonstrated on `/styleguide`.
 ## Mock school (lives in `src/mock`)
 
 - **Aarambh Public School**, Bengaluru. CBSE. Academic year 2026-27.
-- **Today is Thursday 10 September 2026**. Use `TODAY` from `@/mock`, never `new Date()`.
+- **Today is Thursday 10 September 2026**. Use `TODAY` from `@/mock`, never `new Date()`. The clock is fixed at `NOW_TIME` = 11:05 AM, so period 4 is in progress; `getCurrentPeriod()` gives "Now" markers.
 - **Lists show sample sections; aggregates show the whole school.** Lists cover 4 sample sections (10-A, 9-B, 8-A, 6-B × 40 = 160 students). Dashboard totals come from the `schoolStats` constants (1,250 students).
 - **Numbers:** fields named `…Pct` are 0–100 (`attendancePct: 94`, `progressPct: 75`). Other rates (`schoolStats`) are fractions (`0.945`). `pct()` takes a fraction, so write `pct(s.attendancePct / 100)`.
-- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`. Parent selectors: `subjectShort` ("Maths"), `getTodayAttendance`, `isForStudent` / `getInboxFor(studentId)` (notices matched by audience text), `getLatestExamMarks`, `getStudentLeaves`, `getEventsOn(iso)` (spans multi-day events), `getReportsFor`.
+- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`. Parent selectors: `subjectShort` ("Maths"), `getTodayAttendance`, `isForStudent` / `getInboxFor(studentId)` (notices matched by audience text), `getLatestExamMarks`, `getStudentLeaves`, `getEventsOn(iso)` (spans multi-day events), `getReportsFor`, `getReportRemark`, `getSectionTimetable`, `getCurrentPeriod`, `getExamsForSection`, `getExamResult(examId, studentId)` (per-subject class averages, totals, rank among classmates with every paper marked).
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
@@ -155,8 +160,10 @@ All are demonstrated on `/styleguide`.
     - The class teacher approves or declines with `setStudentLeaveStatus`.
     - On the parent calendar, an absence covered by an approved leave shows as approved leave (blue).
     - `getHoliday(iso)` names closed days: 15 Aug (Independence Day) plus calendar holidays.
+  - **Homework done:** `homeworkDone` in the store holds `"studentId:homeworkId"` keys that parents ticked (`toggleHomeworkDone`). It lasts for the session.
+  - **Report remarks:** `reportRemarks` has class-teacher remarks for Rahul and Ananya (July and August). Other students get a generic remark from `getReportRemark`.
   - **Syllabus:** 10-A Maths has 20 chapters. Actual progress is 61% against 75% expected, and Quadratic Equations is 75% done (in progress).
-  - **Exams:** Unit Test 1 is published. The Mid-term is in marks entry; Maths (except 6-B) and Social Science marks are still blank.
+  - **Exams:** in date order, June Class Test (published, out of 20, 22–27 Jun) → Unit Test 1 (published, out of 25) → Mid-term (marks entry; Maths except 6-B and Social Science still blank). The class test draws from its own random stream, so Unit Test 1 and Mid-term marks didn't change when it was added.
   - **Fees:** three instalments per year (10 Apr, 10 Jul, 15 Sep). About 25% of students have paid in full and 8% are overdue. Receipts are numbered `APS/26-27/00001`.
   - **Leave:** 6 requests, 2 pending (Ravi Kumar, Anitha Rao).
   - **Other fixtures:** 25 enquiries across all stages, 12 announcements, 10 calendar events (PTM Sat 12 Sep, Ganesh Chaturthi Mon 14 Sep, Unit Test 2 and fee due Tue 15 Sep, Dussehra holidays 19–24 Oct), and August 2026 payslips.
@@ -168,7 +175,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | Phase | Prompts | Status |
 |---|---|---|
 | 1 Foundation | 0–3 | Done |
-| 2 Parent portal | 4–8 | Prompts 4–5 done |
+| 2 Parent portal | 4–8 | Prompts 4–6 done |
 | 3 Teacher portal | 9–13 | — |
 | 4 Principal portal | 14–16 | — |
 | 5 Console V1 | 17–23 | — |
@@ -202,3 +209,9 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **Leave requests list:** newest first.
   - `ApplyLeavePanel` now matches this prompt: reasons Sick / Family function / Travel / Other, "Submit request" → toast "Leave requested".
   - Added `SectionCard`, `formatMonthYear`, `getHoliday`, `setStudentLeaveStatus` and the seeded approved leave.
+- **Prompt 6**: Parent Learning (`/parent/learning`), with tabs kept in `?tab=`.
+  - **Homework:** MasterDetail grouped by posting day, filters All / Due tomorrow / Has attachment, a "Done" checkbox with strike-through (store, session-long), and a detail pane with an attachment preview dialog.
+  - **Timetable:** Mon–Sat × 8 grid with a lunch row, today's column highlighted, "Now" on period 4, and Print → `/print/timetable/:sectionId` (placeholder).
+  - **Marks:** exam select (Mid-term → "Results not published yet"), a DataTable with grade pills, class average, comparison bars and a totals/percentage/rank footer, and a recharts progress line with a table view.
+  - **Reports:** MasterDetail of monthly reports with teacher remarks and "Download PDF" → toast.
+  - Added `NOW_TIME`, the June Class Test, `reportRemarks`, `homeworkDone`, the learning selectors and the DataTable `footerRow` / `pagination` / `controls` props.

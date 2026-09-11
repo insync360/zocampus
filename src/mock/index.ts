@@ -5,8 +5,8 @@
 // announcements, payments, fee accounts) lives in the zustand store; read it through the selectors below.
 // A screen that shows live data should call useLiveData() from '@/store' so it re-renders on writes.
 import { useDataStore } from '@/store/data'
-import { TODAY, TODAY_ISO, calendarEvents, holidayNames, sections, subjects, routes } from './data/school'
-import { progressReports } from './data/academics'
+import { TODAY, TODAY_ISO, NOW_TIME, bellSchedule, calendarEvents, holidayNames, lunchBreak, sections, subjects, routes } from './data/school'
+import { progressReports, reportRemarks } from './data/academics'
 import { staff } from './data/staff'
 import { guardians } from './data/students'
 import { timetableSlots } from './data/timetable'
@@ -22,6 +22,7 @@ import type {
   Homework,
   Mark,
   ProgressReport,
+  ReportRemark,
   Student,
   StudentLeaveRequest,
   SyllabusPlan,
@@ -31,7 +32,7 @@ import type { ModuleKey } from '@/lib/design'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
 
 export * from './types'
-export { school, academicYears, TODAY, TODAY_ISO, schoolStats, sections, subjects, bellSchedule, lunchBreak, routes, calendarEvents, feeStructures } from './data/school'
+export { school, academicYears, TODAY, TODAY_ISO, NOW_TIME, schoolStats, sections, subjects, bellSchedule, lunchBreak, routes, calendarEvents, feeStructures } from './data/school'
 export { staff, staffAttendance, payslips, TEACHING } from './data/staff'
 export { guardians, HISTORY_DAYS, ABSENT_STREAK_IDS, attendancePctOf } from './data/students'
 export { timetableSlots } from './data/timetable'
@@ -319,6 +320,81 @@ export function getHoliday(iso: string): string | undefined {
 /** Calendar events on a date, including multi-day events that span it. */
 export function getEventsOn(iso: string): CalendarEvent[] {
   return calendarEvents.filter((e) => e.date <= iso && iso <= (e.endDate ?? e.date))
+}
+
+/** The section's weekly timetable (Mon–Sat × 8 periods). */
+export function getSectionTimetable(sectionId: string): TimetableSlot[] {
+  return timetableSlots.filter((t) => t.sectionId === sectionId)
+}
+
+/** The period in progress at a time ("11:05" → 4), "lunch", or undefined outside school hours. */
+export function getCurrentPeriod(time: string = NOW_TIME): number | 'lunch' | undefined {
+  const p = bellSchedule.find((b) => b.startTime <= time && time < b.endTime)
+  if (p) return p.period
+  if (lunchBreak.startTime <= time && time < lunchBreak.endTime) return 'lunch'
+  return undefined
+}
+
+/** Exams that include the section, in date order of their first paper. */
+export function getExamsForSection(sectionId: string): Exam[] {
+  return live()
+    .exams.filter((e) => e.sectionIds.includes(sectionId))
+    .sort((a, b) => (a.subjects[0]?.date ?? '').localeCompare(b.subjects[0]?.date ?? ''))
+}
+
+/** One student's result in an exam: per-subject marks with the class average, totals, and rank among classmates with every paper marked. */
+export function getExamResult(examId: string, studentId: string) {
+  const s = getStudent(studentId)
+  const exam = live().exams.find((e) => e.id === examId)
+  if (!s || !exam) return undefined
+  const roster = getStudentsBySection(s.sectionId)
+  const inSection = new Set(roster.map((r) => r.id))
+  const marks = live().marks.filter((m) => m.examId === examId && inSection.has(m.studentId))
+  const markOf = (sid: string, subjectId: string) => marks.find((m) => m.studentId === sid && m.subjectId === subjectId)
+
+  const rows = exam.subjects.map(({ subjectId, maxMarks }) => {
+    const scored = marks.filter((m) => m.subjectId === subjectId && m.marks != null)
+    const mine = markOf(studentId, subjectId)
+    return {
+      subjectId,
+      maxMarks,
+      marks: mine?.marks ?? null,
+      absent: mine?.absent ?? false,
+      classAvg: scored.length ? scored.reduce((a, m) => a + (m.marks ?? 0), 0) / scored.length : null,
+    }
+  })
+
+  const scoredRows = rows.filter((r) => r.marks != null)
+  const total = scoredRows.reduce((a, r) => a + (r.marks ?? 0), 0)
+  const totalMax = scoredRows.reduce((a, r) => a + r.maxMarks, 0)
+  const fullMax = rows.reduce((a, r) => a + r.maxMarks, 0)
+  const complete = rows.length > 0 && rows.every((r) => r.marks != null)
+  const totals = roster
+    .map((st) => exam.subjects.map((sub) => markOf(st.id, sub.subjectId)?.marks ?? null))
+    .filter((v) => v.every((x) => x != null))
+    .map((v) => v.reduce<number>((a, x) => a + (x ?? 0), 0))
+  const classAvgTotal = rows.every((r) => r.classAvg != null) ? rows.reduce((a, r) => a + (r.classAvg ?? 0), 0) : null
+
+  return {
+    exam,
+    rows,
+    total,
+    totalMax,
+    pct: totalMax ? (total / totalMax) * 100 : null,
+    /** Only when every paper is marked. */
+    rank: complete ? 1 + totals.filter((t) => t > total).length : undefined,
+    rankOf: totals.length,
+    classAvgTotal,
+    classAvgPct: classAvgTotal != null && fullMax ? (classAvgTotal / fullMax) * 100 : null,
+  }
+}
+
+/** The class teacher's remarks for a student in a monthly report (generic if none recorded). */
+export function getReportRemark(reportId: string, studentId: string): ReportRemark {
+  const found = reportRemarks.find((r) => r.reportId === reportId && r.studentId === studentId)
+  if (found) return found
+  const s = getStudent(studentId)
+  return { reportId, studentId, academics: 'Good', behaviour: 'Good', sports: '—', interest: '—', observation: `${s?.firstName ?? 'The student'} is making steady progress.` }
 }
 
 /** Progress reports published for the student's section, newest first. */

@@ -150,6 +150,17 @@ export interface StudentLeaveRequest {
   appliedBy: string
 }
 
+/** A class teacher's remarks for one student in one monthly report. */
+export interface ReportRemark {
+  reportId: string
+  studentId: string
+  academics: string
+  behaviour: string
+  sports: string
+  interest: string
+  observation: string
+}
+
 /** A monthly progress report published to parents. */
 export interface ProgressReport {
   id: string
