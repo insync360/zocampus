@@ -43,8 +43,8 @@ export function StructureTab() {
   const updateFeeHead = useDataStore((s) => s.updateFeeHead)
   const setFeeHeads = useDataStore((s) => s.setFeeHeads)
   const updateRouteFee = useDataStore((s) => s.updateRouteFee)
-  const classes = feeStructures.map((f) => f.className)
-  const [className, setClassName] = useState(classes[0])
+  const classes = useDataStore((s) => s.feeSetup).map((f) => f.className)
+  const [className, setClassName] = useState('10')
   const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency } | null>(null)
   const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string } | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
@@ -55,7 +55,8 @@ export function StructureTab() {
   const total = heads.reduce((s, h) => s + h.amount, 0)
   const withBus = termAmounts(heads)
   const withoutBus = termAmounts(heads.filter((h) => !h.busOnly))
-  const plan = feeStructures.find((f) => f.className === className)?.instalments ?? []
+  // Every class shares the term dates.
+  const plan = feeStructures[0].instalments
   const previous = previousYearHeads[className] ?? []
 
   function saveHead() {
