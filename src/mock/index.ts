@@ -59,6 +59,24 @@ import { schoolStats as consoleStats } from './data/school'
 import type { StatusKey as ConsoleStatusKey } from '@/lib/design'
 import { formatINRShort as consoleINRShort } from '@/lib/format'
 export { schoolSections, syllabusSnapshots, feeCollections, admissionsThisWeek, STUDENTS_BELOW_75, SETUP_STEPS, UNMARKED_SECTION_IDS } from './data/console'
+import { blankHealth, CERTIFICATE_TYPES, certificateSerial } from './data/studentRecords'
+import { PAYMENT_MODE_LABEL as consoleModeLabel } from '@/lib/fees'
+import type { CertificateType, StudentHealth, StudentNote } from './types'
+export {
+  ADMISSION_CLASSES,
+  CERTIFICATE_TYPES,
+  DOCUMENT_TYPES,
+  HEALTH_TERMS,
+  IMPORT_COLUMNS,
+  IMPORT_FIELDS,
+  IMPORT_FILE,
+  INCIDENT_CATEGORIES,
+  NOTE_CATEGORIES,
+  guardianHasApp,
+  importSample,
+  incidentCategory,
+  validateImportRow,
+} from './data/studentRecords'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS } from './data/fees'
@@ -81,8 +99,15 @@ export const sectionLabel = (id: string) => {
 }
 export const getSubject = (id: string) => subjects.find((s) => s.id === id)
 export const getStaff = (id: string) => staff.find((s) => s.id === id)
-/** Fixture guardians, then guardians created when an enquiry is admitted (store). */
-export const getGuardian = (id: string) => guardians.find((g) => g.id === id) ?? live().admittedGuardians.find((g) => g.id === id)
+/**
+ * Fixture guardians, then guardians created when an enquiry is admitted (store), then guardians added in the
+ * students console (Add student, import). Edits made in the console are applied on top.
+ */
+export const getGuardian = (id: string) => {
+  const g = guardians.find((x) => x.id === id) ?? live().admittedGuardians.find((x) => x.id === id) ?? live().extraGuardians.find((x) => x.id === id)
+  const edit = live().guardianEdits[id]
+  return g && edit ? { ...g, ...edit } : g
+}
 export const getRoute = (id: string) => routes.find((r) => r.id === id)
 
 // ── Selectors ─────────────────────────────────────────────────────────────────
@@ -898,6 +923,118 @@ export function getFeeCollection(days = 30) {
   const total = current.reduce((s, d) => s + d.amount, 0)
   const previousTotal = previous.reduce((s, d) => s + d.amount, 0)
   return { current, previous, total, previousTotal, changePct: previousTotal ? ((total - previousTotal) / previousTotal) * 100 : null }
+}
+
+// Students console (Prompt 18)
+/** Added with "Add student" in this session (shows a "New" pill). */
+export const isNewStudent = (id: string) => live().newStudentIds.includes(id)
+
+/** Teacher remark categories (the staff track's Students → Remarks), with display labels. */
+export const TEACHER_REMARK_CATEGORIES = [
+  { value: 'positive', label: 'Positive' },
+  { value: 'attention', label: 'Needs attention' },
+  { value: 'academic', label: 'Academic' },
+  { value: 'behaviour', label: 'Behaviour' },
+] as const
+
+/** One entry on a student's file: a teacher's remark or an office note / incident. */
+export interface TimelineEntry {
+  id: string
+  date: string
+  kind: 'remark' | 'incident'
+  /** Display label, e.g. "Positive" or "Discipline" */
+  category: string
+  text: string
+  /** Display name */
+  by: string
+  /** Teacher remarks only. */
+  sharedWithParent?: boolean
+}
+
+/** Teachers' remarks (studentRemarks, staff track) and the office's notes and incidents (studentNotes), newest first. */
+export function getStudentTimeline(studentId: string): TimelineEntry[] {
+  const label = (c: string) => TEACHER_REMARK_CATEGORIES.find((x) => x.value === c)?.label ?? c
+  const remarks: TimelineEntry[] = live()
+    .studentRemarks.filter((r) => r.studentId === studentId)
+    .map((r) => ({ id: r.id, date: r.date, kind: 'remark', category: label(r.category), text: r.text, by: getStaff(r.by)?.name ?? r.by, sharedWithParent: r.sharedWithParent }))
+  const notes: TimelineEntry[] = live().studentNotes.filter((n: StudentNote) => n.studentId === studentId)
+  return [...remarks, ...notes].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** Latest remark or note date per student, for the students list. */
+export function getLastRemarkDates(): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const r of [...live().studentRemarks, ...live().studentNotes]) {
+    const prev = out.get(r.studentId)
+    if (!prev || r.date > prev) out.set(r.studentId, r.date)
+  }
+  return out
+}
+
+export function getStudentHealth(studentId: string): StudentHealth {
+  return live().studentHealth.find((h) => h.studentId === studentId) ?? blankHealth(studentId)
+}
+
+export function getStudentDocuments(studentId: string) {
+  return live().studentDocuments.filter((d) => d.studentId === studentId)
+}
+
+/** Attendance corrections made in the console, newest first. */
+export function getAttendanceAudit(studentId: string) {
+  return live().attendanceAudit.filter((a) => a.studentId === studentId)
+}
+
+export function getIssuedCertificates(studentId: string) {
+  return live().certificatesIssued.filter((c) => c.studentId === studentId)
+}
+
+/** The serial the next certificate of this type will get. */
+export function nextCertificateSerial(type: CertificateType) {
+  return certificateSerial(type, CERTIFICATE_TYPES[type].issuedBefore + 1 + live().certificatesIssued.filter((c) => c.type === type).length)
+}
+
+/** Percentage in the student's latest published exam (papers with marks only). */
+export function getLatestExamPct(studentId: string) {
+  const latest = getLatestExamMarks(studentId)
+  if (!latest) return undefined
+  const scored = latest.rows.filter((r) => r.marks != null)
+  const max = scored.reduce((s, r) => s + r.maxMarks, 0)
+  return max ? { exam: latest.exam, pct: (scored.reduce((s, r) => s + (r.marks ?? 0), 0) / max) * 100 } : undefined
+}
+
+export interface LedgerRow {
+  id: string
+  date: string
+  particulars: string
+  debit?: number
+  credit?: number
+  balance: number
+}
+
+/** Fee ledger: the annual demand and concessions, then every payment, with a running balance that ends at the amount due. */
+export function getFeeLedger(studentId: string): LedgerRow[] {
+  const acc = getFeeAccount(studentId)
+  if (!acc) return []
+  const raised = isNewStudent(studentId) ? TODAY_ISO : '2026-06-01'
+  const entries: Omit<LedgerRow, 'balance'>[] = [
+    { id: 'demand', date: raised, particulars: `Annual fee 2026-27 (${acc.heads.map((h) => h.name).join(', ')})`, debit: acc.heads.reduce((s, h) => s + h.amount, 0) },
+    ...acc.concessions.map((c, i) => ({ id: `conc-${i}`, date: raised, particulars: c.name, credit: c.amount })),
+  ]
+  const pays = getPayments(studentId)
+    .filter((p) => p.status === 'success')
+    .reverse()
+  const viaReceipts = pays.reduce((s, p) => s + p.amount, 0)
+  if (acc.paid > viaReceipts) {
+    const on = acc.instalments.filter((i) => i.status === 'paid' && !i.receiptNo).map((i) => i.paidOn ?? i.dueDate).sort().pop() ?? '2026-07-10'
+    entries.push({ id: 'brought-forward', date: on, particulars: 'Paid before School OS (brought forward)', credit: acc.paid - viaReceipts })
+  }
+  entries.push(...pays.map((p) => ({ id: p.id, date: p.date, particulars: `Receipt ${p.receiptNo} · ${consoleModeLabel[p.mode]} · ${p.head}`, credit: p.amount })))
+  entries.sort((a, b) => a.date.localeCompare(b.date))
+  let balance = 0
+  return entries.map((e) => {
+    balance += (e.debit ?? 0) - (e.credit ?? 0)
+    return { ...e, balance }
+  })
 }
 // #endregion track-console selectors
 

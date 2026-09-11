@@ -36,7 +36,8 @@ export interface Column<T> {
 }
 
 export interface BulkAction<T> {
-  label: string
+  /** A function gets the selected rows, e.g. rows => `Send message (${rows.length})`. */
+  label: string | ((rows: T[]) => string)
   icon?: LucideIcon
   variant?: 'default' | 'outline' | 'destructive'
   onClick: (rows: T[]) => void
@@ -248,10 +249,10 @@ export function DataTable<T>({
             </button>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {bulkActions.map((a) => (
-              <Button key={a.label} size="sm" variant={a.variant ?? 'default'} onClick={() => a.onClick(selectedRows)}>
+            {bulkActions.map((a, i) => (
+              <Button key={i} size="sm" variant={a.variant ?? 'default'} onClick={() => a.onClick(selectedRows)}>
                 {a.icon && <a.icon />}
-                {a.label}
+                {typeof a.label === 'function' ? a.label(selectedRows) : a.label}
               </Button>
             ))}
             <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>

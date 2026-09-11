@@ -562,6 +562,106 @@ export interface FunnelStage {
   label: string
   count: number
 }
+
+export type NoteCategory = 'Academic' | 'Behaviour' | 'Sports' | 'Health' | 'Achievement' | 'Discipline' | 'Safety'
+
+/**
+ * A note or incident on a student's school file, recorded by the office or a teacher outside the teacher's
+ * Remarks page. Teachers' own remarks are StudentRemark (staff track); the profile shows both in one timeline.
+ */
+export interface StudentNote {
+  id: string
+  studentId: string
+  date: ISODate
+  kind: 'remark' | 'incident'
+  category: NoteCategory
+  text: string
+  /** Display name of whoever recorded it. */
+  by: string
+}
+
+export interface StudentHealth {
+  studentId: string
+  bloodGroup: string
+  /** "None" when there are none. */
+  allergies: string
+  /** One row per term; null = not measured yet. */
+  measurements: { term: string; heightCm: number | null; weightKg: number | null }[]
+  emergencyContact: { name: string; relation: string; phone: string }
+}
+
+export interface StudentDocument {
+  id: string
+  studentId: string
+  /** "Birth certificate" */
+  name: string
+  fileName: string
+  /** Undefined = not uploaded yet. */
+  uploadedOn?: ISODate
+  /** Masked number shown instead of the real one (Aadhaar). */
+  masked?: string
+}
+
+/** A correction an admin made to a student's attendance for one day. */
+export interface AttendanceAuditNote {
+  id: string
+  studentId: string
+  date: ISODate
+  from: AttendanceStatus
+  to: AttendanceStatus
+  reason: string
+  /** Display name */
+  by: string
+  /** "13:10" */
+  at: string
+}
+
+export type CertificateType = 'bonafide' | 'study' | 'conduct' | 'transfer'
+
+export interface IssuedCertificate {
+  id: string
+  studentId: string
+  type: CertificateType
+  /** "APS/BON/2026-27/0043" */
+  serial: string
+  issuedOn: ISODate
+  by: string
+}
+
+/** One row of the sample Excel import. `error` is set on rows that fail validation. */
+export interface ImportRow {
+  /** Row number in the spreadsheet (the header is row 1). */
+  rowNo: number
+  firstName: string
+  lastName: string
+  className: string
+  sectionName: string
+  /** As typed in the file: "DD/MM/YYYY" */
+  dob: string
+  gender: string
+  guardianName: string
+  guardianPhone: string
+  admissionNo: string
+  error?: string
+}
+
+/** What the Add student flow (and the import) collects for a new student. */
+export interface NewStudentInput {
+  firstName: string
+  lastName: string
+  dob: ISODate
+  gender: Gender
+  house: string
+  apaarId?: string
+  sectionId: string
+  routeId?: string
+  stopName?: string
+  guardians: Omit<Guardian, 'id'>[]
+  concessions: LineItem[]
+  admissionNo?: string
+  /** Imported records: Terms 1 and 2 were paid before School OS. */
+  paidBeforeSchoolOS?: boolean
+}
 // #endregion track-console types
 // #region track-ops types
 /** How a fee head is billed. Amounts are annual; termly heads are split across the three terms. */

@@ -36,6 +36,20 @@ import { reimbursementClaims, studentRemarks } from '@/mock/data/staffMe'
 // #endregion track-staff imports
 // #region track-console imports
 import { SETUP_STEPS } from '@/mock/data/console'
+import { attendancePctOf } from '@/mock/data/students'
+import { blankHealth, buildAdmission, CERTIFICATE_TYPES, certificateSerial, importRowToInput, studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
+import type {
+  AttendanceAuditNote,
+  AttendanceStatus,
+  CertificateType,
+  Guardian as ConsoleGuardian,
+  ImportRow,
+  IssuedCertificate,
+  NewStudentInput,
+  StudentDocument,
+  StudentHealth,
+  StudentNote,
+} from '@/mock/types'
 // #endregion track-console imports
 // #region track-ops imports
 import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, Gender, Guardian, RouteFee } from '@/mock/types'
@@ -84,6 +98,19 @@ interface DataCollections {
   // #region track-console collections
   /** Setup wizard steps completed (of SETUP_STEPS.total). The dashboard banner shows until all are done. */
   setupStepsDone: number
+  /** Students added with "Add student" this session, newest first (they show a "New" pill). */
+  newStudentIds: string[]
+  /** Guardians created in the console (Add student, import). */
+  extraGuardians: ConsoleGuardian[]
+  /** Console edits to fixture and admitted guardians, by guardian id. */
+  guardianEdits: Record<string, Partial<ConsoleGuardian>>
+  /** Notes and incidents on students' files (teachers' remarks are studentRemarks, staff track). */
+  studentNotes: StudentNote[]
+  studentHealth: StudentHealth[]
+  studentDocuments: StudentDocument[]
+  /** Per-student attendance corrections made in the console, newest first. */
+  attendanceAudit: AttendanceAuditNote[]
+  certificatesIssued: IssuedCertificate[]
   // #endregion track-console collections
   // #region track-ops collections
   /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
@@ -151,6 +178,19 @@ interface DataActions {
   // #region track-console action types
   /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
   setSetupStepsDone: (n: number) => void
+  /** Admits a student: student, guardians and fee account. The student goes to the top of the list. */
+  addStudent: (input: NewStudentInput) => Student
+  /** Imports valid rows (skips rows with errors and admission numbers already on file). Returns how many were added. */
+  importStudents: (rows: ImportRow[]) => number
+  updateStudent: (id: string, patch: Partial<Student>) => void
+  updateGuardian: (id: string, patch: Partial<ConsoleGuardian>) => void
+  addStudentNote: (n: Omit<StudentNote, 'id'>) => void
+  updateStudentHealth: (studentId: string, patch: Partial<Omit<StudentHealth, 'studentId'>>) => void
+  /** Fills or replaces the document of the same name, otherwise adds it. */
+  addStudentDocument: (d: Omit<StudentDocument, 'id'>) => void
+  /** Changes the day's latest register entry, recomputes attendancePct and records an audit note. */
+  correctStudentAttendance: (c: { studentId: string; date: string; status: AttendanceStatus; reason: string; by: string }) => void
+  issueCertificate: (studentId: string, type: CertificateType, by: string) => IssuedCertificate
   // #endregion track-console action types
   // #region track-ops action types
   /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
@@ -219,6 +259,14 @@ function initial(): DataCollections {
     // #endregion track-staff initial
     // #region track-console initial
     setupStepsDone: SETUP_STEPS.completed,
+    newStudentIds: [] as string[],
+    extraGuardians: [] as ConsoleGuardian[],
+    guardianEdits: {} as Record<string, Partial<ConsoleGuardian>>,
+    studentNotes,
+    studentHealth,
+    studentDocuments,
+    attendanceAudit: [] as AttendanceAuditNote[],
+    certificatesIssued: [] as IssuedCertificate[],
     // #endregion track-console initial
     // #region track-ops initial
     feeSetup,
@@ -465,6 +513,96 @@ export const useDataStore = create<DataState>()((set, get) => ({
   // #endregion track-staff actions
   // #region track-console actions
   setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),
+
+  addStudent: (input) => {
+    const seq = 1 + get().students.filter((s) => s.id.startsWith('stu-adm-')).length
+    const { student, guardians: added, account } = buildAdmission(input, { students: get().students, seq })
+    set((s) => ({
+      students: [student, ...s.students],
+      extraGuardians: [...s.extraGuardians, ...added],
+      feeAccounts: account ? [...s.feeAccounts, account] : s.feeAccounts,
+      newStudentIds: [student.id, ...s.newStudentIds],
+    }))
+    return student
+  },
+
+  importStudents: (rows) => {
+    const pool = [...get().students]
+    const onFile = new Set(pool.map((s) => s.admissionNo))
+    let seq = 1 + pool.filter((s) => s.id.startsWith('stu-adm-')).length
+    const added: Student[] = []
+    const addedGuardians: ConsoleGuardian[] = []
+    const accounts: FeeAccount[] = []
+    for (const row of rows) {
+      const input = importRowToInput(row)
+      if (!input || onFile.has(row.admissionNo)) continue
+      const r = buildAdmission(input, { students: pool, seq: seq++ })
+      pool.push(r.student)
+      added.push(r.student)
+      addedGuardians.push(...r.guardians)
+      if (r.account) accounts.push(r.account)
+      onFile.add(row.admissionNo)
+    }
+    set((s) => ({ students: [...s.students, ...added], extraGuardians: [...s.extraGuardians, ...addedGuardians], feeAccounts: [...s.feeAccounts, ...accounts] }))
+    return added.length
+  },
+
+  updateStudent: (id, patch) => set((s) => ({ students: s.students.map((st) => (st.id === id ? { ...st, ...patch } : st)) })),
+
+  updateGuardian: (id, patch) =>
+    set((s) =>
+      s.extraGuardians.some((g) => g.id === id)
+        ? { extraGuardians: s.extraGuardians.map((g) => (g.id === id ? { ...g, ...patch } : g)) }
+        : { guardianEdits: { ...s.guardianEdits, [id]: { ...s.guardianEdits[id], ...patch } } },
+    ),
+
+  addStudentNote: (n) => set((s) => ({ studentNotes: [{ ...n, id: newId('note') }, ...s.studentNotes] })),
+
+  updateStudentHealth: (studentId, patch) =>
+    set((s) => {
+      const current = s.studentHealth.find((h) => h.studentId === studentId) ?? blankHealth(studentId)
+      return { studentHealth: [...s.studentHealth.filter((h) => h.studentId !== studentId), { ...current, ...patch }] }
+    }),
+
+  addStudentDocument: (d) =>
+    set((s) => {
+      const existing = s.studentDocuments.find((x) => x.studentId === d.studentId && x.name === d.name)
+      return existing
+        ? { studentDocuments: s.studentDocuments.map((x) => (x.id === existing.id ? { ...x, ...d } : x)) }
+        : { studentDocuments: [...s.studentDocuments, { ...d, id: newId('doc') }] }
+    }),
+
+  correctStudentAttendance: ({ studentId, date, status, reason, by }) =>
+    set((s) => {
+      const latest = s.attendance
+        .filter((r) => r.studentId === studentId && r.date === date)
+        .sort((a, b) => (a.period ?? 0) - (b.period ?? 0))
+        .pop()
+      const attendance = latest
+        ? s.attendance.map((r) => (r.id === latest.id ? { ...r, status } : r))
+        : [...s.attendance, { id: `att-${studentId}-${date}`, studentId, date, status }]
+      const byDate = new Map<string, AttendanceRecord>()
+      for (const r of attendance) {
+        if (r.studentId !== studentId) continue
+        const prev = byDate.get(r.date)
+        if (!prev || (r.period ?? 0) >= (prev.period ?? 0)) byDate.set(r.date, r)
+      }
+      const attendancePct = attendancePctOf([...byDate.values()])
+      const note: AttendanceAuditNote = { id: newId('audit'), studentId, date, from: latest?.status ?? 'absent', to: status, reason, by, at: NOW_TIME }
+      return {
+        attendance,
+        students: s.students.map((st) => (st.id === studentId ? { ...st, attendancePct } : st)),
+        attendanceAudit: [note, ...s.attendanceAudit],
+      }
+    }),
+
+  issueCertificate: (studentId, type, by) => {
+    const n = CERTIFICATE_TYPES[type].issuedBefore + 1 + get().certificatesIssued.filter((c) => c.type === type).length
+    const serial = certificateSerial(type, n)
+    const cert: IssuedCertificate = { id: serial.split('/').join('-'), studentId, type, serial, issuedOn: TODAY_ISO, by }
+    set((s) => ({ certificatesIssued: [cert, ...s.certificatesIssued] }))
+    return cert
+  },
   // #endregion track-console actions
   // #region track-ops actions
   collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {
