@@ -666,6 +666,101 @@ export interface NewStudentInput {
   /** Imported records: Terms 1 and 2 were paid before School OS. */
   paidBeforeSchoolOS?: boolean
 }
+
+export type EmploymentStatus = 'Active' | 'On probation' | 'Notice period'
+export type EmploymentType = 'Permanent' | 'Probation' | 'Contract'
+
+/** HR details the staff fixture doesn't carry (staff console). */
+export interface StaffProfile {
+  staffId: string
+  employmentType: EmploymentType
+  status: EmploymentStatus
+  /** Staff id of the manager; undefined = the managing committee (the principal). */
+  reportingTo?: string
+  phone: string
+  email: string
+  qualification: string
+  /** Last formal appraisal; undefined = none yet. */
+  lastAppraisal?: ISODate
+  /** Where check-ins come from, e.g. "Biometric device 2". */
+  attendanceSource: string
+  /** Notice period only: last working day. */
+  lastDay?: ISODate
+}
+
+/** A document on a staff member's file. Numbers are stored masked. */
+export interface StaffDocumentFile {
+  id: string
+  staffId: string
+  /** "PAN card" */
+  name: string
+  fileName: string
+  /** Undefined = not uploaded yet. */
+  uploadedOn?: ISODate
+  /** "XXXXX4821X", "XXXX XXXX 1234", "A/c XXXXXX4410 · HDFC0001234" */
+  masked?: string
+}
+
+/** A classroom (or work) observation, for appraisal. */
+export interface StaffObservation {
+  id: string
+  staffId: string
+  date: ISODate
+  /** Display name */
+  by: string
+  /** "10-A Maths", "Annual appraisal" */
+  context: string
+  rating: 'Excellent' | 'Good' | 'Needs support'
+  notes: string
+}
+
+/** A manual attendance entry made in the console; the reason is kept for the audit trail. */
+export interface StaffAttendanceEntry extends StaffAttendance {
+  reason: string
+  /** Display name */
+  by: string
+  /** "13:10" */
+  at: string
+}
+
+/** A new salary structure for a staff member, applied from the payroll month of effectiveFrom. */
+export interface SalaryChange {
+  id: string
+  staffId: string
+  effectiveFrom: ISODate
+  basic: number
+  allowances: LineItem[]
+  deductions: LineItem[]
+  reason: string
+  by: string
+  savedOn: ISODate
+}
+
+export interface SalaryTemplate {
+  id: string
+  label: string
+  basic: number
+  allowances: LineItem[]
+  deductions: LineItem[]
+}
+
+/** What Add staff collects. */
+export interface NewStaffInput {
+  name: string
+  gender: Gender
+  phone: string
+  email?: string
+  joiningDate: ISODate
+  employmentType: EmploymentType
+  type: Staff['type']
+  department: string
+  designation: string
+  subjectIds: string[]
+  sectionIds: string[]
+  reportingTo?: string
+  qualification?: string
+  salary: Staff['salary']
+}
 // #endregion track-console types
 // #region track-ops types
 /** How a fee head is billed. Amounts are annual; termly heads are split across the three terms. */
