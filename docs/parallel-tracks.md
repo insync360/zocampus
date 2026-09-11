@@ -4,8 +4,8 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 
 | Track | Prompts | Branch | Worktree | Dev port | Code goes in |
 |---|---|---|---|---|---|
-| `staff` (Teacher + Principal) | 11–16 | `lane/staff` | `C:\ganesh\code\zocampus-staff` | 5201 | `src/pages/staff/…` |
-| `console` (Console V1) | 17–23 | `lane/console` | `C:\ganesh\code\zocampus-console` | 5202 | `src/pages/admin/{dashboard,students,staff,attendance,timetable,academics,communication}/…` |
+| `staff` (Teacher + Principal, then console Academics and Communication) | 11–16, 22–23 | `lane/staff` | `C:\ganesh\code\zocampus-staff` | 5201 | `src/pages/staff/…`, `src/pages/admin/{academics,communication}/…` |
+| `console` (Console V1) | 17–21 | `lane/console` | `C:\ganesh\code\zocampus-console` | 5202 | `src/pages/admin/{dashboard,students,staff,attendance,timetable}/…` |
 | `ops` (Console V1.5–V2) | 24–29 | `lane/ops` | `C:\ganesh\code\zocampus-ops` | 5203 | `src/pages/admin/{fees,admissions,hr,transport,reports,settings}/…` |
 
 ## Cross-track contracts
@@ -24,6 +24,9 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Replace the validated raw-hex series colours in `src/pages/admin/fees/chartColours.ts` with categorical chart tokens in `src/index.css`.
 - Re-check the accountant's view of `/admin` (menu-limited links; the Prompt 17 check was partial).
 - The dashboard / Principal Today alert "18 students below 75%" opens an empty list, because no sample student is below 75%. Make the three 10-A `ABSENT_STREAK_IDS` students chronic absentees (below 75%) in the attendance fixture, and label list counts "in sample sections" vs whole-school figures. The console (`/admin/students?filter=below75`, empty today) and the principal's People → Below 75% (shows the "18 lowest" with a note today) must then share one selector. Re-check Parent Home, the teacher registers and class averages afterwards.
+- HR's lists iterate the `staff` fixture, so people added with Add staff don't appear there. Switch them to `getAllStaff()`.
+- Manual staff attendance entries from the Staff console (`getStaffAttendanceDays`) should reach the teacher's own "My attendance" history, which reads the fixture directly.
+- When the shared below-75% selector exists, switch Ask AI's `belowAnswer` in `src/mock/copilot.ts` to it too.
 - Make one holiday source: the attendance screens and `getHoliday` should read HR's editable holiday list (`getHolidays` / `findHoliday`) instead of the static list.
 - The grade-pill colour rule is duplicated in the parent Marks tab and `src/pages/staff/marks/grading.ts`. Move it into one shared helper, e.g. next to `cbseGrade` in `src/lib/grades.ts`.
 
