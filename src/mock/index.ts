@@ -40,6 +40,13 @@ export { timetableSlots } from './data/timetable'
 export { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, galleryAlbums } from './data/comms'
 export { progressReports } from './data/academics'
 export * from './styleguide'
+// Parallel tracks: each track adds imports, re-exports and selectors only inside its own regions.
+// #region track-staff imports and exports
+// #endregion track-staff imports and exports
+// #region track-console imports and exports
+// #endregion track-console imports and exports
+// #region track-ops imports and exports
+// #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
 
@@ -580,3 +587,12 @@ export function getReportsFor(studentId: string): ProgressReport[] {
   if (!s) return []
   return progressReports.filter((r) => r.sectionIds.includes(s.sectionId)).sort((a, b) => b.publishedOn.localeCompare(a.publishedOn))
 }
+
+// #region track-staff selectors
+// #endregion track-staff selectors
+
+// #region track-console selectors
+// #endregion track-console selectors
+
+// #region track-ops selectors
+// #endregion track-ops selectors

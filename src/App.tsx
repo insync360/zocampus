@@ -13,6 +13,12 @@ import StaffHome from '@/pages/staff/StaffHome'
 import MarkAttendance from '@/pages/staff/attendance/MarkAttendance'
 import AttendanceHistory from '@/pages/staff/attendance/AttendanceHistory'
 import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
+// #region track-staff imports
+// #endregion track-staff imports
+// #region track-console imports
+// #endregion track-console imports
+// #region track-ops imports
+// #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
 
@@ -25,11 +31,27 @@ const SCREENS: Record<string, ReactElement> = {
   '/parent/inbox': <ParentInbox />,
   '/staff': <StaffHome />,
   '/staff/attendance': <AttendanceHistory />,
+  // #region track-staff screens
+  // #endregion track-staff screens
+  // #region track-console screens
+  // #endregion track-console screens
+  // #region track-ops screens
+  // #endregion track-ops screens
 }
 
 /** Routes that aren't menu items (deep links such as a period's register). */
 const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement }[]>> = {
-  staff: [{ path: 'attendance/mark/:sectionId', element: <MarkAttendance /> }],
+  staff: [
+    { path: 'attendance/mark/:sectionId', element: <MarkAttendance /> },
+    // #region track-staff extra routes
+    // #endregion track-staff extra routes
+  ],
+  admin: [
+    // #region track-console extra routes
+    // #endregion track-console extra routes
+    // #region track-ops extra routes
+    // #endregion track-ops extra routes
+  ],
 }
 
 /** Child routes for a portal: a built screen if there is one, otherwise the placeholder. */

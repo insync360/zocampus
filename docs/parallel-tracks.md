@@ -1,0 +1,50 @@
+# Parallel tracks (Prompts 11–29)
+
+Prompts 11–29 are built by three track agents working at the same time, each in its own git worktree and branch. The main session (the manager) hands out one prompt at a time, merges each finished prompt into `main`, and owns `CLAUDE.md`. Prompts 30–35 run afterwards on `main`, one at a time.
+
+| Track | Prompts | Branch | Worktree | Dev port | Code goes in |
+|---|---|---|---|---|---|
+| `staff` (Teacher + Principal) | 11–16 | `lane/staff` | `C:\ganesh\code\zocampus-staff` | 5201 | `src/pages/staff/…` |
+| `console` (Console V1) | 17–23 | `lane/console` | `C:\ganesh\code\zocampus-console` | 5202 | `src/pages/admin/{dashboard,students,staff,attendance,timetable,academics,communication}/…` |
+| `ops` (Console V1.5–V2) | 24–29 | `lane/ops` | `C:\ganesh\code\zocampus-ops` | 5203 | `src/pages/admin/{fees,admissions,hr,transport,reports,settings}/…` |
+
+## Rules for track agents
+
+**Start of the track.** Work only inside your worktree. Read `CLAUDE.md` in full, then the `## Prompt 0` section of `School-OS-UI-Build-Prompts.md` (the product context). CLAUDE.md wins if they disagree.
+
+**One prompt at a time.** When the manager says "Prompt N", read only the `## Prompt N — …` section of `School-OS-UI-Build-Prompts.md` and build exactly that. Do not read ahead or build parts of later prompts.
+
+**Before each prompt:** `git merge main --no-edit` so you have the other tracks' merged work. If there is a conflict in a region block, keep both sides.
+
+**Shared files: add only inside your own `#region track-<name> …` blocks** in:
+- `src/store/data.ts` (imports, collections, action types, initial values, actions)
+- `src/mock/index.ts` (imports/re-exports, selectors)
+- `src/mock/types.ts` (new types)
+- `src/App.tsx` (imports, `SCREENS`, `EXTRA_ROUTES`)
+- `src/components/app/index.ts` (new shared components)
+
+Small edits to existing lines (an optional field on an existing type, an extra export) are fine when the prompt needs them. Keep them minimal and list them in your report.
+
+**New fixture data** goes in new files under `src/mock/data/` (fixed seeds, consistent with the existing fixtures and the facts in CLAUDE.md). Never inline data in a screen.
+
+**Other screens.** Don't change screens outside your prompt unless a done-when item requires it; say so in the report. Before building a new shared component, check `src/components/app` and `/styleguide`. Prefer a local component in your page folder unless it's clearly generic. New shared components need a styleguide demo.
+
+**Don't edit `CLAUDE.md`.** Put the notes it needs in your report; the manager writes them.
+
+**Verify.**
+1. `npm run build` must pass.
+2. Memory on this machine is tight. Start the dev server only to verify: `npm run dev -- --port <your port> --strictPort` in the background, and stop it when you're done.
+3. Chrome is shared with the other agents. Open your own tab (`tabs_create_mcp`), never touch other tabs, and close yours when done. Prefer `javascript_tool` page reads and real clicks; screenshots of background tabs can time out. The data store resets on a full reload, so run multi-step flows with in-app navigation. Switch roles on `/switch`.
+4. Check every **Done when** item from the prompt, and report each one honestly as pass or fail.
+
+**Commit** on your branch as `Prompt N: <short summary>`, ending with the attribution lines the manager gives you. Don't push, and don't merge into `main`.
+
+**Report** (your final message, 25 lines at most):
+- **Built:** the screens and pieces.
+- **Assumptions**
+- **Done when:** each item, pass or fail.
+- **Shared-file changes:** anything outside your regions or your page folder.
+- **CLAUDE.md notes:** directory rows, new selectors, actions and fixture facts, and a log entry in the existing style.
+- **For the manager:** anything to check or decide.
+
+Then stop and wait for the next prompt.

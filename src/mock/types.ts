@@ -436,3 +436,11 @@ export interface BusRoute {
   driverId?: string
   stops: { name: string; time: string }[]
 }
+
+// Parallel tracks: each track adds new types only inside its own region.
+// #region track-staff types
+// #endregion track-staff types
+// #region track-console types
+// #endregion track-console types
+// #region track-ops types
+// #endregion track-ops types

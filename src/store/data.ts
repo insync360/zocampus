@@ -29,6 +29,13 @@ import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, student
 import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
 import { leaveRequests, staffAttendance } from '@/mock/data/staff'
 import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots } from '@/mock/data/comms'
+// Parallel tracks: each track adds its imports, collections and actions only inside its own regions.
+// #region track-staff imports
+// #endregion track-staff imports
+// #region track-console imports
+// #endregion track-console imports
+// #region track-ops imports
+// #endregion track-ops imports
 
 /**
  * Session-scoped, mutable copies of the data screens can change. Every screen reads through the
@@ -59,6 +66,12 @@ interface DataCollections {
   staffToday: StaffAttendance[]
   /** Corrections to submitted registers ("Corrected by … at …"). */
   attendanceCorrections: AttendanceCorrection[]
+  // #region track-staff collections
+  // #endregion track-staff collections
+  // #region track-console collections
+  // #endregion track-console collections
+  // #region track-ops collections
+  // #endregion track-ops collections
 }
 
 interface DataActions {
@@ -99,6 +112,12 @@ interface DataActions {
   checkOut: (staffId: string) => void
   recordAttendanceCorrection: (c: Omit<AttendanceCorrection, 'id' | 'at'>) => void
   replyToQuery: (id: string, text: string, author: string) => void
+  // #region track-staff action types
+  // #endregion track-staff action types
+  // #region track-console action types
+  // #endregion track-console action types
+  // #region track-ops action types
+  // #endregion track-ops action types
   reset: () => void
 }
 
@@ -124,6 +143,12 @@ function initial(): DataCollections {
     queries: parentQueries,
     staffToday: staffAttendance.filter((r) => r.date === TODAY_ISO),
     attendanceCorrections: [] as AttendanceCorrection[],
+    // #region track-staff initial
+    // #endregion track-staff initial
+    // #region track-console initial
+    // #endregion track-console initial
+    // #region track-ops initial
+    // #endregion track-ops initial
   })
 }
 
@@ -337,6 +362,13 @@ export const useDataStore = create<DataState>()((set, get) => ({
 
   recordAttendanceCorrection: (c) =>
     set((s) => ({ attendanceCorrections: [...s.attendanceCorrections, { ...c, id: newId('corr'), at: NOW_TIME }] })),
+
+  // #region track-staff actions
+  // #endregion track-staff actions
+  // #region track-console actions
+  // #endregion track-console actions
+  // #region track-ops actions
+  // #endregion track-ops actions
 
   reset: () => set(initial()),
 }))
