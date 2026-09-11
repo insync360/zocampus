@@ -174,7 +174,10 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   }
 
   // ── Layout pieces ──
-  const examStatus = (e: Exam) => (e.status === 'marks_entry' && getMarkSubmission(e.id, sectionId, subjectId) ? 'submitted' : EXAM_STATUS_LABEL[e.status])
+  const examStatus = (e: Exam) => {
+    const sub = e.status === 'marks_entry' ? getMarkSubmission(e.id, sectionId, subjectId) : undefined
+    return sub ? (sub.status === 'approved' ? 'moderated' : 'submitted') : EXAM_STATUS_LABEL[e.status]
+  }
 
   const selectors = (
     <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -229,7 +232,13 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   const statusPill = published ? (
     <StatusPill variant="good">{publishedOn ? `Published on ${formatDayMonth(parseISODate(publishedOn))}` : 'Published'}</StatusPill>
   ) : submission ? (
-    <StatusPill variant="good">{submission.status === 'approved' ? 'Approved by the principal' : 'Submitted · awaiting HOD'}</StatusPill>
+    <StatusPill variant="good">
+      {submission.status === 'approved'
+        ? getStaff(submission.decidedBy ?? '')?.designation === 'Principal'
+          ? 'Approved by the principal'
+          : 'Moderated by the exam cell'
+        : 'Submitted · awaiting HOD'}
+    </StatusPill>
   ) : exam.status === 'moderation' ? (
     <StatusPill variant="warn">In moderation</StatusPill>
   ) : (
@@ -266,7 +275,9 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     ? `Published to parents${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}. These marks are read-only.`
     : submission
       ? submission.status === 'approved'
-        ? `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}, and approved by ${getStaff(submission.decidedBy ?? '')?.name ?? 'the principal'}. The marks stay locked.`
+        ? submission.by === submission.decidedBy
+          ? `Completed and moderated by ${getStaff(submission.by)?.name ?? 'the exam cell'}, ${formatDateTime(submission.at, TODAY_ISO)}. The marks stay locked.`
+          : `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}, and approved by ${getStaff(submission.decidedBy ?? '')?.name ?? 'the principal'}. The marks stay locked.`
         : `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}. The marks are locked while the HOD moderates them.`
       : exam.status === 'moderation'
         ? 'This exam is in moderation. Marks are read-only.'

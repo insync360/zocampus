@@ -1,17 +1,19 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { Printer } from 'lucide-react'
 import { formatMonthYear } from '@/lib/format'
-import { getPayslip, school, sectionLabel } from '@/mock'
+import { fullName, getPayslip, getStudent, school, sectionLabel } from '@/mock'
 import { useDataStore } from '@/store'
 import { EmptyState } from '@/components/app'
 
 /** Stand-in for printable pages (/print/...) until the polish phase builds the print layouts. */
-export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receipt' | 'payslip' | 'certificate' }) {
-  const { sectionId = '', id = '' } = useParams()
+export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receipt' | 'payslip' | 'certificate' | 'report-card' }) {
+  const { sectionId = '', id = '', studentId = '', examId = '' } = useParams()
   const payments = useDataStore((s) => s.payments)
   const certificates = useDataStore((s) => s.certificatesIssued)
+  const exams = useDataStore((s) => s.exams)
   const navigate = useNavigate()
   const payslip = kind === 'payslip' ? getPayslip(id) : undefined
+  const student = kind === 'report-card' ? getStudent(studentId) : undefined
 
   const title =
     kind === 'timetable'
@@ -20,7 +22,9 @@ export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receip
         ? `Printable payslip${payslip ? ` for ${formatMonthYear(payslip.month)}` : ` ${id}`}`
         : kind === 'certificate'
           ? `Printable certificate ${certificates.find((c) => c.id === id)?.serial ?? id}`
-          : `Printable receipt ${payments.find((p) => p.id === id)?.receiptNo ?? id}`
+          : kind === 'report-card'
+            ? `Printable report card for ${student ? fullName(student) : studentId} · ${exams.find((e) => e.id === examId)?.name ?? examId}`
+            : `Printable receipt ${payments.find((p) => p.id === id)?.receiptNo ?? id}`
 
   return (
     <div className="min-h-screen bg-paper px-6 py-16">

@@ -523,6 +523,20 @@ export interface PayslipView extends Payslip {
   totalDeductions: number
   paidOn: ISODate
 }
+
+/** One exam paper (class × subject) as the exam cell sees it. */
+export type PaperStatus = 'not_started' | 'draft' | 'submitted' | 'moderated' | 'published'
+
+export interface PaperCell {
+  examId: string
+  sectionId: string
+  subjectId: string
+  status: PaperStatus
+  /** Students with marks or marked absent. */
+  entered: number
+  total: number
+  submission?: MarkSubmission
+}
 // #endregion track-staff types
 // #region track-console types
 /**

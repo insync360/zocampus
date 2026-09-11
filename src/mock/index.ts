@@ -45,7 +45,7 @@ export * from './styleguide'
 import { homeworkSeenBy } from './data/staffClass'
 import { buildMarksImportRows, examPublishedOn } from './data/staffMarks'
 import { sum, toISO } from './data/util'
-import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PayslipView, ReimbursementClaim, StudentRemark } from './types'
+import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PaperCell, PaperStatus, PayslipView, ReimbursementClaim, StudentRemark } from './types'
 import { attendancePctOf } from './data/students'
 import { payslips as staffPayslips } from './data/staff'
 import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
@@ -53,6 +53,8 @@ export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
 export { ASK_AI_SUGGESTIONS, expensesThisMonth } from './data/principal'
+import { coScholasticGrades, CO_SCHOLASTIC_AREAS } from './data/reportCards'
+export { CO_SCHOLASTIC_AREAS, CO_SCHOLASTIC_SCALE, TERMS } from './data/reportCards'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 import { feeCollections, schoolSections, STUDENTS_BELOW_75, syllabusSnapshots } from './data/console'
@@ -729,7 +731,7 @@ export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = TODAY_IS
 // ── Marks entry (Prompt 12) ──
 /** When a published exam's results went out to parents. */
 export function getExamPublishedOn(examId: string): string | undefined {
-  return examPublishedOn[examId]
+  return live().examPublications[examId] ?? examPublishedOn[examId]
 }
 
 /** The teacher's submission of an exam's marks for a class and subject, if submitted (the marks are then locked). */
@@ -933,6 +935,110 @@ export function getAllLeaveRequests(): LeaveRequest[] {
   return [...live().leaveRequests].sort(
     (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from),
   )
+}
+
+// ── Console Academics and Exams (Prompt 22) ──
+/**
+ * Where one exam paper (class × subject) stands for the exam cell: published with its exam; moderated once the
+ * submission is approved; submitted when the teacher submitted it or every student has marks or is absent (so the
+ * Mid-term shows 17 of 24, like getExamProgress); a draft when some marks are in; otherwise not started.
+ */
+export function getPaperStatus(examId: string, sectionId: string, subjectId: string): PaperCell {
+  const exam = live().exams.find((e) => e.id === examId)
+  const rows = getMarks(examId, sectionId, subjectId)
+  const entered = rows.filter((m) => m.marks != null || m.absent).length
+  const submission = getMarkSubmission(examId, sectionId, subjectId)
+  const status: PaperStatus =
+    exam?.status === 'published'
+      ? 'published'
+      : submission?.status === 'approved'
+        ? 'moderated'
+        : submission || (rows.length > 0 && entered === rows.length)
+          ? 'submitted'
+          : entered > 0
+            ? 'draft'
+            : 'not_started'
+  return { examId, sectionId, subjectId, status, entered, total: rows.length, submission }
+}
+
+/** Every paper of an exam (subjects × sections) with counts by status. Ready to publish once every paper is moderated. */
+export function getExamMatrix(examId: string) {
+  const exam = live().exams.find((e) => e.id === examId)
+  if (!exam) return undefined
+  const cells = exam.subjects.flatMap(({ subjectId }) => exam.sectionIds.map((sectionId) => getPaperStatus(examId, sectionId, subjectId)))
+  const counts: Record<PaperStatus, number> = { not_started: 0, draft: 0, submitted: 0, moderated: 0, published: 0 }
+  for (const c of cells) counts[c.status] += 1
+  return { exam, cells, counts, readyToPublish: exam.status !== 'published' && cells.length > 0 && counts.moderated === cells.length }
+}
+
+export interface ExamScore {
+  studentId: string
+  name: string
+  sectionId: string
+  rollNo: number
+  /** Marks across the papers the student sat. */
+  total: number
+  max: number
+  /** 0–100; null when nothing is marked. */
+  pct: number | null
+  /** Every paper has marks. */
+  complete: boolean
+}
+
+/** Each student's overall result in an exam, across every class in it, in class and roll order. */
+export function getExamScores(examId: string): ExamScore[] {
+  const exam = live().exams.find((e) => e.id === examId)
+  if (!exam) return []
+  const byKey = new Map(live().marks.filter((m) => m.examId === examId).map((m) => [`${m.studentId}|${m.subjectId}`, m]))
+  return exam.sectionIds.flatMap((sectionId) =>
+    getStudentsBySection(sectionId).map((s) => {
+      const scored = exam.subjects.flatMap((sub) => {
+        const m = byKey.get(`${s.id}|${sub.subjectId}`)
+        return m?.marks != null ? [{ got: m.marks, max: sub.maxMarks }] : []
+      })
+      const total = scored.reduce((a, x) => a + x.got, 0)
+      const max = scored.reduce((a, x) => a + x.max, 0)
+      return { studentId: s.id, name: fullName(s), sectionId, rollNo: s.rollNo, total, max, pct: max ? (total / max) * 100 : null, complete: scored.length === exam.subjects.length }
+    }),
+  )
+}
+
+/** The published exam before this one that shares a class (Unit Test 1 for the Mid-term). */
+export function getPreviousPublishedExam(examId: string): Exam | undefined {
+  const exams = getAllExams()
+  const i = exams.findIndex((e) => e.id === examId)
+  if (i < 0) return undefined
+  const exam = exams[i]
+  return exams.slice(i + 1).find((e) => e.status === 'published' && e.sectionIds.some((s) => exam.sectionIds.includes(s)))
+}
+
+/**
+ * Everything on a student's CBSE-style report card for an exam: marks and grades (getExamResult), guardians, the class
+ * teacher and principal, attendance so far this year (daily view), co-scholastic grades and the class teacher's
+ * remark from the latest monthly report.
+ */
+export function getReportCard(studentId: string, examId: string) {
+  const student = getStudent(studentId)
+  const result = getExamResult(examId, studentId)
+  if (!student || !result) return undefined
+  const section = getSection(student.sectionId)
+  const guardians = getGuardiansOf(studentId)
+  const records = getDailyAttendance(studentId, '').filter((r) => r.status !== 'holiday')
+  const attended = records.reduce((a, r) => a + (r.status === 'present' || r.status === 'late' ? 1 : r.status === 'halfday' ? 0.5 : 0), 0)
+  const report = getReportsFor(studentId)[0]
+  const grades = coScholasticGrades[studentId]
+  return {
+    student,
+    result,
+    classTeacher: section ? getStaff(section.classTeacherId)?.name : undefined,
+    principal: staff.find((s) => s.designation === 'Principal')?.name,
+    father: guardians.find((g) => g.relation === 'father')?.name,
+    mother: guardians.find((g) => g.relation === 'mother')?.name,
+    attendance: { attended, working: records.length, pct: attendancePctOf(records), from: records[0]?.date, to: records[records.length - 1]?.date },
+    coScholastic: CO_SCHOLASTIC_AREAS.map((area, i) => ({ area, grade: grades?.[i] ?? 'B' })),
+    remark: report ? getReportRemark(report.id, studentId).observation : `${student.firstName} is making steady progress.`,
+    published: result.exam.status === 'published',
+  }
 }
 // #endregion track-staff selectors
 

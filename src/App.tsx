@@ -22,6 +22,10 @@ import PrincipalAcademics from '@/pages/staff/principal/PrincipalAcademics'
 import PrincipalPeople from '@/pages/staff/principal/PrincipalPeople'
 import PrincipalMoney from '@/pages/staff/principal/PrincipalMoney'
 import AskAi from '@/pages/staff/principal/AskAi'
+import AdminAcademics from '@/pages/admin/academics/AdminAcademics'
+import SyllabusPlanPage from '@/pages/admin/academics/SyllabusPlanPage'
+import AdminExams from '@/pages/admin/academics/AdminExams'
+import ExamDetail from '@/pages/admin/academics/ExamDetail'
 // #endregion track-staff imports
 // #region track-console imports
 import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
@@ -56,6 +60,8 @@ const SCREENS: Record<string, ReactElement> = {
   '/staff/people': <PrincipalPeople />,
   '/staff/money': <PrincipalMoney />,
   '/staff/ask': <AskAi />,
+  '/admin/academics': <AdminAcademics />,
+  '/admin/exams': <AdminExams />,
   // #endregion track-staff screens
   // #region track-console screens
   '/admin': <AdminDashboard />,
@@ -82,6 +88,10 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     { path: 'students/:id', element: <StudentProfile /> },
     { path: 'staff/:id', element: <StaffProfile /> },
     // #endregion track-console extra routes
+    // #region track-staff admin extra routes
+    { path: 'academics/:planId', element: <SyllabusPlanPage /> },
+    { path: 'exams/:examId', element: <ExamDetail /> },
+    // #endregion track-staff admin extra routes
     // #region track-ops extra routes
     // #endregion track-ops extra routes
   ],
@@ -118,6 +128,7 @@ export default function App() {
       <Route path="/print/receipt/:id" element={<PrintPlaceholder kind="receipt" />} />
       <Route path="/print/payslip/:id" element={<PrintPlaceholder kind="payslip" />} />
       <Route path="/print/certificate/:id" element={<PrintPlaceholder kind="certificate" />} />
+      <Route path="/print/report-card/:studentId/:examId" element={<PrintPlaceholder kind="report-card" />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/debug" element={<Debug />} />
       <Route path="*" element={<Navigate to="/switch" replace />} />
