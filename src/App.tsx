@@ -18,6 +18,9 @@ import TeacherClass from '@/pages/staff/class/TeacherClass'
 import TeacherMarks from '@/pages/staff/marks/TeacherMarks'
 import TeacherStudents from '@/pages/staff/students/TeacherStudents'
 import StaffMe from '@/pages/staff/me/StaffMe'
+import PrincipalAcademics from '@/pages/staff/principal/PrincipalAcademics'
+import PrincipalPeople from '@/pages/staff/principal/PrincipalPeople'
+import PrincipalMoney from '@/pages/staff/principal/PrincipalMoney'
 // #endregion track-staff imports
 // #region track-console imports
 import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
@@ -46,6 +49,9 @@ const SCREENS: Record<string, ReactElement> = {
   '/staff/class/marks': <TeacherMarks />,
   '/staff/students': <TeacherStudents />,
   '/staff/me': <StaffMe />,
+  '/staff/academics': <PrincipalAcademics />,
+  '/staff/people': <PrincipalPeople />,
+  '/staff/money': <PrincipalMoney />,
   // #endregion track-staff screens
   // #region track-console screens
   '/admin': <AdminDashboard />,

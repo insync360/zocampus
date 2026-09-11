@@ -49,8 +49,18 @@ const FEE_STATUS: Record<FeeStatus, { label: string; variant: StatusKey }> = {
 }
 
 /** The profile on the right of Students: header with guardians, then Overview | Remarks | Requests. */
-export function StudentProfile({ student, teacherId, role }: { student: Student; teacherId: string; role: AppRole | null }) {
-  const [rawTab, setTab] = useTabParam<Tab>('overview')
+interface StudentProfileProps {
+  student: Student
+  teacherId: string
+  role: AppRole | null
+  /** The principal's view: remarks and parent requests are read-only (the class teacher manages them). */
+  readOnly?: boolean
+  /** Query param for the profile's tabs, so a page with its own ?tab= can host it. */
+  tabParam?: string
+}
+
+export function StudentProfile({ student, teacherId, role, readOnly = false, tabParam = 'tab' }: StudentProfileProps) {
+  const [rawTab, setTab] = useTabParam<Tab>('overview', tabParam)
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? rawTab : 'overview'
   const remarks = getStudentRemarks(student.id)
   const leaves = [...getStudentLeaves(student.id)].sort(
@@ -96,10 +106,10 @@ export function StudentProfile({ student, teacherId, role }: { student: Student;
           <Overview student={student} role={role} />
         </TabsContent>
         <TabsContent value="remarks">
-          <Remarks student={student} remarks={remarks} teacherId={teacherId} />
+          <Remarks student={student} remarks={remarks} teacherId={teacherId} readOnly={readOnly} />
         </TabsContent>
         <TabsContent value="requests">
-          <Requests student={student} leaves={leaves} />
+          <Requests student={student} leaves={leaves} readOnly={readOnly} />
         </TabsContent>
       </Tabs>
     </article>
@@ -313,7 +323,7 @@ function CategoryChip({ category }: { category: RemarkCategory }) {
   )
 }
 
-function Remarks({ student, remarks, teacherId }: { student: Student; remarks: StudentRemark[]; teacherId: string }) {
+function Remarks({ student, remarks, teacherId, readOnly }: { student: Student; remarks: StudentRemark[]; teacherId: string; readOnly: boolean }) {
   const addRemark = useDataStore((s) => s.addStudentRemark)
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
@@ -322,14 +332,23 @@ function Remarks({ student, remarks, teacherId }: { student: Student; remarks: S
     setOpen(true)
   }
 
+  if (readOnly && !remarks.length) {
+    return <EmptyState compact module="stu" title="No remarks yet" description={`Remarks from ${student.firstName}'s teachers appear here.`} />
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink3">{remarks.length ? `${remarks.length} ${remarks.length === 1 ? 'remark' : 'remarks'} · newest first` : ''}</p>
-        <Button onClick={openPanel}>
-          <Plus />
-          Add remark
-        </Button>
+        <p className="text-sm text-ink3">
+          {remarks.length ? `${remarks.length} ${remarks.length === 1 ? 'remark' : 'remarks'} · newest first` : ''}
+          {readOnly ? ' · read-only' : ''}
+        </p>
+        {!readOnly && (
+          <Button onClick={openPanel}>
+            <Plus />
+            Add remark
+          </Button>
+        )}
       </div>
       {remarks.length ? (
         <ul className="flex flex-col gap-3" aria-label="Remarks">
@@ -371,7 +390,7 @@ function Remarks({ student, remarks, teacherId }: { student: Student; remarks: S
 }
 
 // ── Requests ──────────────────────────────────────────────────────────────────
-function Requests({ student, leaves }: { student: Student; leaves: StudentLeaveRequest[] }) {
+function Requests({ student, leaves, readOnly }: { student: Student; leaves: StudentLeaveRequest[]; readOnly: boolean }) {
   const navigate = useNavigate()
   const setStatus = useDataStore((s) => s.setStudentLeaveStatus)
 
@@ -381,8 +400,8 @@ function Requests({ student, leaves }: { student: Student; leaves: StudentLeaveR
         compact
         module="att"
         title={`No leave requests from ${student.firstName}'s parents`}
-        description="Requests parents send from their app appear here for you to approve."
-        action={{ label: "Open today's register", onClick: () => navigate(`/staff/attendance/mark/${student.sectionId}`) }}
+        description={readOnly ? 'Requests parents send from their app appear here. The class teacher approves them.' : 'Requests parents send from their app appear here for you to approve.'}
+        action={readOnly ? undefined : { label: "Open today's register", onClick: () => navigate(`/staff/attendance/mark/${student.sectionId}`) }}
       />
     )
   }
@@ -408,7 +427,9 @@ function Requests({ student, leaves }: { student: Student; leaves: StudentLeaveR
                   From {by ? `${by.name} (${RELATION[by.relation].toLowerCase()})` : 'a parent'} · sent {formatDate(parseISODate(l.appliedOn))}
                 </p>
               </div>
-              {l.status === 'pending' ? (
+              {l.status === 'pending' && readOnly ? (
+                <StatusPill>Waiting for class teacher</StatusPill>
+              ) : l.status === 'pending' ? (
                 <div className="flex gap-2">
                   <Button
                     size="sm"

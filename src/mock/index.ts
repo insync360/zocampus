@@ -52,7 +52,7 @@ import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON, ROLE_PERMISSIONS }
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
-export { ASK_AI_SUGGESTIONS } from './data/principal'
+export { ASK_AI_SUGGESTIONS, expensesThisMonth } from './data/principal'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 import { feeCollections, schoolSections, STUDENTS_BELOW_75, syllabusSnapshots } from './data/console'
@@ -844,6 +844,91 @@ export function getPrincipalQueue(): PrincipalQueueItem[] {
     .map((submission) => ({ kind: 'marks' as const, id: `marks-${submission.examId}-${submission.sectionId}-${submission.subjectId}`, submission }))
   const exams = approvals.filter((a) => a.kind === 'marks').map((a) => ({ kind: 'exam' as const, id: a.id, examId: a.refId, title: a.title, detail: a.detail }))
   return [...leaves, ...pendingClaims, ...marks, ...exams]
+}
+
+// ── Principal drill-downs (Prompt 15) ──
+/** Monday of this week. "Not updated this week" on the principal's Academics uses the same rule as the stale-progress alert. */
+export const WEEK_START_ISO = addDays(TODAY_ISO, 1 - TODAY.getDay())
+
+/** A syllabus row not updated since Monday (the teachers getAttentionAlerts counts as stale). */
+export const isStaleSyllabus = (r: { lastUpdated?: string }) => !r.lastUpdated || r.lastUpdated < WEEK_START_ISO
+
+/** Every exam, newest first (by its first paper). */
+export function getAllExams(): Exam[] {
+  return [...live().exams].sort((a, b) => (b.subjects[0]?.date ?? '').localeCompare(a.subjects[0]?.date ?? ''))
+}
+
+/** Marks entry progress: papers (class × subject) where every student has marks or is marked absent. */
+export function getExamProgress(examId: string) {
+  const exam = live().exams.find((e) => e.id === examId)
+  let done = 0
+  let total = 0
+  for (const sectionId of exam?.sectionIds ?? []) {
+    for (const { subjectId } of exam?.subjects ?? []) {
+      total += 1
+      if (getMarks(examId, sectionId, subjectId).every((m) => m.marks != null || m.absent)) done += 1
+    }
+  }
+  return { done, total }
+}
+
+export interface ExamClassResult {
+  sectionId: string
+  students: number
+  /** Mean of each student's percentage across the papers they sat. Null when nobody has marks. */
+  avgPct: number | null
+  /** The best three students with every paper marked, highest first. */
+  top: { studentId: string; name: string; pct: number }[]
+}
+
+/** An exam across the sample classes: each class's average and top three, and each subject's average (both 0–100). */
+export function getExamAnalytics(examId: string) {
+  const exam = live().exams.find((e) => e.id === examId)
+  if (!exam) return undefined
+  const examMarks = live().marks.filter((m) => m.examId === examId)
+  const byKey = new Map(examMarks.map((m) => [`${m.studentId}|${m.subjectId}`, m]))
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
+
+  const byClass: ExamClassResult[] = exam.sectionIds.map((sectionId) => {
+    const roster = getStudentsBySection(sectionId)
+    const results = roster.map((s) => {
+      const scored = exam.subjects.flatMap((sub) => {
+        const m = byKey.get(`${s.id}|${sub.subjectId}`)
+        return m?.marks != null ? [{ got: m.marks, max: sub.maxMarks }] : []
+      })
+      const max = scored.reduce((a, x) => a + x.max, 0)
+      return { student: s, pct: max ? (scored.reduce((a, x) => a + x.got, 0) / max) * 100 : null, complete: scored.length === exam.subjects.length }
+    })
+    return {
+      sectionId,
+      students: roster.length,
+      avgPct: mean(results.flatMap((r) => (r.pct == null ? [] : [r.pct]))),
+      top: results
+        .filter((r) => r.complete && r.pct != null)
+        .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
+        .slice(0, 3)
+        .map((r) => ({ studentId: r.student.id, name: fullName(r.student), pct: r.pct ?? 0 })),
+    }
+  })
+
+  const inExam = new Set(exam.sectionIds.flatMap((sec) => getStudentsBySection(sec).map((s) => s.id)))
+  const bySubject = exam.subjects.map(({ subjectId, maxMarks }) => ({
+    subjectId,
+    avgPct: mean(examMarks.filter((m) => m.subjectId === subjectId && m.marks != null && inExam.has(m.studentId)).map((m) => ((m.marks ?? 0) / maxMarks) * 100)),
+  }))
+  return { exam, byClass, bySubject }
+}
+
+/** The n students with the lowest attendance in the classes on School OS, lowest first. */
+export function getLowestAttendance(n: number): Student[] {
+  return [...live().students].sort((a, b) => a.attendancePct - b.attendancePct || a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo).slice(0, n)
+}
+
+/** Every staff leave request: pending first, then newest. */
+export function getAllLeaveRequests(): LeaveRequest[] {
+  return [...live().leaveRequests].sort(
+    (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from),
+  )
 }
 // #endregion track-staff selectors
 
