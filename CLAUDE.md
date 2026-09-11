@@ -58,7 +58,11 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 - `/admin/academics`: every plan, with `?filter=behind|stale`, a class filter, and "Create plan" (a 5-step wide panel).
 - `/admin/academics/:planId`: inline chapter edits, "Recalculate expected" and "Nudge teacher".
 - `/admin/exams` and "Create exam".
-- `/admin/exams/:examId`: a subject × class status matrix, moderation, "Approve all", "Publish results", a report-card preview with "Print run", and an Analysis tab. |
+- `/admin/exams/:examId`: a subject × class status matrix, moderation, "Approve all", "Publish results", a report-card preview with "Print run", and an Analysis tab.
+
+`settings/`:
+- `/admin/settings`, with sections in a left sub-nav (`?section=`): School profile, Modules, Roles & permissions, Users, Integrations, Templates & languages, Audit log, Data.
+- `settings/setup/SetupWizard` at `/admin/setup`: 7 steps that open at the real state (5 of 7), then a go-live checklist with Fix links, then Go live and a success page. |
 | Deep links between screens | Honour these query params so dashboard links land correctly: `/admin/students?filter=below75`, `?add=1` · `/admin/staff?add=1` · `/admin/academics?filter=behind|stale` · `/admin/attendance?filter=unmarked`, `?section=` · `/admin/communication?compose=1`, `?tab=sent&id=` · `/admin/fees?tab=counter`, `?tab=defaulters` · `/admin/admissions?stage=`. |
 | Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
@@ -182,10 +186,16 @@ All are demonstrated on `/styleguide`.
   - Selectors: `getPaperStatus`, `getExamMatrix`, `getExamScores`, `getPreviousPublishedExam`, `getReportCard`. `getExamPublishedOn` reads the store's `examPublications` first.
   - Store actions: `addSyllabusPlan`, `setPlanChapters`, `addExam`, `moderatePaper`, `publishExam`.
   - Types: `PaperStatus`, `PaperCell`.
+
+  Settings (`src/mock/data/settings.ts`):
+  - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" is stored, but no screen reads it yet.
+  - **Store:** `auditLog` + `logAudit`, `schoolProfile` (saving also updates `school`, which the top bar reads), and `setupDraft`. Saving setup step 7 makes it 7 of 7, which clears the dashboard banner; Go live marks the school live.
+  - **Other data:** integrations are mocked (Configure / Test / Connect). DPDP consent is 1,212 of 1,250.
 - **Timestamps:** store actions stamp `TODAY_ISO` + `NOW_TIME`, never the real clock, so new items sort first and match the fixed day. (The old real-clock helper `nowTime` was removed.)
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload. Fees go through `payFees({ studentId, amount, mode })`: any amount up to the total due, oldest term first, one AY26 receipt per payment, and it updates the account, the payments list and `student.feeStatus`.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
+  - **Modules:** switching a module off (Settings → Modules, which writes `activeModules`) hides it from every role's menu. `AppShell` redirects its built screens to the first visible menu item. With Fees off, the accountant lands on `/admin`.
   - Demo users: Parent = Suresh Sharma (gdn-suresh), Teacher = Priya Sharma (stf-priya), Principal = Meera Nair (stf-meera), Non-teaching staff = Mary Thomas (stf-mary, school nurse; reached from the "Also try" link on `/switch`), Admin = Ramesh Pai (stf-ramesh, office administrator), Accountant = Shalini Kamath (stf-shalini). Admissions counsellor: Divya Shetty (stf-divya).
 - School-wide (`schoolStats`): 1,250 students · 75 teachers · student attendance today 94.5% · staff attendance 96% (72 of 75) · fee collected today ₹2,45,000 · this month ₹18,40,000 · outstanding ₹6,20,000 across 127 students · collection 89% · academic progress 72% vs expected 76%.
 - **Principal:** Meera Nair.
@@ -304,7 +314,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 3 Teacher portal | 9–13 | Done |
 | 4 Principal portal | 14–16 | Done |
 | 5 Console V1 | 17–23 | Prompts 17–20 and 22 done (22–23 on the staff track) |
-| 6 Console V1.5–V2 | 24–29 | Prompts 24–28 done |
+| 6 Console V1.5–V2 | 24–29 | Done |
 | 7 Polish | 30–33 | — |
 | 8 Responsive | 34–35 | — |
 
@@ -476,3 +486,14 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **Academics:** a plan list with Behind / Not updated this week filters. A plan page has inline chapter edits, Recalculate expected (after a confirm) and Nudge teacher. Create plan: class-subject-teacher → term → paste chapters → spread dates → preview; duplicates are blocked.
   - **Exams:** a list and Create exam. The exam page has a status matrix; moderation with editable marks and "Fill blanks from marks sheet" (its rows 9 and 17 must be fixed first); Approve all; Publish behind a confirm; a report-card preview with Print run; and Analysis (averages, grade histogram, top 10, 10+ point drops).
   - Checked: creating a plan works, and moderation → publish reaches Rahul's parent and the principal's Academics while Priya's paper stays locked. Report cards show real data, and the dashboard's behind (3) and stale (4) links match their alerts.
+- **Prompt 29** (ops track): Settings, modules, roles, integrations and the setup wizard.
+  - **Settings** (`/admin/settings`):
+    - School profile edits the school data the top bar shows.
+    - Modules: switches with "Active: N of 10".
+    - Roles & permissions: 6 roles × 10 modules (View / Edit / Approve), plus field flags.
+    - Users: role changes and invites.
+    - Integrations: seven mocked cards.
+    - Templates & languages → `/admin/communication?tab=templates`.
+    - Audit log with filters, and Data (export, backups, DPDP consent, retention).
+  - **Setup wizard** (`/admin/setup`): opens at step 6 of 7, then a go-live checklist, Go live and a success page.
+  - Checked: Fees off hides it from every sidebar and redirects its pages. The wizard runs end to end and clears the dashboard banner. The audit log records every change. `canViewFees` follows the teacher flag.
