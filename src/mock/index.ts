@@ -43,9 +43,11 @@ export * from './styleguide'
 // Parallel tracks: each track adds imports, re-exports and selectors only inside its own regions.
 // #region track-staff imports and exports
 import { homeworkSeenBy } from './data/staffClass'
+import { buildMarksImportRows, examPublishedOn } from './data/staffMarks'
 import { toISO } from './data/util'
-import type { ClassSubject } from './types'
+import type { ClassSubject, MarksImportRow } from './types'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
+export { MARKS_IMPORT_FILE } from './data/staffMarks'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 // #endregion track-console imports and exports
@@ -657,6 +659,23 @@ export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = TODAY_IS
     actualPct:
       date > todayISO ? null : date === todayISO ? current : Math.round((chapters.filter((c) => c.actualEnd && c.actualEnd <= date).length * 100) / chapters.length),
   }))
+}
+
+// ── Marks entry (Prompt 12) ──
+/** When a published exam's results went out to parents. */
+export function getExamPublishedOn(examId: string): string | undefined {
+  return examPublishedOn[examId]
+}
+
+/** The teacher's submission of an exam's marks for a class and subject, if submitted (the marks are then locked). */
+export function getMarkSubmission(examId: string, sectionId: string, subjectId: string) {
+  return live().markSubmissions.find((m) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId)
+}
+
+/** A mock Excel upload for the class: a row per student with two deliberate errors (marks above the maximum, an unknown roll). */
+export function getMarksImportPreview(examId: string, sectionId: string, subjectId: string): MarksImportRow[] {
+  const max = live().exams.find((e) => e.id === examId)?.subjects.find((s) => s.subjectId === subjectId)?.maxMarks ?? 100
+  return buildMarksImportRows(getStudentsBySection(sectionId), max)
 }
 // #endregion track-staff selectors
 

@@ -31,6 +31,7 @@ import { leaveRequests, staffAttendance } from '@/mock/data/staff'
 import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots } from '@/mock/data/comms'
 // Parallel tracks: each track adds its imports, collections and actions only inside its own regions.
 // #region track-staff imports
+import type { MarkSubmission } from '@/mock/types'
 // #endregion track-staff imports
 // #region track-console imports
 // #endregion track-console imports
@@ -67,6 +68,8 @@ interface DataCollections {
   /** Corrections to submitted registers ("Corrected by … at …"). */
   attendanceCorrections: AttendanceCorrection[]
   // #region track-staff collections
+  /** Exam marks a teacher submitted for moderation, per class and subject (locked until the HOD acts). */
+  markSubmissions: MarkSubmission[]
   // #endregion track-staff collections
   // #region track-console collections
   // #endregion track-console collections
@@ -113,6 +116,8 @@ interface DataActions {
   recordAttendanceCorrection: (c: Omit<AttendanceCorrection, 'id' | 'at'>) => void
   replyToQuery: (id: string, text: string, author: string) => void
   // #region track-staff action types
+  /** Saves the marks and locks the exam-subject for the class ("Submitted · awaiting HOD"). */
+  submitMarks: (input: { examId: string; sectionId: string; subjectId: string; by: string; marks: Mark[] }) => void
   // #endregion track-staff action types
   // #region track-console action types
   // #endregion track-console action types
@@ -144,6 +149,7 @@ function initial(): DataCollections {
     staffToday: staffAttendance.filter((r) => r.date === TODAY_ISO),
     attendanceCorrections: [] as AttendanceCorrection[],
     // #region track-staff initial
+    markSubmissions: [] as MarkSubmission[],
     // #endregion track-staff initial
     // #region track-console initial
     // #endregion track-console initial
@@ -364,6 +370,11 @@ export const useDataStore = create<DataState>()((set, get) => ({
     set((s) => ({ attendanceCorrections: [...s.attendanceCorrections, { ...c, id: newId('corr'), at: NOW_TIME }] })),
 
   // #region track-staff actions
+  submitMarks: ({ examId, sectionId, subjectId, by, marks }) => {
+    get().saveMarks(marks)
+    const same = (m: MarkSubmission) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId
+    set((s) => ({ markSubmissions: [...s.markSubmissions.filter((m) => !same(m)), { examId, sectionId, subjectId, by, at: `${TODAY_ISO}T${NOW_TIME}` }] }))
+  },
   // #endregion track-staff actions
   // #region track-console actions
   // #endregion track-console actions

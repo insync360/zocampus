@@ -446,6 +446,27 @@ export interface ClassSubject {
   sectionId: string
   subjectId: string
 }
+
+/** A teacher's submission of one exam's marks for a class and subject. The marks stay locked while the HOD moderates them. */
+export interface MarkSubmission {
+  examId: string
+  sectionId: string
+  subjectId: string
+  /** Staff id */
+  by: string
+  /** ISO date-time */
+  at: string
+}
+
+/** One row read from an uploaded marks sheet. */
+export interface MarksImportRow {
+  rollNo: number
+  name: string
+  marks: number
+  /** The matched student; missing when the roll and name aren't in the class. */
+  studentId?: string
+  error?: string
+}
 // #endregion track-staff types
 // #region track-console types
 // #endregion track-console types
