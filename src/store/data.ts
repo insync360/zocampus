@@ -33,6 +33,8 @@ import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots 
 // #region track-staff imports
 import type { MarkSubmission, ReimbursementClaim, StudentRemark } from '@/mock/types'
 import { reimbursementClaims, studentRemarks } from '@/mock/data/staffMe'
+import type { CalendarEvent, Channel, CircularStats, ConsolePtm, MessageTemplate, QueryStatus, ScheduledCircular } from '@/mock/types'
+import { MESSAGE_RATES } from '@/mock/data/communication'
 // #endregion track-staff imports
 // #region track-console imports
 import { SETUP_STEPS } from '@/mock/data/console'
@@ -148,6 +150,22 @@ interface DataCollections {
   copilotQuestions: { id: string; text: string; at: string }[]
   /** Exams the exam cell published this session: examId → ISO date. Fixture exams keep their dates in staffMarks. */
   examPublications: Record<string, string>
+  /** Delivery figures for circulars sent from Communication (and resends), by announcement id. */
+  circularStats: Record<string, CircularStats>
+  /** Circulars scheduled for later from Communication → Compose. */
+  scheduledCirculars: ScheduledCircular[]
+  /** Edits to message templates, by template id. */
+  templateEdits: Record<string, Pick<MessageTemplate, 'title' | 'bodies'>>
+  /** Calendar events added in the console (Add event, Karnataka holidays, new PTMs). Read them with getCalendarEvents(). */
+  extraEvents: CalendarEvent[]
+  /** Who a console event is for, by event id ("Whole school", "Class 10 parents"). */
+  eventAudiences: Record<string, string>
+  /** PTMs set up in Communication → PTM. */
+  consolePtms: ConsolePtm[]
+  /** When PTM invites went out, by PTM event id. */
+  ptmInvitedAt: Record<string, string>
+  /** Who a parent query is assigned to, by ticket id. Defaults come from QUERY_TEAM. */
+  queryAssignees: Record<string, string>
   // #endregion track-staff collections
   // #region track-console collections
   /** Setup wizard steps completed (of SETUP_STEPS.total). The dashboard banner shows until all are done. */
@@ -298,6 +316,35 @@ interface DataActions {
   moderatePaper: (input: { examId: string; sectionId: string; subjectId: string; marks: Mark[]; by: string }) => void
   /** Publishes an exam's results to parents, dated today. */
   publishExam: (examId: string) => void
+  /**
+   * Sends a circular through addAnnouncement (stamped NOW_TIME). It arrives unread, with delivered and read figures
+   * worked out from the audience's reach (about 1.2% can't be reached; 38% have read it by the next look).
+   */
+  sendCircular: (input: {
+    title: string
+    body: string
+    audience: string
+    channels: Channel[]
+    attachmentName?: string
+    sentBy: string
+    reach: { recipients: number; whatsapp: number; sms: number }
+  }) => Announcement
+  scheduleCircular: (c: Omit<ScheduledCircular, 'id'>) => ScheduledCircular
+  /** Sends a scheduled circular straight away. */
+  sendScheduledNow: (id: string) => Announcement | undefined
+  cancelScheduled: (id: string) => void
+  /** Sends a circular again, by SMS, to the recipients it didn't reach. */
+  resendToFailed: (id: string, stats: { recipients: number; whatsapp: number; sms: number; failed: number }) => void
+  saveTemplate: (id: string, edit: Pick<MessageTemplate, 'title' | 'bodies'>) => void
+  /** Adds events to the school calendar. Parents see them in Inbox → Calendar and on Home's week strip. */
+  addCalendarEvents: (events: Omit<CalendarEvent, 'id'>[], audience: string) => CalendarEvent[]
+  /** Sets up a PTM and puts it on the calendar. */
+  createPtm: (ptm: Omit<ConsolePtm, 'eventId'>, audience: string) => ConsolePtm
+  markPtmInvited: (eventId: string) => void
+  /** The school's reply on a parent query (from: 'school'), shown in the parent's My queries. An open ticket moves to in progress. */
+  replyToQueryAsSchool: (id: string, text: string, author: string) => void
+  setQueryStatus: (id: string, status: QueryStatus) => void
+  assignQuery: (id: string, staffId: string) => void
   // #endregion track-staff action types
   // #region track-console action types
   /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
@@ -453,6 +500,14 @@ function initial(): DataCollections {
     claims: reimbursementClaims,
     copilotQuestions: [] as { id: string; text: string; at: string }[],
     examPublications: {} as Record<string, string>,
+    circularStats: {} as Record<string, CircularStats>,
+    scheduledCirculars: [] as ScheduledCircular[],
+    templateEdits: {} as Record<string, Pick<MessageTemplate, 'title' | 'bodies'>>,
+    extraEvents: [] as CalendarEvent[],
+    eventAudiences: {} as Record<string, string>,
+    consolePtms: [] as ConsolePtm[],
+    ptmInvitedAt: {} as Record<string, string>,
+    queryAssignees: {} as Record<string, string>,
     // #endregion track-staff initial
     // #region track-console initial
     setupStepsDone: SETUP_STEPS.completed,
@@ -775,6 +830,72 @@ export const useDataStore = create<DataState>()((set, get) => ({
     get().setExamStatus(examId, 'published')
     set((s) => ({ examPublications: { ...s.examPublications, [examId]: TODAY_ISO } }))
   },
+  sendCircular: ({ reach, ...a }) => {
+    const created = get().addAnnouncement(a)
+    const failed = reach.recipients >= 20 ? Math.max(1, Math.round(reach.recipients * 0.012)) : 0
+    const delivered = reach.recipients - failed
+    const whatsapp = a.channels.includes('whatsapp') ? reach.whatsapp : 0
+    const sms = a.channels.includes('sms') ? reach.sms : 0
+    const cost = Math.round((whatsapp * MESSAGE_RATES.whatsapp + sms * MESSAGE_RATES.sms) * 100) / 100
+    const sent: Announcement = { ...created, delivered, read: Math.round(delivered * 0.38), unread: true }
+    set((s) => ({
+      announcements: s.announcements.map((x) => (x.id === created.id ? sent : x)),
+      circularStats: { ...s.circularStats, [created.id]: { recipients: reach.recipients, whatsapp, sms, failed, cost } },
+    }))
+    get().logAudit({ area: 'Communication', action: 'Circular sent', entity: `${a.title} · ${a.audience}` })
+    return sent
+  },
+  scheduleCircular: (c) => {
+    const created: ScheduledCircular = { ...c, id: newId('sch') }
+    set((s) => ({ scheduledCirculars: [...s.scheduledCirculars, created] }))
+    return created
+  },
+  sendScheduledNow: (id) => {
+    const c = get().scheduledCirculars.find((x) => x.id === id)
+    if (!c) return undefined
+    set((s) => ({ scheduledCirculars: s.scheduledCirculars.filter((x) => x.id !== id) }))
+    return get().sendCircular({ title: c.title, body: c.body, audience: c.audience, channels: c.channels, attachmentName: c.attachmentName, sentBy: c.sentBy, reach: c.reach })
+  },
+  cancelScheduled: (id) => set((s) => ({ scheduledCirculars: s.scheduledCirculars.filter((x) => x.id !== id) })),
+  resendToFailed: (id, { recipients, whatsapp, sms, failed }) =>
+    set((s) => {
+      const prev = s.circularStats[id]
+      return {
+        announcements: s.announcements.map((a) => (a.id === id ? { ...a, delivered: Math.min(recipients, a.delivered + failed) } : a)),
+        circularStats: {
+          ...s.circularStats,
+          [id]: { recipients, whatsapp, sms: sms + failed, failed: prev?.failed ?? failed, resent: true, cost: prev?.cost != null ? Math.round((prev.cost + failed * MESSAGE_RATES.sms) * 100) / 100 : undefined },
+        },
+      }
+    }),
+  saveTemplate: (id, edit) => set((s) => ({ templateEdits: { ...s.templateEdits, [id]: edit } })),
+  addCalendarEvents: (events, audience) => {
+    const created: CalendarEvent[] = events.map((e) => ({ ...e, id: newId('ev') }))
+    set((s) => ({ extraEvents: [...s.extraEvents, ...created], eventAudiences: { ...s.eventAudiences, ...Object.fromEntries(created.map((e) => [e.id, audience])) } }))
+    return created
+  },
+  createPtm: (ptm, audience) => {
+    const [event] = get().addCalendarEvents([{ title: 'Parent-teacher meeting', date: ptm.date, type: 'ptm' }], audience)
+    const created: ConsolePtm = { ...ptm, eventId: event.id }
+    set((s) => ({ consolePtms: [...s.consolePtms, created] }))
+    return created
+  },
+  markPtmInvited: (eventId) => set((s) => ({ ptmInvitedAt: { ...s.ptmInvitedAt, [eventId]: `${TODAY_ISO}T${NOW_TIME}` } })),
+  replyToQueryAsSchool: (id, text, author) =>
+    set((s) => ({
+      queries: s.queries.map((q) =>
+        q.id !== id
+          ? q
+          : {
+              ...q,
+              status: q.status === 'open' ? ('in_progress' as const) : q.status,
+              updatedAt: `${TODAY_ISO}T${NOW_TIME}`,
+              messages: [...q.messages, { id: newId('qm'), from: 'school' as const, author, text: text.trim(), at: `${TODAY_ISO}T${NOW_TIME}` }],
+            },
+      ),
+    })),
+  setQueryStatus: (id, status) => set((s) => ({ queries: s.queries.map((q) => (q.id === id ? { ...q, status, updatedAt: `${TODAY_ISO}T${NOW_TIME}` } : q)) })),
+  assignQuery: (id, staffId) => set((s) => ({ queryAssignees: { ...s.queryAssignees, [id]: staffId } })),
   // #endregion track-staff actions
   // #region track-console actions
   setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),

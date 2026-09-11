@@ -55,6 +55,9 @@ export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/st
 export { ASK_AI_SUGGESTIONS, expensesThisMonth } from './data/principal'
 import { coScholasticGrades, CO_SCHOLASTIC_AREAS } from './data/reportCards'
 export { CO_SCHOLASTIC_AREAS, CO_SCHOLASTIC_SCALE, TERMS } from './data/reportCards'
+import { COMM_TEMPLATES, ptmTakenBy, QUERY_TEAM } from './data/communication'
+import type { ConsolePtm, MessageTemplate } from './types'
+export { COMPOSE_VARIABLES, MESSAGE_RATES, QUERY_TEAM } from './data/communication'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 import { feeCollections, schoolSections, STUDENTS_BELOW_75, syllabusSnapshots } from './data/console'
@@ -462,12 +465,12 @@ export function getStudentLeaves(studentId: string): StudentLeaveRequest[] {
 
 /** The holiday's name if the school is closed that day (past holidays and calendar holidays). */
 export function getHoliday(iso: string): string | undefined {
-  return holidayNames[iso] ?? calendarEvents.find((e) => e.type === 'holiday' && e.date <= iso && iso <= (e.endDate ?? e.date))?.title
+  return holidayNames[iso] ?? getCalendarEvents().find((e) => e.type === 'holiday' && e.date <= iso && iso <= (e.endDate ?? e.date))?.title
 }
 
 /** Calendar events on a date, including multi-day events that span it. */
 export function getEventsOn(iso: string): CalendarEvent[] {
-  return calendarEvents.filter((e) => e.date <= iso && iso <= (e.endDate ?? e.date))
+  return getCalendarEvents().filter((e) => e.date <= iso && iso <= (e.endDate ?? e.date))
 }
 
 /** The section's weekly timetable (Mon–Sat × 8 periods). */
@@ -623,7 +626,7 @@ export function getWaitingMessages(staffId: string) {
 /** Calendar events from today through the next `days - 1` days. */
 export function getUpcomingEvents(days = 7) {
   const end = addDays(TODAY_ISO, days - 1)
-  return calendarEvents.filter((e) => (e.endDate ?? e.date) >= TODAY_ISO && e.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+  return getCalendarEvents().filter((e) => (e.endDate ?? e.date) >= TODAY_ISO && e.date <= end).sort((a, b) => a.date.localeCompare(b.date))
 }
 
 export function getTeacherPlans(teacherId: string) {
@@ -1078,6 +1081,293 @@ export function getReportCard(studentId: string, examId: string) {
     remark: report ? getReportRemark(report.id, studentId).observation : `${student.firstName} is making steady progress.`,
     published: result.exam.status === 'published',
   }
+}
+
+// ── Console Communication (Prompt 23) ──
+/**
+ * The school calendar: the fixture events plus events added in the console (Add event, Karnataka holidays, PTMs), in
+ * date order. getEventsOn, getUpcomingEvents and getHoliday read it, so parents and staff see console events too.
+ */
+export function getCalendarEvents(): CalendarEvent[] {
+  return [...calendarEvents, ...live().extraEvents].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Who an event is for. Console events keep the audience chosen when they were added; fixture events are for the whole school. */
+export const getEventAudience = (eventId: string) => live().eventAudiences[eventId] ?? 'Whole school'
+
+/** Added in the console this session. */
+export const isConsoleEvent = (eventId: string) => live().extraEvents.some((e) => e.id === eventId)
+
+/** 2026-27 holidays on HR's list (Karnataka), June to March, that aren't on the school calendar yet. */
+export function getHolidaysToImport() {
+  const events = getCalendarEvents()
+  return getHolidays().filter(
+    (h) => h.date >= '2026-06-01' && h.date <= '2027-03-31' && !holidayNames[h.date] && !events.some((e) => e.type === 'holiday' && e.date <= h.date && h.date <= (e.endDate ?? e.date)),
+  )
+}
+
+export interface AudienceReach {
+  recipients: number
+  whatsapp: number
+  /** Not on WhatsApp: reached by SMS when the fallback is on. */
+  sms: number
+  unit: 'parents' | 'staff' | 'numbers'
+}
+
+/** Parents (every guardian) of a set of students, and how many of them are on WhatsApp. */
+function familiesOf(list: Student[]) {
+  const people = [...new Set(list.flatMap((s) => s.guardianIds))].map((id) => getGuardian(id)).filter((g): g is Guardian => Boolean(g))
+  return { parents: people.length, whatsapp: people.filter((g) => g.hasWhatsApp).length }
+}
+
+/**
+ * How many people a circular's audience reaches. Sample sections count their real guardians; other sections are sized
+ * from their strength at the sample's parents per student and WhatsApp share. Routes count the sample families.
+ */
+export function getAudienceReach(audience: string): AudienceReach {
+  const all = live().students
+  const sample = familiesOf(all)
+  const waShare = sample.parents ? sample.whatsapp / sample.parents : 0.8
+  const custom = audience.match(/^Custom list · (\d+)/)
+  if (custom) {
+    const n = Number(custom[1])
+    const wa = Math.round(n * waShare)
+    return { recipients: n, whatsapp: wa, sms: n - wa, unit: 'numbers' }
+  }
+  if (audience === 'All staff') {
+    const n = consoleStats.teachers + staff.filter((s) => s.type === 'non-teaching').length
+    return { recipients: n, whatsapp: n, sms: 0, unit: 'staff' }
+  }
+  const route = routes.find((r) => audience === `${r.name} parents`)
+  if (route) {
+    const f = familiesOf(all.filter((s) => s.routeId === route.id))
+    return { recipients: f.parents, whatsapp: f.whatsapp, sms: f.parents - f.whatsapp, unit: 'parents' }
+  }
+  const perStudent = all.length ? sample.parents / all.length : 1.8
+  const range = audience.match(/^Classes (\d+)[–-](\d+) parents$/)
+  let recipients = 0
+  let whatsapp = 0
+  for (const sec of schoolSections) {
+    const cls = Number(sec.className)
+    const match =
+      audience === 'All parents' ||
+      audience === `Class ${sec.className} parents` ||
+      audience === `Class ${sec.className}-${sec.sectionName} parents` ||
+      Boolean(range && cls >= Number(range[1]) && cls <= Number(range[2]))
+    if (!match) continue
+    if (sec.sample) {
+      const f = familiesOf(all.filter((s) => s.sectionId === sec.id))
+      recipients += f.parents
+      whatsapp += f.whatsapp
+    } else {
+      const p = Math.round(sec.strength * perStudent)
+      recipients += p
+      whatsapp += Math.round(p * waShare)
+    }
+  }
+  return { recipients, whatsapp, sms: recipients - whatsapp, unit: 'parents' }
+}
+
+export interface CircularStatsView {
+  recipients: number
+  delivered: number
+  read: number
+  /** Still not reached. */
+  failed: number
+  /** Not reached when it first went out (before any resend). */
+  failedAtSend: number
+  resent: boolean
+  whatsapp: number
+  sms: number
+  cost?: number
+}
+
+/** A circular's figures. Delivered and read come from the announcement; circulars sent before the console are sized from their audience. */
+export function getCircularStats(announcementId: string): CircularStatsView | undefined {
+  const a = live().announcements.find((x) => x.id === announcementId)
+  if (!a) return undefined
+  const meta = live().circularStats[announcementId]
+  const reach = getAudienceReach(a.audience)
+  const recipients = meta?.recipients ?? Math.max(reach.recipients, a.delivered)
+  // A circular with nothing delivered yet (e.g. just sent from the principal's panel) is still going out, not failed.
+  const failed = meta || a.delivered > 0 ? Math.max(0, recipients - a.delivered) : 0
+  return {
+    recipients,
+    delivered: a.delivered,
+    read: a.read,
+    failed,
+    failedAtSend: meta?.failed ?? failed,
+    resent: Boolean(meta?.resent),
+    whatsapp: meta?.whatsapp ?? (a.channels.includes('whatsapp') ? reach.whatsapp : 0),
+    sms: meta?.sms ?? (a.channels.includes('sms') ? reach.sms : 0),
+    cost: meta?.cost,
+  }
+}
+
+export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent'
+
+export interface CircularRecipient {
+  id: string
+  name: string
+  detail: string
+  channel: 'WhatsApp' | 'SMS' | 'App'
+  status: RecipientStatus
+}
+
+/** A stable 0–1 number for a string (FNV-1a with a final mix), used to order recipients without a random stream. */
+function unitHash(s: string) {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  h ^= h >>> 16
+  h = Math.imul(h, 0x85ebca6b)
+  h ^= h >>> 13
+  h = Math.imul(h, 0xc2b2ae35)
+  h ^= h >>> 16
+  return (h >>> 0) / 4294967296
+}
+
+/**
+ * Who a circular went to, with each person's status. Statuses are dealt out in the circular's proportions (exactly
+ * when the list is the whole audience), in a stable order per circular. Parents are listed for the sample sections
+ * (lists show sample sections; totals show the whole audience). Custom lists aren't kept.
+ */
+export function getCircularRecipients(announcementId: string): CircularRecipient[] {
+  const a = live().announcements.find((x) => x.id === announcementId)
+  const st = getCircularStats(announcementId)
+  if (!a || !st || !st.recipients || /^Custom list/.test(a.audience)) return []
+  let people: Omit<CircularRecipient, 'status'>[]
+  if (a.audience === 'All staff') {
+    const channel: CircularRecipient['channel'] = a.channels.includes('whatsapp') ? 'WhatsApp' : 'App'
+    people = staff.map((s) => ({ id: s.id, name: s.name, detail: s.designation, channel }))
+  } else {
+    const out = new Map<string, Omit<CircularRecipient, 'status'>>()
+    for (const s of live().students) {
+      if (!isForStudent(a, s)) continue
+      for (const gid of s.guardianIds) {
+        const g = getGuardian(gid)
+        if (!g || out.has(gid)) continue
+        const channel: CircularRecipient['channel'] = g.hasWhatsApp && a.channels.includes('whatsapp') ? 'WhatsApp' : a.channels.includes('sms') ? 'SMS' : 'App'
+        out.set(gid, { id: gid, name: g.name, detail: `Parent of ${fullName(s)} · ${sectionLabel(s.sectionId)}`, channel })
+      }
+    }
+    people = [...out.values()]
+  }
+  const n = people.length
+  const failN = Math.round((n * st.failedAtSend) / st.recipients)
+  const readN = Math.round((n * st.read) / st.recipients)
+  const key = (id: string) => unitHash(`${announcementId}|${id}`)
+  const rank = new Map([...people].sort((x, y) => key(x.id) - key(y.id)).map((p, i) => [p.id, i]))
+  return people.map((p) => {
+    const r = rank.get(p.id) ?? 0
+    const status: RecipientStatus = r < failN ? (st.resent ? 'resent' : 'failed') : r < failN + readN ? 'read' : 'delivered'
+    return { ...p, status }
+  })
+}
+
+/** Message templates with this session's edits applied. */
+export function getTemplates(): MessageTemplate[] {
+  const edits = live().templateEdits
+  return COMM_TEMPLATES.map((t) => (edits[t.id] ? { ...t, ...edits[t.id] } : t))
+}
+
+export interface PtmSetup extends ConsolePtm {
+  /** The Saturday 12 Sep PTM parents book in the app. */
+  fixture: boolean
+  invitedAt?: string
+}
+
+/** The fixture PTM (with the four sample class teachers) and PTMs set up in the console. */
+export function getPtmSetups(): PtmSetup[] {
+  const invited = live().ptmInvitedAt
+  const fixture: PtmSetup = {
+    eventId: PTM.eventId,
+    date: PTM.date,
+    start: PTM.start,
+    end: PTM.end,
+    slotMinutes: PTM.slotMinutes,
+    teacherIds: sections.map((s) => s.classTeacherId),
+    sectionIds: sections.map((s) => s.id),
+    fixture: true,
+    invitedAt: invited[PTM.eventId] ?? live().announcements.find((a) => a.id === 'an-1')?.sentAt,
+  }
+  return [fixture, ...live().consolePtms.map((p) => ({ ...p, fixture: false, invitedAt: invited[p.eventId] }))]
+}
+
+const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+const timeOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+
+/**
+ * A PTM's teachers × slots. A slot is booked by a parent in the app (store ptmBookings: this session's parents, e.g.
+ * the Sharmas' booking from the parent Calendar) or, for the fixture PTM, by another family (ptmTakenSlots).
+ */
+export function getPtmGrid(eventId: string) {
+  const setup = getPtmSetups().find((p) => p.eventId === eventId)
+  if (!setup) return undefined
+  const times: string[] = []
+  for (let m = minutesOf(setup.start); m + setup.slotMinutes <= minutesOf(setup.end); m += setup.slotMinutes) times.push(timeOf(m))
+  const bookings = live().ptmBookings.filter((b) => b.eventId === eventId)
+  const rows = setup.teacherIds.map((staffId) => {
+    const own = sections.find((s) => s.classTeacherId === staffId)
+    return {
+      staffId,
+      name: getStaff(staffId)?.name ?? staffId,
+      classLabel: own ? sectionLabel(own.id) : undefined,
+      slots: times.map((time) => {
+        const b = bookings.find((x) => x.staffId === staffId && x.time === time)
+        if (b) {
+          const st = getStudent(b.studentId)
+          const g = st ? getGuardian(st.guardianIds[0]) : undefined
+          return { time, booked: true, inApp: true, parent: g?.name ?? 'Parent', student: st ? fullName(st) : b.studentId }
+        }
+        const taken = setup.fixture && (ptmTakenSlots[staffId] ?? []).includes(time) ? ptmTakenBy[`${staffId}|${time}`] : undefined
+        return taken ? { time, booked: true, inApp: false, parent: taken.guardianName, student: taken.studentName } : { time, booked: false, inApp: false, parent: undefined, student: undefined }
+      }),
+    }
+  })
+  const booked = rows.reduce((n, r) => n + r.slots.filter((s) => s.booked).length, 0)
+  const inApp = rows.reduce((n, r) => n + r.slots.filter((s) => s.inApp).length, 0)
+  return { setup, times, rows, booked, inApp, total: rows.length * times.length }
+}
+
+type QueryRow = ReturnType<typeof live>['queries'][number]
+
+/** Who a query is with: the console's assignment, else the category's team (Academics → the class teacher). */
+export function getQueryAssignee(q: QueryRow): string | undefined {
+  const assigned = live().queryAssignees[q.id]
+  if (assigned) return assigned
+  if (q.category === 'Academics') {
+    const s = getStudent(q.studentId)
+    return s ? getSection(s.sectionId)?.classTeacherId : undefined
+  }
+  return QUERY_TEAM[q.category].staffId
+}
+
+/** Hours between two "YYYY-MM-DDTHH:MM" times (fixed dates, not the clock). */
+function hoursBetween(from: string, to: string) {
+  const at = (s: string) => {
+    const [d, t = '00:00'] = s.split('T')
+    const [y, m, day] = d.split('-').map(Number)
+    const [hh, mm] = t.split(':').map(Number)
+    return new Date(y, m - 1, day, hh, mm).getTime()
+  }
+  return (at(to) - at(from)) / 3_600_000
+}
+
+/** Parents' queries for the console, most recently updated first, with the assignee and age (open time so far, or time to resolve). */
+export function getQueryTickets() {
+  const now = `${TODAY_ISO}T${NOW_TIME}`
+  return [...live().queries]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((q) => ({
+      query: q,
+      student: getStudent(q.studentId),
+      guardian: getGuardian(q.guardianId),
+      assigneeId: getQueryAssignee(q),
+      ageHours: hoursBetween(q.createdAt, q.status === 'resolved' ? q.updatedAt : now),
+    }))
 }
 // #endregion track-staff selectors
 

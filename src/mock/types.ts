@@ -537,6 +537,61 @@ export interface PaperCell {
   total: number
   submission?: MarkSubmission
 }
+
+/** Delivery figures for a circular sent from the console. Delivered and read live on the announcement itself. */
+export interface CircularStats {
+  /** Everyone the audience reaches: parents (every guardian), staff, or the numbers on a custom list. */
+  recipients: number
+  /** Messages that went out on WhatsApp / by SMS. Push in the app goes to everyone. */
+  whatsapp: number
+  sms: number
+  /** Not reached on any channel when it went out. */
+  failed: number
+  /** The failed recipients were sent it again by SMS. */
+  resent?: boolean
+  /** Rupees at MESSAGE_RATES. Unknown for circulars sent before the console. */
+  cost?: number
+}
+
+/** A circular waiting for its send time. The clock is fixed, so it waits until someone sends it now or cancels it. */
+export interface ScheduledCircular {
+  id: string
+  title: string
+  body: string
+  audience: string
+  channels: Channel[]
+  attachmentName?: string
+  sentBy: string
+  /** "2026-09-11T08:00" */
+  scheduledFor: string
+  reach: { recipients: number; whatsapp: number; sms: number }
+}
+
+export type TemplateLang = 'en' | 'hi' | 'kn'
+
+/** A reusable message (Communication → Templates) with English, Hindi and Kannada bodies. */
+export interface MessageTemplate {
+  id: string
+  name: string
+  /** When it's used, shown on the card. */
+  use: string
+  title: string
+  /** Without braces: "student_name". */
+  variables: string[]
+  bodies: Record<TemplateLang, string>
+}
+
+/** A parent-teacher meeting set up in the console. The fixture PTM (Sat 12 Sep) is PTM in comms. */
+export interface ConsolePtm {
+  /** Its calendar event. */
+  eventId: string
+  date: ISODate
+  start: string
+  end: string
+  slotMinutes: number
+  teacherIds: string[]
+  sectionIds: string[]
+}
 // #endregion track-staff types
 // #region track-console types
 /**
