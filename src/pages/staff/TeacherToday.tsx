@@ -13,6 +13,7 @@ import {
   getStaffToday,
   getStudentsBySection,
   getSubject,
+  getSubstitutions,
   getSyllabusProgress,
   getTeacherPlans,
   getTodayPeriods,
@@ -227,6 +228,8 @@ export default function TeacherToday() {
               const slot = periods.find((p) => p.period === bell.period)
               const state = bell.endTime <= NOW_TIME ? 'past' : bell.startTime <= NOW_TIME ? 'now' : 'next'
               const register = slot ? getPeriodRegister(slot.sectionId, slot.period) : undefined
+              // A period covered for an absent colleague (Timetable → Substitutions) carries a "Sub for …" tag.
+              const sub = slot?.id.startsWith('sub-') ? getSubstitutions(TODAY_ISO).find((s) => s.sectionId === slot.sectionId && s.period === slot.period) : undefined
               return (
                 <Fragment key={bell.period}>
                   <li className="grid grid-cols-[76px_minmax(0,1fr)] gap-3" aria-current={state === 'now' ? 'time' : undefined}>
@@ -244,7 +247,14 @@ export default function TeacherToday() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className={cn('min-w-0', state === 'past' && 'opacity-60')}>
-                            <p className="text-xs font-semibold text-ink3">Period {bell.period}</p>
+                            <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink3">
+                              Period {bell.period}
+                              {sub && (
+                                <StatusPill size="sm" variant="neutral">
+                                  Sub for {getStaff(sub.absentTeacherId)?.name ?? 'a colleague'}
+                                </StatusPill>
+                              )}
+                            </p>
                             <h3 className="text-base font-bold text-ink">
                               {sectionLabel(slot.sectionId)} · {getSubject(slot.subjectId)?.name}
                             </h3>
@@ -334,9 +344,12 @@ export default function TeacherToday() {
             <ul className="divide-y divide-line">
               {upcoming.map((e) => (
                 <li key={e.id} className="flex items-start gap-2.5 px-5 py-3">
-                  <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
+                  <span aria-hidden title={EVENT_STYLE[e.type].label} className={cn('mt-1.5 size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-ink">{e.title}</span>
+                    <span className="block text-sm font-semibold text-ink">
+                      <span className="sr-only">{EVENT_STYLE[e.type].label}: </span>
+                      {e.title}
+                    </span>
                     <span className="block text-xs text-ink3">{formatDate(parseISODate(e.date))}</span>
                   </span>
                 </li>

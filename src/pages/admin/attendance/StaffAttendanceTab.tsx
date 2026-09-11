@@ -9,6 +9,7 @@ import {
   getStaffAttendanceEntries,
   getStaffProfile,
   getStaffToday,
+  NOW_TIME,
   schoolStats,
   TODAY_ISO,
   type Staff,
@@ -62,7 +63,7 @@ export function StaffAttendanceTab() {
     setSyncing(true)
     timer.current = window.setTimeout(() => {
       setSyncing(false)
-      toast.success(`Synced ${deviceRecords} records from Device 2`, { description: 'Check-ins up to 1:10 PM. No new late marks.' })
+      toast.success(`Synced ${deviceRecords} records from Device 2`, { description: `Check-ins up to ${formatTime(NOW_TIME)}. No new late marks.` })
     }, 1200)
   }
 
@@ -148,7 +149,15 @@ export function StaffAttendanceTab() {
             }
           />
         }
-        emptyState={<EmptyState compact module="hr" title="No staff match" description="Clear the filters to see everyone." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+        emptyState={
+          <EmptyState
+            compact
+            module="hr"
+            title={q ? `No staff match "${(filters.q as string).trim()}"` : 'No staff match'}
+            description="Clear the filters to see everyone."
+            action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
+          />
+        }
       />
       {entryFor && <ManualEntryPanel member={entryFor} date={TODAY_ISO} onClose={() => setEntryFor(null)} />}
     </div>

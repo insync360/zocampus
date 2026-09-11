@@ -429,8 +429,8 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
               key={iso}
               type="button"
               onClick={() => onPick(iso)}
-              aria-label={`${formatDate(d)}: ${events.length ? events.map((e) => e.title).join(', ') : 'nothing scheduled'}`}
-              title={events.map((e) => e.title).join(', ') || undefined}
+              aria-label={`${formatDate(d)}: ${events.length ? events.map((e) => `${e.title} (${EVENT_STYLE[e.type].label})`).join(', ') : 'nothing scheduled'}`}
+              title={events.map((e) => `${e.title} (${EVENT_STYLE[e.type].label})`).join(', ') || undefined}
               className={cn(
                 'flex cursor-pointer flex-col items-center gap-1 rounded-control py-2 hover:bg-paper2',
                 isToday && 'bg-role-tint ring-1 ring-role/30 ring-inset hover:bg-role-tint',
@@ -452,9 +452,12 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
           {listed.map(({ iso, e }) => (
             <li key={e.id}>
               <button type="button" onClick={() => onPick(iso)} className="flex w-full cursor-pointer items-center gap-2 rounded-sm text-left text-sm hover:text-ink">
-                <span aria-hidden className={cn('size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
+                <span aria-hidden title={EVENT_STYLE[e.type].label} className={cn('size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
                 <span className="w-24 shrink-0 text-ink3">{formatDate(parseISODate(e.date))}</span>
-                <span className="truncate text-ink2">{e.title}</span>
+                <span className="truncate text-ink2">
+                  <span className="sr-only">{EVENT_STYLE[e.type].label}: </span>
+                  {e.title}
+                </span>
               </button>
             </li>
           ))}

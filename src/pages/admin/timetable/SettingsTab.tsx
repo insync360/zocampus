@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatTime } from '@/lib/format'
 import {
+  bellSchedule,
   getSectionSubjects,
   getSectionTimetable,
   getSubjectTeacher,
@@ -14,7 +15,7 @@ import {
 } from '@/mock'
 import { defaultTimetableSettings } from '@/mock/data/timetableConsole'
 import { useDataStore, useLiveData } from '@/store'
-import { DataTable, FilterBar, SectionCard, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
+import { DataTable, EmptyState, FilterBar, SectionCard, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -153,6 +154,10 @@ export function SettingsTab({ focusSectionId }: { focusSectionId?: string }) {
         </SectionCard>
 
         <SectionCard title="Period timings" aside={`${draft.periodsPerDay} periods · ${formatTime(draft.bells[0].startTime)}–${formatTime(draft.bells[draft.bells.length - 1].endTime)}`}>
+          <p className="border-b border-line bg-paper2 px-4 py-2.5 text-xs text-ink2">
+            Builder only: these timings shape this grid. Teacher Today, the parent timetable and the registers keep the school bell schedule (
+            {bellSchedule.length} periods, {formatTime(bellSchedule[0].startTime)}–{formatTime(bellSchedule[bellSchedule.length - 1].endTime)}).
+          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm" aria-label="Period timings">
               <thead>
@@ -327,6 +332,15 @@ function SubjectTeachers({ focusSectionId }: { focusSectionId?: string }) {
           getRowId={(r) => r.id}
           pageSize={20}
           toolbar={<FilterBar filters={defs} values={filters} onChange={setFilters} />}
+          emptyState={
+            <EmptyState
+              compact
+              module="aca"
+              title={q ? `No subjects match "${String(filters.q).trim()}"` : 'No subjects match these filters'}
+              description="Clear the filters to see every section and subject."
+              action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
+            />
+          }
         />
       </div>
     </SectionCard>

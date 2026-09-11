@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { formatDate, formatINR, formatINRShort, parseISODate, pct } from '@/lib/format'
-import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getOutstandingByClass, REMINDER_COST, schoolStats, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
+import { formatDate, formatDayMonth, formatINR, formatINRShort, parseISODate, pct } from '@/lib/format'
+import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { DataTable, Dialog, EmptyState, MoneyText, PageHeader, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,8 @@ function MoneyPage() {
   useLiveData()
   const sendFeeReminders = useDataStore((s) => s.sendFeeReminders)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const { fees } = schoolStats
+  const fees = getSchoolFeeStats()
+  const monthToDate = `${formatDayMonth(parseISODate(`${TODAY_ISO.slice(0, 7)}-01`))} – ${formatDayMonth(parseISODate(TODAY_ISO))}`
   const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= TODAY_ISO)
 
   const defaulters = getFeeDefaulters()
@@ -82,7 +83,7 @@ function MoneyPage() {
 
       <section aria-label="Fees at a glance" className="mb-6 grid grid-cols-4 gap-4">
         <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub="Online and at the counter" />
-        <StatTileLight module="fin" label="This month" value={formatINR(fees.collectedThisMonth)} sub="1–10 September" />
+        <StatTileLight module="fin" label="This month" value={formatINR(fees.collectedThisMonth)} sub={monthToDate} />
         <StatTileLight module="fin" label="Outstanding" value={formatINR(fees.outstanding)} sub={`${fees.outstandingStudents} students, past the due date`} />
         <StatTileLight module="fin" label="Collection" value={pct(fees.collectionRate)} sub="Of this year's fees billed so far" />
       </section>

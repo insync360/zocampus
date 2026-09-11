@@ -132,7 +132,12 @@ export function MonthlyRegisterTab() {
       </div>
 
       {roster.length === 0 ? (
-        <EmptyState module="att" title="No students in this section" description="Add the class list in Students to keep a register here." />
+        <EmptyState
+          module="att"
+          title="No students in this section"
+          description="Add the class list in Students to keep a register here."
+          action={{ label: 'Add student', onClick: () => navigate('/admin/students?add=1') }}
+        />
       ) : (
         <>
           <div className="max-h-[560px] overflow-auto rounded-card border border-line bg-paper">

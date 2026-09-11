@@ -2,11 +2,13 @@ import { useState, type KeyboardEvent } from 'react'
 import { Copy, Info, Pencil } from 'lucide-react'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
 import {
+  academicYears,
   feeStructures,
   getFeeSetup,
   getRouteFees,
   oneTimeFees,
   previousYearHeads,
+  school,
   TODAY_ISO,
   type FeeFrequency,
   type FeeHeadSetting,
@@ -24,6 +26,8 @@ const FREQUENCY_LABEL: Record<FeeFrequency, string> = {
   one_time: 'One time',
 }
 
+/** The academic year before this one ("2025-26"); academicYears is newest first. */
+const PREVIOUS_YEAR = academicYears[academicYears.indexOf(school.academicYear) + 1] ?? academicYears[academicYears.length - 1]
 const round100 = (n: number) => Math.round(n / 100) * 100
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 7)
 
@@ -45,8 +49,9 @@ export function StructureTab() {
   const updateRouteFee = useDataStore((s) => s.updateRouteFee)
   const classes = useDataStore((s) => s.feeSetup).map((f) => f.className)
   const [className, setClassName] = useState('10')
-  const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency } | null>(null)
-  const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string } | null>(null)
+  // `tried` shows the inline errors once Save has been pressed.
+  const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean } | null>(null)
+  const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string; tried?: boolean } | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
 
   const setup = getFeeSetup(className)
@@ -63,7 +68,7 @@ export function StructureTab() {
     if (!editing) return
     const amount = Number(editing.amount || 0)
     if (!editing.name.trim() || !amount) {
-      toast.error('Fee head not saved', { description: 'Enter a name and an amount above zero.' })
+      setEditing({ ...editing, tried: true })
       return
     }
     updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
@@ -74,7 +79,7 @@ export function StructureTab() {
   function saveRoute(row: RouteRow) {
     const amount = Number(editingRoute?.amount || 0)
     if (!amount) {
-      toast.error('Route fee not saved', { description: 'Enter an amount above zero.' })
+      setEditingRoute((r) => r && { ...r, tried: true })
       return
     }
     updateRouteFee(row.route.id, amount)
@@ -97,14 +102,18 @@ export function StructureTab() {
       hideable: false,
       cell: (h) =>
         editing?.index === h.index ? (
-          <Input
-            aria-label="Head name"
-            value={editing.name}
-            autoFocus
-            onChange={(e) => setEditing({ ...editing, name: e.target.value.slice(0, 40) })}
-            onKeyDown={editKeys(saveHead, () => setEditing(null))}
-            className="h-9 w-44"
-          />
+          <div className="flex flex-col gap-0.5">
+            <Input
+              aria-label="Head name"
+              value={editing.name}
+              autoFocus
+              onChange={(e) => setEditing({ ...editing, name: e.target.value.slice(0, 40) })}
+              onKeyDown={editKeys(saveHead, () => setEditing(null))}
+              aria-invalid={(editing.tried && !editing.name.trim()) || undefined}
+              className="h-9 w-44"
+            />
+            {editing.tried && !editing.name.trim() && <p className="text-xs font-medium text-bad">Enter a name.</p>}
+          </div>
         ) : (
           <span>
             <span className="font-semibold text-ink">{h.name}</span>
@@ -119,14 +128,18 @@ export function StructureTab() {
       accessor: (h) => h.amount,
       cell: (h) =>
         editing?.index === h.index ? (
-          <Input
-            aria-label="Annual amount"
-            inputMode="numeric"
-            value={editing.amount}
-            onChange={(e) => setEditing({ ...editing, amount: digits(e.target.value) })}
-            onKeyDown={editKeys(saveHead, () => setEditing(null))}
-            className="ml-auto h-9 w-28 text-right tabular-nums"
-          />
+          <div className="flex flex-col items-end gap-0.5">
+            <Input
+              aria-label="Annual amount"
+              inputMode="numeric"
+              value={editing.amount}
+              onChange={(e) => setEditing({ ...editing, amount: digits(e.target.value) })}
+              onKeyDown={editKeys(saveHead, () => setEditing(null))}
+              aria-invalid={(editing.tried && !Number(editing.amount || 0)) || undefined}
+              className="h-9 w-28 text-right tabular-nums"
+            />
+            {editing.tried && !Number(editing.amount || 0) && <p className="text-right text-xs font-medium text-bad">Enter an amount above zero.</p>}
+          </div>
         ) : (
           <MoneyText amount={h.amount} />
         ),
@@ -212,15 +225,19 @@ export function StructureTab() {
       accessor: (r) => r.amount,
       cell: (r) =>
         editingRoute?.routeId === r.route.id ? (
-          <Input
-            aria-label={`${r.route.name} annual fee`}
-            inputMode="numeric"
-            autoFocus
-            value={editingRoute.amount}
-            onChange={(e) => setEditingRoute({ ...editingRoute, amount: digits(e.target.value) })}
-            onKeyDown={editKeys(() => saveRoute(r), () => setEditingRoute(null))}
-            className="ml-auto h-9 w-28 text-right tabular-nums"
-          />
+          <div className="flex flex-col items-end gap-0.5">
+            <Input
+              aria-label={`${r.route.name} annual fee`}
+              inputMode="numeric"
+              autoFocus
+              value={editingRoute.amount}
+              onChange={(e) => setEditingRoute({ ...editingRoute, amount: digits(e.target.value) })}
+              onKeyDown={editKeys(() => saveRoute(r), () => setEditingRoute(null))}
+              aria-invalid={(editingRoute.tried && !Number(editingRoute.amount || 0)) || undefined}
+              className="h-9 w-28 text-right tabular-nums"
+            />
+            {editingRoute.tried && !Number(editingRoute.amount || 0) && <p className="text-right text-xs font-medium text-bad">Enter an amount above zero.</p>}
+          </div>
         ) : (
           <MoneyText amount={r.amount} />
         ),
@@ -390,7 +407,7 @@ export function StructureTab() {
       <ConfirmDialog
         open={copyOpen}
         onOpenChange={setCopyOpen}
-        title={`Copy the 2025-26 structure for Class ${className}?`}
+        title={`Copy the ${PREVIOUS_YEAR} structure for Class ${className}?`}
         description={`This replaces the heads above with last year's amounts: ${previous.map((h) => `${h.name} ${formatINR(h.amount)}`).join(', ')}. You can edit them after.`}
         confirmLabel="Copy structure"
         onConfirm={() => {
@@ -399,7 +416,7 @@ export function StructureTab() {
             previous.map((p) => ({ ...(heads.find((h) => h.name === p.name) ?? { frequency: 'termly' as const }), name: p.name, amount: p.amount })),
           )
           setEditing(null)
-          toast.success('Structure copied from 2025-26', { description: `Class ${className} · ${formatINR(previous.reduce((s, h) => s + h.amount, 0))} a year` })
+          toast.success(`Structure copied from ${PREVIOUS_YEAR}`, { description: `Class ${className} · ${formatINR(previous.reduce((s, h) => s + h.amount, 0))} a year` })
         }}
       />
     </div>

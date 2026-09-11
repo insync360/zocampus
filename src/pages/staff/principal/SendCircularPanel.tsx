@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { sectionLabel, sections } from '@/mock'
+import { formatNumber } from '@/lib/format'
+import { getAudienceReach, sectionLabel, sections } from '@/mock'
 import { useDataStore } from '@/store'
 import { SidePanel, toast } from '@/components/app'
 import { Input } from '@/components/ui/input'
@@ -12,7 +13,7 @@ const AUDIENCES = ['All parents', 'All staff', ...sections.map((s) => `Class ${s
 
 /** Quick actions → Send circular. It goes out in the app and on WhatsApp and appears in the parents' (or staff) inbox. */
 export function SendCircularPanel({ open, onOpenChange, sentBy }: { open: boolean; onOpenChange: (open: boolean) => void; sentBy: string }) {
-  const addAnnouncement = useDataStore((s) => s.addAnnouncement)
+  const sendCircular = useDataStore((s) => s.sendCircular)
   const [audience, setAudience] = useState(AUDIENCES[0])
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -23,9 +24,11 @@ export function SendCircularPanel({ open, onOpenChange, sentBy }: { open: boolea
   function send() {
     setTried(true)
     if (!title.trim() || !body.trim()) return
-    addAnnouncement({ title: title.trim(), body: body.trim(), audience, channels: ['push', 'whatsapp'], sentBy })
+    // Same action as Communication → Compose: the circular arrives unread, with delivery figures and an audit entry.
+    const reach = getAudienceReach(audience)
+    sendCircular({ title: title.trim(), body: body.trim(), audience, channels: ['push', 'whatsapp'], sentBy, reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms } })
     onOpenChange(false)
-    toast.success('Circular sent', { description: `${audience} · in the app and on WhatsApp` })
+    toast.success('Circular sent', { description: `${audience} · ${formatNumber(reach.recipients)} ${reach.unit} · in the app and on WhatsApp` })
   }
 
   return (

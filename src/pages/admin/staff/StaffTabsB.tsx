@@ -6,6 +6,7 @@ import type { StatusKey } from '@/lib/design'
 import { amountInWords, formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import {
   bellSchedule,
+  canSeeSalaries,
   getPayslipsFor,
   getSalaryAssignment,
   getSchoolSyllabus,
@@ -25,13 +26,14 @@ import {
   type StaffObservation,
   type SyllabusGapRow,
 } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useDataStore, useLiveData, useSession } from '@/store'
 import { DataTable, EmptyState, MoneyText, SectionCard, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { NEXT_EFFECTIVE } from '@/pages/admin/hr/meta'
+import { SalariesHidden } from '@/pages/admin/hr/SalariesHidden'
 import { Field, useStaffName } from '../students/studentsUi'
 
 const day = (iso: string) => formatDate(parseISODate(iso))
@@ -170,6 +172,8 @@ export function PayrollTab({ member }: { member: Staff }) {
   const templates = useDataStore((s) => s.salaryTemplates)
   const [editing, setEditing] = useState(false)
   const [viewing, setViewing] = useState<PayslipView | null>(null)
+  const role = useSession((s) => s.currentRole)
+  if (!canSeeSalaries(role)) return <SalariesHidden />
   const earnings = [{ name: 'Basic', amount: member.salary.basic }, ...member.salary.allowances]
   const gross = sum(earnings)
   const deductions = sum(member.salary.deductions)
@@ -436,6 +440,7 @@ const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'w
 
 export function AppraisalTab({ member }: { member: Staff }) {
   useLiveData()
+  const navigate = useNavigate()
   const [adding, setAdding] = useState(false)
   const observations = getStaffObservations(member.id)
   const plans = getSchoolSyllabus().filter((r) => r.teacherId === member.id)
@@ -493,7 +498,15 @@ export function AppraisalTab({ member }: { member: Staff }) {
           pagination={false}
           controls={false}
           className="[&>div]:rounded-none [&>div]:border-0"
-          emptyState={<EmptyState compact module="rep" title="No observations yet" description="Add an observation after a classroom visit. It counts towards the annual appraisal." />}
+          emptyState={
+            <EmptyState
+              compact
+              module="rep"
+              title="No observations yet"
+              description="Add an observation after a classroom visit. It counts towards the annual appraisal."
+              action={{ label: 'Add observation', onClick: () => setAdding(true) }}
+            />
+          }
         />
       </SectionCard>
 
@@ -502,7 +515,13 @@ export function AppraisalTab({ member }: { member: Staff }) {
           {plans.length ? (
             <DataTable label="Syllabus pacing" data={plans} columns={planColumns} getRowId={(r) => r.id} pagination={false} controls={false} className="[&>div]:rounded-none [&>div]:border-0" />
           ) : (
-            <EmptyState compact module="aca" title="No syllabus plans tracked" description="Plans appear here once the teacher's classes are set up in Academics." />
+            <EmptyState
+              compact
+              module="aca"
+              title="No syllabus plans tracked"
+              description="Plans appear here once the teacher's classes are set up in Academics."
+              action={{ label: 'Open Academics', onClick: () => navigate('/admin/academics') }}
+            />
           )}
         </SectionCard>
         <SectionCard title="Parent feedback">
@@ -511,7 +530,7 @@ export function AppraisalTab({ member }: { member: Staff }) {
             module="com"
             title="Collected in the Term 3 survey"
             description="Parents rate each teacher in the Term 3 survey. The results appear here."
-            action={{ label: 'Schedule the survey', onClick: () => toast.success('Survey scheduled', { description: `Opens on 1 Oct 2026 for ${member.name.split(' ')[0]}'s classes` }) }}
+            action={{ label: 'Schedule the survey', onClick: () => toast.success('Survey scheduled', { description: `Opens on ${formatDate(parseISODate(NEXT_EFFECTIVE), { year: true })} for ${member.name.split(' ')[0]}'s classes` }) }}
           />
         </SectionCard>
       </div>

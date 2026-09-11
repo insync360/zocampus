@@ -179,7 +179,7 @@ export function UsersSection() {
         defaultDensity="dense"
         pageSize={15}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} />}
-        emptyState={<EmptyState compact title="Nobody matches" description="Clear the filters to see every user." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+        emptyState={<EmptyState compact title={q ? `No users match "${String(values.q).trim()}"` : 'No users match these filters'} description="Clear the filters to see every user." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
       <InvitePanel
         form={invite}

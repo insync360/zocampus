@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Download, MessageCircle, Send } from 'lucide-react'
-import { formatDate, formatDayMonth, formatINR, parseISODate } from '@/lib/format'
+import { formatDate, formatDayMonth, formatINR, formatINRPaise, parseISODate } from '@/lib/format'
 import { fullName, getFeeDefaulters, REMINDER_COST, school, sectionLabel, sections, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore } from '@/store'
 import { Avatar, DataTable, Dialog, EmptyState, FilterBar, MoneyText, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
-/** ₹0.40 — reminder costs are in paise, which formatINR rounds away. */
-const paise = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const channelOf = (d: FeeDefaulter): 'whatsapp' | 'sms' => (d.guardian?.hasWhatsApp === false ? 'sms' : 'whatsapp')
 
 const FILTERS: FilterDef[] = [
@@ -30,9 +28,7 @@ const FILTERS: FilterDef[] = [
     label: 'Due',
     allLabel: 'Any amount',
     options: [
-      { value: '5000', label: 'Above ₹5,000' },
-      { value: '20000', label: 'Above ₹20,000' },
-      { value: '30000', label: 'Above ₹30,000' },
+      ...[5_000, 20_000, 30_000].map((n) => ({ value: String(n), label: `Above ${formatINR(n)}` })),
     ],
   },
 ]
@@ -195,7 +191,7 @@ function ReminderDialog({ rows, onOpenChange }: { rows: FeeDefaulter[] | null; o
 
   function send() {
     sendFeeReminders(list.map((d) => ({ studentId: d.student.id, sentOn: TODAY_ISO, channel: channelOf(d) })))
-    toast.success('Reminders sent', { description: `${list.length} ${list.length === 1 ? 'parent' : 'parents'} · about ${paise(cost)}` })
+    toast.success('Reminders sent', { description: `${list.length} ${list.length === 1 ? 'parent' : 'parents'} · about ${formatINRPaise(cost)}` })
     onOpenChange(false)
   }
 
@@ -248,8 +244,8 @@ function ReminderDialog({ rows, onOpenChange }: { rows: FeeDefaulter[] | null; o
                   {label}
                 </th>
                 <td className="py-2 text-right tabular-nums">{count}</td>
-                <td className="py-2 text-right text-ink3 tabular-nums">{paise(rate)}</td>
-                <td className="py-2 text-right tabular-nums">{paise(count * rate)}</td>
+                <td className="py-2 text-right text-ink3 tabular-nums">{formatINRPaise(rate)}</td>
+                <td className="py-2 text-right tabular-nums">{formatINRPaise(count * rate)}</td>
               </tr>
             ))}
           </tbody>
@@ -258,7 +254,7 @@ function ReminderDialog({ rows, onOpenChange }: { rows: FeeDefaulter[] | null; o
               <th scope="row" colSpan={3} className="py-2 text-left font-bold text-ink">
                 Estimated cost
               </th>
-              <td className="py-2 text-right font-extrabold text-ink tabular-nums">{paise(cost)}</td>
+              <td className="py-2 text-right font-extrabold text-ink tabular-nums">{formatINRPaise(cost)}</td>
             </tr>
           </tfoot>
         </table>

@@ -12,7 +12,9 @@ import {
   getCollectionByHead,
   getCollectionSeries,
   getOutstandingByClass,
+  getSchoolFeeStats,
   getStudent,
+  school,
   schoolStats,
   sectionLabel,
   TODAY_ISO,
@@ -43,7 +45,7 @@ export function ReportsTab() {
   const [by, setBy] = useState<'day' | 'month'>('day')
   const [chequeFilters, setChequeFilters] = useState<FilterValues>({})
 
-  const fees = schoolStats.fees
+  const fees = getSchoolFeeStats()
   const series = getCollectionSeries(by)
   const heads = getCollectionByHead()
   const headTotal = heads.reduce((s, h) => s + h.amount, 0)
@@ -136,7 +138,7 @@ export function ReportsTab() {
         <Button
           variant="outline"
           onClick={() =>
-            toast.success('Exported to Tally', { description: `${useDataStore.getState().payments.length} receipt vouchers · tally-fees-2026-27.xml` })
+            toast.success('Exported to Tally', { description: `${useDataStore.getState().payments.length} receipt vouchers · tally-fees-${school.academicYear}.xml` })
           }
         >
           <FileDown />
@@ -369,7 +371,7 @@ export function ReportsTab() {
             <EmptyState
               compact
               module="fin"
-              title="No cheques match"
+              title={String(chequeFilters.q ?? '').trim() ? `No cheques match "${String(chequeFilters.q).trim()}"` : 'No cheques match these filters'}
               description="Clear the filters to see every cheque and DD."
               action={{ label: 'Clear filters', onClick: () => setChequeFilters({}) }}
             />

@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatDate, formatINR, parseISODate } from '@/lib/format'
-import { getSalaryAssignment, getStaff, staff, TODAY_ISO, type SalaryComponent, type SalaryComponentKind, type SalaryTemplate, type SalaryTemplateId, type Staff } from '@/mock'
+import { formatDate, formatDayMonth, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
+import { getAllStaff, getSalaryAssignment, getStaff, TODAY_ISO, type SalaryComponent, type SalaryComponentKind, type SalaryTemplate, type SalaryTemplateId, type Staff } from '@/mock'
 import { useDataStore, useSession } from '@/store'
-import { DataTable, Dialog, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
+import { DataTable, Dialog, EmptyState, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { componentValue, KIND_LABEL, NEXT_EFFECTIVE } from './meta'
+import { componentValue, KIND_LABEL, NEXT_EFFECTIVE, OPEN_MONTH } from './meta'
 
 const when = (iso: string) => formatDate(parseISODate(iso), { year: true })
 
@@ -23,9 +23,9 @@ export function StructuresTab() {
   const [assigning, setAssigning] = useState<{ staff: Staff; templateId: SalaryTemplateId } | null>(null)
   const [filters, setFilters] = useState<FilterValues>({})
 
-  const countOn = (id: SalaryTemplateId) => staff.filter((s) => getSalaryAssignment(s.id).current?.templateId === id).length
+  const countOn = (id: SalaryTemplateId) => getAllStaff().filter((s) => getSalaryAssignment(s.id).current?.templateId === id).length
   const q = String(filters.q ?? '').toLowerCase()
-  const rows = staff.filter(
+  const rows = getAllStaff().filter(
     (s) => (!q || s.name.toLowerCase().includes(q) || s.designation.toLowerCase().includes(q)) && (!filters.template || getSalaryAssignment(s.id).current?.templateId === filters.template),
   )
   const nameOf = (id?: SalaryTemplateId) => templates.find((t) => t.id === id)?.name ?? id
@@ -115,6 +115,15 @@ export function StructuresTab() {
               onChange={setFilters}
             />
           }
+          emptyState={
+            <EmptyState
+              compact
+              module="hr"
+              title={q.trim() ? `No staff match "${String(filters.q).trim()}"` : 'No staff match these filters'}
+              description="Clear the filters to see every staff member's structure."
+              action={{ label: 'Clear filters', onClick: () => setFilters({}) }}
+            />
+          }
         />
       </section>
 
@@ -191,9 +200,11 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
   const template = templates.find((t) => t.id === templateId)
   const [draft, setDraft] = useState<SalaryComponent[]>([])
   const [effectiveFrom, setEffectiveFrom] = useState(NEXT_EFFECTIVE)
+  const [tried, setTried] = useState(false)
 
   useEffect(() => {
     if (!open || !template) return
+    setTried(false)
     // Start from the latest scheduled version, or the current components.
     const latest = [...template.changes].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0]
     setDraft(structuredClone(latest?.components ?? template.components))
@@ -221,7 +232,7 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
       return
     }
     if (draft.some((c) => !c.name.trim() || !(c.value >= 0))) {
-      toast.error('Check the components', { description: 'Every component needs a name and an amount.' })
+      setTried(true)
       return
     }
     const summary = parts.join('; ')
@@ -255,7 +266,16 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
         </div>
         {draft.map((c, i) => (
           <div key={c.id} className={cn('grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_auto] items-center gap-2', c.deduction && 'opacity-90')}>
-            <Input aria-label="Component name" value={c.name} disabled={LOCKED.has(c.id)} onChange={(e) => update(i, { name: e.target.value.slice(0, 40) })} />
+            <div className="flex flex-col gap-0.5">
+              <Input
+                aria-label="Component name"
+                value={c.name}
+                disabled={LOCKED.has(c.id)}
+                onChange={(e) => update(i, { name: e.target.value.slice(0, 40) })}
+                aria-invalid={(tried && !c.name.trim()) || undefined}
+              />
+              {tried && !c.name.trim() && <p className="text-xs font-medium text-bad">Name this component.</p>}
+            </div>
             {LOCKED.has(c.id) || c.unit === 'percent' ? (
               <span className="text-sm text-ink2">{c.deduction ? 'Deduction' : 'Fixed'}</span>
             ) : (
@@ -310,7 +330,9 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
             Effective from
           </Label>
           <Input id="effective-from" type="date" min={NEXT_EFFECTIVE} value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value < NEXT_EFFECTIVE ? NEXT_EFFECTIVE : e.target.value)} className="w-48" />
-          <p className="text-xs text-ink3">The earliest is 1 October, so the September run keeps today's structure.</p>
+          <p className="text-xs text-ink3">
+            The earliest is {formatDayMonth(parseISODate(NEXT_EFFECTIVE))}, so the {formatMonthYear(OPEN_MONTH)} run keeps today's structure.
+          </p>
         </div>
       </div>
     </SidePanel>

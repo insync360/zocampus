@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Pencil, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { StatusKey } from '@/lib/design'
 import { formatDate, formatINR, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
-import { cbseGrade } from '@/lib/grades'
+import { cbseGrade, gradeVariant } from '@/lib/grades'
 import {
   fullName,
   getAttendanceAudit,
@@ -42,7 +41,6 @@ import { ATTENDANCE_OPTIONS, attendanceLabel, attendanceVariant, Field, profileU
 
 const THIS_MONTH = TODAY_ISO.slice(0, 7)
 const LANGUAGE_LABEL: Record<Guardian['language'], string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
-const gradeVariant = (g: string): StatusKey => (['A1', 'A2', 'B1'].includes(g) ? 'good' : g === 'D' || g === 'E' ? 'bad' : 'warn')
 
 // ── Overview ──────────────────────────────────────────────────────────────────
 export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTab: (tab: string) => void }) {
@@ -141,14 +139,16 @@ function MiniMonth({ student }: { student: Student }) {
           if (!iso) return <span key={`b${i}`} aria-hidden />
           const rec = byDate.get(iso)
           const kind = rec ? kindOf(rec, leaveCovering(leaves, iso)) : undefined
+          const label = `${formatDate(parseISODate(iso))}: ${kind ? DAY_META[kind].label : iso > TODAY_ISO ? 'upcoming' : 'no register'}`
           return (
             <span
               key={iso}
-              title={kind ? `${formatDate(parseISODate(iso))} · ${DAY_META[kind].label}` : undefined}
+              title={label}
               className={cn('flex h-10 flex-col items-center justify-center gap-1 rounded-control text-xs tabular-nums', kind ? 'font-semibold text-ink' : 'text-ink3/70', iso === TODAY_ISO && 'ring-2 ring-role ring-inset')}
             >
-              {Number(iso.slice(8))}
+              <span aria-hidden>{Number(iso.slice(8))}</span>
               <span aria-hidden className={cn('size-2 rounded-full', kind ? DAY_META[kind].dot : 'bg-transparent')} />
+              <span className="sr-only">{label}</span>
             </span>
           )
         })}
@@ -463,7 +463,7 @@ function CorrectionPanel({ student, date, onClose }: { student: Student; date: s
     if (!current || !status || Object.values(errors).some(Boolean)) return
     correct({ studentId: student.id, date: day, status, reason: reason.trim(), by })
     onClose()
-    toast.success('Attendance corrected', { description: `${formatDate(parseISODate(day))}: ${attendanceLabel(current.status)} → ${attendanceLabel(status)}` })
+    toast.success('Correction saved', { description: `${formatDate(parseISODate(day))}: ${attendanceLabel(current.status)} → ${attendanceLabel(status)}` })
   }
 
   return (
@@ -574,7 +574,16 @@ export function AcademicsTab({ student }: { student: Student }) {
           </StatusPill>
         ))}
       </div>
-      <DataTable label="Marks by exam" data={rows} columns={columns} getRowId={(r) => r.subjectId} pagination={false} controls={false} footerRow={footerRow} />
+      <DataTable
+        label="Marks by exam"
+        data={rows}
+        columns={columns}
+        getRowId={(r) => r.subjectId}
+        pagination={false}
+        controls={false}
+        footerRow={footerRow}
+        emptyState={<EmptyState compact module="aca" title="No subjects on these exams yet" description="Subjects appear once the exam cell adds papers to the exam." />}
+      />
     </div>
   )
 }

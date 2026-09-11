@@ -29,7 +29,7 @@ export function DataSection() {
     if (progress == null) return
     if (progress >= 100) {
       logAudit({ area: 'Data', action: 'Data exported', entity: 'All data', after: `${EXPORT_FILES.length} Excel files` })
-      toast.success('Export ready', { description: `school-os-export-${TODAY_ISO}.zip · ${EXPORT_FILES.length} Excel files` })
+      toast.success('Data exported', { description: `school-os-export-${TODAY_ISO}.zip · ${EXPORT_FILES.length} Excel files` })
       setProgress(null)
       return
     }

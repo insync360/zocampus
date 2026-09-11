@@ -66,7 +66,7 @@ function ExamPage() {
 
   function publish() {
     publishExam(exam.id)
-    toast.success(`Report cards generated for ${students} students`, { description: `${exam.name} results are published to parents` })
+    toast.success('Results published', { description: `${exam.name} · report cards generated for ${students} students · parents can see them now` })
   }
 
   const statusPill = published ? (

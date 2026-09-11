@@ -7,6 +7,11 @@ import { createRng } from './util'
 
 const rng = createRng(2626)
 
+/** ESI applies when monthly gross is this or less. */
+export const ESI_WAGE_LIMIT = 21_000
+/** Karnataka professional tax, a month. */
+export const PT_MONTHLY = 200
+
 /** The quotas for CL, SL and EL match LEAVE_ENTITLEMENT (12, 10, 15). */
 export const LEAVE_POLICIES: LeavePolicy[] = [
   { code: 'CL', name: 'Casual leave', quota: 12, accrual: 'Credited in full on 1 April', carryForward: 'Lapses on 31 March', encashment: 'Not encashable' },
@@ -26,7 +31,7 @@ function components(extra: SalaryComponent[]): SalaryComponent[] {
     { id: 'ta', name: 'Transport allowance', kind: 'fixed', value: 1_600, unit: 'month' },
     ...extra,
     { id: 'pf', name: 'Provident fund', kind: 'fixed', value: 12, unit: 'percent', deduction: true, note: 'Up to ₹1,800 a month' },
-    { id: 'pt', name: 'Professional tax', kind: 'fixed', value: 200, unit: 'month', deduction: true, note: 'When gross is ₹25,000 or more' },
+    { id: 'pt', name: 'Professional tax', kind: 'fixed', value: PT_MONTHLY, unit: 'month', deduction: true, note: 'When gross is ₹25,000 or more' },
   ]
 }
 

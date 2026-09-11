@@ -68,7 +68,7 @@ export function ConcessionsTab() {
           aria-label={`${r.name} active`}
           onCheckedChange={() => {
             toggleRule(r.id)
-            toast.success(r.active ? 'Rule paused' : 'Rule active', { description: r.active ? `No new ${r.name} requests can be raised.` : `${r.name} can be requested again.` })
+            toast.success(r.active ? 'Rule paused' : 'Rule resumed', { description: r.active ? `No new ${r.name} requests can be raised.` : `${r.name} can be requested again.` })
           }}
         />
       ),
@@ -101,6 +101,7 @@ export function ConcessionsTab() {
 
   return (
     <div className="flex flex-col gap-6">
+      <div id="concession-queue" className="scroll-mt-4">
       <SectionCard title="Waiting for approval" aside={pending.length ? `${pending.length} requests` : undefined}>
         {pending.length === 0 && decided.length === 0 ? (
           <EmptyState compact module="fin" title="Nothing to approve" description="New concession requests from the office and class teachers appear here." />
@@ -158,6 +159,7 @@ export function ConcessionsTab() {
           </ul>
         )}
       </SectionCard>
+      </div>
 
       <section aria-labelledby="rules-title" className="flex flex-col gap-2">
         <h2 id="rules-title" className="text-base font-bold text-ink">
@@ -182,7 +184,15 @@ export function ConcessionsTab() {
           getRowId={(r) => r.id}
           defaultDensity="dense"
           footerRow={{ student: 'Total', amount: <span className="text-fin tabular-nums">−{formatINR(register.reduce((s, r) => s + r.amount, 0))}</span> }}
-          emptyState={<EmptyState compact module="fin" title="No concessions yet" description="Approved concessions are listed here with who approved them." />}
+          emptyState={
+            <EmptyState
+              compact
+              module="fin"
+              title="No concessions yet"
+              description="Approved concessions are listed here with who approved them."
+              action={pending.length ? { label: `Review ${pending.length} ${pending.length === 1 ? 'request' : 'requests'}`, onClick: () => document.getElementById('concession-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } : undefined}
+            />
+          }
         />
       </section>
 

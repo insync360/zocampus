@@ -7,10 +7,10 @@ import {
   getEventsOn,
   getHoliday,
   getPtmBooking,
+  getPtmSetups,
   getPtmSlots,
   getSection,
   getStaff,
-  PTM,
   sectionLabel,
   TODAY_ISO,
   type CalendarEvent,
@@ -39,15 +39,20 @@ function eventsOn(day: string): CalendarEvent[] {
   return events
 }
 
-/** Month grid with type-coloured events, an agenda on the right, and PTM slot booking. */
+/** Month grid with type-coloured events, an agenda on the right, and PTM slot booking (one booking per child and PTM). */
 export function CalendarTab({ child, initialDate }: { child: Student; initialDate?: string | null }) {
   const validDate = initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : null
   const [month, setMonth] = useState((validDate ?? TODAY_ISO).slice(0, 7))
   const [selectedDate, setSelectedDate] = useState<string | null>(validDate)
   const [bookingOpen, setBookingOpen] = useState(false)
+  const [bookingEventId, setBookingEventId] = useState<string | null>(null)
 
   const teacher = getStaff(getSection(child.sectionId)?.classTeacherId ?? '')
-  const booking = getPtmBooking(child.id)
+  // PTMs this family can book: the 12 Sep PTM and any set up in Communication → PTM for the child's section and class teacher.
+  const ptms = teacher ? getPtmSetups().filter((p) => p.sectionIds.includes(child.sectionId) && p.teacherIds.includes(teacher.id)) : []
+  const isBookable = (eventId: string) => ptms.some((p) => p.eventId === eventId)
+  const bookingFor = (eventId: string) => (isBookable(eventId) ? getPtmBooking(child.id, eventId) : undefined)
+  const bookingPtm = ptms.find((p) => p.eventId === bookingEventId)
 
   const [y, m] = month.split('-').map(Number)
   const daysInMonth = new Date(y, m, 0).getDate()
@@ -57,8 +62,6 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
   // Agenda: each event once, on its first day in this month.
   const seen = new Set<string>()
   const agenda = days.flatMap((day) => eventsOn(day).filter((e) => !seen.has(e.id) && seen.add(e.id)).map((e) => ({ e, day })))
-
-  const ptmLabel = booking && teacher ? `${formatTime(booking.time)} with ${teacher.name}` : undefined
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
@@ -111,11 +114,14 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
                   )}
                 >
                   <span className={cn('text-xs font-bold tabular-nums', isToday ? 'text-role' : d.getDay() === 0 ? 'text-ink3' : 'text-ink2')}>{d.getDate()}</span>
-                  {events.slice(0, 2).map((e) => (
-                    <span key={e.id} className={cn('truncate rounded-sm px-1.5 py-0.5 text-[11px] leading-tight font-semibold', EVENT_STYLE[e.type].chip)}>
-                      {e.type === 'ptm' && ptmLabel ? `PTM · ${formatTime(booking!.time)}` : e.title}
-                    </span>
-                  ))}
+                  {events.slice(0, 2).map((e) => {
+                    const booked = e.type === 'ptm' ? bookingFor(e.id) : undefined
+                    return (
+                      <span key={e.id} className={cn('truncate rounded-sm px-1.5 py-0.5 text-[11px] leading-tight font-semibold', EVENT_STYLE[e.type].chip)}>
+                        {booked ? `PTM · ${formatTime(booked.time)}` : e.title}
+                      </span>
+                    )
+                  })}
                   {events.length > 2 && <span className="px-1 text-[11px] text-ink3">+{events.length - 2} more</span>}
                 </button>
               )
@@ -143,12 +149,18 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
           <p className="border-b border-line bg-paper2 px-5 py-2.5 text-sm text-ink2">Nothing scheduled on {formatDate(parseISODate(selectedDate))}.</p>
         )}
         {agenda.length === 0 ? (
-          <EmptyState compact title={`No events in ${formatMonthYear(month)}`} description="School events, exams and holidays appear here." />
+          <EmptyState
+            compact
+            title={`No events in ${formatMonthYear(month)}`}
+            description="School events, exams and holidays appear here."
+            action={month !== TODAY_ISO.slice(0, 7) ? { label: 'Go to this month', onClick: () => setMonth(TODAY_ISO.slice(0, 7)) } : undefined}
+          />
         ) : (
           <ul className="divide-y divide-line">
             {agenda.map(({ e, day }) => {
               const d = parseISODate(e.date)
               const highlighted = selectedDate != null && e.date <= selectedDate && selectedDate <= (e.endDate ?? e.date)
+              const booked = bookingFor(e.id)
               return (
                 <li key={e.id} className={cn('flex gap-3 px-5 py-3.5', highlighted && 'bg-role-tint')}>
                   <span className="flex w-11 shrink-0 flex-col items-center rounded-control bg-paper2 py-1">
@@ -161,14 +173,21 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
                     <span className="block text-xs text-ink3">
                       {e.endDate ? `${formatDate(d)} to ${formatDate(parseISODate(e.endDate))}` : formatDate(parseISODate(day))}
                     </span>
-                    {e.id === PTM.eventId &&
-                      (ptmLabel ? (
+                    {isBookable(e.id) &&
+                      (booked ? (
                         <StatusPill variant="good" size="sm" className="mt-2">
-                          Booked: {ptmLabel}
+                          Booked: {formatTime(booked.time)} with {teacher?.name}
                         </StatusPill>
                       ) : (
                         e.date >= TODAY_ISO && (
-                          <Button size="sm" className="mt-2" onClick={() => setBookingOpen(true)}>
+                          <Button
+                            size="sm"
+                            className="mt-2"
+                            onClick={() => {
+                              setBookingEventId(e.id)
+                              setBookingOpen(true)
+                            }}
+                          >
                             Book a slot
                           </Button>
                         )
@@ -181,7 +200,19 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
         )}
       </section>
 
-      {teacher && <PtmBookingPanel open={bookingOpen} onOpenChange={setBookingOpen} child={child} teacherId={teacher.id} teacherName={teacher.name} />}
+      {teacher && bookingPtm && (
+        <PtmBookingPanel
+          key={bookingPtm.eventId}
+          open={bookingOpen}
+          onOpenChange={setBookingOpen}
+          child={child}
+          teacherId={teacher.id}
+          teacherName={teacher.name}
+          eventId={bookingPtm.eventId}
+          date={bookingPtm.date}
+          slotMinutes={bookingPtm.slotMinutes}
+        />
+      )}
     </div>
   )
 }
@@ -192,19 +223,23 @@ interface PtmBookingPanelProps {
   child: Student
   teacherId: string
   teacherName: string
+  /** The PTM's calendar event. */
+  eventId: string
+  date: string
+  slotMinutes: number
 }
 
-/** 15-minute slots with the class teacher on PTM day. One booking per child; taken slots are disabled. */
-function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName }: PtmBookingPanelProps) {
+/** Slots with the class teacher on one PTM day. One booking per child and PTM; taken slots are disabled. */
+function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, eventId, date, slotMinutes }: PtmBookingPanelProps) {
   const bookPtmSlot = useDataStore((s) => s.bookPtmSlot)
   const [picked, setPicked] = useState<string | null>(null)
-  const booking = getPtmBooking(child.id)
-  const slots = getPtmSlots(teacherId, child.id)
+  const booking = getPtmBooking(child.id, eventId)
+  const slots = getPtmSlots(teacherId, child.id, eventId)
 
   function book() {
     if (!picked) return
-    if (bookPtmSlot({ eventId: PTM.eventId, studentId: child.id, staffId: teacherId, time: picked })) {
-      toast.success(`Confirmed: ${formatTime(picked)} with ${teacherName}`, { description: formatDate(parseISODate(PTM.date)) })
+    if (bookPtmSlot({ eventId, studentId: child.id, staffId: teacherId, time: picked })) {
+      toast.success('Slot booked', { description: `${formatTime(picked)} with ${teacherName} · ${formatDate(parseISODate(date))}` })
       setPicked(null)
       onOpenChange(false)
     } else {
@@ -220,7 +255,7 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName }: 
         if (!o) setPicked(null)
       }}
       title="Book a PTM slot"
-      description={`${formatDate(parseISODate(PTM.date))} · ${teacherName}, class teacher of ${sectionLabel(child.sectionId)}`}
+      description={`${formatDate(parseISODate(date))} · ${teacherName}, class teacher of ${sectionLabel(child.sectionId)}`}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -240,14 +275,14 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName }: 
             <CircleCheck className="mt-0.5 size-5 shrink-0 text-good" aria-hidden />
             <div>
               <p className="text-sm font-bold text-ink">
-                Confirmed: {formatTime(booking.time)} with {teacherName}
+                Booked: {formatTime(booking.time)} with {teacherName}
               </p>
-              <p className="text-xs text-ink3">A slot can be booked once. To change it, message the class teacher.</p>
+              <p className="text-xs text-ink3">A slot can be booked once per PTM. To change it, message the class teacher.</p>
             </div>
           </div>
         ) : (
           <p className="text-sm text-ink2">
-            Each meeting is 15 minutes. Pick a free slot for {child.firstName}.
+            Each meeting is {slotMinutes} minutes. Pick a free slot for {child.firstName}.
           </p>
         )}
 

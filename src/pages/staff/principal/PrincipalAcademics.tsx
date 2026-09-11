@@ -196,7 +196,7 @@ function SyllabusPanel({ row, open, onOpenChange }: { row: SyllabusGapRow; open:
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button onClick={() => toast.success(`Reminder sent to ${teacher}`, { description: `${label} · ${g.label}` })}>
+          <Button onClick={() => toast.success('Teacher nudged', { description: `Reminder sent to ${teacher} · ${label} · ${g.label}` })}>
             <Bell />
             Nudge teacher
           </Button>

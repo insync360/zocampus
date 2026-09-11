@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
-import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getPrincipalQueue, NOW_TIME, schoolStats, TODAY, type AttentionKind } from '@/mock'
+import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getPrincipalQueue, getSchoolFeeStats, NOW_TIME, schoolStats, TODAY, type AttentionKind } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { AlertRow, EmptyState, PageHeader, SectionCard, StatTile } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -44,7 +44,8 @@ export default function PrincipalToday() {
   }, [menuOpen])
 
   const firstName = user?.name.split(' ')[0] ?? ''
-  const { studentAttendance, students, staffAttendance, fees, academicProgress } = schoolStats
+  const { studentAttendance, students, staffAttendance, academicProgress } = schoolStats
+  const fees = getSchoolFeeStats()
   const alerts = getAttentionAlerts()
   const queue = getPrincipalQueue()
   const ask = (q: string) => {

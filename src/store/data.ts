@@ -24,11 +24,12 @@ import type {
   SyllabusPlan,
 } from '@/mock/types'
 import { NOW_TIME, TODAY_ISO } from '@/mock/data/school'
-import { instalmentRemaining, nextReceiptNo } from '@/lib/fees'
+import { instalmentRemaining, nextReceiptNo, PAYMENT_MODE_LABEL } from '@/lib/fees'
+import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, students } from '@/mock/data/students'
 import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
 import { leaveRequests, staffAttendance } from '@/mock/data/staff'
-import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots } from '@/mock/data/comms'
+import { announcements, enquiries, messageThreads, parentQueries, PTM, ptmTakenSlots } from '@/mock/data/comms'
 // Parallel tracks: each track adds its imports, collections and actions only inside its own regions.
 // #region track-staff imports
 import type { MarkSubmission, ReimbursementClaim, StudentRemark } from '@/mock/types'
@@ -359,8 +360,10 @@ interface DataActions {
   updateStudentHealth: (studentId: string, patch: Partial<Omit<StudentHealth, 'studentId'>>) => void
   /** Fills or replaces the document of the same name, otherwise adds it. */
   addStudentDocument: (d: Omit<StudentDocument, 'id'>) => void
-  /** Changes the day's latest register entry, recomputes attendancePct and records an audit note. */
+  /** Changes the day's latest register entry, recomputes attendancePct and records an audit note (and a Settings → Audit log entry). */
   correctStudentAttendance: (c: { studentId: string; date: string; status: AttendanceStatus; reason: string; by: string }) => void
+  /** The record change behind correctStudentAttendance, without the audit-log entry. */
+  applyStudentAttendanceCorrection: (c: { studentId: string; date: string; status: AttendanceStatus; reason: string; by: string }) => void
   issueCertificate: (studentId: string, type: CertificateType, by: string) => IssuedCertificate
   /** Adds a staff member (record, HR profile, salary structure). */
   addStaff: (input: NewStaffInput) => ConsoleStaffRecord
@@ -566,6 +569,15 @@ function initial(): DataCollections {
 let seq = 0
 const newId = (prefix: string) => `${prefix}-new-${++seq}`
 
+// Labels for Settings → Audit log entries written by console actions.
+const nameOf = (st?: Student) => (st ? `${st.firstName} ${st.lastName}`.trim() : 'Student')
+const sectionName = (sectionId: string) => {
+  const s = schoolSections.find((x) => x.id === sectionId)
+  return s ? `${s.className}-${s.sectionName}` : sectionId
+}
+const dayLabel = (iso: string) => formatDate(parseISODate(iso))
+const STATUS_WORD: Record<string, string> = { present: 'Present', absent: 'Absent', late: 'Late', halfday: 'Half day', leave: 'Leave', holiday: 'Holiday' }
+
 export const useDataStore = create<DataState>()((set, get) => ({
   ...initial(),
 
@@ -721,8 +733,9 @@ export const useDataStore = create<DataState>()((set, get) => ({
   bookPtmSlot: (booking) => {
     const { ptmBookings } = get()
     const already = ptmBookings.some((b) => b.eventId === booking.eventId && b.studentId === booking.studentId)
+    // Other families' fixture bookings belong to the fixture PTM only; PTMs set up in the console start empty.
     const taken =
-      (ptmTakenSlots[booking.staffId] ?? []).includes(booking.time) ||
+      (booking.eventId === PTM.eventId && (ptmTakenSlots[booking.staffId] ?? []).includes(booking.time)) ||
       ptmBookings.some((b) => b.eventId === booking.eventId && b.staffId === booking.staffId && b.time === booking.time)
     if (already || taken) return false
     set((s) => ({ ptmBookings: [...s.ptmBookings, { ...booking, bookedAt: `${TODAY_ISO}T${NOW_TIME}` }] }))
@@ -768,8 +781,15 @@ export const useDataStore = create<DataState>()((set, get) => ({
   checkOut: (staffId) =>
     set((s) => ({ staffToday: s.staffToday.map((r) => (r.staffId === staffId ? { ...r, checkOut: NOW_TIME } : r)) })),
 
-  recordAttendanceCorrection: (c) =>
-    set((s) => ({ attendanceCorrections: [...s.attendanceCorrections, { ...c, id: newId('corr'), at: NOW_TIME }] })),
+  recordAttendanceCorrection: (c) => {
+    set((s) => ({ attendanceCorrections: [...s.attendanceCorrections, { ...c, id: newId('corr'), at: NOW_TIME }] }))
+    get().logAudit({
+      area: 'Attendance',
+      action: 'Register corrected',
+      entity: `${sectionName(c.sectionId)} · ${c.period ? `Period ${c.period}` : 'Daily register'} · ${dayLabel(c.date)}`,
+      after: `${c.changes} ${c.changes === 1 ? 'change' : 'changes'} · ${c.reason}`,
+    })
+  },
 
   // #region track-staff actions
   submitMarks: ({ examId, sectionId, subjectId, by, marks }) => {
@@ -829,6 +849,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
   publishExam: (examId) => {
     get().setExamStatus(examId, 'published')
     set((s) => ({ examPublications: { ...s.examPublications, [examId]: TODAY_ISO } }))
+    get().logAudit({ area: 'Exams', action: 'Results published', entity: get().exams.find((e) => e.id === examId)?.name ?? examId, before: 'Marks entry', after: 'Published to parents' })
   },
   sendCircular: ({ reach, ...a }) => {
     const created = get().addAnnouncement(a)
@@ -909,6 +930,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
       feeAccounts: account ? [...s.feeAccounts, account] : s.feeAccounts,
       newStudentIds: [student.id, ...s.newStudentIds],
     }))
+    get().logAudit({ area: 'Students', action: 'Student added', entity: nameOf(student), after: `${sectionName(student.sectionId)} · ${student.admissionNo}` })
     return student
   },
 
@@ -930,6 +952,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
       onFile.add(row.admissionNo)
     }
     set((s) => ({ students: [...s.students, ...added], extraGuardians: [...s.extraGuardians, ...addedGuardians], feeAccounts: [...s.feeAccounts, ...accounts] }))
+    if (added.length) get().logAudit({ area: 'Students', action: 'Students imported', entity: 'Import from Excel', after: `${added.length} students` })
     return added.length
   },
 
@@ -958,7 +981,21 @@ export const useDataStore = create<DataState>()((set, get) => ({
         : { studentDocuments: [...s.studentDocuments, { ...d, id: newId('doc') }] }
     }),
 
-  correctStudentAttendance: ({ studentId, date, status, reason, by }) =>
+  correctStudentAttendance: (c) => {
+    const before = get()
+      .attendance.filter((r) => r.studentId === c.studentId && r.date === c.date)
+      .sort((a, b) => (a.period ?? 0) - (b.period ?? 0))
+      .pop()?.status
+    get().applyStudentAttendanceCorrection(c)
+    get().logAudit({
+      area: 'Attendance',
+      action: 'Attendance corrected',
+      entity: `${nameOf(get().students.find((st) => st.id === c.studentId))} · ${dayLabel(c.date)}`,
+      before: before ? STATUS_WORD[before] : 'No record',
+      after: `${STATUS_WORD[c.status] ?? c.status} · ${c.reason}`,
+    })
+  },
+  applyStudentAttendanceCorrection: ({ studentId, date, status, reason, by }) =>
     set((s) => {
       const latest = s.attendance
         .filter((r) => r.studentId === studentId && r.date === date)
@@ -1015,6 +1052,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
       newStaffIds: [id, ...s.newStaffIds],
       staffProfiles: [...s.staffProfiles, profileForNewStaff(id, input)],
     }))
+    get().logAudit({ area: 'Staff', action: 'Staff added', entity: member.name, after: `${member.employeeId} · ${member.designation}` })
     return member
   },
 
@@ -1084,6 +1122,12 @@ export const useDataStore = create<DataState>()((set, get) => ({
       payments: s.payments.map((p) => (p.id === payment.id ? payment : p)),
       cheques: cheque ? [cheque, ...s.cheques] : s.cheques,
     }))
+    get().logAudit({
+      area: 'Fees',
+      action: 'Fee collected',
+      entity: `${payment.receiptNo} · ${nameOf(get().students.find((st) => st.id === studentId))}`,
+      after: `${formatINR(payment.amount)} · ${PAYMENT_MODE_LABEL[mode]}`,
+    })
     return payment
   },
 
@@ -1206,6 +1250,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
           : e,
       ),
     }))
+    get().logAudit({ area: 'Admissions', action: 'Student admitted', entity: nameOf(student), before: 'Enquiry', after: `${label} · roll ${rollNo} · ${admissionNo}` })
     return student
   },
 
@@ -1224,6 +1269,8 @@ export const useDataStore = create<DataState>()((set, get) => ({
       // Claims HR chose to pay with this month's salary are paid on payday.
       claims: s.claims.map((c) => (c.status === 'approved' && c.payout === 'payroll' && c.payrollMonth === month ? { ...c, status: 'paid' as const, paidOn: payday } : c)),
     }))
+    const net = rows.reduce((t, r) => t + r.net, 0)
+    get().logAudit({ area: 'Payroll', action: 'Payroll locked', entity: `${formatMonthYear(month)} payroll`, before: 'Open', after: `${rows.length} staff · net ${formatINR(net)}` })
   },
 
   markPayslipsGenerated: (month) => set((s) => ({ payrollRuns: s.payrollRuns.map((r) => (r.month === month ? { ...r, payslipsOn: TODAY_ISO } : r)) })),

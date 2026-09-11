@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { formatINR, formatDate, parseISODate } from '@/lib/format'
-import { ADMISSION_CLASSES, feeStructures, routes, schoolSections, TODAY_ISO, type Gender, type Guardian, type LineItem, type Student } from '@/mock'
+import { ADMISSION_CLASSES, feeStructures, routes, school, schoolSections, TODAY_ISO, type Gender, type Guardian, type LineItem, type Student } from '@/mock'
 import { useDataStore } from '@/store'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -80,6 +80,10 @@ const ageOn = (dob: string, on: string) => {
 export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded?: (s: Student) => void }) {
   const addStudent = useDataStore((s) => s.addStudent)
   const students = useDataStore((s) => s.students)
+  const rules = useDataStore((s) => s.concessionRules)
+  // The sibling rule is 10% of tuition up to its cap; the form offers the cap, as before.
+  const siblingAmount = rules.find((r) => r.id === 'cr-sibling')?.cap ?? 0
+  const meritAmount = rules.find((r) => r.id === 'cr-merit')?.value ?? 0
   const [step, setStep] = useState(0)
   const [shown, setShown] = useState<boolean[]>([false, false, false, false])
   const [form, setForm] = useState<Form>(blankForm)
@@ -100,8 +104,8 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
   const gross = heads.reduce((s, h) => s + h.amount, 0)
   const tuition = heads.find((h) => h.name === 'Tuition')?.amount ?? 0
   const concessions: LineItem[] = [
-    ...(form.sibling ? [{ name: 'Sibling discount', amount: 3_000 }] : []),
-    ...(form.merit ? [{ name: 'Merit scholarship', amount: 5_000 }] : []),
+    ...(form.sibling ? [{ name: 'Sibling discount', amount: siblingAmount }] : []),
+    ...(form.merit ? [{ name: 'Merit scholarship', amount: meritAmount }] : []),
     ...(form.staffWard ? [{ name: 'Staff ward (50% of tuition)', amount: Math.round(tuition / 2) }] : []),
     ...(form.customName.trim() && Number(form.customAmount) > 0 ? [{ name: form.customName.trim(), amount: Math.round(Number(form.customAmount)) }] : []),
   ]
@@ -184,7 +188,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
       onOpenChange={onOpenChange}
       size="wide"
       title="Add student"
-      description="New admission for 2026-27"
+      description={`New admission for ${school.academicYear}`}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -369,7 +373,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
       {step === 3 && structure && (
         <div className="flex flex-col gap-5">
           <section aria-label="Fee structure" className="rounded-card border border-line">
-            <h3 className="border-b border-line px-4 py-2.5 text-sm font-bold text-ink">Class {form.className} fees, 2026-27</h3>
+            <h3 className="border-b border-line px-4 py-2.5 text-sm font-bold text-ink">Class {form.className} fees, {school.academicYear}</h3>
             <ul className="divide-y divide-line text-sm">
               {heads.map((h) => (
                 <li key={h.name} className="flex justify-between px-4 py-2">
@@ -394,8 +398,8 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
             <div className="flex flex-col gap-2.5">
               {(
                 [
-                  ['sibling', 'Sibling discount · ₹3,000'],
-                  ['merit', 'Merit scholarship · ₹5,000'],
+                  ['sibling', `Sibling discount · ${formatINR(siblingAmount)}`],
+                  ['merit', `Merit scholarship · ${formatINR(meritAmount)}`],
                   ['staffWard', `Staff ward · 50% of tuition (${formatINR(Math.round(tuition / 2))})`],
                 ] as const
               ).map(([key, label]) => (

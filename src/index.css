@@ -47,6 +47,17 @@
   --color-warn: #d97706;
   --color-bad: #dc2626;
 
+  /* Categorical chart series, charts only, used in slot order (1 blue, 2 orange, 3 green, 4 amber, 5 pink, 6 deep green).
+     Validated with the dataviz palette checker on paper: lightness and chroma pass, adjacent CVD ΔE ≥ 9.1, normal
+     vision ≥ 19.6. Slots 3–5 sit below 3:1 contrast on paper, so charts using them always ship with a table view.
+     Single-series charts in a module whose own colour fails the checker (Attendance, Reports) use slot 1. */
+  --color-chart-1: #2a78d6;
+  --color-chart-2: #eb6834;
+  --color-chart-3: #1baf7a;
+  --color-chart-4: #eda100;
+  --color-chart-5: #e87ba4;
+  --color-chart-6: #008300;
+
   /* Role accents (fixed values, for display and explicit use) */
   --color-role-principal: #4338ca;
   --color-role-teacher: #0f766e;

@@ -153,7 +153,7 @@ function StudentsPage() {
               })}
             </div>
           ) : (
-            <EmptyState compact title="No student matches" description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />
+            <EmptyState compact title={q ? `No students match "${query.trim()}"` : 'No student matches'} description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />
           )
         }
         detail={

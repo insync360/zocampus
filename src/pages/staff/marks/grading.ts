@@ -1,6 +1,8 @@
-import type { StatusKey } from '@/lib/design'
 import { cbseGrade } from '@/lib/grades'
 import type { ExamStatus } from '@/mock'
+
+// The grade-pill colour rule lives next to cbseGrade (one helper for every marks screen).
+export { gradeVariant } from '@/lib/grades'
 
 export type ParsedMark = { state: 'empty' } | { state: 'ok'; value: number } | { state: 'error'; message: string }
 
@@ -16,13 +18,6 @@ export function parseMark(raw: string, max: number): ParsedMark {
 
 /** CBSE grade on the percentage (A1 91–100 … E below 33). */
 export const gradeOf = (value: number, max: number) => cbseGrade((value / max) * 100)
-
-/** Grade pill colour: A1–B1 good, B2–C2 attention, D and E action (as on the parent Marks tab). */
-export function gradeVariant(grade: string): StatusKey {
-  if (grade === 'A1' || grade === 'A2' || grade === 'B1') return 'good'
-  if (grade === 'D' || grade === 'E') return 'bad'
-  return 'warn'
-}
 
 export const EXAM_STATUS_LABEL: Record<ExamStatus, string> = {
   draft: 'draft',

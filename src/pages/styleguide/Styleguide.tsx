@@ -8,6 +8,7 @@ import {
   AvatarSection,
   ButtonsSection,
   EmptyStateSection,
+  LoadingErrorSection,
   ModuleChipSection,
   MoneyTextSection,
   PageHeaderSection,
@@ -48,6 +49,7 @@ const NAV: { group: string; items: [string, string][] }[] = [
       ['side-panel', 'SidePanel'],
       ['dialog', 'Dialog'],
       ['empty-state', 'EmptyState'],
+      ['loading-error', 'Skeleton and errors'],
       ['data-table', 'DataTable'],
       ['filter-bar', 'FilterBar'],
       ['money-text', 'MoneyText'],
@@ -126,6 +128,7 @@ export default function Styleguide() {
           <SidePanelSection />
           <DialogSection />
           <EmptyStateSection />
+          <LoadingErrorSection />
           <DataTableSection />
           <FilterBarSection />
           <MoneyTextSection />

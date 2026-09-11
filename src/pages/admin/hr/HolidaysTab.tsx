@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Info, Pencil, Plus, Trash2 } from 'lucide-react'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { getHolidays, getWorkingDays, type Holiday } from '@/mock'
+import { getHolidays, getWorkingDays, school, type Holiday } from '@/mock'
 import { useDataStore } from '@/store'
 import { ConfirmDialog, DataTable, EmptyState, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -11,8 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { HOLIDAY_KINDS, OPEN_MONTH } from './meta'
 
 const day = (iso: string) => formatDate(parseISODate(iso), { year: true })
+/** The academic year runs April to March ("2026-27" → 1 Apr 2026 to 31 Mar 2027). */
+const YEAR_START = `${school.academicYear.slice(0, 4)}-04-01`
+const YEAR_END = `${Number(school.academicYear.slice(0, 4)) + 1}-03-31`
 
-/** The 2026-27 holiday list (editable). Holidays aren't working days, so they're left out of LOP and attendance. */
+/** The academic year's holiday list (editable). Holidays aren't working days, so they're left out of LOP and attendance. */
 export function HolidaysTab() {
   const removeHoliday = useDataStore((s) => s.removeHoliday)
   const [editing, setEditing] = useState<{ holiday?: Holiday; open: boolean }>({ open: false })
@@ -64,7 +67,7 @@ export function HolidaysTab() {
         </Button>
       </div>
       <DataTable
-        label="Holidays 2026-27"
+        label={`Holidays ${school.academicYear}`}
         data={holidays}
         columns={columns}
         getRowId={(h) => h.id}
@@ -112,7 +115,7 @@ function HolidayPanel({ holiday, open, onOpenChange }: { holiday?: Holiday; open
   }, [open, holiday])
 
   const errors = {
-    date: !date ? 'Choose a date.' : date < '2026-04-01' || date > '2027-03-31' ? 'Pick a date in 2026-27 (April to March).' : '',
+    date: !date ? 'Choose a date.' : date < YEAR_START || date > YEAR_END ? `Pick a date in ${school.academicYear} (April to March).` : '',
     endDate: endDate && endDate < date ? 'The last day is before the first.' : '',
     name: !name.trim() ? 'Name the holiday.' : '',
   }
@@ -121,7 +124,7 @@ function HolidayPanel({ holiday, open, onOpenChange }: { holiday?: Holiday; open
     setTouched(true)
     if (errors.date || errors.endDate || errors.name) return
     saveHoliday({ id: holiday?.id, date, endDate: endDate && endDate !== date ? endDate : undefined, name: name.trim(), kind })
-    toast.success(holiday ? 'Holiday updated' : 'Holiday added', { description: `${name.trim()} · ${day(date)}` })
+    toast.success(holiday ? 'Holiday saved' : 'Holiday added', { description: `${name.trim()} · ${day(date)}` })
     onOpenChange(false)
   }
 
@@ -148,14 +151,14 @@ function HolidayPanel({ holiday, open, onOpenChange }: { holiday?: Holiday; open
             <Label htmlFor="hol-date" className="text-ink2">
               Date
             </Label>
-            <Input id="hol-date" type="date" min="2026-04-01" max="2027-03-31" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(touched && errors.date)} />
+            <Input id="hol-date" type="date" min={YEAR_START} max={YEAR_END} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(touched && errors.date)} />
             {error(errors.date)}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="hol-end" className="text-ink2">
               Last day <span className="font-normal text-ink3">(optional)</span>
             </Label>
-            <Input id="hol-end" type="date" min={date || '2026-04-01'} max="2027-03-31" value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-invalid={Boolean(touched && errors.endDate)} />
+            <Input id="hol-end" type="date" min={date || YEAR_START} max={YEAR_END} value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-invalid={Boolean(touched && errors.endDate)} />
             {error(errors.endDate)}
           </div>
         </div>

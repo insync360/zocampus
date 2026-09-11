@@ -6,7 +6,10 @@ import {
   AlertRow,
   Avatar,
   EmptyState,
+  ErrorFallback,
   ModuleChip,
+  PageSkeleton,
+  Skeleton,
   MoneyText,
   PageHeader,
   StatTile,
@@ -362,7 +365,42 @@ export function EmptyStateSection() {
             action={{ label: 'Write message', onClick: () => toast.success('Message sent') }}
           />
         </Story>
+        <Story title="No search results" className="p-0">
+          <EmptyState
+            compact
+            module="stu"
+            title={'No students match "xyz"'}
+            description="Clear the filters or search for a different name."
+            action={{ label: 'Clear filters', onClick: () => toast.info('Filters cleared') }}
+          />
+        </Story>
       </div>
+    </Section>
+  )
+}
+
+export function LoadingErrorSection() {
+  return (
+    <Section
+      id="loading-error"
+      title="Skeleton and ErrorBoundary"
+      description="AppShell shows PageSkeleton for 400ms the first time each page opens in a session, and wraps every page in ErrorBoundary: “Something went wrong” with Try again."
+    >
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Story title="Skeleton blocks">
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+            <Skeleton className="h-row w-full" />
+          </div>
+        </Story>
+        <Story title="ErrorFallback (the boundary's page)" className="p-0">
+          <ErrorFallback homeHref="/styleguide" onRetry={() => toast.info('Trying again')} />
+        </Story>
+      </div>
+      <Story title="PageSkeleton" surface="paper2">
+        <PageSkeleton rows={3} />
+      </Story>
     </Section>
   )
 }

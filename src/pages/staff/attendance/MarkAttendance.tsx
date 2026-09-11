@@ -8,6 +8,7 @@ import {
   getApprovedLeave,
   getCorrections,
   getPeriodRegister,
+  getPeriodSlot,
   getRegisterRecords,
   getSection,
   getStaff,
@@ -15,7 +16,6 @@ import {
   NOW_TIME,
   sectionLabel,
   subjectShort,
-  timetableSlots,
   TODAY_ISO,
   type AttendanceStatus,
   type Student,
@@ -66,18 +66,24 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   const submitted = existing.size > 0
   const register = getPeriodRegister(sectionId, period, date)
   const corrections = getCorrections(sectionId, date, period)
-  const weekday = parseISODate(date).getDay()
-  const slot = period ? timetableSlots.find((t) => t.sectionId === sectionId && t.day === weekday && t.period === period) : undefined
+  // The live timetable (with the day's substitute), so timetable edits reach the header.
+  const slot = period ? getPeriodSlot(sectionId, date, period) : undefined
   const markerId = register?.markedBy ?? slot?.teacherId ?? section?.classTeacherId
   const isToday = date === TODAY_ISO
 
-  const initial = () =>
-    Object.fromEntries(
-      roster.map((s) => {
-        const rec = existing.get(s.id)
-        return [s.id, rec ? asMark(rec.status) : getApprovedLeave(s.id, date) ? 'leave' : 'present']
-      }),
-    ) as Record<string, MarkStatus>
+  // A new period register starts from the morning register, as the console's does: students absent or on leave this
+  // morning start that way, so submitting it unchanged doesn't hide their absence from parents (who see the latest register).
+  const morning = period && !submitted ? getRegisterRecords(sectionId, date) : undefined
+  const absentThisMorning = (id: string) => morning?.get(id)?.status === 'absent'
+  const startFor = (s: Student): MarkStatus => {
+    const rec = existing.get(s.id)
+    if (rec) return asMark(rec.status)
+    if (getApprovedLeave(s.id, date)) return 'leave'
+    const am = morning?.get(s.id)?.status
+    return am === 'absent' || am === 'leave' ? am : 'present'
+  }
+  const initial = () => Object.fromEntries(roster.map((s) => [s.id, startFor(s)])) as Record<string, MarkStatus>
+  const carried = roster.filter((s) => absentThisMorning(s.id)).length
 
   const [statuses, setStatuses] = useState<Record<string, MarkStatus>>(initial)
   const [editing, setEditing] = useState(false)
@@ -158,7 +164,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       changed.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: existing.get(s.id)?.markedAt, markedBy: existing.get(s.id)?.markedBy })),
     )
     recordCorrection({ sectionId, date, period, by: userId, reason: reason ?? 'Other', changes: changed.length })
-    toast.success('Attendance corrected', { description: `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} · ${reason}` })
+    toast.success('Changes saved', { description: `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} · ${reason}` })
     setEditing(false)
     setReason(null)
   }
@@ -201,6 +207,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           <span className="flex items-center gap-2.5">
             <Avatar name={fullName(s)} size="sm" />
             <span className="font-semibold text-ink">{fullName(s)}</span>
+            {absentThisMorning(s.id) && <span className="text-xs text-ink3">Absent in morning register</span>}
             {leave && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -300,6 +307,11 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           Keyboard: ↑ ↓ move between students · P A L H V set the status · Enter goes to the next student
         </p>
       )}
+      {carried > 0 && (
+        <p className="mt-1 text-xs text-ink3">
+          {carried} {carried === 1 ? 'student was' : 'students were'} absent in the morning register and {carried === 1 ? 'starts' : 'start'} as absent. Mark P if they have arrived.
+        </p>
+      )}
 
       <div ref={tableRef} className="mt-3">
         <DataTable
@@ -312,7 +324,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           maxHeight="none"
           rowClassName={(s) => cn(META[statuses[s.id]].tint, 'scroll-mt-2 scroll-mb-24')}
           onRowKeyDown={onRowKeyDown}
-          emptyState={<EmptyState compact title="No student matches" description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />}
+          emptyState={<EmptyState compact title={q ? `No students match "${query.trim()}"` : 'No student matches'} description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />}
         />
       </div>
 

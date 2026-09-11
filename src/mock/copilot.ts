@@ -7,12 +7,13 @@ import {
   fullName,
   getAllExams,
   getFeeDefaulters,
-  getLowestAttendance,
   getOutstandingByClass,
+  getSchoolFeeStats,
   getSchoolSyllabus,
   getStaff,
   getStaffToday,
   getStudentRemarks,
+  getStudentsBelow75,
   getStudentsBySection,
   HISTORY_DAYS,
   NOW_TIME,
@@ -155,7 +156,7 @@ function syllabusAnswer(q: string): CopilotAnswer {
 
 // ── Fees ──────────────────────────────────────────────────────────────────────
 function feesAnswer(q: string): CopilotAnswer {
-  const { outstanding, outstandingStudents } = schoolStats.fees
+  const { outstanding, outstandingStudents } = getSchoolFeeStats()
   const accounts = onSchoolOS().length
   const amount = q.replace(/,/g, '').match(/(\d{4,})/)?.[1]
 
@@ -281,13 +282,16 @@ function staffAnswer(q: string): CopilotAnswer {
 
 // ── Students below 75% ────────────────────────────────────────────────────────
 function belowAnswer(): CopilotAnswer {
-  const list = getLowestAttendance(STUDENTS_BELOW_75)
+  // The same list as the dashboard alert, the principal's People → Below 75% and the students console.
+  const list = getStudentsBelow75()
   const classes = sections.map((s) => sectionLabel(s.id)).join(', ')
   return {
     kind: 'attendance',
     text:
-      `${STUDENTS_BELOW_75} students across the school are below 75% attendance. None of them are in the classes on School OS yet (${classes}), ` +
-      `so here are the ${STUDENTS_BELOW_75} students with the lowest attendance in those classes, lowest first.`,
+      `${STUDENTS_BELOW_75} students across the school are below 75% attendance this term. ` +
+      (list.length
+        ? `${list.length} of them ${list.length === 1 ? 'is' : 'are'} in the classes on School OS (${classes}), listed here lowest first; the rest are in sections whose registers are still on paper.`
+        : `None of them are in the classes on School OS (${classes}); they are in sections whose registers are still on paper.`),
     table: {
       columns: [
         { id: 'student', header: 'Student' },

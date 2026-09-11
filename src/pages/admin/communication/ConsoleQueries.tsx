@@ -100,7 +100,7 @@ export function ConsoleQueries() {
         onRowClick={(t) => setOpenId(t.query.id)}
         initialSort={{ id: 'age', dir: 'desc' }}
         toolbar={<FilterBar filters={filterDefs} values={filters} onChange={setFilters} />}
-        emptyState={<EmptyState compact module="com" title="No queries match" description="Parents' queries from the app appear here." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+        emptyState={<EmptyState compact module="com" title={q ? `No queries match "${String(filters.q).trim()}"` : 'No queries match these filters'} description="Parents' queries from the app appear here." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
       />
       {open && <QueryPanel key={open.query.id} ticket={open} open onOpenChange={(o) => !o && setOpenId(null)} />}
     </>

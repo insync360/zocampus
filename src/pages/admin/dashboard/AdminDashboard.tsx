@@ -6,6 +6,7 @@ import {
   admissionsThisWeek,
   getAttentionAlerts,
   getInbox,
+  getSchoolFeeStats,
   getSchoolRegisters,
   getSchoolSyllabus,
   getStaff,
@@ -71,7 +72,9 @@ export default function AdminDashboard() {
   const canOpen = (to: string) => paths.has(to.split('?')[0])
   const go = (to: string) => (canOpen(to) ? () => navigate(to) : undefined)
 
-  const { fees, staffAttendance, academicProgress } = schoolStats
+  const { staffAttendance, academicProgress } = schoolStats
+  // Whole-school fee figures including this session's collections (counter and online).
+  const fees = getSchoolFeeStats()
   const quickActions = QUICK_ACTIONS.filter((q) => canOpen(q.to))
   const showSetup = data.setupStepsDone < SETUP_STEPS.total && canOpen('/admin/setup')
 

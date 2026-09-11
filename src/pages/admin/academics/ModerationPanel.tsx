@@ -159,7 +159,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
 
         {!readOnly && (cell.status === 'draft' || cell.status === 'not_started') && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => toast.success(`Reminder sent to ${teacher}`, { description: `${exam.name} · ${label} marks` })}>
+            <Button variant="outline" onClick={() => toast.success('Teacher nudged', { description: `${teacher} · ${exam.name} · ${label} marks` })}>
               <Bell />
               Nudge teacher
             </Button>
