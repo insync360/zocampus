@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { accentOf, ROLE_PROFILES, useSession } from '@/store'
 import { useRoleAccent } from '@/components/app'
-import { PORTAL_ROLES, type Portal } from './nav'
+import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
@@ -12,6 +12,7 @@ import { TopBar } from './TopBar'
  */
 export default function AppShell({ portal }: { portal: Portal }) {
   const role = useSession((s) => s.currentRole)
+  const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   useRoleAccent(accentOf(role ?? 'principal'))
@@ -23,6 +24,12 @@ export default function AppShell({ portal }: { portal: Portal }) {
 
   if (!role) return <Navigate to="/switch" replace />
   if (!PORTAL_ROLES[portal].includes(role)) return <Navigate to={ROLE_PROFILES[role].home} replace />
+  // Pages of a module switched off in Settings → Modules redirect to the first visible menu item, like placeholder paths do.
+  const owner = findActiveItem(NAV[role], pathname)
+  if (owner?.module && activeModules[owner.module] === false) {
+    const first = visibleNav(role, activeModules).flatMap((g) => g.items)[0]
+    return <Navigate to={first?.to ?? ROLE_PROFILES[role].home} replace />
+  }
 
   return (
     <div className="flex h-screen flex-col bg-paper2">

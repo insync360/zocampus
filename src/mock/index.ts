@@ -48,7 +48,7 @@ import { sum, toISO } from './data/util'
 import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PayslipView, ReimbursementClaim, StudentRemark } from './types'
 import { attendancePctOf } from './data/students'
 import { payslips as staffPayslips } from './data/staff'
-import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
+import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON } from './data/staffMe'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
@@ -120,6 +120,26 @@ export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEATS_PER_SECTION } fr
 export { FORM16, LEAVE_POLICIES, STAFF_BANK } from './data/hr'
 export { TRANSPORT_ALERT_LOG, VEHICLES } from './data/transport'
 export { FINE_PER_DAY, LOAN_DAYS, STAFF_LOAN_DAYS } from './data/library'
+import { APP_ROLE_PERMISSION, DLT_TEMPLATES as opsDltTemplates, emailFor as opsEmailFor } from './data/settings'
+import type { AuditEntry, LoginRole, UserLogin } from './types'
+export {
+  BACKUPS,
+  BIOMETRIC_DEVICES,
+  BOARDS,
+  CBSE_PRESETS,
+  DLT_TEMPLATES,
+  DPDP_CONSENT,
+  FIELD_PERMISSION_LABEL,
+  INTEGRATION_NAME,
+  LANGUAGE_OPTIONS,
+  LOGIN_ROLE_LABEL,
+  PERMISSION_LEVELS,
+  PERMISSION_ROLES,
+  PERMISSION_ROLE_LABEL,
+  RETENTION_LABEL,
+  RETENTION_OPTIONS,
+  emailFor,
+} from './data/settings'
 // #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
@@ -793,7 +813,8 @@ export function getPendingStudentLeaves(studentId: string) {
 }
 
 /** Whether a role may see fee details on a student's profile. */
-export const canViewFees = (role: string | null | undefined) => Boolean(role && ROLE_PERMISSIONS[role]?.viewFees)
+/** Reads the one permission table, Settings → Roles & permissions (roleCanViewFees in the track-ops selectors). */
+export const canViewFees = (role: string | null | undefined) => roleCanViewFees(role)
 
 /** A staff member's leave requests, newest first. */
 export function getStaffLeaveRequests(staffId: string) {
@@ -2076,5 +2097,114 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
       ? opsCheck('library', 'Library register', 'attention', `${opsCount(overdue.length, 'book')} overdue`, { label: 'See overdue', to: '/admin/library?tab=overdue' })
       : opsCheck('library', 'Library register', 'complete', 'Nothing overdue'),
   ]
+}
+
+// ── Settings and the setup wizard ─────────────────────────────────────────────
+/**
+ * Whether a role sees fee details on a student's profile, from Settings → Roles & permissions (the one permission table;
+ * canViewFees delegates here). Teachers need the "Teachers can see fee status" flag; other roles need View on Finance.
+ */
+export function roleCanViewFees(role: string | null | undefined): boolean {
+  if (!role) return false
+  const { permissions, fieldPermissions } = live()
+  if (role === 'teacher') return fieldPermissions.teachersSeeFeeStatus
+  const row = APP_ROLE_PERMISSION[role]
+  return Boolean(row && permissions[row].fin?.includes('view'))
+}
+
+/** Settings → Audit log, newest first (the later entry first within the same minute). */
+export function getAuditLog(): AuditEntry[] {
+  return [...live().auditLog].reverse().sort((a, b) => b.at.localeCompare(a.at))
+}
+
+export interface AppUserRow {
+  id: string
+  loginId?: string
+  staffId?: string
+  name: string
+  email: string
+  role?: LoginRole
+  status: UserLogin['status'] | 'none'
+  designation?: string
+  department?: string
+  lastActive?: string
+  invitedOn?: string
+}
+
+/** Everyone on the staff list with their login (or "none"), then invited people who aren't on the staff list. */
+export function getAppUsers(): AppUserRow[] {
+  const logins = live().userLogins
+  const fromStaff = getAllStaff().map((s): AppUserRow => {
+    const l = logins.find((x) => x.staffId === s.id)
+    return {
+      id: l?.id ?? `staff-${s.id}`,
+      loginId: l?.id,
+      staffId: s.id,
+      name: s.name,
+      email: l?.email ?? opsEmailFor(s.name),
+      role: l?.role,
+      status: l?.status ?? 'none',
+      designation: s.designation,
+      department: s.department,
+      lastActive: l?.lastActive,
+      invitedOn: l?.invitedOn,
+    }
+  })
+  const others = logins
+    .filter((l) => !l.staffId)
+    .map((l): AppUserRow => ({ id: l.id, loginId: l.id, name: l.name, email: l.email, role: l.role, status: l.status, lastActive: l.lastActive, invitedOn: l.invitedOn }))
+  return [...fromStaff, ...others]
+}
+
+const OPS_CHANNEL_LABEL: Record<string, string> = { app: 'Parent app', sms: 'SMS', whatsapp: 'WhatsApp' }
+
+/** The go-live checklist: the wizard's steps plus what the school needs before parents are invited. */
+export function getSetupChecklist(activeModules: Partial<Record<ModuleKey, boolean>>): ComplianceCheck[] {
+  const { schoolProfile: p, setupDraft: d, setupStepsDone: done, integrations, userLogins } = live()
+  const feesOn = activeModules.fin !== false
+  const step = (n: number) => ({ label: 'Fix', to: `/admin/setup?step=${n}` })
+  const settings = (section: string) => ({ label: 'Fix', to: `/admin/settings?section=${section}` })
+  const profileGaps = [!p.name.trim() && 'name', !p.address.trim() && 'address', !p.phone.trim() && 'phone', !p.email.trim() && 'email'].filter(Boolean)
+  const classes = [...new Set(schoolSections.map((s) => s.className))].sort((a, b) => Number(a) - Number(b))
+  const noSubjects = classes.filter((c) => !d.classSubjects[c]?.length)
+  const payment = integrations.find((i) => i.id === 'payment')
+  const pendingDlt = opsDltTemplates.filter((t) => t.status === 'pending').length
+  const apaar = getMissingApaarStudents().length
+  const keyLogins = (['principal', 'accountant'] as const).every((r) => userLogins.some((l) => l.role === r && l.status === 'active'))
+  const checks: (ComplianceCheck | false)[] = [
+    profileGaps.length
+      ? opsCheck('profile', 'School profile', 'missing', `Add the school's ${profileGaps.join(', ')}`, step(1))
+      : opsCheck('profile', 'School profile', 'complete', `${p.name} · ${p.board} · ${p.academicYear}`),
+    d.terms.length
+      ? opsCheck('year', 'Academic year and terms', 'complete', `${formatDate(parseISODate(d.yearStart), { year: true })} to ${formatDate(parseISODate(d.yearEnd), { year: true })} · ${d.terms.length} terms`)
+      : opsCheck('year', 'Academic year and terms', 'missing', 'Add at least one term', step(2)),
+    noSubjects.length
+      ? opsCheck('classes', 'Classes, sections and subjects', 'missing', `No subjects yet for Class ${noSubjects.join(', ')}`, step(3))
+      : opsCheck('classes', 'Classes, sections and subjects', 'complete', `${schoolSections.length} sections in Classes 1–10, subjects set for every class`),
+    opsCheck('staff', 'Staff', 'complete', `${getAllStaff().length} staff on the list · ${userLogins.filter((l) => l.status === 'active').length} logins active`),
+    opsCheck('students', 'Students', 'complete', `${opsFormatNumber(d.studentImport.rows)} students in ${schoolSections.length} sections`),
+    apaar > 0 && opsCheck('apaar', 'APAAR IDs', 'attention', `Missing for ${opsCount(apaar, 'student')}. You can go live and add them later.`, { label: 'Fix', to: '/admin/reports/data-gaps' }),
+    !feesOn
+      ? opsCheck('fees', 'Fee structure', 'complete', 'Skipped: the Fees module is switched off')
+      : done < 6
+        ? opsCheck('fees', 'Fee structure', 'missing', 'Confirm the fee structure for Classes 1–10', step(6))
+        : d.feeSkipped
+          ? opsCheck('fees', 'Fee structure', 'missing', 'Skipped while Fees was off. Confirm it now that Fees is on.', step(6))
+          : opsCheck('fees', 'Fee structure', 'complete', 'Classes 1–10, three instalments (10 Jun, 10 Jul, 15 Sep)'),
+    done < 7
+      ? opsCheck('messages', 'Messages and languages', 'missing', 'Choose how parents hear from the school', step(7))
+      : opsCheck('messages', 'Messages and languages', 'complete', `${d.channels.map((c) => OPS_CHANNEL_LABEL[c] ?? c).join(', ')} · parents' language ${d.parentLanguage}`),
+    feesOn &&
+      (payment?.connected
+        ? opsCheck('payment', 'Payment gateway', 'complete', `${payment.config.provider || 'Gateway'} connected, so parents can pay online`)
+        : opsCheck('payment', 'Payment gateway', 'missing', "Not connected, so parents can't pay fees online", settings('integrations'))),
+    pendingDlt
+      ? opsCheck('dlt', 'SMS templates', 'attention', `${pendingDlt} of ${opsDltTemplates.length} DLT templates still waiting for approval`, settings('integrations'))
+      : opsCheck('dlt', 'SMS templates', 'complete', 'Every DLT template is approved'),
+    keyLogins
+      ? opsCheck('logins', 'Principal and accountant logins', 'complete', 'Both are active')
+      : opsCheck('logins', 'Principal and accountant logins', 'missing', 'The principal or the accountant has no active login', settings('users')),
+  ]
+  return checks.filter((c): c is ComplianceCheck => Boolean(c))
 }
 // #endregion track-ops selectors
