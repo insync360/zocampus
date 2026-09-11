@@ -96,6 +96,8 @@ interface DataCollections {
   studentRemarks: StudentRemark[]
   /** Staff reimbursement claims (Me → Claims). */
   claims: ReimbursementClaim[]
+  /** Questions asked on Ask AI this session, oldest first. The answers are worked out from live data when shown. */
+  copilotQuestions: { id: string; text: string; at: string }[]
   // #endregion track-staff collections
   // #region track-console collections
   /** Setup wizard steps completed (of SETUP_STEPS.total). The dashboard banner shows until all are done. */
@@ -187,6 +189,10 @@ interface DataActions {
   setClaimStatus: (id: string, status: ReimbursementClaim['status']) => void
   /** The principal approves a class's submitted marks, or sends them back: the submission is removed and the teacher can edit again. */
   decideMarkSubmission: (input: { examId: string; sectionId: string; subjectId: string; decision: 'approved' | 'returned'; by: string }) => void
+  /** Adds a question to the Ask AI chat, stamped TODAY_ISO + NOW_TIME. */
+  askCopilotQuestion: (text: string) => { id: string; text: string; at: string }
+  /** "New chat" on Ask AI. */
+  clearCopilotQuestions: () => void
   // #endregion track-staff action types
   // #region track-console action types
   /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
@@ -283,6 +289,7 @@ function initial(): DataCollections {
     markSubmissions: [] as MarkSubmission[],
     studentRemarks,
     claims: reimbursementClaims,
+    copilotQuestions: [] as { id: string; text: string; at: string }[],
     // #endregion track-staff initial
     // #region track-console initial
     setupStepsDone: SETUP_STEPS.completed,
@@ -548,6 +555,12 @@ export const useDataStore = create<DataState>()((set, get) => ({
             : s.markSubmissions.map((m) => (same(m) ? { ...m, status: 'approved' as const, decidedBy: by } : m)),
       }
     }),
+  askCopilotQuestion: (text) => {
+    const created = { id: newId('ask'), text: text.trim(), at: `${TODAY_ISO}T${NOW_TIME}` }
+    set((s) => ({ copilotQuestions: [...s.copilotQuestions, created] }))
+    return created
+  },
+  clearCopilotQuestions: () => set({ copilotQuestions: [] }),
   // #endregion track-staff actions
   // #region track-console actions
   setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),

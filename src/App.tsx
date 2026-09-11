@@ -21,6 +21,7 @@ import StaffMe from '@/pages/staff/me/StaffMe'
 import PrincipalAcademics from '@/pages/staff/principal/PrincipalAcademics'
 import PrincipalPeople from '@/pages/staff/principal/PrincipalPeople'
 import PrincipalMoney from '@/pages/staff/principal/PrincipalMoney'
+import AskAi from '@/pages/staff/principal/AskAi'
 // #endregion track-staff imports
 // #region track-console imports
 import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
@@ -52,6 +53,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/staff/academics': <PrincipalAcademics />,
   '/staff/people': <PrincipalPeople />,
   '/staff/money': <PrincipalMoney />,
+  '/staff/ask': <AskAi />,
   // #endregion track-staff screens
   // #region track-console screens
   '/admin': <AdminDashboard />,
