@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
-import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
+import { formatDate, formatMonthYear, monthName, parseISODate } from '@/lib/format'
 import {
   attendancePctOf,
   fullName,
@@ -13,27 +13,39 @@ import {
   TODAY_ISO,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useT, type Key } from '@/i18n'
 import { EmptyState, PageHeader, SectionCard, StatTileLight, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
-import { AttendanceCalendar, DAY_META, kindOf, LEAVE_STATUS, leaveCovering, type DayKind } from './AttendanceCalendar'
+import { ApplyLeavePanel, useLeaveReasonLabel } from '@/components/parent/ApplyLeavePanel'
+import {
+  AttendanceCalendar,
+  DAY_META,
+  kindOf,
+  LEAVE_STATUS,
+  leaveCovering,
+  useDayLabel,
+  useLeaveStatusLabel,
+  type DayKind,
+} from './AttendanceCalendar'
 
 /** The academic year starts in April; the calendar can't go past the current month. */
 const FIRST_MONTH = '2026-04'
 const CURRENT_MONTH = TODAY_ISO.slice(0, 7)
 
-function band(pct: number): { variant: StatusKey; label: string } {
-  if (pct >= 90) return { variant: 'good', label: 'On track' }
-  if (pct >= 75) return { variant: 'warn', label: 'Needs attention' }
-  return { variant: 'bad', label: 'Below 75%' }
+function band(pct: number): { variant: StatusKey; key: Key<'parentCore'> } {
+  if (pct >= 90) return { variant: 'good', key: 'att.band.good' }
+  if (pct >= 75) return { variant: 'warn', key: 'att.band.warn' }
+  return { variant: 'bad', key: 'att.band.bad' }
 }
-
-const range = (from: string, to: string) =>
-  from === to ? formatDate(parseISODate(from)) : `${formatDate(parseISODate(from))} to ${formatDate(parseISODate(to))}`
 
 /** /parent/attendance: month calendar (60%) and summary (40%) for the selected child. */
 export default function ParentAttendance() {
   useLiveData()
+  const t = useT('parentCore')
+  const c = useT('common')
+  const dayLabel = useDayLabel()
+  const leaveStatusLabel = useLeaveStatusLabel()
+  const reasonLabel = useLeaveReasonLabel()
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
@@ -41,16 +53,19 @@ export default function ParentAttendance() {
   const [leave, setLeave] = useState({ open: false, from: TODAY_ISO, to: TODAY_ISO })
 
   const children = user ? getChildrenOf(user.id) : []
-  const child = children.find((c) => c.id === selectedId) ?? children[0]
+  const child = children.find((ch) => ch.id === selectedId) ?? children[0]
   if (!child) {
     return (
       <EmptyState
-        title="No children linked yet"
-        description="Ask the school office to link your child to this account."
-        action={{ label: 'Switch role', onClick: () => navigate('/switch') }}
+        title={t('noChild.title')}
+        description={t('noChild.description')}
+        action={{ label: t('noChild.switchRole'), onClick: () => navigate('/switch') }}
       />
     )
   }
+
+  const range = (from: string, to: string) =>
+    from === to ? formatDate(parseISODate(from)) : t('range', { from: formatDate(parseISODate(from)), to: formatDate(parseISODate(to)) })
 
   const requested = params.get('month')
   const month = requested && /^\d{4}-\d{2}$/.test(requested) && requested >= FIRST_MONTH && requested <= CURRENT_MONTH ? requested : CURRENT_MONTH
@@ -78,7 +93,7 @@ export default function ParentAttendance() {
   const onLeave = count('leave')
   const late = count('late')
   const monthPct = working ? attendancePctOf(monthRecords) : null
-  const monthName = formatMonthYear(month).split(' ')[0]
+  const monthLabel = monthName(Number(month.slice(5, 7)) - 1, 'long')
 
   // ── Term view ──
   const allRecords = getDailyAttendance(child.id, '')
@@ -91,7 +106,10 @@ export default function ParentAttendance() {
 
   return (
     <>
-      <PageHeader title="Attendance" subtitle={`${fullName(child)} · Class ${sectionLabel(child.sectionId)} · Roll ${child.rollNo}`} />
+      <PageHeader
+        title={c('attendance')}
+        subtitle={`${fullName(child)} · ${t('classRoll', { section: sectionLabel(child.sectionId), roll: child.rollNo })}`}
+      />
 
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
         {/* ── Left (60%): calendar and leave requests ── */}
@@ -106,30 +124,32 @@ export default function ParentAttendance() {
             onAddReason={(iso) => openLeave(iso)}
           />
 
-          <SectionCard title="Leave requests" aside={requests.length ? String(requests.length) : undefined}>
+          <SectionCard title={t('att.leaveRequests')} aside={requests.length ? String(requests.length) : undefined}>
             {requests.length ? (
               <ul className="divide-y divide-line">
-                {requests.map((l) => (
-                  <li key={l.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink">{range(l.from, l.to)}</p>
-                      <p className="truncate text-xs text-ink3">
-                        {l.reason}
-                        {l.note ? ` · ${l.note}` : ''} · Requested {formatDate(parseISODate(l.appliedOn))}
-                      </p>
-                    </div>
-                    <StatusPill variant={LEAVE_STATUS[l.status].pill} size="sm">
-                      {LEAVE_STATUS[l.status].label}
-                    </StatusPill>
-                  </li>
-                ))}
+                {requests.map((l) => {
+                  const detail = `${reasonLabel(l.reason)}${l.note ? ` · ${l.note}` : ''} · ${t('att.requested', { date: formatDate(parseISODate(l.appliedOn)) })}`
+                  return (
+                    <li key={l.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-ink">{range(l.from, l.to)}</p>
+                        <p className="truncate text-xs text-ink3" title={detail}>
+                          {detail}
+                        </p>
+                      </div>
+                      <StatusPill variant={LEAVE_STATUS[l.status].pill} size="sm">
+                        {leaveStatusLabel(l.status)}
+                      </StatusPill>
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <EmptyState
                 compact
-                title="No leave requests yet"
-                description={`Apply leave when ${child.firstName} will miss school.`}
-                action={{ label: 'Apply leave', onClick: () => openLeave() }}
+                title={t('att.noRequestsTitle')}
+                description={t('att.noRequestsDesc', { name: child.firstName })}
+                action={{ label: t('applyLeave'), onClick: () => openLeave() }}
               />
             )}
           </SectionCard>
@@ -138,36 +158,53 @@ export default function ParentAttendance() {
         {/* ── Right (40%): summary ── */}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
-            <StatTileLight compact module="att" label="Working days" value={String(working)} sub={`In ${monthName}`} icon={false} />
-            <StatTileLight compact module="att" label="Present" value={String(present)} sub={halfDays ? `+ ${halfDays} half ${halfDays === 1 ? 'day' : 'days'}` : 'Full days'} icon={false} />
-            <StatTileLight compact module="att" label="Absent" value={String(absent + onLeave)} sub={onLeave ? `${onLeave} on approved leave` : 'Days missed'} icon={false} />
-            <StatTileLight compact module="att" label="Late" value={String(late)} sub="After the bell" icon={false} />
+            <StatTileLight compact module="att" label={t('att.workingDays')} value={String(working)} sub={t('att.inMonth', { month: monthLabel })} icon={false} />
+            <StatTileLight
+              compact
+              module="att"
+              label={c('att.present')}
+              value={String(present)}
+              sub={halfDays ? t('att.plusHalfDays', { count: halfDays }) : t('att.fullDays')}
+              icon={false}
+            />
+            <StatTileLight
+              compact
+              module="att"
+              label={c('att.absent')}
+              value={String(absent + onLeave)}
+              sub={onLeave ? t('att.onApprovedLeave', { count: onLeave }) : t('att.daysMissed')}
+              icon={false}
+            />
+            <StatTileLight compact module="att" label={c('att.late')} value={String(late)} sub={t('att.afterBell')} icon={false} />
           </div>
 
           <section className="rounded-card border border-line bg-paper p-5">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold text-ink2">{formatMonthYear(month)}</p>
                 <p className="mt-1 text-5xl leading-none font-extrabold tracking-tight text-ink tabular-nums">{monthPct == null ? '—' : `${monthPct}%`}</p>
-                <p className="mt-2 text-sm text-ink3">
-                  {termPct}% this term · board exams need 75%
-                </p>
+                <p className="mt-2 text-sm text-ink3">{t('att.termLine', { pct: termPct })}</p>
               </div>
-              {monthPct == null ? <StatusPill>No records</StatusPill> : <StatusPill variant={band(monthPct).variant}>{band(monthPct).label}</StatusPill>}
+              {monthPct == null ? (
+                <StatusPill>{t('att.noRecords')}</StatusPill>
+              ) : (
+                <StatusPill variant={band(monthPct).variant}>{t(band(monthPct).key)}</StatusPill>
+              )}
             </div>
           </section>
 
           <Button size="lg" className="w-full" onClick={() => openLeave()}>
             <Plus />
-            Apply leave
+            {t('applyLeave')}
           </Button>
 
-          <SectionCard title="Recent absences">
+          <SectionCard title={t('att.recentAbsences')}>
             {recentAbsences.length ? (
               <ul className="divide-y divide-line">
                 {recentAbsences.map((r) => {
                   const lv = leaveCovering(leaves, r.date)
-                  const meta = DAY_META[kindOf(r, lv)]
+                  const kind = kindOf(r, lv)
+                  const why = lv ? `${reasonLabel(lv.reason)}${lv.status === 'pending' ? ` · ${t('att.waitingSuffix')}` : ''}` : t('att.noReason')
                   return (
                     <li key={r.id}>
                       <button
@@ -177,12 +214,12 @@ export default function ParentAttendance() {
                       >
                         <span className="min-w-0">
                           <span className="block text-sm font-semibold text-ink">{formatDate(parseISODate(r.date))}</span>
-                          <span className="block truncate text-xs text-ink3">
-                            {lv ? `${lv.reason}${lv.status === 'pending' ? ' · waiting for class teacher' : ''}` : 'No reason recorded'}
+                          <span className="block truncate text-xs text-ink3" title={why}>
+                            {why}
                           </span>
                         </span>
-                        <StatusPill variant={meta.pill} size="sm">
-                          {meta.label}
+                        <StatusPill variant={DAY_META[kind].pill} size="sm">
+                          {dayLabel(kind)}
                         </StatusPill>
                       </button>
                     </li>
@@ -192,9 +229,9 @@ export default function ParentAttendance() {
             ) : (
               <EmptyState
                 compact
-                title="No absences this term"
-                description={`${child.firstName} hasn't missed a day. Apply leave if a day off is coming up.`}
-                action={{ label: 'Apply leave', onClick: () => openLeave() }}
+                title={t('att.noAbsencesTitle')}
+                description={t('att.noAbsencesDesc', { name: child.firstName })}
+                action={{ label: t('applyLeave'), onClick: () => openLeave() }}
               />
             )}
           </SectionCard>

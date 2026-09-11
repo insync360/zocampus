@@ -55,7 +55,7 @@ const kn: Translation<typeof en> = {
   unreadDot: 'ಓದಿಲ್ಲ',
 
   language: 'ಭಾಷೆ',
-  languageSet: 'ಭಾಷೆಯನ್ನು {language} ಗೆ ಬದಲಿಸಲಾಗಿದೆ',
+  languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',
   consoleEnglish: 'ಕನ್ಸೋಲ್ ಸದ್ಯಕ್ಕೆ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲೇ ಇರುತ್ತದೆ. ನಿಮ್ಮ ಆಯ್ಕೆ ಪೋಷಕರ ಮತ್ತು ಸಿಬ್ಬಂದಿ ಪೋರ್ಟಲ್‌ಗಳಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.',
   switchRole: 'ಪಾತ್ರ ಬದಲಿಸಿ',
   dev: 'Dev',

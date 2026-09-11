@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -23,12 +24,14 @@ interface FilterBarProps {
 const ALL = '__all'
 
 export function FilterBar({ filters, values, onChange, actions, className }: FilterBarProps) {
+  const t = useT('ui')
+  const c = useT('common')
   const set = (id: string, value: string | boolean | undefined) => onChange({ ...values, [id]: value })
 
   const applied = filters.flatMap((f) => {
     const v = values[f.id]
     if (v === undefined || v === '' || v === false) return []
-    if (f.type === 'search') return [{ id: f.id, text: `${f.label ?? 'Search'}: “${v}”` }]
+    if (f.type === 'search') return [{ id: f.id, text: `${f.label ?? c('search')}: “${v}”` }]
     if (f.type === 'toggle') return [{ id: f.id, text: f.label }]
     const option = f.options.find((o) => o.value === v)
     return [{ id: f.id, text: `${f.label}: ${option?.label ?? v}` }]
@@ -43,8 +46,8 @@ export function FilterBar({ filters, values, onChange, actions, className }: Fil
               <div key={f.id} className="relative w-64 max-w-full">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink3" aria-hidden />
                 <Input
-                  aria-label={f.label ?? 'Search'}
-                  placeholder={f.placeholder ?? 'Search'}
+                  aria-label={f.label ?? c('search')}
+                  placeholder={f.placeholder ?? c('search')}
                   value={(values[f.id] as string | undefined) ?? ''}
                   onChange={(e) => set(f.id, e.target.value || undefined)}
                   className="bg-paper pl-9"
@@ -64,7 +67,7 @@ export function FilterBar({ filters, values, onChange, actions, className }: Fil
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>{f.allLabel ?? 'All'}</SelectItem>
+                  <SelectItem value={ALL}>{f.allLabel ?? c('all')}</SelectItem>
                   {f.options.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
                       {o.label}
@@ -95,14 +98,14 @@ export function FilterBar({ filters, values, onChange, actions, className }: Fil
       </div>
 
       {applied.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Applied filters">
+        <div className="flex flex-wrap items-center gap-2" aria-label={t('filterBar.applied')}>
           {applied.map((a) => (
             <button
               key={a.id}
               type="button"
               onClick={() => set(a.id, undefined)}
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-paper2 py-1 pr-1.5 pl-2.5 text-xs font-semibold text-ink2 ring-1 ring-line ring-inset hover:bg-line"
-              aria-label={`Remove filter ${a.text}`}
+              aria-label={t('filterBar.remove', { filter: a.text })}
             >
               {a.text}
               <X className="size-3.5" aria-hidden />
@@ -113,7 +116,7 @@ export function FilterBar({ filters, values, onChange, actions, className }: Fil
             onClick={() => onChange({})}
             className="cursor-pointer rounded-sm px-1 text-xs font-semibold text-role hover:underline"
           >
-            Clear
+            {t('filterBar.clear')}
           </button>
         </div>
       )}

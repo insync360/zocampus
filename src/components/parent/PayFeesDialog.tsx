@@ -2,21 +2,28 @@ import { useEffect, useState } from 'react'
 import { CircleCheck, CreditCard, Download, Landmark, LoaderCircle, Smartphone, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { amountInWords, formatDate, formatINR, formatTime, parseISODate } from '@/lib/format'
-import { instalmentRemaining, PAYMENT_MODE_LABEL } from '@/lib/fees'
+import { instalmentRemaining } from '@/lib/fees'
 import { getFeeAccount, type Payment, type PaymentMode, type Student } from '@/mock'
 import { useDataStore } from '@/store'
+import { translate, useT, type Key, type TFunction } from '@/i18n'
 import { Dialog, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-const STEPS = ['Amount', 'Processing', 'Receipt']
-const TITLES = ['Pay fees', 'Processing payment', 'Payment successful']
-const METHODS: { mode: PaymentMode; label: string; hint: string; icon: LucideIcon }[] = [
-  { mode: 'upi', label: 'UPI', hint: 'GPay, PhonePe, Paytm or any UPI app', icon: Smartphone },
-  { mode: 'card', label: 'Card', hint: 'Debit or credit card', icon: CreditCard },
-  { mode: 'netbanking', label: 'Net banking', hint: 'All major Indian banks', icon: Landmark },
+const METHODS: { mode: PaymentMode; hint: Key<'parentCore'>; icon: LucideIcon }[] = [
+  { mode: 'upi', hint: 'pay.hint.upi', icon: Smartphone },
+  { mode: 'card', hint: 'pay.hint.card', icon: CreditCard },
+  { mode: 'netbanking', hint: 'pay.hint.netbanking', icon: Landmark },
 ]
+
+/** Translation key for a payment mode (PAYMENT_MODE_LABEL in src/lib/fees.ts has the English). */
+export const modeKey = (mode: PaymentMode) => `mode.${mode}` as const
+
+/** Fee heads, instalments ("Term 2") and concessions are data from the fee structure, so they print as stored, like subjects. */
+export function feeName(name: string, _t: TFunction<'parentCore'>): string {
+  return name
+}
 
 interface PayFeesDialogProps {
   open: boolean
@@ -31,6 +38,8 @@ interface PayFeesDialogProps {
  * store the moment it succeeds, so closing the dialog on the receipt step never loses it.
  */
 export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: PayFeesDialogProps) {
+  const t = useT('parentCore')
+  const c = useT('common')
   const payFees = useDataStore((s) => s.payFees)
   const [step, setStep] = useState(0)
   const [amountText, setAmountText] = useState(String(defaultAmount))
@@ -42,7 +51,9 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
   const due = account?.due ?? 0
   const nextInstalment = account?.instalments.find((i) => instalmentRemaining(i) > 0)
   const amount = Number(amountText || 0)
-  const error = !amount ? 'Enter the amount to pay.' : amount > due ? `The most you can pay now is ${formatINR(due)}.` : ''
+  const error = !amount ? t('pay.errEnter') : amount > due ? t('pay.errMax', { amount: formatINR(due) }) : ''
+  const steps = [c('amount'), t('pay.step.processing'), t('pay.step.receipt')]
+  const titles = [t('pay.title.pay'), t('pay.title.processing'), t('pay.title.success')]
 
   // Fresh form every time the dialog opens.
   useEffect(() => {
@@ -63,7 +74,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
         setPayment(result)
         setStep(2)
       } else {
-        toast.error('Payment failed', { description: 'Nothing is due right now.' })
+        toast.error(translate('parentCore', 'pay.failed'), { description: translate('parentCore', 'pay.nothingDue') })
         setStep(0)
       }
     }, 1500)
@@ -75,35 +86,35 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
     if (!error) setStep(1)
   }
 
-  const chips: [string, number][] = [['Full due', due]]
-  if (nextInstalment && instalmentRemaining(nextInstalment) !== due) chips.push([nextInstalment.name, instalmentRemaining(nextInstalment)])
+  const chips: [string, number][] = [[t('pay.fullDue'), due]]
+  if (nextInstalment && instalmentRemaining(nextInstalment) !== due) chips.push([feeName(nextInstalment.name, t), instalmentRemaining(nextInstalment)])
 
   return (
     <Dialog
       open={open}
       // Can't be dismissed while the payment is processing.
       onOpenChange={(o) => step !== 1 && onOpenChange(o)}
-      steps={STEPS}
+      steps={steps}
       currentStep={step}
-      title={TITLES[step]}
-      description={step === 0 ? `${student.firstName} ${student.lastName} · ${formatINR(due)} due` : undefined}
+      title={titles[step]}
+      description={step === 0 ? t('pay.desc', { name: `${student.firstName} ${student.lastName}`, amount: formatINR(due) }) : undefined}
       footer={
         step === 0 ? (
           <>
             <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {c('cancel')}
             </Button>
             <Button className="bg-fin text-white hover:bg-fin/90" onClick={submit}>
-              Pay {amount ? formatINR(amount) : ''}
+              {amount ? t('payAmount', { amount: formatINR(amount) }) : t('pay.pay')}
             </Button>
           </>
         ) : step === 2 && payment ? (
           <>
-            <Button variant="outline" onClick={() => toast.success('Receipt downloaded', { description: payment.receiptNo })}>
+            <Button variant="outline" onClick={() => toast.success(t('receiptDownloaded'), { description: payment.receiptNo })}>
               <Download />
-              Download receipt
+              {t('downloadReceipt')}
             </Button>
-            <Button onClick={() => onOpenChange(false)}>Done</Button>
+            <Button onClick={() => onOpenChange(false)}>{c('done')}</Button>
           </>
         ) : undefined
       }
@@ -112,7 +123,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pay-amount" className="text-ink2">
-              Amount
+              {c('amount')}
             </Label>
             <div className="relative">
               <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-lg font-bold text-ink3">₹</span>
@@ -144,13 +155,13 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
                   {label} · {formatINR(value)}
                 </button>
               ))}
-              <span className="text-xs font-medium text-ink2">Partial payment allowed</span>
+              <span className="text-xs font-medium text-ink2">{t('pay.partial')}</span>
             </div>
           </div>
 
           <fieldset>
-            <legend className="mb-2 text-sm font-medium text-ink2">Payment method</legend>
-            <div role="radiogroup" aria-label="Payment method" className="grid gap-2">
+            <legend className="mb-2 text-sm font-medium text-ink2">{t('pay.method')}</legend>
+            <div role="radiogroup" aria-label={t('pay.method')} className="grid gap-2">
               {METHODS.map((m) => {
                 const on = mode === m.mode
                 return (
@@ -170,8 +181,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
                     </span>
                     <m.icon className="size-5 shrink-0 text-ink2" aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-ink">{m.label}</span>
-                      <span className="block text-xs text-ink3">{m.hint}</span>
+                      <span className="block text-sm font-semibold text-ink">{t(modeKey(m.mode))}</span>
+                      <span className="block text-xs text-ink3">{t(m.hint)}</span>
                     </span>
                   </button>
                 )
@@ -184,10 +195,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
       {step === 1 && (
         <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 py-10 text-center">
           <LoaderCircle className="size-10 animate-spin text-role" aria-hidden />
-          <p className="text-sm font-semibold text-ink">
-            Processing {formatINR(amount)} by {PAYMENT_MODE_LABEL[mode]}…
-          </p>
-          <p className="text-xs text-ink3">Please don't close this window.</p>
+          <p className="text-sm font-semibold text-ink">{t('pay.processing', { amount: formatINR(amount), mode: t(modeKey(mode)) })}</p>
+          <p className="text-xs text-ink3">{t('pay.dontClose')}</p>
         </div>
       )}
 
@@ -196,14 +205,14 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
           <span className="flex size-16 items-center justify-center rounded-full ring-4 ring-good/20">
             <CircleCheck className="size-14 text-good" strokeWidth={1.75} aria-hidden />
           </span>
-          <p className="mt-3 text-2xl font-extrabold text-ink">Paid {formatINR(payment.amount)}</p>
+          <p className="mt-3 text-2xl font-extrabold text-ink">{t('pay.paid', { amount: formatINR(payment.amount) })}</p>
           <p className="text-sm text-ink3">{amountInWords(payment.amount)}</p>
           <dl className="mt-5 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-card bg-paper2 p-4 text-left text-sm">
-            <Detail label="Receipt number" value={payment.receiptNo} />
-            <Detail label="Date and time" value={`${formatDate(parseISODate(payment.date), { year: true })}, ${payment.time ? formatTime(payment.time) : ''}`} />
-            <Detail label="Paid by" value={PAYMENT_MODE_LABEL[payment.mode]} />
-            <Detail label="Towards" value={payment.head} />
-            <Detail label="Balance due" value={formatINR(due)} />
+            <Detail label={t('pay.receiptNumber')} value={payment.receiptNo} />
+            <Detail label={t('pay.dateTime')} value={`${formatDate(parseISODate(payment.date), { year: true })}, ${payment.time ? formatTime(payment.time) : ''}`} />
+            <Detail label={t('pay.paidBy')} value={t(modeKey(payment.mode))} />
+            <Detail label={t('pay.towards')} value={feeName(payment.head, t)} />
+            <Detail label={t('pay.balanceDue')} value={formatINR(due)} />
           </dl>
         </div>
       )}
@@ -213,9 +222,9 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-xs text-ink3">{label}</dt>
-      <dd className="font-semibold text-ink">{value}</dd>
+      <dd className="font-semibold break-words text-ink">{value}</dd>
     </div>
   )
 }

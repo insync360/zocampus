@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 
 interface MasterDetailProps {
@@ -16,6 +17,7 @@ interface MasterDetailProps {
 /** List column (360px) on the left, detail fills the rest. */
 export function MasterDetail({ list, detail, listTitle, collapsible, defaultCollapsed = false, className }: MasterDetailProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const t = useT('ui')
   const showHeader = Boolean(listTitle) || collapsible
 
   return (
@@ -32,7 +34,7 @@ export function MasterDetail({ list, detail, listTitle, collapsible, defaultColl
             <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line pr-2 pl-4">
               <span className="truncate text-sm font-bold text-ink">{listTitle}</span>
               {collapsible && (
-                <Button variant="ghost" size="icon-sm" aria-label="Hide list" onClick={() => setCollapsed(true)}>
+                <Button variant="ghost" size="icon-sm" aria-label={t('masterDetail.hideList')} onClick={() => setCollapsed(true)}>
                   <PanelLeftClose />
                 </Button>
               )}
@@ -46,7 +48,7 @@ export function MasterDetail({ list, detail, listTitle, collapsible, defaultColl
           <div className="border-b border-line px-3 py-2">
             <Button variant="ghost" size="sm" onClick={() => setCollapsed(false)}>
               <PanelLeftOpen />
-              Show list
+              {t('masterDetail.showList')}
             </Button>
           </div>
         )}

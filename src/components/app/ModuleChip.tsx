@@ -1,15 +1,17 @@
 import { cn } from '@/lib/utils'
 import { MODULES, type ModuleKey } from '@/lib/design'
+import { useT } from '@/i18n'
 
 interface ModuleChipProps {
   module: ModuleKey
-  /** Defaults to the module name. */
+  /** Defaults to the module name (translated). */
   label?: string
   icon?: boolean
   className?: string
 }
 
 export function ModuleChip({ module, label, icon = true, className }: ModuleChipProps) {
+  const t = useT('ui')
   const m = MODULES[module]
   const Icon = m.icon
   return (
@@ -21,7 +23,7 @@ export function ModuleChip({ module, label, icon = true, className }: ModuleChip
       )}
     >
       {icon && <Icon className="size-3.5" aria-hidden />}
-      {label ?? m.name}
+      {label ?? t(`module.${module}`)}
     </span>
   )
 }

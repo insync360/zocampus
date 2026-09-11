@@ -1,13 +1,14 @@
 import { Fragment } from 'react'
 import { cn } from '@/lib/utils'
-import { formatDate, formatTime } from '@/lib/format'
+import { formatDate, formatTime, weekdayName } from '@/lib/format'
+import { useT } from '@/i18n'
 import { bellSchedule, getCurrentPeriod, getTeacherTimetable, lunchBreak, NOW_TIME, sectionLabel, subjectShort, TODAY } from '@/mock'
 import { EmptyState } from '@/components/app'
 
-const DAY_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
 /** The teacher's own week: Mon–Sat × 8 periods with lunch, today highlighted and the current period marked "Now". */
 export function MyTimetable({ teacherId }: { teacherId: string }) {
+  const t = useT('me')
+  const c = useT('common')
   const slots = getTeacherTimetable(teacherId)
   const today = TODAY.getDay() // 0 = Sunday
   const now = today === 0 ? undefined : getCurrentPeriod()
@@ -21,17 +22,15 @@ export function MyTimetable({ teacherId }: { teacherId: string }) {
   const free = days.length * bellSchedule.length - perWeek
 
   if (!perWeek) {
-    return <EmptyState module="aca" title="No periods this week" description="The office adds your periods when the timetable is published." />
+    return <EmptyState module="aca" title={t('tt.empty.title')} description={t('tt.empty.desc')} />
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-ink3">
-        {perWeek} periods a week · {free} free · week of {formatDate(days[0].date)}
-      </p>
+      <p className="text-sm text-ink3">{t('tt.summary', { count: perWeek, free, date: formatDate(days[0].date) })}</p>
       <div className="overflow-x-auto rounded-card border border-line bg-paper">
         <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
-          <caption className="sr-only">My weekly timetable</caption>
+          <caption className="sr-only">{t('tt.caption')}</caption>
           <colgroup>
             <col className="w-36" />
             {days.map((d) => (
@@ -41,13 +40,13 @@ export function MyTimetable({ teacherId }: { teacherId: string }) {
           <thead>
             <tr>
               <th scope="col" className="h-12 border-b border-line px-3 text-left text-xs font-semibold text-ink3">
-                Period
+                {c('period')}
               </th>
               {days.map((d) => (
                 <th key={d.day} scope="col" className={cn('border-b border-l border-line px-3 text-left', d.isToday && 'bg-role-tint')}>
-                  <span className={cn('block text-sm font-bold', d.isToday ? 'text-role' : 'text-ink')}>{DAY_NAMES[d.day]}</span>
+                  <span className={cn('block text-sm font-bold', d.isToday ? 'text-role' : 'text-ink')}>{weekdayName(d.day)}</span>
                   <span className="block text-xs font-medium text-ink3">
-                    {d.date.getDate()} {d.isToday && '· Today'}
+                    {d.date.getDate()} {d.isToday && `· ${c('today')}`}
                   </span>
                 </th>
               ))}
@@ -76,13 +75,17 @@ export function MyTimetable({ teacherId }: { teacherId: string }) {
                           <>
                             <span className="flex items-start justify-between gap-1">
                               <span className="font-semibold text-ink">{sectionLabel(slot.sectionId)}</span>
-                              {isNow && <span className="rounded-full bg-role px-1.5 text-[10px] leading-4 font-bold text-white">Now</span>}
+                              {isNow && <span className="shrink-0 rounded-full bg-role px-1.5 text-[10px] leading-4 font-bold text-white">{c('now')}</span>}
                             </span>
-                            <span className="block truncate text-xs text-ink2">{subjectShort(slot.subjectId)}</span>
-                            <span className="block truncate text-xs text-ink3">{slot.room}</span>
+                            <span className="block truncate text-xs text-ink2" title={subjectShort(slot.subjectId)}>
+                              {subjectShort(slot.subjectId)}
+                            </span>
+                            <span className="block truncate text-xs text-ink3" title={slot.room}>
+                              {slot.room}
+                            </span>
                           </>
                         ) : (
-                          <span className="text-xs text-ink3">Free</span>
+                          <span className="text-xs text-ink3">{t('tt.free')}</span>
                         )}
                       </td>
                     )
@@ -91,13 +94,13 @@ export function MyTimetable({ teacherId }: { teacherId: string }) {
                 {b.period === lunchBreak.afterPeriod && (
                   <tr>
                     <th scope="row" className="border-b border-line bg-paper2 px-3 py-2 text-left">
-                      <span className="block text-sm font-bold text-ink2">Lunch</span>
+                      <span className="block text-sm font-bold text-ink2">{c('lunch')}</span>
                       <span className="block text-xs font-medium text-ink3">
                         {formatTime(lunchBreak.startTime)}–{formatTime(lunchBreak.endTime)}
                       </span>
                     </th>
                     <td colSpan={6} className="border-b border-l border-line bg-paper2 px-3 text-center text-xs font-semibold tracking-wide text-ink3 uppercase">
-                      Lunch break
+                      {t('tt.lunchBreak')}
                     </td>
                   </tr>
                 )}
@@ -106,7 +109,7 @@ export function MyTimetable({ teacherId }: { teacherId: string }) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-ink3">Today's column is highlighted. "Now" marks the period in progress at {formatTime(NOW_TIME)}.</p>
+      <p className="text-xs text-ink3">{t('tt.note', { time: formatTime(NOW_TIME) })}</p>
     </div>
   )
 }

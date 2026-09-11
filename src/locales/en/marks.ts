@@ -1,4 +1,127 @@
 import type { Dict } from '../types'
 
 /** Teacher marks entry: exam selector, entry table, import and submit. */
-export default {} satisfies Dict
+export default {
+  // Page (TeacherMarks)
+  'empty.noClasses.title': 'No classes assigned yet',
+  'empty.noClasses.desc': 'Your classes and their exams appear here once the office adds you to the timetable.',
+  backToToday: 'Back to Today',
+  'empty.noExams.title': 'No exams for {section} yet',
+  'empty.noExams.desc': 'Exams appear here once the exam cell schedules them.',
+
+  // Selectors
+  'select.exam': 'Exam',
+  'select.classSubject': 'Class and subject',
+  'examStatus.draft': 'draft',
+  'examStatus.marks_entry': 'marks entry',
+  'examStatus.moderation': 'in moderation',
+  'examStatus.published': 'published, read-only',
+  'examStatus.submitted': 'submitted',
+  'examStatus.moderated': 'moderated',
+  'empty.notInExam.title': "{subject} isn't part of {exam}",
+  'empty.notInExam.desc': 'Pick another exam to enter or view marks.',
+  'empty.openExam': 'Open {exam}',
+
+  // Header status and actions
+  'pill.published': 'Published',
+  'pill.publishedOn': 'Published on {date}',
+  'pill.approvedPrincipal': 'Approved by the principal',
+  'pill.moderatedCell': 'Moderated by the exam cell',
+  'pill.awaitingHod': 'Submitted · awaiting HOD',
+  'pill.inModeration': 'In moderation',
+  'pill.unsaved': 'Unsaved changes',
+  'pill.notSubmitted': 'Not submitted',
+  'action.import': 'Import from Excel',
+  'action.saveDraft': 'Save draft',
+  'action.submit': 'Submit for moderation',
+
+  // Locked banner
+  'lock.published': 'Published to parents. These marks are read-only.',
+  'lock.publishedOn': 'Published to parents on {date}. These marks are read-only.',
+  'lock.moderatedBy': 'Completed and moderated by {name}, {when}. The marks stay locked.',
+  'lock.approvedBy': 'Submitted by {name}, {when}, and approved by {approver}. The marks stay locked.',
+  'lock.submittedBy': 'Submitted by {name}, {when}. The marks are locked while the HOD moderates them.',
+  'lock.inModeration': 'This exam is in moderation. Marks are read-only.',
+  'lock.theExamCell': 'the exam cell',
+  'lock.theTeacher': 'the teacher',
+  'lock.thePrincipal': 'the principal',
+
+  // Summary strip
+  'summary.aria': 'Marks summary',
+  'summary.max': 'Max marks',
+  'summary.maxSub': '{subject} paper · {term}',
+  'summary.date': 'Exam date',
+  'summary.entered': 'Entered',
+  'summary.enteredOf': '{entered} of {total} entered',
+  'summary.enteredAria': 'Marks entered',
+  'summary.everyone': 'Everyone entered',
+  'summary.left': '{count} left',
+  'summary.absent': '{count} absent',
+  'summary.toFix': '{count} to fix',
+  'summary.average': 'Class average',
+  'summary.averageEmpty': 'Appears as you enter marks',
+  'summary.averageSub': '{pct}% · {count} with marks',
+
+  // Entry table
+  keyboardHint: 'Enter or ↓ next student · ↑ back · Tab to Absent · typing replaces the value · paste a column from Excel to fill down',
+  continueFrom: 'Continue from roll {roll}',
+  'col.marks': 'Marks (out of {max})',
+  notEntered: 'Not entered',
+  'input.aria': 'Marks for {name}, roll {roll}, out of {max}',
+  'absent.aria': '{name} absent',
+  'table.label': '{exam} marks for {label}',
+  'table.empty.title': 'No students in this class',
+  'table.empty.desc': 'Students appear here once they are admitted to the section.',
+
+  // Validation (grading.ts)
+  'error.range': 'Enter 0 to {max}',
+  'error.aboveMax': 'Above max {max}',
+  'names.more': '{names} +{count} more',
+
+  // Toasts
+  'toast.pasted': { one: 'Pasted {count} mark', other: 'Pasted {count} marks' },
+  'toast.pastedRange': 'Rolls {from} to {to}',
+  'toast.pastedExtra': { one: '{count} extra value ignored', other: '{count} extra values ignored' },
+  'toast.fixFirst': { one: 'Fix {count} mark first', other: 'Fix {count} marks first' },
+  'toast.fixFirstDesc': 'Marks must be between 0 and {max}.',
+  'toast.draftSaved': 'Draft saved',
+  'toast.draftSavedDesc': '{label} · {entered} of {total} entered',
+  'toast.submitted': 'Marks submitted',
+  'toast.submittedDesc': '{exam} · {label} · sent to the HOD for moderation',
+  'toast.imported': 'Valid rows imported',
+  'toast.importedDesc': { one: '{count} mark filled in', other: '{count} marks filled in' },
+  'toast.importedSkipped': { one: '{count} row skipped, enter it by hand', other: '{count} rows skipped, enter those by hand' },
+
+  // Submit dialog
+  'submit.title': 'Submit {exam} marks for {label}?',
+  'submit.desc': 'After you submit, the marks are locked and go to the HOD for moderation.',
+  'submit.confirm': 'Submit marks',
+  'submit.highest': 'Highest',
+  'submit.lowest': 'Lowest',
+  'submit.counts': '{present} with marks · {absent} absent · {total} students',
+
+  // Import dialog
+  'import.steps.upload': 'Upload',
+  'import.steps.preview': 'Preview',
+  'import.title': 'Import marks from Excel',
+  'import.desc.upload': 'One row per {section} student: roll, name and marks out of {max}.',
+  'import.desc.preview': '{rows} rows read from {file} · {ready} ready · {problems} need fixing',
+  'import.previewAction': 'Preview',
+  'import.importValid': 'Import valid rows ({count})',
+  'import.ready': 'Ready to preview',
+  'import.removeFile': 'Remove {file}',
+  'import.drop': 'Drop your Excel file here',
+  'import.browse': 'or click to browse · .xlsx or .csv',
+  'import.templateToast': 'Template downloaded',
+  'import.templateDesc': 'Marks-template.xlsx · roll, name, marks',
+  'import.template': 'Download template',
+  'import.problemsAria': 'Rows that need fixing',
+  'import.row': 'Row {roll}',
+  'import.skipped': 'skipped',
+  'import.caption': 'Rows read from {file}',
+  'import.col.name': 'Name',
+  'import.col.check': 'Check',
+  'import.pillReady': 'Ready',
+  'import.error.overMax': 'Marks {marks} exceed max {max}',
+  'import.error.notFound': 'Roll {roll} not found',
+} satisfies Dict

@@ -1,6 +1,7 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getExamsForSection, getTeacherClassSubjects, sectionLabel, type ClassSubject } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useT } from '@/i18n'
 import { EmptyState, PageHeader } from '@/components/app'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { MarksEntry } from './MarksEntry'
@@ -13,6 +14,8 @@ export default function TeacherMarks() {
 
 function MarksPage() {
   useLiveData()
+  const t = useT('marks')
+  const c = useT('common')
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const [params, setParams] = useSearchParams()
@@ -36,12 +39,12 @@ function MarksPage() {
   if (!current) {
     return (
       <>
-        <PageHeader module="aca" title="Marks" />
+        <PageHeader module="aca" title={c('marks')} />
         <EmptyState
           module="aca"
-          title="No classes assigned yet"
-          description="Your classes and their exams appear here once the office adds you to the timetable."
-          action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+          title={t('empty.noClasses.title')}
+          description={t('empty.noClasses.desc')}
+          action={{ label: t('backToToday'), onClick: () => navigate('/staff') }}
         />
       </>
     )
@@ -54,12 +57,12 @@ function MarksPage() {
   if (!exam) {
     return (
       <>
-        <PageHeader module="aca" title="Marks" />
+        <PageHeader module="aca" title={c('marks')} />
         <EmptyState
           module="aca"
-          title={`No exams for ${sectionLabel(current.sectionId)} yet`}
-          description="Exams appear here once the exam cell schedules them."
-          action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+          title={t('empty.noExams.title', { section: sectionLabel(current.sectionId) })}
+          description={t('empty.noExams.desc')}
+          action={{ label: t('backToToday'), onClick: () => navigate('/staff') }}
         />
       </>
     )

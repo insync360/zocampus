@@ -2,29 +2,58 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
-import { formatDate, formatMonthYear, formatTime, parseISODate } from '@/lib/format'
+import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
 import { getDailyAttendance, getHoliday, getStudentLeaves, TODAY_ISO, type AttendanceRecord, type StudentLeaveRequest } from '@/mock'
+import { useT, type CommonKey } from '@/i18n'
 import { EmptyState, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useLeaveReasonLabel } from '@/components/parent/ApplyLeavePanel'
 
 export type DayKind = 'present' | 'absent' | 'late' | 'halfday' | 'leave' | 'holiday'
 
-/** Dot colours: status colours, blue (Students) for approved leave, grey for holidays. Half day is a half-filled green dot. */
+/**
+ * Dot colours: status colours, blue (Students) for approved leave, grey for holidays. Half day is a half-filled green dot.
+ * The English labels stay for screens that import them; parent screens print useDayLabel() instead.
+ */
 export const DAY_META: Record<DayKind, { label: string; pill: StatusKey; dot: string }> = {
-  present: { label: 'Present', pill: 'good', dot: 'bg-good' },
-  absent: { label: 'Absent', pill: 'bad', dot: 'bg-bad' },
-  late: { label: 'Late', pill: 'warn', dot: 'bg-warn' },
-  leave: { label: 'Approved leave', pill: 'neutral', dot: 'bg-stu' },
-  halfday: { label: 'Half day', pill: 'warn', dot: 'bg-[linear-gradient(90deg,var(--color-good)_50%,transparent_50%)] ring-1 ring-good ring-inset' },
-  holiday: { label: 'Holiday', pill: 'neutral', dot: 'bg-ink3/40' },
+  present: { label: 'Present', pill: 'good', dot: 'bg-good' }, // i18n-ignore: translated by useDayLabel
+  absent: { label: 'Absent', pill: 'bad', dot: 'bg-bad' }, // i18n-ignore
+  late: { label: 'Late', pill: 'warn', dot: 'bg-warn' }, // i18n-ignore
+  leave: { label: 'Approved leave', pill: 'neutral', dot: 'bg-stu' }, // i18n-ignore
+  halfday: { label: 'Half day', pill: 'warn', dot: 'bg-[linear-gradient(90deg,var(--color-good)_50%,transparent_50%)] ring-1 ring-good ring-inset' }, // i18n-ignore
+  holiday: { label: 'Holiday', pill: 'neutral', dot: 'bg-ink3/40' }, // i18n-ignore
 }
 
+/** English labels kept for other importers; parent screens print useLeaveStatusLabel() instead. */
 export const LEAVE_STATUS: Record<StudentLeaveRequest['status'], { label: string; pill: StatusKey }> = {
-  pending: { label: 'Waiting for class teacher', pill: 'neutral' },
-  approved: { label: 'Approved', pill: 'good' },
-  rejected: { label: 'Declined', pill: 'bad' },
+  pending: { label: 'Waiting for class teacher', pill: 'neutral' }, // i18n-ignore: translated by useLeaveStatusLabel
+  approved: { label: 'Approved', pill: 'good' }, // i18n-ignore
+  rejected: { label: 'Declined', pill: 'bad' }, // i18n-ignore
+}
+
+const COMMON_DAY: Record<Exclude<DayKind, 'leave'>, CommonKey> = {
+  present: 'att.present',
+  absent: 'att.absent',
+  late: 'att.late',
+  halfday: 'att.halfDay',
+  holiday: 'att.holiday',
+}
+
+/** DAY_META labels in the active language. */
+export function useDayLabel() {
+  const t = useT('parentCore')
+  const c = useT('common')
+  return (kind: DayKind) => (kind === 'leave' ? t('day.approvedLeave') : c(COMMON_DAY[kind]))
+}
+
+/** LEAVE_STATUS labels in the active language. */
+export function useLeaveStatusLabel() {
+  const t = useT('parentCore')
+  const c = useT('common')
+  return (status: StudentLeaveRequest['status']) =>
+    status === 'pending' ? t('leave.waitingForTeacher') : status === 'approved' ? c('status.approved') : c('status.declined')
 }
 
 /** The leave request (not declined) that covers a date, if any. */
@@ -45,7 +74,8 @@ export function shiftMonth(month: string, n: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** Monday first (0 = Sunday in weekdayName). */
+const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const LEGEND: DayKind[] = ['present', 'absent', 'late', 'leave', 'halfday', 'holiday']
 
 interface AttendanceCalendarProps {
@@ -61,6 +91,8 @@ interface AttendanceCalendarProps {
 }
 
 export function AttendanceCalendar({ studentId, firstName, month, minMonth, maxMonth, onMonthChange, onAddReason }: AttendanceCalendarProps) {
+  const t = useT('parentCore')
+  const dayLabel = useDayLabel()
   const [openIso, setOpenIso] = useState<string | null>(null)
   // One record per day: the latest register (a period absence overrides the morning register).
   const records = getDailyAttendance(studentId, month)
@@ -77,21 +109,21 @@ export function AttendanceCalendar({ studentId, firstName, month, minMonth, maxM
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-paper">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label="Previous month" disabled={month <= minMonth} onClick={() => onMonthChange(shiftMonth(month, -1))}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('cal.prevMonth')} disabled={month <= minMonth} onClick={() => onMonthChange(shiftMonth(month, -1))}>
             <ChevronLeft />
           </Button>
           <h2 className="min-w-40 text-center text-base font-bold text-ink" aria-live="polite">
             {formatMonthYear(month)}
           </h2>
-          <Button variant="ghost" size="icon-sm" aria-label="Next month" disabled={month >= maxMonth} onClick={() => onMonthChange(shiftMonth(month, 1))}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('cal.nextMonth')} disabled={month >= maxMonth} onClick={() => onMonthChange(shiftMonth(month, 1))}>
             <ChevronRight />
           </Button>
         </div>
         {month !== maxMonth && (
           <Button variant="outline" size="sm" onClick={() => onMonthChange(maxMonth)}>
-            This month
+            {t('cal.thisMonth')}
           </Button>
         )}
       </header>
@@ -100,16 +132,16 @@ export function AttendanceCalendar({ studentId, firstName, month, minMonth, maxM
         <EmptyState
           compact
           module="att"
-          title="No attendance recorded for this month"
-          description={`${firstName}'s registers for ${formatMonthYear(month)} are not in the system.`}
-          action={{ label: `Go to ${formatMonthYear(maxMonth)}`, onClick: () => onMonthChange(maxMonth) }}
+          title={t('cal.emptyTitle')}
+          description={t('cal.emptyDesc', { name: firstName, month: formatMonthYear(month) })}
+          action={{ label: t('cal.goTo', { month: formatMonthYear(maxMonth) }), onClick: () => onMonthChange(maxMonth) }}
         />
       ) : (
         <div className="p-4">
-          <div className="grid grid-cols-7 gap-1.5" aria-label={`Attendance for ${formatMonthYear(month)}`}>
+          <div className="grid grid-cols-7 gap-1.5" aria-label={t('cal.gridLabel', { month: formatMonthYear(month) })}>
             {WEEK.map((d) => (
               <div key={d} className="pb-1 text-center text-xs font-semibold text-ink3">
-                {d}
+                {weekdayName(d)}
               </div>
             ))}
             {cells.map((iso, i) =>
@@ -132,11 +164,11 @@ export function AttendanceCalendar({ studentId, firstName, month, minMonth, maxM
               ),
             )}
           </div>
-          <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 text-xs text-ink2" aria-label="Legend">
+          <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 text-xs text-ink2" aria-label={t('cal.legend')}>
             {LEGEND.map((k) => (
               <li key={k} className="flex items-center gap-1.5">
-                <span aria-hidden className={cn('size-2.5 rounded-full', DAY_META[k].dot)} />
-                {DAY_META[k].label}
+                <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', DAY_META[k].dot)} />
+                {dayLabel(k)}
               </li>
             ))}
           </ul>
@@ -157,6 +189,10 @@ interface DayCellProps {
 }
 
 function DayCell({ iso, record, leave, holiday, open, onOpenChange, onAddReason }: DayCellProps) {
+  const t = useT('parentCore')
+  const dayLabel = useDayLabel()
+  const leaveStatusLabel = useLeaveStatusLabel()
+  const reasonLabel = useLeaveReasonLabel()
   const d = parseISODate(iso)
   const sunday = d.getDay() === 0
   const future = iso > TODAY_ISO
@@ -169,7 +205,7 @@ function DayCell({ iso, record, leave, holiday, open, onOpenChange, onAddReason 
     return (
       <div
         className={cn(base, sunday && 'bg-paper2/70', future || sunday ? 'text-ink3/70' : 'text-ink3', isToday && 'ring-2 ring-role ring-inset')}
-        aria-label={`${formatDate(d)}${future ? ', upcoming' : sunday ? ', Sunday' : ', no register'}`}
+        aria-label={`${formatDate(d)}, ${future ? t('cal.upcoming') : sunday ? weekdayName(0, 'long') : t('cal.noRegister')}`}
       >
         <span>{d.getDate()}</span>
         <span className="size-2.5" />
@@ -178,11 +214,12 @@ function DayCell({ iso, record, leave, holiday, open, onOpenChange, onAddReason 
   }
 
   const meta = DAY_META[kind]
+  const label = dayLabel(kind)
   const tip = [
     formatDate(d),
-    kind === 'leave' && leave ? `${meta.label}: ${leave.reason}` : meta.label,
+    kind === 'leave' && leave ? `${label}: ${reasonLabel(leave.reason)}` : label,
     kind === 'holiday' ? holiday : undefined,
-    record?.markedAt ? `marked ${formatTime(record.markedAt)}` : undefined,
+    record?.markedAt ? t('cal.markedLower', { time: formatTime(record.markedAt) }) : undefined,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -214,23 +251,23 @@ function DayCell({ iso, record, leave, holiday, open, onOpenChange, onAddReason 
         <p className="text-sm font-bold text-ink">{formatDate(d, { year: true })}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <StatusPill variant={meta.pill} size="sm">
-            {meta.label}
+            {label}
           </StatusPill>
-          {record?.markedAt && <span className="text-xs text-ink3">Marked {formatTime(record.markedAt)}</span>}
+          {record?.markedAt && <span className="text-xs text-ink3">{t('cal.marked', { time: formatTime(record.markedAt) })}</span>}
         </div>
-        {kind === 'holiday' && holiday && <p className="mt-2 text-sm text-ink2">{holiday}. School closed.</p>}
+        {kind === 'holiday' && holiday && <p className="mt-2 text-sm text-ink2">{t('cal.holidayClosed', { holiday })}</p>}
         {leave ? (
           <div className="mt-3 rounded-control bg-paper2 p-3 text-sm">
-            <p className="font-semibold text-ink">{leave.reason}</p>
+            <p className="font-semibold text-ink">{reasonLabel(leave.reason)}</p>
             {leave.note && <p className="text-ink2">{leave.note}</p>}
-            <p className="mt-1 text-xs text-ink3">Leave request · {LEAVE_STATUS[leave.status].label}</p>
+            <p className="mt-1 text-xs text-ink3">{t('cal.leaveRequest', { status: leaveStatusLabel(leave.status) })}</p>
           </div>
         ) : (
           kind === 'absent' && (
             <div className="mt-3">
-              <p className="text-sm text-ink3">No reason recorded.</p>
+              <p className="text-sm text-ink3">{t('cal.noReason')}</p>
               <Button size="sm" variant="outline" className="mt-2 w-full" onClick={onAddReason}>
-                Add a reason
+                {t('cal.addReason')}
               </Button>
             </div>
           )

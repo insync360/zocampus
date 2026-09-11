@@ -13,6 +13,7 @@ import {
   type Student,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useT } from '@/i18n'
 import { Avatar, EmptyState, MasterDetail, MasterListItem, PageHeader, StatusPill } from '@/components/app'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -28,6 +29,8 @@ export default function TeacherStudents() {
 
 function StudentsPage() {
   useLiveData()
+  const t = useT('students')
+  const c = useT('common')
   const navigate = useNavigate()
   const { id } = useParams()
   const [params] = useSearchParams()
@@ -56,12 +59,12 @@ function StudentsPage() {
   if (!sectionId) {
     return (
       <>
-        <PageHeader module="stu" title="Students" />
+        <PageHeader module="stu" title={t('title')} />
         <EmptyState
           module="stu"
-          title="No classes assigned yet"
-          description="Your students appear here once the office adds you to the timetable."
-          action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+          title={t('empty.noClasses.title')}
+          description={t('empty.noClasses.desc')}
+          action={{ label: t('backToToday'), onClick: () => navigate('/staff') }}
         />
       </>
     )
@@ -74,14 +77,11 @@ function StudentsPage() {
   const selected = id ? (requested && requested.sectionId === sectionId ? requested : undefined) : list[0]
   const tab = params.get('tab')
   const open = (s: Student) => navigate(`/staff/students/${s.id}${tab ? `?tab=${tab}` : ''}`)
+  const subtitle = t('subtitle', { section: sectionLabel(sectionId), count: roster.length })
 
   return (
     <>
-      <PageHeader
-        module="stu"
-        title="Students"
-        subtitle={`${sectionLabel(sectionId)} · ${roster.length} students${sectionId === ownClass ? ' · your class' : ''}`}
-      />
+      <PageHeader module="stu" title={t('title')} subtitle={sectionId === ownClass ? `${subtitle} · ${t('yourClass')}` : subtitle} />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Select
@@ -91,7 +91,7 @@ function StudentsPage() {
             navigate(`/staff/students?section=${v}`)
           }}
         >
-          <SelectTrigger aria-label="Class" className="w-32 bg-paper font-semibold text-ink">
+          <SelectTrigger aria-label={c('class')} className="w-32 bg-paper font-semibold text-ink">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start">
@@ -104,23 +104,25 @@ function StudentsPage() {
         </Select>
         <div className="relative w-72 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink3" aria-hidden />
-          <Input aria-label="Search by name or roll" placeholder="Search name or roll" value={query} onChange={(e) => setQuery(e.target.value)} className="bg-paper pl-9" />
+          <Input aria-label={t('search.aria')} placeholder={t('search.placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} className="bg-paper pl-9" />
         </div>
-        <ul className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink2" aria-label="Legend">
+        <ul className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink2" aria-label={t('legend')}>
           <li className="flex items-center gap-1.5">
-            <MessageSquare className="size-3.5 text-com" aria-hidden />
-            Parent message waiting
+            <MessageSquare className="size-3.5 shrink-0 text-com" aria-hidden />
+            {t('legend.message')}
           </li>
           <li className="flex items-center gap-1.5">
-            <CalendarClock className="size-3.5 text-att" aria-hidden />
-            Leave request to review
+            <CalendarClock className="size-3.5 shrink-0 text-att" aria-hidden />
+            {t('legend.leave')}
           </li>
         </ul>
       </div>
 
       <MasterDetail
         className="h-[min(760px,calc(100vh-230px))]"
-        listTitle={`${list.length === roster.length ? roster.length : `${list.length} of ${roster.length}`} students · by roll`}
+        listTitle={
+          list.length === roster.length ? t('list.title', { count: roster.length }) : t('list.titleFiltered', { shown: list.length, count: roster.length })
+        }
         list={
           list.length ? (
             <div ref={listRef}>
@@ -130,19 +132,21 @@ function StudentsPage() {
                   <MasterListItem key={s.id} selected={selected?.id === s.id} onClick={() => open(s)}>
                     <Avatar name={fullName(s)} src={s.photoUrl} size="sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink">{fullName(s)}</span>
-                      <span className="block text-xs text-ink3">Roll {s.rollNo}</span>
+                      <span className="block truncate text-sm font-semibold text-ink" title={fullName(s)}>
+                        {fullName(s)}
+                      </span>
+                      <span className="block text-xs text-ink3">{c('rollNo', { roll: s.rollNo })}</span>
                     </span>
                     {waiting.has(s.id) && (
-                      <span title="Parent message waiting" className="inline-flex">
+                      <span title={t('legend.message')} className="inline-flex">
                         <MessageSquare className="size-4 text-com" aria-hidden />
-                        <span className="sr-only">Parent message waiting</span>
+                        <span className="sr-only">{t('legend.message')}</span>
                       </span>
                     )}
                     {pending && (
-                      <span title="Leave request to review" className="inline-flex">
+                      <span title={t('legend.leave')} className="inline-flex">
                         <CalendarClock className="size-4 text-att" aria-hidden />
-                        <span className="sr-only">Leave request to review</span>
+                        <span className="sr-only">{t('legend.leave')}</span>
                       </span>
                     )}
                     <StatusPill size="sm" variant={attendanceVariant(s.attendancePct)}>
@@ -153,7 +157,12 @@ function StudentsPage() {
               })}
             </div>
           ) : (
-            <EmptyState compact title={q ? `No students match "${query.trim()}"` : 'No student matches'} description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />
+            <EmptyState
+              compact
+              title={q ? t('empty.noMatch.title', { query: query.trim() }) : t('empty.noMatchAny')}
+              description={t('empty.noMatch.desc')}
+              action={{ label: c('clearSearch'), onClick: () => setQuery('') }}
+            />
           )
         }
         detail={
@@ -163,9 +172,9 @@ function StudentsPage() {
             <EmptyState
               compact
               module="stu"
-              title={id ? "This student isn't in your classes" : 'Pick a student'}
-              description={id ? 'You can open the students of the classes you teach.' : 'Choose a student on the left to see their profile.'}
-              action={id ? { label: 'Show my class', onClick: () => navigate('/staff/students') } : undefined}
+              title={id ? t('empty.notYours.title') : t('empty.pick.title')}
+              description={id ? t('empty.notYours.desc') : t('empty.pick.desc')}
+              action={id ? { label: t('empty.showMyClass'), onClick: () => navigate('/staff/students') } : undefined}
             />
           )
         }

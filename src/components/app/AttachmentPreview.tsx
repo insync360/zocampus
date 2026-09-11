@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react'
 import { school } from '@/mock'
+import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Dialog } from './Dialog'
 import { toast } from './Toast'
@@ -15,6 +16,8 @@ interface AttachmentPreviewProps {
 
 /** Mock preview of an attached document (no real files in this UI-only build). */
 export function AttachmentPreview({ open, onOpenChange, fileName, title, subtitle }: AttachmentPreviewProps) {
+  const t = useT('ui')
+  const c = useT('common')
   return (
     <Dialog
       open={open}
@@ -25,11 +28,11 @@ export function AttachmentPreview({ open, onOpenChange, fileName, title, subtitl
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {c('close')}
           </Button>
-          <Button onClick={() => toast.success('Attachment downloaded', { description: fileName })}>
+          <Button onClick={() => toast.success(t('attachment.downloaded'), { description: fileName })}>
             <Download />
-            Download
+            {c('download')}
           </Button>
         </>
       }
@@ -44,7 +47,7 @@ export function AttachmentPreview({ open, onOpenChange, fileName, title, subtitl
               <div key={i} className="h-2 rounded-full bg-line" style={{ width: `${w}%` }} />
             ))}
           </div>
-          <p className="mt-6 text-xs text-ink3">Preview of a demo document</p>
+          <p className="mt-6 text-xs text-ink3">{t('attachment.demo')}</p>
         </div>
       </div>
     </Dialog>

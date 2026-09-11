@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { FileImage, Paperclip, ReceiptIndianRupee, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
+import { useT } from '@/i18n'
 import { DEMO_RECEIPT_FILE, getClaims, TODAY_ISO, type ClaimStatus, type ClaimType, type ReimbursementClaim } from '@/mock'
 import { useDataStore } from '@/store'
 import { DataTable, EmptyState, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
@@ -11,15 +12,13 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 
-const CLAIM_STATUS: Record<ClaimStatus, { label: string; variant: StatusKey }> = {
-  submitted: { label: 'Submitted', variant: 'neutral' },
-  approved: { label: 'Approved', variant: 'good' },
-  paid: { label: 'Paid', variant: 'good' },
-  rejected: { label: 'Rejected', variant: 'bad' },
-}
+const CLAIM_VARIANT: Record<ClaimStatus, StatusKey> = { submitted: 'neutral', approved: 'good', paid: 'good', rejected: 'bad' }
+const CLAIM_TYPE = { Travel: 'claim.type.Travel', Other: 'claim.type.Other' } as const satisfies Record<ClaimType, string>
 
 /** Past claims with their status, and "Submit reimbursement". */
 export function ClaimsTab({ staffId }: { staffId: string }) {
+  const t = useT('me')
+  const tc = useT('common')
   const claims = getClaims(staffId)
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
@@ -27,33 +26,48 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
     setRun((n) => n + 1)
     setOpen(true)
   }
+  const statusLabel = (s: ClaimStatus) =>
+    s === 'submitted' ? t('claim.status.submitted') : s === 'approved' ? tc('status.approved') : s === 'paid' ? t('claim.status.paid') : tc('status.rejected')
 
   const columns: Column<ReimbursementClaim>[] = [
-    { id: 'id', header: 'Claim', width: '110px', sortable: true, accessor: (c) => c.id, hideable: false, cell: (c) => <span className="font-semibold text-ink tabular-nums">{c.id}</span> },
-    { id: 'type', header: 'Type', width: '90px', sortable: true, accessor: (c) => c.type },
+    { id: 'id', header: t('claims.col.claim'), width: '110px', sortable: true, accessor: (c) => c.id, hideable: false, cell: (c) => <span className="font-semibold text-ink tabular-nums">{c.id}</span> },
+    { id: 'type', header: t('col.type'), width: '100px', sortable: true, accessor: (c) => c.type, cell: (c) => <span className="text-ink2">{t(CLAIM_TYPE[c.type])}</span> },
     {
       id: 'description',
-      header: 'Description',
+      header: t('claims.col.description'),
       cell: (c) => (
         <span className="block max-w-[340px]">
           <span className="block truncate text-ink2" title={c.description}>
             {c.description}
           </span>
-          {c.note && <span className="block truncate text-xs text-ink3">{c.note}</span>}
+          {c.note && (
+            <span className="block truncate text-xs text-ink3" title={c.note}>
+              {c.note}
+            </span>
+          )}
         </span>
       ),
     },
-    { id: 'date', header: 'Expense date', width: '130px', sortable: true, accessor: (c) => c.date, cell: (c) => <span className="whitespace-nowrap text-ink2">{formatDate(parseISODate(c.date))}</span> },
-    { id: 'amount', header: 'Amount', width: '110px', align: 'right', sortable: true, accessor: (c) => c.amount, cell: (c) => <MoneyText amount={c.amount} /> },
+    {
+      id: 'date',
+      header: t('claims.col.date'),
+      width: '140px',
+      sortable: true,
+      accessor: (c) => c.date,
+      cell: (c) => <span className="whitespace-nowrap text-ink2">{formatDate(parseISODate(c.date))}</span>,
+    },
+    { id: 'amount', header: tc('amount'), width: '110px', align: 'right', sortable: true, accessor: (c) => c.amount, cell: (c) => <MoneyText amount={c.amount} /> },
     {
       id: 'receipt',
-      header: 'Receipt',
+      header: t('claims.col.receipt'),
       width: '190px',
       cell: (c) =>
         c.receiptName ? (
           <span className="inline-flex max-w-[170px] items-center gap-1.5 text-ink2">
             <Paperclip className="size-3.5 shrink-0 text-ink3" aria-hidden />
-            <span className="truncate">{c.receiptName}</span>
+            <span className="truncate" title={c.receiptName}>
+              {c.receiptName}
+            </span>
           </span>
         ) : (
           <span className="text-ink3">—</span>
@@ -61,13 +75,13 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
     },
     {
       id: 'status',
-      header: 'Status',
-      width: '120px',
+      header: t('col.status'),
+      width: '130px',
       sortable: true,
       accessor: (c) => c.status,
       cell: (c) => (
-        <StatusPill size="sm" variant={CLAIM_STATUS[c.status].variant}>
-          {CLAIM_STATUS[c.status].label}
+        <StatusPill size="sm" variant={CLAIM_VARIANT[c.status]}>
+          {statusLabel(c.status)}
         </StatusPill>
       ),
     },
@@ -76,21 +90,23 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <DataTable
-        label="My reimbursement claims"
+        label={t('claims.tableLabel')}
         data={claims}
         columns={columns}
         getRowId={(c) => c.id}
         controls={false}
         toolbar={
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-ink3">{claims.length} claims · the accounts office reviews them and pays with your salary</p>
+            <p className="text-sm text-ink3">{t('claims.toolbar', { count: claims.length })}</p>
             <Button onClick={openPanel}>
               <ReceiptIndianRupee />
-              Submit reimbursement
+              {t('claims.submit')}
             </Button>
           </div>
         }
-        emptyState={<EmptyState compact module="fin" title="No claims yet" description="Claim travel or other school expenses with a receipt." action={{ label: 'Submit reimbursement', onClick: openPanel }} />}
+        emptyState={
+          <EmptyState compact module="fin" title={t('claims.empty.title')} description={t('claims.empty.desc')} action={{ label: t('claims.submit'), onClick: openPanel }} />
+        }
       />
       <ClaimPanel key={run} open={open} onOpenChange={setOpen} staffId={staffId} />
     </div>
@@ -98,6 +114,8 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
 }
 
 function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChange: (o: boolean) => void; staffId: string }) {
+  const t = useT('me')
+  const tc = useT('common')
   const submitClaim = useDataStore((s) => s.submitClaim)
   const [type, setType] = useState<ClaimType>('Travel')
   const [amount, setAmount] = useState('')
@@ -107,66 +125,73 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
   const [tried, setTried] = useState(false)
 
   const value = Number(amount)
-  const amountError = tried && (!amount.trim() || !Number.isFinite(value) || value <= 0) ? 'Enter the amount in rupees.' : undefined
-  const dateError = !date ? 'Pick the date of the expense.' : date > TODAY_ISO ? "The expense date can't be in the future." : undefined
-  const descriptionError = tried && !description.trim() ? 'Say what the expense was for.' : undefined
+  const amountError = tried && (!amount.trim() || !Number.isFinite(value) || value <= 0) ? t('claims.err.amount') : undefined
+  const dateError = !date ? t('claims.err.date') : date > TODAY_ISO ? t('claims.err.future') : undefined
+  const descriptionError = tried && !description.trim() ? t('claims.err.description') : undefined
 
   function submit() {
     setTried(true)
     if (!amount.trim() || !Number.isFinite(value) || value <= 0 || dateError || !description.trim()) return
     const claim = submitClaim({ staffId, type, amount: Math.round(value), date, description: description.trim(), ...(receipt ? { receiptName: receipt } : {}) })
     onOpenChange(false)
-    toast.success('Reimbursement submitted', { description: `${claim.id} · ${formatINR(claim.amount)} · the accounts office reviews it` })
+    toast.success(t('claims.toast'), { description: t('claims.toastDesc', { id: claim.id, amount: formatINR(claim.amount) }) })
   }
 
   return (
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      title="Submit reimbursement"
-      description="Attach the receipt so the accounts office can approve it quickly."
+      title={t('claims.submit')}
+      description={t('claims.panelDesc')}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
-          <Button onClick={submit}>Submit reimbursement</Button>
+          <Button onClick={submit}>{t('claims.submit')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        <Field label="Type" htmlFor="claim-type">
+        <Field label={t('col.type')} htmlFor="claim-type">
           <Select value={type} onValueChange={(v) => setType(v as ClaimType)}>
             <SelectTrigger id="claim-type" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="Travel">Travel</SelectItem>
-              <SelectItem value="Other">Other</SelectItem>
+              <SelectItem value="Travel">{t('claim.type.Travel')}</SelectItem>
+              <SelectItem value="Other">{t('claim.type.Other')}</SelectItem>
             </SelectContent>
           </Select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Amount (₹)" htmlFor="claim-amount" error={amountError}>
-            <Input id="claim-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="e.g. 640" aria-invalid={Boolean(amountError)} />
+          <Field label={t('claims.amount')} htmlFor="claim-amount" error={amountError}>
+            <Input
+              id="claim-amount"
+              inputMode="numeric"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+              placeholder={t('claims.amountPlaceholder')}
+              aria-invalid={Boolean(amountError)}
+            />
           </Field>
-          <Field label="Expense date" htmlFor="claim-date" error={dateError}>
+          <Field label={t('claims.col.date')} htmlFor="claim-date" error={dateError}>
             <Input id="claim-date" type="date" max={TODAY_ISO} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(dateError)} />
           </Field>
         </div>
-        <Field label="What was it for?" htmlFor="claim-description" error={descriptionError}>
+        <Field label={t('claims.for')} htmlFor="claim-description" error={descriptionError}>
           <Textarea
             id="claim-description"
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Auto fare to the district science fair"
+            placeholder={t('claims.forPlaceholder')}
             aria-invalid={Boolean(descriptionError)}
           />
         </Field>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-ink">
-            Receipt <span className="font-normal text-ink3">· Optional</span>
+            {t('claims.receipt')} <span className="font-normal text-ink3">· {t('claims.optional')}</span>
           </p>
           {receipt ? (
             <div className="flex max-w-sm items-center gap-3 rounded-card border border-line bg-paper2/60 p-2.5">
@@ -174,17 +199,19 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
                 <FileImage className="size-4" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-ink">{receipt}</span>
-                <span className="block text-xs text-ink3">Image · attached</span>
+                <span className="block truncate text-sm font-semibold text-ink" title={receipt}>
+                  {receipt}
+                </span>
+                <span className="block text-xs text-ink3">{t('claims.attached')}</span>
               </span>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${receipt}`} onClick={() => setReceipt(null)}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('claims.remove', { file: receipt })} onClick={() => setReceipt(null)}>
                 <X />
               </Button>
             </div>
           ) : (
             <Button type="button" variant="outline" className="self-start" onClick={() => setReceipt(DEMO_RECEIPT_FILE)}>
               <Paperclip />
-              Attach receipt
+              {t('claims.attach')}
             </Button>
           )}
         </div>

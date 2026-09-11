@@ -1,4 +1,5 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useT } from '@/i18n'
 import { fullName, getChildrenOf, getInboxFor, getQueriesFor, sectionLabel } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
@@ -16,6 +17,7 @@ type Tab = (typeof TABS)[number]
  * ?to=<staffId> opens that teacher's thread; ?date=YYYY-MM-DD opens the calendar on that day.
  */
 export default function ParentInbox() {
+  const t = useT('parentInbox')
   useLiveData()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -25,13 +27,13 @@ export default function ParentInbox() {
   const tab: Tab = TABS.includes(rawTab) ? rawTab : 'circulars'
 
   const children = user ? getChildrenOf(user.id) : []
-  const child = children.find((c) => c.id === selectedId) ?? children[0]
+  const child = children.find((ch) => ch.id === selectedId) ?? children[0]
   if (!user || !child) {
     return (
       <EmptyState
-        title="No children linked yet"
-        description="Ask the school office to link your child to this account."
-        action={{ label: 'Switch role', onClick: () => navigate('/switch') }}
+        title={t('noChildren.title')}
+        description={t('noChildren.description')}
+        action={{ label: t('noChildren.action'), onClick: () => navigate('/switch') }}
       />
     )
   }
@@ -41,17 +43,17 @@ export default function ParentInbox() {
 
   return (
     <>
-      <PageHeader title="Inbox" subtitle={`${fullName(child)} · Class ${sectionLabel(child.sectionId)}`} />
+      <PageHeader title={t('title')} subtitle={t('subtitle', { name: fullName(child), class: sectionLabel(child.sectionId) })} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="circulars" count={unread || undefined}>
-            Circulars
+            {t('tab.circulars')}
           </TabsTrigger>
-          <TabsTrigger value="messages">Messages</TabsTrigger>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="gallery">Gallery</TabsTrigger>
+          <TabsTrigger value="messages">{t('tab.messages')}</TabsTrigger>
+          <TabsTrigger value="calendar">{t('tab.calendar')}</TabsTrigger>
+          <TabsTrigger value="gallery">{t('tab.gallery')}</TabsTrigger>
           <TabsTrigger value="queries" count={openQueries || undefined}>
-            My queries
+            {t('tab.queries')}
           </TabsTrigger>
         </TabsList>
         {/* key={child.id} resets each tab's local selection when the child changes. */}

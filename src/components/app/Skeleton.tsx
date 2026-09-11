@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/i18n'
 
 /** A grey placeholder block. Pulses, except under prefers-reduced-motion (the global rule stops the animation). */
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
@@ -11,9 +12,10 @@ export function Skeleton({ className, style }: { className?: string; style?: CSS
  * time each page opens in a session, so demos feel like real data is loading.
  */
 export function PageSkeleton({ rows = 6 }: { rows?: number }) {
+  const t = useT('ui')
   return (
     <div role="status" aria-live="polite" aria-busy="true" className="flex flex-col gap-6">
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{t('loading')}</span>
       <div className="flex items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
           <Skeleton className="h-7 w-64 max-w-full" />

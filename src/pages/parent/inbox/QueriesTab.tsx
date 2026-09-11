@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { MessageSquarePlus } from 'lucide-react'
+import { useT, type Key } from '@/i18n'
 import type { StatusKey } from '@/lib/design'
 import { formatDateTime } from '@/lib/format'
 import { getGuardian, getQueriesFor, getStudent, TODAY_ISO, type ParentQuery, type QueryCategory, type QueryStatus, type Student } from '@/mock'
@@ -12,51 +13,66 @@ import { Textarea } from '@/components/ui/textarea'
 import { ChatThread, Composer } from './Chat'
 
 const CATEGORIES: QueryCategory[] = ['Fees', 'Transport', 'Academics', 'Other']
-const STATUS: Record<QueryStatus, { variant: StatusKey; label: string }> = {
-  open: { variant: 'warn', label: 'Open' },
-  in_progress: { variant: 'neutral', label: 'In progress' },
-  resolved: { variant: 'good', label: 'Resolved' },
+/** Categories are stored in English; parents see them in their language. */
+const CATEGORY_KEY: Record<QueryCategory, Key<'parentInbox'>> = {
+  Fees: 'queries.category.fees',
+  Transport: 'queries.category.transport',
+  Academics: 'queries.category.academics',
+  Other: 'queries.category.other',
+}
+const STATUS: Record<QueryStatus, { variant: StatusKey; labelKey: Key<'common'> }> = {
+  open: { variant: 'warn', labelKey: 'status.open' },
+  in_progress: { variant: 'neutral', labelKey: 'status.inProgress' },
+  resolved: { variant: 'good', labelKey: 'status.resolved' },
 }
 
 /** A family's support tickets: raise a query, see status, read the school's replies. */
 export function QueriesTab({ guardianId, children, defaultChildId }: { guardianId: string; children: Student[]; defaultChildId: string }) {
+  const t = useT('parentInbox')
+  const c = useT('common')
   const replyToQuery = useDataStore((s) => s.replyToQuery)
   const [raiseOpen, setRaiseOpen] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const queries = getQueriesFor(guardianId)
   const open = queries.find((q) => q.id === openId)
-  const author = getGuardian(guardianId)?.name ?? 'Parent'
+  const author = getGuardian(guardianId)?.name ?? t('queries.parent')
 
   const columns: Column<ParentQuery>[] = [
-    { id: 'id', header: 'Ticket', accessor: (q) => q.id, sortable: true, cell: (q) => <span className="font-semibold text-ink tabular-nums">{q.id}</span> },
-    { id: 'child', header: 'Child', accessor: (q) => getStudent(q.studentId)?.firstName },
-    { id: 'category', header: 'Category', accessor: (q) => q.category, sortable: true },
-    { id: 'subject', header: 'Query', cell: (q) => <span className="line-clamp-1 text-ink2">{q.messages[0]?.text}</span> },
+    { id: 'id', header: t('queries.col.ticket'), accessor: (q) => q.id, sortable: true, cell: (q) => <span className="font-semibold text-ink tabular-nums">{q.id}</span> },
+    { id: 'child', header: t('queries.col.child'), accessor: (q) => getStudent(q.studentId)?.firstName },
+    { id: 'category', header: t('queries.col.category'), accessor: (q) => t(CATEGORY_KEY[q.category]), sortable: true },
+    { id: 'subject', header: t('queries.col.query'), cell: (q) => <span className="line-clamp-1 text-ink2">{q.messages[0]?.text}</span> },
     {
       id: 'status',
-      header: 'Status',
+      header: t('queries.col.status'),
       accessor: (q) => q.status,
       cell: (q) => (
         <StatusPill variant={STATUS[q.status].variant} size="sm">
-          {STATUS[q.status].label}
+          {c(STATUS[q.status].labelKey)}
         </StatusPill>
       ),
     },
-    { id: 'updated', header: 'Last update', accessor: (q) => q.updatedAt, sortable: true, cell: (q) => <span className="whitespace-nowrap text-ink2">{formatDateTime(q.updatedAt, TODAY_ISO)}</span> },
+    {
+      id: 'updated',
+      header: t('queries.col.updated'),
+      accessor: (q) => q.updatedAt,
+      sortable: true,
+      cell: (q) => <span className="whitespace-nowrap text-ink2">{formatDateTime(q.updatedAt, TODAY_ISO)}</span>,
+    },
   ]
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink3">Questions about fees, transport or academics go to the right team. Most are answered within 2 school days.</p>
+        <p className="min-w-0 flex-1 text-sm text-ink3">{t('queries.intro')}</p>
         <Button onClick={() => setRaiseOpen(true)}>
           <MessageSquarePlus />
-          Raise a query
+          {t('queries.raise')}
         </Button>
       </div>
 
       <DataTable
-        label="My queries"
+        label={t('queries.tableLabel')}
         data={queries}
         columns={columns}
         getRowId={(q) => q.id}
@@ -67,9 +83,9 @@ export function QueriesTab({ guardianId, children, defaultChildId }: { guardianI
           <EmptyState
             compact
             module="com"
-            title="No queries yet"
-            description="Raise a query and the school replies here."
-            action={{ label: 'Raise a query', onClick: () => setRaiseOpen(true) }}
+            title={t('queries.empty.title')}
+            description={t('queries.empty.description')}
+            action={{ label: t('queries.raise'), onClick: () => setRaiseOpen(true) }}
           />
         }
       />
@@ -80,19 +96,19 @@ export function QueriesTab({ guardianId, children, defaultChildId }: { guardianI
         open={Boolean(open)}
         onOpenChange={(o) => !o && setOpenId(null)}
         size="wide"
-        title={open ? `${open.id} · ${open.category}` : ''}
-        description={open ? `${getStudent(open.studentId)?.firstName} · raised ${formatDateTime(open.createdAt, TODAY_ISO)}` : undefined}
+        title={open ? `${open.id} · ${t(CATEGORY_KEY[open.category])}` : ''}
+        description={open ? t('queries.raisedMeta', { child: getStudent(open.studentId)?.firstName ?? '', when: formatDateTime(open.createdAt, TODAY_ISO) }) : undefined}
         footer={
           open && (
             <div className="w-full">
               <Composer
-                sendLabel="Send reply"
-                placeholder="Add a reply"
+                sendLabel={t('queries.sendReply')}
+                placeholder={t('queries.replyPlaceholder')}
                 disabled={open.status === 'resolved'}
-                disabledReason="This query is resolved. Raise a new query if you need more help."
+                disabledReason={t('queries.resolvedNote')}
                 onSend={(text) => {
                   replyToQuery(open.id, text, author)
-                  toast.success('Reply sent', { description: open.id })
+                  toast.success(t('queries.replySent'), { description: open.id })
                 }}
               />
             </div>
@@ -102,7 +118,7 @@ export function QueriesTab({ guardianId, children, defaultChildId }: { guardianI
         {open && (
           <div className="flex flex-col gap-4">
             <StatusPill variant={STATUS[open.status].variant} className="self-start">
-              {STATUS[open.status].label}
+              {c(STATUS[open.status].labelKey)}
             </StatusPill>
             <ChatThread items={open.messages.map((m) => ({ id: m.id, mine: m.from === 'parent', author: m.author, text: m.text, at: m.at }))} />
           </div>
@@ -123,6 +139,8 @@ interface RaiseQueryPanelProps {
 }
 
 function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, defaultChildId, onRaised }: RaiseQueryPanelProps) {
+  const t = useT('parentInbox')
+  const c = useT('common')
   const raiseQuery = useDataStore((s) => s.raiseQuery)
   const [studentId, setStudentId] = useState(defaultChildId)
   const [category, setCategory] = useState<QueryCategory | ''>('')
@@ -138,8 +156,8 @@ function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, def
   }, [open, defaultChildId])
 
   const errors = {
-    category: category ? '' : 'Choose a category.',
-    text: text.trim().length >= 10 ? '' : 'Describe your query in a sentence or two.',
+    category: category ? '' : t('queries.error.category'),
+    text: text.trim().length >= 10 ? '' : t('queries.error.text'),
   }
 
   function submit() {
@@ -147,7 +165,7 @@ function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, def
     if (errors.category || errors.text || !category) return
     const q = raiseQuery({ studentId, guardianId, category, text, author })
     onOpenChange(false)
-    toast.success('Query raised', { description: `${q.id} · the school will reply here` })
+    toast.success(t('queries.raised'), { description: t('queries.raisedDesc', { id: q.id }) })
     onRaised(q.id)
   }
 
@@ -155,55 +173,55 @@ function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, def
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      title="Raise a query"
-      description="The right team at school will reply here."
+      title={t('queries.raise')}
+      description={t('queries.panelDescription')}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {c('cancel')}
           </Button>
-          <Button onClick={submit}>Raise query</Button>
+          <Button onClick={submit}>{t('queries.submit')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         {children.length > 1 && (
-          <Field label="About" htmlFor="query-child">
+          <Field label={t('queries.field.about')} htmlFor="query-child">
             <Select value={studentId} onValueChange={setStudentId}>
               <SelectTrigger id="query-child" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {children.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.firstName} {c.lastName}
+                {children.map((ch) => (
+                  <SelectItem key={ch.id} value={ch.id}>
+                    {ch.firstName} {ch.lastName}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
         )}
-        <Field label="Category" htmlFor="query-category" error={submitted ? errors.category : ''}>
+        <Field label={t('queries.col.category')} htmlFor="query-category" error={submitted ? errors.category : ''}>
           <Select value={category} onValueChange={(v) => setCategory(v as QueryCategory)}>
             <SelectTrigger id="query-category" className="w-full" aria-invalid={Boolean(submitted && errors.category)}>
-              <SelectValue placeholder="Choose a category" />
+              <SelectValue placeholder={t('queries.field.categoryPlaceholder')} />
             </SelectTrigger>
             <SelectContent>
-              {CATEGORIES.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
+              {CATEGORIES.map((cat) => (
+                <SelectItem key={cat} value={cat}>
+                  {t(CATEGORY_KEY[cat])}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Your message" htmlFor="query-text" error={submitted ? errors.text : ''}>
+        <Field label={t('queries.field.message')} htmlFor="query-text" error={submitted ? errors.text : ''}>
           <Textarea
             id="query-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={5}
-            placeholder="What do you need help with?"
+            placeholder={t('queries.field.messagePlaceholder')}
             aria-invalid={Boolean(submitted && errors.text)}
           />
         </Field>

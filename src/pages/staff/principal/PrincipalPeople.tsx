@@ -24,6 +24,7 @@ import {
   type Student,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { useT, type CommonKey } from '@/i18n'
 import {
   Avatar,
   DataTable,
@@ -45,31 +46,43 @@ import {
 } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
-import { dateRange, daysText, leaveDays, REQUEST_STATUS } from '../me/leave'
+import { dateRange, leaveDays } from '../me/leave'
 import { attendanceVariant } from '../students/helpers'
 import { StudentProfile } from '../students/StudentProfile'
 import { FilterChips } from './FilterChips'
+import { alertText, daysLabel } from './labels'
 import { useQueryParam } from './useQueryParam'
 
 const TABS = ['students', 'staff'] as const
 type Tab = (typeof TABS)[number]
 type StudentFilter = 'all' | 'below75' | 'absent' | 'fees'
 
-const FEE_STATUS: Record<FeeStatus, { label: string; variant: StatusKey }> = {
-  paid: { label: 'Paid', variant: 'good' },
-  due: { label: 'Due', variant: 'warn' },
-  overdue: { label: 'Overdue', variant: 'bad' },
+const FEE_STATUS: Record<FeeStatus, { key: CommonKey; variant: StatusKey }> = {
+  paid: { key: 'fee.paid', variant: 'good' },
+  due: { key: 'fee.due', variant: 'warn' },
+  overdue: { key: 'fee.overdue', variant: 'bad' },
 }
-const TODAY_STATUS: Record<string, { label: string; variant: StatusKey }> = {
-  present: { label: 'Present', variant: 'good' },
-  late: { label: 'Late', variant: 'warn' },
-  halfday: { label: 'Half day', variant: 'warn' },
-  absent: { label: 'Absent', variant: 'bad' },
-  leave: { label: 'On leave', variant: 'neutral' },
-  holiday: { label: 'Holiday', variant: 'neutral' },
+const REQUEST_STATUS: Record<LeaveRequest['status'], { key: CommonKey; variant: StatusKey }> = {
+  pending: { key: 'status.pending', variant: 'neutral' },
+  approved: { key: 'status.approved', variant: 'good' },
+  rejected: { key: 'status.rejected', variant: 'bad' },
 }
 /** Staff attendance bands: 95+ good, 90–95 attention, below 90 action. */
 const staffVariant = (pct: number): StatusKey => (pct >= 95 ? 'good' : pct >= 90 ? 'warn' : 'bad')
+
+/** Today's status for a student's register or a staff check-in, in the active language. */
+function useTodayStatus(): Record<string, { label: string; variant: StatusKey }> {
+  const t = useT('principal')
+  const tc = useT('common')
+  return {
+    present: { label: tc('att.present'), variant: 'good' },
+    late: { label: tc('att.late'), variant: 'warn' },
+    halfday: { label: tc('att.halfDay'), variant: 'warn' },
+    absent: { label: tc('att.absent'), variant: 'bad' },
+    leave: { label: t('people.onLeave'), variant: 'neutral' },
+    holiday: { label: tc('att.holiday'), variant: 'neutral' },
+  }
+}
 
 /** /staff/people (?tab=students|staff, ?filter=below75|absent|fees): students and staff across the school, read-mostly. */
 export default function PrincipalPeople() {
@@ -79,6 +92,7 @@ export default function PrincipalPeople() {
 
 function PeoplePage() {
   useLiveData()
+  const t = useT('principal')
   const user = useSession((s) => s.currentUser)
   const [rawTab, setTab] = useTabParam<Tab>('students')
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? rawTab : 'students'
@@ -86,15 +100,12 @@ function PeoplePage() {
 
   return (
     <>
-      <PageHeader
-        title="People"
-        subtitle={`${formatNumber(schoolStats.students)} students and ${schoolStats.teachers} teachers across the school · the lists show the classes on School OS`}
-      />
+      <PageHeader title={t('people.title')} subtitle={t('people.subtitle', { students: formatNumber(schoolStats.students), teachers: schoolStats.teachers })} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="students">Students</TabsTrigger>
+          <TabsTrigger value="students">{t('people.tab.students')}</TabsTrigger>
           <TabsTrigger value="staff" count={pendingLeave || undefined}>
-            Staff
+            {t('people.tab.staff')}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="students">
@@ -110,6 +121,9 @@ function PeoplePage() {
 
 // ── Students ──────────────────────────────────────────────────────────────────
 function StudentsTab({ principalId }: { principalId: string }) {
+  const t = useT('principal')
+  const tc = useT('common')
+  const todayStatus = useTodayStatus()
   const [rawFilter, setFilter] = useQueryParam('filter')
   const [, setProfileTab] = useQueryParam('profile')
   const filter: StudentFilter = rawFilter === 'below75' || rawFilter === 'absent' || rawFilter === 'fees' ? rawFilter : 'all'
@@ -133,7 +147,7 @@ function StudentsTab({ principalId }: { principalId: string }) {
   const columns: Column<Student>[] = [
     {
       id: 'student',
-      header: 'Student',
+      header: tc('student'),
       hideable: false,
       sortable: true,
       accessor: (s) => fullName(s),
@@ -147,10 +161,17 @@ function StudentsTab({ principalId }: { principalId: string }) {
         </span>
       ),
     },
-    { id: 'class', header: 'Class', width: '140px', sortable: true, accessor: (s) => `${sectionLabel(s.sectionId)}-${String(s.rollNo).padStart(2, '0')}`, cell: (s) => <span className="text-ink2">{sectionLabel(s.sectionId)} · Roll {s.rollNo}</span> },
+    {
+      id: 'class',
+      header: tc('class'),
+      width: '140px',
+      sortable: true,
+      accessor: (s) => `${sectionLabel(s.sectionId)}-${String(s.rollNo).padStart(2, '0')}`,
+      cell: (s) => <span className="text-ink2">{`${sectionLabel(s.sectionId)} · ${tc('rollNo', { roll: s.rollNo })}`}</span>,
+    },
     {
       id: 'attendance',
-      header: 'Attendance',
+      header: tc('attendance'),
       width: '130px',
       sortable: true,
       accessor: (s) => s.attendancePct,
@@ -162,29 +183,29 @@ function StudentsTab({ principalId }: { principalId: string }) {
     },
     {
       id: 'today',
-      header: 'Today',
+      header: tc('today'),
       width: '120px',
       cell: (s) => {
-        const t = getTodayAttendance(s.id)
-        const meta = t ? TODAY_STATUS[t.status] : undefined
+        const rec = getTodayAttendance(s.id)
+        const meta = rec ? todayStatus[rec.status] : undefined
         return meta ? (
           <StatusPill size="sm" variant={meta.variant}>
             {meta.label}
           </StatusPill>
         ) : (
-          <span className="text-ink3">Not marked</span>
+          <span className="text-ink3">{tc('att.notMarked')}</span>
         )
       },
     },
     {
       id: 'fees',
-      header: 'Fees',
+      header: tc('fees'),
       width: '110px',
       sortable: true,
       accessor: (s) => s.feeStatus,
       cell: (s) => (
         <StatusPill size="sm" variant={FEE_STATUS[s.feeStatus].variant}>
-          {FEE_STATUS[s.feeStatus].label}
+          {tc(FEE_STATUS[s.feeStatus].key)}
         </StatusPill>
       ),
     },
@@ -194,14 +215,17 @@ function StudentsTab({ principalId }: { principalId: string }) {
     <div className="flex flex-col gap-3">
       {filter === 'below75' && (
         <p className="rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="below75-note">
-          The Today alert counts {STUDENTS_BELOW_75} students below 75% attendance across all {formatNumber(schoolStats.students)} students. {lists.below75.length} of them{' '}
-          {lists.below75.length === 1 ? 'is' : 'are'} in the classes on School OS ({sections.map((s) => sectionLabel(s.id)).join(', ')}) and listed here, lowest first; the rest are
-          in sections whose registers are still on paper.
+          {t('people.below75Note', {
+            count: lists.below75.length,
+            total: STUDENTS_BELOW_75,
+            all: formatNumber(schoolStats.students),
+            sections: sections.map((s) => sectionLabel(s.id)).join(', '),
+          })}
         </p>
       )}
       <DataTable
         key={filter}
-        label="Students"
+        label={t('people.tab.students')}
         data={rows}
         columns={columns}
         getRowId={(s) => s.id}
@@ -211,19 +235,19 @@ function StudentsTab({ principalId }: { principalId: string }) {
         }}
         toolbar={
           <FilterBar
-            filters={[{ type: 'search', id: 'q', label: 'Search students', placeholder: 'Name, admission no. or class' }]}
+            filters={[{ type: 'search', id: 'q', label: t('people.searchStudents'), placeholder: t('people.searchStudentsPlaceholder') }]}
             values={{ q: query || undefined }}
             onChange={(v) => setQuery((v.q as string | undefined) ?? '')}
             actions={
               <FilterChips
-                label="Filter students"
+                label={t('people.filterStudents')}
                 value={filter}
                 onChange={(v) => setFilter(v === 'all' ? null : v)}
                 options={[
-                  { value: 'all', label: 'All', count: lists.all.length },
-                  { value: 'below75', label: 'Below 75%', count: lists.below75.length },
-                  { value: 'absent', label: 'Absent today', count: lists.absent.length },
-                  { value: 'fees', label: 'Fee pending', count: lists.fees.length },
+                  { value: 'all', label: tc('all'), count: lists.all.length },
+                  { value: 'below75', label: t('people.filter.below75'), count: lists.below75.length },
+                  { value: 'absent', label: t('people.filter.absent'), count: lists.absent.length },
+                  { value: 'fees', label: t('people.filter.fees'), count: lists.fees.length },
                 ]}
               />
             }
@@ -233,9 +257,15 @@ function StudentsTab({ principalId }: { principalId: string }) {
           <EmptyState
             compact
             module="stu"
-            title={query.trim() ? `No students match "${query.trim()}"` : 'No students match'}
-            description="Clear the search or pick another filter."
-            action={{ label: 'Clear filters', onClick: () => { setQuery(''); setFilter(null) } }}
+            title={query.trim() ? t('people.noStudentsQuery', { query: query.trim() }) : t('people.noStudents')}
+            description={t('people.noStudentsDesc')}
+            action={{
+              label: tc('clearFilters'),
+              onClick: () => {
+                setQuery('')
+                setFilter(null)
+              },
+            }}
           />
         }
       />
@@ -248,7 +278,7 @@ function StudentsTab({ principalId }: { principalId: string }) {
           }}
           size="wide"
           title={fullName(selected)}
-          description="Read-only · the class teacher manages remarks and leave requests"
+          description={t('people.profileReadOnly')}
         >
           <div className="-mx-6 -my-5">
             <StudentProfile key={selected.id} student={selected} teacherId={principalId} role="principal" readOnly tabParam="profile" />
@@ -261,6 +291,9 @@ function StudentsTab({ principalId }: { principalId: string }) {
 
 // ── Staff ─────────────────────────────────────────────────────────────────────
 function StaffTab() {
+  const t = useT('principal')
+  const tc = useT('common')
+  const todayStatus = useTodayStatus()
   const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
   const [filters, setFilters] = useState<FilterValues>({})
   const registers = getSchoolRegisters()
@@ -277,7 +310,7 @@ function StaffTab() {
   const columns: Column<Staff>[] = [
     {
       id: 'name',
-      header: 'Staff',
+      header: t('people.col.staff'),
       hideable: false,
       sortable: true,
       accessor: (s) => s.name,
@@ -293,25 +326,25 @@ function StaffTab() {
     },
     {
       id: 'today',
-      header: 'Today',
+      header: tc('today'),
       width: '170px',
       cell: (s) => {
-        const t = getStaffToday(s.id)
-        const meta = t ? TODAY_STATUS[t.status] : undefined
-        if (!meta) return <span className="text-ink3">Not checked in</span>
+        const rec = getStaffToday(s.id)
+        const meta = rec ? todayStatus[rec.status] : undefined
+        if (!meta) return <span className="text-ink3">{t('people.notCheckedIn')}</span>
         return (
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <StatusPill size="sm" variant={meta.variant}>
               {meta.label}
             </StatusPill>
-            {t?.checkIn && <span className="text-xs text-ink3 tabular-nums">{formatTime(t.checkIn)}</span>}
+            {rec?.checkIn && <span className="text-xs text-ink3 tabular-nums">{formatTime(rec.checkIn)}</span>}
           </span>
         )
       },
     },
     {
       id: 'attendance',
-      header: 'Attendance',
+      header: tc('attendance'),
       width: '150px',
       sortable: true,
       accessor: (s) => s.attendancePct,
@@ -323,17 +356,13 @@ function StaffTab() {
     },
     {
       id: 'leave',
-      header: 'Leave balance',
+      header: t('people.col.leaveBalance'),
       width: '190px',
-      cell: (s) => (
-        <span className="text-ink2 tabular-nums">
-          CL {s.leaveBalance.CL} · SL {s.leaveBalance.SL} · EL {s.leaveBalance.EL}
-        </span>
-      ),
+      cell: (s) => <span className="text-ink2 tabular-nums">{`CL ${s.leaveBalance.CL} · SL ${s.leaveBalance.SL} · EL ${s.leaveBalance.EL}`}</span>,
     },
     {
       id: 'periods',
-      header: 'Periods / week',
+      header: t('people.col.periods'),
       width: '140px',
       align: 'right',
       sortable: true,
@@ -348,7 +377,7 @@ function StaffTab() {
   const leaveColumns: Column<LeaveRequest>[] = [
     {
       id: 'staff',
-      header: 'Staff',
+      header: t('people.col.staff'),
       sortable: true,
       accessor: (l) => getStaff(l.staffId)?.name ?? l.staffId,
       cell: (l) => (
@@ -358,56 +387,63 @@ function StaffTab() {
         </span>
       ),
     },
-    { id: 'type', header: 'Type', width: '70px', accessor: (l) => l.type },
-    { id: 'dates', header: 'Dates', sortable: true, accessor: (l) => l.from, cell: (l) => <span className="whitespace-nowrap text-ink2">{dateRange(l.from, l.to)}</span> },
-    { id: 'days', header: 'Days', width: '90px', cell: (l) => <span className="whitespace-nowrap text-ink2">{daysText(leaveDays(l))}</span> },
+    { id: 'type', header: t('people.col.type'), width: '70px', accessor: (l) => l.type },
+    { id: 'dates', header: t('people.col.dates'), sortable: true, accessor: (l) => l.from, cell: (l) => <span className="whitespace-nowrap text-ink2">{dateRange(l.from, l.to)}</span> },
+    { id: 'days', header: t('people.col.days'), width: '90px', cell: (l) => <span className="whitespace-nowrap text-ink2">{daysLabel(leaveDays(l), tc)}</span> },
     {
       id: 'reason',
-      header: 'Reason',
+      header: tc('reason'),
       cell: (l) => (
         <span className="block max-w-[260px] truncate text-ink2" title={l.reason}>
           {l.reason}
         </span>
       ),
     },
-    { id: 'applied', header: 'Applied', width: '120px', sortable: true, accessor: (l) => l.appliedOn, cell: (l) => <span className="whitespace-nowrap text-ink2">{formatDate(parseISODate(l.appliedOn))}</span> },
+    {
+      id: 'applied',
+      header: t('people.col.applied'),
+      width: '120px',
+      sortable: true,
+      accessor: (l) => l.appliedOn,
+      cell: (l) => <span className="whitespace-nowrap text-ink2">{formatDate(parseISODate(l.appliedOn))}</span>,
+    },
     {
       id: 'status',
-      header: 'Status',
+      header: t('people.col.status'),
       width: '200px',
       hideable: false,
       cell: (l) => {
         if (l.status !== 'pending') {
           return (
             <StatusPill size="sm" variant={REQUEST_STATUS[l.status].variant}>
-              {REQUEST_STATUS[l.status].label}
+              {tc(REQUEST_STATUS[l.status].key)}
             </StatusPill>
           )
         }
         const who = getStaff(l.staffId)?.name ?? l.staffId
         const range = dateRange(l.from, l.to)
         return (
-          <span className="flex gap-2">
+          <span className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"
               onClick={() => {
                 setLeaveStatus(l.id, 'rejected')
-                toast.info('Leave rejected', { description: `${who} · ${l.type} · ${range}` })
+                toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` })
               }}
             >
               <X />
-              Reject
+              {tc('reject')}
             </Button>
             <Button
               size="sm"
               onClick={() => {
                 setLeaveStatus(l.id, 'approved')
-                toast.success('Leave approved', { description: `${who} · ${l.type} · ${range}` })
+                toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` })
               }}
             >
               <Check />
-              Approve
+              {tc('approve')}
             </Button>
           </span>
         )
@@ -419,42 +455,54 @@ function StaffTab() {
     <div className="flex flex-col gap-5">
       <p className="flex flex-wrap items-center gap-2 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="registers-note">
         <StatusDot variant={unmarked ? 'warn' : 'good'} />
-        {marked} of {registers.length} classes have marked today's register.
-        {unmarked && (
-          <span>
-            {unmarked.title}: {unmarked.meta}.
-          </span>
-        )}
+        {t('people.registersNote', { marked, total: registers.length })}
+        {unmarked && <span>{t('people.alertLine', alertText(unmarked, t))}</span>}
       </p>
 
       <DataTable
-        label="Staff"
+        label={t('people.tab.staff')}
         data={rows}
         columns={columns}
         getRowId={(s) => s.id}
         toolbar={
           <FilterBar
             filters={[
-              { type: 'search', id: 'q', label: 'Search staff', placeholder: 'Name, designation or employee ID' },
-              { type: 'select', id: 'type', label: 'Type', options: [{ value: 'teaching', label: 'Teaching' }, { value: 'non-teaching', label: 'Non-teaching' }] },
+              { type: 'search', id: 'q', label: t('people.searchStaff'), placeholder: t('people.searchStaffPlaceholder') },
+              {
+                type: 'select',
+                id: 'type',
+                label: t('people.type'),
+                options: [
+                  { value: 'teaching', label: t('people.teaching') },
+                  { value: 'non-teaching', label: t('people.nonTeaching') },
+                ],
+              },
             ]}
             values={filters}
             onChange={setFilters}
           />
         }
-        emptyState={<EmptyState compact module="hr" title={q ? `No staff match "${(filters.q as string).trim()}"` : 'No staff match'} description="Clear the search or the type filter." action={{ label: 'Clear filters', onClick: () => setFilters({}) }} />}
+        emptyState={
+          <EmptyState
+            compact
+            module="hr"
+            title={q ? t('people.noStaffQuery', { query: (filters.q as string).trim() }) : t('people.noStaff')}
+            description={t('people.noStaffDesc')}
+            action={{ label: tc('clearFilters'), onClick: () => setFilters({}) }}
+          />
+        }
       />
 
-      <SectionCard title="Leave requests" aside={pending ? `${pending} pending` : 'Nothing pending'}>
+      <SectionCard title={t('people.leaveRequests')} aside={pending ? t('people.pending', { count: pending }) : t('people.nothingPending')}>
         <div className="p-4">
           <DataTable
-            label="Staff leave requests"
+            label={t('people.staffLeaveRequests')}
             data={leaves}
             columns={leaveColumns}
             getRowId={(l) => l.id}
             controls={false}
             pageSize={8}
-            emptyState={<EmptyState compact module="hr" title="No leave requests" description="Staff leave requests appear here for you to approve." />}
+            emptyState={<EmptyState compact module="hr" title={t('people.noLeaveTitle')} description={t('people.noLeaveDesc')} />}
           />
         </div>
       </SectionCard>

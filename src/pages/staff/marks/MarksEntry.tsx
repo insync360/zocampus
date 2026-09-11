@@ -2,6 +2,7 @@ import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNo
 import { CornerDownRight, FileSpreadsheet, Keyboard, Lock, Save, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatDayMonth, parseISODate } from '@/lib/format'
+import { useT } from '@/i18n'
 import {
   fullName,
   getExamPublishedOn,
@@ -46,6 +47,8 @@ interface MarksEntryProps {
 
 /** Spreadsheet-like marks entry for one exam, class and subject. Read-only once submitted or published. */
 export function MarksEntry({ exam, exams, classSubject, options, teacherId, onExamChange, onClassChange }: MarksEntryProps) {
+  const t = useT('marks')
+  const c = useT('common')
   const saveMarks = useDataStore((s) => s.saveMarks)
   const submitMarks = useDataStore((s) => s.submitMarks)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -129,8 +132,9 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     setAbsent((p) => ({ ...p, ...Object.fromEntries(targets.map((s, i) => [s.id, ABSENT_TEXT.test(cells[i])])) }))
     setDirty(true)
     const extra = cells.length - targets.length
-    toast.info(`Pasted ${targets.length} marks`, {
-      description: `Rolls ${targets[0].rollNo} to ${targets[targets.length - 1].rollNo}${extra > 0 ? ` · ${extra} extra ${extra === 1 ? 'value' : 'values'} ignored` : ''}`,
+    const range = t('toast.pastedRange', { from: targets[0].rollNo, to: targets[targets.length - 1].rollNo })
+    toast.info(t('toast.pasted', { count: targets.length }), {
+      description: extra > 0 ? `${range} · ${t('toast.pastedExtra', { count: extra })}` : range,
     })
   }
 
@@ -143,8 +147,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
 
   function blockOnErrors() {
     if (!errorIds.length) return false
-    const n = errorIds.length
-    toast.error(`Fix ${n} ${n === 1 ? 'mark' : 'marks'} first`, { description: `Marks must be between 0 and ${max}.` })
+    toast.error(t('toast.fixFirst', { count: errorIds.length }), { description: t('toast.fixFirstDesc', { max }) })
     focusInput(indexOf.get(errorIds[0]) ?? 0, 1)
     return true
   }
@@ -153,7 +156,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     if (blockOnErrors()) return
     saveMarks(toMarks())
     setDirty(false)
-    toast.success('Draft saved', { description: `${label} · ${entered} of ${roster.length} entered` })
+    toast.success(t('toast.draftSaved'), { description: t('toast.draftSavedDesc', { label, entered, total: roster.length }) })
   }
 
   function confirmSubmit() {
@@ -161,7 +164,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     submitMarks({ examId: exam.id, sectionId, subjectId, by: teacherId, marks: toMarks() })
     setConfirmOpen(false)
     setDirty(false)
-    toast.success('Marks submitted', { description: `${exam.name} · ${label} · sent to the HOD for moderation` })
+    toast.success(t('toast.submitted'), { description: t('toast.submittedDesc', { exam: exam.name, label }) })
   }
 
   function importRows(rows: MarksImportRow[]) {
@@ -170,19 +173,20 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     setAbsent((p) => ({ ...p, ...Object.fromEntries(valid.map((r) => [r.studentId, false])) }))
     setDirty(true)
     const skipped = rows.length - valid.length
-    toast.success('Valid rows imported', { description: `${valid.length} marks filled in${skipped ? ` · ${skipped} rows skipped, enter those by hand` : ''}` })
+    const filled = t('toast.importedDesc', { count: valid.length })
+    toast.success(t('toast.imported'), { description: skipped ? `${filled} · ${t('toast.importedSkipped', { count: skipped })}` : filled })
   }
 
   // ── Layout pieces ──
   const examStatus = (e: Exam) => {
     const sub = e.status === 'marks_entry' ? getMarkSubmission(e.id, sectionId, subjectId) : undefined
-    return sub ? (sub.status === 'approved' ? 'moderated' : 'submitted') : EXAM_STATUS_LABEL[e.status]
+    return sub ? (sub.status === 'approved' ? t('examStatus.moderated') : t('examStatus.submitted')) : EXAM_STATUS_LABEL[e.status]
   }
 
   const selectors = (
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <Select value={exam.id} onValueChange={onExamChange}>
-        <SelectTrigger aria-label="Exam" className="w-80 bg-paper font-semibold text-ink">
+        <SelectTrigger aria-label={t('select.exam')} className="w-80 max-w-full bg-paper font-semibold text-ink">
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" align="start">
@@ -200,7 +204,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
           if (c) onClassChange(c)
         }}
       >
-        <SelectTrigger aria-label="Class and subject" className="w-44 bg-paper font-semibold text-ink">
+        <SelectTrigger aria-label={t('select.classSubject')} className="w-44 bg-paper font-semibold text-ink">
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" align="start">
@@ -217,32 +221,32 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   if (!paper) {
     return (
       <>
-        <PageHeader module="aca" title="Marks" subtitle={`${exam.name} · ${label}`} />
+        <PageHeader module="aca" title={c('marks')} subtitle={`${exam.name} · ${label}`} />
         {selectors}
         <EmptyState
           module="aca"
-          title={`${subjectShort(subjectId)} isn't part of ${exam.name}`}
-          description="Pick another exam to enter or view marks."
-          action={exams[0] && exams[0].id !== exam.id ? { label: `Open ${exams[0].name}`, onClick: () => onExamChange(exams[0].id) } : undefined}
+          title={t('empty.notInExam.title', { subject: subjectShort(subjectId), exam: exam.name })}
+          description={t('empty.notInExam.desc')}
+          action={exams[0] && exams[0].id !== exam.id ? { label: t('empty.openExam', { exam: exams[0].name }), onClick: () => onExamChange(exams[0].id) } : undefined}
         />
       </>
     )
   }
 
   const statusPill = published ? (
-    <StatusPill variant="good">{publishedOn ? `Published on ${formatDayMonth(parseISODate(publishedOn))}` : 'Published'}</StatusPill>
+    <StatusPill variant="good">{publishedOn ? t('pill.publishedOn', { date: formatDayMonth(parseISODate(publishedOn)) }) : t('pill.published')}</StatusPill>
   ) : submission ? (
     <StatusPill variant="good">
       {submission.status === 'approved'
         ? getStaff(submission.decidedBy ?? '')?.designation === 'Principal'
-          ? 'Approved by the principal'
-          : 'Moderated by the exam cell'
-        : 'Submitted · awaiting HOD'}
+          ? t('pill.approvedPrincipal')
+          : t('pill.moderatedCell')
+        : t('pill.awaitingHod')}
     </StatusPill>
   ) : exam.status === 'moderation' ? (
-    <StatusPill variant="warn">In moderation</StatusPill>
+    <StatusPill variant="warn">{t('pill.inModeration')}</StatusPill>
   ) : (
-    <StatusPill>{dirty ? 'Unsaved changes' : 'Not submitted'}</StatusPill>
+    <StatusPill>{dirty ? t('pill.unsaved') : t('pill.notSubmitted')}</StatusPill>
   )
 
   const actions = locked ? (
@@ -258,36 +262,43 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
         }}
       >
         <FileSpreadsheet />
-        Import from Excel
+        {t('action.import')}
       </Button>
       <Button variant="outline" onClick={saveDraft}>
         <Save />
-        Save draft
+        {t('action.saveDraft')}
       </Button>
       <Button disabled={!complete} onClick={() => !blockOnErrors() && setConfirmOpen(true)} aria-describedby="marks-progress-note">
         <Send />
-        Submit for moderation
+        {t('action.submit')}
       </Button>
     </>
   )
 
+  const when = submission ? formatDateTime(submission.at, TODAY_ISO) : ''
   const lockNote = published
-    ? `Published to parents${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}. These marks are read-only.`
+    ? publishedOn
+      ? t('lock.publishedOn', { date: formatDate(parseISODate(publishedOn)) })
+      : t('lock.published')
     : submission
       ? submission.status === 'approved'
         ? submission.by === submission.decidedBy
-          ? `Completed and moderated by ${getStaff(submission.by)?.name ?? 'the exam cell'}, ${formatDateTime(submission.at, TODAY_ISO)}. The marks stay locked.`
-          : `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}, and approved by ${getStaff(submission.decidedBy ?? '')?.name ?? 'the principal'}. The marks stay locked.`
-        : `Submitted by ${getStaff(submission.by)?.name ?? 'the teacher'}, ${formatDateTime(submission.at, TODAY_ISO)}. The marks are locked while the HOD moderates them.`
+          ? t('lock.moderatedBy', { name: getStaff(submission.by)?.name ?? t('lock.theExamCell'), when })
+          : t('lock.approvedBy', {
+              name: getStaff(submission.by)?.name ?? t('lock.theTeacher'),
+              when,
+              approver: getStaff(submission.decidedBy ?? '')?.name ?? t('lock.thePrincipal'),
+            })
+        : t('lock.submittedBy', { name: getStaff(submission.by)?.name ?? t('lock.theTeacher'), when })
       : exam.status === 'moderation'
-        ? 'This exam is in moderation. Marks are read-only.'
+        ? t('lock.inModeration')
         : undefined
 
   const columns: Column<Student>[] = [
-    { id: 'roll', header: 'Roll', width: '72px', align: 'right', hideable: false, cell: (s) => <span className="font-semibold text-ink2 tabular-nums">{s.rollNo}</span> },
+    { id: 'roll', header: c('roll'), width: '72px', align: 'right', hideable: false, cell: (s) => <span className="font-semibold text-ink2 tabular-nums">{s.rollNo}</span> },
     {
       id: 'student',
-      header: 'Student',
+      header: c('student'),
       hideable: false,
       cell: (s) => (
         <span className="flex items-center gap-2.5">
@@ -298,7 +309,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     },
     {
       id: 'marks',
-      header: `Marks (out of ${max})`,
+      header: t('col.marks', { max }),
       width: '170px',
       hideable: false,
       cell: (s) => {
@@ -312,7 +323,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
               <span className="text-ink3">/{max}</span>
             </span>
           ) : (
-            <span className="text-ink3">Not entered</span>
+            <span className="text-ink3">{t('notEntered')}</span>
           )
         }
         return (
@@ -324,7 +335,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
               placeholder={absent[s.id] ? 'AB' : undefined}
               inputMode="decimal"
               autoComplete="off"
-              aria-label={`Marks for ${fullName(s)}, roll ${s.rollNo}, out of ${max}`}
+              aria-label={t('input.aria', { name: fullName(s), roll: s.rollNo, max })}
               aria-invalid={p.state === 'error'}
               aria-describedby={p.state === 'error' ? `mark-error-${s.id}` : undefined}
               className={cn(
@@ -343,21 +354,21 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     },
     {
       id: 'absent',
-      header: 'Absent',
-      width: '90px',
+      header: c('att.absent'),
+      width: '100px',
       align: 'center',
       hideable: false,
       cell: (s) =>
         locked ? (
           absent[s.id] ? (
-            <StatusPill size="sm">Absent</StatusPill>
+            <StatusPill size="sm">{c('att.absent')}</StatusPill>
           ) : null
         ) : (
           <Checkbox
             checked={Boolean(absent[s.id])}
             onCheckedChange={(c) => setAbsentFor(s.id, c === true)}
             onKeyDown={(e) => onMoveKey(e, indexOf.get(s.id) ?? 0)}
-            aria-label={`${fullName(s)} absent`}
+            aria-label={t('absent.aria', { name: fullName(s) })}
           />
         ),
     },
@@ -373,11 +384,11 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     },
     {
       id: 'grade',
-      header: 'Grade',
+      header: c('grade'),
       width: '130px',
       cell: (s) => {
         const p = parsed(s.id)
-        if (absent[s.id]) return <StatusPill size="sm">Absent</StatusPill>
+        if (absent[s.id]) return <StatusPill size="sm">{c('att.absent')}</StatusPill>
         if (p.state === 'error')
           return (
             <span id={`mark-error-${s.id}`} className="text-xs font-semibold text-bad">
@@ -395,22 +406,24 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     },
   ]
 
+  const maxSub = t('summary.maxSub', { subject: subjectShort(subjectId), term: exam.term })
+  const examDate = formatDate(parseISODate(paper.date))
+  const averageValue = stats.average == null ? '—' : `${round1(stats.average)}/${max}`
+
   return (
     <>
-      <PageHeader module="aca" title="Marks" subtitle={`${exam.name} · ${label}`} actions={actions} />
+      <PageHeader module="aca" title={c('marks')} subtitle={`${exam.name} · ${label}`} actions={actions} />
       {selectors}
 
-      <section aria-label="Marks summary" className="mb-4 grid grid-cols-4 divide-x divide-line rounded-card border border-line bg-paper">
-        <SummaryCell label="Max marks" value={String(max)} sub={`${subjectShort(subjectId)} paper · ${exam.term}`} />
-        <SummaryCell label="Exam date" value={formatDate(parseISODate(paper.date))} sub={exam.name} />
+      <section aria-label={t('summary.aria')} className="mb-4 grid grid-cols-4 divide-x divide-line rounded-card border border-line bg-paper">
+        <SummaryCell label={t('summary.max')} value={String(max)} sub={maxSub} />
+        <SummaryCell label={t('summary.date')} value={examDate} sub={exam.name} />
         <div className="min-w-0 px-5 py-3.5">
-          <p className="text-xs font-semibold text-ink3">Entered</p>
-          <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
-            {entered} of {roster.length} entered
-          </p>
+          <p className="text-xs font-semibold text-ink3">{t('summary.entered')}</p>
+          <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">{t('summary.enteredOf', { entered, total: roster.length })}</p>
           <div
             role="progressbar"
-            aria-label="Marks entered"
+            aria-label={t('summary.enteredAria')}
             aria-valuemin={0}
             aria-valuemax={roster.length}
             aria-valuenow={entered}
@@ -419,34 +432,34 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
             <div className="h-full rounded-full bg-aca transition-[width]" style={{ width: `${roster.length ? (entered / roster.length) * 100 : 0}%` }} />
           </div>
           <p id="marks-progress-note" className="mt-1.5 text-xs text-ink3">
-            {complete ? 'Everyone entered' : `${left} left`} · {absentCount} absent
-            {errorIds.length > 0 && <span className="font-semibold text-bad"> · {errorIds.length} to fix</span>}
+            {complete ? t('summary.everyone') : t('summary.left', { count: left })} · {t('summary.absent', { count: absentCount })}
+            {errorIds.length > 0 && <span className="font-semibold text-bad"> · {t('summary.toFix', { count: errorIds.length })}</span>}
           </p>
         </div>
         <SummaryCell
-          label="Class average"
-          value={stats.average == null ? '—' : `${round1(stats.average)}/${max}`}
-          sub={stats.average == null ? 'Appears as you enter marks' : `${round1((stats.average / max) * 100)}% · ${stats.present} with marks`}
+          label={t('summary.average')}
+          value={averageValue}
+          sub={stats.average == null ? t('summary.averageEmpty') : t('summary.averageSub', { pct: round1((stats.average / max) * 100), count: stats.present })}
         />
       </section>
 
       {lockNote && (
         <p className="mb-4 flex items-center gap-2 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2">
-          <Lock className="size-4 text-ink3" aria-hidden />
+          <Lock className="size-4 shrink-0 text-ink3" aria-hidden />
           {lockNote}
         </p>
       )}
 
       {!locked && (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-xs text-ink3">
-            <Keyboard className="size-3.5" aria-hidden />
-            Enter or ↓ next student · ↑ back · Tab to Absent · typing replaces the value · paste a column from Excel to fill down
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink3">
+            <Keyboard className="size-3.5 shrink-0" aria-hidden />
+            {t('keyboardHint')}
           </p>
           {firstBlank >= 0 && (
             <Button variant="ghost" size="sm" onClick={() => focusInput(firstBlank, 1)}>
               <CornerDownRight />
-              Continue from roll {roster[firstBlank].rollNo}
+              {t('continueFrom', { roll: roster[firstBlank].rollNo })}
             </Button>
           )}
         </div>
@@ -454,7 +467,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
 
       <div ref={tableRef}>
         <DataTable
-          label={`${exam.name} marks for ${label}`}
+          label={t('table.label', { exam: exam.name, label })}
           data={roster}
           columns={columns}
           getRowId={(s) => s.id}
@@ -462,7 +475,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
           controls={false}
           maxHeight="none"
           rowClassName={(s) => cn('scroll-mt-2 scroll-mb-4', parsed(s.id).state === 'error' && 'bg-bad/[0.05]', absent[s.id] && 'bg-paper2/60')}
-          emptyState={<EmptyState compact title="No students in this class" description="Students appear here once they are admitted to the section." />}
+          emptyState={<EmptyState compact title={t('table.empty.title')} description={t('table.empty.desc')} />}
         />
       </div>
 
@@ -481,7 +494,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
           <SubmitMarksDialog
             open={confirmOpen}
             onOpenChange={setConfirmOpen}
-            title={`Submit ${exam.name} marks for ${label}?`}
+            title={t('submit.title', { exam: exam.name, label })}
             max={max}
             stats={stats}
             onConfirm={confirmSubmit}
@@ -492,12 +505,15 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   )
 }
 
+/** One cell of the summary strip. The value keeps one line (full text in its tooltip); the sub line wraps. */
 function SummaryCell({ label, value, sub }: { label: string; value: string; sub?: ReactNode }) {
   return (
     <div className="min-w-0 px-5 py-3.5">
       <p className="text-xs font-semibold text-ink3">{label}</p>
-      <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{value}</p>
-      {sub && <p className="mt-1 truncate text-xs text-ink3">{sub}</p>}
+      <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums" title={value}>
+        {value}
+      </p>
+      {sub && <p className="mt-1 text-xs break-words text-ink3">{sub}</p>}
     </div>
   )
 }

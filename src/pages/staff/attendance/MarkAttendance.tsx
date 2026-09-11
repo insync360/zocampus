@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CheckCheck, Keyboard, Pencil, Search, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateLong, formatTime, parseISODate } from '@/lib/format'
+import { translate, useT, type Key, type TFunction } from '@/i18n'
 import {
   fullName,
   getApprovedLeave,
@@ -28,17 +29,38 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 export type MarkStatus = Exclude<AttendanceStatus, 'holiday'>
 
-/** Shared with the console's register panel (/admin/attendance), so both mark the same way. */
-export const STATUSES: { key: MarkStatus; short: string; label: string; hotkey: string; active: string; tint: string }[] = [
-  { key: 'present', short: 'P', label: 'Present', hotkey: 'p', active: 'bg-good text-white', tint: 'bg-good/[0.05]' },
-  { key: 'absent', short: 'A', label: 'Absent', hotkey: 'a', active: 'bg-bad text-white', tint: 'bg-bad/[0.08]' },
-  { key: 'late', short: 'L', label: 'Late', hotkey: 'l', active: 'bg-warn text-white', tint: 'bg-warn/[0.08]' },
-  { key: 'halfday', short: 'HD', label: 'Half day', hotkey: 'h', active: 'bg-warn/75 text-white', tint: 'bg-warn/[0.05]' },
-  { key: 'leave', short: 'LV', label: 'Approved leave', hotkey: 'v', active: 'bg-stu text-white', tint: 'bg-stu/[0.06]' },
+const statusLabel = (key: MarkStatus) => translate('teacher', `mark.status.${key}`)
+
+/**
+ * Shared with the console's register panel (/admin/attendance), so both mark the same way. The short codes match the
+ * Latin hotkeys in every language; `label` is read when used, so it follows the active language (English in the console).
+ */
+export const STATUSES: { key: MarkStatus; short: string; readonly label: string; hotkey: string; active: string; tint: string }[] = [
+  { key: 'present', short: 'P', get label() { return statusLabel('present') }, hotkey: 'p', active: 'bg-good text-white', tint: 'bg-good/[0.05]' },
+  { key: 'absent', short: 'A', get label() { return statusLabel('absent') }, hotkey: 'a', active: 'bg-bad text-white', tint: 'bg-bad/[0.08]' },
+  { key: 'late', short: 'L', get label() { return statusLabel('late') }, hotkey: 'l', active: 'bg-warn text-white', tint: 'bg-warn/[0.08]' },
+  { key: 'halfday', short: 'HD', get label() { return statusLabel('halfday') }, hotkey: 'h', active: 'bg-warn/75 text-white', tint: 'bg-warn/[0.05]' },
+  { key: 'leave', short: 'LV', get label() { return statusLabel('leave') }, hotkey: 'v', active: 'bg-stu text-white', tint: 'bg-stu/[0.06]' },
 ]
 export const META = Object.fromEntries(STATUSES.map((s) => [s.key, s])) as Record<MarkStatus, (typeof STATUSES)[number]>
 export const HOTKEYS = Object.fromEntries(STATUSES.map((s) => [s.hotkey, s.key])) as Record<string, MarkStatus>
-const REASONS = ['Marked wrongly', 'Student arrived late', 'Other']
+/** The reason is stored in English with the correction (the console's audit reads it) and shown translated. */
+const REASONS: { value: string; key: Key<'teacher'> }[] = [
+  { value: 'Marked wrongly', key: 'mark.reason.wrong' },
+  { value: 'Student arrived late', key: 'mark.reason.late' },
+  { value: 'Other', key: 'mark.reason.other' },
+]
+const reasonLabel = (t: TFunction<'teacher'>, value: string) => {
+  const known = REASONS.find((r) => r.value === value)
+  return known ? t(known.key) : value
+}
+/** Parents pick a student leave reason from a fixed list (ApplyLeavePanel); anything else is free text, shown as written. */
+const LEAVE_REASONS: Record<string, Key<'teacher'>> = {
+  Sick: 'leaveReason.sick',
+  'Family function': 'leaveReason.family',
+  Travel: 'leaveReason.travel',
+  Other: 'leaveReason.other',
+}
 const asMark = (s: AttendanceStatus): MarkStatus => (s === 'holiday' ? 'present' : s)
 
 /** /staff/attendance/mark/:sectionId?period=n[&date=YYYY-MM-DD] */
@@ -56,6 +78,8 @@ export default function MarkAttendance() {
 
 function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; date: string; period?: number; userId: string }) {
   const navigate = useNavigate()
+  const t = useT('teacher')
+  const c = useT('common')
   const saveAttendance = useDataStore((s) => s.saveAttendance)
   const recordCorrection = useDataStore((s) => s.recordAttendanceCorrection)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -136,15 +160,15 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
 
   function markAllPresent() {
     setStatuses((prev) => Object.fromEntries(roster.map((s) => [s.id, prev[s.id] === 'leave' ? 'leave' : 'present'])) as Record<string, MarkStatus>)
-    toast.info('Everyone marked present', { description: 'Students on approved leave stay on leave.' })
+    toast.info(t('mark.allPresentToast'), { description: t('mark.allPresentToastDesc') })
   }
 
   function confirmSubmit() {
     saveAttendance(roster.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: NOW_TIME, markedBy: userId })))
     setConfirmOpen(false)
     const n = absentees.length
-    toast.success('Attendance marked', {
-      description: n ? `Parents of ${n} absent ${n === 1 ? 'student' : 'students'} notified` : `All ${roster.length} students accounted for`,
+    toast.success(t('mark.done'), {
+      description: n ? t('mark.doneNotified', { count: n }) : t('mark.doneAll', { count: roster.length }),
     })
     navigate('/staff')
   }
@@ -155,7 +179,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       return rec && asMark(rec.status) !== statuses[s.id]
     })
     if (!changed.length) {
-      toast.info('No changes to save')
+      toast.info(t('mark.noChanges'))
       setEditing(false)
       setReason(null)
       return
@@ -164,7 +188,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       changed.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: existing.get(s.id)?.markedAt, markedBy: existing.get(s.id)?.markedBy })),
     )
     recordCorrection({ sectionId, date, period, by: userId, reason: reason ?? 'Other', changes: changed.length })
-    toast.success('Changes saved', { description: `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} · ${reason}` })
+    toast.success(t('mark.changesSaved'), { description: `${t('mark.changes', { count: changed.length })} · ${reasonLabel(t, reason ?? '')}` })
     setEditing(false)
     setReason(null)
   }
@@ -179,44 +203,46 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
     return (
       <EmptyState
         module="att"
-        title="Class not found"
-        description="Open attendance from your Today page or the Attendance history."
-        action={{ label: 'Back to Today', onClick: () => navigate('/staff') }}
+        title={t('mark.notFoundTitle')}
+        description={t('mark.notFoundDesc')}
+        action={{ label: t('backToToday'), onClick: () => navigate('/staff') }}
       />
     )
   }
 
-  const title = `${sectionLabel(sectionId)}${slot ? ` · ${subjectShort(slot.subjectId)}` : ''} · ${period ? `Period ${period}` : 'Daily register'}`
+  const title = `${sectionLabel(sectionId)}${slot ? ` · ${subjectShort(slot.subjectId)}` : ''} · ${period ? c('periodN', { n: period }) : t('dailyRegister')}`
+  const markerName = getStaff(markerId ?? '')?.name ?? t('mark.theTeacher')
   const subtitle = [
     formatDateLong(parseISODate(date)),
     slot && `${formatTime(slot.startTime)}–${formatTime(slot.endTime)}`,
-    submitted && `Submitted by ${getStaff(markerId ?? '')?.name ?? 'the teacher'}${register?.markedAt ? ` at ${formatTime(register.markedAt)}` : ''}`,
+    submitted && (register?.markedAt ? t('mark.submittedByAt', { name: markerName, time: formatTime(register.markedAt) }) : t('mark.submittedBy', { name: markerName })),
   ]
     .filter(Boolean)
     .join(' · ')
 
   const columns: Column<Student>[] = [
-    { id: 'roll', header: 'Roll', width: '72px', align: 'right', hideable: false, cell: (s) => <span className="font-semibold text-ink2 tabular-nums">{s.rollNo}</span> },
+    { id: 'roll', header: c('roll'), width: '72px', align: 'right', hideable: false, cell: (s) => <span className="font-semibold text-ink2 tabular-nums">{s.rollNo}</span> },
     {
       id: 'student',
-      header: 'Student',
+      header: c('student'),
       hideable: false,
       cell: (s) => {
         const leave = getApprovedLeave(s.id, date)
+        const leaveReason = leave ? (LEAVE_REASONS[leave.reason] ? t(LEAVE_REASONS[leave.reason]) : leave.reason) : ''
         return (
-          <span className="flex items-center gap-2.5">
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
             <Avatar name={fullName(s)} size="sm" />
             <span className="font-semibold text-ink">{fullName(s)}</span>
-            {absentThisMorning(s.id) && <span className="text-xs text-ink3">Absent in morning register</span>}
+            {absentThisMorning(s.id) && <span className="text-xs text-ink3">{t('mark.absentMorning')}</span>}
             {leave && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex text-stu" aria-label={`Approved leave: ${leave.reason}`}>
+                  <span className="inline-flex text-stu" aria-label={t('mark.leaveNote', { reason: leaveReason })}>
                     <StickyNote className="size-4" aria-hidden />
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  Approved leave: {leave.reason}
+                  {t('mark.leaveNote', { reason: leaveReason })}
                   {leave.note ? ` · ${leave.note}` : ''}
                 </TooltipContent>
               </Tooltip>
@@ -227,31 +253,54 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
     },
     {
       id: 'status',
-      header: 'Status',
+      header: t('status'),
       width: '250px',
       hideable: false,
       cell: (s) => <StatusControl name={fullName(s)} value={statuses[s.id]} disabled={!editable} onChange={(v) => setStatus(s.id, v)} />,
     },
   ]
 
+  const footerSummary = [
+    c('students', { count: roster.length }),
+    t('nAbsent', { count: count('absent') }),
+    t('nLate', { count: count('late') }),
+    count('leave') ? t('nOnLeave', { count: count('leave') }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
     <>
       <PageHeader
-        back={isToday && period ? { to: '/staff', label: 'Today' } : { to: '/staff/attendance', label: 'Attendance' }}
+        back={isToday && period ? { to: '/staff', label: c('today') } : { to: '/staff/attendance', label: c('attendance') }}
         module="att"
         title={title}
         subtitle={subtitle}
         actions={
           <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-            <StatusPill variant="good">Present {count('present')}</StatusPill>
-            <StatusPill variant="bad">Absent {count('absent')}</StatusPill>
-            <StatusPill variant="warn">Late {count('late')}</StatusPill>
-            {count('halfday') > 0 && <StatusPill variant="warn">Half day {count('halfday')}</StatusPill>}
-            {count('leave') > 0 && <StatusPill>Leave {count('leave')}</StatusPill>}
+            <StatusPill variant="good">
+              {c('att.present')} {count('present')}
+            </StatusPill>
+            <StatusPill variant="bad">
+              {c('att.absent')} {count('absent')}
+            </StatusPill>
+            <StatusPill variant="warn">
+              {c('att.late')} {count('late')}
+            </StatusPill>
+            {count('halfday') > 0 && (
+              <StatusPill variant="warn">
+                {c('att.halfDay')} {count('halfday')}
+              </StatusPill>
+            )}
+            {count('leave') > 0 && (
+              <StatusPill>
+                {c('att.leave')} {count('leave')}
+              </StatusPill>
+            )}
             {submitted && !editing && isToday && (
               <Button variant="outline" onClick={() => setReasonOpen(true)}>
                 <Pencil />
-                Edit
+                {c('edit')}
               </Button>
             )}
           </div>
@@ -260,10 +309,11 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
 
       {corrections.length > 0 && (
         <ul className="-mt-3 mb-4 space-y-1">
-          {corrections.map((c) => (
-            <li key={c.id} className="flex items-center gap-2 text-sm text-ink2">
-              <Pencil className="size-3.5 text-ink3" aria-hidden />
-              Corrected by {getStaff(c.by)?.name ?? 'staff'} at {formatTime(c.at)} · {c.reason} · {c.changes} {c.changes === 1 ? 'change' : 'changes'}
+          {corrections.map((corr) => (
+            <li key={corr.id} className="flex items-center gap-2 text-sm text-ink2">
+              <Pencil className="size-3.5 shrink-0 text-ink3" aria-hidden />
+              {t('mark.correctedBy', { name: getStaff(corr.by)?.name ?? t('mark.staff'), time: formatTime(corr.at) })} · {reasonLabel(t, corr.reason)} ·{' '}
+              {t('mark.changes', { count: corr.changes })}
             </li>
           ))}
         </ul>
@@ -271,51 +321,43 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
 
       {submitted && (
         <p className={cn('mb-4 rounded-control px-4 py-2.5 text-sm', editing ? 'bg-role-tint text-ink' : 'bg-paper2 text-ink2')}>
-          {editing
-            ? `Editing this register · reason: ${reason}. Change the statuses, then save.`
-            : isToday
-              ? 'This register is submitted and read-only. Use Edit to correct it.'
-              : 'Past registers are read-only.'}
+          {editing ? t('mark.editingBanner', { reason: reasonLabel(t, reason ?? '') }) : isToday ? t('mark.readOnlyToday') : t('mark.readOnlyPast')}
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-64 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink3" aria-hidden />
-          <Input aria-label="Search by name or roll" placeholder="Search name or roll" value={query} onChange={(e) => setQuery(e.target.value)} className="bg-paper pl-9" />
+          <Input aria-label={t('mark.searchAria')} placeholder={t('mark.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} className="bg-paper pl-9" />
         </div>
         {editable && (
           <Button variant="outline" onClick={markAllPresent}>
             <CheckCheck />
-            Mark all present
+            {t('mark.allPresent')}
           </Button>
         )}
-        <ul className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink2" aria-label="Legend">
+        <ul className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink2" aria-label={t('legend')}>
           {STATUSES.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5">
               <span aria-hidden className={cn('inline-flex h-5 min-w-7 items-center justify-center rounded px-1 text-[10px] font-bold', s.active)}>
                 {s.short}
               </span>
-              {s.label}
+              {t(`mark.status.${s.key}`)}
             </li>
           ))}
         </ul>
       </div>
       {editable && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-ink3">
-          <Keyboard className="size-3.5" aria-hidden />
-          Keyboard: ↑ ↓ move between students · P A L H V set the status · Enter goes to the next student
+          <Keyboard className="size-3.5 shrink-0" aria-hidden />
+          {t('mark.keyboard', { keys: STATUSES.map((s) => s.hotkey.toUpperCase()).join(' ') })}
         </p>
       )}
-      {carried > 0 && (
-        <p className="mt-1 text-xs text-ink3">
-          {carried} {carried === 1 ? 'student was' : 'students were'} absent in the morning register and {carried === 1 ? 'starts' : 'start'} as absent. Mark P if they have arrived.
-        </p>
-      )}
+      {carried > 0 && <p className="mt-1 text-xs text-ink3">{t('mark.carried', { count: carried })}</p>}
 
       <div ref={tableRef} className="mt-3">
         <DataTable
-          label={`Attendance for ${title}`}
+          label={t('mark.tableLabel', { title })}
           data={rows}
           columns={columns}
           getRowId={(s) => s.id}
@@ -324,32 +366,36 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           maxHeight="none"
           rowClassName={(s) => cn(META[statuses[s.id]].tint, 'scroll-mt-2 scroll-mb-24')}
           onRowKeyDown={onRowKeyDown}
-          emptyState={<EmptyState compact title={q ? `No students match "${query.trim()}"` : 'No student matches'} description="Search by first name, last name or roll number." action={{ label: 'Clear search', onClick: () => setQuery('') }} />}
+          emptyState={
+            <EmptyState
+              compact
+              title={q ? t('mark.noMatch', { query: query.trim() }) : t('mark.noMatchAny')}
+              description={t('mark.noMatchDesc')}
+              action={{ label: c('clearSearch'), onClick: () => setQuery('') }}
+            />
+          }
         />
       </div>
 
       <div className="sticky bottom-0 z-10 -mx-7 -mb-7 mt-6 border-t border-line bg-paper/95 px-7 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink2">
-            {roster.length} students · {count('absent')} absent · {count('late')} late
-            {count('leave') ? ` · ${count('leave')} on leave` : ''}
-          </p>
+          <p className="min-w-0 text-sm text-ink2">{footerSummary}</p>
           {!submitted ? (
             <Button size="lg" onClick={() => setConfirmOpen(true)}>
-              Submit attendance ({roster.length})
+              {t('mark.submit', { count: roster.length })}
             </Button>
           ) : editing ? (
             <div className="flex gap-2">
               <Button variant="outline" onClick={cancelEdit}>
-                Cancel
+                {c('cancel')}
               </Button>
               <Button size="lg" onClick={saveCorrections}>
-                Save changes
+                {c('saveChanges')}
               </Button>
             </div>
           ) : (
             <Button variant="outline" onClick={() => navigate(isToday ? '/staff' : '/staff/attendance')}>
-              {isToday ? 'Back to Today' : 'Back to history'}
+              {isToday ? t('backToToday') : t('mark.backToHistory')}
             </Button>
           )}
         </div>
@@ -358,38 +404,38 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       <Dialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`Submit attendance for ${sectionLabel(sectionId)}?`}
-        description={`${period ? `Period ${period} · ` : ''}${formatDate(parseISODate(date))} · ${roster.length} students`}
+        title={t('mark.confirmTitle', { section: sectionLabel(sectionId) })}
+        description={[period ? c('periodN', { n: period }) : '', formatDate(parseISODate(date)), c('students', { count: roster.length })].filter(Boolean).join(' · ')}
         footer={
           <>
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>
-              Back
+              {c('back')}
             </Button>
-            <Button onClick={confirmSubmit}>Submit</Button>
+            <Button onClick={confirmSubmit}>{c('submit')}</Button>
           </>
         }
       >
         {absentees.length ? (
           <div>
-            <p className="mb-2 text-sm font-semibold text-ink">
-              Absent ({absentees.length}) · their parents will be notified
-            </p>
+            <p className="mb-2 text-sm font-semibold text-ink">{t('mark.confirmAbsent', { count: absentees.length })}</p>
             <ul className="divide-y divide-line rounded-card border border-line">
               {absentees.map((s) => (
                 <li key={s.id} className="flex items-center gap-3 px-3 py-2">
                   <Avatar name={fullName(s)} size="sm" />
                   <span className="flex-1 text-sm font-semibold text-ink">{fullName(s)}</span>
-                  <span className="text-xs text-ink3">Roll {s.rollNo}</span>
+                  <span className="shrink-0 text-xs text-ink3">{c('rollNo', { roll: s.rollNo })}</span>
                 </li>
               ))}
             </ul>
           </div>
         ) : (
-          <p className="text-sm text-ink2">Nobody is absent.</p>
+          <p className="text-sm text-ink2">{t('mark.nobodyAbsent')}</p>
         )}
         {(count('late') > 0 || count('halfday') > 0 || count('leave') > 0) && (
           <p className="mt-3 text-sm text-ink3">
-            Also: {count('late')} late · {count('halfday')} half day · {count('leave')} on approved leave
+            {t('mark.also', {
+              list: [t('nLate', { count: count('late') }), t('nHalfDay', { count: count('halfday') }), t('nOnApprovedLeave', { count: count('leave') })].join(' · '),
+            })}
           </p>
         )}
       </Dialog>
@@ -398,12 +444,12 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
         open={reasonOpen}
         onOpenChange={setReasonOpen}
         size="sm"
-        title="Why are you editing this register?"
-        description="The reason is recorded with your name and the time."
+        title={t('mark.reasonTitle')}
+        description={t('mark.reasonDesc')}
         footer={
           <>
             <Button variant="outline" onClick={() => setReasonOpen(false)}>
-              Cancel
+              {c('cancel')}
             </Button>
             <Button
               disabled={!reason}
@@ -412,28 +458,28 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
                 setEditing(true)
               }}
             >
-              Start editing
+              {t('mark.startEditing')}
             </Button>
           </>
         }
       >
-        <div role="radiogroup" aria-label="Reason" className="grid gap-2">
+        <div role="radiogroup" aria-label={c('reason')} className="grid gap-2">
           {REASONS.map((r) => (
             <button
-              key={r}
+              key={r.value}
               type="button"
               role="radio"
-              aria-checked={reason === r}
-              onClick={() => setReason(r)}
+              aria-checked={reason === r.value}
+              onClick={() => setReason(r.value)}
               className={cn(
-                'flex h-control cursor-pointer items-center gap-3 rounded-control border px-3 text-left text-sm font-semibold',
-                reason === r ? 'border-role bg-role-tint text-role' : 'border-line text-ink2 hover:bg-paper2',
+                'flex min-h-control cursor-pointer items-center gap-3 rounded-control border px-3 py-2 text-left text-sm font-semibold',
+                reason === r.value ? 'border-role bg-role-tint text-role' : 'border-line text-ink2 hover:bg-paper2',
               )}
             >
-              <span aria-hidden className={cn('flex size-4 items-center justify-center rounded-full border-2', reason === r ? 'border-role' : 'border-ink3/40')}>
-                {reason === r && <span className="size-2 rounded-full bg-role" />}
+              <span aria-hidden className={cn('flex size-4 shrink-0 items-center justify-center rounded-full border-2', reason === r.value ? 'border-role' : 'border-ink3/40')}>
+                {reason === r.value && <span className="size-2 rounded-full bg-role" />}
               </span>
-              {r}
+              {t(r.key)}
             </button>
           ))}
         </div>
@@ -444,18 +490,20 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
 
 /** P / A / L / HD / LV. Buttons skip the tab order: keyboard users use the row shortcuts. */
 export function StatusControl({ name, value, disabled, onChange }: { name: string; value: MarkStatus; disabled: boolean; onChange: (v: MarkStatus) => void }) {
+  const t = useT('teacher')
   return (
-    <div role="radiogroup" aria-label={`Attendance for ${name}`} className="inline-flex rounded-control border border-line bg-paper p-0.5">
+    <div role="radiogroup" aria-label={t('mark.statusAria', { name })} className="inline-flex rounded-control border border-line bg-paper p-0.5">
       {STATUSES.map((s) => {
         const on = value === s.key
+        const label = t(`mark.status.${s.key}`)
         return (
           <button
             key={s.key}
             type="button"
             role="radio"
             aria-checked={on}
-            aria-label={s.label}
-            title={`${s.label} (${s.hotkey.toUpperCase()})`}
+            aria-label={label}
+            title={t('mark.statusTitle', { label, key: s.hotkey.toUpperCase() })}
             tabIndex={-1}
             disabled={disabled && !on}
             onClick={(e) => {

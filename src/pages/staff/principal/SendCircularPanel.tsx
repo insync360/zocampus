@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { formatNumber } from '@/lib/format'
 import { getAudienceReach, sectionLabel, sections } from '@/mock'
 import { useDataStore } from '@/store'
+import { useT, type Key } from '@/i18n'
 import { SidePanel, toast } from '@/components/app'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,17 +10,32 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 
-const AUDIENCES = ['All parents', 'All staff', ...sections.map((s) => `Class ${sectionLabel(s.id)} parents`)]
+/**
+ * Audience values are the English text circulars are stored and matched with (as in Communication → Compose, and the
+ * parent inbox's audience matching); the select shows them translated.
+ */
+const AUDIENCES: { value: string; key: Key<'principal'>; section?: string }[] = [
+  { value: 'All parents', key: 'circular.audience.allParents' }, // i18n-ignore
+  { value: 'All staff', key: 'circular.audience.allStaff' }, // i18n-ignore
+  ...sections.map((s) => ({ value: `Class ${sectionLabel(s.id)} parents`, key: 'circular.audience.class' as const, section: sectionLabel(s.id) })), // i18n-ignore
+]
 
 /** Quick actions → Send circular. It goes out in the app and on WhatsApp and appears in the parents' (or staff) inbox. */
 export function SendCircularPanel({ open, onOpenChange, sentBy }: { open: boolean; onOpenChange: (open: boolean) => void; sentBy: string }) {
+  const t = useT('principal')
+  const tc = useT('common')
   const sendCircular = useDataStore((s) => s.sendCircular)
-  const [audience, setAudience] = useState(AUDIENCES[0])
+  const [audience, setAudience] = useState(AUDIENCES[0].value)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [tried, setTried] = useState(false)
-  const titleError = tried && !title.trim() ? 'Add a title.' : undefined
-  const bodyError = tried && !body.trim() ? 'Write the message.' : undefined
+  const titleError = tried && !title.trim() ? t('circular.titleError') : undefined
+  const bodyError = tried && !body.trim() ? t('circular.bodyError') : undefined
+
+  const audienceLabel = (value: string) => {
+    const a = AUDIENCES.find((x) => x.value === value)
+    return a ? t(a.key, { section: a.section ?? '' }) : value
+  }
 
   function send() {
     setTried(true)
@@ -28,44 +44,46 @@ export function SendCircularPanel({ open, onOpenChange, sentBy }: { open: boolea
     const reach = getAudienceReach(audience)
     sendCircular({ title: title.trim(), body: body.trim(), audience, channels: ['push', 'whatsapp'], sentBy, reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms } })
     onOpenChange(false)
-    toast.success('Circular sent', { description: `${audience} · ${formatNumber(reach.recipients)} ${reach.unit} · in the app and on WhatsApp` })
+    const count = formatNumber(reach.recipients)
+    const reachText = reach.unit === 'staff' ? t('circular.reach.staff', { count }) : reach.unit === 'numbers' ? t('circular.reach.numbers', { count }) : t('circular.reach.parents', { count })
+    toast.success(t('circular.sent'), { description: t('circular.sentDesc', { audience: audienceLabel(audience), reach: reachText }) })
   }
 
   return (
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      title="Send circular"
-      description="Goes out in the app and on WhatsApp straight away."
+      title={t('circular.title')}
+      description={t('circular.description')}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
-          <Button onClick={send}>Send circular</Button>
+          <Button onClick={send}>{t('circular.title')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        <Field label="To" htmlFor="circular-audience">
+        <Field label={t('circular.to')} htmlFor="circular-audience">
           <Select value={audience} onValueChange={setAudience}>
             <SelectTrigger id="circular-audience" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {AUDIENCES.map((a) => (
-                <SelectItem key={a} value={a}>
-                  {a}
+                <SelectItem key={a.value} value={a.value}>
+                  {audienceLabel(a.value)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Title" htmlFor="circular-title" error={titleError}>
-          <Input id="circular-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. School closed on Monday for Ganesh Chaturthi" aria-invalid={Boolean(titleError)} />
+        <Field label={t('circular.titleLabel')} htmlFor="circular-title" error={titleError}>
+          <Input id="circular-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('circular.titlePlaceholder')} aria-invalid={Boolean(titleError)} />
         </Field>
-        <Field label="Message" htmlFor="circular-body" error={bodyError}>
-          <Textarea id="circular-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write the circular…" aria-invalid={Boolean(bodyError)} />
+        <Field label={t('circular.message')} htmlFor="circular-body" error={bodyError}>
+          <Textarea id="circular-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} placeholder={t('circular.bodyPlaceholder')} aria-invalid={Boolean(bodyError)} />
         </Field>
       </div>
     </SidePanel>

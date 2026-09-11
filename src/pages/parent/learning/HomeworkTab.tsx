@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Download, Eye, FileText, Paperclip } from 'lucide-react'
+import { useT, type TFunction } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { formatDate, formatRelativeDay, formatTime, parseISODate } from '@/lib/format'
+import { formatDate, formatTime, parseISODate, relativeDay } from '@/lib/format'
 import { getHomework, getStaff, getSubject, school, subjectShort, TODAY_ISO, type Homework, type Student } from '@/mock'
 import { useDataStore } from '@/store'
 import { Dialog, EmptyState, MasterDetail, ModuleChip, StatusPill, toast } from '@/components/app'
@@ -9,25 +10,26 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 
 type Filter = 'all' | 'tomorrow' | 'attachment'
-const FILTERS: [Filter, string][] = [
-  ['all', 'All'],
-  ['tomorrow', 'Due tomorrow'],
-  ['attachment', 'Has attachment'],
-]
+const FILTERS: Filter[] = ['all', 'tomorrow', 'attachment']
 
-const dueText = (h: Homework) => {
-  const rel = formatRelativeDay(h.dueDate, TODAY_ISO)
-  return h.dueDate < TODAY_ISO ? `Was due ${rel}` : `Due ${rel}`
+/** "Due tomorrow" / "Was due Tue, 8 Sep". Compares relativeDay (language-free), never translated text. */
+function dueText(h: Homework, t: TFunction<'parentLearn'>) {
+  const rel = relativeDay(h.dueDate, TODAY_ISO)
+  const date = formatDate(parseISODate(h.dueDate))
+  if (h.dueDate < TODAY_ISO) return rel === 'yesterday' ? t('homework.wasDue.yesterday') : t('homework.wasDue.on', { date })
+  return rel === 'today' ? t('homework.due.today') : rel === 'tomorrow' ? t('homework.due.tomorrow') : t('homework.due.on', { date })
 }
 const matches = (h: Homework, f: Filter) =>
-  f === 'all' || (f === 'tomorrow' ? formatRelativeDay(h.dueDate, TODAY_ISO) === 'tomorrow' : Boolean(h.attachmentName))
-const dayLabel = (iso: string) => {
-  const rel = formatRelativeDay(iso, TODAY_ISO)
-  return rel === 'today' ? 'Today' : rel === 'yesterday' ? 'Yesterday' : formatDate(parseISODate(iso))
+  f === 'all' || (f === 'tomorrow' ? relativeDay(h.dueDate, TODAY_ISO) === 'tomorrow' : Boolean(h.attachmentName))
+const dayLabel = (iso: string, c: TFunction<'common'>) => {
+  const rel = relativeDay(iso, TODAY_ISO)
+  return rel === 'today' ? c('today') : rel === 'yesterday' ? c('yesterday') : formatDate(parseISODate(iso))
 }
 
 /** Homework for the child's section: list grouped by posting day, detail on the right. "Done" lasts for the session. */
 export function HomeworkTab({ child }: { child: Student }) {
+  const t = useT('parentLearn')
+  const c = useT('common')
   const doneKeys = useDataStore((s) => s.homeworkDone)
   const toggleDone = useDataStore((s) => s.toggleHomeworkDone)
   const [filter, setFilter] = useState<Filter>('all')
@@ -39,27 +41,32 @@ export function HomeworkTab({ child }: { child: Student }) {
   const selected = list.find((h) => h.id === selectedId) ?? list[0]
   const isDone = (h: Homework) => doneKeys.includes(`${child.id}:${h.id}`)
   const doneCount = all.filter(isDone).length
+  const filterLabel: Record<Filter, string> = {
+    all: c('all'),
+    tomorrow: t('homework.filter.dueTomorrow'),
+    attachment: t('homework.filter.attachment'),
+  }
 
   if (all.length === 0) {
-    return <EmptyState module="aca" title="No homework yet" description={`Homework from ${child.firstName}'s teachers appears here as soon as it's posted.`} />
+    return <EmptyState module="aca" title={t('homework.empty.title')} description={t('homework.empty.description', { name: child.firstName })} />
   }
 
   // Group by the day it was posted, newest first (getHomework is already sorted).
   const groups: { label: string; items: Homework[] }[] = []
   for (const h of list) {
-    const label = dayLabel(h.postedAt.slice(0, 10))
+    const label = dayLabel(h.postedAt.slice(0, 10), c)
     const last = groups[groups.length - 1]
     if (last?.label === label) last.items.push(h)
     else groups.push({ label, items: [h] })
   }
 
-  const teacherOf = (h: Homework) => getStaff(h.teacherId)?.name ?? 'Teacher'
+  const teacherOf = (h: Homework) => getStaff(h.teacherId)?.name ?? t('homework.teacher')
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="radiogroup" aria-label="Filter homework" className="inline-flex rounded-control border border-line bg-paper p-0.5">
-          {FILTERS.map(([value, label]) => (
+        <div role="radiogroup" aria-label={t('homework.filter.label')} className="inline-flex flex-wrap rounded-control border border-line bg-paper p-0.5">
+          {FILTERS.map((value) => (
             <button
               key={value}
               type="button"
@@ -71,22 +78,25 @@ export function HomeworkTab({ child }: { child: Student }) {
                 filter === value ? 'bg-role-tint text-role' : 'text-ink2 hover:bg-paper2',
               )}
             >
-              {label}
+              {filterLabel[value]}
               <span className="text-xs text-ink3 tabular-nums">{all.filter((h) => matches(h, value)).length}</span>
             </button>
           ))}
         </div>
-        <p className="text-sm text-ink3">
-          {doneCount} of {all.length} ticked as done
-        </p>
+        <p className="text-sm text-ink3">{t('homework.ticked', { done: doneCount, total: all.length })}</p>
       </div>
 
       <MasterDetail
         className="h-[min(640px,calc(100vh-260px))]"
-        listTitle={`${list.length} ${list.length === 1 ? 'task' : 'tasks'}`}
+        listTitle={t('homework.tasks', { count: list.length })}
         list={
           list.length === 0 ? (
-            <EmptyState compact title="Nothing matches this filter" description="Try another filter to see more homework." action={{ label: 'Show all', onClick: () => setFilter('all') }} />
+            <EmptyState
+              compact
+              title={t('homework.noMatch.title')}
+              description={t('homework.noMatch.description')}
+              action={{ label: t('homework.noMatch.action'), onClick: () => setFilter('all') }}
+            />
           ) : (
             groups.map((g) => (
               <div key={g.label}>
@@ -94,6 +104,7 @@ export function HomeworkTab({ child }: { child: Student }) {
                 {g.items.map((h) => {
                   const done = isDone(h)
                   const active = selected?.id === h.id
+                  const meta = `${teacherOf(h)} · ${dueText(h, t)}`
                   return (
                     <div
                       key={h.id}
@@ -102,7 +113,7 @@ export function HomeworkTab({ child }: { child: Student }) {
                         active ? 'bg-role-tint shadow-[inset_3px_0_0_var(--role-accent)]' : 'hover:bg-paper2',
                       )}
                     >
-                      <Checkbox className="mt-1" checked={done} onCheckedChange={() => toggleDone(child.id, h.id)} aria-label={`Done: ${h.title}`} />
+                      <Checkbox className="mt-1" checked={done} onCheckedChange={() => toggleDone(child.id, h.id)} aria-label={t('homework.doneFor', { title: h.title })} />
                       <button
                         type="button"
                         onClick={() => setSelectedId(h.id)}
@@ -111,11 +122,11 @@ export function HomeworkTab({ child }: { child: Student }) {
                       >
                         <span className="flex items-center gap-2">
                           <ModuleChip module="aca" label={subjectShort(h.subjectId)} icon={false} />
-                          {h.attachmentName && <Paperclip className="size-3.5 text-ink3" aria-label="Has an attachment" />}
+                          {h.attachmentName && <Paperclip className="size-3.5 text-ink3" aria-label={t('homework.hasAttachment')} />}
                         </span>
                         <span className={cn('mt-1 block text-sm font-semibold', done ? 'text-ink3 line-through' : 'text-ink')}>{h.title}</span>
-                        <span className="block truncate text-xs text-ink3">
-                          {teacherOf(h)} · {dueText(h)}
+                        <span className="block truncate text-xs text-ink3" title={meta}>
+                          {meta}
                         </span>
                       </button>
                     </div>
@@ -134,12 +145,12 @@ export function HomeworkTab({ child }: { child: Student }) {
               onToggle={() => {
                 const wasDone = isDone(selected)
                 toggleDone(child.id, selected.id)
-                toast.success(wasDone ? 'Marked as not done' : 'Marked as done')
+                toast.success(wasDone ? t('homework.markedNotDone') : t('homework.markedDone'))
               }}
               onPreview={() => setPreviewOpen(true)}
             />
           ) : (
-            <EmptyState compact title="Pick a task" description="Choose homework on the left to see the details." />
+            <EmptyState compact title={t('homework.pick.title')} description={t('homework.pick.description')} />
           )
         }
       />
@@ -154,11 +165,11 @@ export function HomeworkTab({ child }: { child: Student }) {
           footer={
             <>
               <Button variant="outline" onClick={() => setPreviewOpen(false)}>
-                Close
+                {c('close')}
               </Button>
-              <Button onClick={() => toast.success('Attachment downloaded', { description: selected.attachmentName })}>
+              <Button onClick={() => toast.success(t('homework.downloaded'), { description: selected.attachmentName })}>
                 <Download />
-                Download
+                {c('download')}
               </Button>
             </>
           }
@@ -173,7 +184,7 @@ export function HomeworkTab({ child }: { child: Student }) {
                   <div key={i} className="h-2 rounded-full bg-line" style={{ width: `${w}%` }} />
                 ))}
               </div>
-              <p className="mt-6 text-xs text-ink3">Preview of a demo document</p>
+              <p className="mt-6 text-xs text-ink3">{t('homework.demoDocument')}</p>
             </div>
           </div>
         </Dialog>
@@ -191,6 +202,7 @@ interface HomeworkDetailProps {
 }
 
 function HomeworkDetail({ homework: h, teacher, done, onToggle, onPreview }: HomeworkDetailProps) {
+  const t = useT('parentLearn')
   const overdue = !done && h.dueDate < TODAY_ISO
   const [date, time] = h.postedAt.split('T')
 
@@ -201,14 +213,14 @@ function HomeworkDetail({ homework: h, teacher, done, onToggle, onPreview }: Hom
           <ModuleChip module="aca" label={getSubject(h.subjectId)?.name} />
           <h3 className={cn('mt-2 text-xl font-bold', done ? 'text-ink3 line-through' : 'text-ink')}>{h.title}</h3>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink3">
-            {dueText(h)} · {formatDate(parseISODate(h.dueDate))}
+            {dueText(h, t)} · {formatDate(parseISODate(h.dueDate))}
             <StatusPill variant={done ? 'good' : overdue ? 'bad' : 'neutral'} size="sm">
-              {done ? 'Done' : overdue ? 'Past due' : 'To do'}
+              {done ? t('homework.status.done') : overdue ? t('homework.status.pastDue') : t('homework.status.toDo')}
             </StatusPill>
           </p>
         </div>
         <Button variant={done ? 'outline' : 'default'} onClick={onToggle}>
-          {done ? 'Mark as not done' : 'Mark as done'}
+          {done ? t('homework.markNotDone') : t('homework.markDone')}
         </Button>
       </div>
 
@@ -220,15 +232,21 @@ function HomeworkDetail({ homework: h, teacher, done, onToggle, onPreview }: Hom
             <FileText className="size-5" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-ink">{h.attachmentName}</span>
-            <span className="block text-xs text-ink3">PDF · Open preview</span>
+            <span className="block truncate text-sm font-semibold text-ink" title={h.attachmentName}>
+              {h.attachmentName}
+            </span>
+            <span className="block text-xs text-ink3">{t('pdfPreview')}</span>
           </span>
           <Eye className="size-4 text-ink3" aria-hidden />
         </button>
       )}
 
       <p className="border-t border-line pt-4 text-sm text-ink3">
-        Posted by <span className="font-semibold text-ink2">{teacher}</span>, {formatDate(parseISODate(date))} {formatTime(time)}
+        {t.rich('homework.postedBy', {
+          teacher: <span className="font-semibold text-ink2">{teacher}</span>,
+          date: formatDate(parseISODate(date)),
+          time: formatTime(time),
+        })}
       </p>
     </article>
   )

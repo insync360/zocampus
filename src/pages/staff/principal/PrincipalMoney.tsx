@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { formatDate, formatDayMonth, formatINR, formatINRShort, parseISODate, pct } from '@/lib/format'
 import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { useT } from '@/i18n'
 import { DataTable, Dialog, EmptyState, MoneyText, PageHeader, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
@@ -15,8 +16,13 @@ export default function PrincipalMoney() {
   return role === 'principal' ? <MoneyPage /> : <PlaceholderPage />
 }
 
+/** A card title that can truncate beside a long aside or button, with the full text on hover. */
+const cardTitle = (text: string) => <span title={text}>{text}</span>
+
 function MoneyPage() {
   useLiveData()
+  const t = useT('principal')
+  const tc = useT('common')
   const sendFeeReminders = useDataStore((s) => s.sendFeeReminders)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const fees = getSchoolFeeStats()
@@ -42,13 +48,13 @@ function MoneyPage() {
   function queueReminders() {
     sendFeeReminders(defaulters.map((d) => ({ studentId: d.student.id, sentOn: TODAY_ISO, channel: d.guardian?.hasWhatsApp === false ? 'sms' : 'whatsapp' })))
     setConfirmOpen(false)
-    toast.success('Reminders queued', { description: `${fees.outstandingStudents} parents · WhatsApp, with SMS where a parent doesn't use it` })
+    toast.success(t('money.queued'), { description: t('money.queuedDesc', { count: fees.outstandingStudents }) })
   }
 
   const columns: Column<FeeDefaulter>[] = [
     {
       id: 'student',
-      header: 'Student',
+      header: tc('student'),
       hideable: false,
       sortable: true,
       accessor: (d) => fullName(d.student),
@@ -59,16 +65,24 @@ function MoneyPage() {
         </span>
       ),
     },
-    { id: 'class', header: 'Class', width: '80px', sortable: true, accessor: (d) => sectionLabel(d.student.sectionId) },
-    { id: 'due', header: 'Overdue', width: '110px', align: 'right', sortable: true, accessor: (d) => d.overdue, cell: (d) => <MoneyText amount={d.overdue} tone="bad" /> },
-    { id: 'days', header: 'Days overdue', width: '120px', align: 'right', sortable: true, accessor: (d) => d.daysOverdue, cell: (d) => <span className="text-ink2 tabular-nums">{d.daysOverdue} days</span> },
+    { id: 'class', header: tc('class'), width: '80px', sortable: true, accessor: (d) => sectionLabel(d.student.sectionId) },
+    { id: 'due', header: t('money.overdue'), width: '110px', align: 'right', sortable: true, accessor: (d) => d.overdue, cell: (d) => <MoneyText amount={d.overdue} tone="bad" /> },
+    {
+      id: 'days',
+      header: t('money.daysOverdue'),
+      width: '120px',
+      align: 'right',
+      sortable: true,
+      accessor: (d) => d.daysOverdue,
+      cell: (d) => <span className="text-ink2 tabular-nums">{tc('days', { count: d.daysOverdue })}</span>,
+    },
     {
       id: 'phone',
-      header: 'Guardian',
+      header: t('money.guardian'),
       width: '170px',
       cell: (d) =>
         d.guardian ? (
-          <a href={telHref(d.guardian.phone)} className="rounded-sm whitespace-nowrap text-role hover:underline" aria-label={`Call ${d.guardian.name}`}>
+          <a href={telHref(d.guardian.phone)} className="rounded-sm whitespace-nowrap text-role hover:underline" aria-label={t('money.call', { name: d.guardian.name })}>
             {d.guardian.phone}
           </a>
         ) : (
@@ -79,19 +93,21 @@ function MoneyPage() {
 
   return (
     <>
-      <PageHeader module="fin" title="Money" subtitle="Fees across the school, as of today" />
+      <PageHeader module="fin" title={t('money.title')} subtitle={t('money.subtitle')} />
 
-      <section aria-label="Fees at a glance" className="mb-6 grid grid-cols-4 gap-4">
-        <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub="Online and at the counter" />
-        <StatTileLight module="fin" label="This month" value={formatINR(fees.collectedThisMonth)} sub={monthToDate} />
-        <StatTileLight module="fin" label="Outstanding" value={formatINR(fees.outstanding)} sub={`${fees.outstandingStudents} students, past the due date`} />
-        <StatTileLight module="fin" label="Collection" value={pct(fees.collectionRate)} sub="Of this year's fees billed so far" />
+      <section aria-label={t('money.glance')} className="mb-6 grid grid-cols-4 gap-4">
+        <StatTileLight module="fin" label={t('money.tile.collectedToday')} value={formatINR(fees.collectedToday)} sub={t('money.tile.collectedTodaySub')} />
+        <StatTileLight module="fin" label={t('money.tile.thisMonth')} value={formatINR(fees.collectedThisMonth)} sub={monthToDate} />
+        <StatTileLight module="fin" label={t('money.tile.outstanding')} value={formatINR(fees.outstanding)} sub={t('money.tile.outstandingSub', { count: fees.outstandingStudents })} />
+        <StatTileLight module="fin" label={t('money.tile.collection')} value={pct(fees.collectionRate)} sub={t('money.tile.collectionSub')} />
       </section>
 
       <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start gap-6">
         <div className="flex min-w-0 flex-col gap-6">
-          <SectionCard title="Outstanding by class" aside="Past the due date · classes on School OS">
+          {/* The "past the due date" note sits under the title (not beside it) so it can wrap in the narrow column. */}
+          <SectionCard title={cardTitle(t('money.byClass.title'))}>
             <div className="p-5">
+              <p className="mb-3 text-sm text-ink3">{t('money.byClass.aside')}</p>
               {overdueHere > 0 ? (
                 <>
                   <div style={{ height: Math.max(160, byClass.length * 48) }}>
@@ -101,25 +117,25 @@ function MoneyPage() {
                         <XAxis type="number" tickFormatter={(v: number) => formatINRShort(v)} tickLine={false} axisLine={false} tick={{ fill: 'var(--color-ink3)', fontSize: 12 }} />
                         <YAxis type="category" dataKey="name" width={44} tickLine={false} axisLine={false} tick={{ fill: 'var(--color-ink2)', fontSize: 12, fontWeight: 600 }} />
                         <Tooltip cursor={{ fill: 'var(--color-paper2)' }} content={(p) => <OverdueTip {...p} />} />
-                        <Bar dataKey="overdue" name="Overdue" fill="var(--color-fin)" radius={[0, 4, 4, 0]} maxBarSize={24} isAnimationActive={false} />
+                        <Bar dataKey="overdue" name={t('money.overdue')} fill="var(--color-fin)" radius={[0, 4, 4, 0]} maxBarSize={24} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                   <table className="mt-4 w-full text-xs">
-                    <caption className="sr-only">Overdue and upcoming fees by class</caption>
+                    <caption className="sr-only">{t('money.byClass.caption')}</caption>
                     <thead>
                       <tr className="text-left text-ink3">
                         <th scope="col" className="py-1.5 font-semibold">
-                          Class
+                          {tc('class')}
                         </th>
                         <th scope="col" className="py-1.5 text-right font-semibold">
-                          Students overdue
+                          {t('money.studentsOverdue')}
                         </th>
                         <th scope="col" className="py-1.5 text-right font-semibold">
-                          Overdue
+                          {t('money.overdue')}
                         </th>
                         <th scope="col" className="py-1.5 text-right font-semibold">
-                          {feeDue ? `Due ${formatDate(parseISODate(feeDue.date)).split(', ')[1]}` : 'Not yet due'}
+                          {feeDue ? t('money.dueOn', { date: formatDayMonth(parseISODate(feeDue.date)) }) : t('money.notYetDue')}
                         </th>
                       </tr>
                     </thead>
@@ -135,17 +151,16 @@ function MoneyPage() {
                     </tbody>
                   </table>
                   <p className="mt-2 text-[11px] text-ink3" data-testid="outstanding-note">
-                    {formatINRShort(overdueHere)} is overdue in the classes on School OS, part of the {formatINRShort(fees.outstanding)} outstanding across the school. The
-                    rest is in classes that aren't on School OS yet.
+                    {t('money.byClass.note', { here: formatINRShort(overdueHere), total: formatINRShort(fees.outstanding) })}
                   </p>
                 </>
               ) : (
-                <EmptyState compact module="fin" title="Nothing overdue" description="Classes with fees past their due date appear here." />
+                <EmptyState compact module="fin" title={t('money.nothingOverdue')} description={t('money.nothingOverdueDesc')} />
               )}
             </div>
           </SectionCard>
 
-          <SectionCard title="Expenses this month" aside={<MoneyText amount={expenseTotal} tone="muted" />}>
+          <SectionCard title={cardTitle(t('money.expenses.title'))} aside={<MoneyText amount={expenseTotal} tone="muted" />}>
             <ul className="divide-y divide-line">
               {expenses.map((e) => (
                 <li key={e.category} className="px-5 py-3">
@@ -162,29 +177,29 @@ function MoneyPage() {
                 </li>
               ))}
             </ul>
-            <p className="border-t border-line px-5 py-2.5 text-xs text-ink3">Salaries are paid at the end of the month through payroll and aren't included.</p>
+            <p className="border-t border-line px-5 py-2.5 text-xs text-ink3">{t('money.expenses.note')}</p>
           </SectionCard>
         </div>
 
         <SectionCard
-          title="Top defaulters"
-          aside={`${defaulters.length} overdue`}
+          title={cardTitle(t('money.defaulters.title'))}
+          aside={t('money.defaulters.aside', { count: defaulters.length })}
           action={
             <Button size="sm" onClick={() => setConfirmOpen(true)}>
               <BellRing />
-              Send reminders to all pending
+              {t('money.sendReminders')}
             </Button>
           }
         >
           <div className="p-4">
             <DataTable
-              label="Top fee defaulters"
+              label={t('money.defaulters.label')}
               data={defaulters}
               columns={columns}
               getRowId={(d) => d.student.id}
               controls={false}
               pageSize={10}
-              emptyState={<EmptyState compact module="fin" title="No overdue fees" description="Families with overdue instalments appear here, longest overdue first." />}
+              emptyState={<EmptyState compact module="fin" title={t('money.noOverdueTitle')} description={t('money.noOverdueDesc')} />}
             />
           </div>
         </SectionCard>
@@ -193,20 +208,20 @@ function MoneyPage() {
       <Dialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Send fee reminders?"
-        description={`${fees.outstandingStudents} parents · ≈ ${formatINR(reminderCost)} on WhatsApp`}
+        title={t('money.dialog.title')}
+        description={t('money.dialog.desc', { count: fees.outstandingStudents, cost: formatINR(reminderCost) })}
         footer={
           <>
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>
-              Cancel
+              {tc('cancel')}
             </Button>
-            <Button onClick={queueReminders}>Queue reminders</Button>
+            <Button onClick={queueReminders}>{t('money.queue')}</Button>
           </>
         }
       >
         <p className="text-sm text-ink2">
-          Every family with pending fees gets a reminder{feeDue ? ` about ${feeDue.title} (${formatDate(parseISODate(feeDue.date))})` : ''}. Parents who don't use WhatsApp get an SMS
-          instead. The estimate uses the same message rates as the fees console.
+          {/* The fee-due event title is calendar data and stays as written. */}
+          {feeDue ? t('money.dialog.body', { event: feeDue.title, date: formatDate(parseISODate(feeDue.date)) }) : t('money.dialog.bodyNoEvent')}
         </p>
       </Dialog>
     </>
@@ -214,12 +229,13 @@ function MoneyPage() {
 }
 
 function OverdueTip({ active, payload, label }: { active?: boolean; payload?: ReadonlyArray<{ value?: unknown }>; label?: unknown }) {
+  const t = useT('principal')
   if (!active || !payload?.length) return null
   return (
     <div className="rounded-control border border-line bg-paper px-3 py-2 text-xs shadow-md">
       <p className="font-semibold text-ink">{String(label)}</p>
       <p className="text-ink2">
-        Overdue <span className="font-semibold text-ink tabular-nums">{formatINR(Number(payload[0].value))}</span>
+        {t('money.overdue')} <span className="font-semibold text-ink tabular-nums">{formatINR(Number(payload[0].value))}</span>
       </p>
     </div>
   )
