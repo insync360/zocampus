@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, CircleCheck, IndianRupee, MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { MODULES, STATUS, type ModuleKey, type StatusKey } from '@/lib/design'
+import { EVENT_STYLE, MODULES, STATUS, type ModuleKey, type StatusKey } from '@/lib/design'
 import {
   formatDate,
   formatDateLong,
@@ -34,7 +34,6 @@ import {
   TODAY,
   TODAY_ISO,
   type AttendanceStatus,
-  type CalendarEventType,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { Avatar, EmptyState, PageHeader, StatTileLight, StatusDot, StatusPill } from '@/components/app'
@@ -43,7 +42,6 @@ import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
 import { BusPanel } from './BusPanel'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const EVENT_MODULE: Record<CalendarEventType, ModuleKey> = { ptm: 'com', exam: 'aca', holiday: 'ops', fee_due: 'fin', event: 'stu' }
 const ATTENDANCE_TEXT: Record<AttendanceStatus, [string, StatusKey]> = {
   present: ['Marked present', 'good'],
   absent: ['Marked absent', 'bad'],
@@ -440,7 +438,7 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
               <span className={cn('text-base font-bold tabular-nums', isToday ? 'text-role' : d.getDay() === 0 ? 'text-ink3' : 'text-ink')}>{d.getDate()}</span>
               <span className="flex h-1.5 gap-0.5" aria-hidden>
                 {events.slice(0, 3).map((e) => (
-                  <span key={e.id} className={cn('size-1.5 rounded-full', MODULES[EVENT_MODULE[e.type]].bg)} />
+                  <span key={e.id} className={cn('size-1.5 rounded-full', EVENT_STYLE[e.type].dot)} />
                 ))}
               </span>
             </button>
@@ -452,7 +450,7 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
           {listed.map(({ iso, e }) => (
             <li key={e.id}>
               <button type="button" onClick={() => onPick(iso)} className="flex w-full cursor-pointer items-center gap-2 rounded-sm text-left text-sm hover:text-ink">
-                <span aria-hidden className={cn('size-2 shrink-0 rounded-full', MODULES[EVENT_MODULE[e.type]].bg)} />
+                <span aria-hidden className={cn('size-2 shrink-0 rounded-full', EVENT_STYLE[e.type].dot)} />
                 <span className="w-24 shrink-0 text-ink3">{formatDate(parseISODate(e.date))}</span>
                 <span className="truncate text-ink2">{e.title}</span>
               </button>

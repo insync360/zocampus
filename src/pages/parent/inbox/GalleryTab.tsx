@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Image, Images } from 'lucide-react'
+import { formatDate, parseISODate } from '@/lib/format'
+import { galleryAlbums } from '@/mock'
+import { Dialog, EmptyState, toast } from '@/components/app'
+import { Button } from '@/components/ui/button'
+
+/** Photo albums from school events. Photos are placeholders in this UI-only build. */
+export function GalleryTab() {
+  const [albumId, setAlbumId] = useState<string | null>(null)
+  const [photo, setPhoto] = useState<number | null>(null)
+  const album = galleryAlbums.find((a) => a.id === albumId)
+
+  // ← / → move through photos while the lightbox is open.
+  useEffect(() => {
+    if (photo == null || !album) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') setPhoto((p) => (p == null ? p : Math.max(1, p - 1)))
+      if (e.key === 'ArrowRight') setPhoto((p) => (p == null ? p : Math.min(album.photoCount, p + 1)))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [photo, album])
+
+  if (galleryAlbums.length === 0) {
+    return <EmptyState module="com" icon={Images} title="No albums yet" description="Photos from school events appear here after each event." />
+  }
+
+  if (!album) {
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
+        {galleryAlbums.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            onClick={() => setAlbumId(a.id)}
+            className="group cursor-pointer overflow-hidden rounded-card border border-line bg-paper text-left transition hover:shadow-md"
+          >
+            <span className="relative flex aspect-[4/3] items-center justify-center bg-paper2">
+              <Images className="size-12 text-ink3/50 transition-transform group-hover:scale-105" aria-hidden />
+              <span className="absolute right-3 bottom-3 rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink2 shadow-sm">{a.photoCount} photos</span>
+            </span>
+            <span className="block p-4">
+              <span className="block text-base font-bold text-ink">{a.title}</span>
+              <span className="block text-xs text-ink3">{formatDate(parseISODate(a.date), { year: true })}</span>
+              <span className="mt-1.5 line-clamp-2 block text-sm text-ink2">{a.description}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => setAlbumId(null)}>
+            <ArrowLeft />
+            All albums
+          </Button>
+          <div>
+            <h3 className="text-lg font-bold text-ink">{album.title}</h3>
+            <p className="text-xs text-ink3">
+              {formatDate(parseISODate(album.date), { year: true })} · {album.photoCount} photos
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        {Array.from({ length: album.photoCount }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => setPhoto(n)}
+            aria-label={`Open photo ${n} of ${album.photoCount}`}
+            className="relative flex aspect-square cursor-pointer items-center justify-center rounded-control bg-paper2 ring-1 ring-line ring-inset hover:ring-2 hover:ring-role"
+          >
+            <Image className="size-8 text-ink3/50" aria-hidden />
+            <span className="absolute bottom-1.5 left-2 text-[11px] font-semibold text-ink3">{n}</span>
+          </button>
+        ))}
+      </div>
+
+      <Dialog
+        open={photo != null}
+        onOpenChange={(o) => !o && setPhoto(null)}
+        size="lg"
+        title={album.title}
+        description={photo != null ? `Photo ${photo} of ${album.photoCount}` : undefined}
+        footer={
+          <>
+            <Button variant="outline" disabled={photo === 1} onClick={() => setPhoto((p) => (p == null ? p : p - 1))}>
+              <ChevronLeft />
+              Previous
+            </Button>
+            <Button variant="outline" disabled={photo === album.photoCount} onClick={() => setPhoto((p) => (p == null ? p : p + 1))}>
+              Next
+              <ChevronRight />
+            </Button>
+            <Button onClick={() => toast.success('Photo downloaded', { description: `${album.title}, photo ${photo}` })}>
+              <Download />
+              Download
+            </Button>
+          </>
+        }
+      >
+        <div className="flex aspect-video items-center justify-center rounded-card bg-paper2">
+          <Image className="size-16 text-ink3/50" aria-hidden />
+        </div>
+        <p className="mt-2 text-center text-xs text-ink3">Use ← and → to move between photos.</p>
+      </Dialog>
+    </div>
+  )
+}

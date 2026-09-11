@@ -3,6 +3,11 @@ import type {
   Announcement,
   AttendanceRecord,
   Chapter,
+  ChatMessage,
+  MessageThread,
+  ParentQuery,
+  PtmBooking,
+  QueryCategory,
   Enquiry,
   Exam,
   ExamStatus,
@@ -21,7 +26,7 @@ import { instalmentRemaining, nextReceiptNo } from '@/lib/fees'
 import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, students } from '@/mock/data/students'
 import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
 import { leaveRequests } from '@/mock/data/staff'
-import { announcements, enquiries } from '@/mock/data/comms'
+import { announcements, enquiries, messageThreads, parentQueries, ptmTakenSlots } from '@/mock/data/comms'
 
 /**
  * Session-scoped, mutable copies of the data screens can change. Every screen reads through the
@@ -44,6 +49,10 @@ interface DataCollections {
   studentLeaves: StudentLeaveRequest[]
   /** Homework a parent ticked as done, as "studentId:homeworkId" keys. */
   homeworkDone: string[]
+  messageThreads: MessageThread[]
+  /** Slots this session's parents booked (other parents' slots are in ptmTakenSlots). */
+  ptmBookings: PtmBooking[]
+  queries: ParentQuery[]
 }
 
 interface DataActions {
@@ -74,6 +83,12 @@ interface DataActions {
   /** For the class teacher's Requests tab. */
   setStudentLeaveStatus: (id: string, status: StudentLeaveRequest['status']) => void
   toggleHomeworkDone: (studentId: string, homeworkId: string) => void
+  /** Adds a parent's message to a thread. */
+  sendMessage: (threadId: string, text: string, authorId: string) => ChatMessage | undefined
+  /** Books a PTM slot once per student and event. Returns false if already booked or the slot is taken. */
+  bookPtmSlot: (booking: Omit<PtmBooking, 'bookedAt'>) => boolean
+  raiseQuery: (q: { studentId: string; guardianId: string; category: QueryCategory; text: string; author: string }) => ParentQuery
+  replyToQuery: (id: string, text: string, author: string) => void
   reset: () => void
 }
 
@@ -94,6 +109,9 @@ function initial(): DataCollections {
     feeAccounts,
     studentLeaves: studentLeaveRequests,
     homeworkDone: [] as string[],
+    messageThreads,
+    ptmBookings: [] as PtmBooking[],
+    queries: parentQueries,
   })
 }
 
@@ -246,6 +264,55 @@ export const useDataStore = create<DataState>()((set, get) => ({
       const key = `${studentId}:${homeworkId}`
       return { homeworkDone: s.homeworkDone.includes(key) ? s.homeworkDone.filter((k) => k !== key) : [...s.homeworkDone, key] }
     }),
+
+  sendMessage: (threadId, text, authorId) => {
+    const body = text.trim()
+    if (!body) return undefined
+    const message: ChatMessage = { id: newId('msg'), from: 'parent', authorId, text: body, at: `${TODAY_ISO}T${NOW_TIME}` }
+    set((s) => ({ messageThreads: s.messageThreads.map((t) => (t.id === threadId ? { ...t, messages: [...t.messages, message] } : t)) }))
+    return message
+  },
+
+  bookPtmSlot: (booking) => {
+    const { ptmBookings } = get()
+    const already = ptmBookings.some((b) => b.eventId === booking.eventId && b.studentId === booking.studentId)
+    const taken =
+      (ptmTakenSlots[booking.staffId] ?? []).includes(booking.time) ||
+      ptmBookings.some((b) => b.eventId === booking.eventId && b.staffId === booking.staffId && b.time === booking.time)
+    if (already || taken) return false
+    set((s) => ({ ptmBookings: [...s.ptmBookings, { ...booking, bookedAt: `${TODAY_ISO}T${NOW_TIME}` }] }))
+    return true
+  },
+
+  raiseQuery: ({ studentId, guardianId, category, text, author }) => {
+    const nextNo = 1 + get().queries.reduce((m, q) => Math.max(m, Number(q.id.split('-')[1]) || 0), 1000)
+    const at = `${TODAY_ISO}T${NOW_TIME}`
+    const created: ParentQuery = {
+      id: `Q-${nextNo}`,
+      studentId,
+      guardianId,
+      category,
+      status: 'open',
+      createdAt: at,
+      updatedAt: at,
+      messages: [{ id: newId('qm'), from: 'parent', author, text: text.trim(), at }],
+    }
+    set((s) => ({ queries: [created, ...s.queries] }))
+    return created
+  },
+
+  replyToQuery: (id, text, author) =>
+    set((s) => ({
+      queries: s.queries.map((q) =>
+        q.id !== id
+          ? q
+          : {
+              ...q,
+              updatedAt: `${TODAY_ISO}T${NOW_TIME}`,
+              messages: [...q.messages, { id: newId('qm'), from: 'parent' as const, author, text: text.trim(), at: `${TODAY_ISO}T${NOW_TIME}` }],
+            },
+      ),
+    })),
 
   reset: () => set(initial()),
 }))

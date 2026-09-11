@@ -10,7 +10,7 @@ import { progressReports, reportRemarks } from './data/academics'
 import { staff } from './data/staff'
 import { guardians } from './data/students'
 import { timetableSlots } from './data/timetable'
-import { ENQUIRY_STAGES } from './data/comms'
+import { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, ptmTakenSlots } from './data/comms'
 import type {
   Announcement,
   AttendanceRecord,
@@ -36,7 +36,7 @@ export { school, academicYears, TODAY, TODAY_ISO, NOW_TIME, schoolStats, section
 export { staff, staffAttendance, payslips, TEACHING } from './data/staff'
 export { guardians, HISTORY_DAYS, ABSENT_STREAK_IDS, attendancePctOf } from './data/students'
 export { timetableSlots } from './data/timetable'
-export { ENQUIRY_STAGES } from './data/comms'
+export { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, galleryAlbums } from './data/comms'
 export { progressReports } from './data/academics'
 export * from './styleguide'
 
@@ -402,6 +402,45 @@ export function getReportRemark(reportId: string, studentId: string): ReportRema
   if (found) return found
   const s = getStudent(studentId)
   return { reportId, studentId, academics: 'Good', behaviour: 'Good', sports: '—', interest: '—', observation: `${s?.firstName ?? 'The student'} is making steady progress.` }
+}
+
+// ── Parent inbox ──────────────────────────────────────────────────────────────
+/** A family's class-teacher threads (one per child). */
+export function getThreadsForGuardian(guardianId: string) {
+  const children = getChildrenOf(guardianId).map((c) => c.id)
+  return live().messageThreads.filter((t) => t.guardianId === guardianId || children.includes(t.studentId))
+}
+
+/** Whether parents can message right now: school days (Mon–Sat), 9 AM to 5 PM. */
+export function canMessageNow(date: Date = TODAY, time: string = NOW_TIME): boolean {
+  return date.getDay() !== 0 && !getHoliday(TODAY_ISO) && time >= MESSAGING_HOURS.start && time < MESSAGING_HOURS.end
+}
+
+export function getPtmBooking(studentId: string, eventId: string = PTM.eventId) {
+  return live().ptmBookings.find((b) => b.eventId === eventId && b.studentId === studentId)
+}
+
+/** Every 15-minute PTM slot with a teacher: free, taken by another parent, or this student's booking. */
+export function getPtmSlots(staffId: string, studentId: string, eventId: string = PTM.eventId) {
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const bookings = live().ptmBookings.filter((b) => b.eventId === eventId && b.staffId === staffId)
+  const slots: { time: string; status: 'free' | 'taken' | 'mine' }[] = []
+  for (let m = toMin(PTM.start); m < toMin(PTM.end); m += PTM.slotMinutes) {
+    const time = toTime(m)
+    const mine = bookings.some((b) => b.time === time && b.studentId === studentId)
+    const taken = (ptmTakenSlots[staffId] ?? []).includes(time) || bookings.some((b) => b.time === time && b.studentId !== studentId)
+    slots.push({ time, status: mine ? 'mine' : taken ? 'taken' : 'free' })
+  }
+  return slots
+}
+
+/** A family's queries, most recently updated first. */
+export function getQueriesFor(guardianId: string) {
+  const children = getChildrenOf(guardianId).map((c) => c.id)
+  return live()
+    .queries.filter((q) => q.guardianId === guardianId || children.includes(q.studentId))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 /** Progress reports published for the student's section, newest first. */

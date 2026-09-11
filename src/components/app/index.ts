@@ -1,5 +1,6 @@
 // Shared School OS components. Import from '@/components/app'.
 export { AlertRow } from './AlertRow'
+export { AttachmentPreview } from './AttachmentPreview'
 export { Avatar, avatarColour, initials } from './Avatar'
 export { DataTable, type BulkAction, type Column, type Density } from './DataTable'
 export { ConfirmDialog, Dialog, StepIndicator } from './Dialog'

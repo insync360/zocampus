@@ -348,6 +348,66 @@ export interface Payslip {
   net: number
 }
 
+export interface ChatMessage {
+  id: string
+  from: 'parent' | 'staff'
+  /** Guardian or staff id */
+  authorId: string
+  text: string
+  /** ISO date-time */
+  at: string
+}
+
+/** A parent's conversation with a child's class teacher. */
+export interface MessageThread {
+  id: string
+  studentId: string
+  staffId: string
+  guardianId: string
+  messages: ChatMessage[]
+}
+
+export interface PtmBooking {
+  eventId: string
+  studentId: string
+  staffId: string
+  /** "10:30" */
+  time: string
+  bookedAt: string
+}
+
+export interface GalleryAlbum {
+  id: string
+  title: string
+  date: ISODate
+  photoCount: number
+  description: string
+}
+
+export type QueryCategory = 'Fees' | 'Transport' | 'Academics' | 'Other'
+export type QueryStatus = 'open' | 'in_progress' | 'resolved'
+
+export interface QueryMessage {
+  id: string
+  from: 'parent' | 'school'
+  /** Display name, e.g. "Accounts office" */
+  author: string
+  text: string
+  at: string
+}
+
+/** A parent's support ticket to the school. */
+export interface ParentQuery {
+  id: string
+  studentId: string
+  guardianId: string
+  category: QueryCategory
+  status: QueryStatus
+  createdAt: string
+  updatedAt: string
+  messages: QueryMessage[]
+}
+
 export interface BusRoute {
   id: string
   name: string

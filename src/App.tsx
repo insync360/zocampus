@@ -8,6 +8,7 @@ import ParentHome from '@/pages/parent/ParentHome'
 import ParentAttendance from '@/pages/parent/ParentAttendance'
 import ParentLearning from '@/pages/parent/learning/ParentLearning'
 import ParentFees from '@/pages/parent/ParentFees'
+import ParentInbox from '@/pages/parent/inbox/ParentInbox'
 import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -18,6 +19,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/parent/attendance': <ParentAttendance />,
   '/parent/learning': <ParentLearning />,
   '/parent/fees': <ParentFees />,
+  '/parent/inbox': <ParentInbox />,
 }
 
 /** Child routes for a portal: a built screen if there is one, otherwise the placeholder. */

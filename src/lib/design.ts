@@ -61,6 +61,16 @@ export const ROLE_ACCENTS: Record<AccentRole, { key: AccentRole; label: string; 
   accountant: { key: 'accountant', label: 'Accountant', hex: '#047857', bg: 'bg-role-accountant', text: 'text-role-accountant' },
 }
 
+/** Calendar event colours: holiday grey, exam Academics violet, PTM Communication rose, event Operations green, fee due Finance green. */
+export type EventTypeKey = 'holiday' | 'exam' | 'ptm' | 'event' | 'fee_due'
+export const EVENT_STYLE: Record<EventTypeKey, { label: string; dot: string; chip: string }> = {
+  holiday: { label: 'Holiday', dot: 'bg-ink3/50', chip: 'bg-paper2 text-ink2' },
+  exam: { label: 'Exam', dot: 'bg-aca', chip: 'bg-aca-tint text-aca' },
+  ptm: { label: 'PTM', dot: 'bg-com', chip: 'bg-com-tint text-com' },
+  event: { label: 'Event', dot: 'bg-ops', chip: 'bg-ops-tint text-ops' },
+  fee_due: { label: 'Fee due', dot: 'bg-fin', chip: 'bg-fin-tint text-fin' },
+}
+
 export type StatusKey = 'good' | 'warn' | 'bad' | 'neutral'
 
 export const STATUS: Record<StatusKey, { label: string; hex: string; dot: string; text: string; pill: string }> = {

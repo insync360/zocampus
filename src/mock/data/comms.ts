@@ -1,9 +1,9 @@
-import type { Announcement, Enquiry, EnquirySource, EnquiryStage } from '../types'
+import type { Announcement, Enquiry, EnquirySource, EnquiryStage, GalleryAlbum, MessageThread, ParentQuery } from '../types'
 import { TODAY_ISO } from './school'
 import { addDays, createRng } from './util'
 
 export const announcements: Announcement[] = [
-  { id: 'an-1', title: 'PTM on Saturday, 12 September', body: "Parent-teacher meetings for all classes run from 9:00 AM to 12:30 PM. Please meet your child's class teacher and see the Mid-term answer sheets.", audience: 'All parents', channels: ['push', 'whatsapp'], sentAt: '2026-09-09T17:30', sentBy: 'Meera Nair', delivered: 2310, read: 1874, unread: true },
+  { id: 'an-1', title: 'PTM on Saturday, 12 September', body: "Parent-teacher meetings for all classes run from 9:00 AM to 12:30 PM. Please meet your child's class teacher and see the Mid-term answer sheets.", audience: 'All parents', channels: ['push', 'whatsapp'], sentAt: '2026-09-09T17:30', sentBy: 'Meera Nair', delivered: 2310, read: 1874, attachmentName: 'PTM-schedule.pdf', unread: true },
   { id: 'an-2', title: 'Unit Test 2 timetable', body: 'Unit Test 2 begins on Tuesday, 15 September. The subject-wise timetable is attached.', audience: 'All parents', channels: ['push', 'whatsapp'], sentAt: '2026-09-08T16:00', sentBy: 'Exam cell', delivered: 2305, read: 1720, attachmentName: 'UT2-timetable.pdf', unread: true },
   { id: 'an-3', title: 'Class 6-B: bring art supplies on Friday', body: 'Please send crayons, an A4 sheet and glue on Friday for the rangoli activity.', audience: 'Class 6-B parents', channels: ['push'], sentAt: '2026-09-08T18:00', sentBy: 'Farah Siddiqui', delivered: 76, read: 51, unread: true },
   { id: 'an-4', title: 'Term 3 fees due on 15 September', body: 'Term 3 fees for 2026-27 are due on Tuesday, 15 September. Pay online from the Fees page or at the school counter.', audience: 'All parents', channels: ['push', 'whatsapp', 'sms'], sentAt: '2026-09-07T10:00', sentBy: 'Accounts office', delivered: 2310, read: 1650, unread: true },
@@ -15,6 +15,62 @@ export const announcements: Announcement[] = [
   { id: 'an-10', title: 'House trials for sports day', body: 'House trials for track events run from 21 to 26 September during PE periods.', audience: 'Classes 6–10 parents', channels: ['push'], sentAt: '2026-08-31T16:30', sentBy: 'Harpreet Singh', delivered: 1176, read: 744, unread: false },
   { id: 'an-11', title: 'Staff meeting on Friday at 3:45 PM', body: 'All teaching staff: review of Unit Test 2 plans in the conference room.', audience: 'All staff', channels: ['push'], sentAt: '2026-09-09T12:00', sentBy: 'Meera Nair', delivered: 76, read: 70, unread: false },
   { id: 'an-12', title: 'Independence Day celebrations', body: 'Flag hoisting at 8:00 AM on 15 August, followed by a cultural programme. Parents are welcome.', audience: 'All parents', channels: ['push', 'whatsapp'], sentAt: '2026-08-13T17:00', sentBy: 'Meera Nair', delivered: 2301, read: 1966, attachmentName: 'Aug15-programme.pdf', unread: false },
+]
+
+// ── Parent ↔ class-teacher messages (one thread per child) ───────────────────
+export const messageThreads: MessageThread[] = [
+  {
+    id: 'th-rahul', studentId: 'stu-rahul', staffId: 'stf-priya', guardianId: 'gdn-suresh',
+    messages: [
+      { id: 'msg-1', from: 'staff', authorId: 'stf-priya', text: 'Good afternoon. Rahul did well in the Unit Test 1 Maths paper. Please make sure he practises the quadratic equations exercises this week.', at: '2026-09-03T15:40' },
+      { id: 'msg-2', from: 'parent', authorId: 'gdn-suresh', text: 'Thank you, ma\'am. We will make sure he finishes Exercise 4.2 on time.', at: '2026-09-03T18:05' },
+      { id: 'msg-3', from: 'staff', authorId: 'stf-priya', text: 'The PTM is on Saturday, 12 September. Please book a slot from the Calendar tab.', at: '2026-09-09T12:20' },
+    ],
+  },
+  {
+    id: 'th-ananya', studentId: 'stu-ananya', staffId: 'stf-farah', guardianId: 'gdn-suresh',
+    messages: [
+      { id: 'msg-4', from: 'parent', authorId: 'gdn-suresh', text: 'Good morning. Ananya has a mild fever today, so she will not come to school.', at: '2026-09-10T08:40' },
+      { id: 'msg-5', from: 'staff', authorId: 'stf-farah', text: "Thank you for letting me know. Wishing her a quick recovery. I'll share today's classwork.", at: '2026-09-10T09:25' },
+    ],
+  },
+]
+
+/** Parents may message between 9 AM and 5 PM on school days (Mon–Sat). */
+export const MESSAGING_HOURS = { start: '09:00', end: '17:00' }
+
+// ── PTM slot booking ──────────────────────────────────────────────────────────
+/** Saturday's PTM runs 9:00 AM to 12:30 PM in 15-minute slots with each class teacher. */
+export const PTM = { eventId: 'ev-ptm', date: '2026-09-12', start: '09:00', end: '12:30', slotMinutes: 15 }
+/** Slots other parents already booked, by teacher. */
+export const ptmTakenSlots: Record<string, string[]> = {
+  'stf-priya': ['09:00', '09:15', '09:45', '10:00', '11:15', '12:00'],
+  'stf-farah': ['09:30', '10:15', '10:30', '11:00'],
+}
+
+// ── Photo albums ─────────────────────────────────────────────────────────────
+export const galleryAlbums: GalleryAlbum[] = [
+  { id: 'al-aug15', title: 'Independence Day 2026', date: '2026-08-15', photoCount: 24, description: 'Flag hoisting, the march past and the cultural programme.' },
+  { id: 'al-science', title: 'Science Fair 2026', date: '2026-08-22', photoCount: 18, description: 'Projects from classes 6 to 10 at the inter-house science fair.' },
+  { id: 'al-sports', title: 'Sports Day 2025', date: '2025-12-06', photoCount: 30, description: 'Track events, the relay finals and the prize distribution.' },
+]
+
+// ── Parents' queries (support tickets) ───────────────────────────────────────
+export const parentQueries: ParentQuery[] = [
+  {
+    id: 'Q-1021', studentId: 'stu-rahul', guardianId: 'gdn-suresh', category: 'Transport', status: 'resolved', createdAt: '2026-08-18T08:10', updatedAt: '2026-08-19T11:30',
+    messages: [
+      { id: 'qm-1', from: 'parent', author: 'Suresh Sharma', text: 'The Route 3 bus reached Jayanagar 15 minutes late on Monday and Tuesday. Could you check?', at: '2026-08-18T08:10' },
+      { id: 'qm-2', from: 'school', author: 'Transport desk', text: 'Sorry about the delay. Road work near South End Circle slowed the bus. The driver now takes 9th Main, and pickup is back to 7:42 AM from tomorrow.', at: '2026-08-19T11:30' },
+    ],
+  },
+  {
+    id: 'Q-1024', studentId: 'stu-rahul', guardianId: 'gdn-suresh', category: 'Fees', status: 'in_progress', createdAt: '2026-09-08T19:20', updatedAt: '2026-09-09T10:15',
+    messages: [
+      { id: 'qm-3', from: 'parent', author: 'Suresh Sharma', text: 'I paid the Term 2 fees by net banking on 10 July but did not get the receipt by email.', at: '2026-09-08T19:20' },
+      { id: 'qm-4', from: 'school', author: 'Accounts office', text: 'Thank you. We are checking with the bank. Meanwhile you can download receipt AY26-0306 from the Fees page.', at: '2026-09-09T10:15' },
+    ],
+  },
 ]
 
 // ── Admissions enquiries ──────────────────────────────────────────────────────
