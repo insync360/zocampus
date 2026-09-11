@@ -92,7 +92,7 @@ import type {
   FeeAccount,
   FeeReminder,
   Holiday,
-  LeaveRequest,
+  // LeaveRequest is imported in the track-staff region above.
   Payment,
   PaymentMode,
   PayrollRow,
