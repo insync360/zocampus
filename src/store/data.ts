@@ -56,6 +56,8 @@ import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, Day
 import { chequeEntries, concessionRequests, concessionRules, dayClosings, feeReminders, feeSetup, routeFees } from '@/mock/data/fees'
 import { schoolSections } from '@/mock/data/console'
 import { admissionFees, buildAdmissionAccount, HOUSES } from '@/lib/admissions'
+import type { Holiday, PayrollRow, PayrollRun, SalaryAssignment, SalaryTemplate, SalaryTemplateChange, SalaryTemplateId } from '@/mock/types'
+import { HOLIDAYS, PAYROLL_RUNS, SALARY_TEMPLATES, salaryAssignments } from '@/mock/data/hr'
 // #endregion track-ops imports
 
 /**
@@ -126,6 +128,13 @@ interface DataCollections {
   dayClosings: DayClosing[]
   /** Guardians created when an enquiry is admitted (getGuardian looks here after the fixture). */
   admittedGuardians: Guardian[]
+  /** Payroll months: July and August processed (payslips fixture), September open until HR locks it. */
+  payrollRuns: PayrollRun[]
+  salaryTemplates: SalaryTemplate[]
+  /** Which template each staff member is on, from a date (the latest one in effect wins). */
+  salaryAssignments: SalaryAssignment[]
+  /** HR's 2026-27 holiday list. Working days and LOP leave these days out. */
+  holidays: Holiday[]
   // #endregion track-ops collections
 }
 
@@ -230,6 +239,20 @@ interface DataActions {
     stopName?: string
     concessionRuleIds: string[]
   }) => Student | undefined
+  /** HR approves or rejects staff leave with an optional note. The principal's approvals and the teacher's Me tab read the same request. */
+  decideLeave: (id: string, status: 'approved' | 'rejected', note: string, by: string) => void
+  /** HR's changes to a claim: approve, reject with a note, or choose how to pay it. */
+  updateClaim: (id: string, patch: Partial<ReimbursementClaim>) => void
+  /** Approves and locks a payroll month with its rows. Claims paid with that month's salary are marked paid on payday. */
+  lockPayroll: (month: string, rows: PayrollRow[], by: string) => void
+  markPayslipsGenerated: (month: string) => void
+  /** Moves a staff member to a salary template from a date. */
+  assignSalaryTemplate: (staffId: string, templateId: SalaryTemplateId, effectiveFrom: string) => void
+  /** Schedules a dated change to a template's components. */
+  scheduleSalaryChange: (templateId: SalaryTemplateId, change: Omit<SalaryTemplateChange, 'id' | 'on'>) => void
+  /** Adds a holiday, or updates it when the id is given. */
+  saveHoliday: (h: Omit<Holiday, 'id'> & { id?: string }) => Holiday
+  removeHoliday: (id: string) => void
   // #endregion track-ops action types
   reset: () => void
 }
@@ -281,6 +304,10 @@ function initial(): DataCollections {
     feeReminders,
     dayClosings,
     admittedGuardians: [] as Guardian[],
+    payrollRuns: PAYROLL_RUNS,
+    salaryTemplates: SALARY_TEMPLATES,
+    salaryAssignments,
+    holidays: HOLIDAYS,
     // #endregion track-ops initial
   })
 }
@@ -762,6 +789,44 @@ export const useDataStore = create<DataState>()((set, get) => ({
     }))
     return student
   },
+
+  decideLeave: (id, status, note, by) =>
+    set((s) => ({
+      leaveRequests: s.leaveRequests.map((l) => (l.id === id ? { ...l, status, decisionNote: note || undefined, decidedBy: by, decidedOn: TODAY_ISO } : l)),
+    })),
+
+  updateClaim: (id, patch) => set((s) => ({ claims: s.claims.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
+
+  lockPayroll: (month, rows, by) => {
+    const [y, m] = month.split('-').map(Number)
+    const payday = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
+    set((s) => ({
+      payrollRuns: s.payrollRuns.map((r) => (r.month === month ? { ...r, status: 'processed' as const, rows, lockedOn: TODAY_ISO, lockedBy: by, paidOn: payday } : r)),
+      // Claims HR chose to pay with this month's salary are paid on payday.
+      claims: s.claims.map((c) => (c.status === 'approved' && c.payout === 'payroll' && c.payrollMonth === month ? { ...c, status: 'paid' as const, paidOn: payday } : c)),
+    }))
+  },
+
+  markPayslipsGenerated: (month) => set((s) => ({ payrollRuns: s.payrollRuns.map((r) => (r.month === month ? { ...r, payslipsOn: TODAY_ISO } : r)) })),
+
+  assignSalaryTemplate: (staffId, templateId, effectiveFrom) =>
+    set((s) => ({
+      salaryAssignments: [...s.salaryAssignments.filter((a) => !(a.staffId === staffId && a.effectiveFrom === effectiveFrom)), { staffId, templateId, effectiveFrom }],
+    })),
+
+  scheduleSalaryChange: (templateId, change) =>
+    set((s) => ({
+      salaryTemplates: s.salaryTemplates.map((t) =>
+        t.id !== templateId ? t : { ...t, changes: [...t.changes.filter((c) => c.effectiveFrom !== change.effectiveFrom), { ...change, id: newId('chg'), on: TODAY_ISO }] },
+      ),
+    })),
+
+  saveHoliday: ({ id, ...rest }) => {
+    const holiday: Holiday = { ...rest, id: id ?? newId('hol') }
+    set((s) => ({ holidays: id ? s.holidays.map((h) => (h.id === id ? holiday : h)) : [...s.holidays, holiday] }))
+    return holiday
+  },
+  removeHoliday: (id) => set((s) => ({ holidays: s.holidays.filter((h) => h.id !== id) })),
   // #endregion track-ops actions
 
   reset: () => set(initial()),

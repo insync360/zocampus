@@ -97,9 +97,11 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
           <h3 id={`col-${stage}`} className="flex-1 text-sm font-bold text-ink">
             {STAGE_LABEL[stage]}
           </h3>
+          {/* Counts the cards open in this column. The dashboard's funnel counts enquiries received this week instead. */}
           <span
             data-count={cards.length}
-            aria-label={`${cards.length} ${cards.length === 1 ? 'enquiry' : 'enquiries'}`}
+            title={`${cards.length} ${stage === 'admitted' || stage === 'lost' ? 'in' : 'open in'} ${STAGE_LABEL[stage]}`}
+            aria-label={`${cards.length} ${stage === 'admitted' || stage === 'lost' ? 'in' : 'open in'} ${STAGE_LABEL[stage]}`}
             className="rounded-full bg-paper px-2 py-0.5 text-xs font-bold text-ink2 tabular-nums ring-1 ring-line ring-inset"
           >
             {cards.length}

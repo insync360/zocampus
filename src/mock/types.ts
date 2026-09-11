@@ -799,4 +799,124 @@ export interface ArchivedEnquiry {
   outcome: 'admitted' | 'lost'
   lostReason?: string
 }
+
+// ── HR and payroll (Prompt 26) ──
+/** HR's decision on a staff leave request (merged into LeaveRequest). */
+export interface LeaveRequest {
+  decisionNote?: string
+  /** Staff id */
+  decidedBy?: string
+  decidedOn?: ISODate
+}
+
+/** How HR pays an approved claim (merged into ReimbursementClaim). */
+export interface ReimbursementClaim {
+  payout?: 'payroll' | 'separate'
+  /** "2026-09" when it's paid with that month's salary */
+  payrollMonth?: string
+  paidOn?: ISODate
+  /** Staff id */
+  decidedBy?: string
+}
+
+export interface LeavePolicy {
+  code: string
+  name: string
+  /** Days a year; null for leave without pay */
+  quota: number | null
+  accrual: string
+  carryForward: string
+  encashment: string
+}
+
+/** Fixed every month, variable per day worked, or claim-based against receipts. */
+export type SalaryComponentKind = 'fixed' | 'variable' | 'claim'
+
+export interface SalaryComponent {
+  id: string
+  name: string
+  kind: SalaryComponentKind
+  /** % of basic, ₹ a month, ₹ a day or the monthly cap, by unit */
+  value: number
+  unit: 'staff' | 'percent' | 'month' | 'day' | 'cap'
+  deduction?: boolean
+  note?: string
+}
+
+export type SalaryTemplateId = 'pgt' | 'tgt' | 'prt' | 'office' | 'support'
+
+/** A dated change to a template's components (takes effect from the next payroll month or later). */
+export interface SalaryTemplateChange {
+  id: string
+  effectiveFrom: ISODate
+  summary: string
+  components: SalaryComponent[]
+  /** Staff id */
+  by: string
+  on: ISODate
+}
+
+export interface SalaryTemplate {
+  id: SalaryTemplateId
+  name: string
+  description: string
+  basicRange: [number, number]
+  /** Current components */
+  components: SalaryComponent[]
+  changes: SalaryTemplateChange[]
+}
+
+export interface SalaryAssignment {
+  staffId: string
+  templateId: SalaryTemplateId
+  effectiveFrom: ISODate
+}
+
+/** One staff member's line in a payroll run. net = basic + allowances + reimbursements − pf − esi − pt − tds − other. */
+export interface PayrollRow {
+  staffId: string
+  daysPaid: number
+  lopDays: number
+  basic: number
+  allowances: number
+  reimbursements: number
+  gross: number
+  pf: number
+  esi: number
+  pt: number
+  tds: number
+  other: number
+  net: number
+  exceptions: string[]
+}
+
+export interface PayrollRun {
+  /** "2026-09" */
+  month: string
+  status: 'open' | 'processed'
+  lockedOn?: ISODate
+  /** Staff id */
+  lockedBy?: string
+  payslipsOn?: ISODate
+  paidOn?: ISODate
+  /** The rows as locked (runs locked in the app). */
+  rows?: PayrollRow[]
+}
+
+export interface Holiday {
+  id: string
+  date: ISODate
+  endDate?: ISODate
+  name: string
+  kind: 'National' | 'State' | 'Festival' | 'School'
+}
+
+export interface Form16Record {
+  /** "2025-26" */
+  fy: string
+  staffId: string
+  status: 'issued' | 'pending' | 'not_required'
+  issuedOn?: ISODate
+  note?: string
+}
 // #endregion track-ops types

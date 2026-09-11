@@ -48,7 +48,7 @@ import { sum, toISO } from './data/util'
 import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PayslipView, ReimbursementClaim, StudentRemark } from './types'
 import { attendancePctOf } from './data/students'
 import { payslips as staffPayslips } from './data/staff'
-import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_HISTORY_MONTHS, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
+import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
 export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
@@ -82,10 +82,29 @@ export {
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS } from './data/fees'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
-import type { ChequeEntry, ConcessionRequest, DayClosing, EnquirySource, FeeAccount, FeeReminder, Payment, PaymentMode } from './types'
+import { ATTENDANCE_NOT_LOCKED, OTHER_DEDUCTIONS, STAFF_BANK } from './data/hr'
+import { staffAttendance as staffAttendanceFixture } from './data/staff'
+import type {
+  ChequeEntry,
+  ConcessionRequest,
+  DayClosing,
+  EnquirySource,
+  FeeAccount,
+  FeeReminder,
+  Holiday,
+  LeaveRequest,
+  Payment,
+  PaymentMode,
+  PayrollRow,
+  PayrollRun,
+  Payslip,
+  SalaryAssignment,
+  Staff,
+} from './types'
 import { instalmentRemaining } from '@/lib/fees'
 export { AY_START, REMINDER_COST, SCHOOL_BANK, concessionAmount, oneTimeFees, previousYearHeads } from './data/fees'
 export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEATS_PER_SECTION } from './data/admissions'
+export { FORM16, LEAVE_POLICIES, STAFF_BANK } from './data/hr'
 // #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
@@ -773,13 +792,10 @@ export function getLeaveBalance(staffId: string) {
   return (['CL', 'SL', 'EL'] as const).map((type) => ({ type, name: LEAVE_TYPE_NAME[type], left: s?.leaveBalance[type] ?? 0, total: LEAVE_ENTITLEMENT[type] }))
 }
 
-/** Payslips, newest first: the August fixture plus earlier months built from the same salary structure. */
+/** Payslips, newest first, from the payslips fixture (July and August; HR's processed payroll months). */
 export function getPayslipsFor(staffId: string): PayslipView[] {
-  const s = getStaff(staffId)
-  if (!s) return []
-  const earnings = [{ name: 'Basic', amount: s.salary.basic }, ...s.salary.allowances]
-  const history = PAYSLIP_HISTORY_MONTHS.map((month) => ({ staffId, month, earnings, deductions: s.salary.deductions, net: sum(earnings) - sum(s.salary.deductions) }))
-  return [...staffPayslips.filter((p) => p.staffId === staffId), ...history]
+  return staffPayslips
+    .filter((p) => p.staffId === staffId)
     .sort((a, b) => b.month.localeCompare(a.month))
     .map((p) => ({ ...p, id: `${p.staffId}-${p.month}`, gross: sum(p.earnings), totalDeductions: sum(p.deductions), paidOn: PAYSLIP_PAID_ON[p.month] ?? `${p.month}-28` }))
 }
@@ -1433,5 +1449,197 @@ export function getEnquiryTrend(weeks = 14): { weekStart: string; count: number 
     weekStart,
     count: all.filter((e) => monday(e.createdOn) === weekStart).length,
   }))
+}
+
+// ── HR and payroll ────────────────────────────────────────────────────────────
+/** "2026-09" → 30. */
+export function daysInMonth(month: string): number {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(y, m, 0).getDate()
+}
+
+/** HR's holiday list (store), in date order. */
+export function getHolidays(): Holiday[] {
+  return [...live().holidays].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** The holiday on a date, if any (multi-day holidays included). */
+export function findHoliday(iso: string): Holiday | undefined {
+  return live().holidays.find((h) => h.date <= iso && iso <= (h.endDate ?? h.date))
+}
+
+/** Working days in a month: Monday to Saturday, minus HR's holidays. */
+export function getWorkingDays(month: string): number {
+  let n = 0
+  for (let d = 1; d <= daysInMonth(month); d++) {
+    const iso = `${month}-${String(d).padStart(2, '0')}`
+    if (parseISODate(iso).getDay() !== 0 && !findHoliday(iso)) n++
+  }
+  return n
+}
+
+/** Working days a leave request covers (Sundays and holidays left out; a half day is 0.5). */
+export function leaveDaysOf(l: LeaveRequest): number {
+  if (l.halfDay) return 0.5
+  let n = 0
+  for (let d = l.from; d <= l.to; d = addDays(d, 1)) if (parseISODate(d).getDay() !== 0 && !findHoliday(d)) n++
+  return n
+}
+
+/** Staff leave waiting for approval, oldest request first. It's the same collection the principal approves from. */
+export function getPendingStaffLeave(): LeaveRequest[] {
+  return live()
+    .leaveRequests.filter((l) => l.status === 'pending')
+    .sort((a, b) => a.appliedOn.localeCompare(b.appliedOn) || a.from.localeCompare(b.from))
+}
+
+/** Staff leave HR decided today. */
+export function getStaffLeaveDecided(): LeaveRequest[] {
+  return live().leaveRequests.filter((l) => l.decidedOn === TODAY_ISO)
+}
+
+/** Staff on leave (approved or waiting for approval) on a date. */
+export function getStaffOnLeave(iso: string): LeaveRequest[] {
+  return live().leaveRequests.filter((l) => l.status !== 'rejected' && l.from <= iso && iso <= l.to)
+}
+
+/** Every staff member's balance (from the staff record) and the days waiting for approval. */
+export function getStaffLeaveBalances() {
+  const pending = live().leaveRequests.filter((l) => l.status === 'pending')
+  return staff.map((s) => ({
+    staff: s,
+    balance: getLeaveBalance(s.id),
+    pendingDays: pending.filter((l) => l.staffId === s.id).reduce((t, l) => t + leaveDaysOf(l), 0),
+  }))
+}
+
+/** Every staff claim: waiting first, then approved (to pay), then paid and rejected; newest first within each. */
+export function getAllClaims(): ReimbursementClaim[] {
+  const rank = { submitted: 0, approved: 1, paid: 2, rejected: 3 } as const
+  return [...live().claims].sort((a, b) => rank[a.status] - rank[b.status] || b.submittedOn.localeCompare(a.submittedOn))
+}
+
+/** A staff member's salary structure today and any change scheduled for later. */
+export function getSalaryAssignment(staffId: string): { current?: SalaryAssignment; upcoming?: SalaryAssignment } {
+  const mine = live()
+    .salaryAssignments.filter((a) => a.staffId === staffId)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+  return { current: mine.filter((a) => a.effectiveFrom <= TODAY_ISO).pop(), upcoming: mine.filter((a) => a.effectiveFrom > TODAY_ISO).pop() }
+}
+
+export function getPayrollRun(month: string): PayrollRun | undefined {
+  return live().payrollRuns.find((r) => r.month === month)
+}
+
+/** Loss-of-pay days: absences and leave without an approved request, on days that aren't holidays. Today's record is the store's. */
+function lopDaysFor(staffId: string, month: string): number {
+  const { leaveRequests, staffToday } = live()
+  const approved = leaveRequests.filter((l) => l.staffId === staffId && l.status === 'approved')
+  const records = [
+    ...staffAttendanceFixture.filter((r) => r.staffId === staffId && r.date.startsWith(month) && r.date !== TODAY_ISO),
+    ...(TODAY_ISO.startsWith(month) ? staffToday.filter((r) => r.staffId === staffId) : []),
+  ]
+  return records.filter(
+    (r) => (r.status === 'absent' || r.status === 'leave') && !findHoliday(r.date) && !approved.some((l) => l.from <= r.date && r.date <= l.to),
+  ).length
+}
+
+/** A processed month's row, straight from the payslips fixture. */
+function rowFromPayslip(p: Payslip, month: string): PayrollRow {
+  const basic = p.earnings.find((e) => e.name === 'Basic')?.amount ?? 0
+  const pick = (name: string) => p.deductions.find((d) => d.name === name)?.amount ?? 0
+  return {
+    staffId: p.staffId,
+    daysPaid: daysInMonth(month),
+    lopDays: 0,
+    basic,
+    allowances: sum(p.earnings) - basic,
+    reimbursements: 0,
+    gross: sum(p.earnings),
+    pf: pick('Provident fund'),
+    esi: 0,
+    pt: pick('Professional tax'),
+    tds: pick('TDS'),
+    other: 0,
+    net: p.net,
+    exceptions: [],
+  }
+}
+
+/**
+ * The open month's row from the staff record's salary, by the same rules as the payslips: basic and allowances pro-rated
+ * for LOP, PF 12% of basic up to ₹1,800, ESI 0.75% when gross is ₹21,000 or less, PT ₹200 from ₹25,000, TDS 10% above
+ * ₹60,000. Claims HR chose to pay with this month's salary are added as reimbursements.
+ */
+function computePayrollRow(s: Staff, month: string): PayrollRow {
+  const days = daysInMonth(month)
+  const lopDays = lopDaysFor(s.id, month)
+  const share = (days - lopDays) / days
+  const basic = Math.round(s.salary.basic * share)
+  const allowances = Math.round(sum(s.salary.allowances) * share)
+  const reimbursements = sum(live().claims.filter((c) => c.staffId === s.id && c.status === 'approved' && c.payout === 'payroll' && c.payrollMonth === month))
+  const regular = basic + allowances
+  const pf = Math.min(Math.round(basic * 0.12), 1_800)
+  const esi = regular <= 21_000 ? Math.ceil(regular * 0.0075) : 0
+  const pt = regular >= 25_000 ? 200 : 0
+  const tds = regular > 60_000 ? Math.round(((regular - 60_000) * 0.1) / 100) * 100 : 0
+  const other = sum(OTHER_DEDUCTIONS[s.id] ?? [])
+  const gross = regular + reimbursements
+  const pendingLeave = live().leaveRequests.some((l) => l.staffId === s.id && l.status === 'pending' && (l.from.startsWith(month) || l.to.startsWith(month)))
+  const exceptions = [
+    !STAFF_BANK[s.id] && 'Bank details missing',
+    ATTENDANCE_NOT_LOCKED.includes(s.department) && 'Attendance not locked',
+    pendingLeave && 'Leave request pending',
+  ].filter((x): x is string => Boolean(x))
+  return { staffId: s.id, daysPaid: days - lopDays, lopDays, basic, allowances, reimbursements, gross, pf, esi, pt, tds, other, net: gross - pf - esi - pt - tds - other, exceptions }
+}
+
+/** A payroll month's rows: as locked (runs locked in the app), from the payslips fixture (July, August), or calculated live (the open month). */
+export function getPayrollRows(month: string): PayrollRow[] {
+  const run = getPayrollRun(month)
+  if (run?.rows) return run.rows
+  const slips = staffPayslips.filter((p) => p.month === month)
+  if (slips.length) return slips.map((p) => rowFromPayslip(p, month))
+  return staff.map((s) => computePayrollRow(s, month))
+}
+
+type PayrollAmount = 'basic' | 'allowances' | 'reimbursements' | 'gross' | 'pf' | 'esi' | 'pt' | 'tds' | 'other' | 'net'
+
+/** Column totals for a set of payroll rows. deductions = PF + ESI + PT + TDS + other. */
+export function payrollTotals(rows: PayrollRow[]) {
+  const total = (k: PayrollAmount) => rows.reduce((s, r) => s + r[k], 0)
+  const deductions = total('pf') + total('esi') + total('pt') + total('tds') + total('other')
+  return {
+    headcount: rows.length,
+    basic: total('basic'),
+    allowances: total('allowances'),
+    reimbursements: total('reimbursements'),
+    gross: total('gross'),
+    pf: total('pf'),
+    esi: total('esi'),
+    pt: total('pt'),
+    tds: total('tds'),
+    other: total('other'),
+    deductions,
+    net: total('net'),
+  }
+}
+
+/** Statutory totals for a payroll month. The employer's PF matches the employee's. */
+export function getStatutory(month: string) {
+  const rows = getPayrollRows(month)
+  const t = payrollTotals(rows)
+  const count = (k: 'pf' | 'esi' | 'pt' | 'tds') => rows.filter((r) => r[k] > 0).length
+  return {
+    epfEmployee: t.pf,
+    epfEmployer: t.pf,
+    epfMembers: count('pf'),
+    esi: t.esi,
+    esiMembers: count('esi'),
+    pt: t.pt,
+    ptMembers: count('pt'),
+    tds: t.tds,
+    tdsMembers: count('tds'),
+  }
 }
 // #endregion track-ops selectors
