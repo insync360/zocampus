@@ -137,7 +137,8 @@ function newFamily(): Family {
   const guardianIds = single
     ? [rng.chance(0.6) ? addGuardian(rng.pick(group.mothers), motherSurname, 'mother', group) : addGuardian(rng.pick(group.fathers), surname, 'father', group)]
     : [addGuardian(rng.pick(group.fathers), surname, 'father', group), addGuardian(rng.pick(group.mothers), motherSurname, 'mother', group)]
-  const route = rng.chance(0.45) ? rng.pick(routes) : undefined
+  // Families ride Routes 1–4. Routes 5 and 6 started in September, so the picks (and every rider) stay as they were.
+  const route = rng.chance(0.45) ? rng.pick(routes.slice(0, 4)) : undefined
   return { group, surname, guardianIds, childIds: [], route: route && { routeId: route.id, stopName: rng.pick(route.stops).name } }
 }
 

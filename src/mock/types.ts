@@ -919,4 +919,105 @@ export interface Form16Record {
   issuedOn?: ISODate
   note?: string
 }
+
+// ── Transport, library and gate (Prompt 27) ──
+export interface BusVehicle {
+  id: string
+  /** Registration number, e.g. "KA-01-AF-4423" */
+  number: string
+  /** Undefined for the spare bus */
+  routeId?: string
+  make: string
+  capacity: number
+  /** Set when the driver is on the staff list */
+  driverId?: string
+  driverName: string
+  attendantName: string
+  insuranceExpiry: ISODate
+  fitnessExpiry: ISODate
+  permitExpiry: ISODate
+}
+
+/** Parent alerts for the school bus. */
+export interface TransportAlertSettings {
+  /** Minutes before the child's stop */
+  arrivingMinutes: number
+  boarded: boolean
+  dropped: boolean
+  channel: 'app' | 'whatsapp'
+}
+
+export interface TransportAlertEntry {
+  id: string
+  /** "07:43" */
+  time: string
+  routeId: string
+  studentId?: string
+  event: 'arriving' | 'boarded' | 'dropped' | 'reached_school' | 'delayed'
+  detail: string
+  channel: 'app' | 'whatsapp' | 'none'
+}
+
+export interface LibraryBook {
+  id: string
+  title: string
+  author: string
+  isbn: string
+  category: string
+  copies: number
+}
+
+export interface LibraryLoan {
+  id: string
+  bookId: string
+  borrowerKind: 'student' | 'staff'
+  /** Student or staff id */
+  borrowerId: string
+  issuedOn: ISODate
+  dueDate: ISODate
+  returnedOn?: ISODate
+  /** Fine paid on return (₹2 a day late) */
+  fine?: number
+  reminderSentOn?: ISODate
+}
+
+/** Someone allowed to collect a student from the gate. */
+export interface PickupPerson {
+  id: string
+  studentId: string
+  name: string
+  relation: string
+  phone: string
+}
+
+/** An early-exit request → class teacher approval → pass → left at the gate. Times are "HH:mm" today. */
+export interface EarlyExitPass {
+  id: string
+  studentId: string
+  pickupPersonId?: string
+  pickupName: string
+  reason: string
+  pickupTime: string
+  requestedAt: string
+  requestedBy: string
+  status: 'requested' | 'approved' | 'rejected' | 'exited'
+  /** Staff id (the class teacher) */
+  approvedBy?: string
+  approvedAt?: string
+  /** "EX-0910-02" */
+  passNo?: string
+  exitedAt?: string
+}
+
+/** Today's visitor log. Times are "HH:mm". */
+export interface VisitorEntry {
+  id: string
+  name: string
+  phone: string
+  purpose: string
+  meeting: string
+  badgeNo: string
+  inAt: string
+  outAt?: string
+}
 // #endregion track-ops types

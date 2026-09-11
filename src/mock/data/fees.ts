@@ -52,8 +52,11 @@ export const previousYearHeads: Record<string, LineItem[]> = Object.fromEntries(
   feeSetup.map((f) => [f.className, f.heads.map((h) => ({ name: h.name, amount: Math.round(h.amount / 1.07 / 500) * 500 }))]),
 )
 
-/** Annual transport fee per route. Every route is ₹10,000 this year, matching the fee accounts. */
-export const routeFees: RouteFee[] = routes.map((r) => ({ routeId: r.id, amount: 10_000 }))
+/** The longer routes that started in September cost more. */
+const LONG_ROUTE_FEE: Record<string, number> = { 'rt-5': 12_000, 'rt-6': 14_000 }
+
+/** Annual transport fee per route: ₹10,000 on Routes 1–4 (matching the fee accounts), ₹12,000 and ₹14,000 on Routes 5 and 6. */
+export const routeFees: RouteFee[] = routes.map((r) => ({ routeId: r.id, amount: LONG_ROUTE_FEE[r.id] ?? 10_000 }))
 
 export const oneTimeFees: OneTimeFee[] = [
   { name: 'Admission fee', amount: 10_000, refundable: false, note: 'Charged once when a new student joins' },
