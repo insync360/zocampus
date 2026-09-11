@@ -26,6 +26,8 @@ import PrincipalMoney from '@/pages/staff/principal/PrincipalMoney'
 import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
 import StudentsList from '@/pages/admin/students/StudentsList'
 import StudentProfile from '@/pages/admin/students/StudentProfile'
+import StaffList from '@/pages/admin/staff/StaffList'
+import StaffProfile from '@/pages/admin/staff/StaffProfile'
 // #endregion track-console imports
 // #region track-ops imports
 import AdminFees from '@/pages/admin/fees/AdminFees'
@@ -56,6 +58,7 @@ const SCREENS: Record<string, ReactElement> = {
   // #region track-console screens
   '/admin': <AdminDashboard />,
   '/admin/students': <StudentsList />,
+  '/admin/staff': <StaffList />,
   // #endregion track-console screens
   // #region track-ops screens
   '/admin/fees': <AdminFees />,
@@ -75,6 +78,7 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
   admin: [
     // #region track-console extra routes
     { path: 'students/:id', element: <StudentProfile /> },
+    { path: 'staff/:id', element: <StaffProfile /> },
     // #endregion track-console extra routes
     // #region track-ops extra routes
     // #endregion track-ops extra routes

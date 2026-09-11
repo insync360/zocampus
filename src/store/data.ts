@@ -50,6 +50,9 @@ import type {
   StudentHealth,
   StudentNote,
 } from '@/mock/types'
+import { profileForNewStaff, staffDocumentFiles, staffObservations, staffProfiles } from '@/mock/data/staffRecords'
+import { staff as staffFixture } from '@/mock/data/staff'
+import type { NewStaffInput, Staff as ConsoleStaffRecord, StaffAttendanceEntry, StaffDocumentFile, StaffObservation, StaffProfile } from '@/mock/types'
 // #endregion track-console imports
 // #region track-ops imports
 import type { ChequeEntry, ClassFeeSetup, ConcessionRequest, ConcessionRule, DayClosing, FeeHeadSetting, FeeReminder, Gender, Guardian, RouteFee } from '@/mock/types'
@@ -113,6 +116,15 @@ interface DataCollections {
   /** Per-student attendance corrections made in the console, newest first. */
   attendanceAudit: AttendanceAuditNote[]
   certificatesIssued: IssuedCertificate[]
+  /** Staff added with "Add staff" this session (getStaff and getAllStaff include them). */
+  extraStaff: ConsoleStaffRecord[]
+  /** Added this session, newest first ("New" pill). */
+  newStaffIds: string[]
+  staffProfiles: StaffProfile[]
+  staffDocumentFiles: StaffDocumentFile[]
+  staffObservations: StaffObservation[]
+  /** Manual attendance entries made in the console (override the biometric record for that day). */
+  staffAttendanceEntries: StaffAttendanceEntry[]
   // #endregion track-console collections
   // #region track-ops collections
   /** Fee heads per class as set up on the Structure tab. Existing fee accounts don't change when these do. */
@@ -204,6 +216,13 @@ interface DataActions {
   /** Changes the day's latest register entry, recomputes attendancePct and records an audit note. */
   correctStudentAttendance: (c: { studentId: string; date: string; status: AttendanceStatus; reason: string; by: string }) => void
   issueCertificate: (studentId: string, type: CertificateType, by: string) => IssuedCertificate
+  /** Adds a staff member (record, HR profile, salary structure). */
+  addStaff: (input: NewStaffInput) => ConsoleStaffRecord
+  /** Fills or replaces the document of the same name, otherwise adds it. */
+  addStaffDocumentFile: (d: Omit<StaffDocumentFile, 'id'>) => void
+  addStaffObservation: (o: Omit<StaffObservation, 'id'>) => void
+  /** Manual entry for one day (upsert). Today's entry also updates staffToday. */
+  recordStaffAttendance: (e: Omit<StaffAttendanceEntry, 'at'>) => void
   // #endregion track-console action types
   // #region track-ops action types
   /** Collects at the fees counter through payFees, then records the cashier, reference and remarks. Cheques and DDs join the cheque register. */
@@ -294,6 +313,12 @@ function initial(): DataCollections {
     studentDocuments,
     attendanceAudit: [] as AttendanceAuditNote[],
     certificatesIssued: [] as IssuedCertificate[],
+    extraStaff: [] as ConsoleStaffRecord[],
+    newStaffIds: [] as string[],
+    staffProfiles,
+    staffDocumentFiles,
+    staffObservations,
+    staffAttendanceEntries: [] as StaffAttendanceEntry[],
     // #endregion track-console initial
     // #region track-ops initial
     feeSetup,
@@ -641,6 +666,53 @@ export const useDataStore = create<DataState>()((set, get) => ({
     set((s) => ({ certificatesIssued: [cert, ...s.certificatesIssued] }))
     return cert
   },
+
+  addStaff: (input) => {
+    const all = [...staffFixture, ...get().extraStaff]
+    const prefix = input.type === 'teaching' ? 'APS-T-' : 'APS-N-'
+    const next = 1 + all.filter((x) => x.employeeId.startsWith(prefix)).reduce((m, x) => Math.max(m, Number(x.employeeId.slice(prefix.length)) || 0), 0)
+    const id = `stf-add-${get().extraStaff.length + 1}`
+    const member: ConsoleStaffRecord = {
+      id,
+      employeeId: `${prefix}${String(next).padStart(3, '0')}`,
+      name: input.name.trim(),
+      type: input.type,
+      department: input.department,
+      designation: input.designation.trim(),
+      subjectIds: input.subjectIds,
+      sectionIds: input.sectionIds,
+      joiningDate: input.joiningDate,
+      attendancePct: 0,
+      // Joining mid-year: casual and sick leave pro rata, earned leave accrues from next year.
+      leaveBalance: { CL: 7, SL: 6, EL: 0 },
+      salary: input.salary,
+    }
+    set((s) => ({
+      extraStaff: [member, ...s.extraStaff],
+      newStaffIds: [id, ...s.newStaffIds],
+      staffProfiles: [...s.staffProfiles, profileForNewStaff(id, input)],
+    }))
+    return member
+  },
+
+  addStaffDocumentFile: (d) =>
+    set((s) => {
+      const existing = s.staffDocumentFiles.find((x) => x.staffId === d.staffId && x.name === d.name)
+      return existing
+        ? { staffDocumentFiles: s.staffDocumentFiles.map((x) => (x.id === existing.id ? { ...x, ...d } : x)) }
+        : { staffDocumentFiles: [...s.staffDocumentFiles, { ...d, id: newId('sdoc') }] }
+    }),
+
+  addStaffObservation: (o) => set((s) => ({ staffObservations: [{ ...o, id: newId('obs') }, ...s.staffObservations] })),
+
+  recordStaffAttendance: (e) =>
+    set((s) => {
+      const entry: StaffAttendanceEntry = { ...e, at: NOW_TIME }
+      const entries = [entry, ...s.staffAttendanceEntries.filter((x) => !(x.staffId === e.staffId && x.date === e.date))]
+      if (e.date !== TODAY_ISO) return { staffAttendanceEntries: entries }
+      const today = { staffId: e.staffId, date: e.date, status: e.status, checkIn: e.checkIn, checkOut: e.checkOut }
+      return { staffAttendanceEntries: entries, staffToday: [...s.staffToday.filter((r) => r.staffId !== e.staffId), today] }
+    }),
   // #endregion track-console actions
   // #region track-ops actions
   collectAtCounter: ({ studentId, amount, mode, reference, bank, remarks, collectedBy }) => {

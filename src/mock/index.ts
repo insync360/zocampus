@@ -78,6 +78,9 @@ export {
   incidentCategory,
   validateImportRow,
 } from './data/studentRecords'
+import type { Staff as ConsoleStaff, StaffAttendance as ConsoleStaffAttendance, StaffAttendanceEntry } from './types'
+import { staffAttendance as consoleStaffDays } from './data/staff'
+export { DEPARTMENTS, PERIOD_NORM, STAFF_DOCUMENT_TYPES, salaryFromTemplate } from './data/staffRecords'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS } from './data/fees'
@@ -118,7 +121,8 @@ export const sectionLabel = (id: string) => {
   return s ? `${s.className}-${s.sectionName}` : id
 }
 export const getSubject = (id: string) => subjects.find((s) => s.id === id)
-export const getStaff = (id: string) => staff.find((s) => s.id === id)
+/** Fixture staff, then staff added in the console this session. */
+export const getStaff = (id: string) => staff.find((s) => s.id === id) ?? live().extraStaff.find((s) => s.id === id)
 /**
  * Fixture guardians, then guardians created when an enquiry is admitted (store), then guardians added in the
  * students console (Add student, import). Edits made in the console are applied on top.
@@ -1166,6 +1170,49 @@ export function getFeeLedger(studentId: string): LedgerRow[] {
     balance += (e.debit ?? 0) - (e.credit ?? 0)
     return { ...e, balance }
   })
+}
+
+// Staff console (Prompt 19)
+/** Everyone on the staff: added this session first, then the fixture. */
+export function getAllStaff(): ConsoleStaff[] {
+  return [...live().extraStaff, ...staff]
+}
+
+export const isNewStaff = (id: string) => live().newStaffIds.includes(id)
+
+export function getStaffProfile(staffId: string) {
+  return live().staffProfiles.find((p) => p.staffId === staffId)
+}
+
+export function getStaffDocumentFiles(staffId: string) {
+  return live().staffDocumentFiles.filter((d) => d.staffId === staffId)
+}
+
+/** Observations, newest first. */
+export function getStaffObservations(staffId: string) {
+  return live()
+    .staffObservations.filter((o) => o.staffId === staffId)
+    .sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** Manual attendance entries for a staff member, newest first. */
+export function getStaffAttendanceEntries(staffId: string): StaffAttendanceEntry[] {
+  return live()
+    .staffAttendanceEntries.filter((e) => e.staffId === staffId)
+    .sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/**
+ * A staff member's days: the biometric history (fixture), today's live check-in (store), and manual entries on top.
+ * month = "2026-09", or "" for all. Oldest first.
+ */
+export function getStaffAttendanceDays(staffId: string, month = ''): (ConsoleStaffAttendance & { manual?: StaffAttendanceEntry })[] {
+  const byDate = new Map<string, ConsoleStaffAttendance & { manual?: StaffAttendanceEntry }>()
+  for (const r of consoleStaffDays) if (r.staffId === staffId && r.date !== TODAY_ISO && r.date.startsWith(month)) byDate.set(r.date, r)
+  const today = getStaffToday(staffId)
+  if (today && TODAY_ISO.startsWith(month)) byDate.set(TODAY_ISO, today)
+  for (const e of live().staffAttendanceEntries) if (e.staffId === staffId && e.date.startsWith(month)) byDate.set(e.date, { ...e, manual: e })
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
 }
 // #endregion track-console selectors
 
