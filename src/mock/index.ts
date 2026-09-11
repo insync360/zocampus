@@ -83,9 +83,14 @@ import { staffAttendance as consoleStaffDays } from './data/staff'
 export { DEPARTMENTS, PERIOD_NORM, STAFF_DOCUMENT_TYPES, salaryFromTemplate } from './data/staffRecords'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
-import { AY_START, CONCESSION_APPROVERS } from './data/fees'
+import { AY_START, CONCESSION_APPROVERS, previousYearHeads as opsPreviousYearHeads } from './data/fees'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
-import { ATTENDANCE_NOT_LOCKED, OTHER_DEDUCTIONS, STAFF_BANK } from './data/hr'
+import { ATTENDANCE_NOT_LOCKED, FORM16 as opsForm16, OTHER_DEDUCTIONS, STAFF_BANK } from './data/hr'
+import { AUDITED_ACCOUNTS, FEE_INCREASE_CAP, RTE_INCOME_CERTIFICATES_PENDING, RTE_REIMBURSEMENT_PER_CHILD, SCHOOL_CODES, UDISE_PROFILE_UPDATED } from './data/compliance'
+import { schoolStats as opsSchoolStats } from './data/school'
+import { formatMonthYear as opsFormatMonthYear, formatNumber as opsFormatNumber } from '@/lib/format'
+import type { ComplianceCheck, ComplianceReportId, ReportSchedule } from './types'
+export { AUDITED_ACCOUNTS, COMPLIANCE_DUE, RTE_REIMBURSEMENT_PER_CHILD, SCHOOL_CODES } from './data/compliance'
 import { staffAttendance as staffAttendanceFixture } from './data/staff'
 import type {
   ChequeEntry,
@@ -1884,5 +1889,144 @@ export function classTeacherOf(studentId: string) {
 /** Staff who checked in today (the store's staffToday) out of everyone on the staff list. */
 export function getStaffCheckInCount() {
   return { checkedIn: live().staffToday.filter((r) => r.checkIn).length, total: staff.length }
+}
+
+// ── Reports and compliance ────────────────────────────────────────────────────
+/** The email schedule for a report, if one has been set up (Reports → Schedule email). */
+export function getReportSchedule(reportId: string): ReportSchedule | undefined {
+  return live().reportSchedules.find((r) => r.reportId === reportId)
+}
+
+const opsClassOf = (sectionId: string) => schoolSections.find((s) => s.id === sectionId)?.className
+const opsCount = (n: number, one: string, many = `${one}s`) => `${opsFormatNumber(n)} ${n === 1 ? one : many}`
+
+/** Students (live store) still without an APAAR ID, optionally for one class ("10"): highest class first, then by roll. */
+export function getMissingApaarStudents(className?: string): Student[] {
+  return live()
+    .students.filter((s) => !s.apaarId?.trim() && (!className || opsClassOf(s.sectionId) === className))
+    .sort((a, b) => Number(opsClassOf(b.sectionId)) - Number(opsClassOf(a.sectionId)) || a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo)
+}
+
+function opsCheck(id: string, label: string, status: ComplianceCheck['status'], detail: string, fix?: ComplianceCheck['fix']): ComplianceCheck {
+  return fix ? { id, label, status, detail, fix } : { id, label, status, detail }
+}
+
+/**
+ * Readiness checks for a compliance file, worked out from the live data and the compliance fixture. Counts agree with the
+ * rest of the app: enrolment and RTE seats from getSeatMatrix, 32 sections, 75 teachers, payroll from getStatutory.
+ */
+export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
+  const seats = getSeatMatrix()
+  const enrolled = seats.reduce((s, r) => s + r.admitted, 0)
+  const rteSeats = seats.reduce((s, r) => s + r.rteSeats, 0)
+  const rteFilled = seats.reduce((s, r) => s + r.rteFilled, 0)
+  const { payrollRuns, feeSetup, exams } = live()
+
+  if (id === 'udise') {
+    const apaar = getMissingApaarStudents()
+    return [
+      opsCheck('profile', 'School profile', 'complete', `UDISE code ${SCHOOL_CODES.udise} · ${SCHOOL_CODES.district}, ${SCHOOL_CODES.state} · updated ${formatDate(parseISODate(UDISE_PROFILE_UPDATED), { year: true })}`),
+      opsCheck('enrolment', 'Enrolment by class', 'complete', `${opsCount(enrolled, 'student')} in ${schoolSections.length} sections, Classes 1–10`),
+      opsCheck('teachers', 'Teachers', 'complete', `${opsSchoolStats.teachers} teachers on the staff register`),
+      opsCheck('rte', 'RTE admissions', 'complete', `${rteFilled} of ${rteSeats} RTE seats filled in Classes 1–8`),
+      apaar.length
+        ? opsCheck('apaar', 'APAAR ID for every student', 'missing', `APAAR ID missing for ${opsCount(apaar.length, 'student')}`, { label: 'Fix', to: '/admin/reports/data-gaps' })
+        : opsCheck('apaar', 'APAAR ID for every student', 'complete', 'Every student has an APAAR ID'),
+    ]
+  }
+
+  if (id === 'cbse-loc') {
+    const c10 = seats.find((r) => r.className === '10')
+    const apaar = getMissingApaarStudents('10')
+    return [
+      opsCheck('codes', 'Affiliation and school number', 'complete', `Affiliation ${SCHOOL_CODES.cbseAffiliation} · school no. ${SCHOOL_CODES.cbseSchoolNo}`),
+      opsCheck('candidates', 'Class 10 candidates', 'complete', `${opsCount(c10?.admitted ?? 0, 'student')} in ${(c10?.sections ?? []).map((x) => `10-${x}`).join(', ')}`),
+      opsCheck('subjects', 'Subject choices', 'complete', 'Five-subject scheme recorded for every candidate'),
+      apaar.length
+        ? opsCheck('apaar', 'APAAR ID for every candidate', 'missing', `APAAR ID missing for ${opsCount(apaar.length, 'Class 10 student')}`, { label: 'Fix', to: '/admin/reports/data-gaps?class=10' })
+        : opsCheck('apaar', 'APAAR ID for every candidate', 'complete', 'Every candidate has an APAAR ID'),
+    ]
+  }
+
+  if (id === 'rte') {
+    return [
+      opsCheck('seats', 'RTE seats', 'complete', `${rteSeats} seats: 25% of the seats in Classes 1–8`),
+      opsCheck('filled', 'Admitted under RTE', 'complete', `${rteFilled} of ${rteSeats} filled · ${rteSeats - rteFilled} still open`),
+      opsCheck('claim', 'Reimbursement claim', 'complete', `${rteFilled} children × ${formatINR(RTE_REIMBURSEMENT_PER_CHILD)} = ${formatINR(rteFilled * RTE_REIMBURSEMENT_PER_CHILD)} for 2026-27`),
+      RTE_INCOME_CERTIFICATES_PENDING
+        ? opsCheck('income', 'Income certificates', 'missing', `${opsCount(RTE_INCOME_CERTIFICATES_PENDING, 'family', 'families')} still to give this year's income certificate`, { label: 'Fix', to: '/admin/admissions?tab=seats' })
+        : opsCheck('income', 'Income certificates', 'complete', 'Every RTE family has given this year’s certificate'),
+    ]
+  }
+
+  if (id === 'payroll-filings') {
+    const open = payrollRuns.find((r) => r.status === 'open')
+    const done = payrollRuns.filter((r) => r.status !== 'open').sort((a, b) => a.month.localeCompare(b.month))
+    const month = done[done.length - 1]?.month ?? open?.month ?? TODAY_ISO.slice(0, 7)
+    const st = getStatutory(month)
+    const noBank = staff.filter((s) => !STAFF_BANK[s.id])
+    const form16 = opsForm16.filter((f) => f.status === 'pending')
+    return [
+      open
+        ? opsCheck('run', `${opsFormatMonthYear(open.month)} payroll`, 'attention', `Not locked yet, so these filings use ${opsFormatMonthYear(month)}`, { label: 'Open payroll', to: '/admin/hr?tab=payroll' })
+        : opsCheck('run', `${opsFormatMonthYear(month)} payroll`, 'complete', 'Locked'),
+      opsCheck('epf', 'EPF return (ECR)', 'complete', `${formatINR(st.epfEmployee + st.epfEmployer)} for ${st.epfMembers} members, employee and employer share`),
+      opsCheck('esi', 'ESI', 'complete', st.esiMembers ? `${formatINR(st.esi)} for ${st.esiMembers} members` : 'Nothing deducted this month'),
+      opsCheck('pt', 'Professional Tax', 'complete', `${formatINR(st.pt)} for ${st.ptMembers} staff`),
+      opsCheck('tds', 'TDS (Form 24Q)', 'complete', `${formatINR(st.tds)} for ${st.tdsMembers} staff`),
+      noBank.length
+        ? opsCheck('bank', 'Bank details', 'missing', `Bank details missing for ${noBank.map((s) => s.name).join(' and ')}`, { label: 'Fix', to: '/admin/hr?tab=payroll' })
+        : opsCheck('bank', 'Bank details', 'complete', 'Every salary account is on file'),
+      ...form16.map((f) =>
+        opsCheck(`form16-${f.staffId}`, `Form 16 (${f.fy})`, 'attention', `Waiting for ${getStaff(f.staffId)?.name ?? f.staffId}: ${f.note ?? 'not issued yet'}`, { label: 'Open profile', to: `/admin/staff/${f.staffId}` }),
+      ),
+    ]
+  }
+
+  if (id === 'fee-return') {
+    const annual = (heads: { amount: number }[]) => heads.reduce((s, h) => s + h.amount, 0)
+    const now = feeSetup.reduce((s, f) => s + annual(f.heads), 0)
+    const before = feeSetup.reduce((s, f) => s + annual(opsPreviousYearHeads[f.className] ?? []), 0)
+    const rise = before ? now / before - 1 : 0
+    const concessions = getConcessionRegister()
+    return [
+      opsCheck('structure', 'Fee structure', feeSetup.length >= 10 ? 'complete' : 'missing', `Classes 1–10, every head, three terms (10 Jun, 10 Jul, 15 Sep)`),
+      opsCheck(
+        'increase',
+        'Increase over 2025-26',
+        rise <= FEE_INCREASE_CAP ? 'complete' : 'missing',
+        `${(rise * 100).toFixed(1)}% on average, ${rise <= FEE_INCREASE_CAP ? 'within' : 'above'} the ${Math.round(FEE_INCREASE_CAP * 100)}% cap`,
+        rise <= FEE_INCREASE_CAP ? undefined : { label: 'Fix', to: '/admin/fees?tab=structure' },
+      ),
+      opsCheck('concessions', 'Concession register', 'complete', `${concessions.length} concessions, ${formatINR(concessions.reduce((s, c) => s + c.amount, 0))} in all`),
+      AUDITED_ACCOUNTS.uploaded
+        ? opsCheck('audit', `Audited accounts ${AUDITED_ACCOUNTS.fy}`, 'complete', 'Uploaded')
+        : opsCheck('audit', `Audited accounts ${AUDITED_ACCOUNTS.fy}`, 'missing', `Not uploaded yet · due ${formatDate(parseISODate(AUDITED_ACCOUNTS.dueOn), { year: true })}`, {
+            label: 'Open fee reports',
+            to: '/admin/fees?tab=reports',
+          }),
+    ]
+  }
+
+  // Inspection pack: the registers an inspector asks for, as they stand today.
+  const unmarked = getSchoolRegisters().filter((r) => r.present == null)
+  const closed = getDayClosing(TODAY_ISO)
+  const overdue = getOverdueLoans()
+  const season = getSeasonTotals()
+  const published = exams.filter((e) => e.status === 'published')
+  return [
+    unmarked.length
+      ? opsCheck('attendance', 'Attendance registers', 'missing', `Today's register not marked in ${unmarked.map((r) => r.label).join(' and ')}`, { label: 'Fix', to: '/admin/reports/attendance-register?status=unmarked' })
+      : opsCheck('attendance', 'Attendance registers', 'complete', `All ${schoolSections.length} registers marked today`),
+    closed
+      ? opsCheck('daybook', 'Fee receipts and day book', 'complete', "Today's counter is closed")
+      : opsCheck('daybook', 'Fee receipts and day book', 'attention', "Today's counter isn't closed yet, so the day book ends yesterday", { label: 'Close the day', to: '/admin/fees?tab=day-end' }),
+    opsCheck('staff', 'Teacher attendance', 'complete', `${opsSchoolStats.staffAttendance.present} of ${opsSchoolStats.staffAttendance.total} present today`),
+    opsCheck('admissions', 'Admission register', 'complete', `${season.total} enquiries and ${season.admitted} admissions this season`),
+    opsCheck('exams', 'Exam results', 'complete', `${published.length} published: ${published.map((e) => e.name).join(', ')}`),
+    overdue.length
+      ? opsCheck('library', 'Library register', 'attention', `${opsCount(overdue.length, 'book')} overdue`, { label: 'See overdue', to: '/admin/library?tab=overdue' })
+      : opsCheck('library', 'Library register', 'complete', 'Nothing overdue'),
+  ]
 }
 // #endregion track-ops selectors

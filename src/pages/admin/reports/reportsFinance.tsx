@@ -1,0 +1,198 @@
+import { useNavigate } from 'react-router-dom'
+import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, parseISODate } from '@/lib/format'
+import {
+  fullName,
+  getCollectionSeries,
+  getConcessionRegister,
+  getFeeDefaulters,
+  getOutstandingByClass,
+  getStaff,
+  sectionLabel,
+  sections,
+  type ConcessionRegisterRow,
+  type FeeDefaulter,
+} from '@/mock'
+import { DataTable, EmptyState, FilterBar, MoneyText, StatusPill, type Column, type FilterDef } from '@/components/app'
+import { FIN } from '../fees/chartColours'
+import { BarPanel, LinePanel, ReportActions, ReportNote, useReportFilters } from './reportKit'
+
+const SECTION_OPTIONS = sections.map((s) => ({ value: s.id, label: sectionLabel(s.id) }))
+
+/** Whole-school collections by day (30 days) or month: the dashboard's and Fees → Reports' figures. */
+export function FeeCollectionReport() {
+  const FILTERS: FilterDef[] = [{ type: 'select', id: 'period', label: 'Period', allLabel: 'Last 30 days, by day', options: [{ value: 'month', label: 'By month' }] }]
+  const [values, setValues] = useReportFilters(['period'])
+  const by = values.period === 'month' ? 'month' : 'day'
+  const series = getCollectionSeries(by)
+  const rows = [...series].reverse()
+  const total = series.reduce((s, p) => s + p.amount, 0)
+  const label = (p: (typeof series)[number]) =>
+    by === 'day' ? formatDate(parseISODate(p.key)) : `${formatMonthYear(p.key)}${p.startsOn ? ` (from ${formatDayMonth(parseISODate(p.startsOn))})` : p.toDate ? ' (to date)' : ''}`
+
+  const columns: Column<(typeof series)[number]>[] = [
+    { id: 'period', header: by === 'day' ? 'Day' : 'Month', accessor: (p) => p.key, sortable: true, hideable: false, cell: (p) => label(p) },
+    { id: 'amount', header: 'Collected', align: 'right', accessor: (p) => p.amount, sortable: true, cell: (p) => <MoneyText amount={p.amount} /> },
+  ]
+
+  return (
+    <div className="flex flex-col gap-4">
+      <LinePanel
+        title="Collections"
+        aside={by === 'day' ? 'Whole school · last 30 days' : 'Whole school · by month'}
+        data={series.map((p) => ({ label: by === 'day' ? formatDayMonth(parseISODate(p.key)) : formatMonthYear(p.key).slice(0, 3), value: p.amount }))}
+        color={FIN}
+        name="Collected"
+        format={formatINRShort}
+      />
+      <DataTable
+        label="Fee collection"
+        data={rows}
+        columns={columns}
+        getRowId={(p) => p.key}
+        defaultDensity="dense"
+        pageSize={by === 'day' ? 10 : 25}
+        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="fee-collection" title="Fee collection" rows={rows.length} />} />}
+        footerRow={{ period: 'Total', amount: <MoneyText amount={total} className="font-extrabold" /> }}
+      />
+      <ReportNote>Whole school, the same series as the admin dashboard and Fees → Reports (September to date is ₹18,40,000; today ₹2,45,000).</ReportNote>
+    </div>
+  )
+}
+
+type OutstandingRow = ReturnType<typeof getOutstandingByClass>[number]
+
+/** Still due per class (sample sections), the overdue part, and how many students owe anything. */
+export function OutstandingReport() {
+  const FILTERS: FilterDef[] = [{ type: 'toggle', id: 'overdue', label: 'Classes with overdue fees' }]
+  const [values, setValues] = useReportFilters([])
+  const rows = getOutstandingByClass().filter((r) => !values.overdue || r.overdue > 0)
+  const sum = (k: 'due' | 'overdue' | 'students') => rows.reduce((s, r) => s + r[k], 0)
+
+  const columns: Column<OutstandingRow>[] = [
+    { id: 'class', header: 'Class', accessor: (r) => sectionLabel(r.sectionId), sortable: true, hideable: false },
+    { id: 'students', header: 'Students with dues', align: 'right', accessor: (r) => r.students, sortable: true },
+    { id: 'overdue', header: 'Overdue', align: 'right', accessor: (r) => r.overdue, sortable: true, cell: (r) => <MoneyText amount={r.overdue} tone={r.overdue ? 'default' : 'muted'} /> },
+    { id: 'due', header: 'Outstanding', align: 'right', accessor: (r) => r.due, sortable: true, cell: (r) => <MoneyText amount={r.due} /> },
+  ]
+
+  return (
+    <div className="flex flex-col gap-4">
+      <BarPanel title="Outstanding by class" aside="Includes Term 3, due 15 Sep" data={rows.map((r) => ({ label: sectionLabel(r.sectionId), value: r.due }))} color={FIN} name="Outstanding" format={formatINRShort} />
+      <DataTable
+        label="Outstanding by class"
+        data={rows}
+        columns={columns}
+        getRowId={(r) => r.sectionId}
+        pagination={false}
+        controls={false}
+        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="outstanding-by-class" title="Outstanding by class" rows={rows.length} />} />}
+        footerRow={{ class: 'Total', students: sum('students'), overdue: <MoneyText amount={sum('overdue')} />, due: <MoneyText amount={sum('due')} className="font-extrabold" /> }}
+      />
+      <ReportNote>Sample sections, the same as Fees → Reports → Outstanding by class. The whole school's overdue fees are ₹6,20,000 across 127 students.</ReportNote>
+    </div>
+  )
+}
+
+/** Every concession on a fee account (Fees → Concessions → register). */
+export function ConcessionReport() {
+  const navigate = useNavigate()
+  const all = getConcessionRegister()
+  const FILTERS: FilterDef[] = [
+    { type: 'select', id: 'name', label: 'Concession', options: [...new Set(all.map((r) => r.name))].map((n) => ({ value: n, label: n })) },
+    { type: 'select', id: 'section', label: 'Class', options: SECTION_OPTIONS },
+  ]
+  const [values, setValues] = useReportFilters(['name', 'section'])
+  const rows = all.filter((r) => (!values.name || r.name === values.name) && (!values.section || r.student.sectionId === values.section))
+  const total = rows.reduce((s, r) => s + r.amount, 0)
+
+  const columns: Column<ConcessionRegisterRow>[] = [
+    {
+      id: 'student',
+      header: 'Student',
+      accessor: (r) => fullName(r.student),
+      sortable: true,
+      hideable: false,
+      cell: (r) => (
+        <button type="button" onClick={() => navigate(`/admin/students/${r.student.id}`)} className="cursor-pointer rounded-sm font-semibold text-ink hover:underline">
+          {fullName(r.student)}
+        </button>
+      ),
+    },
+    { id: 'class', header: 'Class', accessor: (r) => sectionLabel(r.student.sectionId), sortable: true },
+    { id: 'name', header: 'Concession', accessor: (r) => r.name, sortable: true },
+    { id: 'amount', header: 'Amount', align: 'right', accessor: (r) => r.amount, sortable: true, cell: (r) => <span className="font-semibold text-fin tabular-nums">−{formatINR(r.amount)}</span> },
+    { id: 'by', header: 'Approved by', accessor: (r) => getStaff(r.approvedBy)?.name ?? r.approvedBy },
+    { id: 'on', header: 'Date', accessor: (r) => r.approvedOn, sortable: true, cell: (r) => formatDate(parseISODate(r.approvedOn)) },
+  ]
+
+  return (
+    <DataTable
+      label="Concession register"
+      data={rows}
+      columns={columns}
+      getRowId={(r) => r.id}
+      defaultDensity="dense"
+      toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="concession-register" title="Concession register" rows={rows.length} />} />}
+      footerRow={{ student: `${rows.length} concessions`, amount: <span className="text-fin tabular-nums">−{formatINR(total)}</span> }}
+      emptyState={<EmptyState compact module="fin" title="No concessions match" description="Clear the filters to see the whole register." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+    />
+  )
+}
+
+/** Students with fees past the due date (Fees → Defaulters). */
+export function DefaultersReport() {
+  const navigate = useNavigate()
+  const FILTERS: FilterDef[] = [
+    { type: 'select', id: 'section', label: 'Class', options: SECTION_OPTIONS },
+    { type: 'select', id: 'days', label: 'Overdue', allLabel: 'Any', options: [{ value: '30', label: '30+ days' }, { value: '60', label: '60+ days' }, { value: '90', label: '90+ days' }] },
+  ]
+  const [values, setValues] = useReportFilters(['section', 'days'])
+  const rows = getFeeDefaulters().filter((d) => (!values.section || d.student.sectionId === values.section) && (!values.days || d.daysOverdue >= Number(values.days)))
+  const sum = (k: 'overdue' | 'due') => rows.reduce((s, d) => s + d[k], 0)
+
+  const columns: Column<FeeDefaulter>[] = [
+    {
+      id: 'student',
+      header: 'Student',
+      accessor: (d) => fullName(d.student),
+      sortable: true,
+      hideable: false,
+      cell: (d) => (
+        <button type="button" onClick={() => navigate(`/admin/students/${d.student.id}`)} className="cursor-pointer rounded-sm font-semibold text-ink hover:underline">
+          {fullName(d.student)}
+        </button>
+      ),
+    },
+    { id: 'class', header: 'Class', accessor: (d) => sectionLabel(d.student.sectionId), sortable: true },
+    { id: 'phone', header: 'Parent phone', cell: (d) => <span className="tabular-nums">{d.guardian?.phone ?? '—'}</span> },
+    { id: 'overdue', header: 'Overdue', align: 'right', accessor: (d) => d.overdue, sortable: true, cell: (d) => <MoneyText amount={d.overdue} /> },
+    { id: 'due', header: 'Total due', align: 'right', accessor: (d) => d.due, sortable: true, cell: (d) => <MoneyText amount={d.due} tone="muted" /> },
+    {
+      id: 'days',
+      header: 'Days overdue',
+      align: 'right',
+      accessor: (d) => d.daysOverdue,
+      sortable: true,
+      cell: (d) => (
+        <StatusPill variant="bad" size="sm">
+          {d.daysOverdue} days
+        </StatusPill>
+      ),
+    },
+    { id: 'reminder', header: 'Last reminder', accessor: (d) => d.lastReminder?.sentOn ?? '', cell: (d) => (d.lastReminder ? formatDate(parseISODate(d.lastReminder.sentOn)) : <span className="text-ink3">Never</span>) },
+  ]
+
+  return (
+    <DataTable
+      label="Defaulters"
+      data={rows}
+      columns={columns}
+      getRowId={(d) => d.student.id}
+      defaultDensity="dense"
+      initialSort={{ id: 'days', dir: 'desc' }}
+      toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="defaulters" title="Defaulters" rows={rows.length} />} />}
+      footerRow={{ student: `${rows.length} students`, overdue: <MoneyText amount={sum('overdue')} className="font-extrabold" />, due: <MoneyText amount={sum('due')} /> }}
+      emptyState={<EmptyState compact module="fin" title="No defaulters match" description="Clear the filters to see every overdue account." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+    />
+  )
+}

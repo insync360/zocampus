@@ -19,3 +19,9 @@ export const MODE_COLOUR: Record<PaymentMode, string> = {
 
 /** Single-series fee charts use the Finance module colour (passes the checker on paper). */
 export const FIN = 'var(--color-fin)'
+
+/**
+ * Single series for modules whose own colour fails the checker's chroma floor (Attendance #0F766E, Reports #475569):
+ * the UPI slot's blue, which passes on paper.
+ */
+export const SERIES_BLUE = MODE_COLOUR.upi

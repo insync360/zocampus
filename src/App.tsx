@@ -37,6 +37,8 @@ import AdminHR from '@/pages/admin/hr/AdminHR'
 import AdminTransport from '@/pages/admin/transport/AdminTransport'
 import AdminLibrary from '@/pages/admin/library/AdminLibrary'
 import AdminGate from '@/pages/admin/gate/AdminGate'
+import AdminReports from '@/pages/admin/reports/AdminReports'
+import ReportViewer from '@/pages/admin/reports/ReportViewer'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -72,6 +74,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin/transport': <AdminTransport />,
   '/admin/library': <AdminLibrary />,
   '/admin/gate': <AdminGate />,
+  '/admin/reports': <AdminReports />,
   // #endregion track-ops screens
 }
 
@@ -89,6 +92,7 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     { path: 'staff/:id', element: <StaffProfile /> },
     // #endregion track-console extra routes
     // #region track-ops extra routes
+    { path: 'reports/:id', element: <ReportViewer /> },
     // #endregion track-ops extra routes
   ],
 }
