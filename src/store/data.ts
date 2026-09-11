@@ -109,6 +109,8 @@ interface DataCollections {
   claims: ReimbursementClaim[]
   /** Questions asked on Ask AI this session, oldest first. The answers are worked out from live data when shown. */
   copilotQuestions: { id: string; text: string; at: string }[]
+  /** Exams the exam cell published this session: examId → ISO date. Fixture exams keep their dates in staffMarks. */
+  examPublications: Record<string, string>
   // #endregion track-staff collections
   // #region track-console collections
   /** Setup wizard steps completed (of SETUP_STEPS.total). The dashboard banner shows until all are done. */
@@ -229,6 +231,16 @@ interface DataActions {
   askCopilotQuestion: (text: string) => { id: string; text: string; at: string }
   /** "New chat" on Ask AI. */
   clearCopilotQuestions: () => void
+  /** Console Academics: a new chapter plan ("syl-10a-sci"). Counts as updated today, so it isn't flagged as stale. */
+  addSyllabusPlan: (plan: Omit<SyllabusPlan, 'id' | 'lastUpdated'>) => SyllabusPlan
+  /** The exam cell edits a plan's chapters (dates, progress). Unlike updateChapter, the teacher's "last update" stays. */
+  setPlanChapters: (planId: string, chapters: Chapter[]) => void
+  /** Console Exams: a new exam in "draft" (teachers can't enter marks yet). */
+  addExam: (exam: Omit<Exam, 'id' | 'status'>) => Exam
+  /** The exam cell saves a paper's marks and approves it. The submission is kept (or created) as approved, so teachers stay locked out. */
+  moderatePaper: (input: { examId: string; sectionId: string; subjectId: string; marks: Mark[]; by: string }) => void
+  /** Publishes an exam's results to parents, dated today. */
+  publishExam: (examId: string) => void
   // #endregion track-staff action types
   // #region track-console action types
   /** For the setup wizard: how many of SETUP_STEPS.total steps are done. */
@@ -355,6 +367,7 @@ function initial(): DataCollections {
     studentRemarks,
     claims: reimbursementClaims,
     copilotQuestions: [] as { id: string; text: string; at: string }[],
+    examPublications: {} as Record<string, string>,
     // #endregion track-staff initial
     // #region track-console initial
     setupStepsDone: SETUP_STEPS.completed,
@@ -640,6 +653,31 @@ export const useDataStore = create<DataState>()((set, get) => ({
     return created
   },
   clearCopilotQuestions: () => set({ copilotQuestions: [] }),
+  addSyllabusPlan: (plan) => {
+    const id = `syl-${plan.sectionId.replace(/^sec-/, '')}-${plan.subjectId.replace(/^sub-/, '')}`
+    const created: SyllabusPlan = { ...plan, id, lastUpdated: TODAY_ISO, chapters: plan.chapters.map((c, i) => ({ ...c, id: `ch-${id.slice(4)}-${String(i + 1).padStart(2, '0')}` })) }
+    set((s) => ({ syllabus: [...s.syllabus.filter((p) => p.id !== id), created] }))
+    return created
+  },
+  setPlanChapters: (planId, chapters) => set((s) => ({ syllabus: s.syllabus.map((p) => (p.id === planId ? { ...p, chapters } : p)) })),
+  addExam: (exam) => {
+    const created: Exam = { ...exam, id: newId('ex'), status: 'draft' }
+    set((s) => ({ exams: [...s.exams, created] }))
+    return created
+  },
+  moderatePaper: ({ examId, sectionId, subjectId, marks, by }) => {
+    get().saveMarks(marks)
+    const same = (m: MarkSubmission) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId
+    set((s) => {
+      const existing = s.markSubmissions.find(same)
+      const approved: MarkSubmission = { examId, sectionId, subjectId, by: existing?.by ?? by, at: existing?.at ?? `${TODAY_ISO}T${NOW_TIME}`, status: 'approved', decidedBy: by }
+      return { markSubmissions: [...s.markSubmissions.filter((m) => !same(m)), approved] }
+    })
+  },
+  publishExam: (examId) => {
+    get().setExamStatus(examId, 'published')
+    set((s) => ({ examPublications: { ...s.examPublications, [examId]: TODAY_ISO } }))
+  },
   // #endregion track-staff actions
   // #region track-console actions
   setSetupStepsDone: (n) => set({ setupStepsDone: Math.max(0, Math.min(SETUP_STEPS.total, n)) }),
