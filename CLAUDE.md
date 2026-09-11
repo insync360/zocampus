@@ -60,6 +60,8 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 - `/admin/exams` and "Create exam".
 - `/admin/exams/:examId`: a subject × class status matrix, moderation, "Approve all", "Publish results", a report-card preview with "Print run", and an Analysis tab.
 
+`timetable/` (`/admin/timetable`, `?tab=`, `?section=`, `?teacher=`): `AdminTimetable` with Class timetable, Teacher timetable, Substitutions and Settings tabs, plus `plan.ts`.
+
 `settings/`:
 - `/admin/settings`, with sections in a left sub-nav (`?section=`): School profile, Modules, Roles & permissions, Users, Integrations, Templates & languages, Audit log, Data.
 - `settings/setup/SetupWizard` at `/admin/setup`: 7 steps that open at the real state (5 of 7), then a go-live checklist with Fix links, then Go live and a success page. |
@@ -187,6 +189,13 @@ All are demonstrated on `/styleguide`.
   - Store actions: `addSyllabusPlan`, `setPlanChapters`, `addExam`, `moderatePaper`, `publishExam`.
   - Types: `PaperStatus`, `PaperCell`.
 
+  Timetable (console):
+  - **Store:** the timetable now lives in the store (`timetable`, seeded from the `timetableSlots` fixture), along with `subjectTeachers`, `timetableSettings` and `substitutions`.
+  - **Readers:** `getSectionTimetable`, `getTodayPeriods` (which swaps in the day's substitutes) and `getTeacherTimetable` read the store, so edits reach Parent Learning, Teacher Today and every teacher timetable. New screens must read these selectors, not `timetableSlots`.
+  - **Selectors:** `getSubstitutions`, `getTeachersAway`, `getFreeTeachers` (same subject first, then lowest load), `getTimetableClash`, `getTeacherLoad`.
+  - **Actions:** `updateTimetable` (a clash blocks Save unless you Swap), `setSubjectTeacher`, `saveTimetableSettings`, `assignSubstitute` / `removeSubstitute`, `notifySubstitutes`.
+  - **Fixture:** `src/mock/data/timetableConsole.ts`. Sections outside the sample four start with an empty grid; their class teacher is mapped to their subject, and Auto-fill places only subjects that have a teacher.
+
   Settings (`src/mock/data/settings.ts`):
   - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" is stored, but no screen reads it yet.
   - **Store:** `auditLog` + `logAudit`, `schoolProfile` (saving also updates `school`, which the top bar reads), and `setupDraft`. Saving setup step 7 makes it 7 of 7, which clears the dashboard banner; Go live marks the school live.
@@ -313,7 +322,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 2 Parent portal | 4–8 | Done |
 | 3 Teacher portal | 9–13 | Done |
 | 4 Principal portal | 14–16 | Done |
-| 5 Console V1 | 17–23 | Prompts 17–20 and 22 done (22–23 on the staff track) |
+| 5 Console V1 | 17–23 | Prompts 17–22 done; 23 in progress on the staff track |
 | 6 Console V1.5–V2 | 24–29 | Done |
 | 7 Polish | 30–33 | — |
 | 8 Responsive | 34–35 | — |
@@ -497,3 +506,9 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
     - Audit log with filters, and Data (export, backups, DPDP consent, retention).
   - **Setup wizard** (`/admin/setup`): opens at step 6 of 7, then a go-live checklist, Go live and a success page.
   - Checked: Fees off hides it from every sidebar and redirects its pages. The wizard runs end to end and clears the dashboard banner. The audit log records every change. `canViewFees` follows the teacher flag.
+- **Prompt 21** (console track): Timetable builder and substitutions (`/admin/timetable`).
+  - **Class timetable:** a week grid where clicking a cell sets subject and teacher. A clash shows "Clash: teaching 9-B" and blocks Save unless you Swap. Also a workload rail against the norm of 28, Auto-fill gaps, Copy to section, and Print (→ `/print/timetable/:sectionId`).
+  - **Teacher timetable:** free periods in green, and cover shown as "Sub for …".
+  - **Substitutions:** who's away today (approved leave plus absent check-ins, with a quick "A teacher called in sick?" control), free teachers per period with Assign, and Notify teachers.
+  - **Settings:** periods per day, timings with validation, lunch, working days, and the subject-teacher map.
+  - Checked: clash detection, a clash-free Auto-fill, and a substitute (Priya covering 10-A P5 Science for an absent Ravi) showing in the grid and on Priya's Teacher Today.

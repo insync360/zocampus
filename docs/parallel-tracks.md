@@ -35,6 +35,9 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Report-card remarks come from the latest monthly report, so Rahul's reads "…this month". Use term wording on report cards.
 - The "HM can see salaries" permission flag is stored but no screen reads it. Apply it to the principal's People/Money and the staff profile's Payroll tab, or remove it.
 - Wire `logAudit` into the key console writes (fee collection, admit, publish exam, payroll lock, attendance edits), so Settings → Audit log reflects the whole console, not just Settings.
+- Three readers still use the fixed `timetableSlots` fixture, so they miss timetable edits: `getTeacherClassSubjects`, the slot lookup in the teacher's `MarkAttendance` header, and `registerLabel` in `AttendanceHistory`. Switch them to the store-backed selectors.
+- The timings in Timetable → Settings only shape the builder's grid; every other screen uses the fixed bell schedule. Either make the bell schedule read the settings or mark the timings as builder-only.
+- Teacher Today lists a substitution period without labelling it. Add a "Sub for Ravi Kumar" tag.
 - Make one holiday source: the attendance screens and `getHoliday` should read HR's editable holiday list (`getHolidays` / `findHoliday`) instead of the static list.
 - The grade-pill colour rule is duplicated in the parent Marks tab and `src/pages/staff/marks/grading.ts`. Move it into one shared helper, e.g. next to `cbseGrade` in `src/lib/grades.ts`.
 
