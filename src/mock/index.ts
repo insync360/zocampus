@@ -85,6 +85,9 @@ import { staffAttendance as consoleStaffDays } from './data/staff'
 export { DEPARTMENTS, PERIOD_NORM, STAFF_DOCUMENT_TYPES, salaryFromTemplate } from './data/staffRecords'
 export { APP_CHECKIN_STAFF } from './data/attendanceConsole'
 import type { AttendanceStatus as ConsoleAttendanceStatus } from './types'
+import type { Substitution as ConsoleSubstitution } from './types'
+import { weeklyPlanFor } from './data/timetableConsole'
+export { ONCE_A_DAY_SUBJECTS, SUBJECT_ROOMS, weeklyPlanFor } from './data/timetableConsole'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS, previousYearHeads as opsPreviousYearHeads } from './data/fees'
@@ -190,7 +193,10 @@ export function getChildrenOf(guardianId: string): Student[] {
 export function getTodayPeriods(teacherId: string, date: Date = TODAY): TimetableSlot[] {
   const day = date.getDay()
   if (day === 0) return []
-  return timetableSlots.filter((t) => t.teacherId === teacherId && t.day === day).sort((a, b) => a.period - b.period)
+  // The timetable lives in the store (Timetable builder); a substitute takes the period of a teacher who is away that day.
+  return withSubstitutions(live().timetable.filter((t) => t.day === day), date)
+    .filter((t) => t.teacherId === teacherId)
+    .sort((a, b) => a.period - b.period)
 }
 
 /** month = "2026-09" */
@@ -466,7 +472,7 @@ export function getEventsOn(iso: string): CalendarEvent[] {
 
 /** The section's weekly timetable (Mon–Sat × 8 periods). */
 export function getSectionTimetable(sectionId: string): TimetableSlot[] {
-  return timetableSlots.filter((t) => t.sectionId === sectionId)
+  return live().timetable.filter((t) => t.sectionId === sectionId)
 }
 
 /** The period in progress at a time ("11:05" → 4), "lunch", or undefined outside school hours. */
@@ -853,7 +859,7 @@ export function getClaims(staffId: string): ReimbursementClaim[] {
 
 /** A teacher's own week across every section they teach. */
 export function getTeacherTimetable(teacherId: string): TimetableSlot[] {
-  return timetableSlots.filter((t) => t.teacherId === teacherId)
+  return live().timetable.filter((t) => t.teacherId === teacherId)
 }
 
 // ── Principal Today (Prompt 14) ──
@@ -1398,6 +1404,127 @@ export function getStaffAttendanceDays(staffId: string, month = ''): (ConsoleSta
   if (today && TODAY_ISO.startsWith(month)) byDate.set(TODAY_ISO, today)
   for (const e of live().staffAttendanceEntries) if (e.staffId === staffId && e.date.startsWith(month)) byDate.set(e.date, { ...e, manual: e })
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+// Timetable builder and substitutions (Prompt 21)
+function isoOfDate(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** A date's slots with that day's substitutes in place of the teacher who is away (their id starts with "sub-"). */
+function withSubstitutions(slots: TimetableSlot[], date: Date): TimetableSlot[] {
+  const subs = getSubstitutions(isoOfDate(date))
+  if (!subs.length) return slots
+  return slots.map((t) => {
+    const sub = subs.find((s) => s.sectionId === t.sectionId && s.period === t.period)
+    return sub ? { ...t, id: `sub-${sub.id}`, teacherId: sub.substituteId } : t
+  })
+}
+
+/** Substitutions on a date, in period order. */
+export function getSubstitutions(iso: string): ConsoleSubstitution[] {
+  return live()
+    .substitutions.filter((s) => s.date === iso)
+    .sort((a, b) => a.period - b.period || sectionLabel(a.sectionId).localeCompare(sectionLabel(b.sectionId)))
+}
+
+export function getSubstitution(iso: string, sectionId: string, period: number): ConsoleSubstitution | undefined {
+  return live().substitutions.find((s) => s.date === iso && s.sectionId === sectionId && s.period === period)
+}
+
+/** The builder's settings: periods per day, timings, lunch and working days. */
+export const getTimetableSettings = () => live().timetableSettings
+
+/** The subjects a section is taught and periods a week for each (its class's plan). */
+export function getSectionSubjects(sectionId: string): { subjectId: string; perWeek: number }[] {
+  const s = getSection(sectionId) ?? schoolSections.find((x) => x.id === sectionId)
+  if (!s) return []
+  return Object.entries(weeklyPlanFor(s.className)).map(([subjectId, perWeek]) => ({ subjectId, perWeek }))
+}
+
+/** Who takes a subject in a section (Timetable → Settings). */
+export const getSubjectTeacher = (sectionId: string, subjectId: string): string | undefined => live().subjectTeachers[sectionId]?.[subjectId]
+
+/** Teaching staff who can take a subject (their subjectIds include it), by name. */
+export function getTeachersForSubject(subjectId: string): ConsoleStaff[] {
+  return getAllStaff()
+    .filter((s) => s.type === 'teaching' && s.subjectIds.includes(subjectId))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Everyone who takes periods (teaching staff with a subject), by name. */
+export function getTimetableTeachers(): ConsoleStaff[] {
+  return getAllStaff()
+    .filter((s) => s.type === 'teaching' && s.subjectIds.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Where a teacher already is in a day and period, outside `exceptSectionId`. A teacher can't be in two sections at once. */
+export function getTimetableClash(teacherId: string, day: number, period: number, exceptSectionId?: string): TimetableSlot | undefined {
+  return live().timetable.find((t) => t.teacherId === teacherId && t.day === day && t.period === period && t.sectionId !== exceptSectionId)
+}
+
+/** Periods a week in the timetable (the norm is PERIOD_NORM). */
+export const getTeacherLoad = (teacherId: string) => live().timetable.filter((t) => t.teacherId === teacherId).length
+
+/** Cells where a teacher is in two sections at once. The builder keeps this at 0. */
+export function countTimetableClashes(): number {
+  const keys = live().timetable.map((t) => `${t.teacherId}|${t.day}|${t.period}`)
+  return keys.length - new Set(keys).size
+}
+
+export interface TeacherAway {
+  teacher: ConsoleStaff
+  kind: 'leave' | 'absent'
+  note: string
+  /** Their periods that weekday, in order. */
+  periods: TimetableSlot[]
+}
+
+/** Teachers away on a date: approved leave, and today also anyone whose check-in shows absent or on leave. */
+export function getTeachersAway(iso: string): TeacherAway[] {
+  const day = parseISODate(iso).getDay()
+  if (day === 0 || getHoliday(iso)) return []
+  const out = new Map<string, TeacherAway>()
+  const add = (staffId: string, kind: TeacherAway['kind'], note: string) => {
+    const teacher = getAllStaff().find((s) => s.id === staffId)
+    if (!teacher || teacher.type !== 'teaching' || !teacher.subjectIds.length || out.has(staffId)) return
+    const periods = live().timetable.filter((t) => t.teacherId === staffId && t.day === day).sort((a, b) => a.period - b.period)
+    out.set(staffId, { teacher, kind, note, periods })
+  }
+  for (const l of live().leaveRequests) if (l.status === 'approved' && l.from <= iso && iso <= l.to) add(l.staffId, 'leave', `${l.type} · ${l.reason}`)
+  if (iso === TODAY_ISO) {
+    for (const r of live().staffToday) {
+      if (r.status !== 'absent' && r.status !== 'leave') continue
+      const entry = live().staffAttendanceEntries.find((e) => e.staffId === r.staffId && e.date === iso)
+      add(r.staffId, r.status === 'leave' ? 'leave' : 'absent', entry?.reason || (r.status === 'leave' ? 'On leave today' : 'Absent today · no leave applied'))
+    }
+  }
+  return [...out.values()].sort((a, b) => b.periods.length - a.periods.length || a.teacher.name.localeCompare(b.teacher.name))
+}
+
+export interface FreeTeacher {
+  teacher: ConsoleStaff
+  /** Periods a week plus cover already taken that day */
+  load: number
+  sameSubject: boolean
+}
+
+/** Teachers free in a period on a date (not away, not teaching, not already covering): same subject first, then lowest load. */
+export function getFreeTeachers(iso: string, period: number, subjectId: string): FreeTeacher[] {
+  const day = parseISODate(iso).getDay()
+  const away = new Set(getTeachersAway(iso).map((a) => a.teacher.id))
+  const subs = getSubstitutions(iso)
+  const busy = new Set(live().timetable.filter((t) => t.day === day && t.period === period).map((t) => t.teacherId))
+  for (const s of subs) if (s.period === period) busy.add(s.substituteId)
+  return getTimetableTeachers()
+    .filter((s) => !away.has(s.id) && !busy.has(s.id))
+    .map((teacher) => ({
+      teacher,
+      load: getTeacherLoad(teacher.id) + subs.filter((x) => x.substituteId === teacher.id).length,
+      sameSubject: teacher.subjectIds.includes(subjectId),
+    }))
+    .sort((a, b) => Number(b.sameSubject) - Number(a.sameSubject) || a.load - b.load || a.teacher.name.localeCompare(b.teacher.name))
 }
 // #endregion track-console selectors
 

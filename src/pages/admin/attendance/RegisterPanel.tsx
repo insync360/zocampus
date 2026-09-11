@@ -14,7 +14,7 @@ import {
   schoolSections,
   sectionLabel,
   subjectShort,
-  timetableSlots,
+  getSectionTimetable,
   TODAY,
   TODAY_ISO,
   NOW_TIME,
@@ -76,7 +76,7 @@ function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: str
   const submitted = existing.size > 0
   const register = getPeriodRegister(sectionId, period, date)
   const corrections = getCorrections(sectionId, date, period)
-  const slot = period ? timetableSlots.find((t) => t.sectionId === sectionId && t.day === TODAY.getDay() && t.period === period) : undefined
+  const slot = period ? getSectionTimetable(sectionId).find((t) => t.day === TODAY.getDay() && t.period === period) : undefined
   const section = schoolSections.find((s) => s.id === sectionId)
 
   // A period register starts from the morning register: students absent or on leave this morning stay so.

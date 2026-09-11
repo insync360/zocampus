@@ -34,6 +34,7 @@ import StudentProfile from '@/pages/admin/students/StudentProfile'
 import StaffList from '@/pages/admin/staff/StaffList'
 import StaffProfile from '@/pages/admin/staff/StaffProfile'
 import AdminAttendance from '@/pages/admin/attendance/AdminAttendance'
+import AdminTimetable from '@/pages/admin/timetable/AdminTimetable'
 // #endregion track-console imports
 // #region track-ops imports
 import AdminFees from '@/pages/admin/fees/AdminFees'
@@ -76,6 +77,7 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin/students': <StudentsList />,
   '/admin/staff': <StaffList />,
   '/admin/attendance': <AdminAttendance />,
+  '/admin/timetable': <AdminTimetable />,
   // #endregion track-console screens
   // #region track-ops screens
   '/admin/fees': <AdminFees />,
