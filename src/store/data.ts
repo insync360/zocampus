@@ -61,6 +61,11 @@ import { schoolSections } from '@/mock/data/console'
 import { admissionFees, buildAdmissionAccount, HOUSES } from '@/lib/admissions'
 import type { Holiday, PayrollRow, PayrollRun, SalaryAssignment, SalaryTemplate, SalaryTemplateChange, SalaryTemplateId } from '@/mock/types'
 import { HOLIDAYS, PAYROLL_RUNS, SALARY_TEMPLATES, salaryAssignments } from '@/mock/data/hr'
+import type { EarlyExitPass, LibraryLoan, PickupPerson, TransportAlertSettings, VisitorEntry } from '@/mock/types'
+import { TRANSPORT_ALERT_DEFAULTS } from '@/mock/data/transport'
+import { FINE_PER_DAY, libraryLoans } from '@/mock/data/library'
+import { earlyExits, pickupPersons, visitors } from '@/mock/data/gate'
+import { applyTransportChange, feeStatusOf } from '@/lib/transport'
 // #endregion track-ops imports
 
 /**
@@ -149,6 +154,16 @@ interface DataCollections {
   salaryAssignments: SalaryAssignment[]
   /** HR's 2026-27 holiday list. Working days and LOP leave these days out. */
   holidays: Holiday[]
+  /** Parent alert settings for the school bus (Transport → Alerts). */
+  transportAlerts: TransportAlertSettings
+  /** Library loans. Returned ones keep returnedOn and the fine paid. */
+  libraryLoans: LibraryLoan[]
+  /** People allowed to collect each student from the gate. */
+  pickupPersons: PickupPerson[]
+  /** Today's early-exit passes. */
+  earlyExits: EarlyExitPass[]
+  /** Today's visitor log. */
+  visitors: VisitorEntry[]
   // #endregion track-ops collections
 }
 
@@ -278,6 +293,21 @@ interface DataActions {
   /** Adds a holiday, or updates it when the id is given. */
   saveHoliday: (h: Omit<Holiday, 'id'> & { id?: string }) => Holiday
   removeHoliday: (id: string) => void
+  /** Puts a student on a route and stop (or takes them off the bus). The fee account changes for the terms still to come; returns that change in ₹. */
+  assignTransport: (studentId: string, routeId?: string, stopName?: string) => number | undefined
+  saveTransportAlerts: (settings: TransportAlertSettings) => void
+  issueBook: (loan: Omit<LibraryLoan, 'id'>) => LibraryLoan
+  /** Returns the book today and records the fine (₹2 a day late). Returns the fine. */
+  returnBook: (loanId: string) => number
+  sendLibraryReminders: (loanIds: string[]) => void
+  addPickupPerson: (p: Omit<PickupPerson, 'id'>) => PickupPerson
+  removePickupPerson: (id: string) => void
+  requestEarlyExit: (p: Omit<EarlyExitPass, 'id' | 'status' | 'requestedAt'>) => EarlyExitPass
+  /** The class teacher's approval (issues the pass), a rejection, or the child leaving at the gate. Times are NOW_TIME. */
+  setEarlyExitStatus: (id: string, status: 'approved' | 'rejected' | 'exited', by: string) => EarlyExitPass | undefined
+  /** Checks a visitor in at NOW_TIME with the next badge number. */
+  checkInVisitor: (v: Omit<VisitorEntry, 'id' | 'inAt' | 'badgeNo'>) => VisitorEntry
+  checkOutVisitor: (id: string) => void
   // #endregion track-ops action types
   reset: () => void
 }
@@ -340,6 +370,11 @@ function initial(): DataCollections {
     salaryTemplates: SALARY_TEMPLATES,
     salaryAssignments,
     holidays: HOLIDAYS,
+    transportAlerts: TRANSPORT_ALERT_DEFAULTS,
+    libraryLoans,
+    pickupPersons,
+    earlyExits,
+    visitors,
     // #endregion track-ops initial
   })
 }
@@ -912,6 +947,78 @@ export const useDataStore = create<DataState>()((set, get) => ({
     return holiday
   },
   removeHoliday: (id) => set((s) => ({ holidays: s.holidays.filter((h) => h.id !== id) })),
+
+  assignTransport: (studentId, routeId, stopName) => {
+    const s = get()
+    const student = s.students.find((x) => x.id === studentId)
+    if (!student) return undefined
+    const fee = (id?: string) => (id ? (s.routeFees.find((r) => r.routeId === id)?.amount ?? 0) : 0)
+    const account = s.feeAccounts.find((a) => a.studentId === studentId)
+    // The same calculation as the Assign panel's preview.
+    const change = account ? applyTransportChange(account, fee(student.routeId), fee(routeId)) : undefined
+    set((st) => ({
+      students: st.students.map((x) =>
+        x.id === studentId ? { ...x, routeId, stopName: routeId ? stopName : undefined, feeStatus: change ? feeStatusOf(change.account) : x.feeStatus } : x,
+      ),
+      feeAccounts: change ? st.feeAccounts.map((a) => (a.studentId === studentId ? change.account : a)) : st.feeAccounts,
+    }))
+    return change?.applied ?? 0
+  },
+
+  saveTransportAlerts: (settings) => set({ transportAlerts: settings }),
+
+  issueBook: (loan) => {
+    const created: LibraryLoan = { ...loan, id: newId('ln') }
+    set((s) => ({ libraryLoans: [created, ...s.libraryLoans] }))
+    return created
+  },
+
+  returnBook: (loanId) => {
+    const loan = get().libraryLoans.find((l) => l.id === loanId)
+    if (!loan || loan.returnedOn) return 0
+    const daysLate = Math.max(0, Math.round((new Date(TODAY_ISO).getTime() - new Date(loan.dueDate).getTime()) / 86_400_000))
+    const fine = daysLate * FINE_PER_DAY
+    set((s) => ({ libraryLoans: s.libraryLoans.map((l) => (l.id === loanId ? { ...l, returnedOn: TODAY_ISO, fine } : l)) }))
+    return fine
+  },
+
+  sendLibraryReminders: (loanIds) =>
+    set((s) => ({ libraryLoans: s.libraryLoans.map((l) => (loanIds.includes(l.id) ? { ...l, reminderSentOn: TODAY_ISO } : l)) })),
+
+  addPickupPerson: (p) => {
+    const created: PickupPerson = { ...p, id: newId('pk') }
+    set((s) => ({ pickupPersons: [...s.pickupPersons, created] }))
+    return created
+  },
+  removePickupPerson: (id) => set((s) => ({ pickupPersons: s.pickupPersons.filter((p) => p.id !== id) })),
+
+  requestEarlyExit: (p) => {
+    const created: EarlyExitPass = { ...p, id: newId('ex'), status: 'requested', requestedAt: NOW_TIME }
+    set((s) => ({ earlyExits: [...s.earlyExits, created] }))
+    return created
+  },
+
+  setEarlyExitStatus: (id, status, by) => {
+    const pass = get().earlyExits.find((p) => p.id === id)
+    if (!pass) return undefined
+    const issued = get().earlyExits.filter((p) => p.passNo).length
+    const updated: EarlyExitPass =
+      status === 'approved'
+        ? { ...pass, status, approvedBy: by, approvedAt: NOW_TIME, passNo: pass.passNo ?? `EX-${TODAY_ISO.slice(5, 7)}${TODAY_ISO.slice(8)}-${String(issued + 1).padStart(2, '0')}` }
+        : status === 'exited'
+          ? { ...pass, status, exitedAt: NOW_TIME }
+          : { ...pass, status }
+    set((s) => ({ earlyExits: s.earlyExits.map((p) => (p.id === id ? updated : p)) }))
+    return updated
+  },
+
+  checkInVisitor: (v) => {
+    const next = 1 + get().visitors.reduce((m, x) => Math.max(m, Number(x.badgeNo.split('-')[1]) || 0), 0)
+    const created: VisitorEntry = { ...v, id: newId('vis'), inAt: NOW_TIME, badgeNo: `V-${String(next).padStart(2, '0')}` }
+    set((s) => ({ visitors: [...s.visitors, created] }))
+    return created
+  },
+  checkOutVisitor: (id) => set((s) => ({ visitors: s.visitors.map((x) => (x.id === id ? { ...x, outAt: NOW_TIME } : x)) })),
   // #endregion track-ops actions
 
   reset: () => set(initial()),

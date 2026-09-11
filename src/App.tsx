@@ -34,6 +34,9 @@ import StaffProfile from '@/pages/admin/staff/StaffProfile'
 import AdminFees from '@/pages/admin/fees/AdminFees'
 import AdminAdmissions from '@/pages/admin/admissions/AdminAdmissions'
 import AdminHR from '@/pages/admin/hr/AdminHR'
+import AdminTransport from '@/pages/admin/transport/AdminTransport'
+import AdminLibrary from '@/pages/admin/library/AdminLibrary'
+import AdminGate from '@/pages/admin/gate/AdminGate'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -66,6 +69,9 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin/fees': <AdminFees />,
   '/admin/admissions': <AdminAdmissions />,
   '/admin/hr': <AdminHR />,
+  '/admin/transport': <AdminTransport />,
+  '/admin/library': <AdminLibrary />,
+  '/admin/gate': <AdminGate />,
   // #endregion track-ops screens
 }
 

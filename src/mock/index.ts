@@ -105,9 +105,14 @@ import type {
   Staff,
 } from './types'
 import { instalmentRemaining } from '@/lib/fees'
+import { FINE_PER_DAY, LIBRARY_BOOKS } from './data/library'
+import { VEHICLES } from './data/transport'
+import type { BusVehicle, EarlyExitPass, LibraryBook, LibraryLoan, PickupPerson, TransportAlertSettings, VisitorEntry } from './types'
 export { AY_START, REMINDER_COST, SCHOOL_BANK, concessionAmount, oneTimeFees, previousYearHeads } from './data/fees'
 export { COUNSELLOR_IDS, ENQUIRY_DOCUMENTS, LOST_REASONS, SEATS_PER_SECTION } from './data/admissions'
 export { FORM16, LEAVE_POLICIES, STAFF_BANK } from './data/hr'
+export { TRANSPORT_ALERT_LOG, VEHICLES } from './data/transport'
+export { FINE_PER_DAY, LOAN_DAYS, STAFF_LOAN_DAYS } from './data/library'
 // #endregion track-ops imports and exports
 
 const live = () => useDataStore.getState()
@@ -1773,5 +1778,111 @@ export function getStatutory(month: string) {
     tds: t.tds,
     tdsMembers: count('tds'),
   }
+}
+
+// ── Transport, library and gate ───────────────────────────────────────────────
+/** Students on a route (live store), in stop order, then by name. */
+export function getRouteRiders(routeId: string): Student[] {
+  const route = getRoute(routeId)
+  const order = (s: Student) => route?.stops.findIndex((x) => x.name === s.stopName) ?? 0
+  return live()
+    .students.filter((s) => s.routeId === routeId)
+    .sort((a, b) => order(a) - order(b) || fullName(a).localeCompare(fullName(b)))
+}
+
+export function getVehicleForRoute(routeId: string): BusVehicle | undefined {
+  return VEHICLES.find((v) => v.routeId === routeId)
+}
+
+/** A vehicle document against today: expired (bad), due within 30 days (warn), or valid (good). */
+export function documentStatus(iso: string): { variant: 'good' | 'warn' | 'bad'; label: string } {
+  const days = Math.round((parseISODate(iso).getTime() - parseISODate(TODAY_ISO).getTime()) / 86_400_000)
+  if (days < 0) return { variant: 'bad', label: `Expired ${-days} ${days === -1 ? 'day' : 'days'} ago` }
+  if (days <= 30) return { variant: 'warn', label: days === 0 ? 'Expires today' : `Due in ${days} ${days === 1 ? 'day' : 'days'}` }
+  return { variant: 'good', label: 'Valid' }
+}
+
+export function getTransportAlertSettings(): TransportAlertSettings {
+  return live().transportAlerts
+}
+
+export function getLibraryBook(id: string): LibraryBook | undefined {
+  return LIBRARY_BOOKS.find((b) => b.id === id)
+}
+
+/** Library loans not yet returned, soonest due first. */
+export function getActiveLoans(): LibraryLoan[] {
+  return live()
+    .libraryLoans.filter((l) => !l.returnedOn)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
+/** Every title with the copies out on loan and on the shelf. */
+export function getLibraryBooks() {
+  const active = getActiveLoans()
+  return LIBRARY_BOOKS.map((b) => {
+    const onLoan = active.filter((l) => l.bookId === b.id).length
+    return { ...b, onLoan, available: Math.max(0, b.copies - onLoan) }
+  })
+}
+
+/** Days past the due date on a date (default today); 0 when not late. */
+export function loanOverdueDays(loan: LibraryLoan, on: string = TODAY_ISO): number {
+  return Math.max(0, Math.round((parseISODate(on).getTime() - parseISODate(loan.dueDate).getTime()) / 86_400_000))
+}
+
+/** The fine so far: ₹2 for each day late. */
+export function loanFine(loan: LibraryLoan, on: string = TODAY_ISO): number {
+  return loanOverdueDays(loan, on) * FINE_PER_DAY
+}
+
+/** Books out past their due date, longest overdue first. */
+export function getOverdueLoans(): LibraryLoan[] {
+  return getActiveLoans()
+    .filter((l) => loanOverdueDays(l) > 0)
+    .sort((a, b) => loanOverdueDays(b) - loanOverdueDays(a))
+}
+
+/** Who borrowed a book, with a link to their profile. */
+export function getLoanBorrower(loan: LibraryLoan): { name: string; detail: string; to: string } {
+  if (loan.borrowerKind === 'staff') {
+    const s = getStaff(loan.borrowerId)
+    return { name: s?.name ?? loan.borrowerId, detail: s?.designation ?? 'Staff', to: `/admin/staff/${loan.borrowerId}` }
+  }
+  const st = getStudent(loan.borrowerId)
+  return { name: st ? fullName(st) : loan.borrowerId, detail: st ? `${sectionLabel(st.sectionId)} · Roll ${st.rollNo}` : 'Student', to: `/admin/students/${loan.borrowerId}` }
+}
+
+/** "APS-2017-0412" (any case) → the student. */
+export function findStudentByAdmissionNo(query: string): Student | undefined {
+  const q = query.trim().toUpperCase()
+  return q ? live().students.find((s) => s.admissionNo.toUpperCase() === q) : undefined
+}
+
+export function getPickupPersons(studentId: string): PickupPerson[] {
+  return live().pickupPersons.filter((p) => p.studentId === studentId)
+}
+
+/** Today's early-exit passes: waiting first, then issued, then the rest; by pickup time within each. */
+export function getEarlyExits(): EarlyExitPass[] {
+  const rank = { requested: 0, approved: 1, exited: 2, rejected: 3 } as const
+  return [...live().earlyExits].sort((a, b) => rank[a.status] - rank[b.status] || a.pickupTime.localeCompare(b.pickupTime))
+}
+
+/** Today's visitors, latest first. */
+export function getVisitors(): VisitorEntry[] {
+  return [...live().visitors].sort((a, b) => b.inAt.localeCompare(a.inAt))
+}
+
+/** The class teacher of the student's section. */
+export function classTeacherOf(studentId: string) {
+  const s = getStudent(studentId)
+  const section = s ? getSection(s.sectionId) : undefined
+  return section ? getStaff(section.classTeacherId) : undefined
+}
+
+/** Staff who checked in today (the store's staffToday) out of everyone on the staff list. */
+export function getStaffCheckInCount() {
+  return { checkedIn: live().staffToday.filter((r) => r.checkIn).length, total: staff.length }
 }
 // #endregion track-ops selectors
