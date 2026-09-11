@@ -13,10 +13,11 @@ import type {
   Payment,
   PaymentMode,
   Student,
+  StudentLeaveRequest,
   SyllabusPlan,
 } from '@/mock/types'
 import { TODAY_ISO } from '@/mock/data/school'
-import { attendanceRecords, feeAccounts, payments, students } from '@/mock/data/students'
+import { attendanceRecords, feeAccounts, payments, studentLeaveRequests, students } from '@/mock/data/students'
 import { exams, homework, marks, syllabusPlans } from '@/mock/data/academics'
 import { leaveRequests } from '@/mock/data/staff'
 import { announcements, enquiries } from '@/mock/data/comms'
@@ -38,6 +39,8 @@ interface DataCollections {
   announcements: Announcement[]
   payments: Payment[]
   feeAccounts: FeeAccount[]
+  /** Leave requests parents raise for their children. The class teacher approves them. */
+  studentLeaves: StudentLeaveRequest[]
 }
 
 interface DataActions {
@@ -59,6 +62,9 @@ interface DataActions {
   markAnnouncementRead: (id: string) => void
   /** Pays the named instalments in full. Returns the payment (one receipt per transaction). */
   recordPayment: (input: { studentId: string; instalmentNames: string[]; mode: PaymentMode; date?: string }) => Payment | undefined
+  applyStudentLeave: (req: Omit<StudentLeaveRequest, 'id' | 'status' | 'appliedOn'>) => StudentLeaveRequest
+  /** For the class teacher's Requests tab. */
+  setStudentLeaveStatus: (id: string, status: StudentLeaveRequest['status']) => void
   reset: () => void
 }
 
@@ -77,6 +83,7 @@ function initial(): DataCollections {
     announcements,
     payments,
     feeAccounts,
+    studentLeaves: studentLeaveRequests,
   })
 }
 
@@ -177,6 +184,15 @@ export const useDataStore = create<DataState>()((set, get) => ({
     })
     return payment
   },
+
+  applyStudentLeave: (req) => {
+    const created: StudentLeaveRequest = { ...req, id: newId('slv'), status: 'pending', appliedOn: TODAY_ISO }
+    set((s) => ({ studentLeaves: [created, ...s.studentLeaves] }))
+    return created
+  },
+
+  setStudentLeaveStatus: (id, status) =>
+    set((s) => ({ studentLeaves: s.studentLeaves.map((l) => (l.id === id ? { ...l, status } : l)) })),
 
   reset: () => set(initial()),
 }))

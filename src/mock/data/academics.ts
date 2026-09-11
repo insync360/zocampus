@@ -1,4 +1,4 @@
-import type { Chapter, ChapterStatus, Exam, Homework, Mark, SyllabusPlan } from '../types'
+import type { Chapter, ChapterStatus, Exam, Homework, Mark, ProgressReport, SyllabusPlan } from '../types'
 import { attendanceRecords, students } from './students'
 import { createRng } from './util'
 
@@ -45,7 +45,7 @@ export const syllabusPlans: SyllabusPlan[] = [
 
 // ── Homework (recent) ─────────────────────────────────────────────────────────
 export const homework: Homework[] = [
-  { id: 'hw-1', sectionId: 'sec-10a', subjectId: 'sub-mat', teacherId: 'stf-priya', title: 'Quadratic equations: Exercise 4.3', description: 'Solve questions 1 to 8. Show every step of the quadratic formula.', dueDate: '2026-09-10', postedAt: '2026-09-08T14:50', attachmentName: 'Exercise-4.3.pdf' },
+  { id: 'hw-1', sectionId: 'sec-10a', subjectId: 'sub-mat', teacherId: 'stf-priya', title: 'Exercise 4.2', description: 'Quadratic equations: solve questions 1 to 8 using the quadratic formula. Show every step.', dueDate: '2026-09-11', postedAt: '2026-09-09T16:10', attachmentName: 'Exercise-4.2.pdf' },
   { id: 'hw-2', sectionId: 'sec-10a', subjectId: 'sub-sci', teacherId: 'stf-ravi', title: 'Life processes: diagram of the human heart', description: 'Draw and label the human heart in your record book.', dueDate: '2026-09-11', postedAt: '2026-09-08T15:20' },
   { id: 'hw-3', sectionId: 'sec-10a', subjectId: 'sub-eng', teacherId: 'stf-anitha', title: 'Letter to the editor', description: 'Write a letter (150 words) about traffic near schools.', dueDate: '2026-09-11', postedAt: '2026-09-09T13:40' },
   { id: 'hw-4', sectionId: 'sec-10a', subjectId: 'sub-sst', teacherId: 'stf-rajesh', title: 'Map work: major rivers of India', description: 'Mark the major rivers on the outline map provided in class.', dueDate: '2026-09-16', postedAt: '2026-09-09T15:05' },
@@ -54,7 +54,7 @@ export const homework: Homework[] = [
   { id: 'hw-7', sectionId: 'sec-9b', subjectId: 'sub-eng', teacherId: 'stf-anitha', title: 'Reading: The Fun They Had', description: 'Read the chapter and answer the questions at the end.', dueDate: '2026-09-12', postedAt: '2026-09-10T09:40' },
   { id: 'hw-8', sectionId: 'sec-8a', subjectId: 'sub-sci', teacherId: 'stf-ravi', title: 'Crop production: project notes', description: 'Collect pictures of five farm tools and describe each.', dueDate: '2026-09-15', postedAt: '2026-09-09T14:10' },
   { id: 'hw-9', sectionId: 'sec-8a', subjectId: 'sub-mat', teacherId: 'stf-priya', title: 'Rational numbers worksheet', description: 'Complete the worksheet shared in class.', dueDate: '2026-09-09', postedAt: '2026-09-07T10:20', attachmentName: 'Rational-numbers.pdf' },
-  { id: 'hw-10', sectionId: 'sec-6b', subjectId: 'sub-eng', teacherId: 'stf-rebecca', title: 'A Tale of Two Birds: new words', description: 'Write ten new words from the chapter with their meanings.', dueDate: '2026-09-11', postedAt: '2026-09-10T08:55' },
+  { id: 'hw-10', sectionId: 'sec-6b', subjectId: 'sub-eng', teacherId: 'stf-rebecca', title: 'New words from A Tale of Two Birds', description: 'Write ten new words from the chapter with their meanings.', dueDate: '2026-09-11', postedAt: '2026-09-10T08:55' },
   { id: 'hw-11', sectionId: 'sec-6b', subjectId: 'sub-mat', teacherId: 'stf-venkatesh', title: 'Knowing our numbers: Exercise 1.1', description: 'Questions 1 to 4. Write numbers in the Indian system.', dueDate: '2026-09-11', postedAt: '2026-09-09T13:00' },
   { id: 'hw-12', sectionId: 'sec-6b', subjectId: 'sub-art', teacherId: 'stf-nandini', title: 'Rangoli design', description: 'Draw a rangoli design on an A4 sheet using any colours.', dueDate: '2026-09-18', postedAt: '2026-09-08T12:45' },
 ]
@@ -96,3 +96,9 @@ function buildMarks(): Mark[] {
 }
 
 export const marks: Mark[] = buildMarks()
+
+// ── Monthly progress reports ─────────────────────────────────────────────────
+export const progressReports: ProgressReport[] = [
+  { id: 'rep-2026-08', title: 'August progress report', month: '2026-08', publishedOn: '2026-09-09', sectionIds: SECTION_IDS },
+  { id: 'rep-2026-07', title: 'July progress report', month: '2026-07', publishedOn: '2026-08-07', sectionIds: SECTION_IDS },
+]

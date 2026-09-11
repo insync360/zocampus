@@ -42,14 +42,14 @@ export const sections: Section[] = [
 ]
 
 export const subjects: Subject[] = [
-  { id: 'sub-mat', name: 'Mathematics', code: 'MAT' },
+  { id: 'sub-mat', name: 'Mathematics', code: 'MAT', shortName: 'Maths' },
   { id: 'sub-sci', name: 'Science', code: 'SCI' },
   { id: 'sub-eng', name: 'English', code: 'ENG' },
   { id: 'sub-sst', name: 'Social Science', code: 'SST' },
   { id: 'sub-hin', name: 'Hindi', code: 'HIN' },
   { id: 'sub-kan', name: 'Kannada', code: 'KAN' },
-  { id: 'sub-cs', name: 'Computer Science', code: 'CS' },
-  { id: 'sub-pe', name: 'Physical Education', code: 'PE' },
+  { id: 'sub-cs', name: 'Computer Science', code: 'CS', shortName: 'Computers' },
+  { id: 'sub-pe', name: 'Physical Education', code: 'PE', shortName: 'PE' },
   { id: 'sub-art', name: 'Art & Craft', code: 'ART' },
   { id: 'sub-lib', name: 'Library', code: 'LIB' },
 ]
@@ -88,6 +88,7 @@ export const routes: BusRoute[] = [
 
 /** Holidays inside the attendance history window. */
 export const pastHolidays = new Set(['2026-08-15'])
+export const holidayNames: Record<string, string> = { '2026-08-15': 'Independence Day' }
 
 export const calendarEvents: CalendarEvent[] = [
   { id: 'ev-ptm', title: 'Parent-teacher meeting', date: '2026-09-12', type: 'ptm' },

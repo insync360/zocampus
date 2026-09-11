@@ -5,12 +5,28 @@
 // announcements, payments, fee accounts) lives in the zustand store; read it through the selectors below.
 // A screen that shows live data should call useLiveData() from '@/store' so it re-renders on writes.
 import { useDataStore } from '@/store/data'
-import { TODAY, TODAY_ISO, sections, subjects, routes } from './data/school'
+import { TODAY, TODAY_ISO, calendarEvents, holidayNames, sections, subjects, routes } from './data/school'
+import { progressReports } from './data/academics'
 import { staff } from './data/staff'
 import { guardians } from './data/students'
 import { timetableSlots } from './data/timetable'
 import { ENQUIRY_STAGES } from './data/comms'
-import type { Announcement, Enquiry, EnquiryStage, Guardian, Homework, Mark, Student, SyllabusPlan, TimetableSlot } from './types'
+import type {
+  Announcement,
+  AttendanceRecord,
+  CalendarEvent,
+  Enquiry,
+  EnquiryStage,
+  Exam,
+  Guardian,
+  Homework,
+  Mark,
+  ProgressReport,
+  Student,
+  StudentLeaveRequest,
+  SyllabusPlan,
+  TimetableSlot,
+} from './types'
 import type { ModuleKey } from '@/lib/design'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
 
@@ -20,6 +36,7 @@ export { staff, staffAttendance, payslips, TEACHING } from './data/staff'
 export { guardians, HISTORY_DAYS, ABSENT_STREAK_IDS, attendancePctOf } from './data/students'
 export { timetableSlots } from './data/timetable'
 export { ENQUIRY_STAGES } from './data/comms'
+export { progressReports } from './data/academics'
 export * from './styleguide'
 
 const live = () => useDataStore.getState()
@@ -241,4 +258,72 @@ export function searchAll(query: string, scope?: { studentIds?: string[]; teachi
     })
 
   return { students, staff: people, receipts }
+}
+
+// ── Parent portal ─────────────────────────────────────────────────────────────
+/** "Maths" rather than "Mathematics". */
+export const subjectShort = (id: string) => {
+  const s = getSubject(id)
+  return s?.shortName ?? s?.name ?? id
+}
+
+/** Today's morning register entry for a student, if marked. */
+export function getTodayAttendance(studentId: string): AttendanceRecord | undefined {
+  return live().attendance.find((r) => r.studentId === studentId && r.date === TODAY_ISO && !r.period)
+}
+
+/** Whether a notice is addressed to this student's parents, judged from its audience. */
+export function isForStudent(a: Announcement, s: Student): boolean {
+  const section = getSection(s.sectionId)
+  const route = s.routeId ? getRoute(s.routeId) : undefined
+  if (a.audience === 'All parents') return true
+  if (a.audience === `Class ${sectionLabel(s.sectionId)} parents` || a.audience === `Class ${section?.className} parents`) return true
+  if (route && a.audience === `${route.name} parents`) return true
+  const range = a.audience.match(/^Classes (\d+)[–-](\d+) parents$/)
+  const cls = Number(section?.className)
+  return Boolean(range && cls >= Number(range[1]) && cls <= Number(range[2]))
+}
+
+/** Notices for one child's parents, newest first. */
+export function getInboxFor(studentId: string): Announcement[] {
+  const s = getStudent(studentId)
+  return s ? getInbox('parent').filter((a) => isForStudent(a, s)) : []
+}
+
+/** The student's marks in the most recent published exam for their section. */
+export function getLatestExamMarks(studentId: string) {
+  const s = getStudent(studentId)
+  if (!s) return undefined
+  const lastDate = (e: Exam) => e.subjects.reduce((d, x) => (x.date > d ? x.date : d), '')
+  const exam = live()
+    .exams.filter((e) => e.status === 'published' && e.sectionIds.includes(s.sectionId))
+    .sort((a, b) => lastDate(b).localeCompare(lastDate(a)))[0]
+  if (!exam) return undefined
+  const all = live().marks
+  const rows = exam.subjects.map((sub) => {
+    const m = all.find((x) => x.examId === exam.id && x.studentId === studentId && x.subjectId === sub.subjectId)
+    return { subjectId: sub.subjectId, maxMarks: sub.maxMarks, marks: m?.marks ?? null, absent: m?.absent ?? false }
+  })
+  return { exam, rows }
+}
+
+export function getStudentLeaves(studentId: string): StudentLeaveRequest[] {
+  return live().studentLeaves.filter((l) => l.studentId === studentId)
+}
+
+/** The holiday's name if the school is closed that day (past holidays and calendar holidays). */
+export function getHoliday(iso: string): string | undefined {
+  return holidayNames[iso] ?? calendarEvents.find((e) => e.type === 'holiday' && e.date <= iso && iso <= (e.endDate ?? e.date))?.title
+}
+
+/** Calendar events on a date, including multi-day events that span it. */
+export function getEventsOn(iso: string): CalendarEvent[] {
+  return calendarEvents.filter((e) => e.date <= iso && iso <= (e.endDate ?? e.date))
+}
+
+/** Progress reports published for the student's section, newest first. */
+export function getReportsFor(studentId: string): ProgressReport[] {
+  const s = getStudent(studentId)
+  if (!s) return []
+  return progressReports.filter((r) => r.sectionIds.includes(s.sectionId)).sort((a, b) => b.publishedOn.localeCompare(a.publishedOn))
 }

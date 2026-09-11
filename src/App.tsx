@@ -1,18 +1,28 @@
+import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Styleguide from '@/pages/styleguide/Styleguide'
 import RoleSwitcher from '@/pages/switch/RoleSwitcher'
 import Debug from '@/pages/debug/Debug'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import ParentHome from '@/pages/parent/ParentHome'
+import ParentAttendance from '@/pages/parent/ParentAttendance'
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
 
-/** Child routes for a portal: every path in its menus renders the placeholder until the real screen exists. */
+/** Built screens, by menu path. Every other menu path renders the placeholder. */
+const SCREENS: Record<string, ReactElement> = {
+  '/parent': <ParentHome />,
+  '/parent/attendance': <ParentAttendance />,
+}
+
+/** Child routes for a portal: a built screen if there is one, otherwise the placeholder. */
 function portalRoutes(portal: Portal) {
   const base = `/${portal}`
   return [
-    ...portalPaths(portal).map((p) =>
-      p === base ? <Route key={p} index element={<PlaceholderPage />} /> : <Route key={p} path={p.slice(base.length + 1)} element={<PlaceholderPage />} />,
-    ),
+    ...portalPaths(portal).map((p) => {
+      const element = SCREENS[p] ?? <PlaceholderPage />
+      return p === base ? <Route key={p} index element={element} /> : <Route key={p} path={p.slice(base.length + 1)} element={element} />
+    }),
     <Route key="*" path="*" element={<PlaceholderPage />} />,
   ]
 }

@@ -11,6 +11,8 @@ interface StatTileProps {
   /** Defaults to the module icon; pass false to hide. */
   icon?: LucideIcon | false
   onClick?: () => void
+  /** StatTileLight only: tighter padding and a smaller value, for three tiles in a narrow column. */
+  compact?: boolean
   className?: string
 }
 
@@ -41,7 +43,7 @@ export function StatTile({ label, value, sub, module, icon, onClick, className }
 }
 
 /** Tinted tile with a module-coloured value. For dense grids. */
-export function StatTileLight({ label, value, sub, module, icon, onClick, className }: StatTileProps) {
+export function StatTileLight({ label, value, sub, module, icon, onClick, compact, className }: StatTileProps) {
   const m = MODULES[module]
   const Icon = icon === false ? null : (icon ?? m.icon)
   const Comp = onClick ? 'button' : 'div'
@@ -50,7 +52,8 @@ export function StatTileLight({ label, value, sub, module, icon, onClick, classN
     <Comp
       {...(onClick ? { type: 'button' as const, onClick } : {})}
       className={cn(
-        'flex min-w-0 flex-col gap-0.5 rounded-card p-4 text-left ring-1 ring-inset',
+        'flex min-w-0 flex-col gap-0.5 rounded-card text-left ring-1 ring-inset',
+        compact ? 'p-3' : 'p-4',
         m.tint,
         m.ring,
         onClick && 'cursor-pointer transition hover:ring-2',
@@ -61,7 +64,7 @@ export function StatTileLight({ label, value, sub, module, icon, onClick, classN
         <span className="text-xs font-semibold text-ink2">{label}</span>
         {Icon && <Icon className={cn('size-4 shrink-0', m.iconText)} aria-hidden />}
       </span>
-      <span className={cn('w-fit text-2xl leading-tight font-extrabold tracking-tight tabular-nums', m.text)}>
+      <span className={cn('w-fit leading-tight font-extrabold tracking-tight whitespace-nowrap tabular-nums', compact ? 'text-xl' : 'text-2xl', m.text)}>
         {value}
       </span>
       {sub && <span className="text-xs text-ink3">{sub}</span>}

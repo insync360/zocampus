@@ -43,7 +43,9 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 | `src/components/app/` | Shared School OS components. Import from `@/components/app`. |
 | `src/pages/` | Route screens. `src/pages/styleguide/` is the living styleguide. |
 | `src/components/shell/` | The app shell: `AppShell` (layout + role guard), `Sidebar` (+ parent child switcher), `TopBar`, `GlobalSearch`, `Notifications`, and `nav.ts`. **`nav.ts` is the single source of the menus**: per-role `NAV` groups, `visibleNav` (hides switched-off modules), `findActiveItem` (longest path wins) and `portalPaths` (route generation). |
-| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, replace its placeholder route in `App.tsx`**, keeping the path from `nav.ts`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
+| `src/components/parent/` | Pieces shared by parent screens: `ApplyLeavePanel` (student leave SidePanel, used on Home and Attendance). |
+| `src/pages/parent/` | Parent screens: `ParentHome` (/parent) + `BusPanel`; `ParentAttendance` (/parent/attendance) + `AttendanceCalendar` (month grid, `DAY_META` dot colours, `LEAVE_STATUS` labels). |
+| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
 ## Surfaces
 
@@ -92,7 +94,7 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
 ### Rules
 - Light theme only (`dark:` only matches inside a `.dark` ancestor, which is never rendered). Colourful, but every colour means something: module identity, status or role. No decorative gradients.
 - Font: **Plus Jakarta Sans** (400–800), falling back to **Noto Sans** (plus Noto Sans Devanagari/Kannada/Tamil) so Hindi, Kannada and Tamil render. Loaded in `index.html`. Stat tiles use big numbers (`text-3xl font-extrabold tabular-nums`).
-- **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date).
+- **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDayMonth` (15 Sep) · `formatMonthYear` ("2026-09" → September 2026) · `formatRelativeDay` (today / tomorrow / yesterday / Tue, 15 Sep) · grades via `cbseGrade(pct)` in `src/lib/grades.ts` · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date).
 - Visible keyboard focus everywhere (global `:focus-visible` outline in the role accent; shadcn primitives draw a ring). `prefers-reduced-motion` disables animations and transitions.
 - Web patterns: left sidebar nav · page header with actions on the right · master-detail splits · 480px right-side panels for forms · centred dialogs for confirmations · data tables with sort/filter/selection · keyboard shortcuts where entry is repetitive (attendance, marks).
 - Each role's first screen is a to-do list, not a menu: teachers see today's periods, principals see alerts, parents see their child.
@@ -106,11 +108,12 @@ All are demonstrated on `/styleguide`.
 
 | Component | Use |
 |---|---|
-| `StatTile` / `StatTileLight` | `label`, `value`, `sub`, `module`, optional `icon` / `onClick`. Solid module colour for headline numbers; the light version is tinted, for dense grids. |
+| `StatTile` / `StatTileLight` | `label`, `value`, `sub`, `module`, optional `icon` / `onClick`. Solid module colour for headline numbers; the light version is tinted, for dense grids. `compact` (light only) gives tighter padding and a smaller value for narrow columns. |
 | `StatusPill`, `StatusDot` | `variant` good/warn/bad/neutral; the label defaults to Good/Attention/Action/Neutral. |
 | `ModuleChip` | `module`, optional `label` and `icon`. |
 | `AlertRow` | `status`, `title`, `meta`, `module`, `action {label,onClick}`, `onClick` (the whole row is clickable, Enter works too). |
 | `PageHeader` | `title`, `subtitle`, `back {to,label}`, `module`, `actions` (primary last). |
+| `SectionCard` | White card with a titled header: `title`, `aside` (muted text), `action` (e.g. "See all"). Use it for dashboard sections and lists. (Parent Home still has an identical local copy.) |
 | `Tabs`, `TabsList`, `TabsTrigger` (`count`), `TabsContent`, `useTabParam(default, param='tab')` | Underline tabs in the role accent; `useTabParam` syncs `?tab=`. |
 | `SidePanel` | `open`, `onOpenChange`, `title`, `description`, `size` default (480px) or wide (640px), `footer`. **The default container for forms.** |
 | `Dialog`, `ConfirmDialog`, `StepIndicator` | Centred modal for confirmations and short flows; `steps` + `currentStep` show a step indicator. `ConfirmDialog` takes `confirmLabel` and `tone="destructive"`. |
@@ -132,7 +135,7 @@ All are demonstrated on `/styleguide`.
 - **Today is Thursday 10 September 2026**. Use `TODAY` from `@/mock`, never `new Date()`.
 - **Lists show sample sections; aggregates show the whole school.** Lists cover 4 sample sections (10-A, 9-B, 8-A, 6-B × 40 = 160 students). Dashboard totals come from the `schoolStats` constants (1,250 students).
 - **Numbers:** fields named `…Pct` are 0–100 (`attendancePct: 94`, `progressPct: 75`). Other rates (`schoolStats`) are fractions (`0.945`). `pct()` takes a fraction, so write `pct(s.attendancePct / 100)`.
-- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`.
+- **Reading data:** static fixtures (school, sections, subjects, bell schedule, routes, calendar, fee structures, staff, guardians, timetable, staff attendance, payslips) are exported directly. Mutable data (students, attendance, homework, syllabus, exams, marks, leave, enquiries, announcements, payments, fee accounts) lives in the store. Read it through the selectors: `getStudent`, `getStudentsBySection`, `getGuardiansOf`, `getChildrenOf`, `getTodayPeriods(teacherId, date)`, `getAttendance(studentId, 'YYYY-MM')`, `getSyllabus` + `getSyllabusProgress`, `getFeeAccount`, `getHomework`, `getMarks(examId, sectionId, subjectId)`, `getEnquiriesByStage`, `getPendingApprovals`. Helpers: `fullName`, `sectionLabel` ('sec-10a' → '10-A'), `getSection`, `getSubject`, `getStaff`, `getGuardian`, `getRoute`. Shell selectors: `getInbox(role)` (parents don't see staff notices), `getNotifications(role, userId)` (announcements + role items: leave approvals, today's payments, pending marks), `searchAll(query, scope)`. Parent selectors: `subjectShort` ("Maths"), `getTodayAttendance`, `isForStudent` / `getInboxFor(studentId)` (notices matched by audience text), `getLatestExamMarks`, `getStudentLeaves`, `getEventsOn(iso)` (spans multi-day events), `getReportsFor`.
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
@@ -145,7 +148,13 @@ All are demonstrated on `/styleguide`.
   - **Ananya Sharma**, 6-B, roll 7, same bus, sibling concession ₹2,000 (annual ₹46,000).
 - **Fixture facts screens rely on:**
   - **Timetable:** 8 periods, 8:30 AM–3:30 PM, lunch 11:30–12:10 after period 4, Monday–Saturday. It is generated with no teacher clashes. Priya teaches Maths in 10-A, 9-B and 8-A (5 periods on Thursday).
-  - **Attendance:** 60 school days of history, 1 Jul–9 Sep (today is not marked yet), about 6% absent. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days.
+  - **Attendance:** 60 school days of history, 1 Jul–9 Sep, about 6% absent, plus **today's morning register**. `markedAt` is 10-A 8:55, 9-B 8:50, 8-A 9:02 and 6-B 9:10. Rahul is present today and **Ananya is absent today**, which shows the parent's absent flow. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days and are still absent today. `attendancePct` includes today.
+  - **Homework and reports:** Rahul's latest homework is Maths "Exercise 4.2", due tomorrow (11 Sep). `progressReports` holds the monthly reports; the August report was published 9 Sep.
+  - **Student leave:** `studentLeaves` in the store starts with one approved request (Rahul, 27 Aug, family function).
+    - Parents add requests with `applyStudentLeave`. They start as `pending`, shown as "Waiting for class teacher".
+    - The class teacher approves or declines with `setStudentLeaveStatus`.
+    - On the parent calendar, an absence covered by an approved leave shows as approved leave (blue).
+    - `getHoliday(iso)` names closed days: 15 Aug (Independence Day) plus calendar holidays.
   - **Syllabus:** 10-A Maths has 20 chapters. Actual progress is 61% against 75% expected, and Quadratic Equations is 75% done (in progress).
   - **Exams:** Unit Test 1 is published. The Mid-term is in marks entry; Maths (except 6-B) and Social Science marks are still blank.
   - **Fees:** three instalments per year (10 Apr, 10 Jul, 15 Sep). About 25% of students have paid in full and 8% are overdue. Receipts are numbered `APS/26-27/00001`.
@@ -159,7 +168,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | Phase | Prompts | Status |
 |---|---|---|
 | 1 Foundation | 0–3 | Done |
-| 2 Parent portal | 4–8 | — |
+| 2 Parent portal | 4–8 | Prompts 4–5 done |
 | 3 Teacher portal | 9–13 | — |
 | 4 Principal portal | 14–16 | — |
 | 5 Console V1 | 17–23 | — |
@@ -183,3 +192,13 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - `PlaceholderPage` for every menu path.
   - Added the non-teaching staff role (Mary Thomas) and the session preferences.
   - `RoleHome.tsx` was removed.
+- **Prompt 4**: Parent Home (`/parent`) for the selected child, in a 40/60 layout.
+  - Left column: child card, three compact tiles (attendance → Attendance, fees → Fees, bus → `BusPanel`), the finance-green pay button (becomes "All fees paid" when nothing is due), and the 7-day "This week" strip → `/parent/inbox?tab=calendar&date=`.
+  - Right column: the Today feed (attendance, latest homework, latest notice, new report), with an "Apply leave" action when the child is absent, and a Latest marks table with CBSE grades.
+  - Data added: today's register, `studentLeaves` + `applyStudentLeave`, `progressReports`, `Subject.shortName`, a `Textarea` primitive and `StatTileLight compact`.
+- **Prompt 5**: Parent Attendance (`/parent/attendance`): calendar 60%, summary 40%.
+  - **Calendar:** Monday-first month grid, April to the current month, with `?month=YYYY-MM` in the URL. Status dots, hover tooltip, click popover (reason, or "Add a reason" for an unexplained absence), a legend, and an empty-month EmptyState.
+  - **Summary:** four month tiles, the month percentage with a status pill (≥90 good, 75–90 warn, <75 bad) and the term percentage, an "Apply leave" button, and "Recent absences" (clicking one jumps to its month).
+  - **Leave requests list:** newest first.
+  - `ApplyLeavePanel` now matches this prompt: reasons Sick / Family function / Travel / Other, "Submit request" → toast "Leave requested".
+  - Added `SectionCard`, `formatMonthYear`, `getHoliday`, `setStudentLeaveStatus` and the seeded approved leave.

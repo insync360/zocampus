@@ -10,6 +10,7 @@ import type {
   Payment,
   PaymentMode,
   Student,
+  StudentLeaveRequest,
 } from '../types'
 import { feeStructures, pastHolidays, routes, sections, TODAY_ISO } from './school'
 import { addDays, createRng, round100, schoolDaysBack, sum } from './util'
@@ -156,7 +157,7 @@ for (const [older, younger] of [['sec-9b:3', 'sec-6b:15'], ['sec-10a:25', 'sec-8
 /** Younger siblings get a sibling concession; three students hold a merit scholarship. */
 const MERIT = new Set(['stu-10a-07', 'stu-9b-10', 'stu-8a-21'])
 
-// ── Attendance history: 60 school days ending yesterday (today is not marked yet) ──
+// ── Attendance: 60 school days of history ending yesterday, plus today's morning register ──
 export const HISTORY_DAYS = schoolDaysBack(addDays(TODAY_ISO, -1), 60, pastHolidays)
 const STREAK_DAYS = new Set(HISTORY_DAYS.slice(-3))
 /** Absent the last 3 school days in a row (drives the principal's alert). */
@@ -174,6 +175,20 @@ function statusFor(studentId: string, date: string, rate: number): AttendanceSta
   if (r < rate + 0.02) return 'late'
   if (r < rate + 0.025) return 'halfday'
   return 'present'
+}
+
+/** When each class teacher marked today's morning register. */
+const MARKED_AT: Record<string, string> = { 'sec-10a': '08:55', 'sec-9b': '08:50', 'sec-8a': '09:02', 'sec-6b': '09:10' }
+/** Rahul is present today; Ananya is absent (shows the parent's absent flow). */
+const TODAY_FIXED: Record<string, AttendanceStatus> = { 'stu-rahul': 'present', 'stu-ananya': 'absent' }
+// Separate random stream so adding today's register doesn't reshuffle the rest of the roster.
+const todayRng = createRng(910)
+
+function todayStatusFor(studentId: string): AttendanceStatus {
+  if (TODAY_FIXED[studentId]) return TODAY_FIXED[studentId]
+  if (ABSENT_STREAK_IDS.includes(studentId)) return 'absent'
+  const r = todayRng.next()
+  return r < 0.045 ? 'absent' : r < 0.065 ? 'late' : 'present'
 }
 
 export function attendancePctOf(records: { status: AttendanceStatus }[]): number {
@@ -245,7 +260,8 @@ for (const section of sections) {
     admissionSeq += rng.int(1, 9)
 
     const rate = Math.min(0.18, Math.max(0.005, 0.055 + rng.normal() * 0.03))
-    const records = HISTORY_DAYS.map((date) => ({ id: `att-${id}-${date}`, studentId: id, date, status: statusFor(id, date, rate) }))
+    const records: AttendanceRecord[] = HISTORY_DAYS.map((date) => ({ id: `att-${id}-${date}`, studentId: id, date, status: statusFor(id, date, rate) }))
+    records.push({ id: `att-${id}-${TODAY_ISO}`, studentId: id, date: TODAY_ISO, status: todayStatusFor(id), markedAt: MARKED_AT[section.id] })
     attendanceRecords.push(...records)
 
     const student: Student = {
@@ -279,6 +295,11 @@ for (const section of sections) {
     students.push(student)
   }
 }
+
+/** Parents' leave requests for their children. Rahul's 27 Aug absence was an approved family function. */
+export const studentLeaveRequests: StudentLeaveRequest[] = [
+  { id: 'slv-1', studentId: 'stu-rahul', from: '2026-08-27', to: '2026-08-27', reason: 'Family function', note: "Cousin's wedding in Mysuru", status: 'approved', appliedOn: '2026-08-24', appliedBy: 'gdn-kavita' },
+]
 
 /** Every successful payment, oldest first, with sequential receipt numbers. */
 export const payments: Payment[] = pendingPayments

@@ -41,6 +41,26 @@ export function formatDate(d: Date, opts?: { year?: boolean }): string {
   return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${opts?.year ? ` ${d.getFullYear()}` : ''}`
 }
 
+/** "2026-09" → "September 2026" */
+export function formatMonthYear(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return `${MONTHS_LONG[m - 1]} ${y}`
+}
+
+/** → "15 Sep" */
+export function formatDayMonth(d: Date): string {
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+
+/** "2026-09-11" relative to todayISO → "today" | "tomorrow" | "yesterday" | "Tue, 15 Sep" */
+export function formatRelativeDay(iso: string, todayISO: string): string {
+  const diff = Math.round((parseISODate(iso).getTime() - parseISODate(todayISO).getTime()) / 86_400_000)
+  if (diff === 0) return 'today'
+  if (diff === 1) return 'tomorrow'
+  if (diff === -1) return 'yesterday'
+  return formatDate(parseISODate(iso))
+}
+
 /** "2026-09-09T17:30" → "Wed, 9 Sep, 5:30 PM"; with todayISO, same day → "Today, 5:30 PM" and the day before → "Yesterday, …". */
 export function formatDateTime(isoDateTime: string, todayISO?: string): string {
   const [date, time = '00:00'] = isoDateTime.split('T')

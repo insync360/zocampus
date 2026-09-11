@@ -46,6 +46,8 @@ export interface Subject {
   id: string
   name: string
   code: string
+  /** Everyday name, e.g. "Maths". Falls back to name. */
+  shortName?: string
 }
 
 export type Gender = 'M' | 'F'
@@ -130,6 +132,32 @@ export interface AttendanceRecord {
   date: ISODate
   status: AttendanceStatus
   period?: number
+  /** "08:55": when the register was marked */
+  markedAt?: string
+}
+
+/** A parent's leave request for a child. */
+export interface StudentLeaveRequest {
+  id: string
+  studentId: string
+  from: ISODate
+  to: ISODate
+  reason: string
+  note?: string
+  status: 'pending' | 'approved' | 'rejected'
+  appliedOn: ISODate
+  /** Guardian id */
+  appliedBy: string
+}
+
+/** A monthly progress report published to parents. */
+export interface ProgressReport {
+  id: string
+  title: string
+  /** "2026-08" */
+  month: string
+  publishedOn: ISODate
+  sectionIds: string[]
 }
 
 export interface StaffAttendance {
