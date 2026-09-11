@@ -137,7 +137,8 @@ function newFamily(): Family {
   const guardianIds = single
     ? [rng.chance(0.6) ? addGuardian(rng.pick(group.mothers), motherSurname, 'mother', group) : addGuardian(rng.pick(group.fathers), surname, 'father', group)]
     : [addGuardian(rng.pick(group.fathers), surname, 'father', group), addGuardian(rng.pick(group.mothers), motherSurname, 'mother', group)]
-  const route = rng.chance(0.45) ? rng.pick(routes) : undefined
+  // Families ride Routes 1–4. Routes 5 and 6 started in September, so the picks (and every rider) stay as they were.
+  const route = rng.chance(0.45) ? rng.pick(routes.slice(0, 4)) : undefined
   return { group, surname, guardianIds, childIds: [], route: route && { routeId: route.id, stopName: rng.pick(route.stops).name } }
 }
 
@@ -295,6 +296,12 @@ for (const section of sections) {
     students.push(student)
   }
 }
+
+// 14 students are still waiting for an APAAR ID (UDISE+ and the CBSE registration list flag them). They're every 11th
+// student from the 7th, which never lands on the Sharma children; set after generation so nothing else shifts.
+students.forEach((s, i) => {
+  if (i % 11 === 6) s.apaarId = ''
+})
 
 /** Period registers Priya already submitted today (P2 9-B, P3 8-A). Her later periods are still to mark. */
 const PERIOD_REGISTERS = [

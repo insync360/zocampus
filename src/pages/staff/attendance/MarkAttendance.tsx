@@ -26,17 +26,18 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-type MarkStatus = Exclude<AttendanceStatus, 'holiday'>
+export type MarkStatus = Exclude<AttendanceStatus, 'holiday'>
 
-const STATUSES: { key: MarkStatus; short: string; label: string; hotkey: string; active: string; tint: string }[] = [
+/** Shared with the console's register panel (/admin/attendance), so both mark the same way. */
+export const STATUSES: { key: MarkStatus; short: string; label: string; hotkey: string; active: string; tint: string }[] = [
   { key: 'present', short: 'P', label: 'Present', hotkey: 'p', active: 'bg-good text-white', tint: 'bg-good/[0.05]' },
   { key: 'absent', short: 'A', label: 'Absent', hotkey: 'a', active: 'bg-bad text-white', tint: 'bg-bad/[0.08]' },
   { key: 'late', short: 'L', label: 'Late', hotkey: 'l', active: 'bg-warn text-white', tint: 'bg-warn/[0.08]' },
   { key: 'halfday', short: 'HD', label: 'Half day', hotkey: 'h', active: 'bg-warn/75 text-white', tint: 'bg-warn/[0.05]' },
   { key: 'leave', short: 'LV', label: 'Approved leave', hotkey: 'v', active: 'bg-stu text-white', tint: 'bg-stu/[0.06]' },
 ]
-const META = Object.fromEntries(STATUSES.map((s) => [s.key, s])) as Record<MarkStatus, (typeof STATUSES)[number]>
-const HOTKEYS = Object.fromEntries(STATUSES.map((s) => [s.hotkey, s.key])) as Record<string, MarkStatus>
+export const META = Object.fromEntries(STATUSES.map((s) => [s.key, s])) as Record<MarkStatus, (typeof STATUSES)[number]>
+export const HOTKEYS = Object.fromEntries(STATUSES.map((s) => [s.hotkey, s.key])) as Record<string, MarkStatus>
 const REASONS = ['Marked wrongly', 'Student arrived late', 'Other']
 const asMark = (s: AttendanceStatus): MarkStatus => (s === 'holiday' ? 'present' : s)
 
@@ -430,7 +431,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
 }
 
 /** P / A / L / HD / LV. Buttons skip the tab order: keyboard users use the row shortcuts. */
-function StatusControl({ name, value, disabled, onChange }: { name: string; value: MarkStatus; disabled: boolean; onChange: (v: MarkStatus) => void }) {
+export function StatusControl({ name, value, disabled, onChange }: { name: string; value: MarkStatus; disabled: boolean; onChange: (v: MarkStatus) => void }) {
   return (
     <div role="radiogroup" aria-label={`Attendance for ${name}`} className="inline-flex rounded-control border border-line bg-paper p-0.5">
       {STATUSES.map((s) => {

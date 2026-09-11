@@ -33,11 +33,17 @@ import StudentsList from '@/pages/admin/students/StudentsList'
 import StudentProfile from '@/pages/admin/students/StudentProfile'
 import StaffList from '@/pages/admin/staff/StaffList'
 import StaffProfile from '@/pages/admin/staff/StaffProfile'
+import AdminAttendance from '@/pages/admin/attendance/AdminAttendance'
 // #endregion track-console imports
 // #region track-ops imports
 import AdminFees from '@/pages/admin/fees/AdminFees'
 import AdminAdmissions from '@/pages/admin/admissions/AdminAdmissions'
 import AdminHR from '@/pages/admin/hr/AdminHR'
+import AdminTransport from '@/pages/admin/transport/AdminTransport'
+import AdminLibrary from '@/pages/admin/library/AdminLibrary'
+import AdminGate from '@/pages/admin/gate/AdminGate'
+import AdminReports from '@/pages/admin/reports/AdminReports'
+import ReportViewer from '@/pages/admin/reports/ReportViewer'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -67,11 +73,16 @@ const SCREENS: Record<string, ReactElement> = {
   '/admin': <AdminDashboard />,
   '/admin/students': <StudentsList />,
   '/admin/staff': <StaffList />,
+  '/admin/attendance': <AdminAttendance />,
   // #endregion track-console screens
   // #region track-ops screens
   '/admin/fees': <AdminFees />,
   '/admin/admissions': <AdminAdmissions />,
   '/admin/hr': <AdminHR />,
+  '/admin/transport': <AdminTransport />,
+  '/admin/library': <AdminLibrary />,
+  '/admin/gate': <AdminGate />,
+  '/admin/reports': <AdminReports />,
   // #endregion track-ops screens
 }
 
@@ -93,6 +104,7 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     { path: 'exams/:examId', element: <ExamDetail /> },
     // #endregion track-staff admin extra routes
     // #region track-ops extra routes
+    { path: 'reports/:id', element: <ReportViewer /> },
     // #endregion track-ops extra routes
   ],
 }
@@ -129,6 +141,7 @@ export default function App() {
       <Route path="/print/payslip/:id" element={<PrintPlaceholder kind="payslip" />} />
       <Route path="/print/certificate/:id" element={<PrintPlaceholder kind="certificate" />} />
       <Route path="/print/report-card/:studentId/:examId" element={<PrintPlaceholder kind="report-card" />} />
+      <Route path="/print/register/:sectionId/:month" element={<PrintPlaceholder kind="register" />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/debug" element={<Debug />} />
       <Route path="*" element={<Navigate to="/switch" replace />} />

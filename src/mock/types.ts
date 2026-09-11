@@ -632,6 +632,20 @@ export interface AttendanceAuditNote {
   by: string
   /** "13:10" */
   at: string
+  /** The period register corrected; undefined = the morning (or the day's latest) register. */
+  period?: number
+}
+
+/** A head count for a section whose students aren't on School OS yet (from the paper register). */
+export interface SectionHeadcount {
+  sectionId: string
+  date: ISODate
+  present: number
+  total: number
+  /** "13:10" */
+  markedAt: string
+  /** Staff id */
+  markedBy: string
 }
 
 export type CertificateType = 'bonafide' | 'study' | 'conduct' | 'transfer'
@@ -1006,5 +1020,129 @@ export interface Form16Record {
   status: 'issued' | 'pending' | 'not_required'
   issuedOn?: ISODate
   note?: string
+}
+
+// ── Transport, library and gate (Prompt 27) ──
+export interface BusVehicle {
+  id: string
+  /** Registration number, e.g. "KA-01-AF-4423" */
+  number: string
+  /** Undefined for the spare bus */
+  routeId?: string
+  make: string
+  capacity: number
+  /** Set when the driver is on the staff list */
+  driverId?: string
+  driverName: string
+  attendantName: string
+  insuranceExpiry: ISODate
+  fitnessExpiry: ISODate
+  permitExpiry: ISODate
+}
+
+/** Parent alerts for the school bus. */
+export interface TransportAlertSettings {
+  /** Minutes before the child's stop */
+  arrivingMinutes: number
+  boarded: boolean
+  dropped: boolean
+  channel: 'app' | 'whatsapp'
+}
+
+export interface TransportAlertEntry {
+  id: string
+  /** "07:43" */
+  time: string
+  routeId: string
+  studentId?: string
+  event: 'arriving' | 'boarded' | 'dropped' | 'reached_school' | 'delayed'
+  detail: string
+  channel: 'app' | 'whatsapp' | 'none'
+}
+
+export interface LibraryBook {
+  id: string
+  title: string
+  author: string
+  isbn: string
+  category: string
+  copies: number
+}
+
+export interface LibraryLoan {
+  id: string
+  bookId: string
+  borrowerKind: 'student' | 'staff'
+  /** Student or staff id */
+  borrowerId: string
+  issuedOn: ISODate
+  dueDate: ISODate
+  returnedOn?: ISODate
+  /** Fine paid on return (₹2 a day late) */
+  fine?: number
+  reminderSentOn?: ISODate
+}
+
+/** Someone allowed to collect a student from the gate. */
+export interface PickupPerson {
+  id: string
+  studentId: string
+  name: string
+  relation: string
+  phone: string
+}
+
+/** An early-exit request → class teacher approval → pass → left at the gate. Times are "HH:mm" today. */
+export interface EarlyExitPass {
+  id: string
+  studentId: string
+  pickupPersonId?: string
+  pickupName: string
+  reason: string
+  pickupTime: string
+  requestedAt: string
+  requestedBy: string
+  status: 'requested' | 'approved' | 'rejected' | 'exited'
+  /** Staff id (the class teacher) */
+  approvedBy?: string
+  approvedAt?: string
+  /** "EX-0910-02" */
+  passNo?: string
+  exitedAt?: string
+}
+
+/** Today's visitor log. Times are "HH:mm". */
+export interface VisitorEntry {
+  id: string
+  name: string
+  phone: string
+  purpose: string
+  meeting: string
+  badgeNo: string
+  inAt: string
+  outAt?: string
+}
+
+// ── Reports and compliance (Prompt 28) ──
+export type ComplianceReportId = 'udise' | 'cbse-loc' | 'rte' | 'payroll-filings' | 'fee-return' | 'inspection'
+
+/** One line of a compliance file's readiness check, worked out from the live data. */
+export interface ComplianceCheck {
+  id: string
+  label: string
+  status: 'complete' | 'attention' | 'missing'
+  detail: string
+  /** Where to fix it */
+  fix?: { label: string; to: string }
+}
+
+/** A report emailed on a schedule (Reports → Schedule email). */
+export interface ReportSchedule {
+  reportId: string
+  frequency: 'weekly' | 'monthly'
+  /** "Monday", or "1st" for monthly */
+  day: string
+  recipients: string[]
+  createdOn: ISODate
 }
 // #endregion track-ops types

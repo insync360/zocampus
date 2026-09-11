@@ -86,6 +86,15 @@ export const routes: BusRoute[] = [
     id: 'rt-4', name: 'Route 4', area: 'HSR Layout', vehicleNo: 'KA-01-AF-4431',
     stops: [{ name: 'HSR Sector 2', time: '07:32' }, { name: 'Agara', time: '07:44' }, { name: 'Ejipura', time: '07:54' }],
   },
+  // Routes 5 and 6 started in September. No sample-section students ride them yet (families are on Routes 1–4).
+  {
+    id: 'rt-5', name: 'Route 5', area: 'Bannerghatta Road', vehicleNo: 'KA-01-AF-4437',
+    stops: [{ name: 'Hulimavu', time: '07:20' }, { name: 'Arekere', time: '07:30' }, { name: 'Bilekahalli', time: '07:42' }],
+  },
+  {
+    id: 'rt-6', name: 'Route 6', area: 'Whitefield', vehicleNo: 'KA-53-AB-2290',
+    stops: [{ name: 'ITPL Main Road', time: '07:00' }, { name: 'Marathahalli Bridge', time: '07:18' }, { name: 'HAL Airport Road', time: '07:34' }],
+  },
 ]
 
 /** Holidays inside the attendance history window. */
