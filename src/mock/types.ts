@@ -349,6 +349,8 @@ export interface LeaveRequest {
   reason: string
   status: 'pending' | 'approved' | 'rejected'
   appliedOn: ISODate
+  /** Half a day (from = to). */
+  halfDay?: boolean
 }
 
 export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone'
@@ -473,6 +475,49 @@ export interface MarksImportRow {
   /** The matched student; missing when the roll and name aren't in the class. */
   studentId?: string
   error?: string
+}
+
+export type RemarkCategory = 'positive' | 'attention' | 'academic' | 'behaviour'
+
+/** A teacher's note on a student (Students → Remarks). */
+export interface StudentRemark {
+  id: string
+  studentId: string
+  category: RemarkCategory
+  text: string
+  date: ISODate
+  /** Staff id */
+  by: string
+  /** Visible to the student's parents in their app. */
+  sharedWithParent: boolean
+}
+
+export type ClaimType = 'Travel' | 'Other'
+export type ClaimStatus = 'submitted' | 'approved' | 'paid' | 'rejected'
+
+/** A staff member's reimbursement claim (Me → Claims). */
+export interface ReimbursementClaim {
+  /** "CLM-0031" */
+  id: string
+  staffId: string
+  type: ClaimType
+  amount: number
+  /** When the expense happened */
+  date: ISODate
+  description: string
+  receiptName?: string
+  status: ClaimStatus
+  submittedOn: ISODate
+  /** The office's note, e.g. why a claim was rejected */
+  note?: string
+}
+
+/** A month's payslip with its totals. id = "stf-priya-2026-08". */
+export interface PayslipView extends Payslip {
+  id: string
+  gross: number
+  totalDeductions: number
+  paidOn: ISODate
 }
 // #endregion track-staff types
 // #region track-console types

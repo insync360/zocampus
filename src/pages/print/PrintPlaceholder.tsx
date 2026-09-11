@@ -1,19 +1,23 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { Printer } from 'lucide-react'
-import { school, sectionLabel } from '@/mock'
+import { formatMonthYear } from '@/lib/format'
+import { getPayslip, school, sectionLabel } from '@/mock'
 import { useDataStore } from '@/store'
 import { EmptyState } from '@/components/app'
 
 /** Stand-in for printable pages (/print/...) until the polish phase builds the print layouts. */
-export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receipt' }) {
+export default function PrintPlaceholder({ kind }: { kind: 'timetable' | 'receipt' | 'payslip' }) {
   const { sectionId = '', id = '' } = useParams()
   const payments = useDataStore((s) => s.payments)
   const navigate = useNavigate()
+  const payslip = kind === 'payslip' ? getPayslip(id) : undefined
 
   const title =
     kind === 'timetable'
       ? `Printable timetable for ${sectionLabel(sectionId)}`
-      : `Printable receipt ${payments.find((p) => p.id === id)?.receiptNo ?? id}`
+      : kind === 'payslip'
+        ? `Printable payslip${payslip ? ` for ${formatMonthYear(payslip.month)}` : ` ${id}`}`
+        : `Printable receipt ${payments.find((p) => p.id === id)?.receiptNo ?? id}`
 
   return (
     <div className="min-h-screen bg-paper px-6 py-16">

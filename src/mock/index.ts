@@ -44,10 +44,14 @@ export * from './styleguide'
 // #region track-staff imports and exports
 import { homeworkSeenBy } from './data/staffClass'
 import { buildMarksImportRows, examPublishedOn } from './data/staffMarks'
-import { toISO } from './data/util'
-import type { ClassSubject, MarksImportRow } from './types'
+import { sum, toISO } from './data/util'
+import type { ClassSubject, MarksImportRow, PayslipView, ReimbursementClaim, StudentRemark } from './types'
+import { attendancePctOf } from './data/students'
+import { payslips as staffPayslips } from './data/staff'
+import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_HISTORY_MONTHS, PAYSLIP_PAID_ON, ROLE_PERMISSIONS } from './data/staffMe'
 export { DEMO_HOMEWORK_ATTACHMENT } from './data/staffClass'
 export { MARKS_IMPORT_FILE } from './data/staffMarks'
+export { DEMO_RECEIPT_FILE, LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME } from './data/staffMe'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
 import { feeCollections, schoolSections, STUDENTS_BELOW_75, syllabusSnapshots } from './data/console'
@@ -685,6 +689,87 @@ export function getMarkSubmission(examId: string, sectionId: string, subjectId: 
 export function getMarksImportPreview(examId: string, sectionId: string, subjectId: string): MarksImportRow[] {
   const max = live().exams.find((e) => e.id === examId)?.subjects.find((s) => s.subjectId === subjectId)?.maxMarks ?? 100
   return buildMarksImportRows(getStudentsBySection(sectionId), max)
+}
+
+// ── Students and Me (Prompt 13) ──
+/** A student's remarks, newest first. */
+export function getStudentRemarks(studentId: string): StudentRemark[] {
+  return live()
+    .studentRemarks.filter((r) => r.studentId === studentId)
+    .sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** One month of the daily view (latest register each day): the percentage and the counts. month = "2026-09". */
+export function getMonthAttendance(studentId: string, month: string) {
+  const records = getDailyAttendance(studentId, month)
+  const count = (status: string) => records.filter((r) => r.status === status).length
+  return {
+    records,
+    pct: attendancePctOf(records),
+    days: records.filter((r) => r.status !== 'holiday').length,
+    present: count('present'),
+    absent: count('absent'),
+    late: count('late'),
+    halfday: count('halfday'),
+    leave: count('leave'),
+  }
+}
+
+/** Homework for the student's section that their parents ticked as done. */
+export function getHomeworkCompletion(studentId: string) {
+  const s = getStudent(studentId)
+  const list = s ? getHomework(s.sectionId) : []
+  const done = live().homeworkDone
+  return { done: list.filter((h) => done.includes(`${studentId}:${h.id}`)).length, total: list.length }
+}
+
+/** Parent leave requests still waiting for the class teacher. */
+export function getPendingStudentLeaves(studentId: string) {
+  return getStudentLeaves(studentId).filter((l) => l.status === 'pending')
+}
+
+/** Whether a role may see fee details on a student's profile. */
+export const canViewFees = (role: string | null | undefined) => Boolean(role && ROLE_PERMISSIONS[role]?.viewFees)
+
+/** A staff member's leave requests, newest first. */
+export function getStaffLeaveRequests(staffId: string) {
+  return live()
+    .leaveRequests.filter((l) => l.staffId === staffId)
+    .sort((a, b) => b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from))
+}
+
+/** Days left of each leave type (from the staff record) against the yearly entitlement. */
+export function getLeaveBalance(staffId: string) {
+  const s = getStaff(staffId)
+  return (['CL', 'SL', 'EL'] as const).map((type) => ({ type, name: LEAVE_TYPE_NAME[type], left: s?.leaveBalance[type] ?? 0, total: LEAVE_ENTITLEMENT[type] }))
+}
+
+/** Payslips, newest first: the August fixture plus earlier months built from the same salary structure. */
+export function getPayslipsFor(staffId: string): PayslipView[] {
+  const s = getStaff(staffId)
+  if (!s) return []
+  const earnings = [{ name: 'Basic', amount: s.salary.basic }, ...s.salary.allowances]
+  const history = PAYSLIP_HISTORY_MONTHS.map((month) => ({ staffId, month, earnings, deductions: s.salary.deductions, net: sum(earnings) - sum(s.salary.deductions) }))
+  return [...staffPayslips.filter((p) => p.staffId === staffId), ...history]
+    .sort((a, b) => b.month.localeCompare(a.month))
+    .map((p) => ({ ...p, id: `${p.staffId}-${p.month}`, gross: sum(p.earnings), totalDeductions: sum(p.deductions), paidOn: PAYSLIP_PAID_ON[p.month] ?? `${p.month}-28` }))
+}
+
+/** "stf-priya-2026-08" → that payslip. */
+export function getPayslip(id: string): PayslipView | undefined {
+  return getPayslipsFor(id.slice(0, -8)).find((p) => p.id === id)
+}
+
+/** A staff member's reimbursement claims, newest first. */
+export function getClaims(staffId: string): ReimbursementClaim[] {
+  return live()
+    .claims.filter((c) => c.staffId === staffId)
+    .sort((a, b) => b.submittedOn.localeCompare(a.submittedOn) || b.id.localeCompare(a.id))
+}
+
+/** A teacher's own week across every section they teach. */
+export function getTeacherTimetable(teacherId: string): TimetableSlot[] {
+  return timetableSlots.filter((t) => t.teacherId === teacherId)
 }
 // #endregion track-staff selectors
 
