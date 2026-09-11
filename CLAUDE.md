@@ -14,7 +14,7 @@ The UI is built from a numbered prompt playbook (Prompts 0–35), **one prompt p
 - Fix prompts and feature prompts arrive separately. A fix touches only what is broken.
 - End every task with a short list of what was built and any assumptions, and update the progress log at the bottom of this file.
 - **Commit automatically** after each prompt once its build passes and it has been checked in the browser. The user has approved this, so don't ask first. Use one commit per prompt on `main`, with the attribution lines. Don't push.
-- **Parallel tracks (Prompts 11–29, complete 11 Sep 2026):** three track agents built these in their own worktrees and branches: `staff` 11–16 and then 22–23 (moved from console to balance the load), `console` 17–21, `ops` 24–29. The main session merges each prompt into `main` and owns this file. Track rules are in `docs/parallel-tracks.md`: add to shared files only inside your `#region track-<name>` blocks, and don't edit CLAUDE.md. Prompts 30–35 run on `main` afterwards.
+- **Parallel tracks (Prompts 11–29, complete 11 Sep 2026):** three track agents built these in their own worktrees and branches: `staff` 11–16 and then 22–23 (moved from console to balance the load), `console` 17–21, `ops` 24–29. The main session merges each prompt into `main` and owns this file. Track rules are in `docs/parallel-tracks.md`: add to shared files only inside your `#region track-<name>` blocks, and don't edit CLAUDE.md. Prompts 30–35 run on `main` afterwards. The track worktrees were removed once merged. Phase 7 is built by one polish agent in `../zocampus-polish` (branch `lane/polish`), one prompt at a time, and the main session merges each prompt.
 
 ## Stack and commands
 
@@ -28,6 +28,7 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 ```
 
 - Path alias: `@/` → `src/`.
+- In dev, editing a file under `src/mock/data` hot-reloads the store and wipes session state. Finish data edits before checking flows in the browser.
 - **After every `shadcn add`**, check that the generated files import `cn` from `@/lib/utils`. The CLI has written `from "cn"` and installed an unrelated npm package called `cn`; fix the imports and `npm uninstall cn`. Do not install `next-themes` (the app is light only).
 - Primitives that were edited after generation: `button` (default height `h-control` = 40px, semibold), `input` and `select` (40px), `checkbox` (indeterminate state shows a dash), `sonner` (light theme, status-coloured icons).
 - lucide-react v1 removed old aliases: use `ChartColumn` rather than `BarChart3`. If an icon name fails to resolve, check `node_modules/lucide-react/dist/lucide-react.d.ts`.
@@ -134,6 +135,7 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
 - **Charts** (recharts):
   - **Check colours first:** follow the dataviz skill and run its palette validator before choosing series colours.
   - **Validated pair:** "this child/entity" = rose `var(--color-role-parent)` (#BE123C) against "the class/group" = Students blue `var(--color-stu)` (#2563EB). Muted ink #6B7390 fails as a series colour (too grey), and violet with blue fails colour-blind separation.
+  - **Categorical series** use the validated tokens `--color-chart-1` … `--color-chart-6` in `src/index.css` (via `src/pages/admin/fees/chartColours.ts`), never raw hex.
   - **Marks:** 2px lines, 8px dots with a paper-coloured ring, a hairline grid, one y-axis.
   - **Labels:** an HTML legend in ink text, direct labels on the last point only, a hover tooltip, and a small table view beside every chart.
 
@@ -160,6 +162,8 @@ All are demonstrated on `/styleguide`.
 | `Avatar` | `name`, `size` sm/md/lg/xl, `src`; initials with a colour derived from the name. |
 | `MasterDetail`, `MasterListItem` | 360px list + detail; `collapsible`, `listTitle`. |
 | `toast`, `Toaster` | `toast.success / info / error(message, opts)`. `Toaster` is mounted once in `main.tsx`. |
+| `Skeleton`, `PageSkeleton` | Loading placeholders. `AppShell` shows `PageSkeleton` for 400 ms the first time each page opens in a session. |
+| `ErrorBoundary`, `ErrorFallback` | Every page, plus the app root, sits in a boundary that shows "Something went wrong" with "Try again". |
 | `useRoleAccent(role)` | Sets the active role accent. |
 | `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ, stored but UI only), "Switch role" (development builds only), and "Sign out" → `/switch`. |
 
@@ -212,9 +216,24 @@ All are demonstrated on `/styleguide`.
   - **Scheduled circulars:** the clock is fixed, so they wait for "Send now".
 
   Settings (`src/mock/data/settings.ts`):
-  - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" is stored, but no screen reads it yet.
+  - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" (`canSeeSalaries`; "HM" means the admin and the principal) hides HR payroll, salary structures and the staff profile's Payroll tab when it's off.
   - **Store:** `auditLog` + `logAudit`, `schoolProfile` (saving also updates `school`, which the top bar reads), and `setupDraft`. Saving setup step 7 makes it 7 of 7, which clears the dashboard banner; Go live marks the school live.
   - **Other data:** integrations are mocked (Configure / Test / Connect). DPDP consent is 1,212 of 1,250.
+
+  Consistency pass (Prompt 30):
+  - **Shared selectors:**
+    - `getStudentsBelow75`, `ATTENDANCE_THRESHOLD`
+    - `getSchoolFeeStats`
+    - `getPeriodSlot(sectionId, date, period)`: the live timetable slot, including the day's substitute
+    - `canSeeSalaries`
+    - `termRemarks`: report cards use term wording
+  - **Store:** `applyStudentAttendanceCorrection`.
+  - **Constants:** `ESI_WAGE_LIMIT`, `PT_MONTHLY`, `SEASON_START`.
+  - **Format and grade helpers:** `formatINRPaise` in `lib/format`; `gradeVariant` in `lib/grades`, the one grade-pill colour rule.
+  - **PTM:** `getPtmSlots` works per PTM event, so booking 12 Sep still leaves 26 Sep bookable.
+  - **Timetable settings:** its timings are builder-only; every other screen uses the fixed bell schedule.
+  - **Labels:** Teacher Today tags cover periods "Sub for …". The dashboard's unmarked alert says "marked late: 9-C at 1:10 PM" once a late register is in.
+  - **Audit:** `logAudit` now also records Fees, Admissions, Students, Staff, Exams, Payroll and Attendance writes.
 - **Timestamps:** store actions stamp `TODAY_ISO` + `NOW_TIME`, never the real clock, so new items sort first and match the fixed day. (The old real-clock helper `nowTime` was removed.)
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload. Fees go through `payFees({ studentId, amount, mode })`: any amount up to the total due, oldest term first, one AY26 receipt per payment, and it updates the account, the payments list and `student.feeStatus`.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
@@ -229,12 +248,12 @@ All are demonstrated on `/styleguide`.
   - **Ananya Sharma**, 6-B, roll 7, same bus, sibling discount ₹3,000 (annual ₹45,000: three terms of ₹15,000).
 - **Fixture facts screens rely on:**
   - **Timetable:** 8 periods, 8:30 AM–3:30 PM, lunch 11:30–12:10 after period 4, Monday–Saturday. It is generated with no teacher clashes. Priya teaches Maths in 10-A, 9-B and 8-A (5 periods on Thursday).
-  - **Attendance:** 60 school days of history, 1 Jul–9 Sep, about 6% absent, plus **today's morning register**. `markedAt` is 10-A 8:55, 9-B 8:50, 8-A 9:02 and 6-B 9:10. Rahul is present today and **Ananya is absent today**, which shows the parent's absent flow. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days and are still absent today. `attendancePct` includes today. Period registers (with `period` set) exist for Priya's P2 9-B (marked 9:20) and P3 8-A (10:05); her P6–P8 are still to mark. The morning register (no `period`) is separate.
+  - **Attendance:** 60 school days of history, 1 Jul–9 Sep, about 6% absent, plus **today's morning register**. `markedAt` is 10-A 8:55, 9-B 8:50, 8-A 9:02 and 6-B 9:10. Rahul is present today and **Ananya is absent today**, which shows the parent's absent flow. Three 10-A students (`ABSENT_STREAK_IDS`) were absent on the last 3 days and are still absent today. They are chronic absentees (69–72%) and the only sample students below 75%. `attendancePct` includes today. Period registers (with `period` set) exist for Priya's P2 9-B (marked 9:20) and P3 8-A (10:05); her P6–P8 are still to mark. The morning register (no `period`) is separate.
     - **Daily view:** parent screens read `getDailyRecord` / `getDailyAttendance` / `getTodayAttendance`, which take the **latest register of the day** (highest period, else the morning one). So a student marked absent in a later period shows as absent to the parent.
     - Records carry `markedAt` and `markedBy` (staff id). Corrections to a submitted register are stored in `attendanceCorrections` (`recordAttendanceCorrection`: reason, number of changes, time = `NOW_TIME`).
     - 10-A roll 22 (Kiara Agarwal, `stu-10a-22`) is on approved leave today and tomorrow, so she starts as LV on 10-A registers.
     - **Console registers** (`/admin/attendance`):
-      - A period register marked from the console starts from that day's morning register, so morning absences and leave carry over. The teacher's `MarkAttendance` still starts everyone as present (a Prompt 30 follow-up).
+      - A period register marked from the console starts from that day's morning register, so morning absences and leave carry over. The teacher's `MarkAttendance` does the same: morning absentees start as A and students on leave as LV.
       - Sections with no students on School OS (9-C, 3-B …) take a head count instead. Marking 9-C makes the dashboard show 31 of 32 marked.
       - Edits need a reason and are logged in the audit; `src/mock/data/attendanceConsole.ts` seeds 4 corrections.
   - **Homework and reports:** Rahul's latest homework is Maths "Exercise 4.2", due tomorrow (11 Sep). `progressReports` holds the monthly reports; the August report was published 9 Sep.
@@ -279,7 +298,7 @@ All are demonstrated on `/styleguide`.
       - `updateFeeHead` / `setFeeHeads` / `updateRouteFee`: apply to new accounts only.
       - `decideConcession`: approved amounts come off unpaid instalments, latest first.
       - `toggleConcessionRule`, `sendFeeReminders`.
-    - Whole-school tiles and the collections line read `schoolStats` / `feeCollections`, so they match the dashboard but don't move with in-session collections yet. That is a Prompt 30 follow-up.
+    - Whole-school fee figures come from `getSchoolFeeStats()`: `schoolStats` / `feeCollections` plus this session's collections. The dashboard tiles, the 30-day line and Fees reports all move when a fee is collected. "Outstanding" means past the due date, so a Term 3 payment raises collected but not outstanding.
   - **Leave:** 7 requests, 2 pending (Ravi Kumar, Anitha Rao). Priya's CL on 18 Sep is approved. Balances come from each staff record (Priya: CL 8/12, SL 10/10, EL 11/15). `LeaveRequest.halfDay?` exists. A teacher's new request appears in the principal's approvals and bell.
   - **Payroll** (`src/mock/data/hr.ts`):
     - **Runs:** July and August are processed; September is to run (25 working days). Loss-of-pay days come from the attendance fixture (eight staff have them in September), skipping holidays. Six exceptions are flagged, including missing bank details for Prakash Naik and Neha Joshi, transport attendance not yet locked, and Kiran Kumar's ₹2,000 monthly loan repayment.
@@ -287,7 +306,7 @@ All are demonstrated on `/styleguide`.
     - **Salary changes** take effect from 1 Oct only.
     - **Leave:** approvals (`decideLeave`) show on the teacher's Me tab and clear the principal's bell. They don't reduce balances, which are read from each staff record.
     - **Claims:** five other staff claims (CLM-0030 to CLM-0035) fill HR's queue.
-    - **Holidays:** HR edits the holiday list (`saveHoliday` / `removeHoliday`), which drives working days and loss of pay. The attendance screens still use the static holiday list; that is a Prompt 30 follow-up.
+    - **Holidays:** HR edits the holiday list (`saveHoliday` / `removeHoliday`), which drives working days and loss of pay. `getHoliday` reads the same list, so the attendance screens and HR agree.
     - **Other actions:** `updateClaim`, `markPayslipsGenerated`, `assignSalaryTemplate`, `scheduleSalaryChange`.
   - **Staff records** (`src/mock/data/staffRecords.ts`):
     - Profiles, documents and observations. `PERIOD_NORM` = 28 periods a week (Priya teaches 23).
@@ -296,7 +315,7 @@ All are demonstrated on `/styleguide`.
     - Store collections: `extraStaff`, `newStaffIds`, `staffProfiles`, `staffDocumentFiles`, `staffObservations`, `staffAttendanceEntries`.
     - Store actions: `addStaff`, `addStaffDocumentFile`, `addStaffObservation`, `recordStaffAttendance` (today's entry also updates `staffToday`).
   - **Pay:** the `payslips` fixture covers July and August (`PAYSLIP_MONTHS`). September's payslip isn't on `/staff/me` until payday, 30 Sep. Priya's net is **₹75,600** (gross ₹79,600 − ₹4,000 deductions). Keep this figure everywhere (payroll included); the playbook's ₹33,500 is only an example.
-  - **Staff Me data** (`src/mock/data/staffMe.ts`): leave entitlements, payslip months and paid dates, 7 student remarks, 3 claims (new ones from CLM-0037), and `ROLE_PERMISSIONS` (teachers can't see fees; Prompt 29 may replace it). Store: `studentRemarks` + `addStudentRemark`, `claims` + `submitClaim`.
+  - **Staff Me data** (`src/mock/data/staffMe.ts`): leave entitlements, payslip months and paid dates, 7 student remarks, 3 claims (new ones from CLM-0037), (the old `ROLE_PERMISSIONS` moved into Settings' permission table). Store: `studentRemarks` + `addStudentRemark`, `claims` + `submitClaim`.
   - **Staff check-ins** for today live in the store (`staffToday`, with `checkIn` / `checkOut` at `NOW_TIME`). Priya checked in at 8:21 AM.
   - **Admissions** (`src/mock/data/admissions.ts`, optional pipeline fields on `Enquiry`, `ArchivedEnquiry`):
     - **Enquiries:** 25 open across the stages, plus 128 closed ones in the season totals. Three open cards have overdue follow-ups.
@@ -312,7 +331,7 @@ All are demonstrated on `/styleguide`.
     - **Store collections:** `extraGuardians`, `guardianEdits`, `studentNotes` (office notes; teacher remarks stay in `studentRemarks`), `studentHealth`, `studentDocuments`, `attendanceAudit`, `certificatesIssued`.
     - **Store actions:** `addStudent`, `importStudents`, `updateStudent`, `updateGuardian`, `addStudentNote`, `updateStudentHealth`, `addStudentDocument`, `correctStudentAttendance`, `issueCertificate`.
     - **Guardians:** `getGuardian` resolves the fixture first, then admitted guardians, then console-added guardians, then applies edits.
-    - **Below 75%:** none of the 160 sample students is below 75% (the lowest is 78%), so `?filter=below75` shows an explanatory empty state. That is a Prompt 30 follow-up.
+    - **Below 75%:** `getStudentsBelow75()` (`ATTENDANCE_THRESHOLD` = 75) returns the three 10-A streak students (69%, 70%, 72%). The dashboard, principal People, the students list, Reports and Ask AI all show these 3 of the whole-school 18.
   - **Transport, library and gate** (fixtures in `src/mock/data/transport.ts`, `library.ts` and `gate.ts`):
     - **Routes:** six routes. Routes 5 (Bannerghatta Road, ₹12,000) and 6 (Whitefield, ₹14,000) start with no riders, because families only use Routes 1–4. Rahul and Ananya stay on Route 3 (Jayanagar, 7:42 AM).
     - **Route change:** charges the difference for the rest of the term and updates the fee account. Example: Teja Chowdary to Route 6 moves Transport from ₹10,000 to ₹11,300 and adds ₹1,300 to Term 3.
@@ -339,7 +358,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 4 Principal portal | 14–16 | Done |
 | 5 Console V1 | 17–23 | Done |
 | 6 Console V1.5–V2 | 24–29 | Done |
-| 7 Polish | 30–33 | — |
+| 7 Polish | 30–33 | Prompt 30 done |
 | 8 Responsive | 34–35 | — |
 
 ### Log
@@ -535,3 +554,23 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **PTM:** teacher × slot grid with booked families, Create PTM, Send invites.
   - **Queries:** 24 h / 48 h response pills, thread, reply, status and assignee.
   - Checked: a Class 10 circular arrives unread in Rahul's inbox and raises the tab, sidebar and bell counts. The cost follows the audience. Suresh's 10:30 AM booking with Priya shows as booked. School replies and "Resolved" reach the parent. A new event shows on the parent calendar and week strip. The dashboard and Settings deep links work.
+- **Prompt 30** (polish): States, consistency and accessibility pass.
+  - **Loading and errors:** `PageSkeleton` on first open and an `ErrorBoundary` per page and at the root.
+  - **Empty states:** search empties echo the query with "Clear filters", and empty tables get a real action.
+  - **Validation:** 11 validation toasts became inline field messages.
+  - **Toasts:** about 20 now reuse their button's verb.
+  - **Formatting:** hard-coded money and dates now go through the mock data and format helpers.
+  - **Accessibility:** sr-only labels wherever colour was the only signal. There is no horizontal scroll at 1280 or 1440 px on any route for any role.
+  - **Follow-ups:** the whole list in `docs/parallel-tracks.md` is done:
+    - one below-75% list over three real chronic absentees
+    - live whole-school fee figures
+    - one holiday source
+    - morning absences carried into period registers
+    - live-timetable readers, and HR using `getAllStaff()`
+    - the principal's circular and publish going through the shared actions
+    - the compliance Fix link, the late-marked alert wording, "Sub for" tags, and term wording on report cards
+    - per-event PTM booking
+    - chart tokens and one grade helper
+    - the accountant view, the salary-visibility flag, and audit wiring
+    - bell timings marked builder-only
+  - **Checked in code only:** the holiday source, the principal's publish, and the report-card wording.

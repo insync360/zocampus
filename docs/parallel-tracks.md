@@ -20,6 +20,8 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 
 ## Follow-ups for Prompt 30 (consistency pass, on `main`)
 
+**Status: all done in Prompt 30** (merged as `b466849`). The holiday source, the principal's publish and the report-card wording were checked in code only. The list is kept below for the record.
+
 - Whole-school fee figures (dashboard tiles, Fees reports' tiles and collections line) should include in-session collections through one shared selector. Today they read the static `schoolStats` / `feeCollections`.
 - Replace the validated raw-hex series colours in `src/pages/admin/fees/chartColours.ts` with categorical chart tokens in `src/index.css`.
 - Re-check the accountant's view of `/admin` (menu-limited links; the Prompt 17 check was partial).
