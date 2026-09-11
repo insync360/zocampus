@@ -28,7 +28,7 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 ```
 
 - Path alias: `@/` → `src/`.
-- In dev, editing a file under `src/mock/data` hot-reloads the store and wipes session state. Finish data edits before checking flows in the browser.
+- In dev, editing a file under `src/mock/data` hot-reloads the store and wipes session state. Finish data edits before checking flows in the browser. Editing a locale file in `src/locales` reloads the whole page too.
 - **After every `shadcn add`**, check that the generated files import `cn` from `@/lib/utils`. The CLI has written `from "cn"` and installed an unrelated npm package called `cn`; fix the imports and `npm uninstall cn`. Do not install `next-themes` (the app is light only).
 - Primitives that were edited after generation: `button` (default height `h-control` = 40px, semibold), `input` and `select` (40px), `checkbox` (indeterminate state shows a dash), `sonner` (light theme, status-coloured icons).
 - lucide-react v1 removed old aliases: use `ChartColumn` rather than `BarChart3`. If an icon name fails to resolve, check `node_modules/lucide-react/dist/lucide-react.d.ts`.
@@ -75,7 +75,7 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 - `/admin/settings`, with sections in a left sub-nav (`?section=`): School profile, Modules, Roles & permissions, Users, Integrations, Templates & languages, Audit log, Data.
 - `settings/setup/SetupWizard` at `/admin/setup`: 7 steps that open at the real state (5 of 7), then a go-live checklist with Fix links, then Go live and a success page. |
 | Deep links between screens | Honour these query params so dashboard links land correctly: `/admin/students?filter=below75`, `?add=1` · `/admin/staff?add=1` · `/admin/academics?filter=behind|stale` · `/admin/attendance?filter=unmarked`, `?section=` · `/admin/communication?compose=1`, `?tab=sent&id=` · `/admin/fees?tab=counter`, `?tab=defaulters` · `/admin/admissions?stage=`. |
-| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
+| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/i18n` (locale QA: missing keys, placeholder/plural errors, untranslated source) · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
 ## Surfaces
 
@@ -124,7 +124,13 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
 ### Rules
 - Light theme only (`dark:` only matches inside a `.dark` ancestor, which is never rendered). Colourful, but every colour means something: module identity, status or role. No decorative gradients.
 - Font: **Plus Jakarta Sans** (400–800), falling back to **Noto Sans** (plus Noto Sans Devanagari/Kannada/Tamil) so Hindi, Kannada and Tamil render. Loaded in `index.html`. Stat tiles use big numbers (`text-3xl font-extrabold tabular-nums`).
-- **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDayMonth` (15 Sep) · `formatMonthYear` ("2026-09" → September 2026) · `formatRelativeDay` (today / tomorrow / yesterday / Tue, 15 Sep) · grades via `cbseGrade(pct)` in `src/lib/grades.ts` · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date).
+- **Languages (English / हिन्दी / ಕನ್ನಡ):** the parent and staff portals are translated; the admin console stays English.
+  - Every new parent or staff string goes through `useT(namespace)` (`src/i18n/`), with the English, Hindi and Kannada keys added together in `src/locales/`. A deliberate English literal gets `// i18n-ignore`.
+  - Data values stay as they are: names, subjects, circular and event titles, fee heads and grades.
+  - Check `/i18n` for missing keys, placeholder or plural errors, and untranslated source strings.
+  - Kannada: a case ending right after a word placeholder comes out wrong, so reword it (e.g. "{language} ಭಾಷೆಗೆ"). After numbers, dates and codes it's fine.
+  - The Hindi and Kannada were machine-written and still need a native speaker's review.
+- **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDayMonth` (15 Sep) · `formatMonthYear` ("2026-09" → September 2026) · `formatRelativeDay` (today / tomorrow / yesterday / Tue, 15 Sep) · grades via `cbseGrade(pct)` in `src/lib/grades.ts` · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date). For translated UI: `weekdayName`, `monthName` and a `lang` option on the date helpers. Compare `relativeDay`, never the translated text. ₹, lakh grouping and English digits stay the same in every language.
 - Visible keyboard focus everywhere (global `:focus-visible` outline in the role accent; shadcn primitives draw a ring). `prefers-reduced-motion` disables animations and transitions.
 - Web patterns: left sidebar nav · page header with actions on the right · master-detail splits · 480px right-side panels for forms · centred dialogs for confirmations · data tables with sort/filter/selection · keyboard shortcuts where entry is repetitive (attendance, marks).
 - Each role's first screen is a to-do list, not a menu: teachers see today's periods, principals see alerts, parents see their child.
@@ -165,7 +171,7 @@ All are demonstrated on `/styleguide`.
 | `Skeleton`, `PageSkeleton` | Loading placeholders. `AppShell` shows `PageSkeleton` for 400 ms the first time each page opens in a session. |
 | `ErrorBoundary`, `ErrorFallback` | Every page, plus the app root, sits in a boundary that shows "Something went wrong" with "Try again". |
 | `useRoleAccent(role)` | Sets the active role accent. |
-| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ, stored but UI only), "Switch role" (development builds only), and "Sign out" → `/switch`. |
+| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (development builds only), and "Sign out" → `/switch`. |
 
 **Shell layout:** top bar 60px (logo + school name + academic-year select · global search, where "/" focuses it · date, notification bell with the 5 latest, user menu). Sidebar 240px, collapsible to a 64px rail (collapsed rows get tooltips); the state is remembered. Content area uses 28px padding, max 1440px, centred; it scrolls, not the window. Active nav item = `bg-role-tint` + `text-role` + a 3px `bg-role` bar on the left. The admin and accountant menus are grouped by suite, with a square module-colour dot instead of an icon. The Ask AI item uses the `bg-ai` gradient icon. Page transitions: none.
 
@@ -214,6 +220,7 @@ All are demonstrated on `/styleguide`.
   - **Recipient counts:** the four sample sections count real guardians; other sections are estimated from class size.
   - **Variables:** the app shows one text per circular, so variables read "your child"; WhatsApp and SMS show each family's details.
   - **Scheduled circulars:** the clock is fixed, so they wait for "Send now".
+  - **Translate:** circulars written from a template carry `Announcement.templateId` / `templateVars`. For the parent, "Translate" swaps in `getCircularTranslation` (the Hindi or Kannada template text, filled in for that family), and "Show original" swaps back. So far that covers the PTM notice and Term 3 fees.
 
   Settings (`src/mock/data/settings.ts`):
   - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" (`canSeeSalaries`; "HM" means the admin and the principal) hides HR payroll, salary structures and the staff profile's Payroll tab when it's off.
@@ -239,6 +246,10 @@ All are demonstrated on `/styleguide`.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
   - **Modules:** switching a module off (Settings → Modules, which writes `activeModules`) hides it from every role's menu. `AppShell` redirects its built screens to the first visible menu item. With Fees off, the accountant lands on `/admin`.
+  - **Language:** one setting, remembered per user in `languageByUser`. The user menu, Settings → Templates & languages and Ask AI's toggle all change it.
+    - Read it with `useLang()` / `activeLanguage`.
+    - `defaultLanguageFor` starts a parent in their guardian record's language.
+    - `isConsoleRole` keeps admin and accountant in English.
   - Demo users: Parent = Suresh Sharma (gdn-suresh), Teacher = Priya Sharma (stf-priya), Principal = Meera Nair (stf-meera), Non-teaching staff = Mary Thomas (stf-mary, school nurse; reached from the "Also try" link on `/switch`), Admin = Ramesh Pai (stf-ramesh, office administrator), Accountant = Shalini Kamath (stf-shalini). Admissions counsellor: Divya Shetty (stf-divya).
 - School-wide (`schoolStats`): 1,250 students · 75 teachers · student attendance today 94.5% · staff attendance 96% (72 of 75) · fee collected today ₹2,45,000 · this month ₹18,40,000 · outstanding ₹6,20,000 across 127 students · collection 89% · academic progress 72% vs expected 76%.
 - **Principal:** Meera Nair.
@@ -358,7 +369,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 4 Principal portal | 14–16 | Done |
 | 5 Console V1 | 17–23 | Done |
 | 6 Console V1.5–V2 | 24–29 | Done |
-| 7 Polish | 30–33 | Prompt 30 done |
+| 7 Polish | 30–33 | Prompts 30–31 done |
 | 8 Responsive | 34–35 | — |
 
 ### Log
@@ -574,3 +585,12 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
     - the accountant view, the salary-visibility flag, and audit wiring
     - bell timings marked builder-only
   - **Checked in code only:** the holiday source, the principal's publish, and the report-card wording.
+- **Prompt 31** (polish): Language switcher (English, Hindi, Kannada).
+  - **Coverage:** 1,365 translation keys in 11 namespaces cover every parent and staff screen; the console stays English.
+  - **Switching:** instant, from one per-user setting.
+  - **Dates and money:** month and day names translate; ₹ and lakh grouping don't change.
+  - **Circulars:** "Translate" / "Show original" on template-based circulars.
+  - **Close buttons:** panels and dialogs draw their own close button, so its label can be translated (same Radix behaviour).
+  - **`/i18n` checker:** reports 0 missing keys in Hindi and Kannada, and 0 untranslated source strings.
+  - **Checked:** all 12 parent pages in Kannada have no overflow or clipping at 1280 px; the teacher's screens were checked in Hindi and the principal's in Kannada.
+  - **Left as-is:** fee heads stay English as data. Ask AI answers and mock-generated bell titles are still English (a Prompt 33 follow-up).

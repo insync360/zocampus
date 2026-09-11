@@ -18,6 +18,12 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Roles and permissions (Prompt 29) should absorb `ROLE_PERMISSIONS` from `src/mock/data/staffMe.ts` (teachers can't see fees), so there's one permission table.
 - Staff leave: teacher requests (`addLeaveRequest`) feed the principal's approvals (`getPendingApprovals`) and HR (Prompt 26). Balances come from each staff record.
 
+## Follow-ups for Prompt 33 (demo readiness and QA)
+
+- Circulars sent from Communication → Compose don't record a `templateId`, so parents get no "Translate" link on them. Record the template (or offer a translation) when a circular starts from a template.
+- Mock-generated English still shows in translated portals: the principal's bell titles and Ask AI answers and suggestions. Translate them, or label them clearly as data.
+- The Hindi and Kannada strings were machine-written. Flag them for a native speaker's review in the demo notes.
+
 ## Follow-ups for Prompt 30 (consistency pass, on `main`)
 
 **Status: all done in Prompt 30** (merged as `b466849`). The holiday source, the principal's publish and the report-card wording were checked in code only. The list is kept below for the record.
