@@ -14,7 +14,7 @@ The UI is built from a numbered prompt playbook (Prompts 0–35), **one prompt p
 - Fix prompts and feature prompts arrive separately. A fix touches only what is broken.
 - End every task with a short list of what was built and any assumptions, and update the progress log at the bottom of this file.
 - **Commit automatically** after each prompt once its build passes and it has been checked in the browser. The user has approved this, so don't ask first. Use one commit per prompt on `main`, with the attribution lines. Don't push.
-- **Parallel tracks (Prompts 11–29):** three track agents build in their own worktrees and branches: `staff` 11–16 and then 22–23 (moved from console to balance the load), `console` 17–21, `ops` 24–29. The main session merges each prompt into `main` and owns this file. Track rules are in `docs/parallel-tracks.md`: add to shared files only inside your `#region track-<name>` blocks, and don't edit CLAUDE.md. Prompts 30–35 run on `main` afterwards.
+- **Parallel tracks (Prompts 11–29, complete 11 Sep 2026):** three track agents built these in their own worktrees and branches: `staff` 11–16 and then 22–23 (moved from console to balance the load), `console` 17–21, `ops` 24–29. The main session merges each prompt into `main` and owns this file. Track rules are in `docs/parallel-tracks.md`: add to shared files only inside your `#region track-<name>` blocks, and don't edit CLAUDE.md. Prompts 30–35 run on `main` afterwards.
 
 ## Stack and commands
 
@@ -61,6 +61,14 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 - `/admin/exams/:examId`: a subject × class status matrix, moderation, "Approve all", "Publish results", a report-card preview with "Print run", and an Analysis tab.
 
 `timetable/` (`/admin/timetable`, `?tab=`, `?section=`, `?teacher=`): `AdminTimetable` with Class timetable, Teacher timetable, Substitutions and Settings tabs, plus `plan.ts`.
+
+`communication/` (`/admin/communication`, `?tab=compose|sent|templates|calendar|ptm|queries`; `?compose=1`, `?tab=sent&id=`) has six tabs:
+- Compose: form + preview, variable chips, audiences, live recipient count and cost, EN / हि / ಕ preview, schedule or send.
+- Sent: delivered and read counters, recipients, "Resend to failed".
+- Templates: six templates in three languages.
+- Calendar: Add event, "Import Karnataka holidays" (from HR's list).
+- PTM: a teacher × slot grid with each family's booking, Create PTM, Send invites.
+- Queries: 24 h / 48 h response pills, a thread, reply, status and assignee.
 
 `settings/`:
 - `/admin/settings`, with sections in a left sub-nav (`?section=`): School profile, Modules, Roles & permissions, Users, Integrations, Templates & languages, Audit log, Data.
@@ -122,7 +130,7 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
 - Empty states say what to do next and include the action. An illustration alone is not enough.
 - Buttons name the action, and the toast reuses that name: "Mark attendance" → `toast.success('Attendance marked')`.
 - Every interactive element does something visible: navigate, open a panel, update state or show a toast.
-- **Calendar event colours** come from `EVENT_STYLE` in `src/lib/design.ts`: holiday grey, exam Academics violet, PTM Communication rose, event Operations green, fee due Finance green. Parent Home's week strip and the Inbox calendar both use it.
+- **Calendar event colours** come from `EVENT_STYLE` in `src/lib/design.ts`: holiday grey, exam Academics violet, PTM Communication rose, event Operations green, fee due Finance green. Parent Home's week strip and the Inbox calendar both use it. Read events through `getCalendarEvents()` / `getEventsOn`: fixture events plus any added in Communication → Calendar. `getHoliday` and `getUpcomingEvents` read the same list.
 - **Charts** (recharts):
   - **Check colours first:** follow the dataviz skill and run its palette validator before choosing series colours.
   - **Validated pair:** "this child/entity" = rose `var(--color-role-parent)` (#BE123C) against "the class/group" = Students blue `var(--color-stu)` (#2563EB). Muted ink #6B7390 fails as a series colour (too grey), and violet with blue fails colour-blind separation.
@@ -195,6 +203,13 @@ All are demonstrated on `/styleguide`.
   - **Selectors:** `getSubstitutions`, `getTeachersAway`, `getFreeTeachers` (same subject first, then lowest load), `getTimetableClash`, `getTeacherLoad`.
   - **Actions:** `updateTimetable` (a clash blocks Save unless you Swap), `setSubjectTeacher`, `saveTimetableSettings`, `assignSubstitute` / `removeSubstitute`, `notifySubstitutes`.
   - **Fixture:** `src/mock/data/timetableConsole.ts`. Sections outside the sample four start with an empty grid; their class teacher is mapped to their subject, and Auto-fill places only subjects that have a teacher.
+
+  Communication (`src/mock/data/communication.ts`):
+  - **Sending circulars:** `sendCircular` wraps `addAnnouncement`, sets delivered / read and writes `logAudit`; read stats with `getCircularStats`.
+  - **Query replies:** school replies use their own action, so they show as "from the school" in the parent's My queries. `replyToQuery` stays the parent action.
+  - **Recipient counts:** the four sample sections count real guardians; other sections are estimated from class size.
+  - **Variables:** the app shows one text per circular, so variables read "your child"; WhatsApp and SMS show each family's details.
+  - **Scheduled circulars:** the clock is fixed, so they wait for "Send now".
 
   Settings (`src/mock/data/settings.ts`):
   - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" is stored, but no screen reads it yet.
@@ -322,7 +337,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 2 Parent portal | 4–8 | Done |
 | 3 Teacher portal | 9–13 | Done |
 | 4 Principal portal | 14–16 | Done |
-| 5 Console V1 | 17–23 | Prompts 17–22 done; 23 in progress on the staff track |
+| 5 Console V1 | 17–23 | Done |
 | 6 Console V1.5–V2 | 24–29 | Done |
 | 7 Polish | 30–33 | — |
 | 8 Responsive | 34–35 | — |
@@ -512,3 +527,11 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **Substitutions:** who's away today (approved leave plus absent check-ins, with a quick "A teacher called in sick?" control), free teachers per period with Assign, and Notify teachers.
   - **Settings:** periods per day, timings with validation, lunch, working days, and the subject-teacher map.
   - Checked: clash detection, a clash-free Auto-fill, and a substitute (Priya covering 10-A P5 Science for an absent Ravi) showing in the grid and on Priya's Teacher Today.
+- **Prompt 23** (staff track): Console Communication (`/admin/communication`), six tabs:
+  - **Compose:** form + preview, variable chips, one attachment, audiences (all parents / all staff / class / section / route / custom), and live recipient and cost lines. Preview in EN / हि / ಕ; schedule or send after a confirm.
+  - **Sent:** animated delivered / read counters, recipients, "Resend to failed".
+  - **Templates:** six templates in three languages; edit or start a circular from one.
+  - **Calendar:** month view, Add event (optionally notifying parents), and holiday import from HR's list.
+  - **PTM:** teacher × slot grid with booked families, Create PTM, Send invites.
+  - **Queries:** 24 h / 48 h response pills, thread, reply, status and assignee.
+  - Checked: a Class 10 circular arrives unread in Rahul's inbox and raises the tab, sidebar and bell counts. The cost follows the audience. Suresh's 10:30 AM booking with Priya shows as booked. School replies and "Resolved" reach the parent. A new event shows on the parent calendar and week strip. The dashboard and Settings deep links work.

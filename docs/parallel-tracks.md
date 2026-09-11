@@ -38,6 +38,8 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Three readers still use the fixed `timetableSlots` fixture, so they miss timetable edits: `getTeacherClassSubjects`, the slot lookup in the teacher's `MarkAttendance` header, and `registerLabel` in `AttendanceHistory`. Switch them to the store-backed selectors.
 - The timings in Timetable → Settings only shape the builder's grid; every other screen uses the fixed bell schedule. Either make the bell schedule read the settings or mark the timings as builder-only.
 - Teacher Today lists a substitution period without labelling it. Add a "Sub for Ravi Kumar" tag.
+- The principal's Send circular still uses `addAnnouncement`, which creates the circular as read with 0 delivered. Switch it to `sendCircular`.
+- The parent Inbox calendar only offers PTM booking for the Sat 12 Sep PTM, and once a family has booked it shows their slot time on every PTM entry. Book per PTM event, and show the time only on the booked one.
 - Make one holiday source: the attendance screens and `getHoliday` should read HR's editable holiday list (`getHolidays` / `findHoliday`) instead of the static list.
 - The grade-pill colour rule is duplicated in the parent Marks tab and `src/pages/staff/marks/grading.ts`. Move it into one shared helper, e.g. next to `cbseGrade` in `src/lib/grades.ts`.
 
