@@ -25,6 +25,7 @@ import AdminDashboard from '@/pages/admin/dashboard/AdminDashboard'
 // #region track-ops imports
 import AdminFees from '@/pages/admin/fees/AdminFees'
 import AdminAdmissions from '@/pages/admin/admissions/AdminAdmissions'
+import AdminHR from '@/pages/admin/hr/AdminHR'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -50,6 +51,7 @@ const SCREENS: Record<string, ReactElement> = {
   // #region track-ops screens
   '/admin/fees': <AdminFees />,
   '/admin/admissions': <AdminAdmissions />,
+  '/admin/hr': <AdminHR />,
   // #endregion track-ops screens
 }
 

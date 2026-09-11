@@ -58,7 +58,7 @@ export default function Debug() {
     ['Calendar events', calendarEvents.length, 'ops'],
     ['Leave requests', data.leaveRequests.length, 'hr', `${data.leaveRequests.filter((l) => l.status === 'pending').length} pending`],
     ['Enquiries', data.enquiries.length, 'adm'],
-    ['Payslips (Aug 2026)', payslips.length, 'hr'],
+    ['Payslips (Jul–Aug 2026)', payslips.length, 'hr'],
   ]
 
   const rahul = getStudent('stu-rahul')!
