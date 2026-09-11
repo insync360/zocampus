@@ -465,6 +465,10 @@ export interface MarkSubmission {
   by: string
   /** ISO date-time */
   at: string
+  /** Missing = submitted and waiting. The principal approves it on Today; sending it back removes the submission. */
+  status?: 'submitted' | 'approved'
+  /** Staff id of whoever approved it */
+  decidedBy?: string
 }
 
 /** One row read from an uploaded marks sheet. */
