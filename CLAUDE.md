@@ -27,6 +27,7 @@ npm run typecheck  # tsc -b only
 npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/components/ui
 ```
 
+- `README.md` covers how to run the app, the six demo users, the `?dev=1` rule, and the five demo scripts.
 - Path alias: `@/` → `src/`.
 - In dev, editing a file under `src/mock/data` hot-reloads the store and wipes session state. Finish data edits before checking flows in the browser. Editing a locale file in `src/locales` reloads the whole page too.
 - **After every `shadcn add`**, check that the generated files import `cn` from `@/lib/utils`. The CLI has written `from "cn"` and installed an unrelated npm package called `cn`; fix the imports and `npm uninstall cn`. Do not install `next-themes` (the app is light only).
@@ -75,7 +76,7 @@ npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/compone
 - `/admin/settings`, with sections in a left sub-nav (`?section=`): School profile, Modules, Roles & permissions, Users, Integrations, Templates & languages, Audit log, Data.
 - `settings/setup/SetupWizard` at `/admin/setup`: 7 steps that open at the real state (5 of 7), then a go-live checklist with Fix links, then Go live and a success page. |
 | Deep links between screens | Honour these query params so dashboard links land correctly: `/admin/students?filter=below75`, `?add=1` · `/admin/staff?add=1` · `/admin/academics?filter=behind|stale` · `/admin/attendance?filter=unmarked`, `?section=` · `/admin/communication?compose=1`, `?tab=sent&id=` · `/admin/fees?tab=counter`, `?tab=defaulters` · `/admin/admissions?stage=`. |
-| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/i18n` (locale QA: missing keys, placeholder/plural errors, untranslated source) · `/debug` (temporary data check). Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
+| Routes | `/` → `/switch` (role switcher) · `/parent/*`, `/staff/*` (teacher, principal, non-teaching staff), `/admin/*` (admin, accountant; the accountant lands on `/admin/fees`), each a nested route under `AppShell` · `/styleguide` · `/i18n` (locale QA: missing keys, placeholder/plural errors, untranslated source). `/debug` was removed in Prompt 33. `/switch` and the user menu's "Switch role" are dev-only, gated by `isDevMode()` in `src/lib/dev.ts` (a dev server, or `?dev=1` remembered per tab); signed in without dev mode, `/switch` redirects to the role's home. Every menu path currently renders `src/pages/PlaceholderPage.tsx`. **To build a screen, add it to `SCREENS` in `App.tsx`** under its path from `nav.ts`. Deep links that aren't menu items go in `EXTRA_ROUTES`. Placeholder pages show a preselected class from `?section=&subject=&tab=`. Paths outside the role's menu redirect to the role's first visible item; the wrong portal redirects to the role's home. |
 
 ## Surfaces
 
@@ -129,6 +130,7 @@ Principal indigo `#4338CA` · Teacher/staff teal `#0F766E` · Parent rose `#BE12
   - Data values stay as they are: names, subjects, circular and event titles, fee heads and grades.
   - Check `/i18n` for missing keys, placeholder or plural errors, and untranslated source strings.
   - Kannada: a case ending right after a word placeholder comes out wrong, so reword it (e.g. "{language} ಭಾಷೆಗೆ"). After numbers, dates and codes it's fine.
+  - Notification titles translate through `NotificationItem.titleKey` / `titleVars`; circular and event titles stay as data. Ask AI answers are still English, and the page says so in Hindi and Kannada.
   - The Hindi and Kannada were machine-written and still need a native speaker's review.
 - **Indian formatting, always**, through `src/lib/format.ts`: `formatINR` (₹6,20,000) · `formatINRShort` (₹6.2L, ₹2.45Cr; below one lakh prints the full amount) · `formatNumber` · `formatDate` (Thu, 10 Sep; `{ year: true }` adds 2026) · `formatDateTime` ("2026-09-09T17:30" → "Yesterday, 5:30 PM" when given `TODAY_ISO`) · `formatDayMonth` (15 Sep) · `formatMonthYear` ("2026-09" → September 2026) · `formatRelativeDay` (today / tomorrow / yesterday / Tue, 15 Sep) · grades via `cbseGrade(pct)` in `src/lib/grades.ts` · `formatDateLong` (Thursday, 10 September 2026) · `formatTime` (Date or "08:55" → 8:55 AM) · `pct` (0.945 → 94.5%) · `amountInWords` (Rupees twenty thousand only) · `parseISODate` ("2026-09-15" → a local Date). For translated UI: `weekdayName`, `monthName` and a `lang` option on the date helpers. Compare `relativeDay`, never the translated text. ₹, lakh grouping and English digits stay the same in every language.
 - Visible keyboard focus everywhere (global `:focus-visible` outline in the role accent; shadcn primitives draw a ring). `prefers-reduced-motion` disables animations and transitions.
@@ -171,7 +173,7 @@ All are demonstrated on `/styleguide`.
 | `Skeleton`, `PageSkeleton` | Loading placeholders. `AppShell` shows `PageSkeleton` for 400 ms the first time each page opens in a session. |
 | `ErrorBoundary`, `ErrorFallback` | Every page, plus the app root, sits in a boundary that shows "Something went wrong" with "Try again". |
 | `useRoleAccent(role)` | Sets the active role accent. |
-| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (development builds only), and "Sign out" → `/switch`. |
+| `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (dev mode only, `isDevMode()`), and "Sign out" → `/switch`. |
 
 **Shell layout:** top bar 60px (logo + school name + academic-year select · global search, where "/" focuses it · date, notification bell with the 5 latest, user menu). Sidebar 240px, collapsible to a 64px rail (collapsed rows get tooltips); the state is remembered. Content area uses 28px padding, max 1440px, centred; it scrolls, not the window. Active nav item = `bg-role-tint` + `text-role` + a 3px `bg-role` bar on the left. The admin and accountant menus are grouped by suite, with a square module-colour dot instead of an icon. The Ask AI item uses the `bg-ai` gradient icon. Page transitions: none.
 
@@ -220,7 +222,7 @@ All are demonstrated on `/styleguide`.
   - **Recipient counts:** the four sample sections count real guardians; other sections are estimated from class size.
   - **Variables:** the app shows one text per circular, so variables read "your child"; WhatsApp and SMS show each family's details.
   - **Scheduled circulars:** the clock is fixed, so they wait for "Send now".
-  - **Translate:** circulars written from a template carry `Announcement.templateId` / `templateVars`. For the parent, "Translate" swaps in `getCircularTranslation` (the Hindi or Kannada template text, filled in for that family), and "Show original" swaps back. So far that covers the PTM notice and Term 3 fees.
+  - **Translate:** circulars written from a template carry `Announcement.templateId` / `templateVars`. For the parent, "Translate" swaps in `getCircularTranslation` (the Hindi or Kannada template text, filled in for that family), and "Show original" swaps back. That covers the seeded PTM notice and Term 3 fees, and `sendCircular` / `scheduleCircular` record the same fields, so circulars composed from a template get Translate too.
 
   Settings (`src/mock/data/settings.ts`):
   - **Permissions:** the single permission table is in the store (`permissions`, `fieldPermissions`). It absorbed the old `ROLE_PERMISSIONS`. `canViewFees` reads it through `roleCanViewFees`; "Teachers can see fee status" is off by default. "HM can see salaries" (`canSeeSalaries`; "HM" means the admin and the principal) hides HR payroll, salary structures and the staff profile's Payroll tab when it's off.
@@ -253,7 +255,7 @@ All are demonstrated on `/styleguide`.
 - **Writing data:** use store actions (`useDataStore.getState().addHomework(…)` or `useLiveData().addHomework(…)`). Any screen that shows mutable data calls `useLiveData()` once, so it re-renders when another screen writes. Writes reset on reload. Fees go through `payFees({ studentId, amount, mode })`: any amount up to the total due, oldest term first, one AY26 receipt per payment, and it updates the account, the payments list and `student.feeStatus`.
 - **Session:** `useSession()` holds `currentRole`, `currentUser`, `selectedChildId` (parents), `activeModules`, `sidebarCollapsed`, `language` and `academicYear`, and exposes `signInAs(role)`, `selectChild`, `toggleSidebar` and the other setters.
   - `AppRole` = the five accent roles plus `'staff'` (non-teaching staff). `accentOf(role)` maps staff → the teacher accent.
-  - **Modules:** switching a module off (Settings → Modules, which writes `activeModules`) hides it from every role's menu. `AppShell` redirects its built screens to the first visible menu item. With Fees off, the accountant lands on `/admin`.
+  - **Modules:** switching a module off (Settings → Modules, which writes `activeModules`) hides it from every role's menu, and Parent Home's bus tile and panel follow the Operations module. `AppShell` redirects its built screens to the first visible menu item. With Fees off, the accountant lands on `/admin`.
   - **Language:** one setting, remembered per user in `languageByUser`. The user menu, Settings → Templates & languages and Ask AI's toggle all change it.
     - Read it with `useLang()` / `activeLanguage`.
     - `defaultLanguageFor` starts a parent in their guardian record's language.
@@ -377,7 +379,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 4 Principal portal | 14–16 | Done |
 | 5 Console V1 | 17–23 | Done |
 | 6 Console V1.5–V2 | 24–29 | Done |
-| 7 Polish | 30–33 | Prompts 30–32 done |
+| 7 Polish | 30–33 | Done |
 | 8 Responsive | 34–35 | — |
 
 ### Log
@@ -607,3 +609,10 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **Documents:** receipt (two A5 copies), payslip, class timetable, attendance register, certificate, and report card with a whole-class print run (40 sheets, 40 page breaks).
   - **One source of truth:** the register grid and the report-card sheet are shared with their console screens, so a print always matches the screen.
   - **Checked:** every route loads with real ids, the toolbar and app shell are hidden when printing, and `/i18n` still reports 0 missing keys. Chrome's own print dialog can't be automated, so the print CSS was checked structurally.
+- **Prompt 33** (polish): Demo readiness and QA.
+  - **Removed:** `/debug` and its switcher link. `/switch` and "Switch role" are now dev-only (`isDevMode()`, `?dev=1`).
+  - **Translation gaps closed:** bell titles translate; Ask AI says its answers are English for now; circulars composed from a template carry their template, so parents get "Translate".
+  - **Fixed:** Parent Home's bus tile follows the Operations module.
+  - **README:** how to run, the six demo users, `?dev=1`, pre-demo notes, the five demo scripts, and the Hindi/Kannada review flag.
+  - **Demo walk-throughs:** 1 (parent), 3 (parent + principal) and 4 (office) pass in full. Demo 2 passes except keyboard-only marking, and Demo 5 except the admissions drag to Admitted.
+  - **Needs a person:** admissions drag-and-drop, keyboard-only attendance, Radix reason/select paths, and Chrome's print dialog can't be driven by automation. The non-teaching staff Today is still the shared placeholder.

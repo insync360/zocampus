@@ -18,7 +18,14 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Roles and permissions (Prompt 29) should absorb `ROLE_PERMISSIONS` from `src/mock/data/staffMe.ts` (teachers can't see fees), so there's one permission table.
 - Staff leave: teacher requests (`addLeaveRequest`) feed the principal's approvals (`getPendingApprovals`) and HR (Prompt 26). Balances come from each staff record.
 
-## Follow-ups for Prompt 33 (demo readiness and QA)
+## Manual checks (automation can't drive these)
+
+- Admissions: drag a card to Admitted on `/admin/admissions`.
+- Attendance: mark a register with the keyboard only (↑ ↓, P A L H V, Enter) on `/staff/attendance/mark/sec-10a?period=6`.
+- Print: open one document in Chrome's print preview (Ctrl+P), e.g. a receipt from the parent Fees page.
+- Language: have a native speaker review the Hindi and Kannada.
+
+## Follow-ups for Prompt 33 (demo readiness and QA) — all done in Prompt 33
 
 - Circulars sent from Communication → Compose don't record a `templateId`, so parents get no "Translate" link on them. Record the template (or offer a translation) when a circular starts from a template.
 - Mock-generated English still shows in translated portals: the principal's bell titles and Ask AI answers and suggestions. Translate them, or label them clearly as data.
