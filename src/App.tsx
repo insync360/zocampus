@@ -13,7 +13,12 @@ import ParentInbox from '@/pages/parent/inbox/ParentInbox'
 import StaffHome from '@/pages/staff/StaffHome'
 import MarkAttendance from '@/pages/staff/attendance/MarkAttendance'
 import AttendanceHistory from '@/pages/staff/attendance/AttendanceHistory'
-import PrintPlaceholder from '@/pages/print/PrintPlaceholder'
+import PrintReceipt from '@/pages/print/PrintReceipt'
+import PrintPayslip from '@/pages/print/PrintPayslip'
+import PrintReportCard from '@/pages/print/PrintReportCard'
+import PrintCertificate from '@/pages/print/PrintCertificate'
+import PrintRegister from '@/pages/print/PrintRegister'
+import PrintTimetable from '@/pages/print/PrintTimetable'
 // #region track-staff imports
 import TeacherClass from '@/pages/staff/class/TeacherClass'
 import TeacherMarks from '@/pages/staff/marks/TeacherMarks'
@@ -145,12 +150,13 @@ export default function App() {
       <Route path="/admin" element={<AppShell portal="admin" />}>
         {portalRoutes('admin')}
       </Route>
-      <Route path="/print/timetable/:sectionId" element={<PrintPlaceholder kind="timetable" />} />
-      <Route path="/print/receipt/:id" element={<PrintPlaceholder kind="receipt" />} />
-      <Route path="/print/payslip/:id" element={<PrintPlaceholder kind="payslip" />} />
-      <Route path="/print/certificate/:id" element={<PrintPlaceholder kind="certificate" />} />
-      <Route path="/print/report-card/:studentId/:examId" element={<PrintPlaceholder kind="report-card" />} />
-      <Route path="/print/register/:sectionId/:month" element={<PrintPlaceholder kind="register" />} />
+      {/* Print and PDF views (Prompt 32): no app shell, A4 by default, real @media print styles. */}
+      <Route path="/print/timetable/:sectionId" element={<PrintTimetable />} />
+      <Route path="/print/receipt/:id" element={<PrintReceipt />} />
+      <Route path="/print/payslip/:id" element={<PrintPayslip />} />
+      <Route path="/print/certificate/:id" element={<PrintCertificate />} />
+      <Route path="/print/report-card/:studentId/:examId" element={<PrintReportCard />} />
+      <Route path="/print/register/:sectionId/:month" element={<PrintRegister />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/i18n" element={<LocaleQA />} />
       <Route path="/debug" element={<Debug />} />

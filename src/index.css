@@ -161,6 +161,32 @@
   }
 }
 
+/* ───────────────────────── Print (/print/*, Prompt 32) ─────────────────────────
+   The print routes render without the app shell. Each page sets its own @page size
+   (A4 portrait, or landscape for the register and the timetable); everything else is
+   handled with Tailwind's `print:` variant. */
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+  /* Module tints, status colours and shaded register cells must survive the printer's colour stripping. */
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* Long tables (the monthly register) repeat their header and never split a row. */
+  thead {
+    display: table-header-group;
+  }
+  tr,
+  img {
+    break-inside: avoid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
