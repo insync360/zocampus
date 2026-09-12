@@ -86,7 +86,15 @@ All three are web portals in one codebase, sharing **one app shell** (left sideb
 2. **Staff portal** (`/staff`): teachers mark attendance, update syllabus, post homework, enter marks and apply for leave. The **principal** uses the same shell with different navigation: Today dashboard, Academics, People, Money, Ask AI.
 3. **Admin console** (`/admin`): admin/HM, accountant and front office handle setup, students, staff, attendance registers, timetable, exams, communication, fees counter, admissions, payroll, reports and settings.
 
-**Desktop first:** design for a 1280–1440px laptop. No mobile layouts, phone frames or bottom tab bars until the responsive phase (Prompts 34–35). Use fluid grid/flex with max-widths. Never use fixed page widths.
+**Desktop first, then breakpoints.** Design for a 1280–1440px laptop, and add phone and tablet behaviour at the breakpoints below rather than rebuilding a screen. Use fluid grid/flex with max-widths; never fixed page widths.
+
+| Width | Shell | Layout |
+|---|---|---|
+| Phone (`<md`) | no sidebar; `BottomTabs`; compact `TopBar` (title or the parent's child switcher, bell, avatar); 16px padding | one column; sheets and full-screen dialogs |
+| Tablet (`md`–`lg`) | sidebar forced to the 64px rail | one column; 16px padding |
+| Desktop (`lg+`) | 240px sidebar, 28px padding | unchanged |
+
+`useIsPhone` / `useIsTablet` live in `src/lib/responsive.ts`.
 
 ## Design system (exact values, use everywhere)
 
@@ -176,6 +184,8 @@ All are demonstrated on `/styleguide`.
 | `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (dev mode only, `isDevMode()`), and "Sign out" → `/switch`. |
 
 **Shell layout:** top bar 60px (logo + school name + academic-year select · global search, where "/" focuses it · date, notification bell with the 5 latest, user menu). Sidebar 240px, collapsible to a 64px rail (collapsed rows get tooltips); the state is remembered. Content area uses 28px padding, max 1440px, centred; it scrolls, not the window. Active nav item = `bg-role-tint` + `text-role` + a 3px `bg-role` bar on the left. The admin and accountant menus are grouped by suite, with a square module-colour dot instead of an icon. The Ask AI item uses the `bg-ai` gradient icon. Page transitions: none.
+
+**On phones** (Prompt 34): `BottomTabs` shows the role's first five menu items, or four plus "More" when there are more. `SidePanel` becomes a 92dvh bottom sheet, `Dialog` goes full screen, `MasterDetail` becomes list → detail with "Back to list", `DataTable` renders a card list (pass `mobileCard` for a custom card), and the tab bar scrolls sideways below `lg`. `MarkAttendance` becomes a tap-to-cycle list (P → A → L) with press-and-hold for HD and LV. Controls are 48px through a `--spacing-control` override, small buttons keep 40px hit areas, tooltips open on tap, and sticky bars respect `env(safe-area-inset-bottom)`. **PWA:** `public/manifest.webmanifest`, a maskable icon, `public/sw.js` (registered in production only, never in dev), a role-accent `theme-color`, and "Install app" in the user menu. Print views stay page-shaped.
 
 ## Mock school (lives in `src/mock`)
 
@@ -380,7 +390,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 5 Console V1 | 17–23 | Done |
 | 6 Console V1.5–V2 | 24–29 | Done |
 | 7 Polish | 30–33 | Done |
-| 8 Responsive | 34–35 | — |
+| 8 Responsive | 34–35 | Prompt 34 done |
 
 ### Log
 - **Prompt 0**: Vite + React + TS + Tailwind v4 scaffold, `@/` alias, shadcn `components.json`, fonts, `src/mock` (school, stats, people, Sharma family), `src/lib/format.ts`.
@@ -616,3 +626,10 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **README:** how to run, the six demo users, `?dev=1`, pre-demo notes, the five demo scripts, and the Hindi/Kannada review flag.
   - **Demo walk-throughs:** 1 (parent), 3 (parent + principal) and 4 (office) pass in full. Demo 2 passes except keyboard-only marking, and Demo 5 except the admissions drag to Admitted.
   - **Needs a person:** admissions drag-and-drop, keyboard-only attendance, Radix reason/select paths, and Chrome's print dialog can't be driven by automation. The non-teaching staff Today is still the shared placeholder.
+- **Prompt 34** (responsive): Parent and staff portals on phones.
+  - **Shell:** sidebar hidden below `md` (rail on tablets), new `BottomTabs`, compact `TopBar` keeping the parent's child switcher, 16px padding below `lg`.
+  - **Patterns:** bottom-sheet `SidePanel`, full-screen `Dialog`, list → detail `MasterDetail`, card-list `DataTable` (`mobileCard`), side-scrolling tabs, and tap-to-cycle attendance marking.
+  - **Touch:** 48px controls below `md`, 40px hit areas for small buttons, tooltips on tap, safe-area insets on sticky bars.
+  - **PWA:** manifest, maskable icon, app-shell service worker (production only), theme colour, and "Install app".
+  - **Checked:** no horizontal scroll on any parent or staff route at 360 and 390px; 1280 and 1440 unchanged; `/i18n` still 0 missing of 1,432 keys.
+  - **Unverified:** real touch gestures, the service worker and the install prompt (they need a production build on HTTPS). Chrome clamps window width, so widths were checked in a same-origin iframe harness.
