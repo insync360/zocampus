@@ -76,7 +76,7 @@ function AskPage() {
   const recent = [...new Map([...questions].reverse().map((x) => [x.text.toLowerCase(), x])).values()].slice(0, 8)
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_280px] gap-6">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
       <section aria-label={t('ask.chatLabel')} className="mx-auto flex h-[calc(100vh-116px)] w-full max-w-[880px] min-w-0 flex-col">
         <header className="flex items-start justify-between gap-3 pb-4">
           <div className="min-w-0">

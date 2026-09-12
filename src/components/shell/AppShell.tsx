@@ -4,6 +4,7 @@ import { accentOf, ROLE_PROFILES, useSession } from '@/store'
 import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
+import { BottomTabs } from './BottomTabs'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
@@ -34,6 +35,9 @@ function useFirstLoad(pathname: string) {
 /**
  * The one shell for /parent/*, /staff/* and /admin/*: top bar (60px), sidebar (240px, collapsible to
  * a 64px rail) and a content area (28px padding, max 1440px, centred). Configured by the current role.
+ *
+ * Prompt 34: below 1024px the sidebar becomes the 64px rail, and below 768px it is replaced by a bottom
+ * tab bar (a flex sibling, so a page's sticky footer sits above it) with 16px content padding.
  */
 export default function AppShell({ portal }: { portal: Portal }) {
   const role = useSession((s) => s.currentRole)
@@ -70,7 +74,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1440px] p-7">
+          <div className="mx-auto w-full max-w-[1440px] p-4 lg:p-7">
             {/* Keyed by the path: another page starts with a clean error state. */}
             <ErrorBoundary key={pathname} homeHref={ROLE_PROFILES[role].home}>
               {loading ? <PageSkeleton /> : <Outlet />}
@@ -78,6 +82,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
           </div>
         </main>
       </div>
+      <BottomTabs role={role} />
     </div>
   )
 }

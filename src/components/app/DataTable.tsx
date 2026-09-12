@@ -1,7 +1,8 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Rows2, Rows4, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
+import { useIsPhone } from '@/lib/responsive'
 import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -73,6 +74,11 @@ interface DataTableProps<T> {
   rowClassName?: (row: T) => string | undefined
   /** Makes rows focusable and hands their key presses to the page (keyboard-driven entry). Rows get data-row-index. */
   onRowKeyDown?: (e: KeyboardEvent<HTMLTableRowElement>, row: T, index: number) => void
+  /**
+   * Phones (Prompt 34) show one card per row instead of a table. Without this the card falls back to the
+   * first visible column as its title plus the next three as label/value pairs.
+   */
+  mobileCard?: (row: T) => ReactNode
   className?: string
 }
 
@@ -103,6 +109,7 @@ export function DataTable<T>({
   controls = true,
   rowClassName,
   onRowKeyDown,
+  mobileCard,
   className,
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(initialSort ?? null)
@@ -112,6 +119,7 @@ export function DataTable<T>({
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(columns.filter((c) => c.defaultHidden).map((c) => c.id)))
   const [density, setDensity] = useState<Density>(defaultDensity)
   const t = useT('ui')
+  const phone = useIsPhone()
 
   const visibleColumns = columns.filter((c) => !hidden.has(c.id))
   const hideableColumns = columns.filter((c) => c.hideable !== false)
@@ -177,7 +185,7 @@ export function DataTable<T>({
       {(toolbar || controls) && (
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">{toolbar}</div>
-        {controls && (
+        {controls && !phone && (
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-control border border-line bg-paper p-0.5" role="group" aria-label={t('dataTable.rowDensity')}>
             {(
@@ -264,6 +272,82 @@ export function DataTable<T>({
         </div>
       )}
 
+      {phone ? (
+        pageRows.length === 0 ? (
+          <div className="rounded-card border border-line bg-paper">
+            {emptyState ?? <EmptyState compact title={t('dataTable.emptyTitle')} description={t('dataTable.emptyDescription')} />}
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2" aria-label={label}>
+            {pageRows.map((row) => {
+              const id = getRowId(row)
+              const isSelected = selected.has(id)
+              const [first, ...rest] = visibleColumns
+              const value = (col: Column<T>) => (col.cell ? col.cell(row) : (col.accessor?.(row) ?? '—'))
+              return (
+                <li
+                  key={id}
+                  className={cn('flex items-start gap-3 rounded-card border border-line bg-paper p-3', rowClassName?.(row), isSelected && 'bg-role-tint')}
+                >
+                  {selectable && (
+                    <span className="pt-0.5">
+                      <Checkbox aria-label={t('dataTable.selectRow')} checked={isSelected} onCheckedChange={(c) => toggleRow(id, c === true)} />
+                    </span>
+                  )}
+                  <div
+                    role={onRowClick ? 'button' : undefined}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              onRowClick(row)
+                            }
+                          }
+                        : undefined
+                    }
+                    className={cn('min-w-0 flex-1', onRowClick && 'cursor-pointer')}
+                  >
+                    {mobileCard ? (
+                      mobileCard(row)
+                    ) : (
+                      <>
+                        {first && <div className="text-sm font-semibold text-ink">{value(first)}</div>}
+                        {rest.length > 0 && (
+                          <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                            {rest.slice(0, 3).map((col) => (
+                              <Fragment key={col.id}>
+                                <dt className="text-xs font-semibold text-ink3">{col.header}</dt>
+                                <dd className="min-w-0 text-ink">{value(col)}</dd>
+                              </Fragment>
+                            ))}
+                          </dl>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+            {footerRow && (
+              <li className="rounded-card border border-line bg-paper2 p-3">
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                  {visibleColumns
+                    .filter((col) => footerRow[col.id] !== undefined && footerRow[col.id] !== null && footerRow[col.id] !== '')
+                    .map((col) => (
+                      <Fragment key={col.id}>
+                        <dt className="text-xs font-semibold text-ink3">{col.header}</dt>
+                        <dd className="min-w-0 font-bold text-ink">{footerRow[col.id]}</dd>
+                      </Fragment>
+                    ))}
+                </dl>
+              </li>
+            )}
+          </ul>
+        )
+      ) : (
       <div className="overflow-auto rounded-card border border-line bg-paper" style={{ maxHeight }}>
         <table className="w-full border-separate border-spacing-0 text-sm" aria-label={label}>
           <thead className="sticky top-0 z-10 bg-paper2">
@@ -381,6 +465,7 @@ export function DataTable<T>({
           )}
         </table>
       </div>
+      )}
 
       {pagination && sorted.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink3">

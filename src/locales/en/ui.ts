@@ -26,6 +26,7 @@ export default {
   // MasterDetail
   'masterDetail.hideList': 'Hide list',
   'masterDetail.showList': 'Show list',
+  'masterDetail.backToList': 'Back to list',
 
   // AttachmentPreview
   'attachment.downloaded': 'Attachment downloaded',

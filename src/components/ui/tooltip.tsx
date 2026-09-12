@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useIsPhone } from "@/lib/responsive"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 function TooltipProvider({
@@ -17,16 +18,53 @@ function TooltipProvider({
   )
 }
 
+/** Phones have no hover, so the trigger toggles the tooltip on tap (Prompt 34). */
+const TapContext = React.createContext<(() => void) | null>(null)
+
 function Tooltip({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const phone = useIsPhone()
+  const [tapOpen, setTapOpen] = React.useState(false)
+  const controlled = open !== undefined
+
+  if (!phone) {
+    return <TooltipPrimitive.Root data-slot="tooltip" open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} {...props} />
+  }
+
+  return (
+    <TapContext.Provider value={controlled ? null : () => setTapOpen((v) => !v)}>
+      <TooltipPrimitive.Root
+        data-slot="tooltip"
+        open={controlled ? open : tapOpen}
+        onOpenChange={(v) => {
+          if (!controlled) setTapOpen(v)
+          onOpenChange?.(v)
+        }}
+        {...props}
+      />
+    </TapContext.Provider>
+  )
 }
 
 function TooltipTrigger({
+  onClick,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  const tap = React.useContext(TapContext)
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onClick={(e) => {
+        onClick?.(e)
+        tap?.()
+      }}
+      {...props}
+    />
+  )
 }
 
 function TooltipContent({

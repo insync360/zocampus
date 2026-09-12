@@ -67,6 +67,10 @@ export default {
   parentOf: 'Parent of {children}',
   and: ' and ',
 
+  installApp: 'Install app',
+  installHint: 'Open your browser menu and choose “Add to Home screen” to install School OS.',
+  installed: 'School OS installed',
+
   skipToContent: 'Skip to content',
 
   'role.parent': 'Parent',

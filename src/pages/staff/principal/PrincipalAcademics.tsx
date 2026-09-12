@@ -320,7 +320,7 @@ function ExamsTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {exams.map((e) => (
           <ExamCard key={e.id} exam={e} selected={e.id === selected?.id} onSelect={() => setSelectedId(e.id)} />
         ))}
@@ -387,7 +387,7 @@ function ExamResults({ exam }: { exam: Exam }) {
   const chart = a.bySubject.map((s) => ({ name: subjectShort(s.subjectId), avg: s.avgPct == null ? null : round1(s.avgPct) }))
 
   return (
-    <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <SectionCard title={t('aca.results.classAverages')} aside={exam.name}>
         <table className="w-full text-sm">
           <caption className="sr-only">{t('aca.results.caption', { exam: exam.name })}</caption>

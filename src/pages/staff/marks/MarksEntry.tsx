@@ -415,7 +415,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
       <PageHeader module="aca" title={c('marks')} subtitle={`${exam.name} · ${label}`} actions={actions} />
       {selectors}
 
-      <section aria-label={t('summary.aria')} className="mb-4 grid grid-cols-4 divide-x divide-line rounded-card border border-line bg-paper">
+      <section aria-label={t('summary.aria')} className="mb-4 grid grid-cols-2 divide-x divide-line rounded-card border border-line bg-paper lg:grid-cols-4">
         <SummaryCell label={t('summary.max')} value={String(max)} sub={maxSub} />
         <SummaryCell label={t('summary.date')} value={examDate} sub={exam.name} />
         <div className="min-w-0 px-5 py-3.5">

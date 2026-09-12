@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useIsPhone } from '@/lib/responsive'
 import { useT } from '@/i18n'
 import {
   Sheet,
@@ -24,27 +25,35 @@ interface SidePanelProps {
   children: ReactNode
 }
 
-/** Right-side drawer. The default container for forms. */
+/** Right-side drawer, and the default container for forms. On phones it becomes a full-height bottom sheet (Prompt 34). */
 export function SidePanel({ open, onOpenChange, title, description, size = 'default', footer, children }: SidePanelProps) {
   const c = useT('common')
+  const phone = useIsPhone()
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        side="right"
+        side={phone ? 'bottom' : 'right'}
         {...(description ? {} : { 'aria-describedby': undefined })}
         showCloseButton={false}
         className={cn(
-          'w-full gap-0 rounded-l-panel p-0',
-          size === 'wide' ? 'max-w-[640px] sm:max-w-[640px]' : 'max-w-[480px] sm:max-w-[480px]',
+          'w-full gap-0 p-0',
+          phone
+            ? 'h-[92dvh] max-h-[92dvh] max-w-none rounded-t-panel sm:max-w-none'
+            : cn('rounded-l-panel', size === 'wide' ? 'max-w-[640px] sm:max-w-[640px]' : 'max-w-[480px] sm:max-w-[480px]'),
         )}
       >
-        <SheetHeader className="gap-1 border-b border-line px-6 py-5 pr-14">
+        <SheetHeader className={cn('gap-1 border-b border-line py-5 pr-14', phone ? 'px-4' : 'px-6')}>
           <SheetTitle className="text-lg font-bold text-ink">{title}</SheetTitle>
           {description && <SheetDescription className="text-ink3">{description}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className={cn('min-h-0 flex-1 overflow-y-auto py-5', phone ? 'px-4' : 'px-6')}>{children}</div>
         {footer && (
-          <SheetFooter className="mt-0 flex-row justify-end gap-2 border-t border-line bg-paper px-6 py-4">
+          <SheetFooter
+            className={cn(
+              'mt-0 flex-row justify-end gap-2 border-t border-line bg-paper py-4',
+              phone ? 'px-4 pb-[max(1rem,env(safe-area-inset-bottom))]' : 'px-6',
+            )}
+          >
             {footer}
           </SheetFooter>
         )}

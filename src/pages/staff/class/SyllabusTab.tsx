@@ -188,7 +188,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
 
   return (
     <>
-      <div className="grid grid-cols-[minmax(0,65fr)_minmax(0,35fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
         <DataTable
           label={t('syl.tableLabel', { label })}
           data={chapters}

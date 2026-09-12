@@ -184,7 +184,7 @@ export default function ParentHome() {
     <>
       <PageHeader title={t('home.title', { name: child.firstName })} subtitle={formatDateLong(TODAY)} />
 
-      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* ── Left column (40%) ── */}
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label={t('home.details', { name: child.firstName })} className="rounded-card bg-role-tint p-5 ring-1 ring-role/15 ring-inset">

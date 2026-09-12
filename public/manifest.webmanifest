@@ -1,0 +1,18 @@
+{
+  "name": "School OS · Aarambh Public School",
+  "short_name": "School OS",
+  "description": "One app for the whole school: attendance, homework, marks, fees and messages.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "background_color": "#F4F6FB",
+  "theme_color": "#4338CA",
+  "icons": [
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

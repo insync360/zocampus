@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Check, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useIsPhone } from '@/lib/responsive'
 import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,25 +30,42 @@ interface DialogProps {
   size?: keyof typeof SIZES
 }
 
-/** Centered modal for confirmations and short flows. Use SidePanel for forms. */
+/** Centered modal for confirmations and short flows; full-screen on phones (Prompt 34). Use SidePanel for forms. */
 export function Dialog({ open, onOpenChange, title, description, children, footer, steps, currentStep = 0, size = 'md' }: DialogProps) {
   const c = useT('common')
+  const phone = useIsPhone()
   return (
     <UIDialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         {...(description ? {} : { 'aria-describedby': undefined })}
         showCloseButton={false}
-        className={cn('gap-0 rounded-panel p-0', SIZES[size])}
+        className={cn(
+          'gap-0 p-0',
+          phone
+            ? 'top-0 left-0 flex h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col rounded-none border-0 sm:max-w-none'
+            : cn('rounded-panel', SIZES[size]),
+        )}
       >
-        <div className="px-6 pt-6 pb-4">
+        <div className={cn('pb-4', phone ? 'shrink-0 px-4 pt-4' : 'px-6 pt-6')}>
           {steps && <StepIndicator steps={steps} current={currentStep} className="mb-5 pr-8" />}
           <DialogHeader className="pr-8 text-left">
             <DialogTitle className="text-lg font-bold text-ink">{title}</DialogTitle>
             {description && <DialogDescription className="text-ink3">{description}</DialogDescription>}
           </DialogHeader>
         </div>
-        {children && <div className="max-h-[60vh] overflow-y-auto px-6 pb-5">{children}</div>}
-        {footer && <DialogFooter className="border-t border-line px-6 py-4">{footer}</DialogFooter>}
+        {children && (
+          <div className={cn('overflow-y-auto pb-5', phone ? 'min-h-0 flex-1 px-4' : 'max-h-[60vh] px-6')}>{children}</div>
+        )}
+        {footer && (
+          <DialogFooter
+            className={cn(
+              'border-t border-line',
+              phone ? 'shrink-0 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'px-6 py-4',
+            )}
+          >
+            {footer}
+          </DialogFooter>
+        )}
         {/* The primitive's own close button, with a translated label. */}
         <DialogClose className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
           <XIcon />

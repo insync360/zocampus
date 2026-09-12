@@ -22,6 +22,7 @@ const hi: Translation<typeof en> = {
 
   'masterDetail.hideList': 'सूची छिपाएँ',
   'masterDetail.showList': 'सूची दिखाएँ',
+  'masterDetail.backToList': 'सूची पर वापस जाएँ',
 
   'attachment.downloaded': 'अटैचमेंट डाउनलोड हो गया',
   'attachment.demo': 'डेमो दस्तावेज़ का पूर्वावलोकन',

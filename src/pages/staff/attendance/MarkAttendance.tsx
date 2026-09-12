@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CheckCheck, Keyboard, Pencil, Search, StickyNote } from 'lucide-react'
+import { CheckCheck, Hand, Keyboard, Pencil, Search, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateLong, formatTime, parseISODate } from '@/lib/format'
+import { useIsPhone } from '@/lib/responsive'
 import { translate, useT, type Key, type TFunction } from '@/i18n'
 import {
   fullName,
@@ -62,6 +63,8 @@ const LEAVE_REASONS: Record<string, Key<'teacher'>> = {
   Other: 'leaveReason.other',
 }
 const asMark = (s: AttendanceStatus): MarkStatus => (s === 'holiday' ? 'present' : s)
+/** What a tap cycles through on a phone. Half day and leave come from a press and hold. */
+const TAP_CYCLE: MarkStatus[] = ['present', 'absent', 'late']
 
 /** /staff/attendance/mark/:sectionId?period=n[&date=YYYY-MM-DD] */
 export default function MarkAttendance() {
@@ -115,7 +118,11 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   const [reason, setReason] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [holdTarget, setHoldTarget] = useState<Student | null>(null)
   const editable = !submitted || editing
+  const phone = useIsPhone()
+  const holdTimer = useRef<number | null>(null)
+  const held = useRef(false)
 
   const q = query.trim().toLowerCase()
   const rows = roster.filter((s) => !q || fullName(s).toLowerCase().includes(q) || String(s.rollNo).startsWith(q))
@@ -139,6 +146,28 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
 
   function setStatus(id: string, status: MarkStatus) {
     if (editable) setStatuses((prev) => ({ ...prev, [id]: status }))
+  }
+
+  // Phones (Prompt 34): tap a row to cycle Present → Absent → Late, press and hold for half day or leave.
+  function cycleStatus(id: string) {
+    const i = TAP_CYCLE.indexOf(statuses[id])
+    setStatus(id, TAP_CYCLE[(i + 1) % TAP_CYCLE.length])
+  }
+
+  function startHold(student: Student) {
+    if (!editable) return
+    held.current = false
+    holdTimer.current = window.setTimeout(() => {
+      held.current = true
+      setHoldTarget(student)
+    }, 500)
+  }
+
+  function endHold() {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current)
+      holdTimer.current = null
+    }
   }
 
   function onRowKeyDown(e: KeyboardEvent<HTMLTableRowElement>, row: Student, index: number) {
@@ -349,35 +378,93 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       </div>
       {editable && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-ink3">
-          <Keyboard className="size-3.5 shrink-0" aria-hidden />
-          {t('mark.keyboard', { keys: STATUSES.map((s) => s.hotkey.toUpperCase()).join(' ') })}
+          {phone ? (
+            <Hand className="size-3.5 shrink-0" aria-hidden />
+          ) : (
+            <Keyboard className="size-3.5 shrink-0" aria-hidden />
+          )}
+          {phone ? t('mark.tapHint') : t('mark.keyboard', { keys: STATUSES.map((s) => s.hotkey.toUpperCase()).join(' ') })}
         </p>
       )}
       {carried > 0 && <p className="mt-1 text-xs text-ink3">{t('mark.carried', { count: carried })}</p>}
 
-      <div ref={tableRef} className="mt-3">
-        <DataTable
-          label={t('mark.tableLabel', { title })}
-          data={rows}
-          columns={columns}
-          getRowId={(s) => s.id}
-          pagination={false}
-          controls={false}
-          maxHeight="none"
-          rowClassName={(s) => cn(META[statuses[s.id]].tint, 'scroll-mt-2 scroll-mb-24')}
-          onRowKeyDown={onRowKeyDown}
-          emptyState={
-            <EmptyState
-              compact
-              title={q ? t('mark.noMatch', { query: query.trim() }) : t('mark.noMatchAny')}
-              description={t('mark.noMatchDesc')}
-              action={{ label: c('clearSearch'), onClick: () => setQuery('') }}
-            />
-          }
-        />
-      </div>
+      {phone ? (
+        <ul className="mt-3 flex flex-col gap-2" aria-label={t('mark.tableLabel', { title })}>
+          {rows.length === 0 ? (
+            <li className="rounded-card border border-line bg-paper">
+              <EmptyState
+                compact
+                title={q ? t('mark.noMatch', { query: query.trim() }) : t('mark.noMatchAny')}
+                description={t('mark.noMatchDesc')}
+                action={{ label: c('clearSearch'), onClick: () => setQuery('') }}
+              />
+            </li>
+          ) : (
+            rows.map((s) => {
+              const meta = META[statuses[s.id]]
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    aria-label={t('mark.statusAria', { name: fullName(s) })}
+                    onPointerDown={() => startHold(s)}
+                    onPointerUp={endHold}
+                    onPointerLeave={endHold}
+                    onPointerCancel={endHold}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (held.current) {
+                        held.current = false
+                        return
+                      }
+                      cycleStatus(s.id)
+                    }}
+                    className={cn(
+                      'flex min-h-14 w-full items-center gap-3 rounded-card border border-line p-3 text-left select-none',
+                      meta.tint,
+                      editable ? 'cursor-pointer' : 'cursor-default',
+                    )}
+                  >
+                    <span className="w-6 shrink-0 text-right text-sm font-semibold text-ink2 tabular-nums">{s.rollNo}</span>
+                    <Avatar name={fullName(s)} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-ink">{fullName(s)}</span>
+                      <span className="block text-xs text-ink3">{meta.label}</span>
+                    </span>
+                    <span aria-hidden className={cn('inline-flex h-8 min-w-11 items-center justify-center rounded-control px-2 text-sm font-bold', meta.active)}>
+                      {meta.short}
+                    </span>
+                  </button>
+                </li>
+              )
+            })
+          )}
+        </ul>
+      ) : (
+        <div ref={tableRef} className="mt-3">
+          <DataTable
+            label={t('mark.tableLabel', { title })}
+            data={rows}
+            columns={columns}
+            getRowId={(s) => s.id}
+            pagination={false}
+            controls={false}
+            maxHeight="none"
+            rowClassName={(s) => cn(META[statuses[s.id]].tint, 'scroll-mt-2 scroll-mb-24')}
+            onRowKeyDown={onRowKeyDown}
+            emptyState={
+              <EmptyState
+                compact
+                title={q ? t('mark.noMatch', { query: query.trim() }) : t('mark.noMatchAny')}
+                description={t('mark.noMatchDesc')}
+                action={{ label: c('clearSearch'), onClick: () => setQuery('') }}
+              />
+            }
+          />
+        </div>
+      )}
 
-      <div className="sticky bottom-0 z-10 -mx-7 -mb-7 mt-6 border-t border-line bg-paper/95 px-7 py-3 backdrop-blur">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-6 border-t border-line bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:-mx-7 lg:-mb-7 lg:px-7 lg:pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 text-sm text-ink2">{footerSummary}</p>
           {!submitted ? (
@@ -482,6 +569,42 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
               {t(r.key)}
             </button>
           ))}
+        </div>
+      </Dialog>
+
+      {/* Press and hold on a phone: the two statuses a tap doesn't cycle through. */}
+      <Dialog
+        open={holdTarget !== null}
+        onOpenChange={(open) => !open && setHoldTarget(null)}
+        size="sm"
+        title={t('mark.moreStatuses')}
+        description={holdTarget ? `${fullName(holdTarget)} · ${c('rollNo', { roll: holdTarget.rollNo })}` : undefined}
+      >
+        <div role="radiogroup" aria-label={holdTarget ? t('mark.statusAria', { name: fullName(holdTarget) }) : t('mark.moreStatuses')} className="grid gap-2">
+          {STATUSES.map((s) => {
+            const on = holdTarget ? statuses[holdTarget.id] === s.key : false
+            return (
+              <button
+                key={s.key}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  if (holdTarget) setStatus(holdTarget.id, s.key)
+                  setHoldTarget(null)
+                }}
+                className={cn(
+                  'flex min-h-control cursor-pointer items-center gap-3 rounded-control border px-3 py-2 text-left text-sm font-semibold',
+                  on ? 'border-role bg-role-tint text-role' : 'border-line text-ink2 hover:bg-paper2',
+                )}
+              >
+                <span aria-hidden className={cn('inline-flex h-7 min-w-9 items-center justify-center rounded px-2 text-xs font-bold', s.active)}>
+                  {s.short}
+                </span>
+                {t(`mark.status.${s.key}`)}
+              </button>
+            )
+          })}
         </div>
       </Dialog>
     </>

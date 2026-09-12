@@ -69,7 +69,7 @@ export function LeaveTab({ staffId }: { staffId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-end gap-3">
+      <div className="grid items-end gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
         {balance.map((b) => {
           const pending = pendingDays(b.type)
           return (

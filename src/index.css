@@ -161,6 +161,24 @@
   }
 }
 
+/* ───────────────────────── Phones (Prompt 34) ─────────────────────────
+   Below md (768px) controls grow to 48px, so every tap target clears the 48px minimum:
+   h-control / size-control read --spacing-control, so one override covers buttons, inputs
+   and selects. Small buttons keep their look but get a 40px hit area. Desktop (≥1024px)
+   and tablets are untouched. */
+@media (max-width: 767px) {
+  :root {
+    --spacing-control: 48px;
+  }
+  [data-slot="button"][data-size="sm"],
+  [data-slot="button"][data-size="icon-sm"] {
+    min-height: 40px;
+  }
+  [data-slot="button"][data-size="icon-sm"] {
+    min-width: 40px;
+  }
+}
+
 /* ───────────────────────── Print (/print/*, Prompt 32) ─────────────────────────
    The print routes render without the app shell. Each page sets its own @page size
    (A4 portrait, or landscape for the register and the timetable); everything else is

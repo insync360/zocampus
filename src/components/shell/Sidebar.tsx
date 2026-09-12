@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MODULES } from '@/lib/design'
+import { useIsTablet } from '@/lib/responsive'
 import { fullName, getChildrenOf, getInbox, sectionLabel, type Student } from '@/mock'
 import { useLiveData, useSession, type AppRole } from '@/store'
 import { useT } from '@/i18n'
@@ -23,6 +24,9 @@ export function Sidebar({ role }: { role: AppRole }) {
   const toggle = useSession((s) => s.toggleSidebar)
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
+  // Tablets always use the 64px rail (Prompt 34); phones hide the sidebar and use the bottom tabs.
+  const tablet = useIsTablet()
+  const railed = collapsed || tablet
 
   const groups = visibleNav(role, activeModules)
   const active = findActiveItem(groups, pathname)
@@ -35,7 +39,7 @@ export function Sidebar({ role }: { role: AppRole }) {
       item={item}
       label={item.labelKey ? t(item.labelKey) : item.label}
       active={active?.to === item.to}
-      collapsed={collapsed}
+      collapsed={railed}
       dot={isConsole}
       badge={item.badge === 'inbox' ? inboxUnread : 0}
     />
@@ -44,11 +48,14 @@ export function Sidebar({ role }: { role: AppRole }) {
   return (
     <aside
       aria-label={t('mainNavigation')}
-      className={cn('flex h-full shrink-0 flex-col border-r border-line bg-paper transition-[width] duration-150', collapsed ? 'w-16' : 'w-60')}
+      className={cn(
+        'hidden h-full shrink-0 flex-col border-r border-line bg-paper transition-[width] duration-150 md:flex',
+        railed ? 'w-16' : 'w-60',
+      )}
     >
       {role === 'parent' && (
         <div className="border-b border-line p-3">
-          <ChildSwitcher collapsed={collapsed} />
+          <ChildSwitcher collapsed={railed} />
         </div>
       )}
 
@@ -56,8 +63,8 @@ export function Sidebar({ role }: { role: AppRole }) {
         {groups
           .filter((g) => !g.bottom)
           .map((g, i) => (
-            <div key={g.label ?? i} className={cn(i > 0 && (collapsed ? 'mt-2 border-t border-line pt-2' : 'mt-4'))}>
-              {g.label && !collapsed && <p className="px-3 pb-1 text-[11px] font-bold tracking-wider text-ink3 uppercase">{g.label}</p>}
+            <div key={g.label ?? i} className={cn(i > 0 && (railed ? 'mt-2 border-t border-line pt-2' : 'mt-4'))}>
+              {g.label && !railed && <p className="px-3 pb-1 text-[11px] font-bold tracking-wider text-ink3 uppercase">{g.label}</p>}
               <div className="space-y-0.5">{g.items.map(renderItem)}</div>
             </div>
           ))}
@@ -65,19 +72,22 @@ export function Sidebar({ role }: { role: AppRole }) {
 
       <div className="space-y-0.5 border-t border-line px-2 py-2">
         {groups.filter((g) => g.bottom).flatMap((g) => g.items.map(renderItem))}
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
-          aria-expanded={!collapsed}
-          className={cn(
-            'flex h-9 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm font-medium text-ink3 hover:bg-paper2 hover:text-ink',
-            collapsed && 'justify-center px-0',
-          )}
-        >
-          {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
-          {!collapsed && t('collapse')}
-        </button>
+        {/* On a tablet the rail is the layout, so there is nothing to collapse. */}
+        {!tablet && (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+            aria-expanded={!collapsed}
+            className={cn(
+              'flex h-9 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm font-medium text-ink3 hover:bg-paper2 hover:text-ink',
+              collapsed && 'justify-center px-0',
+            )}
+          >
+            {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
+            {!collapsed && t('collapse')}
+          </button>
+        )}
       </div>
     </aside>
   )
@@ -133,8 +143,11 @@ function NavRow({ item, label, active, collapsed, dot, badge }: { item: NavItem;
   )
 }
 
-/** Parent only: which child the portal shows. */
-function ChildSwitcher({ collapsed }: { collapsed: boolean }) {
+/**
+ * Parent only: which child the portal shows. In the sidebar (or its rail) on tablets and desktops;
+ * `compact` puts the same control in the top bar on phones, where there is no sidebar.
+ */
+export function ChildSwitcher({ collapsed = false, compact = false }: { collapsed?: boolean; compact?: boolean }) {
   const t = useT('shell')
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
@@ -150,22 +163,30 @@ function ChildSwitcher({ collapsed }: { collapsed: boolean }) {
       <DropdownMenuTrigger
         aria-label={t('viewingChild', { child: label(current) })}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-2.5 rounded-control border border-line bg-paper p-2 text-left hover:bg-paper2',
-          collapsed && 'justify-center border-0 p-1',
+          'flex cursor-pointer items-center gap-2.5 rounded-control border border-line bg-paper text-left hover:bg-paper2',
+          compact ? 'min-h-11 min-w-0 px-2 py-1.5' : 'w-full p-2',
+          collapsed && !compact && 'justify-center border-0 p-1',
         )}
       >
-        <Avatar name={fullName(current)} size={collapsed ? 'sm' : 'md'} />
-        {!collapsed && (
+        <Avatar name={fullName(current)} size={collapsed && !compact ? 'sm' : compact ? 'sm' : 'md'} />
+        {compact ? (
           <>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-semibold text-ink3">{t('viewing')}</span>
-              <span className="block truncate text-sm font-bold text-ink">{label(current)}</span>
-            </span>
+            <span className="min-w-0 truncate text-sm font-bold text-ink">{label(current)}</span>
             <ChevronsUpDown className="size-4 shrink-0 text-ink3" aria-hidden />
           </>
+        ) : (
+          !collapsed && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold text-ink3">{t('viewing')}</span>
+                <span className="block truncate text-sm font-bold text-ink">{label(current)}</span>
+              </span>
+              <ChevronsUpDown className="size-4 shrink-0 text-ink3" aria-hidden />
+            </>
+          )
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side={collapsed ? 'right' : 'bottom'} className="w-56">
+      <DropdownMenuContent align="start" side={collapsed && !compact ? 'right' : 'bottom'} className="w-56">
         <DropdownMenuLabel className="text-xs text-ink3">{t('yourChildren')}</DropdownMenuLabel>
         {children.map((c) => (
           <DropdownMenuItem

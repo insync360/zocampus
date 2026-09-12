@@ -228,6 +228,9 @@ const kn: Translation<typeof en> = {
   'hw.imageAttached': 'ಚಿತ್ರ · ಲಗತ್ತಿಸಲಾಗಿದೆ',
   'hw.remove': '{name} ತೆಗೆದುಹಾಕಿ',
   'hw.attach': 'ಫೈಲ್ ಲಗತ್ತಿಸಿ',
+
+  'mark.tapHint': 'ಸ್ಥಿತಿ ಬದಲಿಸಲು ವಿದ್ಯಾರ್ಥಿಯ ಮೇಲೆ ಟ್ಯಾಪ್ ಮಾಡಿ: ಹಾಜರು → ಗೈರು → ತಡವಾಗಿ. ಅರ್ಧ ದಿನ ಅಥವಾ ರಜೆಗೆ ಒತ್ತಿ ಹಿಡಿಯಿರಿ.',
+  'mark.moreStatuses': 'ಸ್ಥಿತಿ ಆಯ್ಕೆಮಾಡಿ',
 }
 
 export default kn
