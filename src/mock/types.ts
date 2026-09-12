@@ -569,6 +569,9 @@ export interface ScheduledCircular {
   /** "2026-09-11T08:00" */
   scheduledFor: string
   reach: { recipients: number; whatsapp: number; sms: number }
+  /** Set when it was written from a message template, so parents can read it in Hindi or Kannada. */
+  templateId?: string
+  templateVars?: Record<string, string>
 }
 
 export type TemplateLang = 'en' | 'hi' | 'kn'

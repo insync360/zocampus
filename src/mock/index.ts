@@ -313,7 +313,12 @@ export function getInbox(role: RoleKey): Announcement[] {
 export interface NotificationItem {
   id: string
   kind: 'announcement' | 'approval' | 'payment' | 'task'
+  /** English fallback; circular titles are data and stay as written. */
   title: string
+  /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending'
+  /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
+  titleVars?: Record<string, string>
   /** ISO date-time */
   at: string
   module: ModuleKey
@@ -330,13 +335,23 @@ export function getNotifications(role: RoleKey, userId?: string): NotificationIt
 
   if (role === 'principal' || role === 'admin') {
     for (const l of leaveRequests.filter((x) => x.status === 'pending')) {
-      items.push({ id: `n-${l.id}`, kind: 'approval', title: `${getStaff(l.staffId)?.name} requested ${l.type} leave`, at: `${l.appliedOn}T09:00`, module: 'hr', unread: true, refId: l.id })
+      const who = getStaff(l.staffId)?.name ?? l.staffId
+      items.push({
+        id: `n-${l.id}`, kind: 'approval', title: `${who} requested ${l.type} leave`,
+        titleKey: 'notice.leave', titleVars: { name: who, leaveType: l.type },
+        at: `${l.appliedOn}T09:00`, module: 'hr', unread: true, refId: l.id,
+      })
     }
   }
   if (role === 'accountant' || role === 'admin') {
     for (const p of payments.filter((x) => x.date === TODAY_ISO)) {
       const s = getStudent(p.studentId)
-      items.push({ id: `n-${p.id}`, kind: 'payment', title: `${formatINR(p.amount)} received from ${s ? fullName(s) : p.studentId}`, at: `${p.date}T10:00`, module: 'fin', unread: false, refId: p.id })
+      const from = s ? fullName(s) : p.studentId
+      items.push({
+        id: `n-${p.id}`, kind: 'payment', title: `${formatINR(p.amount)} received from ${from}`,
+        titleKey: 'notice.payment', titleVars: { amount: formatINR(p.amount), name: from },
+        at: `${p.date}T10:00`, module: 'fin', unread: false, refId: p.id,
+      })
     }
   }
   if (role === 'teacher' && userId) {
@@ -347,7 +362,12 @@ export function getNotifications(role: RoleKey, userId?: string): NotificationIt
           getStudentsBySection(sec).some((st) => marks.find((m) => m.examId === exam.id && m.studentId === st.id && m.subjectId === subjectId)?.marks == null),
         )
         if (pending.length) {
-          items.push({ id: `n-${exam.id}-${subjectId}`, kind: 'task', title: `${exam.name}: ${getSubject(subjectId)?.name} marks pending for ${pending.map(sectionLabel).join(', ')}`, at: `${TODAY_ISO}T08:00`, module: 'aca', unread: true, refId: exam.id })
+          const vars = { exam: exam.name, subject: getSubject(subjectId)?.name ?? '', classes: pending.map(sectionLabel).join(', ') }
+          items.push({
+            id: `n-${exam.id}-${subjectId}`, kind: 'task', title: `${vars.exam}: ${vars.subject} marks pending for ${vars.classes}`,
+            titleKey: 'notice.marksPending', titleVars: vars,
+            at: `${TODAY_ISO}T08:00`, module: 'aca', unread: true, refId: exam.id,
+          })
         }
       }
     }

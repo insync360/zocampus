@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Languages, LogOut, Repeat } from 'lucide-react'
+import { isDevMode } from '@/lib/dev'
 import { getChildrenOf, sectionLabel } from '@/mock'
 import { useSession } from '@/store'
 import { isConsoleRole, LANGUAGE_NAME, LANGUAGES, translate, useT, type Lang } from '@/i18n'
@@ -18,7 +19,7 @@ import { toast } from './Toast'
 
 /**
  * Signed-in user with a dropdown: language (applies instantly to the parent and staff portals and is remembered
- * per user; the console stays in English), "Switch role" (development builds only) and sign out.
+ * per user; the console stays in English), "Switch role" (development builds, or `?dev=1`) and sign out.
  */
 export function UserMenu() {
   const t = useT('shell')
@@ -74,7 +75,7 @@ export function UserMenu() {
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        {import.meta.env.DEV && (
+        {isDevMode() && (
           <DropdownMenuItem onSelect={() => navigate('/switch')}>
             <Repeat />
             {t('switchRole')}

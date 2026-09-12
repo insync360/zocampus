@@ -53,6 +53,9 @@ const hi: Translation<typeof en> = {
   markedRead: 'सूचनाएँ पढ़ी हुई मानी गईं',
   viewAll: 'सभी देखें',
   unreadDot: 'अपठित',
+  'notice.leave': '{name} ने {type} का अनुरोध किया',
+  'notice.payment': '{name} से {amount} मिले',
+  'notice.marksPending': '{exam}: {classes} के लिए {subject} के अंक बाकी हैं',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

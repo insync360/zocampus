@@ -55,6 +55,9 @@ const LAST_MONTH = (() => {
   return formatMonthYear(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`).split(' ')[0]
 })()
 
+/** What a template's non-student variables are worth when the circular is sent; dates are reformatted per language. */
+const SENT_VARS: Record<string, string> = { date: TODAY_ISO, month: LAST_MONTH }
+
 /** "98450 12345" or "+91 9845012345" → "9845012345"; anything that isn't an Indian mobile → null. */
 function phoneOf(raw: string) {
   const d = raw.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
@@ -219,6 +222,12 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   /** The in-app circular: variables filled with the class where the audience gives one, otherwise "your child". */
   const appBody = () => renderVars(body.trim(), { ...GENERIC_VALUES, ...(kind === 'class' ? { class: value } : kind === 'section' ? { class: sectionLabel(value) } : {}) })
 
+  /** A circular still in its template's words keeps the link, so parents get "Translate" on it (Prompt 33). */
+  const templateLink = () =>
+    fromTemplate && template
+      ? { templateId: template.id, templateVars: Object.fromEntries(used.filter((v) => v in SENT_VARS).map((v) => [v, SENT_VARS[v]])) }
+      : {}
+
   function openSend() {
     setTried(true)
     if (errors.title || errors.body || errors.audience) return
@@ -227,7 +236,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
 
   function send() {
     if (!reach) return
-    const a = sendCircular({ title: title.trim(), body: appBody(), audience, channels, attachmentName: file?.name, sentBy: 'Office', reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms } })
+    const a = sendCircular({ title: title.trim(), body: appBody(), audience, channels, attachmentName: file?.name, sentBy: 'Office', ...templateLink(), reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms } })
     toast.success('Circular sent', { description: `${audience} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]}` })
     reset()
     onSent(a.id)
@@ -243,6 +252,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
       channels,
       attachmentName: file?.name,
       sentBy: 'Office',
+      ...templateLink(),
       scheduledFor: `${schedDate}T${schedTime}`,
       reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms },
     })

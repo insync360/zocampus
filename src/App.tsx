@@ -2,7 +2,6 @@ import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Styleguide from '@/pages/styleguide/Styleguide'
 import RoleSwitcher from '@/pages/switch/RoleSwitcher'
-import Debug from '@/pages/debug/Debug'
 import LocaleQA from '@/pages/i18n/LocaleQA'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import ParentHome from '@/pages/parent/ParentHome'
@@ -159,7 +158,6 @@ export default function App() {
       <Route path="/print/register/:sectionId/:month" element={<PrintRegister />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/i18n" element={<LocaleQA />} />
-      <Route path="/debug" element={<Debug />} />
       <Route path="*" element={<Navigate to="/switch" replace />} />
     </Routes>
   )

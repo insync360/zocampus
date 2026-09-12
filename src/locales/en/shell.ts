@@ -53,6 +53,9 @@ export default {
   markedRead: 'Notifications marked as read',
   viewAll: 'View all',
   unreadDot: 'Unread',
+  'notice.leave': '{name} requested {type}',
+  'notice.payment': '{amount} received from {name}',
+  'notice.marksPending': '{exam}: {subject} marks pending for {classes}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

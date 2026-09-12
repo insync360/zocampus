@@ -53,6 +53,9 @@ const kn: Translation<typeof en> = {
   markedRead: 'ಅಧಿಸೂಚನೆಗಳನ್ನು ಓದಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ',
   viewAll: 'ಎಲ್ಲವನ್ನೂ ನೋಡಿ',
   unreadDot: 'ಓದಿಲ್ಲ',
+  'notice.leave': '{name} ಅವರು {type} ಕೋರಿದ್ದಾರೆ',
+  'notice.payment': '{name} ಅವರಿಂದ {amount} ಸ್ವೀಕೃತ',
+  'notice.marksPending': '{exam}: {classes} ಗೆ {subject} ಅಂಕಗಳು ಬಾಕಿ',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

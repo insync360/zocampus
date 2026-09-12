@@ -246,6 +246,7 @@ const kn: Translation<typeof en> = {
   'ask.chatLabel': 'AI ಕೇಳಿ ಚಾಟ್',
   'ask.title': 'AI ಕೇಳಿ',
   'ask.subtitle': 'ಉತ್ತರಗಳು ನಿಮ್ಮ ಶಾಲೆಯ ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ಬಳಸುತ್ತವೆ',
+  'ask.englishNote': 'ಸದ್ಯಕ್ಕೆ ಉತ್ತರಗಳು ಮತ್ತು ಸೂಚಿತ ಪ್ರಶ್ನೆಗಳು ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿವೆ.',
   'ask.newChat': 'ಹೊಸ ಚಾಟ್',
   'ask.newChatStarted': 'ಹೊಸ ಚಾಟ್ ಆರಂಭವಾಗಿದೆ',
   'ask.newChatDesc': 'ನಿಮ್ಮ ಹಿಂದಿನ ಪ್ರಶ್ನೆಗಳನ್ನು ತೆಗೆದುಹಾಕಲಾಗಿದೆ.',

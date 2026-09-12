@@ -85,6 +85,8 @@ function AskPage() {
               <span className="text-ai">{t('ask.title')}</span>
             </h1>
             <p className="mt-1 text-sm text-ink3">{t('ask.subtitle')}</p>
+            {/* The mocked answers and suggestions are English content, so say so rather than half-translate them. */}
+            {t.lang !== 'en' && <p className="mt-1 text-xs text-ink3">{t('ask.englishNote')}</p>}
           </div>
           {questions.length > 0 && (
             <Button

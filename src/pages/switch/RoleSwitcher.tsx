@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowRight, Bell, BookOpen, IdCard, IndianRupee, Settings2, Users, type LucideIcon } from 'lucide-react'
 import { ROLE_ACCENTS } from '@/lib/design'
+import { isDevMode } from '@/lib/dev'
 import { formatDateLong } from '@/lib/format'
 import { school, TODAY } from '@/mock'
 import { accentOf, ROLE_PROFILES, useSession, type AppRole } from '@/store'
@@ -14,6 +15,10 @@ export default function RoleSwitcher() {
   const navigate = useNavigate()
   const signInAs = useSession((s) => s.signInAs)
   const currentRole = useSession((s) => s.currentRole)
+
+  // Switching roles is a development tool (Prompt 33). Once someone is signed in, a production build reopens the
+  // switcher only with ?dev=1; signed out, it is still the way in.
+  if (!isDevMode() && currentRole) return <Navigate to={ROLE_PROFILES[currentRole].home} replace />
 
   function choose(role: AppRole) {
     const profile = signInAs(role)
@@ -94,9 +99,6 @@ export default function RoleSwitcher() {
           <span>Demo data only. Nothing leaves this browser.</span>
           <Link to="/styleguide" className="font-semibold text-ink2 hover:text-ink hover:underline">
             Design system
-          </Link>
-          <Link to="/debug" className="font-semibold text-ink2 hover:text-ink hover:underline">
-            Data check
           </Link>
         </footer>
       </div>

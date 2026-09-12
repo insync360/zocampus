@@ -80,6 +80,8 @@ export default function ParentHome() {
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
+  // Transport lives in the Operations module: with it switched off in Settings, the bus tile and panel go too.
+  const busOn = useSession((s) => s.activeModules.ops)
   const markAnnouncementRead = useDataStore((s) => s.markAnnouncementRead)
   const [busOpen, setBusOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
@@ -213,7 +215,7 @@ export default function ParentHome() {
             )}
           </section>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className={`grid gap-3 ${busOn ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <StatTileLight
               compact
               module="att"
@@ -234,14 +236,16 @@ export default function ParentHome() {
               }
               onClick={() => navigate('/parent/fees')}
             />
-            <StatTileLight
-              compact
-              module="ops"
-              label={t('home.tile.bus')}
-              value={stop ? formatTime(stop.time) : t('home.tile.none')}
-              sub={route ? t('home.tile.pickup', { route: route.name }) : t('home.tile.noBus')}
-              onClick={() => setBusOpen(true)}
-            />
+            {busOn && (
+              <StatTileLight
+                compact
+                module="ops"
+                label={t('home.tile.bus')}
+                value={stop ? formatTime(stop.time) : t('home.tile.none')}
+                sub={route ? t('home.tile.pickup', { route: route.name }) : t('home.tile.noBus')}
+                onClick={() => setBusOpen(true)}
+              />
+            )}
           </div>
 
           {due > 0 && nextDue ? (
@@ -353,7 +357,7 @@ export default function ParentHome() {
         </div>
       </div>
 
-      <BusPanel open={busOpen} onOpenChange={setBusOpen} student={child} />
+      {busOn && <BusPanel open={busOpen} onOpenChange={setBusOpen} student={child} />}
       <ApplyLeavePanel open={leaveOpen} onOpenChange={setLeaveOpen} student={child} defaultFrom={TODAY_ISO} defaultTo={TODAY_ISO} />
     </>
   )
