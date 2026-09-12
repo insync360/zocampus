@@ -247,7 +247,7 @@ export default function AdminDashboard() {
         )}
 
         {/* ── Row 1: school-wide numbers ── */}
-        <div className="grid grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
           <StatTileLight module="stu" label="Students" value={formatNumber(schoolStats.students)} sub={`${schoolSections.length} sections`} onClick={go('/admin/students')} />
           <StatTileLight
             module="att"
@@ -269,7 +269,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* ── Row 2: attendance by class · needs attention ── */}
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-6">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <SectionCard
             title="Attendance by class"
             aside={`Morning register · ${marked.length} of ${registers.length} marked`}
@@ -315,7 +315,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* ── Row 3: fee collection · syllabus behind ── */}
-        <div className="grid grid-cols-2 items-start gap-6">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           <FeeCollectionCard openTo={canOpen('/admin/fees') ? '/admin/fees' : undefined} />
 
           <SectionCard
@@ -347,7 +347,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* ── Row 4: recent circulars · admissions this week ── */}
-        <div className={showAdmissions ? 'grid grid-cols-2 items-start gap-6' : 'grid grid-cols-1 gap-6'}>
+        <div className={showAdmissions ? 'grid items-start gap-6 lg:grid-cols-2' : 'grid grid-cols-1 gap-6'}>
           <SectionCard title="Recent circulars" action={canOpen('/admin/communication') && <HeaderLink to="/admin/communication?tab=sent">See all</HeaderLink>}>
             {circulars.length ? (
               <RecentCirculars items={circulars} onOpen={canOpen('/admin/communication') ? (a) => navigate(`/admin/communication?tab=sent&id=${a.id}`) : undefined} />

@@ -88,7 +88,7 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
         data-stage={stage}
         {...dropTarget(stage)}
         className={cn(
-          'flex w-72 shrink-0 flex-col rounded-card bg-paper2 ring-1 ring-line ring-inset transition-shadow',
+          'flex w-72 shrink-0 snap-start flex-col rounded-card bg-paper2 ring-1 ring-line ring-inset transition-shadow',
           over === stage && 'bg-role-tint ring-2 ring-role',
           focus === stage && over !== stage && 'ring-2 ring-adm',
         )}
@@ -142,7 +142,8 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
         </p>
         <p className="text-xs text-ink3">Drag a card to change its stage. Dropping on Admitted opens the admit form.</p>
       </div>
-      <div className="flex items-start gap-3 overflow-x-auto pb-3" aria-label="Admissions pipeline">
+      {/* Snap points so a tablet or phone lands on a whole column when swiping (Prompt 35). */}
+      <div className="flex snap-x snap-proximity items-start gap-3 overflow-x-auto pb-3" aria-label="Admissions pipeline">
         {BOARD_STAGES.map((s) => column(s))}
         {lostOpen ? (
           column(
@@ -159,7 +160,7 @@ export function PipelineTab({ onOpen, onAdmit, onLose }: PipelineTabProps) {
             {...dropTarget('lost')}
             aria-label={`Lost, ${lost.length} enquiries. Show the column`}
             className={cn(
-              'flex w-12 shrink-0 cursor-pointer flex-col items-center gap-2 self-stretch rounded-card bg-paper2 py-3 ring-1 ring-line ring-inset hover:bg-line/40',
+              'flex w-12 shrink-0 snap-start cursor-pointer flex-col items-center gap-2 self-stretch rounded-card bg-paper2 py-3 ring-1 ring-line ring-inset hover:bg-line/40',
               over === 'lost' && 'bg-role-tint ring-2 ring-role',
             )}
           >

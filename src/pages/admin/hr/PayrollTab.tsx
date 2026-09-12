@@ -4,7 +4,7 @@ import { FileDown, FileSpreadsheet, FileText, Lock } from 'lucide-react'
 import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import { daysInMonth, getPayrollRows, getPayrollRun, getStaff, getWorkingDays, payrollTotals, STAFF_BANK, type PayrollRow } from '@/mock'
 import { useDataStore, useSession } from '@/store'
-import { DataTable, Dialog, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
+import { BestOnLarger, DataTable, Dialog, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { OPEN_MONTH } from './meta'
@@ -114,6 +114,7 @@ export function PayrollTab() {
 
   return (
     <div className="flex flex-col gap-4">
+      <BestOnLarger className="mb-0" what="A payroll run shows eleven money columns per person." />
       <div className="flex flex-wrap items-center gap-3">
         <Select value={month} onValueChange={setMonth}>
           <SelectTrigger aria-label="Payroll month" className="w-64 bg-paper font-semibold">

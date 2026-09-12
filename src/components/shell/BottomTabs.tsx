@@ -3,7 +3,7 @@ import { Ellipsis } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getInbox } from '@/mock'
 import { useLiveData, useSession, type AppRole } from '@/store'
-import { useT } from '@/i18n'
+import { isConsoleRole, useT } from '@/i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +33,8 @@ export function BottomTabs({ role }: { role: AppRole }) {
   const active = findActiveItem(groups, pathname)
   const inboxUnread = role === 'parent' ? getInbox('parent').filter((a) => a.unread).length : 0
 
-  if (all.length === 0) return null
+  // The console has far more than five items, so it uses the top bar's menu drawer instead (Prompt 35).
+  if (all.length === 0 || isConsoleRole(role)) return null
 
   const labelOf = (item: NavItem) => (item.labelKey ? t(item.labelKey) : item.label)
   const tabClass = (on: boolean) =>

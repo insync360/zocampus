@@ -70,7 +70,7 @@ export function OverviewTab({ member, onOpenTab }: { member: Staff; onOpenTab: (
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTileLight module="hr" label="Attendance" value={isNew ? '—' : `${member.attendancePct}%`} sub={isNew ? 'No check-ins yet' : 'Last 60 school days'} onClick={() => onOpenTab('attendance')} />
         <StatTileLight
           module="aca"
@@ -95,7 +95,7 @@ export function OverviewTab({ member, onOpenTab }: { member: Staff; onOpenTab: (
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <SectionCard title="Employment">
           <dl className="divide-y divide-line">
             {rows.map(([k, v]) => (
@@ -290,7 +290,7 @@ export function AttendanceTab({ member }: { member: Staff }) {
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
 
   return (
-    <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section className="overflow-hidden rounded-card border border-line bg-paper">
         <header className="flex items-center gap-1 border-b border-line px-4 py-2.5">
           <Button variant="ghost" size="icon-sm" aria-label="Previous month" disabled={month <= FIRST_MONTH} onClick={() => setMonth(shiftMonth(month, -1))}>

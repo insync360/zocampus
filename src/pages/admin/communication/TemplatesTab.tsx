@@ -21,7 +21,7 @@ export function TemplatesTab({ onUse }: { onUse: (templateId: string) => void })
   return (
     <>
       <p className="mb-4 text-sm text-ink3">Every template has English, Hindi and Kannada versions. Parents get the language they chose in the app.</p>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {templates.map((t) => (
           <article key={t.id} aria-label={t.name} className="flex flex-col rounded-card bg-paper p-5 ring-1 ring-line ring-inset">
             <div className="flex items-start justify-between gap-3">

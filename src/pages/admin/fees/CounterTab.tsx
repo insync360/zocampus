@@ -85,7 +85,7 @@ export function CounterTab() {
   const showReceipt = (payment: Payment) => setReceipt({ open: true, payment })
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       {/* ── Left: student search and account ── */}
       <div className="flex min-w-0 flex-col gap-4">
         <StudentSearch onSelect={selectStudent} autoFocus={!student} />

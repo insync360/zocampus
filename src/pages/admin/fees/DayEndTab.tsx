@@ -103,14 +103,14 @@ export function DayEndTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTileLight module="fin" label="Collected today" value={formatINR(total)} sub={`${covered.length} ${covered.length === 1 ? 'receipt' : 'receipts'}`} />
         <StatTileLight module="fin" label="Expected cash in hand" value={formatINR(cash.amount)} sub={`${cash.count} cash ${cash.count === 1 ? 'receipt' : 'receipts'}`} />
         <StatTileLight module="fin" label="Cheques and DDs" value={formatINR(instrumentTotal)} sub={`${instruments.length} to deposit`} />
         <StatTileLight module="fin" label="Digital" value={formatINR(digital)} sub="UPI, card and net banking settle to the bank" />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <SectionCard title="Collections by mode" aside={formatDate(parseISODate(TODAY_ISO))}>
             <table className="w-full text-sm">

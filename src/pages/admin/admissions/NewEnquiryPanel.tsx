@@ -89,7 +89,7 @@ export function NewEnquiryPanel({ open, onOpenChange }: NewEnquiryPanelProps) {
           <Input id="ne-child" value={child} onChange={(ev) => setChild(ev.target.value.slice(0, 60))} aria-invalid={Boolean(touched && errors.child)} />
           {error(errors.child)}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="ne-class" className="text-ink2">
               Class applying for

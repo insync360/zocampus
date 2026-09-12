@@ -106,7 +106,7 @@ export function LeaveTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <SectionCard title="Waiting for approval" aside={pending.length ? `${pending.length} requests` : undefined}>
           {pending.length === 0 ? (
             <EmptyState compact module="hr" title="No leave to approve" description="New requests from staff appear here, and in the principal's approvals." />

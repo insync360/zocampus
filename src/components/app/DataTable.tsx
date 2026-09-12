@@ -2,8 +2,9 @@ import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from 
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Rows2, Rows4, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
-import { useIsPhone } from '@/lib/responsive'
-import { useT } from '@/i18n'
+import { useIsPhone, useIsTablet } from '@/lib/responsive'
+import { isConsoleRole, useT } from '@/i18n'
+import { useSession } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -84,6 +85,9 @@ interface DataTableProps<T> {
 
 const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' }
 
+/** Tablets open with this many columns (Prompt 35); the Columns menu brings the rest back. */
+const TABLET_COLUMNS = 4
+
 function compare(a: string | number, b: string | number) {
   if (typeof a === 'number' && typeof b === 'number') return a - b
   return String(a).localeCompare(String(b), 'en-IN', { numeric: true, sensitivity: 'base' })
@@ -118,11 +122,44 @@ export function DataTable<T>({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(columns.filter((c) => c.defaultHidden).map((c) => c.id)))
   const [density, setDensity] = useState<Density>(defaultDensity)
+  // Columns the reader put back after the tablet default trimmed them.
+  const [shown, setShown] = useState<Set<string>>(new Set())
   const t = useT('ui')
   const phone = useIsPhone()
+  const tablet = useIsTablet()
+  const isConsole = isConsoleRole(useSession((s) => s.currentRole))
+  // The console keeps its table on phones: a row's columns only mean something side by side, so it scrolls
+  // sideways with a sticky first column instead of collapsing into cards (Prompt 35).
+  const asCards = phone && !isConsole
 
-  const visibleColumns = columns.filter((c) => !hidden.has(c.id))
+  const autoHidden = useMemo(() => {
+    if (!tablet) return new Set<string>()
+    const keep = new Set(columns.filter((c) => c.hideable === false).map((c) => c.id))
+    for (const c of columns) {
+      if (keep.size >= TABLET_COLUMNS) break
+      keep.add(c.id)
+    }
+    return new Set(columns.filter((c) => !keep.has(c.id)).map((c) => c.id))
+  }, [columns, tablet])
+
+  const isHidden = (c: Column<T>) => hidden.has(c.id) || (autoHidden.has(c.id) && !shown.has(c.id))
+  const visibleColumns = columns.filter((c) => !isHidden(c))
   const hideableColumns = columns.filter((c) => c.hideable !== false)
+
+  function setColumnVisible(id: string, visible: boolean) {
+    setHidden((prev) => {
+      const next = new Set(prev)
+      if (visible) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    setShown((prev) => {
+      const next = new Set(prev)
+      if (visible) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
 
   const sorted = useMemo(() => {
     if (!sort) return data
@@ -185,7 +222,7 @@ export function DataTable<T>({
       {(toolbar || controls) && (
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">{toolbar}</div>
-        {controls && !phone && (
+        {controls && !asCards && (
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-control border border-line bg-paper p-0.5" role="group" aria-label={t('dataTable.rowDensity')}>
             {(
@@ -224,16 +261,9 @@ export function DataTable<T>({
                 {hideableColumns.map((c) => (
                   <DropdownMenuCheckboxItem
                     key={c.id}
-                    checked={!hidden.has(c.id)}
+                    checked={!isHidden(c)}
                     onSelect={(e) => e.preventDefault()}
-                    onCheckedChange={(checked) =>
-                      setHidden((prev) => {
-                        const next = new Set(prev)
-                        if (checked) next.delete(c.id)
-                        else next.add(c.id)
-                        return next
-                      })
-                    }
+                    onCheckedChange={(checked) => setColumnVisible(c.id, checked === true)}
                   >
                     {c.header}
                   </DropdownMenuCheckboxItem>
@@ -272,7 +302,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      {phone ? (
+      {asCards ? (
         pageRows.length === 0 ? (
           <div className="rounded-card border border-line bg-paper">
             {emptyState ?? <EmptyState compact title={t('dataTable.emptyTitle')} description={t('dataTable.emptyDescription')} />}
@@ -353,7 +383,7 @@ export function DataTable<T>({
           <thead className="sticky top-0 z-10 bg-paper2">
             <tr>
               {selectable && (
-                <th scope="col" className="w-11 px-3 shadow-[inset_0_-1px_0_var(--color-line)]">
+                <th scope="col" className="sticky left-0 z-20 w-11 bg-paper2 px-3 shadow-[inset_0_-1px_0_var(--color-line)] lg:static lg:z-auto">
                   <Checkbox
                     aria-label={t('dataTable.selectPage')}
                     checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
@@ -361,17 +391,19 @@ export function DataTable<T>({
                   />
                 </th>
               )}
-              {visibleColumns.map((c) => {
+              {visibleColumns.map((c, i) => {
                 const active = sort?.id === c.id
                 const SortIcon = !active ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown
                 return (
                   <th
                     key={c.id}
                     scope="col"
-                    style={{ width: c.width }}
+                    style={{ width: c.width, left: i === 0 ? (selectable ? 44 : 0) : undefined }}
                     aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                     className={cn(
                       'h-10 px-3 text-xs font-bold whitespace-nowrap text-ink2 shadow-[inset_0_-1px_0_var(--color-line)]',
+                      // The first column stays put while the rest scroll sideways (Prompt 35).
+                      i === 0 && 'sticky z-20 bg-paper2 lg:static lg:z-auto',
                       ALIGN[c.align ?? 'left'],
                     )}
                   >
@@ -426,7 +458,8 @@ export function DataTable<T>({
                     }
                     aria-selected={selectable ? isSelected : undefined}
                     className={cn(
-                      'group/row',
+                      // An opaque row background so the sticky first cell can inherit it.
+                      'group/row bg-paper',
                       onRowClick && 'cursor-pointer hover:bg-paper2',
                       rowClassName?.(row),
                       onRowKeyDown && 'outline-none focus-visible:bg-role-tint focus-visible:shadow-[inset_4px_0_0_var(--role-accent)]',
@@ -434,14 +467,23 @@ export function DataTable<T>({
                     )}
                   >
                     {selectable && (
-                      <td className={cn('border-b border-line px-3 group-last/row:border-0', cellHeight)} onClick={(e) => e.stopPropagation()}>
+                      <td
+                        className={cn('sticky left-0 z-[1] border-b border-line bg-inherit px-3 group-last/row:border-0 lg:static lg:z-auto', cellHeight)}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Checkbox aria-label={t('dataTable.selectRow')} checked={isSelected} onCheckedChange={(c) => toggleRow(id, c === true)} />
                       </td>
                     )}
-                    {visibleColumns.map((c) => (
+                    {visibleColumns.map((c, i) => (
                       <td
                         key={c.id}
-                        className={cn('border-b border-line px-3 text-ink group-last/row:border-0', cellHeight, ALIGN[c.align ?? 'left'])}
+                        style={{ left: i === 0 ? (selectable ? 44 : 0) : undefined }}
+                        className={cn(
+                          'border-b border-line px-3 text-ink group-last/row:border-0',
+                          i === 0 && 'sticky z-[1] bg-inherit lg:static lg:z-auto',
+                          cellHeight,
+                          ALIGN[c.align ?? 'left'],
+                        )}
                       >
                         {c.cell ? c.cell(row) : (c.accessor?.(row) ?? '—')}
                       </td>
@@ -455,8 +497,16 @@ export function DataTable<T>({
             <tfoot>
               <tr className="bg-paper2">
                 {selectable && <td className="border-t border-line" />}
-                {visibleColumns.map((c) => (
-                  <td key={c.id} className={cn('h-row border-t border-line px-3 font-bold text-ink', ALIGN[c.align ?? 'left'])}>
+                {visibleColumns.map((c, i) => (
+                  <td
+                    key={c.id}
+                    style={{ left: i === 0 ? (selectable ? 44 : 0) : undefined }}
+                    className={cn(
+                      'h-row border-t border-line px-3 font-bold text-ink',
+                      i === 0 && 'sticky z-[1] bg-paper2 lg:static lg:z-auto',
+                      ALIGN[c.align ?? 'left'],
+                    )}
+                  >
                     {footerRow[c.id]}
                   </td>
                 ))}

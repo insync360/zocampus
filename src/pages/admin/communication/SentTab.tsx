@@ -285,7 +285,7 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
     >
       <div className="flex flex-col gap-5">
         {st && (
-          <dl className="grid grid-cols-4 gap-3">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Figure label="Recipients" value={formatNumber(st.recipients)} />
             <Figure label="Delivered" value={formatNumber(st.delivered)} />
             <Figure label="Read" value={formatNumber(st.read)} />

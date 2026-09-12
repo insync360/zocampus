@@ -170,7 +170,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
           </div>
         )}
 
-        <dl className="grid grid-cols-4 gap-3">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Figure label="Average" value={avg == null ? '—' : `${round1(avg)} / ${max}`} />
           <Figure label="Highest" value={scored.length ? String(Math.max(...scored)) : '—'} />
           <Figure label="Lowest" value={scored.length ? String(Math.min(...scored)) : '—'} />

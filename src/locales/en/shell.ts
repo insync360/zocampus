@@ -19,6 +19,7 @@ export default {
   'nav.more': 'More',
   'nav.moreMenu': 'More pages',
 
+  openMenu: 'Open menu',
   mainNavigation: 'Main navigation',
   expandSidebar: 'Expand sidebar',
   collapseSidebar: 'Collapse sidebar',

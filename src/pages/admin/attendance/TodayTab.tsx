@@ -53,7 +53,7 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] gap-3">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
         <StatTileLight module="att" label="School attendance" value={total ? pct(present / total) : '—'} sub={`${formatNumber(present)} of ${formatNumber(total)} in marked sections`} />
         <StatTileLight
           module="att"

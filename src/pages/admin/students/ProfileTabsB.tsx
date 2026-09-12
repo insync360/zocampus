@@ -106,7 +106,7 @@ export function FeesTab({ student }: { student: Student }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTileLight module="fin" label="Annual fee" value={formatINR(account.annualFee)} sub={account.heads.map((h) => h.name).join(', ')} />
         <StatTileLight module="fin" label="Paid" value={formatINR(account.paid)} sub={`${account.instalments.filter((i) => i.status === 'paid').length} of ${account.instalments.length} instalments`} />
         <StatTileLight module="fin" label="Due" value={formatINR(account.due)} sub={nextDue ? `${nextDue.name} · ${day(nextDue.dueDate)}` : 'Nothing due'} />
@@ -263,7 +263,7 @@ export function HealthTab({ student }: { student: Student }) {
   const required = (v: string) => (v ? '' : 'This can’t be empty.')
 
   return (
-    <div className="grid grid-cols-2 items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-2">
       <SectionCard title="Medical" aside="Click a value to edit">
         <dl className="divide-y divide-line">
           <InlineField label="Blood group" value={h.bloodGroup} onSave={(v) => save({ bloodGroup: v }, `Blood group ${v}`)} validate={required} />
@@ -607,7 +607,7 @@ export function CertificatesTab({ student }: { student: Student }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {CERTIFICATE_ORDER.map((t) => (
           <button key={t} type="button" onClick={() => setOpen(t)} className="flex cursor-pointer flex-col items-start gap-2 rounded-card border border-line bg-paper p-4 text-left hover:bg-paper2">
             <span className="flex size-9 items-center justify-center rounded-control bg-stu-tint text-stu">

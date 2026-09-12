@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Viewport harness</title>
+    <style>
+      html, body { margin: 0; background: #2a2f45; }
+      #f { display: block; border: 0; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <iframe id="f"></iframe>
+    <script>
+      const p = new URLSearchParams(location.search)
+      const f = document.getElementById('f')
+      f.style.width = (p.get('w') || 1024) + 'px'
+      f.style.height = (p.get('h') || 768) + 'px'
+      f.src = p.get('r') || '/admin'
+    </script>
+  </body>
+</html>

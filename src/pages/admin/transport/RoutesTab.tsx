@@ -84,7 +84,7 @@ export function RoutesTab() {
       />
 
       {selected && (
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <SectionCard title={`Stops · ${selected.route.name}`} aside={`${selected.route.area} · ${selected.route.vehicleNo}`}>
             <ol className="divide-y divide-line">
               {selected.route.stops.map((s, i) => {

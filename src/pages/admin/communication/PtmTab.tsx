@@ -225,7 +225,7 @@ function CreatePtmPanel({ open, onOpenChange, onCreated }: { open: boolean; onOp
       }
     >
       <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Field label="Date" htmlFor="ptm-date" error={e('date')} className="col-span-2">
             <Input id="ptm-date" type="date" min={addDaysISO(TODAY_ISO, 1)} max="2027-03-31" value={date} onChange={(ev) => setDate(ev.target.value)} />
           </Field>
