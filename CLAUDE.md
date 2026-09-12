@@ -96,6 +96,8 @@ All three are web portals in one codebase, sharing **one app shell** (left sideb
 
 `useIsPhone` / `useIsTablet` live in `src/lib/responsive.ts`.
 
+**The admin console is laptop-first** and reads differently: it keeps the 64px rail from 768 to 1023, and below 768 the top bar gets a menu button that opens the sidebar as a 280px slide-over drawer (no bottom tabs). At 1024 and above it has the full 240px sidebar, so 1024×768 is a desktop layout.
+
 ## Design system (exact values, use everywhere)
 
 Tokens live in `src/index.css` (`@theme`). Use the named Tailwind classes, **never raw hex in screens**.
@@ -180,12 +182,15 @@ All are demonstrated on `/styleguide`.
 | `toast`, `Toaster` | `toast.success / info / error(message, opts)`. `Toaster` is mounted once in `main.tsx`. |
 | `Skeleton`, `PageSkeleton` | Loading placeholders. `AppShell` shows `PageSkeleton` for 400 ms the first time each page opens in a session. |
 | `ErrorBoundary`, `ErrorFallback` | Every page, plus the app root, sits in a boundary that shows "Something went wrong" with "Try again". |
+| `BestOnLarger` | Phone-only notice for console screens that need a bigger window (the timetable builder and the payroll run). |
 | `useRoleAccent(role)` | Sets the active role accent. |
 | `UserMenu` | Signed-in user dropdown: name and title, language (English / हिन्दी / ಕನ್ನಡ; it applies to the parent and staff portals, and the console stays English with a note), "Switch role" (dev mode only, `isDevMode()`), and "Sign out" → `/switch`. |
 
 **Shell layout:** top bar 60px (logo + school name + academic-year select · global search, where "/" focuses it · date, notification bell with the 5 latest, user menu). Sidebar 240px, collapsible to a 64px rail (collapsed rows get tooltips); the state is remembered. Content area uses 28px padding, max 1440px, centred; it scrolls, not the window. Active nav item = `bg-role-tint` + `text-role` + a 3px `bg-role` bar on the left. The admin and accountant menus are grouped by suite, with a square module-colour dot instead of an icon. The Ask AI item uses the `bg-ai` gradient icon. Page transitions: none.
 
 **On phones** (Prompt 34): `BottomTabs` shows the role's first five menu items, or four plus "More" when there are more. `SidePanel` becomes a 92dvh bottom sheet, `Dialog` goes full screen, `MasterDetail` becomes list → detail with "Back to list", `DataTable` renders a card list (pass `mobileCard` for a custom card), and the tab bar scrolls sideways below `lg`. `MarkAttendance` becomes a tap-to-cycle list (P → A → L) with press-and-hold for HD and LV. Controls are 48px through a `--spacing-control` override, small buttons keep 40px hit areas, tooltips open on tap, and sticky bars respect `env(safe-area-inset-bottom)`. **PWA:** `public/manifest.webmanifest`, a maskable icon, `public/sw.js` (registered in production only, never in dev), a role-accent `theme-color`, and "Install app" in the user menu. Print views stay page-shaped.
+
+**In the console** (Prompt 35): `Sidebar` and the drawer share one `SidebarNav`, and `BottomTabs` renders nothing for console roles. `DataTable` keeps real tables for console roles rather than card lists, scrolling sideways with a sticky first column, because a payroll or fee row only reads with its columns together; on tablets it opens with the four most important columns and the Columns menu restores the rest. 51 console grids stack below `lg`, the dashboard tiles go 2 → 3 → 6, and the admissions Kanban scroll-snaps by column.
 
 ## Mock school (lives in `src/mock`)
 
@@ -390,7 +395,7 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
 | 5 Console V1 | 17–23 | Done |
 | 6 Console V1.5–V2 | 24–29 | Done |
 | 7 Polish | 30–33 | Done |
-| 8 Responsive | 34–35 | Prompt 34 done |
+| 8 Responsive | 34–35 | Done |
 
 ### Log
 - **Prompt 0**: Vite + React + TS + Tailwind v4 scaffold, `@/` alias, shadcn `components.json`, fonts, `src/mock` (school, stats, people, Sharma family), `src/lib/format.ts`.
@@ -633,3 +638,10 @@ When a screen needs more data, add it to `src/mock` so that every screen agrees.
   - **PWA:** manifest, maskable icon, app-shell service worker (production only), theme colour, and "Install app".
   - **Checked:** no horizontal scroll on any parent or staff route at 360 and 390px; 1280 and 1440 unchanged; `/i18n` still 0 missing of 1,432 keys.
   - **Unverified:** real touch gestures, the service worker and the install prompt (they need a production build on HTTPS). Chrome clamps window width, so widths were checked in a same-origin iframe harness.
+- **Prompt 35** (responsive): Admin console on tablets. This completes the playbook (Prompts 0–35).
+  - **Shell:** the rail covers 768–1023; below 768 a menu button opens the sidebar as a drawer. `SidebarNav` is shared by both, and console roles get no bottom tabs.
+  - **Tables:** console tables stay tables, scrolling sideways with a sticky first column; tablets open with 4 key columns and the Columns menu restores the rest.
+  - **Layout:** 51 console grids stack below `lg`; dashboard tiles 2 → 3 → 6; the admissions Kanban scroll-snaps.
+  - **`BestOnLarger`:** a phone-only notice on the timetable builder and payroll run.
+  - **Checked:** nothing breaks at 1024×768, 820×1180 or 768×1024, no console page scrolls horizontally, and 1280/1440 are unchanged (all 9 student columns, six tiles in a row).
+  - **Unverified:** real touch gestures (Kanban swipe, drag-to-admit, press-and-hold), iPad Safari, and the five demo scripts as continuous tablet runs. Widths were measured in a same-origin iframe harness, since Chrome clamps window width.
