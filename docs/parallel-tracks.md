@@ -23,6 +23,8 @@ Prompts 11–29 are built by three track agents working at the same time, each i
 - Circulars sent from Communication → Compose don't record a `templateId`, so parents get no "Translate" link on them. Record the template (or offer a translation) when a circular starts from a template.
 - Mock-generated English still shows in translated portals: the principal's bell titles and Ask AI answers and suggestions. Translate them, or label them clearly as data.
 - The Hindi and Kannada strings were machine-written. Flag them for a native speaker's review in the demo notes.
+- Click every Print / Download button from its own screen (receipt, payslip, timetable, certificate, register, report card, print run) and confirm each opens its print route with the right record. Prompt 32 loaded the routes directly for most of them.
+- Open one print view in Chrome's real print preview by hand. Automation can't open that dialog, so Prompt 32 checked the print CSS structurally.
 
 ## Follow-ups for Prompt 30 (consistency pass, on `main`)
 
