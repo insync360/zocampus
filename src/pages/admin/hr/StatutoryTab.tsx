@@ -90,7 +90,7 @@ export function StatutoryTab() {
     <div className="flex flex-col gap-6">
       <div>
         <p className="mb-3 text-sm text-ink3">Totals for {month}, from the payroll run.</p>
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {cards.map((c) => (
             <section key={c.id} aria-labelledby={`stat-${c.id}`} className="flex flex-col rounded-card border border-line bg-paper p-4">
               <div className="flex items-baseline justify-between gap-2">

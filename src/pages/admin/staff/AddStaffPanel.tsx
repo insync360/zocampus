@@ -163,7 +163,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
       <StepIndicator steps={STEPS} current={step} className="mb-6" />
 
       {step === 0 && (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" htmlFor="st-name" error={err(0, 'name')} className="col-span-2">
             <Input id="st-name" value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus />
           </Field>
@@ -223,7 +223,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Department" htmlFor="st-dept" error={err(1, 'department')}>
               <Select value={form.department} onValueChange={(v) => set('department', v)}>
                 <SelectTrigger id="st-dept" className="w-full">

@@ -19,6 +19,7 @@ const kn: Translation<typeof en> = {
   'nav.moreMenu': 'ಇನ್ನಷ್ಟು ಪುಟಗಳು',
   'nav.askAi': 'AI ಕೇಳಿ',
 
+  openMenu: 'ಮೆನು ತೆರೆಯಿರಿ',
   mainNavigation: 'ಮುಖ್ಯ ಸಂಚರಣೆ',
   expandSidebar: 'ಸೈಡ್‌ಬಾರ್ ತೆರೆಯಿರಿ',
   collapseSidebar: 'ಸೈಡ್‌ಬಾರ್ ಕುಗ್ಗಿಸಿ',

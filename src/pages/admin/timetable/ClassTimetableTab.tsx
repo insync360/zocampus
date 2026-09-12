@@ -165,7 +165,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
         {slots.length === 0 ? (
           <EmptyState
             module="aca"

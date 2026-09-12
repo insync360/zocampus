@@ -158,7 +158,7 @@ export function ClaimsTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <StatTileLight module="hr" label="Waiting for approval" value={waiting.length} sub={formatINR(sumOf(waiting))} />
         <StatTileLight module="hr" label="Approved, to pay" value={toPay.length} sub={formatINR(sumOf(toPay))} />
         <StatTileLight module="hr" label="Paid this month" value={paidThisMonth.length} sub={formatINR(sumOf(paidThisMonth))} />

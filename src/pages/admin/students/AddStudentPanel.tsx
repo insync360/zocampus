@@ -206,7 +206,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
       <StepIndicator steps={STEPS} current={step} className="mb-6" />
 
       {step === 0 && (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="First name" htmlFor="stu-first" error={err(0, 'firstName')}>
             <Input id="stu-first" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} aria-invalid={Boolean(err(0, 'firstName'))} autoFocus />
           </Field>
@@ -253,7 +253,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
           {[0, 1].slice(0, form.secondGuardian ? 2 : 1).map((i) => {
             const g = form.guardians[i]
             return (
-              <fieldset key={i} className="grid grid-cols-2 gap-4">
+              <fieldset key={i} className="grid gap-4 sm:grid-cols-2">
                 <legend className="col-span-2 mb-3 text-sm font-bold text-ink">{i === 0 ? 'Primary guardian' : 'Second guardian'}</legend>
                 <Field label="Full name" htmlFor={`g${i}-name`} error={err(1, `g${i}-name`)}>
                   <Input id={`g${i}-name`} value={g.name} onChange={(e) => setGuardian(i, { name: e.target.value })} aria-invalid={Boolean(err(1, `g${i}-name`))} />
@@ -307,7 +307,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
       )}
 
       {step === 2 && (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Class" htmlFor="stu-class" error={err(2, 'className')} hint="Classes with a fee structure. Add the others in Fees first.">
             <Select value={form.className} onValueChange={(v) => setForm((f) => ({ ...f, className: v, sectionId: '' }))}>
               <SelectTrigger id="stu-class" className="w-full" aria-invalid={Boolean(err(2, 'className'))}>

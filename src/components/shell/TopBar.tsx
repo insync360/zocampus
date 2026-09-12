@@ -1,33 +1,75 @@
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { Menu, XIcon } from 'lucide-react'
 import { formatDate } from '@/lib/format'
 import { academicYears, school, TODAY } from '@/mock'
 import { ROLE_PROFILES, useDataStore, useSession, type AppRole } from '@/store'
-import { useT } from '@/i18n'
+import { isConsoleRole, useT } from '@/i18n'
 import { toast, UserMenu } from '@/components/app'
+import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { GlobalSearch } from './GlobalSearch'
 import { Notifications } from './Notifications'
-import { ChildSwitcher } from './Sidebar'
+import { ChildSwitcher, SidebarNav } from './Sidebar'
 import { findActiveItem, visibleNav } from './nav'
 
 /**
  * 60px top bar. On phones (Prompt 34) it carries only the page title — or, for a parent, the child
  * switcher — plus the bell and the avatar; the year select, search and date return from `md` up.
+ * The console has too many menu items for bottom tabs, so on a phone it gets a menu button here that
+ * opens the sidebar as a slide-over drawer (Prompt 35).
  */
 export function TopBar({ role }: { role: AppRole }) {
   const t = useT('shell')
+  const c = useT('common')
   const year = useSession((s) => s.academicYear)
   const setYear = useSession((s) => s.setAcademicYear)
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
+  const [menuOpen, setMenuOpen] = useState(false)
   // Settings → School profile edits the name and logo shown here.
   const profile = useDataStore((s) => s.schoolProfile)
 
   const active = findActiveItem(visibleNav(role, activeModules), pathname)
   const pageTitle = active ? (active.labelKey ? t(active.labelKey) : active.label) : profile.name
+  const console = isConsoleRole(role)
+
+  // A redirect (a switched-off module, say) changes the route without a click on a menu item.
+  useEffect(() => setMenuOpen(false), [pathname])
 
   return (
     <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-line bg-paper px-3 md:gap-4 md:px-4">
+      {console && (
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('openMenu')}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+            className="-ml-1 shrink-0 text-ink2 md:hidden"
+          >
+            <Menu className="size-5" />
+          </Button>
+          <SheetContent
+            side="left"
+            aria-describedby={undefined}
+            showCloseButton={false}
+            className="w-[280px] max-w-[85vw] gap-0 p-0 sm:max-w-[280px]"
+          >
+            <SheetHeader className="border-b border-line px-4 py-3 pr-12">
+              <SheetTitle className="truncate text-sm font-bold text-ink">{profile.name}</SheetTitle>
+            </SheetHeader>
+            <SidebarNav role={role} onNavigate={() => setMenuOpen(false)} />
+            <SheetClose className="absolute top-3 right-3 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden">
+              <XIcon className="size-4" />
+              <span className="sr-only">{c('close')}</span>
+            </SheetClose>
+          </SheetContent>
+        </Sheet>
+      )}
+
       <div className="flex shrink-0 items-center gap-3">
         <Link to={ROLE_PROFILES[role].home} className="flex items-center gap-2.5 rounded-control">
           <img src={profile.logoUrl} alt="" className="size-8 object-contain" />

@@ -139,7 +139,7 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
       <StepIndicator steps={STEPS} current={step} className="mb-6" />
 
       {step === 0 && (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Class" htmlFor="plan-class" error={e('section')}>
             <Select value={sectionId} onValueChange={pickSection}>
               <SelectTrigger id="plan-class" className="w-full">
@@ -223,7 +223,7 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
               )
             })}
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Starts" htmlFor="plan-start" error={e('start')}>
               <Input id="plan-start" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
             </Field>

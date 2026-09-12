@@ -57,7 +57,7 @@ export function LiveTab() {
   })
 
   return (
-    <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <SectionCard
         title="Live map"
         aside={`Replay of this morning · ${clock(minute)}`}

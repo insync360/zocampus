@@ -164,7 +164,7 @@ export function AdmitDialog({ enquiryId, open, onOpenChange }: AdmitDialogProps)
           }}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid gap-6 sm:grid-cols-2">
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="admit-section" className="text-ink2">

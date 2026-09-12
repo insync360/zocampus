@@ -55,7 +55,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTileLight
           module="att"
           label="Attendance"
@@ -74,7 +74,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
         <StatTileLight module="stu" label="Remarks & incidents" value={String(remarks.length)} sub={remarks[0] ? `Latest ${formatDate(parseISODate(remarks[0].date))}` : 'None yet'} onClick={() => onOpenTab('remarks')} />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <SectionCard title="This month" aside={formatMonthYear(THIS_MONTH)} action={<TabLink onClick={() => onOpenTab('attendance')}>Open attendance</TabLink>}>
           <MiniMonth student={student} />
         </SectionCard>
@@ -377,7 +377,7 @@ export function AttendanceTab({ student }: { student: Student }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <AttendanceCalendar
           studentId={student.id}
           firstName={student.firstName}

@@ -178,7 +178,7 @@ export function DeskTab() {
   const returningFine = returning ? loanFine(returning) : 0
 
   return (
-    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <SectionCard title="Issue a book">
         <div className="flex flex-col gap-4 p-5">
           <div className="flex flex-col gap-1.5">

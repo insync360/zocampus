@@ -73,7 +73,7 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
       className="flex flex-col gap-4"
     >
       <Panel>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field id="sp-name" label="School name" error={errors.name} className="col-span-2">
             <Input id="sp-name" value={draft.name} onChange={(e) => set('name', e.target.value.slice(0, 80))} aria-invalid={Boolean(errors.name)} />
           </Field>

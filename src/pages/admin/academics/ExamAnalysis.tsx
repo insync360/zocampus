@@ -95,14 +95,14 @@ export function ExamAnalysis({ exam }: { exam: Exam }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTileLight module="aca" label="Students with results" value={String(withPct.length)} sub={`of ${scores.length} in ${exam.sectionIds.length} classes`} />
         <StatTileLight module="aca" label="Average" value={avg == null ? '—' : `${round1(avg)}%`} sub={avg == null ? '' : `Grade ${cbseGrade(avg)}`} />
         <StatTileLight module="aca" label="Highest" value={best ? `${round1(best.pct)}%` : '—'} sub={best ? `${best.name}, ${sectionLabel(best.sectionId)}` : ''} />
         <StatTileLight module="aca" label="A1 grades" value={String(a1)} sub="91% and above overall" />
       </div>
 
-      <div className="grid grid-cols-2 items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <ChartCard title="Subject averages" aside="All classes" data={subjectData} unit="%" legend="Average mark, % of max" domain={[0, 100]} tableHead={['Subject', 'Average']} />
         <ChartCard
           title="Distribution"
@@ -114,7 +114,7 @@ export function ExamAnalysis({ exam }: { exam: Exam }) {
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <SectionCard title="Top 10" aside="Every paper marked">
           <DataTable
             label={`${exam.name}: top 10`}

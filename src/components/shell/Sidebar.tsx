@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,16 +18,25 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { findActiveItem, visibleNav, type NavItem } from './nav'
 
-export function Sidebar({ role }: { role: AppRole }) {
+/**
+ * The menu itself: the parent's child switcher, the grouped items and the bottom group. Shared by the
+ * sidebar and, on a console phone, the top bar's slide-over drawer (Prompt 35).
+ */
+export function SidebarNav({
+  role,
+  railed = false,
+  onNavigate,
+  footer,
+}: {
+  role: AppRole
+  railed?: boolean
+  onNavigate?: () => void
+  footer?: ReactNode
+}) {
   useLiveData()
   const t = useT('shell')
-  const collapsed = useSession((s) => s.sidebarCollapsed)
-  const toggle = useSession((s) => s.toggleSidebar)
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
-  // Tablets always use the 64px rail (Prompt 34); phones hide the sidebar and use the bottom tabs.
-  const tablet = useIsTablet()
-  const railed = collapsed || tablet
 
   const groups = visibleNav(role, activeModules)
   const active = findActiveItem(groups, pathname)
@@ -42,24 +52,19 @@ export function Sidebar({ role }: { role: AppRole }) {
       collapsed={railed}
       dot={isConsole}
       badge={item.badge === 'inbox' ? inboxUnread : 0}
+      onNavigate={onNavigate}
     />
   )
 
   return (
-    <aside
-      aria-label={t('mainNavigation')}
-      className={cn(
-        'hidden h-full shrink-0 flex-col border-r border-line bg-paper transition-[width] duration-150 md:flex',
-        railed ? 'w-16' : 'w-60',
-      )}
-    >
+    <>
       {role === 'parent' && (
         <div className="border-b border-line p-3">
           <ChildSwitcher collapsed={railed} />
         </div>
       )}
 
-      <nav className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:thin]">
+      <nav aria-label={t('mainNavigation')} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:thin]">
         {groups
           .filter((g) => !g.bottom)
           .map((g, i) => (
@@ -72,28 +77,70 @@ export function Sidebar({ role }: { role: AppRole }) {
 
       <div className="space-y-0.5 border-t border-line px-2 py-2">
         {groups.filter((g) => g.bottom).flatMap((g) => g.items.map(renderItem))}
-        {/* On a tablet the rail is the layout, so there is nothing to collapse. */}
-        {!tablet && (
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
-            aria-expanded={!collapsed}
-            className={cn(
-              'flex h-9 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm font-medium text-ink3 hover:bg-paper2 hover:text-ink',
-              collapsed && 'justify-center px-0',
-            )}
-          >
-            {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
-            {!collapsed && t('collapse')}
-          </button>
-        )}
+        {footer}
       </div>
+    </>
+  )
+}
+
+export function Sidebar({ role }: { role: AppRole }) {
+  const t = useT('shell')
+  const collapsed = useSession((s) => s.sidebarCollapsed)
+  const toggle = useSession((s) => s.toggleSidebar)
+  // Tablets always use the 64px rail (Prompt 34), the console included; phones hide the sidebar entirely.
+  const tablet = useIsTablet()
+  const railed = collapsed || tablet
+
+  return (
+    <aside
+      className={cn(
+        'hidden h-full shrink-0 flex-col border-r border-line bg-paper transition-[width] duration-150 md:flex',
+        railed ? 'w-16' : 'w-60',
+      )}
+    >
+      <SidebarNav
+        role={role}
+        railed={railed}
+        footer={
+          // On a tablet the rail is the layout, so there is nothing to collapse.
+          !tablet && (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+              aria-expanded={!collapsed}
+              className={cn(
+                'flex h-9 w-full cursor-pointer items-center gap-3 rounded-control px-3 text-sm font-medium text-ink3 hover:bg-paper2 hover:text-ink',
+                collapsed && 'justify-center px-0',
+              )}
+            >
+              {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
+              {!collapsed && t('collapse')}
+            </button>
+          )
+        }
+      />
     </aside>
   )
 }
 
-function NavRow({ item, label, active, collapsed, dot, badge }: { item: NavItem; label: string; active: boolean; collapsed: boolean; dot: boolean; badge: number }) {
+function NavRow({
+  item,
+  label,
+  active,
+  collapsed,
+  dot,
+  badge,
+  onNavigate,
+}: {
+  item: NavItem
+  label: string
+  active: boolean
+  collapsed: boolean
+  dot: boolean
+  badge: number
+  onNavigate?: () => void
+}) {
   const t = useT('shell')
   const Icon = item.icon
   const isAi = item.module === 'ai'
@@ -113,6 +160,7 @@ function NavRow({ item, label, active, collapsed, dot, badge }: { item: NavItem;
   const link = (
     <Link
       to={item.to}
+      onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       aria-label={collapsed ? (badge ? t('unreadCount', { label, count: badge }) : label) : undefined}
       className={cn(

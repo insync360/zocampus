@@ -211,7 +211,7 @@ export function PayrollTab({ member }: { member: Staff }) {
   ]
 
   return (
-    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex flex-col gap-4">
         <SectionCard
           title="Salary structure"
@@ -510,7 +510,7 @@ export function AppraisalTab({ member }: { member: Staff }) {
         />
       </SectionCard>
 
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <SectionCard title="Syllabus pacing" aside={plans.length ? `${onTrack} of ${plans.length} plans on track` : undefined}>
           {plans.length ? (
             <DataTable label="Syllabus pacing" data={plans} columns={planColumns} getRowId={(r) => r.id} pagination={false} controls={false} className="[&>div]:rounded-none [&>div]:border-0" />

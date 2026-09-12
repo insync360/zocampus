@@ -19,6 +19,7 @@ const hi: Translation<typeof en> = {
   'nav.moreMenu': 'और पेज',
   'nav.askAi': 'AI से पूछें',
 
+  openMenu: 'मेन्यू खोलें',
   mainNavigation: 'मुख्य नेविगेशन',
   expandSidebar: 'साइडबार खोलें',
   collapseSidebar: 'साइडबार छोटा करें',

@@ -128,7 +128,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
       {closed ? (
         <EmptyState module="aca" title={`School is closed on ${dayLabel(date)}`} description={`${closed}: no periods to cover.`} action={{ label: 'Back to today', onClick: () => setDate(TODAY_ISO) }} />
       ) : (
-        <div className="grid grid-cols-3 items-start gap-4">
+        <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
           <SectionCard title="Away" aside={dayLabel(date)}>
             {away.length ? (
               <ul className="flex flex-col divide-y divide-line">

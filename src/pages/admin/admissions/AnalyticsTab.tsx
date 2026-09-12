@@ -45,7 +45,7 @@ export function AnalyticsTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTileLight module="adm" label="Enquiries this season" value={season.total} sub={`Since ${formatDayMonth(parseISODate(SEASON_START))}`} />
         <StatTileLight module="adm" label="Admitted" value={season.admitted} sub={`${season.total ? pct(season.admitted / season.total) : '0%'} of enquiries`} />
         <StatTileLight module="adm" label="Open on the board" value={season.open} sub="New to Offered" />
@@ -71,7 +71,7 @@ export function AnalyticsTab() {
           </div>
         }
       >
-        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-6 p-5">
+        <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div style={{ height: Math.max(180, funnel.length * 36) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={funnel} layout="vertical" margin={{ top: 4, right: 88, bottom: 4, left: 4 }} barCategoryGap={8}>
@@ -92,7 +92,7 @@ export function AnalyticsTab() {
         </div>
       </SectionCard>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard title="Enquiries by source" aside="This season">
           <div className="p-5">
             <div className="h-[200px]">
@@ -140,7 +140,7 @@ export function AnalyticsTab() {
       </div>
 
       <SectionCard title="Enquiries per week" aside="Last 14 weeks">
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 p-5">
+        <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trend} margin={{ top: 24, right: 24, bottom: 4, left: 0 }}>

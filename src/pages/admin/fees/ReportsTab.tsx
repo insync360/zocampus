@@ -146,7 +146,7 @@ export function ReportsTab() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub={formatDate(parseISODate(TODAY_ISO))} />
         <StatTileLight module="fin" label="This month" value={formatINRShort(fees.collectedThisMonth)} sub={formatMonthYear(TODAY_ISO.slice(0, 7))} />
         <StatTileLight module="fin" label="Outstanding" value={formatINRShort(fees.outstanding)} sub={`${fees.outstandingStudents} students`} />
@@ -172,7 +172,7 @@ export function ReportsTab() {
           </div>
         }
       >
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 p-5">
+        <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={lineData} margin={{ top: 24, right: 32, bottom: 4, left: 4 }}>
@@ -234,7 +234,7 @@ export function ReportsTab() {
         <span className="text-sm text-ink3">10-A, 9-B, 8-A and 6-B · 160 students · includes today's counter collections</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard title="By fee head" aside="Split in proportion to each fee account">
           <div className="p-5">
             <div className="h-[200px]">

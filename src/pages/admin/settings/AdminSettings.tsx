@@ -35,7 +35,7 @@ export default function AdminSettings() {
   return (
     <>
       <PageHeader title="Settings" subtitle={`${name} · every change is recorded in the audit log`} />
-      <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="sticky top-0 flex flex-col gap-0.5 rounded-card border border-line bg-paper p-2">
           {SECTIONS.map((s) => {
             const active = s.id === current.id
