@@ -16,6 +16,8 @@ export default {
   'nav.people': 'People',
   'nav.money': 'Money',
   'nav.askAi': 'Ask AI',
+  'nav.more': 'More',
+  'nav.moreMenu': 'More pages',
 
   mainNavigation: 'Main navigation',
   expandSidebar: 'Expand sidebar',

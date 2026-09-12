@@ -15,6 +15,8 @@ const kn: Translation<typeof en> = {
   'nav.academics': 'ಶೈಕ್ಷಣಿಕ',
   'nav.people': 'ಜನರು',
   'nav.money': 'ಹಣಕಾಸು',
+  'nav.more': 'ಇನ್ನಷ್ಟು',
+  'nav.moreMenu': 'ಇನ್ನಷ್ಟು ಪುಟಗಳು',
   'nav.askAi': 'AI ಕೇಳಿ',
 
   mainNavigation: 'ಮುಖ್ಯ ಸಂಚರಣೆ',

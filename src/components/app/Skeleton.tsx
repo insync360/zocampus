@@ -17,18 +17,18 @@ export function PageSkeleton({ rows = 6 }: { rows?: number }) {
     <div role="status" aria-live="polite" aria-busy="true" className="flex flex-col gap-6">
       <span className="sr-only">{t('loading')}</span>
       <div className="flex items-end justify-between gap-4">
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <Skeleton className="h-7 w-64 max-w-full" />
           <Skeleton className="h-4 w-96 max-w-full" />
         </div>
-        <Skeleton className="h-control w-36" />
+        <Skeleton className="hidden h-control w-36 shrink-0 sm:block" />
       </div>
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-8 w-32" />
-            <Skeleton className="h-3 w-20" />
+          <div key={i} className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-paper p-5">
+            <Skeleton className="h-4 w-24 max-w-full" />
+            <Skeleton className="h-8 w-32 max-w-full" />
+            <Skeleton className="h-3 w-20 max-w-full" />
           </div>
         ))}
       </div>
@@ -39,11 +39,11 @@ export function PageSkeleton({ rows = 6 }: { rows?: number }) {
           ))}
         </div>
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex h-row items-center gap-6 border-b border-line px-4 last:border-0">
-            <Skeleton className="size-7 rounded-full" />
-            <Skeleton className="h-3.5 w-48" />
-            <Skeleton className="h-3.5 w-24" />
-            <Skeleton className="ml-auto h-5 w-16 rounded-full" />
+          <div key={i} className="flex h-row items-center gap-3 border-b border-line px-4 last:border-0 lg:gap-6">
+            <Skeleton className="size-7 shrink-0 rounded-full" />
+            <Skeleton className="h-3.5 w-48 min-w-0 shrink" />
+            <Skeleton className="hidden h-3.5 w-24 sm:block" />
+            <Skeleton className="ml-auto h-5 w-16 shrink-0 rounded-full" />
           </div>
         ))}
       </div>

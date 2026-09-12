@@ -15,6 +15,8 @@ const hi: Translation<typeof en> = {
   'nav.academics': 'शैक्षणिक',
   'nav.people': 'लोग',
   'nav.money': 'वित्त',
+  'nav.more': 'और',
+  'nav.moreMenu': 'और पेज',
   'nav.askAi': 'AI से पूछें',
 
   mainNavigation: 'मुख्य नेविगेशन',
