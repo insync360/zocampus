@@ -66,8 +66,8 @@ export default {
 
   // PlaceholderPage
   'placeholder.title': 'Coming in the next step',
-  'placeholder.homeBody': '{label} is built in the next prompt. Use the sidebar to look around.',
-  'placeholder.body': 'The {label} screen is built in a later prompt.',
+  'placeholder.homeBody': '{label} is not part of this preview yet. Use the sidebar to look around.',
+  'placeholder.body': 'The {label} screen is not part of this preview yet.',
   'placeholder.styleguide': 'Open the design system',
   'placeholder.backTo': 'Back to {label}',
   'placeholder.for': 'For {section}',

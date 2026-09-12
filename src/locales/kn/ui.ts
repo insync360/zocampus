@@ -56,8 +56,8 @@ const kn: Translation<typeof en> = {
   'filterBar.clear': 'ತೆರವುಗೊಳಿಸಿ',
 
   'placeholder.title': 'ಮುಂದಿನ ಹಂತದಲ್ಲಿ ಬರಲಿದೆ',
-  'placeholder.homeBody': '{label} ಮುಂದಿನ ಪ್ರಾಂಪ್ಟ್‌ನಲ್ಲಿ ಸಿದ್ಧವಾಗುತ್ತದೆ. ಅಲ್ಲಿಯವರೆಗೆ ಸೈಡ್‌ಬಾರ್ ಬಳಸಿ ನೋಡಿ.',
-  'placeholder.body': '{label} ಪರದೆ ಮುಂದಿನ ಪ್ರಾಂಪ್ಟ್‌ಗಳಲ್ಲಿ ಸಿದ್ಧವಾಗುತ್ತದೆ.',
+  'placeholder.homeBody': '{label} ಇನ್ನೂ ಈ ಪೂರ್ವವೀಕ್ಷಣೆಯಲ್ಲಿ ಸೇರಿಲ್ಲ. ಅಲ್ಲಿಯವರೆಗೆ ಸೈಡ್‌ಬಾರ್ ಬಳಸಿ ನೋಡಿ.',
+  'placeholder.body': '{label} ಪರದೆ ಇನ್ನೂ ಈ ಪೂರ್ವವೀಕ್ಷಣೆಯಲ್ಲಿ ಸೇರಿಲ್ಲ.',
   'placeholder.styleguide': 'ಡಿಸೈನ್ ಸಿಸ್ಟಮ್ ತೆರೆಯಿರಿ',
   'placeholder.backTo': 'ಹಿಂತಿರುಗಿ: {label}',
   'placeholder.for': '{section} ಗಾಗಿ',

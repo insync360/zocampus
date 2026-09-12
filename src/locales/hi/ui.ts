@@ -56,8 +56,8 @@ const hi: Translation<typeof en> = {
   'filterBar.clear': 'सब हटाएँ',
 
   'placeholder.title': 'अगले चरण में आ रहा है',
-  'placeholder.homeBody': '{label} अगले प्रॉम्प्ट में बनेगा। तब तक साइडबार से बाकी ऐप देखें।',
-  'placeholder.body': '{label} स्क्रीन आगे के किसी प्रॉम्प्ट में बनेगी।',
+  'placeholder.homeBody': '{label} अभी इस प्रीव्यू में शामिल नहीं है। तब तक साइडबार से बाकी ऐप देखें।',
+  'placeholder.body': '{label} स्क्रीन अभी इस प्रीव्यू में शामिल नहीं है।',
   'placeholder.styleguide': 'डिज़ाइन सिस्टम खोलें',
   'placeholder.backTo': '{label} पर वापस जाएँ',
   'placeholder.for': '{section} के लिए',
