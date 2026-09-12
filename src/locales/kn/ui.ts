@@ -22,6 +22,7 @@ const kn: Translation<typeof en> = {
 
   'masterDetail.hideList': 'ಪಟ್ಟಿ ಮರೆಮಾಡಿ',
   'masterDetail.showList': 'ಪಟ್ಟಿ ತೋರಿಸಿ',
+  'masterDetail.backToList': 'ಪಟ್ಟಿಗೆ ಹಿಂತಿರುಗಿ',
 
   'attachment.downloaded': 'ಲಗತ್ತು ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ',
   'attachment.demo': 'ಡೆಮೊ ದಾಖಲೆಯ ಮುನ್ನೋಟ',

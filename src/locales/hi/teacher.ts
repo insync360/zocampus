@@ -228,6 +228,9 @@ const hi: Translation<typeof en> = {
   'hw.imageAttached': 'चित्र · जुड़ा हुआ',
   'hw.remove': '{name} हटाएँ',
   'hw.attach': 'फ़ाइल जोड़ें',
+
+  'mark.tapHint': 'स्थिति बदलने के लिए छात्र पर टैप करें: उपस्थित → अनुपस्थित → देर से। आधे दिन या छुट्टी के लिए दबाकर रखें।',
+  'mark.moreStatuses': 'स्थिति चुनें',
 }
 
 export default hi

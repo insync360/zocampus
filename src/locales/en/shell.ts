@@ -16,6 +16,8 @@ export default {
   'nav.people': 'People',
   'nav.money': 'Money',
   'nav.askAi': 'Ask AI',
+  'nav.more': 'More',
+  'nav.moreMenu': 'More pages',
 
   mainNavigation: 'Main navigation',
   expandSidebar: 'Expand sidebar',
@@ -66,6 +68,10 @@ export default {
   signedOut: 'Signed out',
   parentOf: 'Parent of {children}',
   and: ' and ',
+
+  installApp: 'Install app',
+  installHint: 'Open your browser menu and choose “Add to Home screen” to install School OS.',
+  installed: 'School OS installed',
 
   skipToContent: 'Skip to content',
 

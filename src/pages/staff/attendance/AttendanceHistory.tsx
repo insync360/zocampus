@@ -207,7 +207,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
 
   return (
-    <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section className="overflow-hidden rounded-card border border-line bg-paper">
         <header className="flex items-center gap-1 border-b border-line px-4 py-2.5">
           <Button variant="ghost" size="icon-sm" aria-label={t('history.prevMonth')} disabled={month <= FIRST_MONTH} onClick={() => setMonth(shiftMonth(month, -1))}>

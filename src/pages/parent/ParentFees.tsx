@@ -139,7 +139,7 @@ export default function ParentFees() {
         subtitle={`${fullName(child)} · ${t('classSection', { section: sectionLabel(child.sectionId) })} · ${school.academicYear}`}
       />
 
-      <div className="grid grid-cols-[minmax(0,11fr)_minmax(0,9fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)]">
         {/* ── Left (55%): summary and instalments ── */}
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="fee-summary" className="rounded-card border border-line bg-paper p-5">

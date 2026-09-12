@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useState, type MouseEvent, type ReactNode } from 'react'
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useIsPhone } from '@/lib/responsive'
 import { useT } from '@/i18n'
 import { Button } from '@/components/ui/button'
 
@@ -14,11 +15,49 @@ interface MasterDetailProps {
   className?: string
 }
 
-/** List column (360px) on the left, detail fills the rest. */
+/**
+ * List column (360px) on the left, detail fills the rest. On phones (Prompt 34) the two become one
+ * column: the list first, and picking a row shows the detail with a "Back to list" button.
+ */
 export function MasterDetail({ list, detail, listTitle, collapsible, defaultCollapsed = false, className }: MasterDetailProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const [phoneView, setPhoneView] = useState<'list' | 'detail'>('list')
   const t = useT('ui')
+  const phone = useIsPhone()
   const showHeader = Boolean(listTitle) || collapsible
+
+  if (phone) {
+    // Any row in the list column is a button or a link, so a click inside one opens the detail view.
+    const onListClick = (e: MouseEvent<HTMLDivElement>) => {
+      if ((e.target as HTMLElement | null)?.closest('button, a, [role="button"], [role="option"]')) setPhoneView('detail')
+    }
+    return (
+      <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-card border border-line bg-paper', className)}>
+        {phoneView === 'list' ? (
+          <>
+            {listTitle && (
+              <div className="flex h-12 shrink-0 items-center border-b border-line px-4">
+                <span className="truncate text-sm font-bold text-ink">{listTitle}</span>
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto" onClickCapture={onListClick}>
+              {list}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="shrink-0 border-b border-line px-2 py-1.5">
+              <Button variant="ghost" size="sm" onClick={() => setPhoneView('list')}>
+                <ArrowLeft />
+                {t('masterDetail.backToList')}
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{detail}</div>
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div

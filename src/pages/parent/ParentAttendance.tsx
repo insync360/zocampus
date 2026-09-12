@@ -111,7 +111,7 @@ export default function ParentAttendance() {
         subtitle={`${fullName(child)} · ${t('classRoll', { section: sectionLabel(child.sectionId), roll: child.rollNo })}`}
       />
 
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {/* ── Left (60%): calendar and leave requests ── */}
         <div className="flex min-w-0 flex-col gap-4">
           <AttendanceCalendar

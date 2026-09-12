@@ -70,7 +70,7 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
   const agenda = days.flatMap((day) => eventsOn(day).filter((e) => !seen.has(e.id) && seen.add(e.id)).map((e) => ({ e, day })))
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <section className="overflow-hidden rounded-card border border-line bg-paper">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <div className="flex items-center gap-1">

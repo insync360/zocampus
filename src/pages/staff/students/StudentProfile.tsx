@@ -166,7 +166,7 @@ function Overview({ student, role }: { student: Student; role: AppRole | null })
   const counts = t('overview.monthCounts', { days: month.days, present: month.present, absent: month.absent, late: month.late })
 
   return (
-    <div className="grid grid-cols-2 items-start gap-4">
+    <div className="grid items-start gap-4 md:grid-cols-2">
       <SectionCard title={t('overview.attendance')} aside={formatMonthYear(MONTH)}>
         <div className="p-5">
           <div className="flex flex-wrap items-center gap-3">

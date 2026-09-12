@@ -42,7 +42,9 @@ export function TabsList({ className, ...props }: ComponentProps<typeof UITabsLi
     <UITabsList
       variant="line"
       className={cn(
-        'w-full justify-start gap-6 rounded-none border-b border-line p-0 group-data-[orientation=horizontal]/tabs:h-auto',
+        'w-full justify-start gap-4 rounded-none border-b border-line p-0 group-data-[orientation=horizontal]/tabs:h-auto',
+        // Phones and tablets: the bar scrolls sideways instead of clipping tabs that don't fit (Prompt 34).
+        'overflow-x-auto [scrollbar-width:none] lg:gap-6 lg:overflow-x-visible [&::-webkit-scrollbar]:hidden',
         className,
       )}
       {...props}

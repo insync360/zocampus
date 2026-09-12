@@ -233,4 +233,8 @@ export default {
   'hw.imageAttached': 'Image · attached',
   'hw.remove': 'Remove {name}',
   'hw.attach': 'Attach file',
+
+  // Marking on a phone (Prompt 34)
+  'mark.tapHint': 'Tap a student to cycle Present → Absent → Late. Press and hold for half day or leave.',
+  'mark.moreStatuses': 'Choose a status',
 } satisfies Dict

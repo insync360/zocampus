@@ -15,6 +15,8 @@ const hi: Translation<typeof en> = {
   'nav.academics': 'शैक्षणिक',
   'nav.people': 'लोग',
   'nav.money': 'वित्त',
+  'nav.more': 'और',
+  'nav.moreMenu': 'और पेज',
   'nav.askAi': 'AI से पूछें',
 
   mainNavigation: 'मुख्य नेविगेशन',
@@ -62,6 +64,9 @@ const hi: Translation<typeof en> = {
   consoleEnglish: 'कंसोल अभी अंग्रेज़ी में ही रहेगा। आपकी पसंद अभिभावक और स्टाफ़ पोर्टल पर लागू होती है।',
   switchRole: 'भूमिका बदलें',
   dev: 'Dev',
+  installApp: 'ऐप इंस्टॉल करें',
+  installHint: 'School OS इंस्टॉल करने के लिए ब्राउज़र मेन्यू खोलें और “होम स्क्रीन में जोड़ें” चुनें।',
+  installed: 'School OS इंस्टॉल हो गया',
   signOut: 'साइन आउट',
   signedOut: 'साइन आउट हो गया',
   parentOf: '{children} के अभिभावक',

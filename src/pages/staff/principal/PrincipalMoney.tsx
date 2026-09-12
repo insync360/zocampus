@@ -95,14 +95,14 @@ function MoneyPage() {
     <>
       <PageHeader module="fin" title={t('money.title')} subtitle={t('money.subtitle')} />
 
-      <section aria-label={t('money.glance')} className="mb-6 grid grid-cols-4 gap-4">
+      <section aria-label={t('money.glance')} className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTileLight module="fin" label={t('money.tile.collectedToday')} value={formatINR(fees.collectedToday)} sub={t('money.tile.collectedTodaySub')} />
         <StatTileLight module="fin" label={t('money.tile.thisMonth')} value={formatINR(fees.collectedThisMonth)} sub={monthToDate} />
         <StatTileLight module="fin" label={t('money.tile.outstanding')} value={formatINR(fees.outstanding)} sub={t('money.tile.outstandingSub', { count: fees.outstandingStudents })} />
         <StatTileLight module="fin" label={t('money.tile.collection')} value={pct(fees.collectionRate)} sub={t('money.tile.collectionSub')} />
       </section>
 
-      <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start gap-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           {/* The "past the due date" note sits under the title (not beside it) so it can wrap in the narrow column. */}
           <SectionCard title={cardTitle(t('money.byClass.title'))}>
