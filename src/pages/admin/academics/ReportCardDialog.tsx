@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Printer } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cbseGrade } from '@/lib/grades'
 import { CO_SCHOLASTIC_SCALE, fullName, getReportCard, getStudent, getStudentsBySection, getSubject, school, sectionLabel, type Exam } from '@/mock'
@@ -101,7 +102,8 @@ export function ReportCardDialog({ open, onOpenChange, exam }: { open: boolean; 
 
 type Card = NonNullable<ReturnType<typeof getReportCard>>
 
-function ReportCardSheet({ card, exam }: { card: Card; exam: Exam }) {
+/** The A4 CBSE-style sheet itself. Also printed at /print/report-card/:studentId/:examId, which drops the preview framing. */
+export function ReportCardSheet({ card, exam, className }: { card: Card; exam: Exam; className?: string }) {
   const { student, result } = card
   const fullMax = result.rows.reduce((a, r) => a + r.maxMarks, 0)
   const marked = result.rows.filter((r) => r.marks != null).length
@@ -118,7 +120,10 @@ function ReportCardSheet({ card, exam }: { card: Card; exam: Exam }) {
   const cellCls = 'border border-ink/25 px-2.5 py-1.5'
 
   return (
-    <article aria-label={`Report card for ${fullName(student)}`} className="mx-auto aspect-[210/297] w-full bg-paper px-7 py-6 text-[11.5px] leading-snug text-ink shadow-sm ring-1 ring-line">
+    <article
+      aria-label={`Report card for ${fullName(student)}`}
+      className={cn('mx-auto aspect-[210/297] w-full bg-paper px-7 py-6 text-[11.5px] leading-snug text-ink shadow-sm ring-1 ring-line', className)}
+    >
       <header className="flex items-center gap-4 border-b-2 border-ink pb-3">
         <img src={school.logoUrl} alt="" className="size-14 shrink-0" />
         <div className="min-w-0 flex-1 text-center">

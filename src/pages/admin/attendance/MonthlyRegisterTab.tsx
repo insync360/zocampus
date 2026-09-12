@@ -3,42 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { FileSpreadsheet, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import {
-  attendancePctOf,
-  fullName,
-  getApprovedLeave,
-  getDailyAttendance,
-  getHoliday,
-  getStudentsBySection,
-  HISTORY_DAYS,
-  schoolSections,
-  sectionLabel,
-  TODAY_ISO,
-  type AttendanceStatus,
-} from '@/mock'
+import { fullName, getStudentsBySection, HISTORY_DAYS, schoolSections, sectionLabel, TODAY_ISO } from '@/mock'
 import { useLiveData } from '@/store'
 import { EmptyState, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-
-type Code = 'P' | 'A' | 'L' | 'H' | 'HD' | 'LV'
-const CODE: Record<AttendanceStatus, Code> = { present: 'P', absent: 'A', late: 'L', holiday: 'H', halfday: 'HD', leave: 'LV' }
-const CELL: Record<Code, string> = {
-  P: 'text-ink2',
-  A: 'bg-bad/[0.1] font-bold text-ink',
-  L: 'bg-warn/[0.1] font-semibold text-ink',
-  HD: 'bg-warn/[0.06] font-semibold text-ink',
-  LV: 'bg-stu/[0.08] font-semibold text-ink',
-  H: 'bg-paper2 text-ink3',
-}
-const LEGEND: [Code, string][] = [
-  ['P', 'Present'],
-  ['A', 'Absent'],
-  ['L', 'Late'],
-  ['HD', 'Half day'],
-  ['LV', 'Leave'],
-  ['H', 'Holiday'],
-]
+import { buildRegisterGrid, CELL, isSunday, LEGEND } from './registerGrid'
 
 const FIRST_MONTH = HISTORY_DAYS[0].slice(0, 7)
 const THIS_MONTH = TODAY_ISO.slice(0, 7)
@@ -66,29 +36,8 @@ export function MonthlyRegisterTab() {
   const roster = getStudentsBySection(sectionId)
   const label = sectionLabel(sectionId)
 
-  const [y, m] = month.split('-').map(Number)
-  const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)
-  const isSunday = (iso: string) => parseISODate(iso).getDay() === 0
-
-  const grid = roster.map((s) => {
-    const byDate = new Map(getDailyAttendance(s.id, month).map((r) => [r.date, r]))
-    const codes = days.map((iso): Code | '' => {
-      const r = byDate.get(iso)
-      if (r) return (r.status === 'absent' || r.status === 'leave') && getApprovedLeave(s.id, iso) ? 'LV' : CODE[r.status]
-      if (iso > TODAY_ISO || isSunday(iso)) return ''
-      return getHoliday(iso) ? 'H' : ''
-    })
-    const records = [...byDate.values()]
-    return {
-      student: s,
-      codes,
-      present: codes.filter((c) => c === 'P' || c === 'L').length + codes.filter((c) => c === 'HD').length * 0.5,
-      absent: codes.filter((c) => c === 'A' || c === 'LV').length,
-      pct: records.length ? attendancePctOf(records) : null,
-    }
-  })
-  const daily = days.map((_, i) => grid.reduce((n, g) => n + (g.codes[i] === 'P' || g.codes[i] === 'L' || g.codes[i] === 'HD' ? 1 : 0), 0))
-  const schoolDay = days.map((_, i) => grid.some((g) => g.codes[i] && g.codes[i] !== 'H'))
+  // The same grid the print view renders (/print/register/:sectionId/:month).
+  const { days, grid, daily, schoolDay } = buildRegisterGrid(sectionId, month)
 
   return (
     <div className="flex flex-col gap-4">
