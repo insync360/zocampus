@@ -29,6 +29,7 @@ const DESTINATIONS: Record<NotificationItem['kind'], string[]> = {
 export function Notifications({ role }: { role: AppRole }) {
   useLiveData()
   const t = useT('shell')
+  const m = useT('me')
   const user = useSession((s) => s.currentUser)
   const markAnnouncementRead = useDataStore((s) => s.markAnnouncementRead)
   const navigate = useNavigate()
@@ -40,6 +41,13 @@ export function Notifications({ role }: { role: AppRole }) {
   const unread = items.filter((n) => n.unread).length
   const paths = NAV[role].flatMap((g) => g.items.map((i) => i.to))
 
+  /** Leave, payment and marks titles are written by the app, so they translate; circular titles are data. */
+  function titleOf(n: NotificationItem) {
+    if (!n.titleKey) return n.title
+    const { leaveType, ...rest } = n.titleVars ?? {}
+    return t(n.titleKey, { ...rest, ...(leaveType ? { type: m(`leaveType.${leaveType}` as 'leaveType.CL') } : {}) })
+  }
+
   function markRead(n: NotificationItem) {
     if (n.kind === 'announcement') markAnnouncementRead(n.refId)
     setSeen((prev) => new Set(prev).add(n.id))
@@ -49,7 +57,7 @@ export function Notifications({ role }: { role: AppRole }) {
     markRead(n)
     const to = DESTINATIONS[n.kind].find((p) => paths.includes(p))
     if (to) navigate(to)
-    else toast.info(n.title)
+    else toast.info(titleOf(n))
   }
 
   function markAll() {
@@ -85,7 +93,7 @@ export function Notifications({ role }: { role: AppRole }) {
                   <Icon className="size-4" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn('block text-sm leading-snug', n.unread ? 'font-semibold text-ink' : 'text-ink2')}>{n.title}</span>
+                  <span className={cn('block text-sm leading-snug', n.unread ? 'font-semibold text-ink' : 'text-ink2')}>{titleOf(n)}</span>
                   <span className="block text-xs text-ink3">{formatDateTime(n.at, TODAY_ISO)}</span>
                 </span>
                 {n.unread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-role" aria-label={t('unreadDot')} />}

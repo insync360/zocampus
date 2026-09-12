@@ -246,6 +246,7 @@ const hi: Translation<typeof en> = {
   'ask.chatLabel': 'AI से पूछें चैट',
   'ask.title': 'AI से पूछें',
   'ask.subtitle': 'जवाब केवल आपके स्कूल के रिकॉर्ड पर आधारित हैं',
+  'ask.englishNote': 'फ़िलहाल जवाब और सुझाए गए प्रश्न अंग्रेज़ी में हैं।',
   'ask.newChat': 'नई चैट',
   'ask.newChatStarted': 'नई चैट शुरू हुई',
   'ask.newChatDesc': 'आपके पिछले प्रश्न हटा दिए गए हैं।',

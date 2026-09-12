@@ -329,6 +329,9 @@ interface DataActions {
     attachmentName?: string
     sentBy: string
     reach: { recipients: number; whatsapp: number; sms: number }
+    /** Written from a message template: parents then get "Translate" on it (Prompt 33). */
+    templateId?: string
+    templateVars?: Record<string, string>
   }) => Announcement
   scheduleCircular: (c: Omit<ScheduledCircular, 'id'>) => ScheduledCircular
   /** Sends a scheduled circular straight away. */
@@ -875,7 +878,10 @@ export const useDataStore = create<DataState>()((set, get) => ({
     const c = get().scheduledCirculars.find((x) => x.id === id)
     if (!c) return undefined
     set((s) => ({ scheduledCirculars: s.scheduledCirculars.filter((x) => x.id !== id) }))
-    return get().sendCircular({ title: c.title, body: c.body, audience: c.audience, channels: c.channels, attachmentName: c.attachmentName, sentBy: c.sentBy, reach: c.reach })
+    return get().sendCircular({
+      title: c.title, body: c.body, audience: c.audience, channels: c.channels, attachmentName: c.attachmentName,
+      sentBy: c.sentBy, reach: c.reach, templateId: c.templateId, templateVars: c.templateVars,
+    })
   },
   cancelScheduled: (id) => set((s) => ({ scheduledCirculars: s.scheduledCirculars.filter((x) => x.id !== id) })),
   resendToFailed: (id, { recipients, whatsapp, sms, failed }) =>

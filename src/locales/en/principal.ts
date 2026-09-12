@@ -246,6 +246,7 @@ export default {
   'ask.chatLabel': 'Ask AI chat',
   'ask.title': 'Ask AI',
   'ask.subtitle': "Answers use only your school's records",
+  'ask.englishNote': 'Answers and suggested questions are in English for now.',
   'ask.newChat': 'New chat',
   'ask.newChatStarted': 'New chat started',
   'ask.newChatDesc': 'Your earlier questions are cleared.',
