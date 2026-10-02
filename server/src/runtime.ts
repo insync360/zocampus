@@ -1,0 +1,69 @@
+// Wires the real dependencies together: pool, Drizzle, stores, jobs, migrations list, error reporter. Used by
+// index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
+import type { Config } from './config'
+import { createDatabase, createPool } from './db/pool'
+import { readMigrationFiles } from './db/migration-files'
+import { parseMigrations } from './db/migrator'
+import { PgIdempotencyStore, PgRateLimitStore } from './db/stores'
+import type { AppDeps } from './http/types'
+import { createJobs, recurringJobs, type Jobs } from './jobs'
+import type { Clock } from './lib/clock'
+import type { Logger } from './lib/logger'
+import { type ErrorReporter, noopReporter } from './lib/sentry'
+
+export interface RuntimeOptions {
+  config: Config
+  clock: Clock
+  log: Logger
+  reporter?: ErrorReporter
+  /** Integration tests: put the app's tables in this schema. */
+  searchPath?: string
+  /** Integration tests: pg-boss's schema. */
+  jobsSchema?: string
+}
+
+export interface Runtime {
+  deps: AppDeps
+  jobs: Jobs
+  /** Stops the jobs and closes the pool. */
+  close(): Promise<void>
+}
+
+export function createRuntime({
+  config,
+  clock,
+  log,
+  reporter = noopReporter,
+  searchPath,
+  jobsSchema,
+}: RuntimeOptions): Runtime {
+  const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
+  const db = createDatabase(pool)
+  const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
+  const jobs = createJobs({
+    connectionString: config.databaseUrl,
+    log,
+    jobs: recurringJobs({ clock, stores }),
+    schema: jobsSchema,
+  })
+  const deps: AppDeps = {
+    config,
+    clock,
+    log,
+    startedAt: clock.now(),
+    pool,
+    db,
+    stores,
+    jobs,
+    migrations: parseMigrations(readMigrationFiles()),
+    reporter,
+  }
+  return {
+    deps,
+    jobs,
+    async close() {
+      await jobs.stop()
+      await pool.end()
+    },
+  }
+}

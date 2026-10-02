@@ -1,0 +1,146 @@
+// The app's API client, with fetch mocked (runs under Vitest's node environment; no DOM needed).
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError, createApiClient } from '../api'
+
+function json(status: number, body: unknown, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  })
+}
+
+function setup(response: Response | (() => Response | Promise<Response>)) {
+  const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    typeof response === 'function' ? response() : response,
+  )
+  const keys: string[] = []
+  const api = createApiClient({
+    fetch: fetchMock as unknown as typeof fetch,
+    newKey: () => {
+      const key = `00000000-0000-4000-8000-00000000000${keys.length}`
+      keys.push(key)
+      return key
+    },
+  })
+  const call = (i = 0) => {
+    const [url, init] = fetchMock.mock.calls[i]!
+    return { url: String(url), init: init!, headers: new Headers(init!.headers) }
+  }
+  return { api, fetchMock, call, keys }
+}
+
+describe('api client', () => {
+  it('GETs under /api with cookies included and query parameters encoded', async () => {
+    const { api, call } = setup(json(200, { items: [] }))
+    const data = await api.get<{ items: unknown[] }>('/v1/students', { query: { section: '10-A', page: 2, q: undefined } })
+    expect(data).toEqual({ items: [] })
+    const { url, init, headers } = call()
+    expect(url).toBe('/api/v1/students?section=10-A&page=2')
+    expect(init.method).toBe('GET')
+    expect(init.credentials).toBe('include')
+    expect(headers.get('accept')).toBe('application/json')
+    expect(headers.has('idempotency-key')).toBe(false)
+  })
+
+  it('sends JSON bodies with an automatic Idempotency-Key on writes', async () => {
+    const { api, call } = setup(json(201, { id: 'p1' }))
+    await api.post('/v1/payments', { amount: 100 })
+    const { init, headers } = call()
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe('{"amount":100}')
+    expect(headers.get('content-type')).toBe('application/json')
+    expect(headers.get('idempotency-key')).toBe('00000000-0000-4000-8000-000000000000')
+  })
+
+  it('uses a new key per call, but reuses one passed in (a retry of the same write)', async () => {
+    const { api, call, fetchMock } = setup(() => json(200, {}))
+    await api.put('/v1/a', {})
+    await api.patch('/v1/a', {})
+    await api.delete('/v1/a')
+    await api.post('/v1/a', {}, { idempotencyKey: 'retry-key-1' })
+    await api.post('/v1/a', {}, { idempotencyKey: 'retry-key-1' })
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+    expect([0, 1, 2, 3, 4].map((i) => call(i).headers.get('idempotency-key'))).toEqual([
+      '00000000-0000-4000-8000-000000000000',
+      '00000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000002',
+      'retry-key-1',
+      'retry-key-1',
+    ])
+  })
+
+  it('returns undefined for 204', async () => {
+    const { api } = setup(new Response(null, { status: 204 }))
+    expect(await api.delete('/v1/a')).toBeUndefined()
+  })
+
+  it('turns the typed error shape into an ApiError with code, status, details and request id', async () => {
+    const { api } = setup(
+      json(
+        400,
+        { error: { code: 'validation_failed', message: 'Some fields are missing', details: [{ path: 'name' }] } },
+        { 'x-request-id': 'req-42' },
+      ),
+    )
+    const error = await api.post('/v1/students', {}).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      code: 'validation_failed',
+      status: 400,
+      message: 'Some fields are missing',
+      details: [{ path: 'name' }],
+      requestId: 'req-42',
+    })
+  })
+
+  it('reads Retry-After on a 429', async () => {
+    const { api } = setup(json(429, { error: { code: 'rate_limited', message: 'Slow down' } }, { 'retry-after': '30' }))
+    const error = (await api.get('/v1/a').catch((e: unknown) => e)) as ApiError
+    expect(error.code).toBe('rate_limited')
+    expect(error.retryAfterSeconds).toBe(30)
+  })
+
+  it('copes with a non-JSON error (a proxy page)', async () => {
+    const { api } = setup(new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }))
+    const error = (await api.get('/v1/a').catch((e: unknown) => e)) as ApiError
+    expect(error).toMatchObject({ code: 'http_error', status: 502 })
+  })
+
+  it('reports a network failure as code network_error, status 0', async () => {
+    const { api } = setup(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    const error = (await api.get('/v1/a').catch((e: unknown) => e)) as ApiError
+    expect(error).toMatchObject({ code: 'network_error', status: 0 })
+  })
+
+  it('replaces a caller-supplied Idempotency-Key header instead of sending two', async () => {
+    const { api, call } = setup(json(200, {}))
+    await api.post('/v1/a', {}, { headers: { 'Idempotency-Key': 'from-caller' } })
+    expect(call().headers.get('idempotency-key')).toBe('from-caller')
+  })
+
+  it('reads a 200 with an empty body as undefined, and a non-JSON 200 as an http_error', async () => {
+    expect(await setup(new Response('', { status: 200 })).api.post('/v1/a', {})).toBeUndefined()
+    const html = setup(new Response('<!doctype html>', { status: 200, headers: { 'content-type': 'text/html' } }))
+    expect(await html.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ code: 'http_error', status: 200 })
+  })
+
+  it('rethrows a cancellation rather than calling it a network error', async () => {
+    const aborted = setup(() => {
+      throw new DOMException('aborted', 'AbortError')
+    })
+    expect(await aborted.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ name: 'AbortError' })
+    const timedOut = setup(() => {
+      throw new DOMException('timed out', 'TimeoutError')
+    })
+    expect(await timedOut.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ name: 'TimeoutError' })
+  })
+
+  it('passes an abort signal through', async () => {
+    const { api, call } = setup(json(200, {}))
+    const controller = new AbortController()
+    await api.get('/v1/a', { signal: controller.signal })
+    expect(call().init.signal).toBe(controller.signal)
+  })
+})
