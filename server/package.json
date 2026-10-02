@@ -7,9 +7,9 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --sourcemap --outfile=dist/index.js",
-    "start": "node --enable-source-maps dist/index.js",
+    "dev": "tsx watch --env-file-if-exists=../.env src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --tsconfig=tsconfig.json --sourcemap --outfile=dist/index.js",
+    "start": "node --enable-source-maps --env-file-if-exists=../.env dist/index.js",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

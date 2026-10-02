@@ -10,6 +10,7 @@ All commands run from the repo root. There is one `package-lock.json`, at the ro
 ```sh
 npm ci
 cp .env.example .env   # local defaults; edit if port 5432 or the credentials clash with something on your machine
+# The server reads .env in dev and start (Node --env-file-if-exists). Vitest does not load it yet (Prompt 3 adds config loading).
 ```
 
 ## The database

@@ -5,14 +5,15 @@ package-lock.json
 
 # Not formatted for now (Prompt 1 formats only the backend tooling, shared/ and server/):
 # the existing UI and its config, and the hand-written docs.
-src/
-public/
-docs/
+# Rooted (leading /) so they never match server/src or server/tsconfig.json.
+/src/
+/public/
+/docs/
 /*.md
-index.html
-server.js
-components.json
-tsconfig.json
-tsconfig.app.json
-tsconfig.node.json
-vite.config.ts
+/index.html
+/server.js
+/components.json
+/tsconfig.json
+/tsconfig.app.json
+/tsconfig.node.json
+/vite.config.ts

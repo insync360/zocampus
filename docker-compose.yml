@@ -3,15 +3,16 @@
 # Start: npm run db:up · Stop: npm run db:down · Wipe the data and start over: npm run db:reset
 services:
   db:
-    image: postgres:16-alpine
-    restart: unless-stopped
+    # Debian (glibc) rather than Alpine (musl), so text sorting matches RDS. Prompt 2 pins the minor to RDS's.
+    image: postgres:16-bookworm
+    restart: 'no'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-school_os}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-school_os_dev}
       POSTGRES_DB: ${POSTGRES_DB:-school_os}
     ports:
       # Bound to localhost only, so the dev database is never reachable from the network.
-      - '127.0.0.1:5432:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - school_os_pgdata:/var/lib/postgresql/data
       - ./server/db/init:/docker-entrypoint-initdb.d:ro
