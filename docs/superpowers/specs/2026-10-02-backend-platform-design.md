@@ -1,7 +1,7 @@
 # School OS backend and platform: design
 
 - **Date:** 2 October 2026
-- **Status:** awaiting the user's review
+- **Status:** the technical reference behind `docs/PRD.md` (what to build) and `School-OS-Backend-Build-Prompts.md` (the phased build, one prompt per message). Where the playbook and this document differ on sequencing, the playbook wins.
 - **Inputs:** `docs/project-brief.md`, the finished UI (Prompts 0–35), and the design conversation of 2 Oct 2026. The AWS inventory sheet (`docs/aws-inventory-10-schools.xlsx`) is superseded by this document.
 
 ## 1. Goal and success criteria
@@ -330,7 +330,7 @@ Background jobs set the same variable for the school they belong to. Only the pl
 | 11 | Year rollover, the Play Store app, the load test, the restore drill, security-test fixes. **The first 2 schools go live** |
 | 12 | The remaining 8 schools in batches (UAT → handover → live), and launch support |
 
-- **Implementation plans are written one phase at a time,** not once for all 12 weeks: Foundation (weeks 1–2), Platform and onboarding (3–4), Attendance (5), Fees (6–7), Communication (8), Academics (9), Payroll and billing (10), Launch (11–12). Each plan is written just before its phase starts, so it reflects what the previous phase actually built.
+- **The build runs in 10 phases of numbered prompts** (`School-OS-Backend-Build-Prompts.md`), one prompt per message, pausing for the owner's review at every phase gate.
 - **If the plan slips,** payroll and invoicing can move by up to 2 weeks, since neither is needed before the first month-end.
 - **What never moves:** school isolation, the money rules in section 8, the security test before go-live, and zero-downtime deploys.
 

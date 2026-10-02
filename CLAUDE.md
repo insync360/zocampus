@@ -8,7 +8,9 @@ School OS runs the day-to-day operation of an Indian K-12 school. **The UI is co
 
 ### Where things stand
 - **Status board** (live Kanban, updated by the main session): https://claude.ai/artifact/Bp8AgogGMoKZjgQEv2J8iB
-- **Design spec:** `docs/superpowers/specs/2026-10-02-backend-platform-design.md` (written once the user approves the plan). Then an implementation plan in `docs/superpowers/plans/`. Read both before starting any backend task.
+- **What to build:** `docs/PRD.md` (requirement IDs such as FEE-3).
+- **How it's built:** `School-OS-Backend-Build-Prompts.md`, which has Prompt 0 plus 41 prompts in 10 phases. The user sends **one prompt per message, in order**. The main session splits each prompt into its parallel lanes, runs them in worktrees, verifies the result, and **stops at each phase gate** for the user's go-ahead. Build only what the current prompt asks.
+- **Technical reference:** `docs/superpowers/specs/2026-10-02-backend-platform-design.md`.
 - **Decisions agreed so far:** 10 schools at launch, ₹10,000 per school per month, 80–85% margin target. One customer = one school. Lean AWS in Mumbai (`ap-south-1`): CloudFront + S3 for the app, Node 22 + Hono API on EC2 (2 instances behind a load balancer), RDS Postgres 16, S3 for files, SES for email, pg-boss for jobs (no Redis, no NAT gateway). Better Auth (parents: phone OTP; staff: password; platform team: password + 2FA). A platform console (`/platform`) for onboarding, the school lifecycle (Draft → Setup → UAT → Handover → Live → Suspended), usage and cost per school, and GST invoices. Messaging is push first; SMS and WhatsApp are capped per school and billed with a 20% markup. 11–12 week plan. Deferred to v1.1: admissions, transport, library, gate, Ask AI over real data, TDS engine.
 
 ### Sessions and parallel work
