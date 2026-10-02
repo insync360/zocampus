@@ -68,17 +68,24 @@ const enrol = (id: string, school: string, student: string, year: string, sectio
 describe('composite foreign keys', () => {
   it("stop a row from pointing at another school's row, even for a superuser", async () => {
     const student = await outcome(
-      ...enrol(uuidv7(), schoolA, idB('student', 'stu-1'), idA('year', '2026-27'), idA('section', 'sec-1a'), 30),
+      ...enrol(
+        uuidv7(),
+        schoolA,
+        idB('student', 'stu-1'),
+        idA('year', '2026-27'),
+        idA('section', '2026-27:sec-1a'),
+        30,
+      ),
     )
     // A closed (history) row, so the one-active-enrolment rule isn't what stops it.
     const section = await outcome(
       `INSERT INTO enrolments (id, school_id, student_id, academic_year_id, section_id, status, starts_on, ends_on)
        VALUES ($1, $2, $3, $4, $5, 'completed', '2026-04-01', '2026-04-30')`,
-      [uuidv7(), schoolA, idA('student', 'stu-1'), idA('year', '2026-27'), idB('section', 'sec-1a')],
+      [uuidv7(), schoolA, idA('student', 'stu-1'), idA('year', '2026-27'), idB('section', '2026-27:sec-1a')],
     )
     const teacher = await outcome(`UPDATE sections SET class_teacher_id = $1 WHERE id = $2`, [
       idB('staff', 'stf-t1'),
-      idA('section', 'sec-1a'),
+      idA('section', '2026-27:sec-1a'),
     ])
     const link = await outcome(
       `INSERT INTO student_guardians (school_id, student_id, guardian_id, relation) VALUES ($1, $2, $3, 'father')`,
@@ -107,13 +114,15 @@ describe('enrolments', () => {
     const year = idA('year', '2026-27')
     const student = idA('student', 'stu-1') // already enrolled in sec-1a by the seed
     const current = idA('enrolment', 'stu-1:2026-27')
-    expect(await outcome(...enrol(uuidv7(), schoolA, student, year, idA('section', 'sec-2a'), 50))).toBe('23505')
+    expect(await outcome(...enrol(uuidv7(), schoolA, student, year, idA('section', '2026-27:sec-2a'), 50))).toBe(
+      '23505',
+    )
 
     // A move: close the current row, then open a new one. Both rows stay.
     expect(
       await outcome(`UPDATE enrolments SET status = 'transferred', ends_on = '2026-09-30' WHERE id = $1`, [current]),
     ).toBe('ok')
-    expect(await outcome(...enrol(uuidv7(), schoolA, student, year, idA('section', 'sec-2a'), 50))).toBe('ok')
+    expect(await outcome(...enrol(uuidv7(), schoolA, student, year, idA('section', '2026-27:sec-2a'), 50))).toBe('ok')
     const { rows } = await db.pool.query(`SELECT status FROM enrolments WHERE student_id = $1 ORDER BY status`, [
       student,
     ])
@@ -124,7 +133,7 @@ describe('enrolments', () => {
     await db.pool.query(`UPDATE enrolments SET status = 'transferred', ends_on = '2026-09-30' WHERE student_id = $1`, [
       other,
     ])
-    expect(await outcome(...enrol(uuidv7(), schoolA, other, year, idA('section', 'sec-2a'), 50))).toBe('23505')
+    expect(await outcome(...enrol(uuidv7(), schoolA, other, year, idA('section', '2026-27:sec-2a'), 50))).toBe('23505')
     // An active enrolment can't have an end date.
     expect(
       await outcome(`UPDATE enrolments SET ends_on = '2027-03-31' WHERE student_id = $1 AND status = 'active'`, [
@@ -155,8 +164,29 @@ describe('check constraints', () => {
     expect(await outcome(text, [schoolA])).toBe('23514')
   })
 
-  it('reject an unknown lifecycle state', async () => {
-    expect(await outcome(`UPDATE schools SET lifecycle_state = 'archived' WHERE id = $1`, [schoolA])).toBe('22P02')
+  it.each([
+    ['an unknown lifecycle state', `UPDATE schools SET lifecycle_state = 'archived' WHERE id = $1`],
+    [
+      'settings of 64 KB or more',
+      `UPDATE schools SET settings = jsonb_build_object('x', (SELECT string_agg(md5(g::text), '') FROM generate_series(1, 4096) g)) WHERE id = $1`,
+    ],
+    [
+      'a year that does not start on 1 April',
+      `UPDATE academic_years SET starts_on = '2026-06-01' WHERE school_id = $1`,
+    ],
+    ['a year that does not end on 31 March', `UPDATE academic_years SET ends_on = '2027-05-31' WHERE school_id = $1`],
+    ['a closed enrolment without an end date', `UPDATE enrolments SET status = 'withdrawn' WHERE school_id = $1`],
+  ])('reject %s', async (_label, text) => {
+    expect(await outcome(text, [schoolA])).toBe('23514')
+  })
+
+  it('reject a second year starting on the same day (years cannot overlap)', async () => {
+    expect(
+      await outcome(
+        `INSERT INTO academic_years (id, school_id, label, starts_on, ends_on) VALUES ($1, $2, '2026-27', '2026-04-01', '2027-03-31')`,
+        [uuidv7(), schoolA],
+      ),
+    ).toBe('23505')
   })
 
   it('accept a valid GSTIN and keep updated_at current', async () => {
@@ -164,6 +194,39 @@ describe('check constraints', () => {
     expect(await outcome(`UPDATE schools SET gstin = '29ABCDE1234F1Z5' WHERE id = $1`, [schoolA])).toBe('ok')
     const after = await db.pool.query('SELECT updated_at FROM schools WHERE id = $1', [schoolA])
     expect(after.rows[0].updated_at.getTime()).toBeGreaterThan(before.rows[0].updated_at.getTime())
+  })
+})
+
+describe('sections belong to an academic year', () => {
+  it("an enrolment can't use a section from another year", async () => {
+    const next = uuidv7()
+    const nextSection = uuidv7()
+    await db.pool.query(
+      `INSERT INTO academic_years (id, school_id, label, starts_on, ends_on) VALUES ($1, $2, '2027-28', '2027-04-01', '2028-03-31')`,
+      [next, schoolA],
+    )
+    await db.pool.query(
+      `INSERT INTO sections (id, school_id, academic_year_id, class_id, name) VALUES ($1, $2, $3, $4, 'A')`,
+      [nextSection, schoolA, next, idA('class', '1')],
+    )
+    const wrongYear = await outcome(
+      `INSERT INTO enrolments (id, school_id, student_id, academic_year_id, section_id, status, starts_on, ends_on)
+       VALUES ($1, $2, $3, $4, $5, 'completed', '2026-04-01', '2026-04-30')`,
+      [uuidv7(), schoolA, idA('student', 'stu-1'), idA('year', '2026-27'), nextSection],
+    )
+    expect(wrongYear).toBe('23503')
+    const rightYear = await outcome(
+      `INSERT INTO enrolments (id, school_id, student_id, academic_year_id, section_id, starts_on)
+       VALUES ($1, $2, $3, $4, $5, '2027-04-01')`,
+      [uuidv7(), schoolA, idA('student', 'stu-1'), next, nextSection],
+    )
+    expect(rightYear).toBe('ok')
+    // The same class and name twice in one year is not allowed.
+    const duplicate = await outcome(
+      `INSERT INTO sections (id, school_id, academic_year_id, class_id, name) VALUES ($1, $2, $3, $4, 'A')`,
+      [uuidv7(), schoolA, next, idA('class', '1')],
+    )
+    expect(duplicate).toBe('23505')
   })
 })
 
@@ -189,13 +252,44 @@ describe('audit_log is append-only', () => {
     }
   })
 
+  it('stamps occurred_at with the database clock, whatever the caller sends', async () => {
+    const id = uuidv7()
+    const entry = `INSERT INTO audit_log (id, school_id, occurred_at, actor_type, action, entity_type)
+                   VALUES ($1, $2, '2001-01-01', 'system', 'x.y', 'x')`
+    expect(await asSchoolA(entry, [id, schoolA])).toBe('ok')
+    const { rows } = await db.pool.query(
+      `SELECT occurred_at > now() - interval '1 minute' AS fresh FROM audit_log WHERE id = $1`,
+      [id],
+    )
+    expect(rows[0].fresh).toBe(true)
+  })
+
+  it('a school cannot write entries posing as the platform', async () => {
+    const entry = `INSERT INTO audit_log (id, school_id, actor_type, actor_id, action, entity_type)
+                   VALUES ($1, $2, 'platform', $3, 'school.suspend', 'school')`
+    expect(await asSchoolA(entry, [uuidv7(), schoolA, uuidv7()])).toBe('42501')
+  })
+
+  it('still refuses UPDATE, DELETE and TRUNCATE with session_replication_role = replica (ENABLE ALWAYS)', async () => {
+    const client = await db.pool.connect()
+    try {
+      await client.query('SET session_replication_role = replica')
+      await expect(client.query(`UPDATE audit_log SET action = 'tampered'`)).rejects.toThrow(/append-only: UPDATE/)
+      await expect(client.query(`DELETE FROM audit_log`)).rejects.toThrow(/append-only: DELETE/)
+      await expect(client.query(`TRUNCATE audit_log`)).rejects.toThrow(/append-only: TRUNCATE/)
+    } finally {
+      await client.query('RESET session_replication_role')
+      client.release()
+    }
+  })
+
   it('lets app_user add and read entries for its school, never change them', async () => {
     const entry = `INSERT INTO audit_log (id, school_id, actor_type, action, entity_type) VALUES ($1, $2, 'system', 'student.update', 'student')`
     expect(await asSchoolA(entry, [uuidv7(), schoolA])).toBe('ok')
     expect(await asSchoolA(`UPDATE audit_log SET action = 'x'`)).toBe('42501')
     expect(await asSchoolA(`DELETE FROM audit_log`)).toBe('42501')
     const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE school_id = $1`, [schoolA])
-    expect(rows[0].n).toBe(2) // the seed's entry and this one
+    expect(rows[0].n).toBe(3) // the seed's entry, the one stamped above, and this one
   })
 })
 
@@ -231,6 +325,26 @@ describe('roles and ownership', () => {
         rolcanlogin: true,
       })),
     )
+  })
+
+  it('app_user and platform_app cannot create objects in public or in the app schema', async () => {
+    const { rows } = await db.pool.query(
+      `SELECT r AS role, has_schema_privilege(r, 'public', 'CREATE') AS public_create,
+              has_schema_privilege(r, $1, 'CREATE') AS schema_create
+         FROM unnest(ARRAY['app_user', 'platform_app']) AS r`,
+      [db.schema],
+    )
+    expect(rows).toEqual([
+      { role: 'app_user', public_create: false, schema_create: false },
+      { role: 'platform_app', public_create: false, schema_create: false },
+    ])
+  })
+
+  it('no role or database sets a default app.school_id (it must only ever come from withSchool)', async () => {
+    const { rows } = await db.pool.query(
+      `SELECT 1 FROM pg_db_role_setting s, unnest(s.setconfig) AS c WHERE c ILIKE 'app.school_id=%'`,
+    )
+    expect(rows).toEqual([])
   })
 
   it('app_user and platform_app cannot create temporary tables (they could shadow school tables)', async () => {
@@ -288,6 +402,31 @@ describe('migrator and the platform', () => {
     await expect(db.pool.query(`SELECT enable_school_isolation('students', ARRAY['all'])`)).rejects.toThrow(
       /commands must be select, insert, update or delete/,
     )
+  })
+})
+
+describe('idempotency_keys (migration 0003)', () => {
+  const row = (scope: string, body: string | null) =>
+    outcome(
+      `INSERT INTO idempotency_keys (scope, key, method, path, request_hash, status, claim_id, response_status,
+         response_body, created_at, expires_at)
+       VALUES ($1, gen_random_uuid(), 'POST', '/x', 'h', 'completed', gen_random_uuid(), 201, $2, now(), now())`,
+      [scope, body],
+    )
+
+  it('never holds a response body for an anonymous (ip:) scope', async () => {
+    expect(await row('ip:abc', '{"secret":1}')).toBe('23514')
+    expect(await row('ip:abc', null)).toBe('ok')
+    expect(await row('user:u1', '{"ok":1}')).toBe('ok')
+  })
+
+  it('has a nullable school_id for Prompt 5', async () => {
+    const { rows } = await db.pool.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = $1 AND table_name = 'idempotency_keys' AND column_name = 'school_id'`,
+      [db.schema],
+    )
+    expect(rows).toEqual([{ is_nullable: 'YES' }])
   })
 })
 

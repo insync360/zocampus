@@ -7,7 +7,6 @@ import {
   date,
   index,
   jsonb,
-  pgEnum,
   pgTable,
   primaryKey,
   smallint,
@@ -24,21 +23,13 @@ const audit = {
 }
 const schoolId = () => uuid('school_id').notNull()
 
-export const schoolLifecycleState = pgEnum('school_lifecycle_state', [
-  'draft',
-  'setup',
-  'uat',
-  'handover',
-  'live',
-  'suspended',
-  'offboarded',
-])
+export const SCHOOL_LIFECYCLE_STATES = ['draft', 'setup', 'uat', 'handover', 'live', 'suspended', 'offboarded'] as const
 
 export const schools = pgTable('schools', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   subdomain: text('subdomain').notNull().unique(),
-  lifecycleState: schoolLifecycleState('lifecycle_state').notNull().default('draft'),
+  lifecycleState: text('lifecycle_state', { enum: SCHOOL_LIFECYCLE_STATES }).notNull().default('draft'),
   board: text('board'),
   address: text('address'),
   city: text('city'),
@@ -125,6 +116,7 @@ export const staffDocuments = pgTable('staff_documents', {
 export const sections = pgTable('sections', {
   id: uuid('id').primaryKey(),
   schoolId: schoolId(),
+  academicYearId: uuid('academic_year_id').notNull(),
   classId: uuid('class_id').notNull(),
   name: text('name').notNull(),
   room: text('room'),

@@ -11,7 +11,9 @@
 //   problem or signing in again.
 //
 // Keys are scoped to the signed-in user, or to the client IP before sign-in, so one user can never replay another
-// user's response.
+// user's response. Before sign-in (an `ip:` scope) the response body is never stored, since a shared or re-assigned
+// address could otherwise hand one person's response to another: the key still dedupes (the write runs once), and a
+// replay gets 409 idempotency_already_processed instead of the response.
 import { createHash } from 'node:crypto'
 import type { Context, MiddlewareHandler } from 'hono'
 import type { Transaction } from '../db/pool'
@@ -29,6 +31,11 @@ export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000
 export const IN_PROGRESS_TIMEOUT_MS = 2 * 60 * 1000
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** A key scoped to a client IP (before sign-in): its response body is never stored or replayed. */
+export function isAnonymousScope(scope: string): boolean {
+  return scope.startsWith('ip:')
+}
 
 export interface StoredResponse {
   status: number
@@ -152,6 +159,12 @@ export function idempotent({
           headers: { 'retry-after': '1' },
         })
       }
+      if (isAnonymousScope(scope)) {
+        throw new AppError(
+          'idempotency_already_processed',
+          'A request with this Idempotency-Key was already processed. Sign in to see its result.',
+        )
+      }
       const { status, body, contentType } = existing.response
       const headers: Record<string, string> = { 'idempotent-replayed': 'true' }
       if (contentType) headers['content-type'] = contentType
@@ -241,6 +254,7 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
   }
 
   async complete(claim: ClaimRef, response: StoredResponse): Promise<void> {
+    if (isAnonymousScope(claim.scope)) response = { ...response, body: '' }
     const row = this.rows.get(`${claim.scope}|${claim.key}`)
     if (row?.status === 'in_progress' && row.claimId === claim.claimId) {
       Object.assign(row, { status: 'completed', response })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { credentialFromUrl, setLocalRolePasswords } from '../db/roles'
 import type { Pool } from 'pg'
+import { SeedRefusedError, seedSchools } from '../db/seed/demo'
 
 describe('credentialFromUrl', () => {
   it('reads our roles and their passwords from connection URLs', () => {
@@ -27,5 +28,24 @@ describe('setLocalRolePasswords', () => {
     await expect(setLocalRolePasswords(pool, [{ role: 'app_user', password: 'x' }], env)).rejects.toThrow(
       /only set with NODE_ENV=development or test/,
     )
+  })
+})
+
+describe('seedSchools', () => {
+  it('loads Aarambh and Test School B for development and tests only', () => {
+    expect(seedSchools({ nodeEnv: 'test', onRds: false, demoSchoolOnly: false }).map((s) => s.school.key)).toEqual([
+      'aarambh',
+      'test-school-b',
+    ])
+    for (const nodeEnv of ['production', undefined, 'staging']) {
+      expect(() => seedSchools({ nodeEnv, onRds: false, demoSchoolOnly: false })).toThrow(SeedRefusedError)
+    }
+    expect(() => seedSchools({ nodeEnv: 'development', onRds: true, demoSchoolOnly: false })).toThrow(/RDS/)
+  })
+
+  it('--demo-school-only loads just the demo school, anywhere', () => {
+    expect(seedSchools({ nodeEnv: 'production', onRds: true, demoSchoolOnly: true }).map((s) => s.school.key)).toEqual([
+      'aarambh',
+    ])
   })
 })

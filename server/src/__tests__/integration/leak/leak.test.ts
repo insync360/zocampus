@@ -9,7 +9,16 @@ import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/sc
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
-import { crossSchoolLeaks, noSchoolLeaks, pgCode, policyGaps, schoolTables, type LeakContext } from './leak-checks'
+import {
+  crossSchoolLeaks,
+  noSchoolLeaks,
+  pgCode,
+  policyGaps,
+  NOT_SCHOOL_TABLES,
+  rlsBypasses,
+  schoolTables,
+  type LeakContext,
+} from './leak-checks'
 
 // Every school table this build creates. The suite discovers tables by itself; this list only makes sure discovery
 // works (a broken query that found nothing would otherwise pass everything).
@@ -51,8 +60,16 @@ describe('the leak suite', () => {
     expect(tables).toEqual(expect.arrayContaining(KNOWN_SCHOOL_TABLES))
   })
 
+  it('treats only the reviewed tables as having a school_id but no school data', () => {
+    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual(['idempotency_keys'])
+  })
+
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {
     expect(await policyGaps(db.pool, db.schema)).toEqual([])
+  })
+
+  it('nothing the app roles can reach bypasses RLS (views, materialized views, SECURITY DEFINER), jobs schema included', async () => {
+    expect(await rlsBypasses(db.pool, [db.schema, db.jobsSchema])).toEqual([])
   })
 
   it('school A cannot select, insert, update or delete school B rows in any table', async () => {

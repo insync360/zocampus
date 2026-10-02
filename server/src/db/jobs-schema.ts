@@ -2,14 +2,23 @@
 //
 // The migrate step (Prompt 3's migrateJobs in src/jobs) installs or upgrades pg-boss and creates the queues and
 // schedules. installJobs runs it as migrator and gives app_user what working the queues needs, and nothing more:
-// USAGE on the schema, DML on its tables, sequences and EXECUTE on its functions, including (through default
-// privileges for migrator) tables a later pg-boss version or a new queue's partition adds. The API starts pg-boss
-// with migrate: false and reindex: false, so app_user needs no DDL rights.
+// USAGE on the schema and DML on its tables and sequences, including (through default privileges for migrator) the
+// tables a later pg-boss version or a new queue's partition adds; and EXECUTE only on the functions in
+// APP_JOB_FUNCTIONS. The rest (delete_queue, the job_table_* DDL helpers, anything a later pg-boss adds) is revoked
+// from app_user and from PUBLIC (which gets EXECUTE on new functions by default) on every run.
+// The API starts pg-boss with migrate: false and reindex: false, so app_user needs no DDL rights.
 import type pg from 'pg'
 import { JOB_SCHEDULES, migrateJobs, type JobSchedule } from '../jobs'
 import { ROLES } from './roles'
 
 const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/
+
+/**
+ * pg-boss functions the running app calls. create_queue is one: pg-boss's scheduler re-creates its own internal
+ * queue on every start. For an ordinary queue it only adds a row; for a partitioned one it runs CREATE TABLE, which
+ * app_user can't (no CREATE on the schema). delete_queue and the job_table_* DDL helpers stay the migrate step's.
+ */
+export const APP_JOB_FUNCTIONS = ['create_queue', 'job_now'] as const
 
 /** A connection string whose sessions run as migrator (SET ROLE at connect: the user must be a member). */
 export function asMigrator(connectionString: string): string {
@@ -67,7 +76,6 @@ export async function installJobs({
     for (const statement of [
       `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ROLES.app}`,
       `GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO ${ROLES.app}`,
-      `GRANT EXECUTE ON FUNCTIONS TO ${ROLES.app}`,
     ]) {
       await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ROLES.migrator} IN SCHEMA ${ident} ${statement}`)
     }
@@ -78,7 +86,14 @@ export async function installJobs({
     // Objects from before the default privileges above (an install by an earlier build).
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident} TO ${ROLES.app}`)
     await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA ${ident} TO ${ROLES.app}`)
-    await client.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ${ident} TO ${ROLES.app}`)
+    // Functions: nothing by default, then only what the app calls.
+    await client.query(`REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA ${ident} FROM PUBLIC, ${ROLES.app}`)
+    const { rows: fns } = await client.query<{ signature: string }>(
+      `SELECT p.oid::regprocedure::text AS signature FROM pg_proc p
+        WHERE p.pronamespace = $1::text::regnamespace AND p.proname = ANY($2::text[])`,
+      [schema, APP_JOB_FUNCTIONS],
+    )
+    for (const { signature } of fns) await client.query(`GRANT EXECUTE ON FUNCTION ${signature} TO ${ROLES.app}`)
   } finally {
     await client.query('RESET ROLE').catch(() => {})
     client.release()

@@ -143,7 +143,10 @@ router.post(
   for 24 hours, scoped to the signed-in user. **The sign-in middleware must run before `idempotent()`**: by default it
   requires a user and fails with a logged 500 without one (a wiring bug). Routes used before sign-in pass
   `idempotent({ requireUser: false })` and are scoped to an HMAC of the client IP.
-  - same key, same request: the stored response is returned with `Idempotent-Replayed: true`, nothing runs again;
+  - same key, same request: the stored response is returned with `Idempotent-Replayed: true`, nothing runs again.
+    **Before sign-in (an `ip:` scope) the response body is never stored** (a shared or re-assigned address must not
+    hand one person's response to another; migration 0003 makes it a CHECK): the key still dedupes the write, and a
+    replay gets `409 idempotency_already_processed` instead;
   - same key, different method, path, query or body: `422 idempotency_key_reused`;
   - same key while the first is still running: `409 idempotency_in_progress` (with `Retry-After: 1`);
   - only successful (2xx/3xx) responses are stored; a failure releases the key so the client can retry with it.
@@ -194,13 +197,24 @@ over the rest of the event (`beforeSend`).
   refuses to run if an applied file was edited: never edit a merged migration, add a new one. Migration numbers are
   assigned by the main session at merge.
 - **0001_infrastructure** creates `idempotency_keys` and `rate_limit_counters`. **0002_core_schema** creates the
-  database roles, the core school tables and school isolation (below).
+  database roles, the core school tables and school isolation (below). **0003_idempotency_scope** forbids stored
+  bodies for `ip:` scopes and adds a nullable `idempotency_keys.school_id`. It is unused for now: Prompt 5 (sessions)
+  fills it and makes it part of the scope and primary key, so a user who belongs to two schools gets separate key
+  spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
+  in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions.
+- **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
+  `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
+  one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
 - **pg-boss's schema** (`pgboss`), its queues and their schedules are created and upgraded by the migrate step
   (`npm run db:migrate`, `node dist/migrate.js`): `migrateJobs` (`src/jobs`), run as `migrator` by `installJobs`
   (`src/db/jobs-schema.ts`). The app starts pg-boss with `migrate: false` and `reindex: false`, so `app_user` needs no
-  DDL rights. `app_user` gets `USAGE` on the schema, DML on its tables and sequences and `EXECUTE` on its functions,
-  on the existing objects and, through `ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA pgboss`, on any table,
-  partition or function a later pg-boss version or a new queue adds. The migrate step also waits for any background
+  DDL rights. `app_user` gets `USAGE` on the schema and DML on its tables and sequences, on the existing objects and,
+  through `ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA pgboss`, on any table or partition a later pg-boss
+  version or a new queue adds. Functions are an allowlist (`APP_JOB_FUNCTIONS`): `job_now` and `create_queue` (pg-boss's
+  scheduler re-creates its internal queue on every start; for an ordinary queue that only adds a row, and a
+  partitioned queue's `CREATE TABLE` fails for `app_user`, which has no `CREATE` on the schema). Every other function
+  (`delete_queue`, the `job_table_*` DDL helpers, anything a later pg-boss adds) is revoked from `app_user` and from
+  `PUBLIC` on every migrate run, so `app_user` can't delete a queue. The migrate step also waits for any background
   index builds a pg-boss upgrade queues. Until it has run (or when this build adds a queue it hasn't created yet), the
   job queue doesn't start and `/api/health/ready` reports `jobs: fail`.
 - **Ids are UUID v7** (`src/lib/uuid.ts`), generated in the app: they sort by creation time, so inserts land at the
@@ -246,17 +260,37 @@ which only `withSchool` creates. In the database, row-level security does the re
 - `platform_app` is the only role that reads across schools: its policies are granted `TO platform_app`. This is a
   role check, not a setting such as `app.platform`, because any role can set a custom setting.
 - Composite foreign keys mean a row can never reference another school's row, even with RLS bypassed.
-- `audit_log` is append-only: `app_user` may only `SELECT` and `INSERT`, and a statement-level trigger rejects
-  `UPDATE`, `DELETE` and `TRUNCATE` for everyone, the owner and superusers included.
+- `audit_log` is append-only: `app_user` may only `SELECT` and `INSERT` (as `actor_type` `user` or `system`, a
+  restrictive policy; only `platform_app` writes `platform` entries), a trigger stamps `occurred_at` with the
+  database clock, and statement-level triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for everyone, the owner and
+  superusers included. The triggers are `ENABLE ALWAYS`, so `session_replication_role = replica` doesn't skip them.
+  DDL can still disable or drop a trigger; only the owner (`migrator`, and the RDS master as its member) can run DDL,
+  so we rely on DDL going only through reviewed migrations, which are themselves recorded in `schema_migrations`.
+- **Views and `SECURITY DEFINER`:** both run with their owner's rights and so skip RLS. Views must be created
+  `WITH (security_invoker = true)`; materialized views must never be readable by `app_user` or `platform_app`; a
+  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite, empty today)
+  and set its own `search_path`. The leak suite fails on anything else, in the app schema and the jobs schema.
+- Sections belong to an academic year (`sections.academic_year_id`; next year's 10-A is a new row), and an enrolment
+  can only reference a section of its own year (a composite foreign key on `(school_id, academic_year_id, id)`).
+  Academic years run exactly 1 April to 31 March (a `CHECK`), so they can't overlap.
+- Guardian phones are not unique: two parents may share a phone, and one person can have several guardian rows (a
+  sibling admitted later). Sign-in (Prompt 5) links every guardian row with that phone in the school.
 - `schools` (the tenants): a school sees and edits its own profile only, not its subdomain or lifecycle state.
   `schools.settings` is the school's own preferences; platform-controlled values (plan, caps, markup, flags) must get
   their own columns, which `app_user` is not granted.
 - `app.school_id` is only ever set by `withSchool`, transaction-locally; a test fails if anything else in the server
-  sets it (a session-level `SET` would follow a pooled connection into later queries).
-- Ids are globally unique, so a school can learn from a unique-key error that an id exists in another school. It can
-  never read or change that row; this is accepted (ids carry no data). Seed ids are derived from the mock's keys.
-- pg-boss job payloads (in the `pgboss` schema, no RLS) must carry ids only; a handler re-enters `withSchool` for
-  the school it belongs to. The leak suite covers the app schema's tables, not job payloads.
+  sets it (a session-level `SET` would follow a pooled connection into later queries), and another fails if a role
+  or database default sets it. `withSchool` and `withPlatform` refuse to run inside another transaction (it would be
+  a savepoint, mixing two schools' work in one commit).
+- Ids are globally unique, so a school that already knows an id can learn from a unique-key error that it exists in
+  another school. It can never read or change that row; this is accepted (ids carry no data). Ids are not secrets:
+  v7 ids start with a timestamp and seed ids are derived from the mock's public keys, so knowing an id must never be
+  treated as permission.
+- **Jobs:** pg-boss's tables have no RLS, so jobs go on a queue only through `enqueue(scope, queue, payload)`
+  (`src/jobs/enqueue.ts`, made with `createEnqueue(registry, () => jobs.boss())`). It takes the school from the
+  `SchoolScope`, inserts the job in the scope's own transaction (so it commits or rolls back with the write), and
+  accepts only payloads declared with `idsOnly(...)` (UUIDs, strict). A handler parses the data with `schoolJob(...)`
+  and loads what it needs inside `withSchool`. A source scan fails if anything else calls `boss.send` or `insert`.
 
 ```ts
 import { withPlatform, withSchool, type SchoolScope } from './db/school-scope'
@@ -278,16 +312,20 @@ await withPlatform(c.var.deps.platformDb!, (tx) => tx.select().from(schools)) //
 each table. It also checks no setting, empty and malformed settings, a pooled connection after `withSchool`, the
 `schools` table, `platform_app`, and each table's shape (RLS enabled and forced, a school policy per granted command,
 owned by `migrator`, a `school_id`-leading index). A table added later is picked up automatically, and the suite
-fails until its fixture has rows for both schools. **The mutation check** (`mutation.test.ts`) disables RLS on one
-table, drops one policy, adds a `USING (true)` policy and adds a new table without RLS; the suite reports each one,
-and is clean again once they are restored.
+fails until its fixture has rows for both schools. **The mutation check** (`mutation.test.ts`) breaks isolation
+one way at a time and shows the suite reports each: RLS disabled, a policy dropped, a `USING (true)` policy, a new
+table without RLS, `app_school_id()` falling back to a school, a `platform_app` write policy, a grant to `PUBLIC`, a
+view without `security_invoker`, a materialized view, a `SECURITY DEFINER` function, a `schools` policy not limited to
+the own row, and `INSERT` on `schools` for `app_user`. It is clean again once each is restored.
 
 ## Seed: the demo school
 
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,
-306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections, 10 subjects
-and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students), a second school to
-test leaks against. The data comes from `server/db/seed/aarambh.json`, which `npm run seed:export`
+306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections (of 2026-27),
+10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students), a second
+school to test leaks against. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the
+`rds_iam` role exists). `npm run db:seed -- --demo-school-only` loads Aarambh alone and may run anywhere, staging and
+production included: the permanent demo tenant (PLAT-8). The data comes from `server/db/seed/aarambh.json`, which `npm run seed:export`
 (`scripts/seed/export-mock.ts`, run with tsx and the app's `@/` alias) exports from `src/mock`. The server never
 imports `src/`, and a test fails if the committed file drifts from the mock.
 
@@ -329,6 +367,10 @@ included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, sched
 | --------------------- | ----------- | -------------------------------- |
 | `idempotency-cleanup` | hourly, :00 | deletes expired idempotency keys |
 | `rate-limit-cleanup`  | hourly, :30 | deletes ended rate-limit windows |
+
+Keep pg-boss's `persistQueueStats` off in the app: its `queue_stats` table is partitioned by day, and the running
+instance creates and drops those partitions, which `app_user` can't (no DDL). Turning it on needs that upkeep moved
+to the migrate step or an ops job running as `migrator`.
 
 ## Time
 

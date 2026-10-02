@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 const ALLOWED = new Set(['db/school-scope.ts'])
-const SETS_SCHOOL = /\bSET\s+(SESSION\s+|LOCAL\s+)?app\.school_id\b|set_config\(\s*'app\.school_id'/i
+// SET [SESSION|LOCAL] app.school_id, quoted ("app.school_id", "app"."school_id") or not, ALTER ... SET, set_config().
+const SETS_SCHOOL =
+  /\bSET\s+(SESSION\s+|LOCAL\s+)?"?app"?\s*\.\s*"?school_id\b|set_config\(\s*['"]app\.school_id['"]|\bRESET\s+"?app"?\s*\.\s*"?school_id/i
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -19,6 +21,20 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('app.school_id', () => {
+  it('the scan catches every way of setting it', () => {
+    for (const text of [
+      'SET app.school_id = x',
+      'set local app.school_id to x',
+      'SET SESSION "app.school_id" = x',
+      'SET "app"."school_id" = x',
+      "SELECT set_config('app.school_id', $1, false)",
+      'ALTER ROLE app_user SET app.school_id = x',
+    ]) {
+      expect(SETS_SCHOOL.test(text), text).toBe(true)
+    }
+    expect(SETS_SCHOOL.test("current_setting('app.school_id', true)")).toBe(false)
+  })
+
   it('is set only by withSchool (src/db/school-scope.ts)', () => {
     const offenders = sourceFiles(SRC)
       .map((file) => relative(SRC, file).split('\\').join('/'))

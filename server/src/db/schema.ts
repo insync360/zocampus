@@ -18,6 +18,8 @@ export const idempotencyKeys = pgTable(
     responseStatus: integer('response_status'),
     responseBody: text('response_body'),
     responseContentType: text('response_content_type'),
+    /** Unused until Prompt 5 (sessions) makes it part of the scope; see migration 0003. */
+    schoolId: uuid('school_id'),
     createdAt: timestamptz('created_at').notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
   },

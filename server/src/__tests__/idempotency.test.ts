@@ -11,6 +11,8 @@ import {
 } from '../http/idempotency'
 import { DEV_IP_HASH_SECRET } from '../config'
 import { keyedHash } from '../lib/keyed-hash'
+import type { MiddlewareHandler } from 'hono'
+import type { AppEnv } from '../http/types'
 import { buildTestApp } from './helpers'
 
 let cleanup: (() => Promise<void>)[] = []
@@ -22,6 +24,8 @@ afterEach(async () => {
 const KEY = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
 // app.request() has no socket, so the client IP is "unknown"; scopes hold its hash.
 const UNKNOWN_IP_SCOPE = `ip:${keyedHash(DEV_IP_HASH_SECRET, 'unknown').slice(0, 32)}`
+/** idempotentApp() signs every request in as this user unless it is anonymous. */
+const USER_SCOPE = 'user:u-test'
 
 function deferred() {
   let resolve!: () => void
@@ -29,7 +33,8 @@ function deferred() {
   return { promise, resolve }
 }
 
-function idempotentApp() {
+/** A test app. Signed in as u-test by default (stands in for Prompt 5's sign-in); `anonymous` skips sign-in. */
+function idempotentApp({ anonymous = false } = {}) {
   const writes: unknown[] = []
   const gate = { current: undefined as ReturnType<typeof deferred> | undefined, entered: deferred() }
   let failNext: number | undefined
@@ -37,6 +42,12 @@ function idempotentApp() {
     {},
     {
       mount: ({ v1 }) => {
+        if (!anonymous) {
+          v1.use('*', async (c, next) => {
+            c.set('userId', 'u-test')
+            await next()
+          })
+        }
         v1.post('/payments', idempotent({ requireUser: false }), async (c) => {
           const body = await c.req.json()
           gate.entered.resolve()
@@ -170,7 +181,7 @@ describe('idempotent()', () => {
   })
 
   it('scopes keys per client: the same key from another client is a separate request', async () => {
-    const { app, writes } = idempotentApp()
+    const { app, writes } = idempotentApp({ anonymous: true })
     const from = (ip: string) =>
       app.request(
         '/api/v1/payments',
@@ -203,7 +214,7 @@ describe('idempotent()', () => {
     // Simulate a server that claimed the key and died before answering.
     const now = clock.now()
     await stores.idempotency.claim({
-      scope: UNKNOWN_IP_SCOPE,
+      scope: USER_SCOPE,
       key: KEY,
       claimId: 'crashed-claim',
       requestHash: requestHash('POST', '/api/v1/payments', JSON.stringify({ amount: 100 })),
@@ -223,7 +234,7 @@ describe('idempotent()', () => {
     const { stores, clock } = idempotentApp()
     const now = clock.now()
     const claim = (claimId: string, at: Date) => ({
-      scope: UNKNOWN_IP_SCOPE,
+      scope: USER_SCOPE,
       key: KEY,
       claimId,
       requestHash: 'h',
@@ -238,7 +249,7 @@ describe('idempotent()', () => {
     expect(await stores.idempotency.claim(claim('retry', later))).toEqual({ claimed: true })
 
     // The slow original finishes late: it must not delete or overwrite the retry's claim.
-    const ref = (claimId: string) => ({ scope: UNKNOWN_IP_SCOPE, key: KEY, claimId })
+    const ref = (claimId: string) => ({ scope: USER_SCOPE, key: KEY, claimId })
     await stores.idempotency.release(ref('slow'))
     await stores.idempotency.complete(ref('slow'), { status: 201, body: 'slow', contentType: null })
     await expect(
@@ -252,6 +263,32 @@ describe('idempotent()', () => {
     expect(after).toMatchObject({ claimed: false, existing: { status: 'completed', response: { body: 'retry' } } })
   })
 })
+
+describe('idempotent() before sign-in (an ip: scope)', () => {
+  it('runs the write once but never stores or replays the response body', async () => {
+    const { post, writes, stores } = idempotentApp({ anonymous: true })
+    expect((await post({ amount: 100 })).status).toBe(201)
+    const row = stores.idempotency.rows.get(`${UNKNOWN_IP_SCOPE}|${KEY}`)
+    expect(row).toMatchObject({ status: 'completed', response: { status: 201, body: '' } })
+
+    const again = await post({ amount: 100 })
+    expect(again.status).toBe(409)
+    expect(again.headers.get('idempotent-replayed')).toBeNull()
+    expect(await again.json()).toMatchObject({ error: { code: 'idempotency_already_processed' } })
+    expect(writes).toHaveLength(1)
+  })
+
+  it('still rejects a reused key with a different body (422)', async () => {
+    const { post } = idempotentApp({ anonymous: true })
+    await post({ amount: 100 })
+    expect((await post({ amount: 5 })).status).toBe(422)
+  })
+})
+
+const signIn: MiddlewareHandler<AppEnv> = async (c, next) => {
+  c.set('userId', 'u-test')
+  await next()
+}
 
 describe('idempotent() options', () => {
   it('requires a signed-in user by default, failing loudly (500, logged) when sign-in did not run first', async () => {
@@ -325,7 +362,7 @@ describe('idempotent() options', () => {
       {},
       {
         mount: ({ v1 }) =>
-          v1.post('/payments', idempotent({ requireUser: false }), async (c) => {
+          v1.post('/payments', signIn, idempotent(), async (c) => {
             const body = { id: 'pay-1' }
             // In real code this runs inside withTransaction(db, async (tx) => { ...write...; await completeIn(...) }).
             await completeIdempotentIn(c, {} as never, 201, body)
@@ -336,7 +373,7 @@ describe('idempotent() options', () => {
     cleanup.push(built.close)
     const post = () => built.app.request('/api/v1/payments', { method: 'POST', headers: { 'idempotency-key': KEY } })
     expect((await post()).status).toBe(201)
-    const row = built.stores.idempotency.rows.get(`${UNKNOWN_IP_SCOPE}|${KEY}`)
+    const row = built.stores.idempotency.rows.get(`${USER_SCOPE}|${KEY}`)
     expect(row).toMatchObject({ status: 'completed', response: { status: 201, body: '{"id":"pay-1"}' } })
     expect((await post()).headers.get('idempotent-replayed')).toBe('true')
   })

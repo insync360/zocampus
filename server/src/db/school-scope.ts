@@ -7,6 +7,7 @@
 // transaction to that school. Repositories take a SchoolScope, which only withSchool can create, so there is no way
 // to call one outside it. The school id comes from the session, never from the request (CLAUDE.md).
 import { sql } from 'drizzle-orm'
+import { PgTransaction } from 'drizzle-orm/pg-core'
 import type { Pool } from 'pg'
 import { createDatabase, type Database, type Transaction } from './pool'
 import { isUuid } from '../lib/uuid'
@@ -41,6 +42,11 @@ export class SchoolScopeError extends Error {
 export function withSchool<T>(db: Database, schoolId: string, fn: (scope: SchoolScope) => Promise<T>): Promise<T> {
   // RLS would return nothing for a malformed id anyway; failing loudly here finds the bug sooner.
   if (!isUuid(schoolId)) return Promise.reject(new SchoolScopeError('withSchool needs a school id (a UUID)'))
+  // Inside another transaction this would become a savepoint: the setting would leak into the outer transaction
+  // and the two schools' work would commit together. Each school's work is its own transaction.
+  if (db instanceof PgTransaction) {
+    return Promise.reject(new SchoolScopeError('withSchool must not run inside another transaction'))
+  }
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.school_id', ${schoolId}, true)`)
     return fn({ schoolId, tx: tx as SchoolTx })
@@ -53,5 +59,8 @@ export function createPlatformDatabase(pool: Pool): PlatformDatabase {
 
 /** Runs `fn` in one transaction as platform_app. Only /api/platform/* routes and platform tooling use this. */
 export function withPlatform<T>(db: PlatformDatabase, fn: (tx: PlatformTx) => Promise<T>): Promise<T> {
+  if (db instanceof PgTransaction) {
+    return Promise.reject(new SchoolScopeError('withPlatform must not run inside another transaction'))
+  }
   return db.transaction((tx) => fn(tx as PlatformTx))
 }

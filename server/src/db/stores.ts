@@ -3,6 +3,7 @@
 import { and, eq, lte, or, sql } from 'drizzle-orm'
 import {
   IdempotencyClaimLostError,
+  isAnonymousScope,
   type ClaimInput,
   type ClaimRef,
   type ClaimResult,
@@ -25,7 +26,8 @@ function completeWith(db: Database | Transaction, claim: ClaimRef, response: Sto
     .set({
       status: 'completed',
       responseStatus: response.status,
-      responseBody: response.body,
+      // Never stored before sign-in (see src/http/idempotency.ts); a 0003 CHECK enforces it too.
+      responseBody: isAnonymousScope(claim.scope) ? null : response.body,
       responseContentType: response.contentType,
     })
     .where(mine(claim))

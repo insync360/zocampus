@@ -15,8 +15,17 @@
 --   protects them (RLS always applies to non-owners); it is there so the owner is bound by policies too. migrator gets
 --   an explicit all-rows policy, so data migrations and dumps run as migrator (or the RDS master, a member of it) see
 --   every school instead of silently matching nothing; as the owner it could drop any policy anyway.
--- - Ids are globally unique (uuid primary keys). A school can learn that an id exists elsewhere from a unique
---   violation; it can never read or change that row. Accepted: ids carry no data, and v7 ids are not guessable.
+-- - Ids are globally unique (uuid primary keys). A school that already knows an id can learn from a unique-key
+--   error that it exists in another school; it can never read or change that row. Accepted, because ids carry no
+--   data. Caveats: v7 ids start with a timestamp and seed ids (src/db/seed/ids.ts) are derived from public mock keys,
+--   so they are not secrets; nothing may treat knowing an id as permission.
+-- - Views and SECURITY DEFINER functions would run with their owner's rights and skip RLS. Views must be created
+--   WITH (security_invoker = true); a SECURITY DEFINER function needs an entry on the leak suite's allowlist and a
+--   fixed search_path. The leak suite fails on anything else app_user or platform_app can reach.
+--
+-- Fixed value sets are text columns with a CHECK, never enum types: a CHECK can be replaced in one transaction
+-- (adding or retiring a value), while an enum value can't be removed and a new one can't be used in the transaction
+-- that adds it. Drizzle mirrors them as text({ enum }).
 --
 -- Conventions for later migrations:
 -- - Start with `SET LOCAL ROLE migrator;` so new objects are owned by migrator (a test checks every table's owner).
@@ -89,6 +98,8 @@ BEGIN
   -- No temporary tables: a temp table named like a school table would shadow it for the rest of a pooled session.
   -- PUBLIC holds TEMPORARY on every database by default; this database's users are only our roles and the owner.
   EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+  -- Postgres 15+ already keeps PUBLIC from creating objects in the public schema; say so explicitly anyway.
+  REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 END
 $$;
 
@@ -170,8 +181,6 @@ $$;
 
 -- ── 3. Schools (the tenants; no school_id, the id is the school) ────────────────────────────────────────────────────
 
-CREATE TYPE school_lifecycle_state AS ENUM ('draft', 'setup', 'uat', 'handover', 'live', 'suspended', 'offboarded');
-
 CREATE TABLE schools (
   id uuid PRIMARY KEY,
   name text NOT NULL CHECK (btrim(name) <> '' AND length(name) <= 200),
@@ -179,7 +188,8 @@ CREATE TABLE schools (
   subdomain text NOT NULL UNIQUE
     CHECK (subdomain ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
     CHECK (subdomain NOT IN ('www', 'api', 'app', 'admin', 'platform', 'static', 'assets', 'mail', 'staging')),
-  lifecycle_state school_lifecycle_state NOT NULL DEFAULT 'draft',
+  lifecycle_state text NOT NULL DEFAULT 'draft'
+    CHECK (lifecycle_state IN ('draft', 'setup', 'uat', 'handover', 'live', 'suspended', 'offboarded')),
   board text CHECK (btrim(board) <> ''),
   address text,
   city text,
@@ -187,7 +197,7 @@ CREATE TABLE schools (
   gstin text CHECK (gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'),
   -- The school's own preferences, editable by the school. Platform-controlled values (plan, caps, markup, flags) must
   -- not go here; they get their own columns, which app_user is not granted.
-  settings jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(settings) = 'object'),
+  settings jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(settings) = 'object' AND pg_column_size(settings) < 65536),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -205,7 +215,11 @@ CREATE TABLE academic_years (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
   UNIQUE (school_id, label),
-  CHECK (ends_on > starts_on),
+  -- Every year runs exactly 1 April to 31 March, so two years of a school can only overlap by starting on the same
+  -- day, which this rules out (no exclusion constraint, and no btree_gist, needed).
+  UNIQUE (school_id, starts_on),
+  CHECK (extract(month FROM starts_on) = 4 AND extract(day FROM starts_on) = 1),
+  CHECK (ends_on = (starts_on + interval '1 year' - interval '1 day')::date),
   CHECK (left(label, 4) = to_char(starts_on, 'YYYY') AND right(label, 2) = to_char(ends_on, 'YY'))
 );
 -- At most one current year per school.
@@ -298,9 +312,11 @@ CREATE TABLE staff_documents (
 );
 CREATE INDEX staff_documents_staff_idx ON staff_documents (school_id, staff_id);
 
+-- A section belongs to one academic year: next year's 10-A is a new row, so this year's history stays as it was.
 CREATE TABLE sections (
   id uuid PRIMARY KEY,
   school_id uuid NOT NULL REFERENCES schools (id),
+  academic_year_id uuid NOT NULL,
   class_id uuid NOT NULL,
   name text NOT NULL CHECK (btrim(name) <> '' AND length(name) <= 20), -- "A"
   room text,
@@ -308,10 +324,14 @@ CREATE TABLE sections (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
-  UNIQUE (school_id, class_id, name),
+  -- Lets enrolments reference a section of their own year.
+  UNIQUE (school_id, academic_year_id, id),
+  UNIQUE (school_id, academic_year_id, class_id, name),
+  FOREIGN KEY (school_id, academic_year_id) REFERENCES academic_years (school_id, id),
   FOREIGN KEY (school_id, class_id) REFERENCES classes (school_id, id),
   FOREIGN KEY (school_id, class_teacher_id) REFERENCES staff (school_id, id)
 );
+CREATE INDEX sections_class_idx ON sections (school_id, class_id);
 CREATE INDEX sections_class_teacher_idx ON sections (school_id, class_teacher_id);
 
 -- ── 6. Students and guardians (CORE-2) ──────────────────────────────────────────────────────────────────────────────
@@ -346,6 +366,8 @@ CREATE TABLE guardians (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id)
 );
+-- Not unique: two parents may share a phone, and one person can have several guardian rows (a sibling admitted
+-- later). Sign-in (Prompt 5) links every guardian row with that phone in the school.
 CREATE INDEX guardians_phone_idx ON guardians (school_id, phone);
 
 CREATE TABLE student_guardians (
@@ -378,9 +400,11 @@ CREATE TABLE enrolments (
   UNIQUE (school_id, id),
   FOREIGN KEY (school_id, student_id) REFERENCES students (school_id, id),
   FOREIGN KEY (school_id, academic_year_id) REFERENCES academic_years (school_id, id),
-  FOREIGN KEY (school_id, section_id) REFERENCES sections (school_id, id),
+  -- The section must be one of the enrolment's own year.
+  FOREIGN KEY (school_id, academic_year_id, section_id) REFERENCES sections (school_id, academic_year_id, id),
   CHECK (ends_on >= starts_on),
-  CHECK (status <> 'active' OR ends_on IS NULL)
+  -- Active rows are open; closed rows (transferred, withdrawn, completed) say when they ended.
+  CHECK ((status = 'active') = (ends_on IS NULL))
 );
 -- One active enrolment per student per year, and one active holder of each roll number in a section.
 CREATE UNIQUE INDEX enrolments_one_active_idx ON enrolments (school_id, student_id, academic_year_id)
@@ -390,7 +414,6 @@ CREATE UNIQUE INDEX enrolments_roll_idx ON enrolments (school_id, academic_year_
 -- Foreign-key and history lookups (the partial indexes above can't serve them).
 CREATE INDEX enrolments_student_idx ON enrolments (school_id, student_id);
 CREATE INDEX enrolments_year_section_idx ON enrolments (school_id, academic_year_id, section_id);
-CREATE INDEX enrolments_section_idx ON enrolments (school_id, section_id);
 
 -- ── 7. Audit log (append-only) ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -410,9 +433,25 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX audit_log_school_time_idx ON audit_log (school_id, occurred_at DESC);
 CREATE INDEX audit_log_entity_idx ON audit_log (school_id, entity_type, entity_id);
+CREATE INDEX audit_log_actor_idx ON audit_log (school_id, actor_id);
 
--- Statement-level, so it fires (and refuses) even when the statement matches no rows. It applies to every role,
--- the owner and superusers included; only disabling the trigger (DDL, which only the owner can do) gets past it.
+-- The database's clock, not the caller's: an entry can't be back- or forward-dated.
+CREATE FUNCTION audit_log_stamp_time() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  NEW.occurred_at := now();
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER audit_log_stamp_time BEFORE INSERT ON audit_log
+  FOR EACH ROW EXECUTE FUNCTION audit_log_stamp_time();
+
+-- Statement-level, so it fires (and refuses) even when the statement matches no rows. It applies to every role, the
+-- owner and superusers included. The triggers are ENABLE ALWAYS, so session_replication_role = replica (which skips
+-- ordinary triggers) doesn't get past them either. Only DDL can (disabling or dropping a trigger), which only the
+-- owner, migrator, can run: we rely on DDL going through reviewed migrations only.
 CREATE FUNCTION audit_log_is_append_only() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -426,6 +465,9 @@ CREATE TRIGGER audit_log_no_update_delete BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH STATEMENT EXECUTE FUNCTION audit_log_is_append_only();
 CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
   FOR EACH STATEMENT EXECUTE FUNCTION audit_log_is_append_only();
+ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_log_stamp_time;
+ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_log_no_update_delete;
+ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_log_no_truncate;
 
 -- ── 8. updated_at triggers ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -455,6 +497,9 @@ FROM unnest(ARRAY[
 -- what the platform does (creating a school, moving its lifecycle), marked as platform actions.
 SELECT enable_school_isolation('audit_log', ARRAY['select', 'insert']);
 CREATE POLICY audit_log_platform_insert ON audit_log FOR INSERT TO platform_app WITH CHECK (actor_type = 'platform');
+-- And a school can't write entries posing as the platform.
+CREATE POLICY audit_log_school_actor ON audit_log AS RESTRICTIVE FOR INSERT TO app_user
+  WITH CHECK (actor_type IN ('user', 'system'));
 
 -- schools: a school reads (and edits the profile of) its own row; platform_app reads, creates and updates any.
 ALTER TABLE schools ENABLE ROW LEVEL SECURITY;

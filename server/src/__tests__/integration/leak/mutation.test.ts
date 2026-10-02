@@ -138,6 +138,70 @@ describe('mutation check', () => {
     )
   })
 
+  it.each([
+    [
+      'a view without security_invoker',
+      `CREATE VIEW all_students AS SELECT * FROM students; GRANT SELECT ON all_students TO app_user`,
+      `DROP VIEW all_students`,
+      /all_students: a view app_user can read without security_invoker = true/,
+    ],
+    [
+      'a materialized view',
+      `CREATE MATERIALIZED VIEW student_counts AS SELECT school_id, count(*) FROM students GROUP BY 1;
+       GRANT SELECT ON student_counts TO platform_app`,
+      `DROP MATERIALIZED VIEW student_counts`,
+      /student_counts: a materialized view platform_app can read/,
+    ],
+    [
+      'a SECURITY DEFINER function',
+      `CREATE FUNCTION count_all_students() RETURNS bigint LANGUAGE sql SECURITY DEFINER AS 'SELECT count(*) FROM students';
+       GRANT EXECUTE ON FUNCTION count_all_students() TO app_user`,
+      `DROP FUNCTION count_all_students()`,
+      /count_all_students\(\): a SECURITY DEFINER function app_user can call/,
+    ],
+    [
+      'a schools policy that is not limited to the own row',
+      `CREATE POLICY schools_oops ON schools FOR SELECT TO app_user USING (true)`,
+      `DROP POLICY schools_oops ON schools`,
+      /schools: app_user policy schools_oops \(SELECT\) is not limited to its own row/,
+    ],
+    [
+      'app_user allowed to insert schools',
+      `GRANT INSERT ON schools TO app_user`,
+      `REVOKE INSERT ON schools FROM app_user`,
+      /schools: app_user may insert, select, update/,
+    ],
+  ])('catches %s', async (_label, mutate, restore, expected) => {
+    // Created as migrator (the owner of everything), as a careless migration would.
+    const { shape } = await reportsWhileBroken(`SET ROLE migrator; ${mutate}; RESET ROLE`, restore)
+    console.info(`mutation (${_label}):\n  ${shape.join('\n  ')}`)
+    expect(shape.some((p) => expected.test(p))).toBe(true)
+  })
+
+  it('a view WITH (security_invoker = true) is fine, and RLS still applies through it', async () => {
+    await db.pool.query(
+      `SET ROLE migrator;
+       CREATE VIEW invoker_students WITH (security_invoker = true) AS SELECT * FROM students;
+       GRANT SELECT ON invoker_students TO app_user;
+       RESET ROLE`,
+    )
+    try {
+      expect(await policyGaps(db.pool, db.schema)).toEqual([])
+      const client = await db.appPool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query(`SELECT set_config('app.school_id', $1, true)`, [ctx.schoolA])
+        const { rows } = await client.query('SELECT DISTINCT school_id::text AS s FROM invoker_students')
+        expect(rows).toEqual([{ s: ctx.schoolA }])
+        await client.query('ROLLBACK')
+      } finally {
+        client.release()
+      }
+    } finally {
+      await db.pool.query('DROP VIEW invoker_students')
+    }
+  })
+
   it('is clean again after every mutation was restored', async () => {
     expect(await crossSchoolLeaks(ctx)).toEqual([])
     expect(await policyGaps(db.pool, db.schema)).toEqual([])

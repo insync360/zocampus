@@ -77,6 +77,7 @@ export async function loadSchool(
     const deleted = reset ? await deleteSchoolRows(tx) : undefined
     const current = data.academicYears.find((y) => y.current) ?? data.academicYears[0]!
     const currentYearId = id('year', current.label)
+    const sectionId = (key: string) => id('section', `${current.label}:${key}`)
 
     await tx
       .insert(t.academicYears)
@@ -222,8 +223,10 @@ export async function loadSchool(
       .insert(t.sections)
       .values(
         data.sections.map((s) => ({
-          id: id('section', s.key),
+          // Sections belong to a year: the mock's sections are this year's.
+          id: sectionId(s.key),
           schoolId,
+          academicYearId: currentYearId,
           classId: id('class', s.className),
           name: s.sectionName,
           room: s.room ?? null,
@@ -232,7 +235,7 @@ export async function loadSchool(
       )
       .onConflictDoUpdate({
         target: t.sections.id,
-        set: incoming(t.sections, ['classId', 'name', 'room', 'classTeacherId']),
+        set: incoming(t.sections, ['academicYearId', 'classId', 'name', 'room', 'classTeacherId']),
       })
 
     await tx
@@ -302,7 +305,7 @@ export async function loadSchool(
           schoolId,
           studentId: id('student', s.key),
           academicYearId: currentYearId,
-          sectionId: id('section', s.sectionKey),
+          sectionId: sectionId(s.sectionKey),
           rollNo: s.rollNo,
           status: 'active' as const,
           startsOn: current.startsOn,

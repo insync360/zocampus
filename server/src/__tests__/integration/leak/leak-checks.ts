@@ -23,6 +23,15 @@ export interface LeakContext {
 export const RLS_DENIED = '42501' // insufficient_privilege: an RLS WITH CHECK failure or a missing grant
 
 /** Every base table in the schema with a school_id column, sorted. */
+/**
+ * Tables with a school_id column that hold no school data and are reached without a school, so they have no RLS.
+ * Each needs a reason; the leak suite pins this list, so adding to it is a reviewed change.
+ */
+export const NOT_SCHOOL_TABLES: Record<string, string> = {
+  idempotency_keys:
+    'found by (scope, key) before any school is known; school_id is null until Prompt 5 makes it part of the scope',
+}
+
 export async function schoolTables(admin: pg.Pool, schema: string): Promise<string[]> {
   const { rows } = await admin.query<{ table_name: string }>(
     `SELECT c.table_name
@@ -32,7 +41,7 @@ export async function schoolTables(admin: pg.Pool, schema: string): Promise<stri
       ORDER BY c.table_name`,
     [schema],
   )
-  return rows.map((r) => r.table_name)
+  return rows.map((r) => r.table_name).filter((t) => !(t in NOT_SCHOOL_TABLES))
 }
 
 async function countFor(admin: pg.Pool, table: string, schoolId: string): Promise<number> {
@@ -255,7 +264,10 @@ export async function policyGaps(admin: pg.Pool, schema: string): Promise<string
     for (const p of strangers) problems.push(`${table}: policy ${p.policyname} applies to ${p.roles.join(', ')}`)
 
     for (const cmd of ['select', 'insert', 'update', 'delete'].filter((c) => granted.has(c))) {
-      const covering = forApp.filter((p) => p.cmd.toLowerCase() === cmd || p.cmd === 'ALL')
+      // Restrictive policies only narrow what a permissive one allows; they never count as the school policy.
+      const covering = forApp.filter(
+        (p) => p.permissive === 'PERMISSIVE' && (p.cmd.toLowerCase() === cmd || p.cmd === 'ALL'),
+      )
       const needs =
         cmd === 'select' || cmd === 'delete' ? ['qual'] : cmd === 'insert' ? ['with_check'] : ['qual', 'with_check']
       const ok = covering.some((p) =>
@@ -272,6 +284,106 @@ export async function policyGaps(admin: pg.Pool, schema: string): Promise<string
       [schema, table],
     )
     if (!indexes.length) problems.push(`${table}: no index starts with school_id`)
+  }
+  problems.push(...(await schoolsTableGaps(admin, schema)))
+  problems.push(...(await rlsBypasses(admin, [schema])))
+  return problems
+}
+
+const SCHOOL_ROW = /^\(?id = \( SELECT app_school_id\(\) AS app_school_id\)\)?$/
+
+/**
+ * The tenant table has no school_id, so it gets its own check: RLS enabled and forced, and app_user may only SELECT
+ * and UPDATE, each limited to its own row (id = app_school_id()).
+ */
+export async function schoolsTableGaps(admin: pg.Pool, schema: string): Promise<string[]> {
+  const problems: string[] = []
+  const { rows: rel } = await admin.query(
+    `SELECT c.relrowsecurity, c.relforcerowsecurity FROM pg_class c
+      WHERE c.relnamespace = $1::text::regnamespace AND c.relname = 'schools'`,
+    [schema],
+  )
+  if (!rel[0]?.relrowsecurity) problems.push('schools: row-level security is not enabled')
+  if (!rel[0]?.relforcerowsecurity) problems.push('schools: row-level security is not forced')
+  const { rows: privileges } = await admin.query<{ cmd: string }>(
+    `SELECT cmd FROM unnest(ARRAY['select', 'insert', 'update', 'delete']) AS cmd
+      WHERE has_table_privilege('app_user', $1, cmd)
+         OR (cmd <> 'delete' AND has_any_column_privilege('app_user', $1, cmd))`,
+    [`${schema}.schools`],
+  )
+  const granted = privileges.map((p) => p.cmd).sort()
+  if (granted.join() !== 'select,update') problems.push(`schools: app_user may ${granted.join(', ')}`)
+  const { rows: policies } = await admin.query<{
+    policyname: string
+    cmd: string
+    qual: string | null
+    with_check: string | null
+  }>(
+    `SELECT policyname, cmd, qual, with_check FROM pg_policies
+      WHERE schemaname = $1 AND tablename = 'schools' AND ('app_user' = ANY(roles) OR 'public' = ANY(roles))`,
+    [schema],
+  )
+  for (const p of policies) {
+    const ok =
+      ['SELECT', 'UPDATE'].includes(p.cmd) &&
+      [p.qual, p.with_check].every((q) => q === null || SCHOOL_ROW.test(q)) &&
+      p.qual !== null
+    if (!ok) problems.push(`schools: app_user policy ${p.policyname} (${p.cmd}) is not limited to its own row`)
+  }
+  for (const cmd of ['SELECT', 'UPDATE']) {
+    if (!policies.some((p) => p.cmd === cmd)) problems.push(`schools: app_user has no ${cmd} policy for its own row`)
+  }
+  return problems
+}
+
+/**
+ * SECURITY DEFINER functions the app's roles may call, as name(args). Each must fix its search_path. None yet; add
+ * one only with a review of what it lets a school reach.
+ */
+export const SECURITY_DEFINER_ALLOWLIST = new Set<string>()
+
+/**
+ * Things that run with their owner's rights and so skip RLS: views without security_invoker, materialized views
+ * (always computed by the owner), and SECURITY DEFINER functions. None may be reachable by app_user or platform_app,
+ * apart from allowlisted functions with a fixed search_path.
+ */
+export async function rlsBypasses(admin: pg.Pool, schemas: string[]): Promise<string[]> {
+  const problems: string[] = []
+  const { rows: relations } = await admin.query<{
+    name: string
+    relkind: string
+    options: string[] | null
+    role: string
+  }>(
+    `SELECT n.nspname || '.' || c.relname AS name, c.relkind, c.reloptions AS options, r.role
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       CROSS JOIN unnest(ARRAY['app_user', 'platform_app']) AS r(role)
+      WHERE n.nspname = ANY($1::text[]) AND c.relkind IN ('v', 'm')
+        AND has_table_privilege(r.role, c.oid, 'SELECT')
+      ORDER BY 1, 4`,
+    [schemas],
+  )
+  for (const r of relations) {
+    if (r.relkind === 'm') problems.push(`${r.name}: a materialized view ${r.role} can read (it bypasses RLS)`)
+    else if (!(r.options ?? []).includes('security_invoker=true')) {
+      problems.push(`${r.name}: a view ${r.role} can read without security_invoker = true (it bypasses RLS)`)
+    }
+  }
+  const { rows: functions } = await admin.query<{ name: string; role: string; config: string[] | null }>(
+    `SELECT p.oid::regprocedure::text AS name, r.role, p.proconfig AS config
+       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       CROSS JOIN unnest(ARRAY['app_user', 'platform_app']) AS r(role)
+      WHERE n.nspname = ANY($1::text[]) AND p.prosecdef AND has_function_privilege(r.role, p.oid, 'EXECUTE')
+      ORDER BY 1, 2`,
+    [schemas],
+  )
+  for (const f of functions) {
+    const bare = f.name.replace(/^[^.(]+\./, '')
+    if (!SECURITY_DEFINER_ALLOWLIST.has(bare)) {
+      problems.push(`${f.name}: a SECURITY DEFINER function ${f.role} can call (not on the allowlist)`)
+    } else if (!(f.config ?? []).some((c) => c.startsWith('search_path='))) {
+      problems.push(`${f.name}: a SECURITY DEFINER function without a fixed search_path`)
+    }
   }
   return problems
 }

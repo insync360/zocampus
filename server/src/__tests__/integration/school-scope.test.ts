@@ -75,6 +75,18 @@ describe('withSchool', () => {
     await expect(withSchool(app, '', countStudents)).rejects.toBeInstanceOf(SchoolScopeError)
   })
 
+  it('refuses to run inside another transaction (it would be a savepoint sharing the outer one)', async () => {
+    await expect(app.transaction((tx) => withSchool(tx, schoolA, countStudents))).rejects.toBeInstanceOf(
+      SchoolScopeError,
+    )
+    await expect(
+      withSchool(app, schoolA, ({ tx }) => withSchool(tx as unknown as Database, schoolB, countStudents)),
+    ).rejects.toBeInstanceOf(SchoolScopeError)
+    await expect(
+      withPlatform(platform, (tx) => withPlatform(tx as unknown as PlatformDatabase, async () => 1)),
+    ).rejects.toBeInstanceOf(SchoolScopeError)
+  })
+
   it('an unknown school sees nothing', async () => {
     expect(await withSchool(app, '0192f3a4-5b6c-7d8e-9f01-23456789abcd', countStudents)).toBe(0)
   })
