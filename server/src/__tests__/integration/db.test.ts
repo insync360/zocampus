@@ -30,12 +30,29 @@ describe('migrate', () => {
     expect(applied).toEqual(migrations.map(({ name, checksum }) => ({ name, checksum })))
   })
 
-  it('created the infrastructure tables in the target schema only', async () => {
+  it('created the tables in the target schema only', async () => {
     const { rows } = await db.pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY table_name`,
       [db.schema],
     )
-    expect(rows.map((r) => r.table_name)).toEqual(['idempotency_keys', 'rate_limit_counters', 'schema_migrations'])
+    expect(rows.map((r) => r.table_name)).toEqual([
+      'academic_years',
+      'audit_log',
+      'bell_periods',
+      'classes',
+      'enrolments',
+      'guardians',
+      'idempotency_keys',
+      'rate_limit_counters',
+      'schema_migrations',
+      'schools',
+      'sections',
+      'staff',
+      'staff_documents',
+      'student_guardians',
+      'students',
+      'subjects',
+    ])
   })
 
   it('refuses to run when an applied migration was edited', async () => {

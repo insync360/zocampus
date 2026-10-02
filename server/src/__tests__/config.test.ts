@@ -10,6 +10,7 @@ describe('loadConfig', () => {
       nodeEnv: 'development',
       port: 3000,
       databaseUrl: base.DATABASE_URL,
+      platformDatabaseUrl: undefined,
       logLevel: 'info',
       releaseSha: 'dev',
       sentryDsn: undefined,
@@ -28,8 +29,10 @@ describe('loadConfig', () => {
       SENTRY_DSN: 'https://abc@o1.ingest.sentry.io/2',
       APP_ORIGINS: 'https://demo.schoolos.in, http://localhost:5173',
       TRUSTED_PROXY_HOPS: '2',
+      PLATFORM_DATABASE_URL: 'postgres://platform_app@db.internal:5432/school_os',
     })
     expect(config).toMatchObject({
+      platformDatabaseUrl: 'postgres://platform_app@db.internal:5432/school_os',
       nodeEnv: 'production',
       port: 8080,
       logLevel: 'warn',
@@ -67,6 +70,10 @@ describe('loadConfig', () => {
     expect(message).toContain('NODE_ENV')
     expect(message).toContain('APP_ORIGINS')
     expect(message).not.toContain('secret-password')
+  })
+
+  it('rejects a PLATFORM_DATABASE_URL that is not a postgres URL', () => {
+    expect(() => loadConfig({ ...base, PLATFORM_DATABASE_URL: 'mysql://x@h/db' })).toThrow(/PLATFORM_DATABASE_URL/)
   })
 
   it('requires DATABASE_URL', () => {

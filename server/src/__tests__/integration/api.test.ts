@@ -21,6 +21,9 @@ const gate: { hold?: Promise<void>; entered?: () => void } = {}
 beforeAll(async () => {
   db = await createTestSchema()
   await db.pool.query('CREATE TABLE test_payments (id serial PRIMARY KEY, amount integer NOT NULL)')
+  // The app runs as app_user, which gets nothing by default.
+  await db.pool.query('GRANT SELECT, INSERT ON test_payments TO app_user')
+  await db.pool.query('GRANT USAGE ON SEQUENCE test_payments_id_seq TO app_user')
   runtime = createTestRuntime(db)
   await runtime.jobs.start()
   app = createApp(runtime.deps, {

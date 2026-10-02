@@ -21,6 +21,8 @@
     "db:reset": "docker compose down -v",
     "db:migrate": "npm run db:migrate -w @school-os/server",
     "db:migrate:test": "npm run db:migrate -w @school-os/server -- --test",
+    "db:seed": "npm run db:seed -w @school-os/server --",
+    "seed:export": "tsx --tsconfig scripts/seed/tsconfig.json scripts/seed/export-mock.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint shared server scripts vitest.config.ts",

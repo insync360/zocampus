@@ -1,6 +1,7 @@
 // Drizzle table definitions. They describe tables the SQL migrations in server/db/migrations create; the migrations
 // are the source of truth, and these must match them (the integration tests use both).
 import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { coreSchema } from './core-schema'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -34,4 +35,4 @@ export const rateLimitCounters = pgTable(
   (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index('rate_limit_counters_expires_at_idx').on(t.expiresAt)],
 )
 
-export const schema = { idempotencyKeys, rateLimitCounters }
+export const schema = { idempotencyKeys, rateLimitCounters, ...coreSchema }

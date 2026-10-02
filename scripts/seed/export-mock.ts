@@ -1,0 +1,133 @@
+// Exports the demo school, Aarambh Public School, from the UI's mock data (src/mock) to server/db/seed/aarambh.json,
+// which `npm run db:seed` loads. The server never imports src/, so this root-level tool is the one bridge between
+// them. The mock is generated with fixed seeds, so the output is identical on every run.
+//
+//   npm run seed:export           write server/db/seed/aarambh.json
+//   npm run seed:export -- --check exit 1 if the committed file differs from the mock (a test runs this)
+//
+// Runs with tsx and the app's @/ alias through scripts/seed/tsconfig.json. Only the static fixtures are read (the
+// data files, not @/mock's index, which pulls in the zustand store).
+import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { academicYears, bellSchedule, school, sections, subjects } from '@/mock/data/school'
+import { staff } from '@/mock/data/staff'
+import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
+import { guardians, students } from '@/mock/data/students'
+
+export const OUTPUT = fileURLToPath(new URL('../../server/db/seed/aarambh.json', import.meta.url))
+
+/** "2026-27" → 1 April 2026 to 31 March 2027. */
+function yearRange(label: string) {
+  const start = Number(label.slice(0, 4))
+  return { startsOn: `${start}-04-01`, endsOn: `${start + 1}-03-31` }
+}
+
+export function buildAarambh() {
+  const profileOf = new Map(staffProfiles.map((p) => [p.staffId, p]))
+  return {
+    school: {
+      key: 'aarambh',
+      name: school.name,
+      subdomain: 'aarambh',
+      // The demo school is a permanent live tenant (PLAT-8).
+      lifecycleState: 'live',
+      board: school.board,
+      address: school.address,
+      // The mock's address is in Bengaluru; it has no separate city and state fields.
+      city: 'Bengaluru',
+      state: 'Karnataka',
+    },
+    academicYears: academicYears.map((label) => ({
+      label,
+      ...yearRange(label),
+      current: label === school.academicYear,
+    })),
+    bellSchedule: bellSchedule.map(({ period, startTime, endTime }) => ({ period, startTime, endTime })),
+    subjects: subjects.map((s) => ({ key: s.id, name: s.name, code: s.code, shortName: s.shortName })),
+    sections: sections.map((s) => ({
+      key: s.id,
+      className: s.className,
+      sectionName: s.sectionName,
+      room: s.room,
+      classTeacherKey: s.classTeacherId,
+    })),
+    staff: staff.map((s) => {
+      const p = profileOf.get(s.id)
+      return {
+        key: s.id,
+        employeeId: s.employeeId,
+        name: s.name,
+        type: s.type,
+        department: s.department,
+        designation: s.designation,
+        joiningDate: s.joiningDate,
+        basicPay: s.salary.basic,
+        phone: p?.phone,
+        email: p?.email,
+        qualification: p?.qualification,
+        employmentType: p?.employmentType ?? 'Permanent',
+        status: p?.status ?? 'Active',
+        lastDay: p?.lastDay,
+        reportingToKey: p?.reportingTo,
+      }
+    }),
+    staffDocuments: staffDocumentFiles.map((d) => ({
+      key: d.id,
+      staffKey: d.staffId,
+      name: d.name,
+      fileName: d.fileName,
+      uploadedOn: d.uploadedOn,
+      masked: d.masked,
+    })),
+    students: students.map((s) => ({
+      key: s.id,
+      admissionNo: s.admissionNo,
+      firstName: s.firstName,
+      lastName: s.lastName,
+      sectionKey: s.sectionId,
+      rollNo: s.rollNo,
+      dob: s.dob,
+      gender: s.gender,
+      house: s.house,
+      apaarId: s.apaarId || undefined,
+    })),
+    guardians: guardians.map((g) => ({
+      key: g.id,
+      name: g.name,
+      relation: g.relation,
+      phone: g.phone,
+      email: g.email,
+      language: g.language,
+      hasWhatsApp: g.hasWhatsApp,
+    })),
+    studentGuardians: students.flatMap((s) => s.guardianIds.map((guardianKey) => ({ studentKey: s.id, guardianKey }))),
+  }
+}
+
+export function render(): string {
+  return `${JSON.stringify(buildAarambh(), null, 2)}\n`
+}
+
+function main() {
+  const output = render()
+  const data = buildAarambh()
+  const summary = `${data.students.length} students, ${data.guardians.length} guardians, ${data.staff.length} staff`
+  if (process.argv.includes('--check')) {
+    let current = ''
+    try {
+      current = readFileSync(OUTPUT, 'utf8').replace(/\r\n/g, '\n')
+    } catch {
+      // missing: reported below
+    }
+    if (current !== output) {
+      console.error(`server/db/seed/aarambh.json is out of date with src/mock. Run: npm run seed:export`)
+      process.exit(1)
+    }
+    console.log(`server/db/seed/aarambh.json matches src/mock (${summary})`)
+    return
+  }
+  writeFileSync(OUTPUT, output)
+  console.log(`wrote server/db/seed/aarambh.json (${summary})`)
+}
+
+main()

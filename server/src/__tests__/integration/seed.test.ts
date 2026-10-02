@@ -1,0 +1,153 @@
+// The demo-school seed: Aarambh from server/db/seed/aarambh.json plus Test School B, loaded through withPlatform and
+// withSchool as the app's own roles. Counts, idempotency and reset.
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createDatabase } from '../../db/pool'
+import { createPlatformDatabase, withSchool } from '../../db/school-scope'
+import { readAarambh, TEST_SCHOOL_B } from '../../db/seed/demo'
+import { loadSchool, resetSchool, schoolIdFor } from '../../db/seed/load'
+import { seedId } from '../../db/seed/ids'
+import { isUuid } from '../../lib/uuid'
+import { createTestSchema, type TestDatabase } from './test-db'
+
+let db: TestDatabase
+const app = () => createDatabase(db.appPool)
+const platform = () => createPlatformDatabase(db.platformPool)
+const aarambh = readAarambh()
+const NOW = new Date('2026-10-03T04:30:00.000Z')
+
+const AARAMBH_COUNTS = {
+  academic_years: 3,
+  classes: 4,
+  subjects: 10,
+  bell_periods: 8,
+  staff: 36,
+  sections: 4,
+  students: 160,
+  guardians: 299,
+  student_guardians: 306, // every guardian link in the mock (most children have two; siblings share parents)
+  enrolments: 160,
+}
+
+async function tableCounts(schoolId: string) {
+  const { rows } = await db.pool.query(
+    `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','audit_log']) AS t`,
+    [schoolId],
+  )
+  return Object.fromEntries(rows.map((r) => [r.t, r.n]))
+}
+
+beforeAll(async () => {
+  db = await createTestSchema()
+}, 60_000)
+
+afterAll(async () => {
+  await db?.drop()
+}, 30_000)
+
+describe('seed ids', () => {
+  it('are stable UUID v7s, distinct per school and record', () => {
+    const a = seedId('aarambh', 'student:stu-rahul')
+    expect(seedId('aarambh', 'student:stu-rahul')).toBe(a)
+    expect(isUuid(a)).toBe(true)
+    expect(a[14]).toBe('7')
+    expect(seedId('test-school-b', 'student:stu-rahul')).not.toBe(a)
+  })
+})
+
+describe('db:seed', () => {
+  it('loads Aarambh with 160 students, 299 guardians and 36 staff, and Test School B', async () => {
+    const result = await loadSchool(app(), platform(), aarambh, { now: NOW })
+    expect(result.schoolId).toBe(schoolIdFor('aarambh'))
+    expect(result.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 1 })
+    const b = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW })
+    expect(b.counts).toMatchObject({ students: 20, guardians: 40, staff: 4, enrolments: 20, audit_log: 1 })
+
+    // Ground truth, bypassing RLS: each school's rows are its own.
+    const counts = await tableCounts(result.schoolId)
+    expect(counts).toMatchObject(AARAMBH_COUNTS)
+    expect(counts.staff_documents).toBe(aarambh.staffDocuments.length)
+  })
+
+  it('maps the mock faithfully (the Sharma family, Priya, money in paise, E.164 phones)', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await withSchool(app(), schoolId, async ({ tx }) => {
+      const rahul = await tx.execute(sql`
+        SELECT s.first_name, s.last_name, s.admission_no, e.roll_no, c.name AS class, sec.name AS section,
+               array_agg(g.name ORDER BY g.name) AS guardians, array_agg(g.phone ORDER BY g.name) AS phones
+          FROM students s
+          JOIN enrolments e ON e.student_id = s.id AND e.status = 'active'
+          JOIN sections sec ON sec.id = e.section_id JOIN classes c ON c.id = sec.class_id
+          JOIN student_guardians sg ON sg.student_id = s.id JOIN guardians g ON g.id = sg.guardian_id
+         WHERE s.admission_no = 'APS-2017-0412'
+         GROUP BY 1, 2, 3, 4, 5, 6`)
+      expect(rahul.rows[0]).toEqual({
+        first_name: 'Rahul',
+        last_name: 'Sharma',
+        admission_no: 'APS-2017-0412',
+        roll_no: 12,
+        class: '10',
+        section: 'A',
+        guardians: ['Kavita Sharma', 'Suresh Sharma'],
+        phones: ['+919845022188', '+919845022187'],
+      })
+      const priya = await tx.execute(
+        sql`SELECT employee_id, basic_pay_paise::text, staff_type, phone FROM staff WHERE name = 'Priya Sharma'`,
+      )
+      expect(priya.rows[0]).toEqual({
+        employee_id: 'APS-T-001',
+        basic_pay_paise: '5200000',
+        staff_type: 'teaching',
+        phone: '+919845130742',
+      })
+      const tenA = await tx.execute(
+        sql`SELECT st.name FROM sections s JOIN staff st ON st.id = s.class_teacher_id WHERE s.room = 'Room 204'`,
+      )
+      expect(tenA.rows[0]).toEqual({ name: 'Priya Sharma' })
+      const noApaar = await tx.execute(sql`SELECT count(*)::int AS n FROM students WHERE apaar_id IS NULL`)
+      expect(noApaar.rows[0]).toEqual({ n: 14 })
+    })
+  })
+
+  it('is idempotent: a second run changes no counts and adds only its audit entry', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const before = await tableCounts(schoolId)
+    const again = await loadSchool(app(), platform(), aarambh, { now: NOW })
+    const after = await tableCounts(schoolId)
+    expect(again.schoolId).toBe(schoolId)
+    expect(after).toEqual({ ...before, audit_log: before.audit_log + 1 })
+    const schools = await db.pool.query('SELECT subdomain FROM schools ORDER BY subdomain')
+    expect(schools.rows.map((r) => r.subdomain)).toEqual(['aarambh', 'test-school-b'])
+  })
+
+  it('a reset whose reload fails leaves the school exactly as it was', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const before = await tableCounts(schoolId)
+    const broken = {
+      ...aarambh,
+      guardians: aarambh.guardians.map((g, i) => (i === 298 ? { ...g, phone: 'not a phone' } : g)),
+    }
+    await expect(loadSchool(app(), platform(), broken, { now: NOW, reset: true })).rejects.toThrow(/phone/)
+    expect(await tableCounts(schoolId)).toEqual(before)
+  })
+
+  it('reset deletes only that school, keeps its audit log, and the seed restores it', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const bBefore = await tableCounts(schoolIdFor('test-school-b'))
+    const deleted = await resetSchool(app(), schoolId)
+    expect(deleted).toMatchObject({ students: 160, guardians: 299, staff: 36, enrolments: 160 })
+    const emptied = await tableCounts(schoolId)
+    expect(Object.entries(emptied).filter(([t, n]) => t !== 'audit_log' && n !== 0)).toEqual([])
+    expect(emptied.audit_log).toBe(2)
+    expect(await tableCounts(schoolIdFor('test-school-b'))).toEqual(bBefore)
+
+    const reloaded = await loadSchool(app(), platform(), aarambh, { now: NOW })
+    expect(reloaded.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 3 })
+
+    // The seed's own reset: delete and reload in one transaction.
+    const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
+    expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
+    expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
+  })
+})

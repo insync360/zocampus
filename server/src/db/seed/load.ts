@@ -1,0 +1,370 @@
+// Loads a seed school: the schools row as platform_app (withPlatform), then everything else as app_user inside
+// withSchool, so the seed goes through exactly the isolation the API uses. Idempotent: ids are derived from the
+// record keys (ids.ts) and every insert is an upsert, so a second run leaves the same rows and values (only
+// updated_at moves, and one audit entry is added). With `reset`, the school's rows are deleted and loaded again in
+// the same transaction, so a failed load leaves the school as it was (the schools row and audit_log stay).
+import { count, getTableColumns, getTableName, sql, type SQL } from 'drizzle-orm'
+import type { PgTable } from 'drizzle-orm/pg-core'
+import type { Database } from '../pool'
+import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '../school-scope'
+import * as t from '../core-schema'
+import { uuidv7 } from '../../lib/uuid'
+import { seedId } from './ids'
+import { seedDataSchema, type SeedData } from './data'
+
+export interface LoadResult {
+  schoolId: string
+  /** Rows the school has in each table after loading (as the school itself sees them, through RLS). */
+  counts: Record<string, number>
+}
+
+/** The school's id for a seed key; stable across runs. */
+export const schoolIdFor = (schoolKey: string) => seedId(schoolKey, 'school')
+
+/** "+91 98450 22187" → "+919845022187" (E.164, as the database stores phones). */
+export function toE164(phone: string): string {
+  const compact = phone.replace(/[\s()-]/g, '')
+  if (!/^\+[1-9]\d{7,14}$/.test(compact)) throw new Error(`Not an international phone number: ${phone}`)
+  return compact
+}
+
+const STAFF_STATUS = { Active: 'active', 'On probation': 'on_probation', 'Notice period': 'notice_period' } as const
+const EMPLOYMENT = { Permanent: 'permanent', Probation: 'probation', Contract: 'contract' } as const
+
+/** ON CONFLICT ... DO UPDATE SET every listed column to the incoming value. */
+function incoming<T extends PgTable>(table: T, keys: (keyof T['_']['columns'])[]): Record<string, SQL> {
+  const columns = getTableColumns(table) as Record<string, { name: string }>
+  return Object.fromEntries(keys.map((k) => [k, sql.raw(`excluded.${columns[k as string]!.name}`)]))
+}
+
+export async function loadSchool(
+  app: Database,
+  platform: PlatformDatabase,
+  input: SeedData,
+  { now = new Date(), reset = false }: { now?: Date; reset?: boolean } = {},
+): Promise<LoadResult & { deleted?: Record<string, number> }> {
+  const data = seedDataSchema.parse(input)
+  const schoolKey = data.school.key
+  const id = (kind: string, key: string) => seedId(schoolKey, `${kind}:${key}`)
+  const schoolId = schoolIdFor(schoolKey)
+
+  await withPlatform(platform, async (tx) => {
+    const s = data.school
+    await tx
+      .insert(t.schools)
+      .values({
+        id: schoolId,
+        name: s.name,
+        subdomain: s.subdomain,
+        lifecycleState: s.lifecycleState,
+        board: s.board,
+        address: s.address ?? null,
+        city: s.city ?? null,
+        state: s.state ?? null,
+        gstin: s.gstin ?? null,
+      })
+      .onConflictDoUpdate({
+        target: t.schools.id,
+        set: {
+          ...incoming(t.schools, ['name', 'subdomain', 'lifecycleState', 'board', 'address', 'city', 'state', 'gstin']),
+          // A reset also forgets the school's own settings.
+          ...(reset ? { settings: {} } : {}),
+        },
+      })
+  })
+
+  return withSchool(app, schoolId, async ({ tx }) => {
+    const deleted = reset ? await deleteSchoolRows(tx) : undefined
+    const current = data.academicYears.find((y) => y.current) ?? data.academicYears[0]!
+    const currentYearId = id('year', current.label)
+
+    await tx
+      .insert(t.academicYears)
+      .values(
+        data.academicYears.map((y) => ({
+          id: id('year', y.label),
+          schoolId,
+          label: y.label,
+          startsOn: y.startsOn,
+          endsOn: y.endsOn,
+          isCurrent: y.current,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: t.academicYears.id,
+        set: incoming(t.academicYears, ['startsOn', 'endsOn', 'isCurrent']),
+      })
+
+    const classNames = [...new Set(data.sections.map((s) => s.className))]
+    await tx
+      .insert(t.classes)
+      .values(
+        classNames.map((name) => ({
+          id: id('class', name),
+          schoolId,
+          name,
+          sortOrder: Number.isFinite(Number(name)) ? Number(name) : 0,
+        })),
+      )
+      .onConflictDoUpdate({ target: t.classes.id, set: incoming(t.classes, ['name', 'sortOrder']) })
+
+    if (data.subjects.length) {
+      await tx
+        .insert(t.subjects)
+        .values(
+          data.subjects.map((s) => ({
+            id: id('subject', s.key),
+            schoolId,
+            name: s.name,
+            code: s.code,
+            shortName: s.shortName ?? null,
+          })),
+        )
+        .onConflictDoUpdate({ target: t.subjects.id, set: incoming(t.subjects, ['name', 'code', 'shortName']) })
+    }
+
+    if (data.bellSchedule.length) {
+      await tx
+        .insert(t.bellPeriods)
+        .values(
+          data.bellSchedule.map((p) => ({
+            id: id('period', String(p.period)),
+            schoolId,
+            period: p.period,
+            startsAt: p.startTime,
+            endsAt: p.endTime,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: t.bellPeriods.id,
+          set: incoming(t.bellPeriods, ['period', 'startsAt', 'endsAt']),
+        })
+    }
+
+    // One statement, so reporting_to can point at any staff member in the file (checked at the end of it).
+    await tx
+      .insert(t.staff)
+      .values(
+        data.staff.map((s) => ({
+          id: id('staff', s.key),
+          schoolId,
+          employeeId: s.employeeId,
+          name: s.name,
+          staffType: s.type === 'teaching' ? ('teaching' as const) : ('non_teaching' as const),
+          department: s.department ?? null,
+          designation: s.designation ?? null,
+          phone: s.phone ? toE164(s.phone) : null,
+          email: s.email ?? null,
+          qualification: s.qualification ?? null,
+          joiningDate: s.joiningDate,
+          employmentType: EMPLOYMENT[s.employmentType],
+          status: STAFF_STATUS[s.status],
+          lastWorkingDay: s.lastDay ?? null,
+          reportingToId: s.reportingToKey ? id('staff', s.reportingToKey) : null,
+          basicPayPaise: s.basicPay === undefined ? null : s.basicPay * 100,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: t.staff.id,
+        set: incoming(t.staff, [
+          'employeeId',
+          'name',
+          'staffType',
+          'department',
+          'designation',
+          'phone',
+          'email',
+          'qualification',
+          'joiningDate',
+          'employmentType',
+          'status',
+          'lastWorkingDay',
+          'reportingToId',
+          'basicPayPaise',
+        ]),
+      })
+
+    if (data.staffDocuments.length) {
+      await tx
+        .insert(t.staffDocuments)
+        .values(
+          data.staffDocuments.map((d) => {
+            const docId = id('staff-document', d.key)
+            const staffId = id('staff', d.staffKey)
+            return {
+              id: docId,
+              schoolId,
+              staffId,
+              docType: d.name,
+              fileName: d.fileName,
+              // The demo has no real files; the key is where an upload would live in the private bucket.
+              fileKey: d.uploadedOn ? `schools/${schoolId}/staff/${staffId}/${docId}/${d.fileName}` : null,
+              contentType: d.uploadedOn ? 'application/pdf' : null,
+              maskedValue: d.masked ?? null,
+              uploadedAt: d.uploadedOn ? new Date(`${d.uploadedOn}T10:00:00+05:30`) : null,
+            }
+          }),
+        )
+        .onConflictDoUpdate({
+          target: t.staffDocuments.id,
+          set: incoming(t.staffDocuments, [
+            'docType',
+            'fileName',
+            'fileKey',
+            'contentType',
+            'maskedValue',
+            'uploadedAt',
+          ]),
+        })
+    }
+
+    await tx
+      .insert(t.sections)
+      .values(
+        data.sections.map((s) => ({
+          id: id('section', s.key),
+          schoolId,
+          classId: id('class', s.className),
+          name: s.sectionName,
+          room: s.room ?? null,
+          classTeacherId: s.classTeacherKey ? id('staff', s.classTeacherKey) : null,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: t.sections.id,
+        set: incoming(t.sections, ['classId', 'name', 'room', 'classTeacherId']),
+      })
+
+    await tx
+      .insert(t.students)
+      .values(
+        data.students.map((s) => ({
+          id: id('student', s.key),
+          schoolId,
+          admissionNo: s.admissionNo,
+          firstName: s.firstName,
+          lastName: s.lastName || null,
+          dob: s.dob,
+          gender: s.gender,
+          house: s.house ?? null,
+          apaarId: s.apaarId || null,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: t.students.id,
+        set: incoming(t.students, ['admissionNo', 'firstName', 'lastName', 'dob', 'gender', 'house', 'apaarId']),
+      })
+
+    await tx
+      .insert(t.guardians)
+      .values(
+        data.guardians.map((g) => ({
+          id: id('guardian', g.key),
+          schoolId,
+          name: g.name,
+          phone: toE164(g.phone),
+          email: g.email ?? null,
+          language: g.language,
+          hasWhatsapp: g.hasWhatsApp,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: t.guardians.id,
+        set: incoming(t.guardians, ['name', 'phone', 'email', 'language', 'hasWhatsapp']),
+      })
+
+    const relationOf = new Map(data.guardians.map((g) => [g.key, g.relation]))
+    const firstGuardian = new Map<string, string>()
+    for (const link of data.studentGuardians) {
+      if (!firstGuardian.has(link.studentKey)) firstGuardian.set(link.studentKey, link.guardianKey)
+    }
+    await tx
+      .insert(t.studentGuardians)
+      .values(
+        data.studentGuardians.map((l) => ({
+          schoolId,
+          studentId: id('student', l.studentKey),
+          guardianId: id('guardian', l.guardianKey),
+          relation: relationOf.get(l.guardianKey) ?? ('guardian' as const),
+          isPrimary: firstGuardian.get(l.studentKey) === l.guardianKey,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [t.studentGuardians.schoolId, t.studentGuardians.studentId, t.studentGuardians.guardianId],
+        set: incoming(t.studentGuardians, ['relation', 'isPrimary']),
+      })
+
+    await tx
+      .insert(t.enrolments)
+      .values(
+        data.students.map((s) => ({
+          id: id('enrolment', `${s.key}:${current.label}`),
+          schoolId,
+          studentId: id('student', s.key),
+          academicYearId: currentYearId,
+          sectionId: id('section', s.sectionKey),
+          rollNo: s.rollNo,
+          status: 'active' as const,
+          startsOn: current.startsOn,
+        })),
+      )
+      .onConflictDoUpdate({ target: t.enrolments.id, set: incoming(t.enrolments, ['sectionId', 'rollNo', 'startsOn']) })
+
+    const counts = await countRows(tx)
+    // Append-only: every load leaves its own entry.
+    await tx.insert(t.auditLog).values({
+      id: uuidv7(now.getTime()),
+      schoolId,
+      occurredAt: now,
+      actorType: 'system',
+      action: 'seed.load',
+      entityType: 'school',
+      entityId: schoolId,
+      after: counts,
+    })
+    counts.audit_log = (counts.audit_log ?? 0) + 1
+    return { schoolId, counts, ...(deleted ? { deleted } : {}) }
+  })
+}
+
+// Children before parents, so every foreign key is satisfied as rows go.
+const RESET_ORDER = [
+  t.enrolments,
+  t.studentGuardians,
+  t.students,
+  t.guardians,
+  t.sections,
+  t.staffDocuments,
+  t.staff,
+  t.bellPeriods,
+  t.subjects,
+  t.classes,
+  t.academicYears,
+] as const
+
+/** Deletes the school's rows (as the school itself, through RLS). The schools row and audit_log stay. */
+export function resetSchool(app: Database, schoolId: string): Promise<Record<string, number>> {
+  return withSchool(app, schoolId, ({ tx }) => deleteSchoolRows(tx))
+}
+
+async function deleteSchoolRows(tx: SchoolTx): Promise<Record<string, number>> {
+  const deleted: Record<string, number> = {}
+  for (const table of RESET_ORDER) {
+    const result = await tx.delete(table)
+    deleted[tableName(table)] = result.rowCount ?? 0
+  }
+  return deleted
+}
+
+const COUNTED = [...RESET_ORDER, t.auditLog] as const
+
+async function countRows(tx: SchoolTx): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {}
+  for (const table of COUNTED) {
+    const [row] = await tx.select({ n: count() }).from(table as PgTable)
+    counts[tableName(table)] = row?.n ?? 0
+  }
+  return counts
+}
+
+const tableName = (table: PgTable) => getTableName(table)

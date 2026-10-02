@@ -4,6 +4,7 @@ import type { Pool } from 'pg'
 import type { Config } from '../config'
 import type { Database } from '../db/pool'
 import type { Migration } from '../db/migrator'
+import type { PlatformDatabase } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
@@ -17,8 +18,11 @@ export interface AppDeps {
   log: Logger
   /** When the process started (for /api/health uptime and /api/version). */
   startedAt: Date
+  /** app_user. School data only through withSchool(db, schoolId, ...). */
   pool: Pool
   db: Database
+  /** platform_app, for /api/platform/* (withPlatform). Unset when PLATFORM_DATABASE_URL isn't configured. */
+  platformDb?: PlatformDatabase
   stores: {
     idempotency: IdempotencyStore
     rateLimit: RateLimitStore

@@ -77,7 +77,19 @@ export function createJobs({ connectionString, log, jobs, schema = 'pgboss' }: J
 
   async function startOnce() {
     // A fresh instance per attempt: one that failed to start is not reused.
-    const instance = new PgBoss({ connectionString, schema, max: 4, application_name: 'school-os-jobs' })
+    // migrate: false: the schema is installed and upgraded by `npm run db:migrate` as migrator (src/db/jobs-schema.ts),
+    // so app_user needs no DDL rights.
+    const instance = new PgBoss({
+      connectionString,
+      schema,
+      max: 4,
+      application_name: 'school-os-jobs',
+      migrate: false,
+      createSchema: false,
+      // REINDEX needs ownership, which app_user doesn't have; index upkeep belongs to the migrate step (as migrator).
+      // Likewise createQueue({ partition: true }) would need DDL rights: queues here are never partitioned.
+      reindex: false,
+    })
     instance.on('error', (error) => jobLog.error({ err: error }, 'job queue error'))
     instance.on('warning', (warning) => jobLog.warn({ warning }, 'job queue warning'))
     boss = instance

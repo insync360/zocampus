@@ -1,0 +1,97 @@
+// The shape of a seed file (server/db/seed/*.json, and the synthetic schools built in synthetic.ts). Records refer
+// to each other by `key` (the mock's string ids, such as "stu-rahul"); the loader turns keys into stable UUIDs.
+// Amounts are in rupees here, as in the mock; the loader stores paise.
+import { z } from 'zod'
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/, 'must be HH:mm')
+const key = z.string().min(1).max(80)
+
+export const seedDataSchema = z.object({
+  school: z.object({
+    key,
+    name: z.string().min(1),
+    subdomain: z.string().regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/),
+    lifecycleState: z.enum(['draft', 'setup', 'uat', 'handover', 'live', 'suspended', 'offboarded']),
+    board: z.string().min(1),
+    address: z.string().optional(),
+    city: z.string().optional(),
+    state: z.string().optional(),
+    gstin: z.string().optional(),
+  }),
+  academicYears: z
+    .array(
+      z.object({ label: z.string().regex(/^\d{4}-\d{2}$/), startsOn: isoDate, endsOn: isoDate, current: z.boolean() }),
+    )
+    .min(1),
+  bellSchedule: z.array(z.object({ period: z.number().int().min(1), startTime: hhmm, endTime: hhmm })),
+  subjects: z.array(
+    z.object({ key, name: z.string().min(1), code: z.string().min(1), shortName: z.string().optional() }),
+  ),
+  sections: z.array(
+    z.object({
+      key,
+      className: z.string().min(1),
+      sectionName: z.string().min(1),
+      room: z.string().optional(),
+      classTeacherKey: key.optional(),
+    }),
+  ),
+  staff: z.array(
+    z.object({
+      key,
+      employeeId: z.string().min(1),
+      name: z.string().min(1),
+      type: z.enum(['teaching', 'non-teaching']),
+      department: z.string().optional(),
+      designation: z.string().optional(),
+      joiningDate: isoDate,
+      basicPay: z.number().int().nonnegative().optional(), // rupees a month
+      phone: z.string().optional(),
+      email: z.string().optional(),
+      qualification: z.string().optional(),
+      employmentType: z.enum(['Permanent', 'Probation', 'Contract']),
+      status: z.enum(['Active', 'On probation', 'Notice period']),
+      lastDay: isoDate.optional(),
+      reportingToKey: key.optional(),
+    }),
+  ),
+  staffDocuments: z.array(
+    z.object({
+      key,
+      staffKey: key,
+      name: z.string().min(1),
+      fileName: z.string().min(1),
+      uploadedOn: isoDate.optional(),
+      masked: z.string().optional(),
+    }),
+  ),
+  students: z.array(
+    z.object({
+      key,
+      admissionNo: z.string().min(1),
+      firstName: z.string().min(1),
+      lastName: z.string().optional(),
+      sectionKey: key,
+      rollNo: z.number().int().positive(),
+      dob: isoDate,
+      gender: z.enum(['M', 'F']),
+      house: z.string().optional(),
+      apaarId: z.string().optional(),
+    }),
+  ),
+  guardians: z.array(
+    z.object({
+      key,
+      name: z.string().min(1),
+      relation: z.enum(['father', 'mother', 'guardian']),
+      phone: z.string().min(1),
+      email: z.string().optional(),
+      language: z.string().regex(/^[a-z]{2}$/),
+      hasWhatsApp: z.boolean(),
+    }),
+  ),
+  studentGuardians: z.array(z.object({ studentKey: key, guardianKey: key })),
+})
+
+export type SeedData = z.infer<typeof seedDataSchema>
