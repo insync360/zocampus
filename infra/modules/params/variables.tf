@@ -42,3 +42,9 @@ variable "extra_app_params" {
   type        = map(string)
   default     = {}
 }
+
+variable "ip_hash_secret_version" {
+  description = "Bump to rotate IP_HASH_SECRET: Terraform then writes a newly generated value. The value itself never enters plan or state."
+  type        = number
+  default     = 1
+}

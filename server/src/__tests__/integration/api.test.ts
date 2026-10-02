@@ -84,7 +84,9 @@ describe('health', () => {
   })
 
   it('ready is 200 when the database answers, migrations are current and jobs run', async () => {
-    const res = await app.request('/api/health/ready')
+    // Readiness results are cached for 5 s on the (fixed) test clock, so each readiness test uses a fresh app: a
+    // stale result from another test can't make it pass.
+    const res = await createApp(runtime.deps).request('/api/health/ready')
     expect(await res.json()).toEqual({ status: 'ok', checks: { database: 'ok', migrations: 'ok', jobs: 'ok' } })
     expect(res.status).toBe(200)
   })
