@@ -27,7 +27,7 @@ Each module has a README with its inputs, outputs and reasoning.
 
 ## Tools
 
-- Terraform ≥ 1.10, for native S3 state locking. Tested with 1.16.4.
+- Terraform ≥ 1.11, for native S3 state locking. Tested with 1.16.4.
 - Provider: `hashicorp/aws ~> 6.67` (locked at 6.67.0). `.terraform.lock.hcl` is committed for each root, with hashes for linux_amd64, windows_amd64 and darwin_arm64.
 - AWS CLI v2 with the `zocampus` SSO profile: `aws sso login --profile zocampus`, then `export AWS_PROFILE=zocampus`.
 
