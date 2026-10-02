@@ -22,7 +22,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true
+    "noUncheckedSideEffectImports": true,
+
+    // Same alias as the app and server, so an @shared/ import inside shared/ type-checks everywhere.
+    "paths": { "@shared/*": ["./*"] }
   },
   "include": ["./**/*.ts"],
   "exclude": ["__tests__"]

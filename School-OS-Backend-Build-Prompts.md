@@ -71,7 +71,7 @@ WORKING RULES:
 Prepare the repo for a backend without changing what the UI does.
 
 BUILD:
-- server/ (its own package.json, TypeScript strict, tsx for dev) and shared/ (pure TypeScript, no browser or Node-only APIs). Path aliases: @/ → src/, @shared/ → shared/, usable from both the app and the server.
+- server/ (its own package.json, TypeScript strict, tsx for dev) and shared/ (pure TypeScript, no browser or Node-only APIs). Path aliases: @shared/ → shared/ (app and server); @/ → src/ is app-only, because the server must never import the React app.
 - Move src/lib/fees.ts, src/lib/grades.ts and src/lib/format.ts into shared/. Leave thin re-exports at the old paths so no screen import changes.
 - docker-compose.yml with PostgreSQL 16 (and a test database). npm scripts: db:up, db:down, server:dev, test, test:watch, lint.
 - Vitest for shared/ and server/, oxlint (TypeScript rules, no-explicit-any as an error; it replaced ESLint because typescript-eslint cannot run on TypeScript 7), Prettier settings that match the existing code style.

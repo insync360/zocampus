@@ -1,6 +1,6 @@
 {
   // The API server (Node 22). Type-check only (noEmit): tsx runs it in development, and `npm run server:build`
-  // bundles it with esbuild into server/dist/, resolving the @shared/ and @/ aliases, so no emitted JS relies on them.
+  // bundles it with esbuild into server/dist/, resolving the @shared/ alias, so no emitted JS relies on them.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

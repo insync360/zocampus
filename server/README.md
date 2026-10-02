@@ -27,7 +27,7 @@ The first start creates two databases: `school_os` (dev, `DATABASE_URL`) and `sc
 `TEST_DATABASE_URL`). The test database comes from `server/db/init/`, which only runs on an empty volume; run
 `npm run db:reset` and then `npm run db:up` after changing anything there.
 
-Postgres listens on `127.0.0.1:5432` only. To connect with psql: `docker compose exec db psql -U school_os school_os`.
+Postgres listens on `127.0.0.1` only, on port 5432 by default (`POSTGRES_PORT`). To connect with psql: `docker compose exec db psql -U school_os school_os`.
 
 ## The server
 
