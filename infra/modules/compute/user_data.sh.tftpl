@@ -1,6 +1,11 @@
 #!/bin/bash
 # School OS app server bootstrap (Amazon Linux 2023, ARM64). Rendered by
 # Terraform (modules/compute). Runs once, at first boot.
+#
+# Release contract (docs/backend/deploy.md): the instance boots the sha in
+# s3://<deploy bucket>/server/current from server/server-<sha>.tgz. Deploys
+# change server/current and replace instances with an ASG instance refresh;
+# nothing on a running instance polls it.
 set -euo pipefail
 exec >>/var/log/school-os-bootstrap.log 2>&1
 echo "bootstrap start $(date -Is)"
@@ -16,8 +21,9 @@ install -d -m 0755 /opt/school-os /opt/school-os/releases /opt/school-os/bin /op
 install -d -m 0700 /etc/school-os
 install -d -m 0755 -o schoolos -g schoolos /var/log/school-os
 
-# --- Placeholder server: answers /api/health until the first real deploy, so
-# the ALB target stays healthy and the ASG doesn't churn instances.
+# --- Placeholder server: answers /api/health only while no release exists
+# yet (no server/current), so the very first instances are healthy and the
+# ASG doesn't churn before the first deploy.
 cat >/opt/school-os/placeholder/dist/index.js <<'JS'
 const http = require("node:http");
 const port = Number(process.env.PORT || 3000);
@@ -30,10 +36,8 @@ http
   .listen(port, () => console.log(JSON.stringify({ msg: "placeholder listening", port })));
 JS
 
-# --- Deploy script: also what CI runs over SSM Run Command.
-#   /opt/school-os/bin/deploy.sh            -> deploy the sha in the release parameter
-#   /opt/school-os/bin/deploy.sh <sha>      -> deploy that sha (rollback = previous sha)
-cat >/opt/school-os/bin/deploy.sh <<'DEPLOY'
+# --- Release script: boots the release named in server/current.
+cat >/opt/school-os/bin/boot-release.sh <<'RELEASE'
 #!/bin/bash
 set -euo pipefail
 REGION="${region}"
@@ -41,17 +45,37 @@ PARAM_ROOT="${param_root}"
 BUCKET="${deploy_bucket}"
 PORT="${app_port}"
 BASE=/opt/school-os
-exec > >(tee -a /var/log/school-os/deploy.log) 2>&1
-echo "deploy start $(date -Is)"
+exec > >(tee -a /var/log/school-os/release.log) 2>&1
+echo "release start $(date -Is)"
 
-SHA="$${1:-}"
+# Which sha? The instance role has s3:GetObject on server/* only (no
+# ListBucket), so a missing server/current comes back as 403 AccessDenied (or
+# 404 if ListBucket is ever added): both mean "nothing deployed yet". Any other
+# failure is retried and then fails the boot, so the instance never becomes
+# healthy on the placeholder by accident.
+SHA=""
+ERR=$(mktemp)
+for attempt in 1 2 3 4 5; do
+  if OUT=$(aws s3 cp --region "$REGION" "s3://$BUCKET/server/current" - 2>"$ERR"); then
+    SHA=$(printf '%s' "$OUT" | tr -d '[:space:]')
+    break
+  fi
+  if grep -qE '\((403|404)\)|AccessDenied|NoSuchKey|Not Found|Forbidden' "$ERR"; then
+    SHA=none
+    break
+  fi
+  echo "reading server/current failed (attempt $attempt): $(cat "$ERR")"
+  sleep $((attempt * 3))
+done
+rm -f "$ERR"
 if [ -z "$SHA" ]; then
-  SHA=$(aws ssm get-parameter --region "$REGION" --name "$PARAM_ROOT/infra/server_release" --query Parameter.Value --output text)
+  echo "could not read s3://$BUCKET/server/current"
+  exit 1
 fi
-case "$SHA" in
-  none) ;;
-  *[!0-9a-f]*|"") echo "invalid release sha: $SHA"; exit 2 ;;
-esac
+if [ "$SHA" != "none" ] && ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "server/current does not hold a 40-character sha: '$SHA'"
+  exit 2
+fi
 
 # Environment file from Parameter Store (/app/* -> NAME=value), decrypted.
 TMP=$(mktemp)
@@ -62,14 +86,22 @@ install -m 0600 -o root -g root "$TMP" /etc/school-os/env
 rm -f "$TMP"
 
 if [ "$SHA" = "none" ]; then
-  echo "no release yet: running the placeholder"
+  echo "no release yet (server/current missing): running the placeholder"
   ln -sfn "$BASE/placeholder" "$BASE/current"
 else
+  # Archive layout (scripts/deploy/package-server.sh): package.json, dist/,
+  # node_modules/, REVISION at the root.
   DIR="$BASE/releases/$SHA"
   if [ ! -f "$DIR/dist/index.js" ]; then
     rm -rf "$DIR.tmp" && mkdir -p "$DIR.tmp"
-    aws s3 cp --region "$REGION" --only-show-errors "s3://$BUCKET/server/server-$SHA.tgz" - | tar -xz -C "$DIR.tmp"
+    aws s3 cp --region "$REGION" --only-show-errors "s3://$BUCKET/server/server-$SHA.tgz" - |
+      tar -xz --no-same-owner -C "$DIR.tmp"
     test -f "$DIR.tmp/dist/index.js" || { echo "artifact has no dist/index.js"; exit 3; }
+    test -f "$DIR.tmp/package.json" || { echo "artifact has no package.json"; exit 3; }
+    if [ -f "$DIR.tmp/REVISION" ] && [ "$(tr -d '[:space:]' <"$DIR.tmp/REVISION")" != "$SHA" ]; then
+      echo "artifact REVISION does not match $SHA"
+      exit 3
+    fi
     rm -rf "$DIR" && mv "$DIR.tmp" "$DIR"
   fi
   ln -sfn "$DIR" "$BASE/current"
@@ -79,20 +111,18 @@ systemctl daemon-reload
 systemctl enable school-os >/dev/null
 systemctl restart school-os
 
-for i in $(seq 1 60); do
+for _ in $(seq 1 60); do
   if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
     echo "healthy: $SHA"
-    # Keep the five newest releases.
-    ls -1dt "$BASE"/releases/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf
     exit 0
   fi
   sleep 2
 done
-echo "unhealthy after 120 s: $SHA"
+echo "not healthy after 120 s: $SHA (the load balancer health check will fail and the ASG will replace this instance)"
 journalctl -u school-os -n 50 --no-pager || true
 exit 1
-DEPLOY
-chmod 0755 /opt/school-os/bin/deploy.sh
+RELEASE
+chmod 0755 /opt/school-os/bin/boot-release.sh
 
 # --- systemd service
 cat >/etc/systemd/system/school-os.service <<UNIT
@@ -136,6 +166,6 @@ ROTATE
 # --- CloudWatch agent (config lives in Parameter Store)
 /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:${cw_config_name}"
 
-# --- Start whatever release is current
-/opt/school-os/bin/deploy.sh
+# --- Boot the current release
+/opt/school-os/bin/boot-release.sh
 echo "bootstrap done $(date -Is)"

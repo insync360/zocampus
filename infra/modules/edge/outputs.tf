@@ -25,6 +25,10 @@ output "alb_dns_name" {
   value = aws_lb.this.dns_name
 }
 
+output "vpc_origin_id" {
+  value = aws_cloudfront_vpc_origin.alb.id
+}
+
 output "target_group_arn" {
   value = aws_lb_target_group.app.arn
 }

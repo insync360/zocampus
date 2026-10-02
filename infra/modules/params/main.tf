@@ -24,33 +24,6 @@ resource "aws_ssm_parameter" "app" {
   tier  = "Standard"
 }
 
-# Secret header value that CloudFront sends to the ALB; the ALB listener
-# rejects requests without it. Generated here, never committed.
-resource "random_password" "origin_secret" {
-  length  = 48
-  special = false
-}
-
-resource "aws_ssm_parameter" "origin_secret" {
-  name  = "${local.root}/infra/origin_secret"
-  type  = "SecureString" # aws/ssm AWS-managed key: free
-  value = random_password.origin_secret.result
-  tier  = "Standard"
-}
-
-# Release pointer: the commit sha of the server build the instances should
-# run. Written by the deploy workflow; Terraform only creates it.
-resource "aws_ssm_parameter" "server_release" {
-  name  = "${local.root}/infra/server_release"
-  type  = "String"
-  value = "none"
-  tier  = "Standard"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 resource "aws_ssm_parameter" "db_master_secret_arn" {
   name  = "${local.root}/infra/db_master_secret_arn"
   type  = "String"

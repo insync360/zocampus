@@ -1,42 +1,50 @@
-output "url" {
-  description = "Where the environment is served."
-  value       = "https://${var.domain_name != null && var.attach_domain ? var.domain_name : module.edge.cloudfront_domain_name}"
+# The first six are the GitHub environment variables the deploy workflow needs
+# (docs/backend/deploy.md, "Configuring GitHub"):
+#   AWS_DEPLOY_ROLE_ARN = deploy_role_arn        APP_BUCKET = app_bucket
+#   DEPLOY_BUCKET       = deploy_bucket          ASG_NAME   = asg_name
+#   CLOUDFRONT_DISTRIBUTION_ID = cloudfront_distribution_id
+#   CLOUDFRONT_DOMAIN   = cloudfront_domain
+
+output "deploy_role_arn" {
+  description = "GitHub environment variable AWS_DEPLOY_ROLE_ARN."
+  value       = module.github_oidc.role_arns[var.environment]
 }
 
-output "cloudfront_domain_name" {
-  value = module.edge.cloudfront_domain_name
+output "app_bucket" {
+  description = "GitHub environment variable APP_BUCKET."
+  value       = module.storage.app_bucket_name
 }
 
-output "cloudfront_distribution_id" {
-  value = module.edge.cloudfront_distribution_id
-}
-
-output "app_bucket_name" {
-  value = module.storage.app_bucket_name
-}
-
-output "files_bucket_name" {
-  value = module.storage.files_bucket_name
-}
-
-output "deploy_bucket_name" {
-  value = module.storage.deploy_bucket_name
+output "deploy_bucket" {
+  description = "GitHub environment variable DEPLOY_BUCKET."
+  value       = module.storage.deploy_bucket_name
 }
 
 output "asg_name" {
-  value = module.compute.asg_name
+  description = "GitHub environment variable ASG_NAME."
+  value       = module.compute.asg_name
 }
 
-output "server_release_parameter" {
-  value = module.params.server_release_parameter_name
+output "cloudfront_distribution_id" {
+  description = "GitHub environment variable CLOUDFRONT_DISTRIBUTION_ID."
+  value       = module.edge.cloudfront_distribution_id
+}
+
+output "cloudfront_domain" {
+  description = "GitHub environment variable CLOUDFRONT_DOMAIN: the host name viewers use (custom domain once attached)."
+  value       = var.domain_name != null && var.attach_domain ? var.domain_name : module.edge.cloudfront_domain_name
+}
+
+output "url" {
+  value = "https://${var.domain_name != null && var.attach_domain ? var.domain_name : module.edge.cloudfront_domain_name}"
+}
+
+output "files_bucket" {
+  value = module.storage.files_bucket_name
 }
 
 output "parameter_path" {
   value = module.params.path_prefix
-}
-
-output "deploy_role_arn" {
-  value = try(module.ci[0].deploy_role_arn, null)
 }
 
 output "db_address" {

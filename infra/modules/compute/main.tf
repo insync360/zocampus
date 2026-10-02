@@ -57,8 +57,11 @@ data "aws_iam_policy_document" "app" {
     ]
   }
 
+  # server/current (the sha to boot) and server/server-<sha>.tgz. GetObject
+  # only: without ListBucket a missing server/current reads as 403, which the
+  # boot script treats as "no release yet" (see README).
   statement {
-    sid       = "ReadDeployArtifacts"
+    sid       = "ReadReleases"
     actions   = ["s3:GetObject"]
     resources = ["${var.deploy_bucket_arn}/server/*"]
   }
@@ -138,9 +141,9 @@ resource "aws_ssm_parameter" "cloudwatch_agent_config" {
               retention_in_days = -1
             },
             {
-              file_path         = "/var/log/school-os/deploy.log"
+              file_path         = "/var/log/school-os/release.log"
               log_group_name    = var.system_log_group_name
-              log_stream_name   = "{instance_id}/deploy"
+              log_stream_name   = "{instance_id}/release"
               retention_in_days = -1
             },
             {
@@ -257,14 +260,14 @@ resource "aws_autoscaling_group" "app" {
     version = aws_launch_template.app.latest_version
   }
 
-  # Launch-before-terminate rolling replacement whenever the launch template
-  # changes (new AMI, user data). Code deploys use the same mechanism or SSM
-  # Run Command (see README).
+  # Rolling replacement whenever the launch template changes (new AMI, user
+  # data). Code deploys start their own refresh from GitHub Actions
+  # (scripts/deploy/instance-refresh.sh) with the same percentages.
   instance_refresh {
     strategy = "Rolling"
     preferences {
-      min_healthy_percentage = 100
-      max_healthy_percentage = 200
+      min_healthy_percentage = var.refresh_min_healthy
+      max_healthy_percentage = var.refresh_max_healthy
       instance_warmup        = 120
       skip_matching          = false
     }
@@ -277,7 +280,7 @@ resource "aws_autoscaling_group" "app" {
   }
 
   lifecycle {
-    # The deploy pipeline and the staging scheduler change capacity.
+    # The staging scheduler changes capacity (0 at night).
     ignore_changes = [desired_capacity]
   }
 }

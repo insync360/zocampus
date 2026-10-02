@@ -22,50 +22,49 @@ environment's resources only:
 
 The database migration step (Prompts 3 and 4) will add its own permissions here when it stops being a no-op.
 
-## Wiring it in (lane A)
+## How it is wired
 
-The provider is account-wide, so create it once. The simplest place is `infra/bootstrap` (applied once per account):
+The provider is account-wide, so it is created once, in `infra/bootstrap` (applied once per account, local state):
 
 ```hcl
 module "github_oidc" {
   source = "../modules/github-oidc"
+  count  = var.create_github_oidc_provider ? 1 : 0
 
   create_oidc_provider = true
   environments         = {} # roles live in the env roots, next to the resources they deploy to
 }
 ```
 
-Then in `infra/envs/staging/main.tf` (and the same in `infra/envs/production/main.tf` with `production`):
+Each environment root (`infra/envs/staging/main.tf`, `infra/envs/production/main.tf`, which are identical) creates its one role and
+passes the provider ARN, which is deterministic, so that the plan works before bootstrap has been applied:
 
 ```hcl
 module "github_oidc" {
   source = "../../modules/github-oidc"
 
-  repository           = "insync360/zocampus"
+  repository           = var.github_repository # insync360/zocampus
   name_prefix          = "school-os"
-  create_oidc_provider = false # created by infra/bootstrap; looked up here by URL
+  create_oidc_provider = false
+  oidc_provider_arn    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"
+  max_session_duration = 7200
 
   environments = {
-    staging = {
-      app_bucket_name            = module.storage.app_bucket_name           # adjust to lane A's module outputs
+    (var.environment) = {
+      app_bucket_name            = module.storage.app_bucket_name
       deploy_bucket_name         = module.storage.deploy_bucket_name
       asg_name                   = module.compute.asg_name
-      cloudfront_distribution_id = module.cdn.distribution_id
-      # kms_key_arns             = [module.storage.kms_key_arn]             # only if the buckets use SSE-KMS
+      cloudfront_distribution_id = module.edge.cloudfront_distribution_id
     }
   }
 
   tags = local.tags
 }
-
-output "github_deploy_role_arn" {
-  description = "Set as the AWS_DEPLOY_ROLE_ARN variable of the GitHub 'staging' environment."
-  value       = module.github_oidc.role_arns["staging"]
-}
 ```
 
-If the account already has a GitHub OIDC provider (made by hand or by another project), leave `create_oidc_provider`
-false everywhere; the module finds it by URL. Pass `oidc_provider_arn` to skip the lookup.
+The env roots output `deploy_role_arn` (the GitHub environment's `AWS_DEPLOY_ROLE_ARN`) next to `app_bucket`,
+`deploy_bucket`, `asg_name`, `cloudfront_distribution_id` and `cloudfront_domain`. The buckets use SSE-S3, so
+`kms_key_arns` is empty.
 
 The environment key (`staging`, `production`) must equal the GitHub environment name exactly: it is part of the
 trusted subject.

@@ -10,7 +10,12 @@ instance_type        = "t4g.small"
 cpu_credits          = "standard"
 asg_min_size         = 1
 asg_desired_capacity = 1
-asg_max_size         = 1
+# max 2 leaves room for launch-before-terminate during an instance refresh:
+# the new instance must pass the /api/health check before the old one goes,
+# so staging deploys have no outage. Only one instance runs otherwise.
+asg_max_size                   = 2
+refresh_min_healthy_percentage = 100
+refresh_max_healthy_percentage = 200
 
 # Database: db.t4g.micro, single-AZ, 20 GB gp3.
 db_instance_class       = "db.t4g.micro"
@@ -41,5 +46,5 @@ domain_name     = null
 attach_domain   = false
 ses_domain_name = null
 
+# Deploy role trusted only by repo:insync360/zocampus:environment:staging.
 github_repository = "insync360/zocampus"
-github_subjects   = ["ref:refs/heads/main", "environment:staging"]

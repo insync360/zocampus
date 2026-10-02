@@ -70,10 +70,9 @@ module "edge" {
 
   environment                     = var.environment
   vpc_id                          = module.network.vpc_id
-  public_subnet_ids               = module.network.public_subnet_ids
+  private_subnet_ids              = module.network.private_subnet_ids
   alb_security_group_id           = module.network.alb_security_group_id
   app_port                        = var.app_port
-  origin_secret                   = module.params.origin_secret
   app_bucket_name                 = module.storage.app_bucket_name
   app_bucket_arn                  = module.storage.app_bucket_arn
   app_bucket_regional_domain_name = module.storage.app_bucket_regional_domain_name
@@ -109,6 +108,8 @@ module "compute" {
   min_size              = var.asg_min_size
   max_size              = var.asg_max_size
   desired_capacity      = var.asg_desired_capacity
+  refresh_min_healthy   = var.refresh_min_healthy_percentage
+  refresh_max_healthy   = var.refresh_max_healthy_percentage
   deploy_bucket_name    = module.storage.deploy_bucket_name
   deploy_bucket_arn     = module.storage.deploy_bucket_arn
   files_bucket_arn      = module.storage.files_bucket_arn
@@ -151,16 +152,31 @@ module "email" {
   dmarc_report_email = var.dmarc_report_email
 }
 
-module "ci" {
-  source = "../../modules/ci"
-  count  = var.github_repository == null ? 0 : 1
+# One GitHub Actions deploy role for this environment, trusted only by jobs in
+# the GitHub environment of the same name (repo:insync360/zocampus:environment:<env>).
+# The OIDC provider is created once by infra/bootstrap; its ARN is deterministic,
+# so it is passed in rather than looked up (a lookup would fail the plan before
+# bootstrap has been applied).
+module "github_oidc" {
+  source = "../../modules/github-oidc"
 
-  environment                   = var.environment
-  github_repository             = var.github_repository
-  github_subjects               = var.github_subjects
-  deploy_bucket_arn             = module.storage.deploy_bucket_arn
-  app_bucket_arn                = module.storage.app_bucket_arn
-  cloudfront_distribution_arn   = module.edge.cloudfront_distribution_arn
-  server_release_parameter_name = module.params.server_release_parameter_name
-  asg_arn                       = module.compute.asg_arn
+  repository           = var.github_repository
+  name_prefix          = "school-os"
+  create_oidc_provider = false
+  oidc_provider_arn    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"
+  max_session_duration = 7200
+
+  environments = {
+    (var.environment) = {
+      app_bucket_name            = module.storage.app_bucket_name
+      deploy_bucket_name         = module.storage.deploy_bucket_name
+      asg_name                   = module.compute.asg_name
+      cloudfront_distribution_id = module.edge.cloudfront_distribution_id
+      # The app and deploy buckets use SSE-S3, so no KMS keys are needed.
+    }
+  }
+
+  tags = local.tags
 }
+
+data "aws_caller_identity" "current" {}

@@ -8,12 +8,12 @@ A weekly snapshot of the RDS instance, copied to Hyderabad (`ap-south-2`) with A
 
 ## Why AWS Backup and not RDS cross-region automated-backup replication
 
-| | AWS Backup weekly copy (chosen) | RDS automated-backup replication |
-|---|---|---|
-| What is copied | One snapshot a week (incremental after the first) | Every snapshot **plus the continuous transaction log** |
-| Cadence | Weekly, which is what the spec asks for | Continuous (point-in-time restore in Hyderabad) |
-| Cost driver | Cross-region transfer $0.086/GB per copy + $0.095/GB-month storage | The same rates, applied to all the WAL as well. pg-boss writes a lot of WAL, so this grows with job volume, not data size. |
-| Resources | 2 vaults, a plan, a selection, a role (all free) | 1 resource, plus the destination's KMS key |
+|                | AWS Backup weekly copy (chosen)                                    | RDS automated-backup replication                                                                                           |
+| -------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| What is copied | One snapshot a week (incremental after the first)                  | Every snapshot **plus the continuous transaction log**                                                                     |
+| Cadence        | Weekly, which is what the spec asks for                            | Continuous (point-in-time restore in Hyderabad)                                                                            |
+| Cost driver    | Cross-region transfer $0.086/GB per copy + $0.095/GB-month storage | The same rates, applied to all the WAL as well. pg-boss writes a lot of WAL, so this grows with job volume, not data size. |
+| Resources      | 2 vaults, a plan, a selection, a role (all free)                   | 1 resource, plus the destination's KMS key                                                                                 |
 
 For a database of a few GB the weekly copy costs under $2 a month and is predictable. In-region recovery (5-minute RPO) is covered by RDS's own 7-day point-in-time recovery. The Hyderabad copy is the regional-disaster fallback, where a week of RPO is what the spec accepts. If a tighter cross-region RPO is wanted later, switch to `aws_db_instance_automated_backups_replication`.
 

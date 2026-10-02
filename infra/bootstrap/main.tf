@@ -3,7 +3,7 @@
 # Creates the S3 bucket that holds every environment's remote Terraform state
 # (locking uses Terraform's native S3 lockfile, so there is no DynamoDB table),
 # and the account-wide GitHub Actions OIDC identity provider used by the
-# per-environment deploy roles (modules/ci).
+# per-environment deploy roles (modules/github-oidc).
 
 terraform {
   required_version = ">= 1.10.0"
@@ -124,11 +124,13 @@ resource "aws_s3_bucket_policy" "state" {
   depends_on = [aws_s3_bucket_public_access_block.state]
 }
 
-# GitHub Actions OIDC provider (one per account; free). The deploy roles that
-# trust it live in each environment (modules/ci).
-resource "aws_iam_openid_connect_provider" "github" {
-  count = var.create_github_oidc_provider ? 1 : 0
+# GitHub Actions OIDC provider (one per account; free). The per-environment
+# deploy roles that trust it are created in each env root by the same module
+# with create_oidc_provider = false.
+module "github_oidc" {
+  source = "../modules/github-oidc"
+  count  = var.create_github_oidc_provider ? 1 : 0
 
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
+  create_oidc_provider = true
+  environments         = {} # roles live in the env roots, next to the resources they deploy to
 }

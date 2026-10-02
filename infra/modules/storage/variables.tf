@@ -26,8 +26,8 @@ variable "files_noncurrent_version_days" {
   default     = 90
 }
 
-variable "deploy_artifact_retention_days" {
-  description = "Delete server build artifacts older than this many days."
+variable "deploy_noncurrent_version_days" {
+  description = "Keep superseded versions of deploy-bucket objects (old server/current, server/history, pruned archives) this many days."
   type        = number
-  default     = 90
+  default     = 30
 }

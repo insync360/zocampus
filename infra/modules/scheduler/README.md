@@ -2,12 +2,12 @@
 
 Runs staging only during office hours, 09:00–21:00 IST, with EventBridge Scheduler's universal targets (direct AWS SDK calls, no Lambda).
 
-| Schedule | UTC cron | IST | Action |
-|---|---|---|---|
-| `db-start` | `cron(15 3 * * ? *)` | 08:45 | `rds:StartDBInstance` (needs ~5–10 min, so it starts before the app) |
-| `asg-start` | `cron(30 3 * * ? *)` | 09:00 | `autoscaling:UpdateAutoScalingGroup` MinSize/Desired back to 1 |
-| `asg-stop` | `cron(30 15 * * ? *)` | 21:00 | MinSize 0, Desired 0 |
-| `db-stop` | `cron(30 15 * * ? *)` | 21:00 | `rds:StopDBInstance` |
+| Schedule    | UTC cron              | IST   | Action                                                               |
+| ----------- | --------------------- | ----- | -------------------------------------------------------------------- |
+| `db-start`  | `cron(15 3 * * ? *)`  | 08:45 | `rds:StartDBInstance` (needs ~5–10 min, so it starts before the app) |
+| `asg-start` | `cron(30 3 * * ? *)`  | 09:00 | `autoscaling:UpdateAutoScalingGroup` MinSize/Desired back to 1       |
+| `asg-stop`  | `cron(30 15 * * ? *)` | 21:00 | MinSize 0, Desired 0                                                 |
+| `db-stop`   | `cron(30 15 * * ? *)` | 21:00 | `rds:StopDBInstance`                                                 |
 
 - The role is assumable only by `scheduler.amazonaws.com` from this account, and may only update this ASG and stop or start this DB instance.
 - Cost: free (EventBridge Scheduler includes 14 million invocations a month; this uses about 120).

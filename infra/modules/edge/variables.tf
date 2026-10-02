@@ -6,8 +6,9 @@ variable "vpc_id" {
   type = string
 }
 
-variable "public_subnet_ids" {
-  type = list(string)
+variable "private_subnet_ids" {
+  description = "Private subnets for the internal load balancer (at least two AZs)."
+  type        = list(string)
 }
 
 variable "alb_security_group_id" {
@@ -17,12 +18,6 @@ variable "alb_security_group_id" {
 variable "app_port" {
   type    = number
   default = 3000
-}
-
-variable "origin_secret" {
-  description = "Secret value of the X-Origin-Verify header CloudFront adds and the ALB requires."
-  type        = string
-  sensitive   = true
 }
 
 variable "app_bucket_name" {

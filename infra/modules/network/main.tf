@@ -17,7 +17,7 @@ resource "aws_internet_gateway" "this" {
   tags   = { Name = local.name }
 }
 
-# Public subnets: the load balancer and the app servers. App servers get a
+# Public subnets: the app servers. App servers get a
 # public IPv4 address for outbound internet (there is no NAT gateway); their
 # security group only accepts traffic from the load balancer.
 resource "aws_subnet" "public" {
@@ -31,7 +31,8 @@ resource "aws_subnet" "public" {
   tags = { Name = "${local.name}-public-${var.azs[count.index]}", Tier = "public" }
 }
 
-# Private subnets: the database only. No route to the internet.
+# Private subnets: the internal load balancer (reached by CloudFront through a
+# VPC origin) and the database. No route to the internet.
 resource "aws_subnet" "private" {
   count = length(var.azs)
 
@@ -93,27 +94,15 @@ resource "aws_default_security_group" "this" {
 # Security groups
 # ---------------------------------------------------------------------------
 
-data "aws_ec2_managed_prefix_list" "cloudfront_origin_facing" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
-}
-
+# The internal load balancer's inbound rule (from CloudFront's VPC-origins
+# service security group) is in modules/edge, because that group only exists
+# once the CloudFront VPC origin has been created.
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
-  description = "Load balancer: HTTP from CloudFront origin-facing IPs only"
+  description = "Internal load balancer: HTTP from CloudFront VPC origins only"
   vpc_id      = aws_vpc.this.id
 
   tags = { Name = "${local.name}-alb" }
-}
-
-# CloudFront -> ALB is HTTP on port 80 while there is no domain/ACM certificate.
-# The listener additionally requires a secret origin header (modules/edge).
-resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
-  security_group_id = aws_security_group.alb.id
-  description       = "HTTP from CloudFront origin-facing servers"
-  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront_origin_facing.id
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_app" {

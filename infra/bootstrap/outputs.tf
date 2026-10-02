@@ -5,5 +5,5 @@ output "state_bucket_name" {
 
 output "github_oidc_provider_arn" {
   description = "ARN of the GitHub Actions OIDC provider (null when not created)."
-  value       = try(aws_iam_openid_connect_provider.github[0].arn, null)
+  value       = try(module.github_oidc[0].oidc_provider_arn, null)
 }

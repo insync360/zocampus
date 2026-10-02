@@ -32,5 +32,7 @@ jobs:
       environment: staging
       sha: ${{ github.sha }}
       mode: build
-      # Staging runs one instance, so it is replaced in place (a short outage is fine on staging).
-      min_healthy_percentage: 0
+      # Staging runs one instance (max size 2): the replacement launches and must pass the health check before the
+      # old one is terminated, so a staging deploy has no outage. Matches infra/envs/staging/terraform.tfvars.
+      min_healthy_percentage: 100
+      max_healthy_percentage: 200

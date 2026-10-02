@@ -36,8 +36,10 @@ from pull requests (forks included) never deploy.
       (`Cache-Control: public, max-age=31536000, immutable`). Nothing references them yet, so users still get the
       old app.
    6. Write the sha to `server/current` and append a line to `server/history`.
-   7. Start an Auto Scaling **instance refresh** (`MinHealthyPercentage` 0 on staging, which has one instance; 50 on
-      production, so one of the two instances is replaced at a time) and wait for it, with one 40-minute deadline
+   7. Start an Auto Scaling **instance refresh**, launch before terminate (`MinHealthyPercentage` 100,
+      `MaxHealthyPercentage` 200 in both environments: replacements must pass the load balancer's health check before
+      the old instances terminate, so capacity never drops; staging's group has max size 2 to make room for its one
+      replacement) and wait for it, with one 40-minute deadline
       (a refresh still running then is cancelled, so nothing keeps replacing instances after the job gives up). If
       the group has no instances (staging is scaled to zero outside 09:00–21:00 IST) there is nothing to refresh,
       and the next scale-out boots the new build anyway.
@@ -83,24 +85,33 @@ node_modules/     # production dependencies of the server workspace only (npm ci
 REVISION          # the sha
 ```
 
-**What an instance does at boot** (lane A's user data or a systemd unit run on start):
+**What an instance does at boot** (`infra/modules/compute`: the user data installs `/opt/school-os/bin/boot-release.sh`
+and runs it once; details in that module's README):
 
-```sh
-set -euo pipefail
-SHA="$(aws s3 cp "s3://${DEPLOY_BUCKET}/server/current" - | tr -d '[:space:]')"
-mkdir -p "/opt/school-os/releases/${SHA}"
-aws s3 cp "s3://${DEPLOY_BUCKET}/server/server-${SHA}.tgz" - | tar -xz -C "/opt/school-os/releases/${SHA}"
-ln -sfn "/opt/school-os/releases/${SHA}" /opt/school-os/current
-# systemd unit: WorkingDirectory=/opt/school-os/current
-#               ExecStart=/usr/bin/node --enable-source-maps dist/index.js
-#               EnvironmentFile=/etc/school-os/env   (written from Parameter Store at boot: NODE_ENV, PORT, DATABASE_URL, ...)
-#               Restart=always, User=a non-root service user
-systemctl restart school-os
-```
+1. Read `s3://<deploy bucket>/server/current` and check it is a 40-character lowercase sha. The instance role has
+   `s3:GetObject` on `server/*` only (no `ListBucket`), so a missing `server/current` reads as 403: that, or a 404,
+   means nothing is deployed yet and the instance runs a placeholder that answers `/api/health` with 200 (and
+   everything else with 503), so the very first instances are healthy. Any other error is retried, then fails the
+   boot.
+2. Download `server/server-<sha>.tgz`, extract it to `/opt/school-os/releases/<sha>`, and check `dist/index.js`,
+   `package.json` and that `REVISION` equals the sha.
+3. Write `/etc/school-os/env` (mode 0600) from Parameter Store `/school-os/<env>/app/*` (`NODE_ENV`, `PORT`,
+   `DATABASE_URL` without a password, `FILES_BUCKET`, ...).
+4. Point `/opt/school-os/current` at the release and restart `school-os.service`
+   (`node --enable-source-maps /opt/school-os/current/dist/index.js` as the `schoolos` user, `Restart=always`).
+5. Wait up to 120 s for `GET /api/health` on `PORT`. The load balancer's target group checks the same path every
+   15 s; the Auto Scaling group uses those (ELB) health checks with a 300 s grace period, which is what the instance
+   refresh waits on.
 
-Requirements on the instances: Node.js 22 (Amazon Linux 2023 arm64: `dnf install nodejs22`), an instance profile that
-can `s3:GetObject` on `server/*` in the deploy bucket, and the app listening on the port the load balancer's target
-group and health check use. The health check path should be `/api/health` once Prompt 3 adds it.
+Node.js 22 comes from Amazon Linux 2023's `nodejs22` package; the archive's `node_modules` must suit linux/arm64,
+which is why the build job runs on an arm64 runner.
+
+**Before Prompt 3 (important):** the current server entry point (`server/src/index.ts`, Prompt 1) logs a line and
+exits; it does not listen on `PORT`. A real release therefore never passes `/api/health`, and the first instance
+refresh to boot one fails (the deploy then puts `server/current` back). Until Prompt 3 adds the Hono app and
+`/api/health`, leave the staging GitHub environment unconfigured, so merges don't deploy. Instances booted before
+any deploy run the placeholder and stay healthy. Setting `SKIP_API_SMOKE=true` doesn't help, because the instance
+refresh itself depends on the health check.
 
 Instances read `server/current` **only at boot**. A deploy changes it and then replaces every instance with an
 instance refresh; nothing on a running instance polls it.
@@ -120,7 +131,7 @@ Settings → Environments → **New environment**, twice.
 
 | Variable | Value |
 | --- | --- |
-| `AWS_DEPLOY_ROLE_ARN` | the staging deploy role from `infra/modules/github-oidc` (output `role_arns["staging"]`) |
+| `AWS_DEPLOY_ROLE_ARN` | `deploy_role_arn` (the role `school-os-staging-github-deploy` from `infra/modules/github-oidc`) |
 | `APP_BUCKET` | `app_bucket` |
 | `DEPLOY_BUCKET` | `deploy_bucket` |
 | `ASG_NAME` | `asg_name` |
@@ -148,8 +159,9 @@ Actions → **Promote to production** → Run workflow (branch `main`):
   written only after a staging deploy passes its smoke test, so a build that failed or is mid-rollout on staging is
   never picked up), or give a full sha that is on `main`.
 - Run. The blackout check runs first; then the owner approves the `production` deployment; the deploy job checks the
-  blackout again, rebuilds that commit, and rolls it out one instance at a time (`MinHealthyPercentage` 50), then
-  runs the smoke test.
+  blackout again, rebuilds that commit, and rolls it out launch-before-terminate (`MinHealthyPercentage` 100,
+  `MaxHealthyPercentage` 200: both replacements pass their health checks before the old pair goes; AWS does not
+  allow 50/200 because the two may differ by at most 100), then runs the smoke test.
 
 The commit is rebuilt from source for production (same lockfile, same arm64 runner), so the production role never
 needs access to staging's buckets. Reading staging's `server/verified` uses the staging role in a short job, which
@@ -216,11 +228,17 @@ timeout is 75 minutes, and the OIDC session is 2 hours (`role-duration-seconds: 
 `max_session_duration` of at least 7200, the module default). The blackout check runs when the deploy job starts; a
 production rollout started just before 07:30 can run into the window, so start promotions well clear of it.
 
-## Notes for the infrastructure (lane A)
+## How the infrastructure fits the pipeline
 
-- The CloudFront SPA fallback (403/404 → `/index.html`) should use an error caching TTL of 0, or old `index.html`
-  copies can be served for SPA routes for that long after a deploy (only `/index.html` and `/` are invalidated).
-- The app bucket objects carry their own `Cache-Control`; the CloudFront cache policy for the S3 origin should honour
-  origin headers (for example the managed `CachingOptimized` policy).
-- The instance refresh relies on the Auto Scaling group's health checks (ELB type with a grace period) to decide that
-  a new instance is healthy.
+- **SPA routing** is a CloudFront Function on the S3 behaviour (paths without a file extension get `/index.html`),
+  not 403/404 error responses, so no error responses are cached and API errors keep their status codes. Only
+  `/index.html` and `/` need invalidating after a deploy.
+- **The S3 behaviour uses the managed `CachingOptimized` policy**, which honours the `Cache-Control` the deploy sets
+  (`immutable` on hashed assets, `no-cache` on `index.html` and the other unhashed files).
+- **`/api/*`** goes through a CloudFront VPC origin to an internal load balancer in private subnets (no public IP);
+  caching is off and all viewer headers, cookies and query strings are forwarded.
+- **The instance refresh** relies on the Auto Scaling group's ELB health checks (`/api/health`, 300 s grace period).
+  The percentages in the workflows must match `refresh_{min,max}_healthy_percentage` in
+  `infra/envs/<env>/terraform.tfvars`, which Terraform uses for refreshes it starts itself (new AMI, user data).
+- **Terraform outputs** for the GitHub environment variables: `deploy_role_arn`, `app_bucket`, `deploy_bucket`,
+  `asg_name`, `cloudfront_distribution_id`, `cloudfront_domain` (see `infra/README.md`).

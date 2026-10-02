@@ -125,17 +125,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "files" {
 resource "aws_s3_bucket_lifecycle_configuration" "deploy" {
   bucket = aws_s3_bucket.this["deploy"].id
 
+  # No expiry of current objects: server/current, server/history and
+  # server/verified must never disappear, and the deploy workflow prunes old
+  # release archives itself (scripts/deploy/release.sh prune keeps 10). Only
+  # superseded versions (every deploy overwrites current/history) and
+  # abandoned multipart uploads are cleaned up.
   rule {
-    id     = "expire-old-artifacts"
+    id     = "noncurrent-and-multipart"
     status = "Enabled"
-    filter {
-      prefix = "server/"
-    }
-    expiration {
-      days = var.deploy_artifact_retention_days
-    }
+    filter {}
     noncurrent_version_expiration {
-      noncurrent_days = 7
+      noncurrent_days = var.deploy_noncurrent_version_days
     }
     abort_incomplete_multipart_upload {
       days_after_initiation = 1

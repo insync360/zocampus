@@ -10,6 +10,11 @@ cpu_credits          = "unlimited"
 asg_min_size         = 2
 asg_desired_capacity = 2
 asg_max_size         = 4
+# Launch before terminate: both replacements must pass the health check before
+# the old pair goes (up to 4 instances during a refresh, never fewer than 2 in
+# service). 50/200 is not allowed: AWS requires max - min <= 100.
+refresh_min_healthy_percentage = 100
+refresh_max_healthy_percentage = 200
 
 # Database: db.t4g.small, single-AZ for now (spec), 20 GB gp3 autoscaling to 100 GB.
 db_instance_class           = "db.t4g.small"
@@ -41,5 +46,5 @@ domain_name     = null
 attach_domain   = false
 ses_domain_name = null
 
+# Deploy role trusted only by repo:insync360/zocampus:environment:production.
 github_repository = "insync360/zocampus"
-github_subjects   = ["environment:production"]

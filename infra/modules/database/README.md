@@ -16,13 +16,13 @@ RDS generates the master password, stores it in a Secrets Manager secret it mana
 
 The alternative was a `random_password` stored as an SSM SecureString (free). We chose Secrets Manager because the password then never appears in Terraform state, which anyone with state-bucket read access could otherwise read in plain text. For ₹70 a month across both environments that is worth it. The app does not use the master user: it connects as `app_user` (created by the migrations in Prompt 4), whose password goes in Parameter Store.
 
-| Input | Default | Staging | Production |
-|---|---|---|---|
-| `instance_class` | `db.t4g.micro` | `db.t4g.micro` | `db.t4g.small` |
-| `multi_az` | `false` | `false` | `false` (spec) |
-| `allocated_storage_gb` | `20` | `20` | `20` |
-| `deletion_protection` | `true` | `false` | `true` |
-| `final_snapshot` | `true` | `false` | `true` |
-| `backup_window` (UTC) | `20:00-20:30` | `06:30-07:00` (12:00 IST) | `20:00-20:30` |
+| Input                  | Default        | Staging                   | Production     |
+| ---------------------- | -------------- | ------------------------- | -------------- |
+| `instance_class`       | `db.t4g.micro` | `db.t4g.micro`            | `db.t4g.small` |
+| `multi_az`             | `false`        | `false`                   | `false` (spec) |
+| `allocated_storage_gb` | `20`           | `20`                      | `20`           |
+| `deletion_protection`  | `true`         | `false`                   | `true`         |
+| `final_snapshot`       | `true`         | `false`                   | `true`         |
+| `backup_window` (UTC)  | `20:00-20:30`  | `06:30-07:00` (12:00 IST) | `20:00-20:30`  |
 
 Outputs: `instance_id`, `instance_arn`, `address`, `port`, `db_name`, `master_username`, `master_user_secret_arn`, `security_group_id`.

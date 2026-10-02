@@ -54,6 +54,18 @@ variable "desired_capacity" {
   type = number
 }
 
+variable "refresh_min_healthy" {
+  description = "Instance refresh MinHealthyPercentage (100 = never below desired capacity)."
+  type        = number
+  default     = 100
+}
+
+variable "refresh_max_healthy" {
+  description = "Instance refresh MaxHealthyPercentage; 200 = launch replacements before terminating. Needs max_size headroom."
+  type        = number
+  default     = 200
+}
+
 variable "deploy_bucket_name" {
   type = string
 }

@@ -25,9 +25,14 @@ on:
         required: false
         default: build
       min_healthy_percentage:
-        description: Instance refresh MinHealthyPercentage (production 50, staging 0).
+        description: Instance refresh MinHealthyPercentage (100 in both environments). Must match infra terraform.tfvars.
         type: number
         required: true
+      max_healthy_percentage:
+        description: Instance refresh MaxHealthyPercentage (200 = launch before terminate). Must match infra terraform.tfvars.
+        type: number
+        required: false
+        default: 200
       blackout_check:
         description: Refuse to deploy inside a blackout window (production).
         type: boolean
@@ -263,7 +268,8 @@ jobs:
         id: refresh
         env:
           MIN_HEALTHY: ${{ inputs.min_healthy_percentage }}
-        run: bash scripts/deploy/instance-refresh.sh "$ASG_NAME" "$MIN_HEALTHY"
+          MAX_HEALTHY: ${{ inputs.max_healthy_percentage }}
+        run: bash scripts/deploy/instance-refresh.sh "$ASG_NAME" "$MIN_HEALTHY" "$MAX_HEALTHY"
 
       # The new app goes live only once the servers it talks to are running; a failed rollout leaves the old app up.
       - name: Switch the app to the new build (index.html last)

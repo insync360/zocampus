@@ -3,11 +3,11 @@
 // extension in their last segment: serve the SPA shell for them. Real files
 // (/assets/index-abc.js, /logo.svg, /manifest.webmanifest) pass through.
 function handler(event) {
-  var request = event.request;
-  var uri = request.uri;
-  var last = uri.substring(uri.lastIndexOf("/") + 1);
-  if (last.indexOf(".") === -1) {
-    request.uri = "/index.html";
+  var request = event.request
+  var uri = request.uri
+  var last = uri.substring(uri.lastIndexOf('/') + 1)
+  if (last.indexOf('.') === -1) {
+    request.uri = '/index.html'
   }
-  return request;
+  return request
 }

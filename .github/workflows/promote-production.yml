@@ -4,7 +4,7 @@
 #
 #   Promote:  leave sha empty to promote staging's last verified build (s3://<staging deploy bucket>/server/verified,
 #             written only after a staging deploy passes its smoke test), or give
-#             a full sha from main. The commit is rebuilt from source and deployed one instance at a time.
+#             a full sha from main. The commit is rebuilt from source and rolled out launch-before-terminate.
 #   Rollback: tick rollback. With sha empty it redeploys the release before the current one; running it again goes
 #             further back, never forward to a release that was rolled back (history in
 #             s3://<production deploy bucket>/server/history); with a sha it redeploys that stored release (the last
@@ -149,7 +149,10 @@ jobs:
       environment: production
       sha: ${{ inputs.sha || needs.staging-sha.outputs.sha }}
       mode: ${{ inputs.rollback && 'rollback' || 'build' }}
-      # Two instances: replace one at a time, so the API stays up throughout.
-      min_healthy_percentage: 50
+      # Two instances (max 4): both replacements launch and pass health checks before the old pair terminates, so
+      # capacity never drops below two. (50/200 is not allowed: AWS caps max - min at 100 points.)
+      # Matches infra/envs/production/terraform.tfvars.
+      min_healthy_percentage: 100
+      max_healthy_percentage: 200
       blackout_check: true
       override_reason: ${{ inputs.override_blackout }}

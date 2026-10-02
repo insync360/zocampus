@@ -61,6 +61,16 @@ variable "asg_desired_capacity" {
   type = number
 }
 
+variable "refresh_min_healthy_percentage" {
+  description = "Instance refresh MinHealthyPercentage. Must match min_healthy_percentage in the GitHub deploy workflow for this environment."
+  type        = number
+}
+
+variable "refresh_max_healthy_percentage" {
+  description = "Instance refresh MaxHealthyPercentage (> 100 = launch before terminate). Must match the GitHub deploy workflow."
+  type        = number
+}
+
 # --- database
 variable "db_engine_version" {
   type    = string
@@ -187,12 +197,7 @@ variable "enable_dr_backup" {
 
 # --- CI
 variable "github_repository" {
-  description = "owner/repo for the GitHub Actions deploy role. null = no role."
+  description = "owner/repo whose GitHub environment of the same name may assume this environment's deploy role."
   type        = string
-  default     = null
-}
-
-variable "github_subjects" {
-  type    = list(string)
-  default = []
+  default     = "insync360/zocampus"
 }

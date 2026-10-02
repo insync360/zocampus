@@ -2,8 +2,10 @@
 # Rolls the API servers onto the build named in s3://<deploy bucket>/server/current by replacing every instance in
 # the Auto Scaling group (instances fetch that build at boot), and waits for the refresh to finish.
 #
-# Usage: bash scripts/deploy/instance-refresh.sh <asg name> <min healthy percentage>
-#   production: 50 (one of the two instances at a time, no downtime); staging: 0 (single instance).
+# Usage: bash scripts/deploy/instance-refresh.sh <asg name> <min healthy percentage> [max healthy percentage]
+#   production and staging: 100 200 (launch before terminate: replacements must pass health checks before the old
+#   instances go, so capacity never drops; staging's max size is 2 and production's 4 to leave room for them)
+# These must match refresh_{min,max}_healthy_percentage in infra/envs/<env>/terraform.tfvars. Max defaults to 100.
 #
 # Writes skipped=true|false to $GITHUB_OUTPUT when set: an empty group (staging is scaled to zero outside
 # 09:00–21:00 IST) has nothing to refresh, and the next scale-out boots the new build anyway.
@@ -13,8 +15,15 @@
 # deadline it is cancelled, so a failed deploy never leaves AWS replacing instances in the background.
 set -euo pipefail
 
-asg="${1:?usage: instance-refresh.sh <asg name> <min healthy percentage>}"
-min_healthy="${2:?usage: instance-refresh.sh <asg name> <min healthy percentage>}"
+asg="${1:?usage: instance-refresh.sh <asg name> <min healthy percentage> [max healthy percentage]}"
+min_healthy="${2:?usage: instance-refresh.sh <asg name> <min healthy percentage> [max healthy percentage]}"
+max_healthy="${3:-100}"
+# AWS rules: MinHealthyPercentage 0-100, MaxHealthyPercentage 100-200, and at most 100 apart.
+if [[ ! "$min_healthy" =~ ^[0-9]+$ || ! "$max_healthy" =~ ^[0-9]+$ ]] ||
+  ((min_healthy > 100 || max_healthy < 100 || max_healthy > 200 || max_healthy - min_healthy > 100)); then
+  echo "::error::invalid healthy percentages: min $min_healthy, max $max_healthy"
+  exit 2
+fi
 poll_seconds="${REFRESH_POLL_SECONDS:-15}"
 deadline=$((SECONDS + ${REFRESH_TIMEOUT_SECONDS:-2400}))
 ACTIVE='^(Pending|InProgress|Cancelling|RollbackInProgress|Baking)$'
@@ -70,9 +79,9 @@ done
 
 refresh_id="$(aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" \
   --strategy Rolling \
-  --preferences "{\"MinHealthyPercentage\":${min_healthy},\"SkipMatching\":false}" \
+  --preferences "{\"MinHealthyPercentage\":${min_healthy},\"MaxHealthyPercentage\":${max_healthy},\"SkipMatching\":false}" \
   --query 'InstanceRefreshId' --output text)"
-echo "Started instance refresh $refresh_id on $asg (MinHealthyPercentage $min_healthy, $desired instance(s))"
+echo "Started instance refresh $refresh_id on $asg (MinHealthyPercentage $min_healthy, MaxHealthyPercentage $max_healthy, $desired instance(s))"
 output "skipped=false"
 
 while true; do

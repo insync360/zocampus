@@ -1,20 +1,20 @@
 locals {
-  name               = "school-os-${var.environment}"
-  origin_header_name = "X-Origin-Verify"
-  use_domain         = var.domain_name != null && var.attach_domain
-  aliases            = local.use_domain ? [var.domain_name, "*.${var.domain_name}"] : []
+  name       = "school-os-${var.environment}"
+  use_domain = var.domain_name != null && var.attach_domain
+  aliases    = local.use_domain ? [var.domain_name, "*.${var.domain_name}"] : []
 }
 
 # ---------------------------------------------------------------------------
-# Application Load Balancer (public subnets, HTTP:80 from CloudFront only)
+# Internal Application Load Balancer (private subnets, no public IPs).
+# CloudFront reaches it through a VPC origin; nothing on the internet can.
 # ---------------------------------------------------------------------------
 
 resource "aws_lb" "this" {
   name                       = local.name
   load_balancer_type         = "application"
-  internal                   = false
+  internal                   = true
   security_groups            = [var.alb_security_group_id]
-  subnets                    = var.public_subnet_ids
+  subnets                    = var.private_subnet_ids
   idle_timeout               = 60
   drop_invalid_header_fields = true
   enable_deletion_protection = var.alb_deletion_protection
@@ -39,38 +39,60 @@ resource "aws_lb_target_group" "app" {
   }
 }
 
-# Anything that doesn't carry the secret origin header (i.e. didn't come
-# through our CloudFront distribution) gets a 403.
+# HTTP inside the VPC until a domain + certificate exist (see README).
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
 
   default_action {
-    type = "fixed-response"
-    fixed_response {
-      content_type = "application/json"
-      message_body = "{\"error\":\"forbidden\"}"
-      status_code  = "403"
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.app.arn
+  }
+}
+
+# ---------------------------------------------------------------------------
+# CloudFront VPC origin -> the internal ALB
+# ---------------------------------------------------------------------------
+
+resource "aws_cloudfront_vpc_origin" "alb" {
+  vpc_origin_endpoint_config {
+    name                   = "${local.name}-alb"
+    arn                    = aws_lb.this.arn
+    http_port              = 80
+    https_port             = 443
+    origin_protocol_policy = "http-only"
+
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
     }
   }
 }
 
-resource "aws_lb_listener_rule" "from_cloudfront" {
-  listener_arn = aws_lb_listener.http.arn
-  priority     = 10
+# When the first VPC origin in a VPC is created, CloudFront creates a
+# service-managed security group named "CloudFront-VPCOrigins-Service-SG" in
+# that VPC and attaches it to the ENIs it uses to reach the origin. The ALB
+# admits only that group. The lookup waits for the VPC origin (depends_on), so
+# it is read during apply on the first run.
+data "aws_security_group" "cloudfront_vpc_origins" {
+  vpc_id = var.vpc_id
 
-  condition {
-    http_header {
-      http_header_name = local.origin_header_name
-      values           = [var.origin_secret]
-    }
+  filter {
+    name   = "group-name"
+    values = ["CloudFront-VPCOrigins-Service-SG"]
   }
 
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
-  }
+  depends_on = [aws_cloudfront_vpc_origin.alb]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
+  security_group_id            = var.alb_security_group_id
+  description                  = "HTTP from CloudFront VPC origins"
+  referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origins.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
 }
 
 # ---------------------------------------------------------------------------
@@ -202,19 +224,12 @@ resource "aws_cloudfront_distribution" "this" {
     origin_id   = "api-alb"
     domain_name = aws_lb.this.dns_name
 
-    # HTTP to the ALB until a domain + ACM certificate exist (see README).
-    custom_origin_config {
-      http_port                = 80
-      https_port               = 443
-      origin_protocol_policy   = "http-only"
-      origin_ssl_protocols     = ["TLSv1.2"]
+    # Private path to the internal ALB; the protocol (HTTP for now) is set on
+    # the VPC origin.
+    vpc_origin_config {
+      vpc_origin_id            = aws_cloudfront_vpc_origin.alb.id
       origin_read_timeout      = 60
       origin_keepalive_timeout = 5
-    }
-
-    custom_header {
-      name  = local.origin_header_name
-      value = var.origin_secret
     }
   }
 
