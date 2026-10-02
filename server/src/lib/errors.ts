@@ -1,0 +1,77 @@
+// Typed API errors. Every error response has the shape { error: { code, message, details? } }: `code` is stable and
+// for programs (the app's ApiError switches on it), `message` is for people. Clients never see stack traces or the
+// text of unexpected errors; those are logged with the stack and sent to Sentry instead.
+import { HTTPException } from 'hono/http-exception'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+
+export const ERROR_STATUS = {
+  bad_request: 400,
+  validation_failed: 400,
+  idempotency_key_required: 400,
+  idempotency_key_invalid: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  not_found: 404,
+  method_not_allowed: 405,
+  conflict: 409,
+  idempotency_in_progress: 409,
+  payload_too_large: 413,
+  unsupported_media_type: 415,
+  idempotency_key_reused: 422,
+  rate_limited: 429,
+  internal_error: 500,
+  service_unavailable: 503,
+} as const satisfies Record<string, ContentfulStatusCode>
+
+export type ErrorCode = keyof typeof ERROR_STATUS
+
+export interface ErrorBody {
+  error: { code: ErrorCode; message: string; details?: unknown }
+}
+
+export class AppError extends Error {
+  override name = 'AppError'
+  readonly code: ErrorCode
+  readonly status: ContentfulStatusCode
+  readonly details: unknown
+  /** Extra response headers, e.g. Retry-After on a 429. */
+  readonly headers: Record<string, string>
+
+  constructor(code: ErrorCode, message: string, options: { details?: unknown; headers?: Record<string, string> } = {}) {
+    super(message)
+    this.code = code
+    this.status = ERROR_STATUS[code]
+    this.details = options.details
+    this.headers = options.headers ?? {}
+  }
+}
+
+const GENERIC_MESSAGE = 'Something went wrong. Please try again.'
+
+function codeForStatus(status: number): ErrorCode {
+  const match = (Object.entries(ERROR_STATUS) as [ErrorCode, number][]).find(([, s]) => s === status)
+  if (match) return match[0]
+  return status >= 500 ? 'internal_error' : 'bad_request'
+}
+
+export interface MappedError {
+  status: ContentfulStatusCode
+  body: ErrorBody
+  headers?: Record<string, string>
+  /** True for unexpected errors: log them with the stack and report them to Sentry. */
+  internal: boolean
+}
+
+export function toErrorResponse(error: unknown): MappedError {
+  if (error instanceof AppError) {
+    const body: ErrorBody = { error: { code: error.code, message: error.message } }
+    if (error.details !== undefined) body.error.details = error.details
+    return { status: error.status, body, headers: error.headers, internal: false }
+  }
+  if (error instanceof HTTPException && error.status < 500) {
+    // Raised by Hono's own middleware: malformed JSON (400), body limit (413), ...
+    const status = error.status as ContentfulStatusCode
+    return { status, body: { error: { code: codeForStatus(status), message: error.message } }, internal: false }
+  }
+  return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }
+}

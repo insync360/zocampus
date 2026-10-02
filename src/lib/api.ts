@@ -1,0 +1,198 @@
+// Typed client for the School OS API (server/). Not used by any screen yet: Prompt 9 moves the screens onto it.
+//
+// - Calls go to /api/... on the same origin, with the session cookie (credentials: 'include').
+// - Writes (POST/PUT/PATCH/DELETE) carry an Idempotency-Key, a fresh UUID per call. To retry the same write (an
+//   offline queue resending, a "Try again" button), pass the same key back in: the server then returns the first
+//   result instead of doing it twice.
+// - Failures throw ApiError with the server's typed `code`, the HTTP status and the request id (quote it to support).
+//
+//   const student = await api.get<Student>(`/v1/students/${id}`)
+//   const key = newIdempotencyKey()
+//   await api.post('/v1/payments', payment, { idempotencyKey: key })
+
+export const API_BASE = '/api'
+
+/** The server's error codes (server/src/lib/errors.ts), plus the client's own for failures with no response. */
+export type ApiErrorCode =
+  | 'bad_request'
+  | 'validation_failed'
+  | 'idempotency_key_required'
+  | 'idempotency_key_invalid'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'method_not_allowed'
+  | 'conflict'
+  | 'idempotency_in_progress'
+  | 'payload_too_large'
+  | 'unsupported_media_type'
+  | 'idempotency_key_reused'
+  | 'rate_limited'
+  | 'internal_error'
+  | 'service_unavailable'
+  | 'network_error'
+  | 'aborted'
+  | 'timeout'
+  | 'http_error'
+
+export class ApiError extends Error {
+  override name = 'ApiError'
+  readonly code: ApiErrorCode
+  /** HTTP status, or 0 when no response arrived (offline, DNS, CORS). */
+  readonly status: number
+  readonly details: unknown
+  readonly requestId: string | null
+  /** The Idempotency-Key the failed write was sent with: pass it back to retry the same write. */
+  readonly idempotencyKey: string | null
+  /** From Retry-After on 429 and 409 responses. */
+  readonly retryAfterSeconds: number | null
+
+  constructor(init: {
+    code: ApiErrorCode
+    status: number
+    message: string
+    details?: unknown
+    requestId?: string | null
+    retryAfterSeconds?: number | null
+    idempotencyKey?: string | null
+  }) {
+    super(init.message)
+    this.code = init.code
+    this.status = init.status
+    this.details = init.details
+    this.requestId = init.requestId ?? null
+    this.idempotencyKey = init.idempotencyKey ?? null
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null
+  }
+}
+
+export type Query = Record<string, string | number | boolean | null | undefined>
+
+export interface RequestOptions {
+  query?: Query
+  headers?: Record<string, string>
+  signal?: AbortSignal
+  /** Writes only: reuse a key to retry the same write. A new one is made per call otherwise. */
+  idempotencyKey?: string
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface ApiClientOptions {
+  baseUrl?: string
+  fetch?: typeof fetch
+  newKey?: () => string
+}
+
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID()
+}
+
+function buildUrl(baseUrl: string, path: string, query?: Query): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null) params.append(key, String(value))
+  }
+  const search = params.toString()
+  return `${baseUrl}${path}${search ? `?${search}` : ''}`
+}
+
+async function toApiError(response: Response, idempotencyKey: string | null): Promise<ApiError> {
+  const requestId = response.headers.get('x-request-id')
+  const retryAfter = Number(response.headers.get('retry-after'))
+  const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    body = undefined
+  }
+  const error = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | undefined)?.error
+  if (error && typeof error.code === 'string' && typeof error.message === 'string') {
+    return new ApiError({
+      code: error.code as ApiErrorCode,
+      status: response.status,
+      message: error.message,
+      details: error.details,
+      requestId,
+      retryAfterSeconds,
+      idempotencyKey,
+    })
+  }
+  return new ApiError({
+    code: 'http_error',
+    status: response.status,
+    message: `The server answered ${response.status}.`,
+    requestId,
+    retryAfterSeconds,
+    idempotencyKey,
+  })
+}
+
+export function createApiClient({ baseUrl = API_BASE, fetch: fetchImpl, newKey = newIdempotencyKey }: ApiClientOptions = {}) {
+  async function request<T>(method: Method, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+    // Lowercase names, so a caller's "Idempotency-Key" replaces ours instead of being sent alongside it.
+    const headers: Record<string, string> = { accept: 'application/json' }
+    for (const [name, value] of Object.entries(options.headers ?? {})) headers[name.toLowerCase()] = value
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    if (method !== 'GET') headers['idempotency-key'] = options.idempotencyKey ?? headers['idempotency-key'] ?? newKey()
+
+    let response: Response
+    try {
+      response = await (fetchImpl ?? globalThis.fetch)(buildUrl(baseUrl, path, options.query), {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'include',
+        signal: options.signal,
+      })
+    } catch (cause) {
+      // The caller cancelled (an abort, or AbortSignal.timeout): its own code, so it isn't shown as a network
+      // problem, and with the Idempotency-Key, since the write may have reached the server.
+      const name = (cause as { name?: unknown } | null)?.name
+      if (name === 'AbortError' || name === 'TimeoutError') {
+        throw new ApiError({
+          code: name === 'AbortError' ? 'aborted' : 'timeout',
+          status: 0,
+          message: name === 'AbortError' ? 'The request was cancelled.' : 'The request took too long.',
+          idempotencyKey: headers['idempotency-key'] ?? null,
+        })
+      }
+      throw new ApiError({
+        code: 'network_error',
+        status: 0,
+        message: 'Could not reach School OS. Check the connection.',
+        idempotencyKey: headers['idempotency-key'] ?? null,
+      })
+    }
+
+    if (!response.ok) throw await toApiError(response, headers['idempotency-key'] ?? null)
+    const text = await response.text()
+    if (!text) return undefined as T
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      // A 200 that isn't JSON: most likely the app's index.html from a misrouted path.
+      throw new ApiError({
+        code: 'http_error',
+        status: response.status,
+        message: 'The server sent a response School OS could not read.',
+        requestId: response.headers.get('x-request-id'),
+        idempotencyKey: headers['idempotency-key'] ?? null,
+      })
+    }
+  }
+
+  return {
+    get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options),
+    post: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
+    put: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, body, options),
+    patch: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body, options),
+    delete: <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options),
+  }
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>
+
+/** The app's client: same origin, real fetch. */
+export const api: ApiClient = createApiClient()
