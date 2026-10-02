@@ -26,3 +26,6 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Child modules are not root configurations; their lock files are created by local init/test runs only
+infra/modules/**/.terraform.lock.hcl
