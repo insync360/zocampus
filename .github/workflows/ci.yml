@@ -1,0 +1,155 @@
+# CI: typecheck, lint, format, tests (with Postgres), builds, and Terraform checks.
+#
+# Runs on every pull request. On a push to main it runs as the first stage of deploy-staging.yml, which calls this
+# workflow (workflow_call) and deploys only if it passes, so main is tested exactly once per push and the build that
+# reaches staging is the one that passed CI. See docs/backend/deploy.md.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to the same pull request (or ref) cancels the superseded run. github.workflow is the caller's name
+  # when this runs as a reusable workflow, so the prefix keeps this group apart from the caller's own groups.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: 1.16.5
+
+jobs:
+  checks:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Same image as docker-compose.yml (Debian/glibc, so text sorting matches RDS).
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: school_os
+          POSTGRES_PASSWORD: school_os_ci
+          POSTGRES_DB: school_os
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U school_os -d school_os"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Read by the integration tests that arrive with Prompts 3 and 4. CI-only credentials for a throwaway container.
+      DATABASE_URL: postgres://school_os:school_os_ci@localhost:5432/school_os
+      TEST_DATABASE_URL: postgres://school_os:school_os_ci@localhost:5432/school_os_test
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create the test database
+        # Local dev gets it from server/db/init (docker-entrypoint-initdb.d); service containers start before the
+        # checkout, so CI creates it here instead.
+        run: docker exec "${{ job.services.postgres.id }}" psql -U school_os -d school_os -c 'CREATE DATABASE school_os_test'
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Test
+        run: npm test
+
+      - name: Build the app
+        run: npm run build
+
+      - name: Build the server
+        run: npm run server:build
+
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for infra/
+        id: infra
+        run: |
+          if [ -d infra ] && [ -n "$(find infra -name '*.tf' -print -quit)" ]; then
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "present=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::No Terraform files under infra/ on this branch: Terraform checks skipped"
+          fi
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        if: steps.infra.outputs.present == 'true'
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        if: steps.infra.outputs.present == 'true'
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: terraform validate
+        if: steps.infra.outputs.present == 'true'
+        env:
+          TF_IN_AUTOMATION: 'true'
+          TF_INPUT: '0'
+        run: |
+          status=0
+          for dir in infra/bootstrap infra/envs/staging infra/envs/production; do
+            if [ ! -d "$dir" ]; then
+              echo "::notice::$dir does not exist yet: skipped"
+              continue
+            fi
+            echo "::group::$dir"
+            # -backend=false: validation needs no state and no AWS credentials.
+            if ! (terraform -chdir="$dir" init -backend=false -input=false && terraform -chdir="$dir" validate); then
+              echo "::error::terraform validate failed in $dir"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+      - name: terraform test (modules that have tests)
+        if: steps.infra.outputs.present == 'true'
+        env:
+          TF_IN_AUTOMATION: 'true'
+          TF_INPUT: '0'
+        run: |
+          status=0
+          for tests in infra/modules/*/tests; do
+            [ -d "$tests" ] || continue
+            dir="$(dirname "$tests")"
+            echo "::group::$dir"
+            # Plan-only tests with stubbed credentials: no AWS account is touched.
+            if ! (terraform -chdir="$dir" init -backend=false -input=false && terraform -chdir="$dir" test); then
+              echo "::error::terraform test failed in $dir"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"

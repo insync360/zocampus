@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Rolls the API servers onto the build named in s3://<deploy bucket>/server/current by replacing every instance in
+# the Auto Scaling group (instances fetch that build at boot), and waits for the refresh to finish.
+#
+# Usage: bash scripts/deploy/instance-refresh.sh <asg name> <min healthy percentage>
+#   production: 50 (one of the two instances at a time, no downtime); staging: 0 (single instance).
+#
+# Writes skipped=true|false to $GITHUB_OUTPUT when set: an empty group (staging is scaled to zero outside
+# 09:00–21:00 IST) has nothing to refresh, and the next scale-out boots the new build anyway.
+#
+# One deadline (REFRESH_TIMEOUT_SECONDS, default 40 min) covers waiting for an earlier refresh and this one, so the
+# script ends well inside the deploy job's timeout and credential lifetime. If this refresh is still running at the
+# deadline it is cancelled, so a failed deploy never leaves AWS replacing instances in the background.
+set -euo pipefail
+
+asg="${1:?usage: instance-refresh.sh <asg name> <min healthy percentage>}"
+min_healthy="${2:?usage: instance-refresh.sh <asg name> <min healthy percentage>}"
+poll_seconds="${REFRESH_POLL_SECONDS:-15}"
+deadline=$((SECONDS + ${REFRESH_TIMEOUT_SECONDS:-2400}))
+ACTIVE='^(Pending|InProgress|Cancelling|RollbackInProgress|Baking)$'
+
+output() { if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "$1" >>"$GITHUB_OUTPUT"; fi; }
+
+# Status of the newest refresh ("None" when there has never been one). Retries transient API errors.
+latest_status() {
+  local attempt status
+  for attempt in 1 2 3 4 5; do
+    if status="$(aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" --max-records 1 \
+      --query 'InstanceRefreshes[0].Status' --output text)"; then
+      echo "$status"
+      return 0
+    fi
+    echo "describe-instance-refreshes failed (attempt $attempt), retrying" >&2
+    sleep $((attempt * 5))
+  done
+  return 1
+}
+
+cancel_refresh() {
+  echo "Cancelling instance refresh on $asg"
+  aws autoscaling cancel-instance-refresh --auto-scaling-group-name "$asg" >/dev/null || true
+  while ((SECONDS < deadline + 600)) && [[ "$(latest_status || echo Unknown)" =~ ^(Cancelling|Pending|InProgress|Unknown)$ ]]; do
+    sleep "$poll_seconds"
+  done
+}
+
+desired="$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$asg" \
+  --query 'AutoScalingGroups[0].DesiredCapacity' --output text)"
+if [[ "$desired" == "None" ]]; then
+  echo "::error::Auto Scaling group $asg not found"
+  exit 1
+fi
+if [[ "$desired" == "0" ]]; then
+  echo "::notice::$asg has no running instances (desired capacity 0): nothing to refresh. The next scale-out boots the new build."
+  output "skipped=true"
+  exit 0
+fi
+
+# Only one refresh can run at a time: wait for one left behind by an earlier, interrupted run.
+while true; do
+  status="$(latest_status)" || { echo "::error::Cannot read the instance refresh status of $asg"; exit 1; }
+  [[ "$status" =~ $ACTIVE ]] || break
+  if ((SECONDS >= deadline)); then
+    echo "::error::An earlier instance refresh on $asg is still running; not starting another"
+    exit 1
+  fi
+  echo "Waiting for an earlier instance refresh on $asg to finish..."
+  sleep "$poll_seconds"
+done
+
+refresh_id="$(aws autoscaling start-instance-refresh --auto-scaling-group-name "$asg" \
+  --strategy Rolling \
+  --preferences "{\"MinHealthyPercentage\":${min_healthy},\"SkipMatching\":false}" \
+  --query 'InstanceRefreshId' --output text)"
+echo "Started instance refresh $refresh_id on $asg (MinHealthyPercentage $min_healthy, $desired instance(s))"
+output "skipped=false"
+
+while true; do
+  if line="$(aws autoscaling describe-instance-refreshes --auto-scaling-group-name "$asg" \
+    --instance-refresh-ids "$refresh_id" \
+    --query 'InstanceRefreshes[0].[Status,PercentageComplete,StatusReason]' --output text)"; then
+    IFS=$'\t' read -r status percent reason <<<"$line" || true
+    echo "  $status ${percent:-0}% ${reason:-}"
+    case "$status" in
+      Successful)
+        echo "Instance refresh $refresh_id finished"
+        exit 0
+        ;;
+      Failed | Cancelled | RollbackSuccessful | RollbackFailed)
+        echo "::error::Instance refresh $refresh_id ended as $status: ${reason:-no reason given}"
+        exit 1
+        ;;
+    esac
+  else
+    echo "describe-instance-refreshes failed; retrying" >&2
+  fi
+  if ((SECONDS >= deadline)); then
+    echo "::error::Instance refresh $refresh_id did not finish in time (last status ${status:-unknown})"
+    cancel_refresh
+    exit 1
+  fi
+  sleep "$poll_seconds"
+done

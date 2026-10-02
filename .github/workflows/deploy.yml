@@ -1,0 +1,341 @@
+# Reusable deploy: builds a commit (or reuses a stored release for a rollback) and rolls it out to one environment.
+# Called by deploy-staging.yml and promote-production.yml; never run directly. The steps and the S3 layout are
+# described in docs/backend/deploy.md.
+#
+# Every AWS value comes from the GitHub environment's variables (no account ids in this file):
+#   AWS_DEPLOY_ROLE_ARN, AWS_REGION (optional, default ap-south-1), APP_BUCKET, DEPLOY_BUCKET, ASG_NAME,
+#   CLOUDFRONT_DISTRIBUTION_ID, CLOUDFRONT_DOMAIN, SKIP_API_SMOKE (optional, 'true' skips /api/health).
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment to deploy to (staging or production).
+        type: string
+        required: true
+      sha:
+        description: Full commit sha to deploy. Empty with mode=rollback means "the release before the current one".
+        type: string
+        required: false
+        default: ''
+      mode:
+        description: build (build the sha and deploy it) or rollback (redeploy a release already in the deploy bucket).
+        type: string
+        required: false
+        default: build
+      min_healthy_percentage:
+        description: Instance refresh MinHealthyPercentage (production 50, staging 0).
+        type: number
+        required: true
+      blackout_check:
+        description: Refuse to deploy inside a blackout window (production).
+        type: boolean
+        required: false
+        default: false
+      override_reason:
+        description: Emergency override of the blackout check; logged as a warning.
+        type: string
+        required: false
+        default: ''
+    outputs:
+      sha:
+        description: The sha that was deployed.
+        value: ${{ jobs.deploy.outputs.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.sha }}
+    if: inputs.mode == 'build'
+    # arm64, like the t4g servers, so npm installs the right platform-specific packages into the server artifact.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Check the inputs
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character commit sha, got '$SHA'"
+            exit 1
+          fi
+
+      - name: Check out the commit to deploy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Check out the deploy scripts (from this workflow's commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .deploy-tools
+          sparse-checkout: scripts/deploy
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app
+        run: npm run build
+
+      - name: Build the server
+        run: npm run server:build
+
+      - name: Package the release
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          mkdir -p release
+          bash .deploy-tools/scripts/deploy/package-server.sh "$SHA" release
+          tar -czf "release/app-$SHA.tgz" -C dist .
+          ls -l release
+
+      - name: Upload the release
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-${{ inputs.sha }}
+          path: release/
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    needs: build
+    if: >-
+      !cancelled() &&
+      (needs.build.result == 'success' || (inputs.mode == 'rollback' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    # The instance refresh script gives up (and cancels its refresh) after 40 minutes, well inside this.
+    timeout-minutes: 75
+    environment:
+      name: ${{ inputs.environment }}
+      url: https://${{ vars.CLOUDFRONT_DOMAIN }}
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC → AWS role; no stored AWS keys
+    # One deploy per environment at a time; a queued deploy waits instead of cancelling one mid-rollout.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      APP_BUCKET: ${{ vars.APP_BUCKET }}
+      DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+      ASG_NAME: ${{ vars.ASG_NAME }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      CLOUDFRONT_DOMAIN: ${{ vars.CLOUDFRONT_DOMAIN }}
+    steps:
+      # The scripts and infra/blackout-dates.txt come from this workflow's commit (the tip of main for a promotion),
+      # never from the older commit being deployed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the environment's variables
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          TARGET: ${{ inputs.environment }}
+        run: |
+          missing=0
+          for name in ROLE_ARN APP_BUCKET DEPLOY_BUCKET ASG_NAME CLOUDFRONT_DISTRIBUTION_ID CLOUDFRONT_DOMAIN; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::The '$TARGET' environment has no ${name/ROLE_ARN/AWS_DEPLOY_ROLE_ARN} variable"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Blackout check
+        if: inputs.blackout_check
+        env:
+          OVERRIDE: ${{ inputs.override_reason }}
+        run: |
+          # A blank or whitespace-only reason is no override.
+          if [[ -n "${OVERRIDE//[[:space:]]/}" ]]; then
+            node scripts/deploy/blackout-check.mjs --override "$OVERRIDE (by $GITHUB_ACTOR)"
+          else
+            node scripts/deploy/blackout-check.mjs
+          fi
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-${{ inputs.environment }}-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+
+      - name: Resolve the release
+        id: release
+        env:
+          MODE: ${{ inputs.mode }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          previous="$(bash scripts/deploy/release.sh current "$DEPLOY_BUCKET")"
+          if [[ "$MODE" == "rollback" ]]; then
+            if [[ -z "$SHA" ]]; then
+              SHA="$(bash scripts/deploy/release.sh previous "$DEPLOY_BUCKET")"
+              if [[ -z "$SHA" ]]; then
+                echo "::error::No earlier release in s3://$DEPLOY_BUCKET/server/history to roll back to"
+                exit 1
+              fi
+            fi
+            bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$SHA"
+            kind=rollback
+          elif [[ "$MODE" == "build" ]]; then
+            kind=deploy
+          else
+            echo "::error::mode must be build or rollback, got '$MODE'"
+            exit 1
+          fi
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::not a full commit sha: '$SHA'"
+            exit 1
+          fi
+          echo "Deploying $SHA ($kind); currently deployed: ${previous:-nothing}"
+          {
+            echo "sha=$SHA"
+            echo "kind=$kind"
+            echo "previous=$previous"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Download the build
+        if: inputs.mode == 'build'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-${{ steps.release.outputs.sha }}
+          path: release
+
+      - name: Store the release in the deploy bucket
+        if: inputs.mode == 'build'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          aws s3 cp "release/server-$SHA.tgz" "s3://$DEPLOY_BUCKET/server/server-$SHA.tgz" --no-progress
+          aws s3 cp "release/app-$SHA.tgz" "s3://$DEPLOY_BUCKET/app/app-$SHA.tgz" --no-progress
+
+      - name: Fetch the stored release
+        if: inputs.mode == 'rollback'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          mkdir -p release
+          aws s3 cp "s3://$DEPLOY_BUCKET/app/app-$SHA.tgz" "release/app-$SHA.tgz" --no-progress
+
+      - name: Unpack the app
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          mkdir -p app-dist
+          tar -xzf "release/app-$SHA.tgz" -C app-dist
+          test -f app-dist/index.html
+
+      # MIGRATE (no-op until Prompts 3 and 4). Migrations will run here, before any server switches to the new build,
+      # and must stay expand-only so the build still running keeps working. The database is private, so this step
+      # will run them inside the VPC (for example SSM Run Command on an app instance); its IAM permissions are added
+      # to infra/modules/github-oidc in the same change. A rollback never runs migrations backwards.
+      - name: Migrate (no-op until Prompt 3/4)
+        if: inputs.mode == 'build'
+        run: echo "::notice::No database migrations yet. Prompt 3/4 fills in this step."
+
+      - name: Upload the app's hashed assets (not live until index.html changes)
+        run: bash scripts/deploy/publish-app.sh assets app-dist "$APP_BUCKET"
+
+      - name: Point server/current at the release
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          KIND: ${{ steps.release.outputs.kind }}
+        run: bash scripts/deploy/release.sh record "$DEPLOY_BUCKET" "$SHA" "$KIND"
+
+      - name: Roll the servers (instance refresh)
+        id: refresh
+        env:
+          MIN_HEALTHY: ${{ inputs.min_healthy_percentage }}
+        run: bash scripts/deploy/instance-refresh.sh "$ASG_NAME" "$MIN_HEALTHY"
+
+      # The new app goes live only once the servers it talks to are running; a failed rollout leaves the old app up.
+      - name: Switch the app to the new build (index.html last)
+        run: bash scripts/deploy/publish-app.sh activate app-dist "$APP_BUCKET"
+
+      - name: Invalidate index.html in CloudFront
+        run: |
+          id="$(aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths '/index.html' '/' --query 'Invalidation.Id' --output text)"
+          echo "Invalidation $id"
+          aws cloudfront wait invalidation-completed --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --id "$id"
+
+      - name: Delete app files that neither this build nor the previous one has
+        env:
+          PREVIOUS: ${{ steps.release.outputs.previous }}
+        run: |
+          # Keep the previous build's files too, so a tab that loaded it a moment ago can still lazy-load its chunks.
+          mkdir -p prev-dist
+          if [[ -n "$PREVIOUS" ]] && aws s3api head-object --bucket "$DEPLOY_BUCKET" --key "app/app-$PREVIOUS.tgz" >/dev/null 2>&1; then
+            aws s3 cp "s3://$DEPLOY_BUCKET/app/app-$PREVIOUS.tgz" - --no-progress | tar -xz -C prev-dist
+          fi
+          bash scripts/deploy/publish-app.sh prune app-dist "$APP_BUCKET" prev-dist
+
+      - name: Keep the last 10 releases
+        run: bash scripts/deploy/release.sh prune "$DEPLOY_BUCKET" 10
+
+      - name: Smoke test
+        env:
+          # No API check when the group had no instances to refresh (staging overnight) or the environment opts out.
+          CHECK_API: ${{ steps.refresh.outputs.skipped != 'true' && vars.SKIP_API_SMOKE != 'true' }}
+        run: bash scripts/deploy/smoke.sh "$CLOUDFRONT_DOMAIN" "$CHECK_API"
+
+      - name: Mark the release verified
+        # server/verified names the last build that passed a smoke test including the API (or with the API check
+        # switched off for the environment). "Promote to production" promotes staging's verified build. A deploy
+        # to an empty group (staging overnight) never reached a server, so it is not marked.
+        if: steps.refresh.outputs.skipped != 'true'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: bash scripts/deploy/release.sh verify "$DEPLOY_BUCKET" "$SHA"
+
+      - name: Put server/current back if the instance refresh failed
+        # A failed refresh means the new build never became healthy (the script cancels a refresh that overruns).
+        # Instances launched later (scale-out, health replacement) boot server/current, so point it back at the
+        # build that was running. The app was not switched (index.html goes up only after a successful refresh).
+        # Only for a new build: in a rollback, "previous" is the build being rolled back from. (A failed smoke test
+        # after a successful refresh leaves everything as is: decide, then run a rollback.)
+        if: >-
+          failure() && inputs.mode == 'build' && steps.refresh.outcome == 'failure' &&
+          steps.release.outputs.previous != '' && steps.release.outputs.previous != steps.release.outputs.sha
+        env:
+          PREVIOUS: ${{ steps.release.outputs.previous }}
+        run: |
+          current="$(bash scripts/deploy/release.sh current "$DEPLOY_BUCKET")"
+          if [[ "$current" != "$PREVIOUS" ]]; then
+            bash scripts/deploy/release.sh record "$DEPLOY_BUCKET" "$PREVIOUS" revert
+            echo "::warning::Rollout failed: server/current is back on $PREVIOUS. Instances replaced before the failure may still run the new build: run Promote to production with rollback ticked and sha $PREVIOUS to roll every instance onto it."
+          fi
+
+      - name: Summary
+        if: always()
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          KIND: ${{ steps.release.outputs.kind }}
+          PREVIOUS: ${{ steps.release.outputs.previous }}
+          TARGET: ${{ inputs.environment }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### $TARGET: ${KIND:-deploy} ${SHA:-(unresolved)}"
+            echo ""
+            echo "- Previously deployed: ${PREVIOUS:-nothing}"
+            echo "- URL: https://$CLOUDFRONT_DOMAIN"
+            echo "- Result: $RESULT"
+          } >>"$GITHUB_STEP_SUMMARY"

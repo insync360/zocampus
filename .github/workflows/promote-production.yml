@@ -1,0 +1,155 @@
+# Promote a build to production, or roll production back. Manual only (Actions → "Promote to production" → Run
+# workflow, from main). The `production` GitHub environment's required reviewers approve the deploy job before it
+# touches AWS. See docs/backend/deploy.md.
+#
+#   Promote:  leave sha empty to promote staging's last verified build (s3://<staging deploy bucket>/server/verified,
+#             written only after a staging deploy passes its smoke test), or give
+#             a full sha from main. The commit is rebuilt from source and deployed one instance at a time.
+#   Rollback: tick rollback. With sha empty it redeploys the release before the current one; running it again goes
+#             further back, never forward to a release that was rolled back (history in
+#             s3://<production deploy bucket>/server/history); with a sha it redeploys that stored release (the last
+#             10 are kept). Nothing is rebuilt and no migrations run.
+#
+# Both refuse to run inside a blackout (07:30–10:00 IST on school days, or a date in infra/blackout-dates.txt) unless
+# an override reason is given. The check runs before approval (fail fast) and again after it, inside the deploy job.
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit to deploy (full sha from main). Empty = staging's last verified build, or for a rollback the previous release.
+        type: string
+        required: false
+        default: ''
+      rollback:
+        description: Roll back instead (redeploy a release already stored in production; nothing is rebuilt).
+        type: boolean
+        required: false
+        default: false
+      override_blackout:
+        description: 'Emergency only: a reason to deploy inside a blackout window (logged).'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  # One promotion or rollback at a time; a second one queues rather than cancelling a rollout.
+  group: promote-production
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Blackout check and inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main (it was started from $GITHUB_REF)"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, to check that the requested sha is on main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Blackout check
+        env:
+          OVERRIDE: ${{ inputs.override_blackout }}
+        run: |
+          # A blank or whitespace-only reason is no override.
+          if [[ -n "${OVERRIDE//[[:space:]]/}" ]]; then
+            node scripts/deploy/blackout-check.mjs --override "$OVERRIDE (by $GITHUB_ACTOR)"
+          else
+            node scripts/deploy/blackout-check.mjs
+          fi
+
+      - name: Check the sha
+        if: inputs.sha != ''
+        env:
+          SHA: ${{ inputs.sha }}
+          ROLLBACK: ${{ inputs.rollback }}
+        run: |
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character commit sha, got '$SHA'"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not a commit on main"
+            exit 1
+          fi
+          echo "$SHA is on main (rollback: $ROLLBACK)"
+
+  staging-sha:
+    # Reads which build staging runs. Uses the staging environment's read access to its own deploy bucket, so the
+    # production role never needs access to staging. (This shows up as a staging deployment in the GitHub UI.)
+    name: Read staging's verified build
+    needs: preflight
+    if: inputs.sha == '' && !inputs.rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      sha: ${{ steps.read.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure AWS credentials (OIDC, staging)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-promote-read-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+          mask-aws-account-id: true
+
+      - name: Read server/verified
+        id: read
+        env:
+          DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+        run: |
+          sha="$(bash scripts/deploy/release.sh verified "$DEPLOY_BUCKET")"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Staging has no verified build in s3://$DEPLOY_BUCKET/server/verified (a staging deploy must pass its smoke test first)"
+            exit 1
+          fi
+          current="$(bash scripts/deploy/release.sh current "$DEPLOY_BUCKET")"
+          if [[ "$current" != "$sha" ]]; then
+            echo "::warning::Staging's server/current is $current, but its last verified build is $sha; promoting $sha"
+          fi
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::Staging runs $sha, which is not on main"
+            exit 1
+          fi
+          echo "Staging runs $sha"
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+  deploy:
+    name: Production
+    needs: [preflight, staging-sha]
+    if: >-
+      !cancelled() && needs.preflight.result == 'success' &&
+      (needs.staging-sha.result == 'success' || needs.staging-sha.result == 'skipped')
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: production
+      sha: ${{ inputs.sha || needs.staging-sha.outputs.sha }}
+      mode: ${{ inputs.rollback && 'rollback' || 'build' }}
+      # Two instances: replace one at a time, so the API stays up throughout.
+      min_healthy_percentage: 50
+      blackout_check: true
+      override_reason: ${{ inputs.override_blackout }}

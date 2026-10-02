@@ -21,7 +21,7 @@
     "db:reset": "docker compose down -v",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "oxlint shared server vitest.config.ts",
+    "lint": "oxlint shared server scripts vitest.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
