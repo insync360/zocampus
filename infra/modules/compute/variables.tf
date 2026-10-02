@@ -36,8 +36,20 @@ variable "root_volume_gb" {
   default = 16
 }
 
+variable "ami_id" {
+  description = "Pinned AMI (Amazon Linux 2023, arm64). Change it deliberately to roll a new image."
+  type        = string
+  default     = null
+}
+
+variable "use_latest_ami" {
+  description = "Opt-in: ignore ami_id and follow the latest AL2023 arm64 image from SSM (every new image then shows in plans)."
+  type        = bool
+  default     = false
+}
+
 variable "ami_ssm_parameter" {
-  description = "Public SSM parameter holding the AMI id."
+  description = "Public SSM parameter holding the latest AMI id (used only with use_latest_ami)."
   type        = string
   default     = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
 }
@@ -51,7 +63,9 @@ variable "max_size" {
 }
 
 variable "desired_capacity" {
-  type = number
+  description = "Managed desired capacity, or null to leave it to scheduled actions (staging office hours; AWS then starts at min_size)."
+  type        = number
+  default     = null
 }
 
 variable "refresh_min_healthy" {
@@ -76,12 +90,6 @@ variable "deploy_bucket_arn" {
 
 variable "files_bucket_arn" {
   type = string
-}
-
-variable "db_master_secret_arn" {
-  description = "Secrets Manager ARN of the RDS master password, readable by the instances for migrations. null = no access."
-  type        = string
-  default     = null
 }
 
 variable "app_log_group_name" {

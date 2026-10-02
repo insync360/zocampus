@@ -137,3 +137,118 @@ run "creates_the_provider_when_asked" {
     error_message = "with create_oidc_provider and no environments, only the provider is planned"
   }
 }
+
+run "workflow_ref_mode_pins_environment_and_workflow" {
+  command = plan
+
+  variables {
+    subject_mode = "workflow_ref"
+    environments = {
+      staging = {
+        app_bucket_name            = "school-os-staging-app"
+        deploy_bucket_name         = "school-os-staging-deploy"
+        asg_name                   = "school-os-staging-api"
+        cloudfront_distribution_id = "E2STAGING"
+        allowed_workflows          = ["deploy.yml", "promote-production.yml"]
+      }
+      production = {
+        app_bucket_name            = "school-os-production-app"
+        deploy_bucket_name         = "school-os-production-deploy"
+        asg_name                   = "school-os-production-api"
+        cloudfront_distribution_id = "E2PRODUCTION"
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      jsondecode(data.aws_iam_policy_document.trust["production"].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
+      == "repo:insync360/zocampus:environment:production:job_workflow_ref:insync360/zocampus/.github/workflows/deploy.yml@refs/heads/main"
+    )
+    error_message = "production must trust only deploy.yml from main, running in the production environment"
+  }
+
+  assert {
+    condition = (
+      toset(jsondecode(data.aws_iam_policy_document.trust["staging"].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"])
+      == toset([
+        "repo:insync360/zocampus:environment:staging:job_workflow_ref:insync360/zocampus/.github/workflows/deploy.yml@refs/heads/main",
+        "repo:insync360/zocampus:environment:staging:job_workflow_ref:insync360/zocampus/.github/workflows/promote-production.yml@refs/heads/main",
+      ])
+    )
+    error_message = "staging must trust exactly its two workflows, from main"
+  }
+}
+
+run "environment_mode_is_the_default" {
+  command = plan
+
+  assert {
+    condition     = var.subject_mode == "environment"
+    error_message = "subject_mode must default to environment (GitHub's default sub claim)"
+  }
+
+  assert {
+    condition = (
+      jsondecode(data.aws_iam_policy_document.trust["staging"].json).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
+      == "repo:insync360/zocampus:environment:staging"
+    )
+    error_message = "environment mode trusts the plain environment subject"
+  }
+}
+
+run "rejects_an_unknown_subject_mode" {
+  command = plan
+
+  variables {
+    subject_mode = "branch"
+  }
+
+  expect_failures = [var.subject_mode]
+}
+
+run "promotion_reads_only_the_source_release_archives" {
+  command = plan
+
+  variables {
+    environments = {
+      production = {
+        app_bucket_name            = "school-os-production-app"
+        deploy_bucket_name         = "school-os-production-deploy"
+        asg_name                   = "school-os-production-api"
+        cloudfront_distribution_id = "E2PRODUCTION"
+        promote_from_bucket_name   = "school-os-staging-deploy"
+      }
+      staging = {
+        app_bucket_name            = "school-os-staging-app"
+        deploy_bucket_name         = "school-os-staging-deploy"
+        asg_name                   = "school-os-staging-api"
+        cloudfront_distribution_id = "E2STAGING"
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      toset([for s in jsondecode(data.aws_iam_policy_document.deploy["production"].json).Statement : s.Resource if s.Sid == "PromoteFromBucketRead"][0])
+      == toset([
+        "arn:aws:s3:::school-os-staging-deploy/server/server-*.tgz",
+        "arn:aws:s3:::school-os-staging-deploy/app/app-*.tgz",
+      ])
+    )
+    error_message = "production may read only staging's release archives"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.deploy["production"].json).Statement : s.Action if s.Sid == "PromoteFromBucketRead"][0]
+      == "s3:GetObject"
+    )
+    error_message = "the cross-environment access must be read-only"
+  }
+
+  assert {
+    condition     = length([for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s if s.Sid == "PromoteFromBucketRead"]) == 0
+    error_message = "staging gets no cross-environment access"
+  }
+}

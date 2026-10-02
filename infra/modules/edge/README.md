@@ -13,7 +13,7 @@ viewer --HTTPS--> CloudFront (*.cloudfront.net certificate, or the product domai
 
 - **Internal ALB:** `internal = true`, in the **private** subnets, so it has no public IP addresses and no internet route. It has one HTTP:80 listener that forwards to the target group, and `drop_invalid_header_fields` is on.
 - **CloudFront VPC origin** (`aws_cloudfront_vpc_origin`): CloudFront reaches the internal ALB privately over AWS's network, through ENIs it places in the VPC. There is no extra CloudFront charge for VPC origins. The VPC needs an internet gateway, which it has; AWS requires one for VPC origins even though this traffic doesn't use it.
-- **ALB security group (only inbound rule):** port 80 from the service-managed security group **`CloudFront-VPCOrigins-Service-SG`**. CloudFront creates that group in the VPC when the first VPC origin there is created, and attaches it to its ENIs. Terraform finds it by name with a `data "aws_security_group"` lookup that `depends_on` the VPC origin, so on the first apply it is read once the VPC origin exists. Nothing else can reach the ALB, so there is no origin-secret header and no CloudFront prefix-list rule.
+- **ALB security group (only inbound rule):** port 80 from the service-managed security group **`CloudFront-VPCOrigins-Service-SG`**. CloudFront creates that group in the VPC when the first VPC origin there is created, and attaches it to its ENIs. Terraform finds it by name with a `data "aws_security_group"` lookup that `depends_on` the VPC origin, so on the first apply it is read once the VPC origin exists. Nothing else can reach the ALB, so there is no origin-secret header and no CloudFront prefix-list rule. **First apply:** if AWS hasn't created the group by the time the lookup runs, that rule fails; re-run `terraform apply`. **Teardown:** AWS removes the service group a while after the last VPC origin is deleted, so a `destroy` can fail on the VPC; wait and run it again.
 - **Target group:** health check `GET /api/health` → 200 every 15 s, 2 healthy / 3 unhealthy, with a 30 s deregistration delay.
 - **Default behaviour:** the S3 app bucket through Origin Access Control. HTTP redirects to HTTPS, responses are compressed, and the cache honours the origin's `Cache-Control` (the deploy sets `immutable` on hashed assets and `no-cache` on `index.html`).
 - **SPA fallback:** a CloudFront Function (`spa_rewrite.js`) on viewer request rewrites any path without a file extension to `/index.html`.
@@ -28,6 +28,7 @@ viewer --HTTPS--> CloudFront (*.cloudfront.net certificate, or the product domai
   - `X-Content-Type-Options: nosniff`;
   - `Referrer-Policy: strict-origin-when-cross-origin`;
   - in staging only, `X-Robots-Tag: noindex`.
+- **Viewer TLS:** the default `*.cloudfront.net` certificate allows viewers down to TLSv1 and can't be tightened; with a custom domain, the distribution uses `TLSv1.2_2021`. There is no WAF and no access logging yet (cost); revisit both before launch.
 - **Price class:** `PriceClass_200`, the cheapest class that includes the Indian edge locations.
 
 ## HTTP to the origin for now

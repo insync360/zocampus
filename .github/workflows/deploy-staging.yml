@@ -36,3 +36,5 @@ jobs:
       # old one is terminated, so a staging deploy has no outage. Matches infra/envs/staging/terraform.tfvars.
       min_healthy_percentage: 100
       max_healthy_percentage: 200
+      # A failed staging rollout only puts server/current back (no automatic rollback refresh).
+      auto_rollback: false

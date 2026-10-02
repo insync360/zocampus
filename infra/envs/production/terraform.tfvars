@@ -5,7 +5,9 @@ environment = "production"
 vpc_cidr    = "10.30.0.0/16"
 
 # App servers: 2 x t4g.small across ap-south-1a/1b, up to 4.
-instance_type        = "t4g.small"
+instance_type = "t4g.small"
+# Pinned AMI: al2023-ami-2023.12.20260930.0-kernel-6.18-arm64 (3 Oct 2026).
+ami_id               = "ami-0cf36b0c962e50fd7"
 cpu_credits          = "unlimited"
 asg_min_size         = 2
 asg_desired_capacity = 2
@@ -47,4 +49,9 @@ attach_domain   = false
 ses_domain_name = null
 
 # Deploy role trusted only by repo:insync360/zocampus:environment:production.
-github_repository = "insync360/zocampus"
+github_repository        = "insync360/zocampus"
+github_subject_mode      = "environment"
+github_allowed_workflows = ["deploy.yml"]
+# Promote the exact archives staging verified (read-only access to staging's
+# deploy bucket: server/server-*.tgz and app/app-*.tgz).
+promote_from_environment = "staging"

@@ -57,19 +57,30 @@ terraform apply staging.tfplan
 
 - The bucket name is passed at init time, so the account id isn't committed. `backend.tf` holds the key, the region and `use_lockfile`.
 - **Production is plan-only until the user approves an apply.**
-- **Apply staging between 09:00 and 21:00 IST.** At night the scheduler has set the ASG's `min_size` to 0, so the plan shows `min_size 0 → 1`, and applying it would start an instance early.
-- **The first apply takes a while.** The CloudFront VPC origin takes several minutes to deploy. Only once it exists does CloudFront create the `CloudFront-VPCOrigins-Service-SG` security group, which the ALB's inbound rule references.
+- **Staging can be applied at any hour.**
+  - The office-hours scheduled actions change only the ASG's desired capacity, which Terraform doesn't manage in staging, so nothing drifts at night.
+  - The first apply creates the group with no instances. The first one starts at the next 09:00 IST.
+- **The first apply takes a while, and may need a second apply.**
+  - The CloudFront VPC origin takes several minutes to deploy. Only once it exists does CloudFront create the service-managed `CloudFront-VPCOrigins-Service-SG` security group, which the ALB's inbound rule looks up.
+  - If the lookup runs before AWS has created the group, the first apply fails at that rule. Re-run `terraform apply`: everything else is already in place.
+- **Teardown (staging only; production has deletion protection).**
+  - `terraform destroy` removes the VPC origin. AWS deletes its service security group only some time later, so the VPC deletion can fail with a dependency error.
+  - Wait a few minutes and run `terraform destroy` again.
+  - The state bucket and the bootstrap resources are never destroyed this way.
 - After the first apply, **confirm the SNS subscription email** sent to `ganesh.palli@utilitarianlabs.com`. Until it is confirmed, no alarm is delivered.
 - **GitHub environment variables** (see `docs/backend/deploy.md`) come from `terraform output`:
 
-  | Output                       | GitHub variable              |
-  | ---------------------------- | ---------------------------- |
-  | `deploy_role_arn`            | `AWS_DEPLOY_ROLE_ARN`        |
-  | `app_bucket`                 | `APP_BUCKET`                 |
-  | `deploy_bucket`              | `DEPLOY_BUCKET`              |
-  | `asg_name`                   | `ASG_NAME`                   |
-  | `cloudfront_distribution_id` | `CLOUDFRONT_DISTRIBUTION_ID` |
-  | `cloudfront_domain`          | `CLOUDFRONT_DOMAIN`          |
+  | Output                             | GitHub variable              |
+  | ---------------------------------- | ---------------------------- |
+  | `deploy_role_arn`                  | `AWS_DEPLOY_ROLE_ARN`        |
+  | `app_bucket`                       | `APP_BUCKET`                 |
+  | `deploy_bucket`                    | `DEPLOY_BUCKET`              |
+  | `asg_name`                         | `ASG_NAME`                   |
+  | `cloudfront_distribution_id`       | `CLOUDFRONT_DISTRIBUTION_ID` |
+  | `cloudfront_domain`                | `CLOUDFRONT_DOMAIN`          |
+  | `promote_from_bucket` (production) | `PROMOTE_FROM_BUCKET`        |
+
+  **Create both GitHub environments first, restricted to `main`**, and give staging no variables until Prompt 3 (`docs/backend/deploy.md`). An environment that GitHub auto-creates has no protection rules.
 
 To plan without touching the remote backend (in CI, or before bootstrap exists):
 
@@ -83,24 +94,30 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
 
 - **Artifacts:** `s3://<deploy bucket>/server/server-<sha>.tgz`, a flat archive containing `package.json`, `dist/`, production `node_modules/` and `REVISION`.
 - **Live pointer:** `server/current` (one sha). `server/history` and `server/verified` are maintained by the workflow.
-- **Instances** read `server/current` **only at boot**, extract the archive and run `node dist/index.js`. When there is no `server/current` yet, they run a placeholder that answers `/api/health`.
+- **Instances** read `server/current` **only at boot**, extract the archive and run `node dist/index.js` with `RELEASE_SHA` in the environment.
+  - They first check that `server/current` exists with a listing; the role may list only that key. When there is no `server/current` yet, they run a placeholder that answers `/api/health` with `"release":"placeholder"`.
+  - Any error fails the boot.
+- **Verification:** a deploy is marked verified only when `/api/health` through CloudFront reports `"release": <the deployed sha>`. That is the Prompt 3 contract, and `/api/health` must not depend on the database.
+- **Promotion** copies the exact archives staging verified. The production role has read-only access to staging's `server/server-*.tgz` and `app/app-*.tgz`; nothing is rebuilt.
+- **Failure:** a failed or cancelled rollout points `server/current` back at the previous release _before_ cancelling the refresh. Production then refreshes back onto that release automatically.
 - **Rollout:** an ASG instance refresh, launch before terminate. MinHealthyPercentage is 100 and MaxHealthyPercentage is 200 in both environments; staging's max size is 2 to leave room for this. AWS doesn't allow 50/200, because max − min must be ≤ 100.
-- **No SSM release pointer, and deploys do not use SSM Run Command.** The instance role can only `s3:GetObject` on `server/*` in the deploy bucket. Session Manager and Run Command stay available, through `AmazonSSMManagedInstanceCore`, for operators and for the future migration step.
+- **No SSM release pointer, and deploys do not use SSM Run Command.** In the deploy bucket, the instance role can only `s3:GetObject` on `server/*` and list `server/current`. Session Manager and Run Command stay available, through `AmazonSSMManagedInstanceCore`, for operators and for the future migration step.
 
 ## Environments
 
-|                                      | Staging                                                                                          | Production                                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| VPC                                  | 10.20.0.0/16                                                                                     | 10.30.0.0/16                                                                                           |
-| App servers                          | ASG 1/1/2 × t4g.small (standard CPU credits)                                                     | ASG 2/2/4 × t4g.small across 1a/1b (unlimited credits)                                                 |
-| Instance refresh                     | 100% min / 200% max healthy                                                                      | 100% / 200%                                                                                            |
-| Database                             | db.t4g.micro, single-AZ, 20 GB gp3                                                               | db.t4g.small, single-AZ (the Multi-AZ variable is off, per the spec), 20 GB gp3, autoscaling to 100 GB |
-| Deletion protection / final snapshot | off / off                                                                                        | on / on (RDS and ALB)                                                                                  |
-| Office-hours schedule                | on: 09:00–21:00 IST                                                                              | off                                                                                                    |
-| Weekly copy to ap-south-2            | off                                                                                              | on (AWS Backup, kept 5 weeks)                                                                          |
-| Files bucket                         | objects expire after 30 days                                                                     | Intelligent-Tiering after 90 days                                                                      |
-| `X-Robots-Tag: noindex`              | on                                                                                               | off                                                                                                    |
-| Deploy role                          | `school-os-staging-github-deploy`, trusted only by `repo:insync360/zocampus:environment:staging` | `school-os-production-github-deploy`, `…:environment:production`                                       |
+|                                      | Staging                                                                                                    | Production                                                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| VPC                                  | 10.20.0.0/16                                                                                               | 10.30.0.0/16                                                                                              |
+| App servers                          | ASG min 0 / max 2 × t4g.small; desired 1 from 09:00 to 21:00 IST (schedule), else 0 (standard CPU credits) | ASG 2/2/4 × t4g.small across 1a/1b (unlimited credits)                                                    |
+| AMI                                  | pinned `ami-0cf36b0c962e50fd7` (AL2023 2026-09-30 arm64)                                                   | pinned, same                                                                                              |
+| Instance refresh                     | 100% min / 200% max healthy                                                                                | 100% / 200%                                                                                               |
+| Database                             | db.t4g.micro, single-AZ, 20 GB gp3                                                                         | db.t4g.small, single-AZ (the Multi-AZ variable is off, per the spec), 20 GB gp3, autoscaling to 100 GB    |
+| Deletion protection / final snapshot | off / off                                                                                                  | on / on (RDS and ALB)                                                                                     |
+| Office-hours schedule                | on: 09:00–21:00 IST                                                                                        | off                                                                                                       |
+| Weekly copy to ap-south-2            | off                                                                                                        | on (AWS Backup, kept 5 weeks)                                                                             |
+| Files bucket                         | objects expire after 30 days                                                                               | Intelligent-Tiering after 90 days                                                                         |
+| `X-Robots-Tag: noindex`              | on                                                                                                         | off                                                                                                       |
+| Deploy role                          | `school-os-staging-github-deploy`, trusted only by `repo:insync360/zocampus:environment:staging`           | `school-os-production-github-deploy`, `…:environment:production`; read-only on staging's release archives |
 
 ## Edge: CloudFront VPC origin and an internal ALB
 
@@ -111,6 +128,26 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
   - so there is no origin-secret header and no public prefix-list rule.
 - **CloudFront → ALB is HTTP on port 80**, privately inside AWS. **Switch to HTTPS to the origin** once a domain and certificate exist (steps in `modules/edge/README.md`).
 - **Not created yet:** an SES identity, an ACM certificate and a Route 53 zone. They are wired behind variables that default to `null`.
+
+## Rolling a new AMI
+
+The AMI is pinned (`ami_id` in each `terraform.tfvars`), so a plan never swaps the image by surprise. To roll one:
+
+1. Look up the newest image (read-only): `aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --region ap-south-1`.
+2. Set `ami_id` in staging's tfvars and apply. Terraform starts a launch-before-terminate instance refresh. Check staging.
+3. Do the same for production, inside the deploy window.
+
+Roll about monthly, and at once for critical CVEs. `use_latest_ami = true` is an explicit opt-in to follow the latest image instead.
+
+## Security notes, and what to revisit before launch
+
+- **No master password on the app servers.** The instance role cannot read the RDS master-password secret. Migrations will run under a separate, migration-only role, decided in Prompt 4.
+- **TLS to the database:** `DATABASE_URL` uses `sslmode=require` today. Prompt 4 should switch to `sslmode=verify-full` with the RDS CA bundle.
+- **`/api/health` must not depend on the database (Prompt 3).** The load balancer uses it to decide whether instances live. A slow or stopped database must not make the ASG replace healthy servers, and staging's database is stopped at night.
+- **CloudFront's default `*.cloudfront.net` certificate** allows viewers down to TLSv1, and the minimum can't be raised without a custom certificate. With a domain, the distribution uses `TLSv1.2_2021`.
+- **No AWS WAF yet, and no CloudFront or ALB access logging** (both cost money). Revisit before the first school goes live, together with the external security test (VAPT).
+- **Service roles** (backup, flow logs, scheduler) trust their service only when `aws:SourceAccount` is this account.
+- **GitHub OIDC.** Both GitHub environments must exist before any workflow runs, restricted to `main`. The roles can additionally be pinned to `deploy.yml@refs/heads/main` (`github_subject_mode = "workflow_ref"`), after the one-time `gh api` call described in `docs/backend/deploy.md`. That call is the user's to run.
 
 ## Switching on a domain later
 
@@ -129,26 +166,26 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
 - **Hours:** 730 a month; staging runs 12 h a day, about 365 h.
 - **CloudFront VPC origins** have no additional charge (_published_), and CloudFront's fetches from AWS origins carry no data-transfer charge.
 
-### Staging: $37.26 a month (₹3,279)
+### Staging: $37.46 a month (₹3,296)
 
-| Resource                                                                                                                                                  | Basis                                              |       USD |        INR |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | --------: | ---------: |
-| EC2 t4g.small × 1                                                                                                                                         | $0.0112/h × 365 h                                  |      4.09 |        360 |
-| EBS gp3 16 GB root                                                                                                                                        | $0.0912/GB-mo; the instance is terminated at night |      0.73 |         64 |
-| Public IPv4, app instance                                                                                                                                 | $0.005/h × 365 h                                   |      1.83 |        161 |
-| **ALB hours** (internal, still billed 24 h)                                                                                                               | $0.0239/h × 730 h                                  | **17.45** |  **1,536** |
-| ALB LCUs                                                                                                                                                  | ~0.1 LCU × $0.008/LCU-h                            |      0.58 |         51 |
-| RDS db.t4g.micro single-AZ                                                                                                                                | $0.021/h × 365 h                                   |      7.67 |        675 |
-| RDS gp3 20 GB                                                                                                                                             | $0.131/GB-mo, billed while stopped                 |      2.62 |        231 |
-| RDS backup storage, Performance Insights (7 days)                                                                                                         | free tiers                                         |      0.00 |          0 |
-| Secrets Manager (RDS master password)                                                                                                                     | $0.40/secret                                       |      0.40 |         35 |
-| CloudWatch alarms                                                                                                                                         | 10 alarm metrics × $0.10                           |      1.00 |         88 |
-| CloudWatch agent metrics                                                                                                                                  | ~3 × $0.30, half the month                         |      0.45 |         40 |
-| CloudWatch Logs                                                                                                                                           | ~0.5 GB × $0.67 + storage                          |      0.35 |         31 |
-| S3 (app, files, deploy)                                                                                                                                   | ~3 GB + requests                                   |      0.10 |          9 |
-| CloudFront (incl. the VPC origin), CloudFront Functions, EventBridge Scheduler, SSM Parameter Store, SNS email, KMS AWS-managed keys, S3 gateway endpoint | free tiers, or no charge                           |      0.00 |          0 |
-| The second instance during a deploy (max size 2)                                                                                                          | a few minutes per deploy                           |     ~0.00 |         ~0 |
-| **Total**                                                                                                                                                 |                                                    | **37.26** | **₹3,279** |
+| Resource                                                                                                                                                  | Basis                                                                  |       USD |        INR |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------: | ---------: |
+| EC2 t4g.small × 1                                                                                                                                         | $0.0112/h × 365 h                                                      |      4.09 |        360 |
+| EBS gp3 16 GB root                                                                                                                                        | $0.0912/GB-mo; the instance is terminated at night                     |      0.73 |         64 |
+| Public IPv4, app instance                                                                                                                                 | $0.005/h × 365 h                                                       |      1.83 |        161 |
+| **ALB hours** (internal, still billed 24 h)                                                                                                               | $0.0239/h × 730 h                                                      | **17.45** |  **1,536** |
+| ALB LCUs                                                                                                                                                  | ~0.1 LCU × $0.008/LCU-h                                                |      0.58 |         51 |
+| RDS db.t4g.micro single-AZ                                                                                                                                | $0.021/h × 365 h                                                       |      7.67 |        675 |
+| RDS gp3 20 GB                                                                                                                                             | $0.131/GB-mo, billed while stopped                                     |      2.62 |        231 |
+| RDS backup storage, Performance Insights (7 days)                                                                                                         | free tiers                                                             |      0.00 |          0 |
+| Secrets Manager (RDS master password)                                                                                                                     | $0.40/secret                                                           |      0.40 |         35 |
+| CloudWatch alarms                                                                                                                                         | 12 alarm metrics × $0.10 (incl. the office-hours schedule-error alarm) |      1.20 |        106 |
+| CloudWatch agent metrics                                                                                                                                  | ~3 × $0.30, half the month                                             |      0.45 |         40 |
+| CloudWatch Logs                                                                                                                                           | ~0.5 GB × $0.67 + storage                                              |      0.35 |         31 |
+| S3 (app, files, deploy)                                                                                                                                   | ~3 GB + requests                                                       |      0.10 |          9 |
+| CloudFront (incl. the VPC origin), CloudFront Functions, EventBridge Scheduler, SSM Parameter Store, SNS email, KMS AWS-managed keys, S3 gateway endpoint | free tiers, or no charge                                               |      0.00 |          0 |
+| The second instance during a deploy (max size 2)                                                                                                          | a few minutes per deploy                                               |     ~0.00 |         ~0 |
+| **Total**                                                                                                                                                 |                                                                        | **37.46** | **₹3,296** |
 
 ### Production: $95.04 a month (₹8,364)
 
@@ -172,7 +209,7 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
 | Free items, as in staging                |                                                                                                                                              |      0.00 |          0 |
 | **Total**                                |                                                                                                                                              | **95.04** | **₹8,364** |
 
-**Both environments: $132.30 a month, ₹11,642.** The CloudWatch always-free tier (10 alarm metrics, 10 custom metrics and 5 GB of logs per account), which is not deducted above, takes off about $4. That brings it to roughly **₹11,290**, inside the PRD envelope of ₹8,400–11,500. The margin is thin.
+**Both environments: $132.50 a month, ₹11,660.** The CloudWatch always-free tier (10 alarm metrics, 10 custom metrics and 5 GB of logs per account), which is not deducted above, takes off about $4. That brings it to roughly **₹11,310**, inside the PRD envelope of ₹8,400–11,500. The margin is thin.
 
 ### Things to flag
 

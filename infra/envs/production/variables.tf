@@ -58,7 +58,27 @@ variable "asg_max_size" {
 }
 
 variable "asg_desired_capacity" {
-  type = number
+  description = "Managed desired capacity; null when the office-hours schedule owns it (staging)."
+  type        = number
+  default     = null
+}
+
+variable "asg_office_hours_capacity" {
+  description = "Desired capacity the office-hours schedule sets at 09:00 IST (staging)."
+  type        = number
+  default     = 1
+}
+
+variable "ami_id" {
+  description = "Pinned Amazon Linux 2023 arm64 AMI. Roll a new image by changing it (see infra/README.md)."
+  type        = string
+  default     = null
+}
+
+variable "use_latest_ami" {
+  description = "Opt-in: follow the latest AL2023 arm64 AMI from SSM instead of ami_id."
+  type        = bool
+  default     = false
 }
 
 variable "refresh_min_healthy_percentage" {
@@ -196,6 +216,24 @@ variable "enable_dr_backup" {
 }
 
 # --- CI
+variable "github_subject_mode" {
+  description = "OIDC trust matching: environment (GitHub's default sub claim) or workflow_ref (after customising the repo's sub claim; see infra/modules/github-oidc/README.md)."
+  type        = string
+  default     = "environment"
+}
+
+variable "github_allowed_workflows" {
+  description = "Workflow files allowed to assume the deploy role in workflow_ref mode."
+  type        = list(string)
+  default     = ["deploy.yml"]
+}
+
+variable "promote_from_environment" {
+  description = "Environment whose verified release archives this one promotes (production: staging). null = none."
+  type        = string
+  default     = null
+}
+
 variable "github_repository" {
   description = "owner/repo whose GitHub environment of the same name may assume this environment's deploy role."
   type        = string

@@ -13,6 +13,10 @@
 # One deadline (REFRESH_TIMEOUT_SECONDS, default 40 min) covers waiting for an earlier refresh and this one, so the
 # script ends well inside the deploy job's timeout and credential lifetime. If this refresh is still running at the
 # deadline it is cancelled, so a failed deploy never leaves AWS replacing instances in the background.
+#
+# When REVERT_BUCKET and REVERT_TO_SHA are set (a new build's rollout), a refresh that fails, is cancelled or times
+# out first points s3://$REVERT_BUCKET/server/current back at REVERT_TO_SHA, and only then cancels: any instance the
+# group launches from that moment on boots the previous build, never the failed one.
 set -euo pipefail
 
 asg="${1:?usage: instance-refresh.sh <asg name> <min healthy percentage> [max healthy percentage]}"
@@ -29,6 +33,18 @@ deadline=$((SECONDS + ${REFRESH_TIMEOUT_SECONDS:-2400}))
 ACTIVE='^(Pending|InProgress|Cancelling|RollbackInProgress|Baking)$'
 
 output() { if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "$1" >>"$GITHUB_OUTPUT"; fi; }
+
+# Points server/current back at the previous build (no-op when not configured or already there).
+revert_pointer() {
+  [[ -n "${REVERT_BUCKET:-}" && -n "${REVERT_TO_SHA:-}" ]] || return 0
+  local release current
+  release="$(dirname "${BASH_SOURCE[0]}")/release.sh"
+  current="$(bash "$release" current "$REVERT_BUCKET" || true)"
+  if [[ "$current" != "$REVERT_TO_SHA" ]]; then
+    bash "$release" record "$REVERT_BUCKET" "$REVERT_TO_SHA" revert
+    echo "::warning::server/current is back on $REVERT_TO_SHA"
+  fi
+}
 
 # Status of the newest refresh ("None" when there has never been one). Retries transient API errors.
 latest_status() {
@@ -97,6 +113,7 @@ while true; do
         ;;
       Failed | Cancelled | RollbackSuccessful | RollbackFailed)
         echo "::error::Instance refresh $refresh_id ended as $status: ${reason:-no reason given}"
+        revert_pointer
         exit 1
         ;;
     esac
@@ -105,6 +122,7 @@ while true; do
   fi
   if ((SECONDS >= deadline)); then
     echo "::error::Instance refresh $refresh_id did not finish in time (last status ${status:-unknown})"
+    revert_pointer # before cancelling: no instance may boot the failed build after this point
     cancel_refresh
     exit 1
   fi

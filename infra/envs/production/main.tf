@@ -104,6 +104,8 @@ module "compute" {
   target_group_arns     = [module.edge.target_group_arn]
   app_port              = var.app_port
   instance_type         = var.instance_type
+  ami_id                = var.ami_id
+  use_latest_ami        = var.use_latest_ami
   cpu_credits           = var.cpu_credits
   min_size              = var.asg_min_size
   max_size              = var.asg_max_size
@@ -113,7 +115,6 @@ module "compute" {
   deploy_bucket_name    = module.storage.deploy_bucket_name
   deploy_bucket_arn     = module.storage.deploy_bucket_arn
   files_bucket_arn      = module.storage.files_bucket_arn
-  db_master_secret_arn  = module.database.master_user_secret_arn
   app_log_group_name    = module.observability.app_log_group_name
   system_log_group_name = module.observability.system_log_group_name
   tags                  = local.tags
@@ -123,13 +124,14 @@ module "scheduler" {
   source = "../../modules/scheduler"
   count  = var.enable_office_hours_schedule ? 1 : 0
 
-  environment          = var.environment
-  asg_name             = module.compute.asg_name
-  asg_arn              = module.compute.asg_arn
-  asg_min_size         = var.asg_min_size
-  asg_desired_capacity = var.asg_desired_capacity
-  db_instance_id       = module.database.instance_id
-  db_instance_arn      = module.database.instance_arn
+  environment               = var.environment
+  asg_name                  = module.compute.asg_name
+  asg_min_size              = var.asg_min_size
+  asg_max_size              = var.asg_max_size
+  asg_office_hours_capacity = var.asg_office_hours_capacity
+  db_instance_id            = module.database.instance_id
+  db_instance_arn           = module.database.instance_arn
+  alarm_topic_arn           = module.observability.alarm_topic_arn
 }
 
 module "backup" {
@@ -165,6 +167,7 @@ module "github_oidc" {
   create_oidc_provider = false
   oidc_provider_arn    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"
   max_session_duration = 7200
+  subject_mode         = var.github_subject_mode
 
   environments = {
     (var.environment) = {
@@ -173,6 +176,8 @@ module "github_oidc" {
       asg_name                   = module.compute.asg_name
       cloudfront_distribution_id = module.edge.cloudfront_distribution_id
       # The app and deploy buckets use SSE-S3, so no KMS keys are needed.
+      allowed_workflows        = var.github_allowed_workflows
+      promote_from_bucket_name = local.promote_from_bucket
     }
   }
 
@@ -180,3 +185,12 @@ module "github_oidc" {
 }
 
 data "aws_caller_identity" "current" {}
+
+# Production promotes the exact archives staging verified, read from staging's
+# deploy bucket (its name is deterministic: modules/storage).
+locals {
+  promote_from_bucket = (
+    var.promote_from_environment == null ? null :
+    "school-os-${var.promote_from_environment}-deploy-${data.aws_caller_identity.current.account_id}"
+  )
+}

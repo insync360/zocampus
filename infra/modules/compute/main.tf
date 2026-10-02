@@ -12,10 +12,17 @@ locals {
   cw_config_name = "AmazonCloudWatch-school-os-${var.environment}"
 }
 
-# Amazon Linux 2023, ARM64 (Graviton), latest published image. A new AMI shows
-# up in the plan as a new launch template version; applying it rolls the ASG.
+# The AMI is pinned (var.ami_id) so a plan never changes it by surprise; a new
+# image is rolled deliberately by changing ami_id in terraform.tfvars, which
+# creates a new launch template version and an instance refresh. Following
+# AWS's latest published image is an explicit opt-in (use_latest_ami).
 data "aws_ssm_parameter" "al2023_arm64" {
-  name = var.ami_ssm_parameter
+  count = var.use_latest_ami ? 1 : 0
+  name  = var.ami_ssm_parameter
+}
+
+locals {
+  ami_id = var.use_latest_ami ? data.aws_ssm_parameter.al2023_arm64[0].insecure_value : var.ami_id
 }
 
 # ---------------------------------------------------------------------------
@@ -57,13 +64,25 @@ data "aws_iam_policy_document" "app" {
     ]
   }
 
-  # server/current (the sha to boot) and server/server-<sha>.tgz. GetObject
-  # only: without ListBucket a missing server/current reads as 403, which the
-  # boot script treats as "no release yet" (see README).
+  # server/current (the sha to boot) and server/server-<sha>.tgz.
   statement {
     sid       = "ReadReleases"
     actions   = ["s3:GetObject"]
     resources = ["${var.deploy_bucket_arn}/server/*"]
+  }
+
+  # Lets the boot script ask "does server/current exist?" with a listing of
+  # exactly that key, so "nothing deployed yet" is a positive answer rather
+  # than an inferred 403. Only that one prefix can be listed.
+  statement {
+    sid       = "CheckReleasePointer"
+    actions   = ["s3:ListBucket"]
+    resources = [var.deploy_bucket_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = ["server/current"]
+    }
   }
 
   statement {
@@ -78,16 +97,8 @@ data "aws_iam_policy_document" "app" {
     resources = [var.files_bucket_arn]
   }
 
-  # Migrations run on an app instance (the database is private), and need the
-  # master password to create roles. See the README's open question.
-  dynamic "statement" {
-    for_each = var.db_master_secret_arn == null ? [] : [1]
-    content {
-      sid       = "ReadDbMasterSecret"
-      actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      resources = [var.db_master_secret_arn]
-    }
-  }
+  # No access to the RDS master-password secret: migrations will run under a
+  # separate, migration-only role (Prompt 4).
 }
 
 resource "aws_iam_role_policy" "app" {
@@ -113,6 +124,7 @@ resource "aws_ssm_parameter" "cloudwatch_agent_config" {
     agent = {
       metrics_collection_interval = 60
       run_as_user                 = "root"
+      omit_hostname               = true # no per-host dimension: keeps custom metrics per ASG
     }
     metrics = {
       namespace = "CWAgent"
@@ -166,7 +178,7 @@ resource "aws_ssm_parameter" "cloudwatch_agent_config" {
 resource "aws_launch_template" "app" {
   name                   = "${local.name}-app"
   description            = "School OS API (${var.environment})"
-  image_id               = data.aws_ssm_parameter.al2023_arm64.insecure_value
+  image_id               = local.ami_id
   instance_type          = var.instance_type
   update_default_version = true
 
@@ -279,8 +291,14 @@ resource "aws_autoscaling_group" "app" {
     propagate_at_launch = true
   }
 
+  # No ignore_changes: production's desired capacity is managed here. In
+  # staging desired_capacity is null (unmanaged) and owned by the office-hours
+  # scheduled actions (modules/scheduler), so nothing drifts at night.
+
   lifecycle {
-    # The staging scheduler changes capacity (0 at night).
-    ignore_changes = [desired_capacity]
+    precondition {
+      condition     = var.use_latest_ami || var.ami_id != null
+      error_message = "Set ami_id (pinned AMI) or opt in to use_latest_ami."
+    }
   }
 }

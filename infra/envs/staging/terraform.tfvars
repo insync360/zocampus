@@ -6,10 +6,15 @@ vpc_cidr    = "10.20.0.0/16"
 
 # App servers: 1 x t4g.small. "standard" credits: throttle rather than bill
 # surplus CPU in staging.
-instance_type        = "t4g.small"
-cpu_credits          = "standard"
-asg_min_size         = 1
-asg_desired_capacity = 1
+instance_type = "t4g.small"
+# Pinned AMI: al2023-ami-2023.12.20260930.0-kernel-6.18-arm64 (3 Oct 2026).
+ami_id      = "ami-0cf36b0c962e50fd7"
+cpu_credits = "standard"
+# min 0 and no managed desired capacity: the office-hours schedule sets
+# desired 1 at 09:00 and 0 at 21:00 IST, so a plan at any hour shows no drift.
+asg_min_size              = 0
+asg_desired_capacity      = null
+asg_office_hours_capacity = 1
 # max 2 leaves room for launch-before-terminate during an instance refresh:
 # the new instance must pass the /api/health check before the old one goes,
 # so staging deploys have no outage. Only one instance runs otherwise.
@@ -47,4 +52,8 @@ attach_domain   = false
 ses_domain_name = null
 
 # Deploy role trusted only by repo:insync360/zocampus:environment:staging.
-github_repository = "insync360/zocampus"
+github_repository   = "insync360/zocampus"
+github_subject_mode = "environment"
+# Used only in workflow_ref mode: the deploy job and promote-production's
+# "read staging's verified build" job both run in the staging environment.
+github_allowed_workflows = ["deploy.yml", "promote-production.yml"]

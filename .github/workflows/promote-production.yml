@@ -3,8 +3,10 @@
 # touches AWS. See docs/backend/deploy.md.
 #
 #   Promote:  leave sha empty to promote staging's last verified build (s3://<staging deploy bucket>/server/verified,
-#             written only after a staging deploy passes its smoke test), or give
-#             a full sha from main. The commit is rebuilt from source and rolled out launch-before-terminate.
+#             written only after a staging deploy's servers reported that exact release), or give a full sha from main
+#             whose archives are still in staging's deploy bucket. Nothing is rebuilt: production copies the exact
+#             archives staging built and tested, then rolls them out launch-before-terminate. If the rollout fails or
+#             is cancelled, production is refreshed back onto the previous release automatically.
 #   Rollback: tick rollback. With sha empty it redeploys the release before the current one; running it again goes
 #             further back, never forward to a release that was rolled back (history in
 #             s3://<production deploy bucket>/server/history); with a sha it redeploys that stored release (the last
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit to deploy (full sha from main). Empty = staging's last verified build, or for a rollback the previous release.
+        description: Commit to deploy (full sha from main, built by staging). Empty = staging's last verified build, or for a rollback the previous release.
         type: string
         required: false
         default: ''
@@ -87,11 +89,13 @@ jobs:
           echo "$SHA is on main (rollback: $ROLLBACK)"
 
   staging-sha:
-    # Reads which build staging runs. Uses the staging environment's read access to its own deploy bucket, so the
-    # production role never needs access to staging. (This shows up as a staging deployment in the GitHub UI.)
-    name: Read staging's verified build
+    # Picks the build to promote: staging's verified build, or the given sha after checking staging still holds its
+    # archives. Uses the staging role (read access to its own deploy bucket); the production role later copies the
+    # archives with its read-only grant on staging's server/server-*.tgz and app/app-*.tgz. (This shows up as a
+    # staging deployment in the GitHub UI.)
+    name: Pick staging's build
     needs: preflight
-    if: inputs.sha == '' && !inputs.rollback
+    if: ${{ !inputs.rollback }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: staging
@@ -118,8 +122,20 @@ jobs:
         id: read
         env:
           DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+          REQUESTED: ${{ inputs.sha }}
         run: |
-          sha="$(bash scripts/deploy/release.sh verified "$DEPLOY_BUCKET")"
+          verified="$(bash scripts/deploy/release.sh verified "$DEPLOY_BUCKET")"
+          if [[ -n "$REQUESTED" ]]; then
+            # An explicit sha must still have both archives in staging's bucket (the last 10 are kept).
+            bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$REQUESTED"
+            if [[ "$REQUESTED" != "$verified" ]]; then
+              echo "::warning::$REQUESTED is not staging's last verified build ($verified)"
+            fi
+            echo "Promoting $REQUESTED"
+            echo "sha=$REQUESTED" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha="$verified"
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Staging has no verified build in s3://$DEPLOY_BUCKET/server/verified (a staging deploy must pass its smoke test first)"
             exit 1
@@ -147,12 +163,14 @@ jobs:
       id-token: write
     with:
       environment: production
-      sha: ${{ inputs.sha || needs.staging-sha.outputs.sha }}
-      mode: ${{ inputs.rollback && 'rollback' || 'build' }}
+      sha: ${{ inputs.rollback && inputs.sha || needs.staging-sha.outputs.sha }}
+      mode: ${{ inputs.rollback && 'rollback' || 'promote' }}
       # Two instances (max 4): both replacements launch and pass health checks before the old pair terminates, so
       # capacity never drops below two. (50/200 is not allowed: AWS caps max - min at 100 points.)
       # Matches infra/envs/production/terraform.tfvars.
       min_healthy_percentage: 100
       max_healthy_percentage: 200
+      # A failed or cancelled rollout refreshes production back onto the previous release automatically.
+      auto_rollback: true
       blackout_check: true
       override_reason: ${{ inputs.override_blackout }}

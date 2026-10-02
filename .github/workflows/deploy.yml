@@ -1,10 +1,11 @@
-# Reusable deploy: builds a commit (or reuses a stored release for a rollback) and rolls it out to one environment.
-# Called by deploy-staging.yml and promote-production.yml; never run directly. The steps and the S3 layout are
-# described in docs/backend/deploy.md.
+# Reusable deploy: builds a commit (staging), promotes the exact archives staging verified (production), or reuses a
+# stored release (rollback), and rolls it out to one environment. Called by deploy-staging.yml and
+# promote-production.yml; never run directly. The steps and the S3 layout are described in docs/backend/deploy.md.
 #
 # Every AWS value comes from the GitHub environment's variables (no account ids in this file):
 #   AWS_DEPLOY_ROLE_ARN, AWS_REGION (optional, default ap-south-1), APP_BUCKET, DEPLOY_BUCKET, ASG_NAME,
-#   CLOUDFRONT_DISTRIBUTION_ID, CLOUDFRONT_DOMAIN, SKIP_API_SMOKE (optional, 'true' skips /api/health).
+#   CLOUDFRONT_DISTRIBUTION_ID, CLOUDFRONT_DOMAIN, PROMOTE_FROM_BUCKET (production: staging's deploy bucket),
+#   SKIP_API_SMOKE (optional, emergency only: 'true' skips /api/health, and the deploy is then never marked verified).
 name: Deploy
 
 on:
@@ -20,7 +21,9 @@ on:
         required: false
         default: ''
       mode:
-        description: build (build the sha and deploy it) or rollback (redeploy a release already in the deploy bucket).
+        description: >-
+          build (build the sha and deploy it), promote (copy the sha's archives from PROMOTE_FROM_BUCKET, i.e. the
+          bytes staging verified, and deploy them) or rollback (redeploy a release already in the deploy bucket).
         type: string
         required: false
         default: build
@@ -33,6 +36,11 @@ on:
         type: number
         required: false
         default: 200
+      auto_rollback:
+        description: If a new release's rollout fails or is cancelled, refresh every instance back onto the previous release (production).
+        type: boolean
+        required: false
+        default: false
       blackout_check:
         description: Refuse to deploy inside a blackout window (production).
         type: boolean
@@ -117,10 +125,12 @@ jobs:
     needs: build
     if: >-
       !cancelled() &&
-      (needs.build.result == 'success' || (inputs.mode == 'rollback' && needs.build.result == 'skipped'))
+      (needs.build.result == 'success' ||
+       ((inputs.mode == 'rollback' || inputs.mode == 'promote') && needs.build.result == 'skipped'))
     runs-on: ubuntu-24.04
-    # The instance refresh script gives up (and cancels its refresh) after 40 minutes, well inside this.
-    timeout-minutes: 75
+    # Budget: the refresh gives up (reverting server/current, then cancelling) after 30 minutes; recovery may then
+    # wait up to 15 minutes for the cancel and 25 for the automatic rollback refresh. All inside this.
+    timeout-minutes: 90
     environment:
       name: ${{ inputs.environment }}
       url: https://${{ vars.CLOUDFRONT_DOMAIN }}
@@ -140,6 +150,7 @@ jobs:
       ASG_NAME: ${{ vars.ASG_NAME }}
       CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
       CLOUDFRONT_DOMAIN: ${{ vars.CLOUDFRONT_DOMAIN }}
+      PROMOTE_FROM_BUCKET: ${{ vars.PROMOTE_FROM_BUCKET }}
     steps:
       # The scripts and infra/blackout-dates.txt come from this workflow's commit (the tip of main for a promotion),
       # never from the older commit being deployed.
@@ -151,9 +162,12 @@ jobs:
         env:
           ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           TARGET: ${{ inputs.environment }}
+          MODE: ${{ inputs.mode }}
         run: |
           missing=0
-          for name in ROLE_ARN APP_BUCKET DEPLOY_BUCKET ASG_NAME CLOUDFRONT_DISTRIBUTION_ID CLOUDFRONT_DOMAIN; do
+          names="ROLE_ARN APP_BUCKET DEPLOY_BUCKET ASG_NAME CLOUDFRONT_DISTRIBUTION_ID CLOUDFRONT_DOMAIN"
+          if [[ "$MODE" == "promote" ]]; then names="$names PROMOTE_FROM_BUCKET"; fi
+          for name in $names; do
             if [[ -z "${!name}" ]]; then
               echo "::error::The '$TARGET' environment has no ${name/ROLE_ARN/AWS_DEPLOY_ROLE_ARN} variable"
               missing=1
@@ -199,10 +213,10 @@ jobs:
             fi
             bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$SHA"
             kind=rollback
-          elif [[ "$MODE" == "build" ]]; then
+          elif [[ "$MODE" == "build" || "$MODE" == "promote" ]]; then
             kind=deploy
           else
-            echo "::error::mode must be build or rollback, got '$MODE'"
+            echo "::error::mode must be build, promote or rollback, got '$MODE'"
             exit 1
           fi
           if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -223,8 +237,24 @@ jobs:
           name: release-${{ steps.release.outputs.sha }}
           path: release
 
+      # Production deploys the exact bytes staging built and verified, not a rebuild.
+      - name: Fetch the promoted release (from staging's deploy bucket)
+        if: inputs.mode == 'promote'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          mkdir -p release
+          aws s3 cp "s3://$PROMOTE_FROM_BUCKET/server/server-$SHA.tgz" "release/server-$SHA.tgz" --no-progress
+          aws s3 cp "s3://$PROMOTE_FROM_BUCKET/app/app-$SHA.tgz" "release/app-$SHA.tgz" --no-progress
+          revision="$(tar -xzOf "release/server-$SHA.tgz" ./REVISION | tr -d '[:space:]')"
+          if [[ "$revision" != "$SHA" ]]; then
+            echo "::error::server-$SHA.tgz says REVISION '$revision'"
+            exit 1
+          fi
+          sha256sum release/*.tgz
+
       - name: Store the release in the deploy bucket
-        if: inputs.mode == 'build'
+        if: inputs.mode != 'rollback'
         env:
           SHA: ${{ steps.release.outputs.sha }}
         run: |
@@ -252,13 +282,14 @@ jobs:
       # will run them inside the VPC (for example SSM Run Command on an app instance); its IAM permissions are added
       # to infra/modules/github-oidc in the same change. A rollback never runs migrations backwards.
       - name: Migrate (no-op until Prompt 3/4)
-        if: inputs.mode == 'build'
+        if: inputs.mode != 'rollback'
         run: echo "::notice::No database migrations yet. Prompt 3/4 fills in this step."
 
       - name: Upload the app's hashed assets (not live until index.html changes)
         run: bash scripts/deploy/publish-app.sh assets app-dist "$APP_BUCKET"
 
       - name: Point server/current at the release
+        id: pointer
         env:
           SHA: ${{ steps.release.outputs.sha }}
           KIND: ${{ steps.release.outputs.kind }}
@@ -269,6 +300,11 @@ jobs:
         env:
           MIN_HEALTHY: ${{ inputs.min_healthy_percentage }}
           MAX_HEALTHY: ${{ inputs.max_healthy_percentage }}
+          REFRESH_TIMEOUT_SECONDS: 1800
+          # A new release's failed or timed-out refresh points server/current back at the previous sha BEFORE the
+          # refresh is cancelled (not for rollbacks, where "previous" is the release being rolled back from).
+          REVERT_BUCKET: ${{ inputs.mode != 'rollback' && steps.release.outputs.previous != '' && steps.release.outputs.previous != steps.release.outputs.sha && vars.DEPLOY_BUCKET || '' }}
+          REVERT_TO_SHA: ${{ inputs.mode != 'rollback' && steps.release.outputs.previous != steps.release.outputs.sha && steps.release.outputs.previous || '' }}
         run: bash scripts/deploy/instance-refresh.sh "$ASG_NAME" "$MIN_HEALTHY" "$MAX_HEALTHY"
 
       # The new app goes live only once the servers it talks to are running; a failed rollout leaves the old app up.
@@ -300,34 +336,37 @@ jobs:
         env:
           # No API check when the group had no instances to refresh (staging overnight) or the environment opts out.
           CHECK_API: ${{ steps.refresh.outputs.skipped != 'true' && vars.SKIP_API_SMOKE != 'true' }}
-        run: bash scripts/deploy/smoke.sh "$CLOUDFRONT_DOMAIN" "$CHECK_API"
+          SHA: ${{ steps.release.outputs.sha }}
+        # /api/health must report "release" == the deployed sha (the placeholder or an old build never passes).
+        run: bash scripts/deploy/smoke.sh "$CLOUDFRONT_DOMAIN" "$CHECK_API" "$SHA"
 
       - name: Mark the release verified
-        # server/verified names the last build that passed a smoke test including the API (or with the API check
-        # switched off for the environment). "Promote to production" promotes staging's verified build. A deploy
-        # to an empty group (staging overnight) never reached a server, so it is not marked.
-        if: steps.refresh.outputs.skipped != 'true'
+        # server/verified names the last build whose servers answered /api/health with that exact release.
+        # "Promote to production" promotes staging's verified build. Not marked when the group was empty (staging
+        # overnight: no server ran it) or when SKIP_API_SMOKE skipped the release check.
+        if: steps.refresh.outputs.skipped != 'true' && vars.SKIP_API_SMOKE != 'true'
         env:
           SHA: ${{ steps.release.outputs.sha }}
         run: bash scripts/deploy/release.sh verify "$DEPLOY_BUCKET" "$SHA"
 
-      - name: Put server/current back if the instance refresh failed
-        # A failed refresh means the new build never became healthy (the script cancels a refresh that overruns).
-        # Instances launched later (scale-out, health replacement) boot server/current, so point it back at the
-        # build that was running. The app was not switched (index.html goes up only after a successful refresh).
-        # Only for a new build: in a rollback, "previous" is the build being rolled back from. (A failed smoke test
-        # after a successful refresh leaves everything as is: decide, then run a rollback.)
+      - name: Recover from a failed or cancelled rollout
+        # Runs when the job failed or was cancelled after server/current was pointed at a new release but before its
+        # instance refresh succeeded: points server/current back at the previous release first, then cancels any
+        # refresh still running, then (production, auto_rollback) refreshes every instance back onto the previous
+        # release. The app was not switched (index.html goes up only after a successful refresh). Not for rollbacks,
+        # and not after a successful refresh (a failed smoke test then is a decision: run a rollback).
         if: >-
-          failure() && inputs.mode == 'build' && steps.refresh.outcome == 'failure' &&
+          (failure() || cancelled()) && inputs.mode != 'rollback' &&
+          steps.pointer.outcome == 'success' && steps.refresh.outcome != 'success' &&
           steps.release.outputs.previous != '' && steps.release.outputs.previous != steps.release.outputs.sha
         env:
           PREVIOUS: ${{ steps.release.outputs.previous }}
+          MIN_HEALTHY: ${{ inputs.min_healthy_percentage }}
+          MAX_HEALTHY: ${{ inputs.max_healthy_percentage }}
+          AUTO_ROLLBACK: ${{ inputs.auto_rollback }}
+          REFRESH_TIMEOUT_SECONDS: 1500
         run: |
-          current="$(bash scripts/deploy/release.sh current "$DEPLOY_BUCKET")"
-          if [[ "$current" != "$PREVIOUS" ]]; then
-            bash scripts/deploy/release.sh record "$DEPLOY_BUCKET" "$PREVIOUS" revert
-            echo "::warning::Rollout failed: server/current is back on $PREVIOUS. Instances replaced before the failure may still run the new build: run Promote to production with rollback ticked and sha $PREVIOUS to roll every instance onto it."
-          fi
+          bash scripts/deploy/recover-rollout.sh "$ASG_NAME" "$DEPLOY_BUCKET" "$PREVIOUS" "$MIN_HEALTHY" "$MAX_HEALTHY" "$AUTO_ROLLBACK"
 
       - name: Summary
         if: always()

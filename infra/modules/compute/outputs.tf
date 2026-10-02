@@ -20,5 +20,5 @@ output "instance_role_arn" {
 
 output "ami_id" {
   description = "AMI the launch template currently uses."
-  value       = data.aws_ssm_parameter.al2023_arm64.insecure_value
+  value       = local.ami_id
 }

@@ -35,6 +35,15 @@ output "cloudfront_domain" {
   value       = var.domain_name != null && var.attach_domain ? var.domain_name : module.edge.cloudfront_domain_name
 }
 
+output "promote_from_bucket" {
+  description = "GitHub environment variable PROMOTE_FROM_BUCKET (production only): staging's deploy bucket."
+  value       = local.promote_from_bucket
+}
+
+output "ami_id" {
+  value = module.compute.ami_id
+}
+
 output "url" {
   value = "https://${var.domain_name != null && var.attach_domain ? var.domain_name : module.edge.cloudfront_domain_name}"
 }

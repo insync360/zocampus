@@ -23,7 +23,8 @@ install -d -m 0755 -o schoolos -g schoolos /var/log/school-os
 
 # --- Placeholder server: answers /api/health only while no release exists
 # yet (no server/current), so the very first instances are healthy and the
-# ASG doesn't churn before the first deploy.
+# ASG doesn't churn before the first deploy. It reports release "placeholder",
+# which never satisfies the post-deploy smoke test.
 cat >/opt/school-os/placeholder/dist/index.js <<'JS'
 const http = require("node:http");
 const port = Number(process.env.PORT || 3000);
@@ -48,33 +49,35 @@ BASE=/opt/school-os
 exec > >(tee -a /var/log/school-os/release.log) 2>&1
 echo "release start $(date -Is)"
 
-# Which sha? The instance role has s3:GetObject on server/* only (no
-# ListBucket), so a missing server/current comes back as 403 AccessDenied (or
-# 404 if ListBucket is ever added): both mean "nothing deployed yet". Any other
-# failure is retried and then fails the boot, so the instance never becomes
-# healthy on the placeholder by accident.
-SHA=""
-ERR=$(mktemp)
-for attempt in 1 2 3 4 5; do
-  if OUT=$(aws s3 cp --region "$REGION" "s3://$BUCKET/server/current" - 2>"$ERR"); then
-    SHA=$(printf '%s' "$OUT" | tr -d '[:space:]')
-    break
+# Which sha? First ask whether server/current exists, with a listing of
+# exactly that key (the instance role may list only the prefix
+# "server/current"). Only a successful listing that finds nothing means
+# "nothing deployed yet" and starts the placeholder. Any error (access denied,
+# network, throttling) is retried and then fails the boot, so an instance never
+# goes healthy on the placeholder while a real release may exist.
+retry() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if "$@"; then return 0; fi
+    echo "attempt $attempt failed: $*" >&2
+    sleep $((attempt * 3))
+  done
+  return 1
+}
+COUNT=$(retry aws s3api list-objects-v2 --region "$REGION" --bucket "$BUCKET" --prefix server/current \
+  --max-keys 1 --query KeyCount --output text) || { echo "cannot check s3://$BUCKET/server/current"; exit 1; }
+if [ "$COUNT" = "0" ]; then
+  SHA=none
+elif [ "$COUNT" = "1" ]; then
+  SHA=$(retry aws s3 cp --region "$REGION" --only-show-errors "s3://$BUCKET/server/current" - | tr -d '[:space:]') ||
+    { echo "cannot read s3://$BUCKET/server/current"; exit 1; }
+  if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "server/current does not hold a 40-character sha: '$SHA'"
+    exit 2
   fi
-  if grep -qE '\((403|404)\)|AccessDenied|NoSuchKey|Not Found|Forbidden' "$ERR"; then
-    SHA=none
-    break
-  fi
-  echo "reading server/current failed (attempt $attempt): $(cat "$ERR")"
-  sleep $((attempt * 3))
-done
-rm -f "$ERR"
-if [ -z "$SHA" ]; then
-  echo "could not read s3://$BUCKET/server/current"
+else
+  echo "unexpected listing result for server/current: '$COUNT'"
   exit 1
-fi
-if [ "$SHA" != "none" ] && ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "server/current does not hold a 40-character sha: '$SHA'"
-  exit 2
 fi
 
 # Environment file from Parameter Store (/app/* -> NAME=value), decrypted.
@@ -82,6 +85,10 @@ TMP=$(mktemp)
 aws ssm get-parameters-by-path --region "$REGION" --path "$PARAM_ROOT/app/" --recursive --with-decryption \
   --query "Parameters[].[Name,Value]" --output text |
   while IFS=$'\t' read -r name value; do printf '%s=%s\n' "$${name##*/}" "$value"; done >"$TMP"
+# The release the server runs. /api/health must report it as "release"
+# (Prompt 3 contract; scripts/deploy/smoke.sh requires it to equal the deployed
+# sha). The placeholder reports "placeholder".
+if [ "$SHA" = "none" ]; then echo "RELEASE_SHA=placeholder"; else echo "RELEASE_SHA=$SHA"; fi >>"$TMP"
 install -m 0600 -o root -g root "$TMP" /etc/school-os/env
 rm -f "$TMP"
 

@@ -11,16 +11,32 @@ GitHub Actions deploys to AWS with no stored keys. This module creates:
 Each role can do exactly the steps in `.github/workflows/deploy.yml` (see `docs/backend/deploy.md`), on that
 environment's resources only:
 
-| Step                                | Permission                                                                       | Resource                                    |
-| ----------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------- |
-| Upload and prune the React build    | `s3:ListBucket`; `s3:PutObject`, `s3:DeleteObject`                               | the app bucket                              |
-| Store, read and prune releases      | `s3:ListBucket`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`               | the deploy bucket, `server/*` and `app/*`   |
-| Roll the servers                    | `autoscaling:StartInstanceRefresh`, `CancelInstanceRefresh`                      | the one Auto Scaling group                  |
-| Watch the rollout                   | `autoscaling:DescribeInstanceRefreshes`, `autoscaling:DescribeAutoScalingGroups` | `*` (AWS has no resource scoping for these) |
-| Invalidate `index.html`             | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation`                    | the one distribution                        |
-| (only if the buckets use a KMS key) | `kms:Decrypt`, `kms:GenerateDataKey`                                             | the keys in `kms_key_arns`                  |
+| Step                                | Permission                                                                       | Resource                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Upload and prune the React build    | `s3:ListBucket`; `s3:PutObject`, `s3:DeleteObject`                               | the app bucket                                                             |
+| Store, read and prune releases      | `s3:ListBucket`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`               | the deploy bucket, `server/*` and `app/*`                                  |
+| Roll the servers                    | `autoscaling:StartInstanceRefresh`, `CancelInstanceRefresh`                      | the one Auto Scaling group                                                 |
+| Watch the rollout                   | `autoscaling:DescribeInstanceRefreshes`, `autoscaling:DescribeAutoScalingGroups` | `*` (AWS has no resource scoping for these)                                |
+| Invalidate `index.html`             | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation`                    | the one distribution                                                       |
+| (only if the buckets use a KMS key) | `kms:Decrypt`, `kms:GenerateDataKey`                                             | the keys in `kms_key_arns`                                                 |
+| Promote (production)                | `s3:GetObject`                                                                   | `promote_from_bucket_name`: only `server/server-*.tgz` and `app/app-*.tgz` |
 
 The database migration step (Prompts 3 and 4) will add its own permissions here when it stops being a no-op.
+
+## Trust: `subject_mode`
+
+| Mode                    | Trusted `sub`                                                                                                                                                                                                                          | Needs                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `environment` (default) | `repo:insync360/zocampus:environment:<env>`                                                                                                                                                                                            | nothing (GitHub's default claim)                        |
+| `workflow_ref`          | `repo:insync360/zocampus:environment:<env>:job_workflow_ref:insync360/zocampus/.github/workflows/<file>@refs/heads/main`, for each file in `allowed_workflows` (default `["deploy.yml"]`; staging also lists `promote-production.yml`) | the repository's OIDC sub claim customised once (below) |
+
+`workflow_ref` is defence in depth. Besides running in the GitHub environment, the job must run one of the named workflow files, loaded from `main`. The one-time repository setting is **run by the repository owner, never by the pipeline**:
+
+```sh
+gh api --method PUT /repos/insync360/zocampus/actions/oidc/customization/sub   --input - <<<'{"use_default":false,"include_claim_keys":["repo","context","job_workflow_ref"]}'
+```
+
+Then set `github_subject_mode = "workflow_ref"` in both environments' tfvars and apply straight away. Until that apply, the roles don't match the new claim. To revert, PUT `{"use_default":true}` and set the mode back.
 
 ## How it is wired
 

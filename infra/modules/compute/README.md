@@ -2,29 +2,31 @@
 
 The API servers: a launch template and an Auto Scaling group behind the internal load balancer's target group.
 
-- **Image:** Amazon Linux 2023 ARM64, read from the public SSM parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64`. A new AMI shows up in `terraform plan` as a new launch-template version, and applying it triggers a rolling instance refresh.
+- **Image: pinned.** `ami_id` in each environment's `terraform.tfvars` holds the image (currently `ami-0cf36b0c962e50fd7`, `al2023-ami-2023.12.20260930.0-kernel-6.18-arm64`), so a plan never changes it by surprise. Following AWS's latest image through the public SSM parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` is an explicit opt-in (`use_latest_ami = true`). How to roll a new image is described below.
 - **Instance:** `t4g.small` by default. IMDSv2 is required (hop limit 1), there is no SSH key (use SSM Session Manager), the root volume is 16 GB of encrypted gp3, monitoring is basic, and it has a public IPv4 address (see below).
 - **Instance role:** `AmazonSSMManagedInstanceCore` (Session Manager), `CloudWatchAgentServerPolicy`, plus an inline policy that grants:
   - reading `/school-os/<env>/*` in Parameter Store;
-  - **`s3:GetObject` on `server/*` in the deploy bucket, and nothing else there**;
+  - **`s3:GetObject` on `server/*` in the deploy bucket**;
   - reading and writing objects in the files bucket;
-  - reading the RDS master-password secret (for migrations; see the open question below).
+  - nothing else: **no access to the RDS master-password secret**. Migrations will run under a separate, migration-only role, decided in Prompt 4.
+  - Within the deploy bucket, `s3:ListBucket` is granted only with the condition `s3:prefix = "server/current"`, so the boot script can ask whether that one key exists.
 - **User data:**
   - installs `nodejs22` and `amazon-cloudwatch-agent` from the AL2023 repositories;
   - creates the `schoolos` system user and a hardened systemd unit, `school-os.service`;
   - starts the CloudWatch agent (its config is the SSM parameter `AmazonCloudWatch-school-os-<env>`);
   - runs `/opt/school-os/bin/boot-release.sh` once.
-- **ASG:** ELB health checks (`/api/health` on the target group) with a 300 s grace period. Instance refresh is rolling and launch-before-terminate: `refresh_min_healthy` 100 and `refresh_max_healthy` 200 in both environments. `desired_capacity` is ignored after creation, because the staging scheduler changes it.
+- **ASG:** ELB health checks (`/api/health` on the target group) with a 300 s grace period. Instance refresh is rolling and launch-before-terminate: `refresh_min_healthy` 100 and `refresh_max_healthy` 200 in both environments. **No `ignore_changes`:** production's desired capacity is managed by Terraform, and nothing else changes it. In staging `desired_capacity` is `null` (not managed), and the office-hours scheduled actions own it (`modules/scheduler`), so a plan at any hour shows no drift.
 
 ## How an instance boots a release
 
 This is the release contract in `docs/backend/deploy.md`:
 
-1. Read `s3://<deploy bucket>/server/current`, which holds one 40-character lowercase sha (validated, anything else fails the boot).
-   - The role has `GetObject` only, so a missing `server/current` returns 403 AccessDenied (404 if `ListBucket` is ever granted). Both mean nothing has been deployed yet, and the instance runs a **placeholder** that answers `/api/health` with 200 and everything else with 503. Then the first instances are healthy and the ASG doesn't churn.
-   - Any other error (network, throttling) is retried 5 times and then fails the boot, so an instance never sits healthy on the placeholder while a real release exists.
+1. Ask whether `s3://<deploy bucket>/server/current` exists, with `list-objects-v2 --prefix server/current`, the only listing the role may make.
+   - **A successful listing with no key** means nothing has been deployed yet. The instance runs a **placeholder** that answers `/api/health` with `{"status":"ok","release":"placeholder"}` and everything else with 503, so the first instances are healthy and the ASG doesn't churn.
+   - **Any error** (access denied, network, throttling) is retried 5 times and then fails the boot. An instance never sits healthy on the placeholder while a release may exist.
+   - Otherwise it reads the sha, which must be 40 lowercase hex characters; anything else fails the boot.
 2. Download `server/server-<sha>.tgz` and extract it to `/opt/school-os/releases/<sha>`. The archive is flat, produced by `scripts/deploy/package-server.sh`: `package.json` (`"type": "module"`), `dist/index.js` and its map, production `node_modules/` built on linux/arm64, and `REVISION`. The script checks that `dist/index.js` and `package.json` exist and that `REVISION` matches the sha.
-3. Write `/etc/school-os/env` (mode 0600) from Parameter Store `/school-os/<env>/app/*`.
+3. Write `/etc/school-os/env` (mode 0600) from Parameter Store `/school-os/<env>/app/*`, plus `RELEASE_SHA=<sha>` (or `placeholder`). `/api/health` must report it as `release`: the Prompt 3 contract, checked by `scripts/deploy/smoke.sh`.
 4. Point `/opt/school-os/current` at the release and restart `school-os.service`, which runs `node --enable-source-maps /opt/school-os/current/dist/index.js` as `schoolos`.
 5. Wait up to 120 s for `GET /api/health` on the app port. If it never answers, the load balancer's health check fails too and the ASG replaces the instance.
 
@@ -34,11 +36,11 @@ Logs: `/var/log/school-os/app.log` goes to CloudWatch `/school-os/<env>/app`; th
 
 ## Instance refresh settings
 
-|                      | Staging       | Production |
-| -------------------- | ------------- | ---------- |
-| min / desired / max  | 1 / 1 / **2** | 2 / 2 / 4  |
-| MinHealthyPercentage | 100           | 100        |
-| MaxHealthyPercentage | 200           | 200        |
+|                      | Staging                                                   | Production |
+| -------------------- | --------------------------------------------------------- | ---------- |
+| min / desired / max  | 0 / (schedule: 1 from 09:00 to 21:00 IST, else 0) / **2** | 2 / 2 / 4  |
+| MinHealthyPercentage | 100                                                       | 100        |
+| MaxHealthyPercentage | 200                                                       | 200        |
 
 - **Launch before terminate in both environments.** The replacements must pass the health check before the old instances terminate, so capacity never drops.
 - **Staging's max size is 2** to leave room for the one extra instance during a refresh. Without that headroom, the only refresh that would work is `MinHealthyPercentage` 0, which is terminate-then-launch: a 3–5 minute outage on every deploy, right before the end-to-end tests run.
@@ -58,6 +60,15 @@ The servers need outbound HTTPS to reach SSM Session Manager, CloudWatch, Parame
 
 The free S3 gateway endpoint (in `modules/network`) carries traffic to the artifacts, the files bucket and the Amazon Linux repos.
 
-## Open question
+## Rolling a new AMI (deliberately)
 
-The instance role can read the RDS master-password secret so that migrations can run on an instance. A tighter design is a separate migration role. Decide in Prompt 4, when `app_user` is created. To remove the access, set `db_master_secret_arn = null`.
+1. Look up the newest image (read-only):
+   `aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --region ap-south-1`.
+2. Put it in `ami_id` in `infra/envs/staging/terraform.tfvars` and apply. The plan shows a new launch-template version, and Terraform starts a launch-before-terminate instance refresh. Check staging.
+3. Do the same for production, inside the deploy window.
+
+AL2023 publishes security updates as new images, so roll about monthly, and at once for a critical CVE.
+
+## Migrations and the database password
+
+The instance role has **no** access to the RDS master-password secret. Migrations will run under a separate, migration-only role, decided in Prompt 4. The app connects as `app_user`, whose password will be a SecureString under `/school-os/<env>/app/`. Prompt 4 should also switch `DATABASE_URL` from `sslmode=require` to `sslmode=verify-full` with the RDS CA bundle.

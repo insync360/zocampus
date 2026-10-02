@@ -11,6 +11,22 @@ locals {
   partition        = data.aws_partition.current.partition
   region           = data.aws_region.current.region
 
+  # Trusted subjects per environment. "environment" (default): GitHub's default
+  # sub claim, repo:<repo>:environment:<env>. "workflow_ref": the repository's
+  # customised sub claim (include_claim_keys repo, context, job_workflow_ref;
+  # see README), which also pins the reusable workflow file and the branch it
+  # was loaded from.
+  subjects = {
+    for env, cfg in var.environments : env => (
+      var.subject_mode == "environment"
+      ? ["repo:${var.repository}:environment:${env}"]
+      : [
+        for wf in cfg.allowed_workflows :
+        "repo:${var.repository}:environment:${env}:job_workflow_ref:${var.repository}/.github/workflows/${wf}@${var.workflow_ref}"
+      ]
+    )
+  }
+
   oidc_provider_arn = (
     var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn :
     var.oidc_provider_arn != "" ? var.oidc_provider_arn :
@@ -56,7 +72,7 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringEquals"
       variable = "${local.github_oidc_host}:sub"
-      values   = ["repo:${var.repository}:environment:${each.key}"]
+      values   = local.subjects[each.key]
     }
   }
 }
@@ -115,6 +131,20 @@ data "aws_iam_policy_document" "deploy" {
     resources = [
       "arn:${local.partition}:cloudfront::${local.account_id}:distribution/${each.value.cloudfront_distribution_id}",
     ]
+  }
+
+  # Promotion copies the exact archives another environment (staging) verified:
+  # read-only, release archives only, nothing else in that bucket.
+  dynamic "statement" {
+    for_each = each.value.promote_from_bucket_name == null ? [] : [1]
+    content {
+      sid     = "PromoteFromBucketRead"
+      actions = ["s3:GetObject"]
+      resources = [
+        "arn:${local.partition}:s3:::${each.value.promote_from_bucket_name}/server/server-*.tgz",
+        "arn:${local.partition}:s3:::${each.value.promote_from_bucket_name}/app/app-*.tgz",
+      ]
+    }
   }
 
   dynamic "statement" {

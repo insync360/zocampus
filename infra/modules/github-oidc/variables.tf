@@ -41,6 +41,10 @@ variable "environments" {
       asg_name                   Auto Scaling group running the API (start and watch an instance refresh)
       cloudfront_distribution_id CloudFront distribution (create and read invalidations)
       kms_key_arns               Optional: customer-managed KMS keys encrypting those buckets (empty for SSE-S3)
+      allowed_workflows          Optional, subject_mode "workflow_ref" only: workflow files (in .github/workflows) whose
+                                 jobs may assume the role. Default ["deploy.yml"], the reusable deploy workflow.
+      promote_from_bucket_name   Optional: another environment's deploy bucket whose release archives this role may
+                                 read (production promotes the exact bytes staging verified).
   EOT
   type = map(object({
     app_bucket_name            = string
@@ -48,6 +52,8 @@ variable "environments" {
     asg_name                   = string
     cloudfront_distribution_id = string
     kms_key_arns               = optional(list(string), [])
+    allowed_workflows          = optional(list(string), ["deploy.yml"])
+    promote_from_bucket_name   = optional(string)
   }))
   default = {}
 
@@ -67,4 +73,27 @@ variable "tags" {
   description = "Tags added to every resource."
   type        = map(string)
   default     = {}
+}
+
+variable "subject_mode" {
+  description = <<-EOT
+    How the trust policy matches the OIDC sub claim:
+      environment  (default) repo:<repo>:environment:<env>, GitHub's default claim.
+      workflow_ref           repo:<repo>:environment:<env>:job_workflow_ref:<repo>/.github/workflows/<file>@<workflow_ref>.
+                             Needs the repository's OIDC sub claim customised first (README). Defence in depth: the job
+                             must also run one of the named workflow files, loaded from main.
+  EOT
+  type        = string
+  default     = "environment"
+
+  validation {
+    condition     = contains(["environment", "workflow_ref"], var.subject_mode)
+    error_message = "subject_mode must be environment or workflow_ref."
+  }
+}
+
+variable "workflow_ref" {
+  description = "Git ref the trusted workflow files must be loaded from (subject_mode workflow_ref)."
+  type        = string
+  default     = "refs/heads/main"
 }

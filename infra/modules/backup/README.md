@@ -4,7 +4,7 @@ A weekly snapshot of the RDS instance, copied to Hyderabad (`ap-south-2`) with A
 
 - **Plan:** every Saturday 21:00 UTC (Sunday 02:30 IST), snapshot into the `school-os-production-primary` vault in Mumbai (kept 2 days), then copy to `school-os-production-dr` in Hyderabad (kept 35 days, so the last 5 weekly copies).
 - **Vaults** use the AWS-managed `aws/backup` key in each region. The copy is re-encrypted in Hyderabad, so no customer-managed KMS key ($1/month each) is needed.
-- **Role:** `AWSBackupServiceRolePolicyForBackup` and `...ForRestores`, assumable by `backup.amazonaws.com`.
+- **Role:** `AWSBackupServiceRolePolicyForBackup` and `...ForRestores`, assumable by `backup.amazonaws.com` only for this account (`aws:SourceAccount`).
 
 ## Why AWS Backup and not RDS cross-region automated-backup replication
 
