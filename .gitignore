@@ -7,3 +7,8 @@ dist-ssr
 .vscode/*
 !.vscode/extensions.json
 .idea
+
+# Secrets: never commit environment files
+.env
+.env.*
+!.env.example
