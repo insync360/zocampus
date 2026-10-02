@@ -1,0 +1,18 @@
+# Generated and installed files
+dist/
+node_modules/
+package-lock.json
+
+# Not formatted for now (Prompt 1 formats only the backend tooling, shared/ and server/):
+# the existing UI and its config, and the hand-written docs.
+src/
+public/
+docs/
+/*.md
+index.html
+server.js
+components.json
+tsconfig.json
+tsconfig.app.json
+tsconfig.node.json
+vite.config.ts

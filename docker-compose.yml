@@ -1,0 +1,28 @@
+# Local development database: PostgreSQL 16 with a dev database and a test database (school_os_test).
+# Credentials come from the environment (or a .env file next to this one); the defaults below are for local dev only.
+# Start: npm run db:up · Stop: npm run db:down · Wipe the data and start over: npm run db:reset
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-school_os}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-school_os_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-school_os}
+    ports:
+      # Bound to localhost only, so the dev database is never reachable from the network.
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - school_os_pgdata:/var/lib/postgresql/data
+      - ./server/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP on purpose: during first-run initialisation Postgres listens on the socket only, so this
+      # reports healthy only once the init scripts (including the test database) have finished.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  school_os_pgdata:

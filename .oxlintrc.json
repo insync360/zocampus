@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Lint scope: only the backend code, shared/ and server/. The existing src/ UI (and its public/ assets and the
+  // static server.js) is out of scope for linting in Prompt 1; it was built without a linter and is ignored here.
+  // `npm run lint` passes shared/ and server/ explicitly; these patterns keep anything else out even when oxlint
+  // is run on the whole repo. Patterns are gitignore-style, rooted at this file.
+  "ignorePatterns": ["/src/", "/public/", "/server.js", "dist/", "node_modules/"],
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+  }
+}
