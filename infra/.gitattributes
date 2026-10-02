@@ -1,0 +1,2 @@
+# Force LF: user_data.sh.tftpl is rendered into a bash script, which breaks with CRLF.
+* text=auto eol=lf

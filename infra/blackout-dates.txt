@@ -1,0 +1,9 @@
+# Production deploy blackout dates (read by scripts/deploy/blackout-check.mjs; see docs/backend/deploy.md).
+#
+# One date per line in YYYY-MM-DD, as an IST calendar date. Production deploys are refused for the whole of each
+# listed day, in addition to the standing 07:30–10:00 IST window on school days (Monday to Saturday).
+# Add fee due dates, results days and exam days for every live school. Blank lines and # comments are ignored;
+# any other malformed line makes the check fail closed.
+#
+# Example:
+# 2026-11-10  # Term 2 fee due date (all schools)
