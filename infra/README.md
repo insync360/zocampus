@@ -44,7 +44,7 @@ terraform output state_bucket_name   # school-os-tfstate-<account id>
 
 - The state bucket is versioned (old state versions are kept 90 days), encrypted with SSE-S3, blocks all public access, denies requests that don't use TLS, and has `prevent_destroy`.
 - Locking uses Terraform's S3 lockfile (`use_lockfile = true`), so there is **no DynamoDB table**.
-- Bootstrap's own state is local (`infra/bootstrap/terraform.tfstate`, git-ignored). Keep it safe, or migrate it into the new bucket: add a `backend "s3"` block with `key = "bootstrap/terraform.tfstate"` and run `terraform init -migrate-state`.
+- **Applied 3 Oct 2026.** Bootstrap's state was migrated into the bucket it created (`bootstrap/terraform.tfstate`, see `infra/bootstrap/backend.tf`). From now on run `terraform init -backend-config="bucket=school-os-tfstate-<account id>"` in `infra/bootstrap`; a fresh plan shows no changes.
 
 ## 2. Plan and apply an environment
 
