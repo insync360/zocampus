@@ -1,0 +1,180 @@
+#!/bin/bash
+# School OS app server bootstrap (Amazon Linux 2023, ARM64). Rendered by
+# Terraform (modules/compute). Runs once, at first boot.
+#
+# Release contract (docs/backend/deploy.md): the instance boots the sha in
+# s3://<deploy bucket>/server/current from server/server-<sha>.tgz. Deploys
+# change server/current and replace instances with an ASG instance refresh;
+# nothing on a running instance polls it.
+set -euo pipefail
+exec >>/var/log/school-os-bootstrap.log 2>&1
+echo "bootstrap start $(date -Is)"
+
+# --- Packages: Node.js 22 and the CloudWatch agent (both from the AL2023 repos)
+dnf install -y nodejs22 amazon-cloudwatch-agent
+NODE_BIN=$(command -v node-22 || command -v node)
+echo "node: $NODE_BIN $($NODE_BIN --version)"
+
+# --- Service user and directories
+id schoolos >/dev/null 2>&1 || useradd --system --home-dir /opt/school-os --shell /sbin/nologin schoolos
+install -d -m 0755 /opt/school-os /opt/school-os/releases /opt/school-os/bin /opt/school-os/placeholder/dist
+install -d -m 0700 /etc/school-os
+install -d -m 0755 -o schoolos -g schoolos /var/log/school-os
+
+# --- Placeholder server: answers /api/health only while no release exists
+# yet (no server/current), so the very first instances are healthy and the
+# ASG doesn't churn before the first deploy. It reports release "placeholder",
+# which never satisfies the post-deploy smoke test.
+cat >/opt/school-os/placeholder/dist/index.js <<'JS'
+const http = require("node:http");
+const port = Number(process.env.PORT || 3000);
+http
+  .createServer((req, res) => {
+    const ok = req.url === "/api/health";
+    res.writeHead(ok ? 200 : 503, { "content-type": "application/json" });
+    res.end(JSON.stringify(ok ? { status: "ok", release: "placeholder" } : { error: "not_deployed" }));
+  })
+  .listen(port, () => console.log(JSON.stringify({ msg: "placeholder listening", port })));
+JS
+
+# --- Release script: boots the release named in server/current.
+cat >/opt/school-os/bin/boot-release.sh <<'RELEASE'
+#!/bin/bash
+set -euo pipefail
+REGION="${region}"
+PARAM_ROOT="${param_root}"
+BUCKET="${deploy_bucket}"
+PORT="${app_port}"
+BASE=/opt/school-os
+exec > >(tee -a /var/log/school-os/release.log) 2>&1
+echo "release start $(date -Is)"
+
+# Which sha? First ask whether server/current exists, with a listing of
+# exactly that key (the instance role may list only the prefix
+# "server/current"). Only a successful listing that finds nothing means
+# "nothing deployed yet" and starts the placeholder. Any error (access denied,
+# network, throttling) is retried and then fails the boot, so an instance never
+# goes healthy on the placeholder while a real release may exist.
+retry() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if "$@"; then return 0; fi
+    echo "attempt $attempt failed: $*" >&2
+    sleep $((attempt * 3))
+  done
+  return 1
+}
+# Exact-key match: counts only "server/current" itself, not e.g. "server/current.bak".
+COUNT=$(retry aws s3api list-objects-v2 --region "$REGION" --bucket "$BUCKET" --prefix server/current \
+  --no-paginate --query "length(Contents[?Key=='server/current'] || \`[]\`)" --output text) ||
+  { echo "cannot check s3://$BUCKET/server/current"; exit 1; }
+if [ "$COUNT" = "0" ]; then
+  SHA=none
+elif [ "$COUNT" = "1" ]; then
+  SHA=$(retry aws s3 cp --region "$REGION" --only-show-errors "s3://$BUCKET/server/current" - | tr -d '[:space:]') ||
+    { echo "cannot read s3://$BUCKET/server/current"; exit 1; }
+  if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "server/current does not hold a 40-character sha: '$SHA'"
+    exit 2
+  fi
+else
+  echo "unexpected listing result for server/current: '$COUNT'"
+  exit 1
+fi
+
+# Environment file from Parameter Store (/app/* -> NAME=value), decrypted.
+TMP=$(mktemp)
+aws ssm get-parameters-by-path --region "$REGION" --path "$PARAM_ROOT/app/" --recursive --with-decryption \
+  --query "Parameters[].[Name,Value]" --output text |
+  while IFS=$'\t' read -r name value; do printf '%s=%s\n' "$${name##*/}" "$value"; done >"$TMP"
+# The release the server runs. /api/health must report it as "release"
+# (Prompt 3 contract; scripts/deploy/smoke.sh requires it to equal the deployed
+# sha). The placeholder reports "placeholder".
+if [ "$SHA" = "none" ]; then echo "RELEASE_SHA=placeholder"; else echo "RELEASE_SHA=$SHA"; fi >>"$TMP"
+install -m 0600 -o root -g root "$TMP" /etc/school-os/env
+rm -f "$TMP"
+
+if [ "$SHA" = "none" ]; then
+  echo "no release yet (server/current missing): running the placeholder"
+  ln -sfn "$BASE/placeholder" "$BASE/current"
+else
+  # Archive layout (scripts/deploy/package-server.sh): package.json, dist/,
+  # node_modules/, REVISION at the root.
+  DIR="$BASE/releases/$SHA"
+  if [ ! -f "$DIR/dist/index.js" ]; then
+    rm -rf "$DIR.tmp" && mkdir -p "$DIR.tmp"
+    aws s3 cp --region "$REGION" --only-show-errors "s3://$BUCKET/server/server-$SHA.tgz" - |
+      tar -xz --no-same-owner -C "$DIR.tmp"
+    test -f "$DIR.tmp/dist/index.js" || { echo "artifact has no dist/index.js"; exit 3; }
+    test -f "$DIR.tmp/package.json" || { echo "artifact has no package.json"; exit 3; }
+    if [ -f "$DIR.tmp/REVISION" ] && [ "$(tr -d '[:space:]' <"$DIR.tmp/REVISION")" != "$SHA" ]; then
+      echo "artifact REVISION does not match $SHA"
+      exit 3
+    fi
+    rm -rf "$DIR" && mv "$DIR.tmp" "$DIR"
+  fi
+  ln -sfn "$DIR" "$BASE/current"
+fi
+
+systemctl daemon-reload
+systemctl enable school-os >/dev/null
+systemctl restart school-os
+
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
+    echo "healthy: $SHA"
+    exit 0
+  fi
+  sleep 2
+done
+echo "not healthy after 120 s: $SHA (the load balancer health check will fail and the ASG will replace this instance)"
+journalctl -u school-os -n 50 --no-pager || true
+exit 1
+RELEASE
+chmod 0755 /opt/school-os/bin/boot-release.sh
+
+# --- systemd service
+cat >/etc/systemd/system/school-os.service <<UNIT
+[Unit]
+Description=School OS API (${environment})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=schoolos
+Group=schoolos
+EnvironmentFile=/etc/school-os/env
+WorkingDirectory=/opt/school-os/current
+ExecStart=$NODE_BIN --enable-source-maps /opt/school-os/current/dist/index.js
+Restart=always
+RestartSec=2
+StandardOutput=append:/var/log/school-os/app.log
+StandardError=append:/var/log/school-os/app.log
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/school-os
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat >/etc/logrotate.d/school-os <<'ROTATE'
+/var/log/school-os/*.log {
+  daily
+  rotate 3
+  compress
+  missingok
+  notifempty
+  copytruncate
+}
+ROTATE
+
+# --- CloudWatch agent (config lives in Parameter Store)
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:${cw_config_name}"
+
+# --- Boot the current release
+/opt/school-os/bin/boot-release.sh
+echo "bootstrap done $(date -Is)"

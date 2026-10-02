@@ -1,0 +1,40 @@
+# Every push to main: run CI, then deploy that exact commit to staging.
+#
+# Why a reusable CI workflow instead of `workflow_run`: calling ci.yml as the first job makes the deploy depend on
+# CI for the same commit in the same run (one run to watch, one status on the commit, no second CI run on main).
+# workflow_run always runs the default branch's copy of this file, has to thread the tested commit through by hand
+# (workflow_run.head_sha), and must filter out CI runs from pull requests, forks included, before it deploys anything.
+name: Deploy staging
+
+on:
+  push:
+    branches: [main]
+  # Redeploy main by hand (for example after the infrastructure was rebuilt). Other branches are refused below.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Staging
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: staging
+      sha: ${{ github.sha }}
+      mode: build
+      # Staging runs one instance (max size 2): the replacement launches and must pass the health check before the
+      # old one is terminated, so a staging deploy has no outage. Matches infra/envs/staging/terraform.tfvars.
+      min_healthy_percentage: 100
+      max_healthy_percentage: 200
+      # A failed staging rollout only puts server/current back (no automatic rollback refresh).
+      auto_rollback: false

@@ -1,0 +1,112 @@
+# terraform test (plan only, no AWS calls): what the app servers' instance role may do.
+# Run: terraform -chdir=infra/modules/compute init -backend=false && terraform -chdir=infra/modules/compute test
+
+provider "aws" {
+  region                      = "ap-south-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+
+override_data {
+  target = data.aws_caller_identity.current
+  values = {
+    account_id = "111122223333"
+  }
+}
+
+variables {
+  environment           = "staging"
+  subnet_ids            = ["subnet-aaaa1111", "subnet-bbbb2222"]
+  app_security_group_id = "sg-0123456789abcdef0"
+  target_group_arns     = ["arn:aws:elasticloadbalancing:ap-south-1:111122223333:targetgroup/school-os-staging-app/abc"]
+  min_size              = 0
+  max_size              = 2
+  ami_id                = "ami-0cf36b0c962e50fd7"
+  deploy_bucket_name    = "school-os-staging-deploy-111122223333"
+  deploy_bucket_arn     = "arn:aws:s3:::school-os-staging-deploy-111122223333"
+  files_bucket_arn      = "arn:aws:s3:::school-os-staging-files-111122223333"
+  app_log_group_name    = "/school-os/staging/app"
+  system_log_group_name = "/school-os/staging/system"
+}
+
+run "instance_role_has_no_secret_or_key_access" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : [
+        for a in flatten([s.Action]) : !startswith(a, "secretsmanager:") && !startswith(a, "kms:")
+      ]
+    ]))
+    error_message = "the instance role must not read Secrets Manager (the RDS master password) or use KMS keys directly"
+  }
+
+  assert {
+    condition = (
+      length([for p in [aws_iam_role_policy_attachment.ssm_core.policy_arn, aws_iam_role_policy_attachment.cloudwatch_agent.policy_arn] : p if strcontains(p, "SecretsManager")]) == 0
+    )
+    error_message = "no Secrets Manager managed policy may be attached"
+  }
+}
+
+run "release_pointer_listing_is_limited_to_server_current" {
+  command = plan
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Condition.StringEquals["s3:prefix"] if s.Sid == "CheckReleasePointer"][0]
+      == "server/current"
+    )
+    error_message = "ListBucket on the deploy bucket must be conditioned on s3:prefix = server/current"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Action if s.Sid == "CheckReleasePointer"][0] == "s3:ListBucket"
+      && [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "CheckReleasePointer"][0] == "arn:aws:s3:::school-os-staging-deploy-111122223333"
+    )
+    error_message = "the listing grant must be ListBucket on the deploy bucket only"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "ReadReleases"][0]
+      == "arn:aws:s3:::school-os-staging-deploy-111122223333/server/*"
+    )
+    error_message = "release reads must be limited to server/* in the deploy bucket"
+  }
+
+  assert {
+    condition = (
+      length([for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s if contains(flatten([s.Action]), "s3:ListBucket") && s.Resource == "arn:aws:s3:::school-os-staging-deploy-111122223333" && s.Sid != "CheckReleasePointer"]) == 0
+    )
+    error_message = "no other statement may list the deploy bucket"
+  }
+}
+
+run "uses_the_pinned_ami" {
+  command = plan
+
+  assert {
+    condition     = aws_launch_template.app.image_id == "ami-0cf36b0c962e50fd7" && length(data.aws_ssm_parameter.al2023_arm64) == 0
+    error_message = "the launch template must use the pinned AMI, with no SSM lookup"
+  }
+
+  assert {
+    condition     = aws_launch_template.app.metadata_options[0].http_tokens == "required"
+    error_message = "IMDSv2 must be required"
+  }
+}
+
+run "requires_a_pinned_ami_or_the_opt_in" {
+  command = plan
+
+  variables {
+    ami_id = null
+  }
+
+  expect_failures = [var.ami_id]
+}
