@@ -33,9 +33,11 @@ resource "aws_db_parameter_group" "this" {
   family      = "postgres16"
   description = "School OS ${var.environment} PostgreSQL 16"
 
+  # Static parameter: RDS records it as pending-reboot, so declaring that avoids a permanent plan diff.
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
 
   # Log statements slower than 1 s (to CloudWatch via the postgresql log export).
