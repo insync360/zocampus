@@ -64,3 +64,12 @@ describe('systemClock', () => {
     expect(systemClock.todayIST()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
+
+describe('academicYearOf rejects impossible dates', () => {
+  it('rejects 30 February, 31 April and 29 February outside leap years', () => {
+    expect(() => academicYearOf('2027-02-30')).toThrow(/YYYY-MM-DD/)
+    expect(() => academicYearOf('2026-04-31')).toThrow(/YYYY-MM-DD/)
+    expect(() => academicYearOf('2027-02-29')).toThrow(/YYYY-MM-DD/)
+    expect(academicYearOf('2028-02-29')).toBe('2027-28')
+  })
+})

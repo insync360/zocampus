@@ -143,3 +143,74 @@ describe('redact on database errors', () => {
     expect(out.err.cause).toMatchObject({ code: '23505', detail: REDACTED, constraint: 'students_name_key' })
   })
 })
+
+describe('redaction nits', () => {
+  it('masks Aadhaar numbers, spaced or not', () => {
+    expect(redactText('aadhaar 2345 6789 0123 on file')).toBe('aadhaar [aadhaar] on file')
+    expect(redactText('id 234567890123.')).toBe('id [aadhaar].')
+    expect(redactText('2345-6789-0123')).toBe('[aadhaar]')
+    // Not Aadhaar: starts with 0 or 1, or is part of a longer number.
+    expect(redactText('ref 1234 5678 9012')).toBe('ref 1234 5678 9012')
+    expect(redactText('ts 17594000001234')).toBe('ts 17594000001234')
+  })
+
+  it('masks the values Postgres echoes back in error messages', () => {
+    expect(redactText('Key (full_name, dob)=(Ravi Kumar, 2014-05-01) already exists.')).toBe(
+      'Key (full_name, dob)=([redacted]) already exists.',
+    )
+    expect(redactText('invalid input syntax for type uuid: "Ravi Kumar"')).toBe(
+      'invalid input syntax for type uuid: "[redacted]"',
+    )
+    expect(redactText('invalid input value for enum fee_mode: "Ravi"')).toBe(
+      'invalid input value for enum fee_mode: "[redacted]"',
+    )
+  })
+
+  it('masks more Postgres echoes: expression keys, nested or unbalanced values, other rejected inputs', () => {
+    expect(redactText('Key (lower(full_name))=(ravi kumar) already exists.')).toBe(
+      'Key (lower(full_name))=([redacted]) already exists.',
+    )
+    expect(redactText('Key (name)=(Ravi (Kumar) already exists.')).toBe('Key (name)=([redacted]) already exists.')
+    expect(redactText('Key (a, b)=(x, (y, (z))) is not present in table "t".')).toBe(
+      'Key (a, b)=([redacted]) is not present in table "t".',
+    )
+    expect(redactText('Key (name)=(Ravi Kumar')).toBe('Key (name)=([redacted])')
+    expect(redactText('date/time field value out of range: "1990-31-12"')).toBe(
+      'date/time field value out of range: "[redacted]"',
+    )
+    expect(redactText('malformed array literal: "{Ravi"')).toBe('malformed array literal: "[redacted]"')
+    expect(redactText('value "99999999999" is out of range for type integer')).toBe(
+      'value "[redacted]" is out of range for type integer',
+    )
+    expect(redactText('invalid input syntax for type uuid: "Ravi" Kumar"')).toBe(
+      'invalid input syntax for type uuid: "[redacted]"',
+    )
+  })
+
+  it('masks Aadhaar with mixed separators or after an underscore', () => {
+    expect(redactText('2345-6789 0123')).toBe('[aadhaar]')
+    expect(redactText('aadhaar_2345 6789 0123')).toBe('aadhaar_[aadhaar]')
+  })
+
+  it('stays fast on huge inputs (bounded patterns, capped length)', () => {
+    for (const evil of ['1'.repeat(100_000), 'a'.repeat(100_000), 'Key ('.repeat(20_000), 'for type '.repeat(10_000)]) {
+      const started = performance.now()
+      redactText(evil)
+      expect(performance.now() - started).toBeLessThan(200)
+    }
+    expect(redactText('x'.repeat(10_000))).toMatch(/\.\.\.\[truncated\]$/)
+  })
+
+  it('drops request and query payloads whole', () => {
+    expect(
+      redact({ body: { note: 'x' }, payload: 'y', query: 'select', params: [1], headers: { a: 'b' }, ok: 1 }),
+    ).toEqual({
+      body: REDACTED,
+      payload: REDACTED,
+      query: REDACTED,
+      params: REDACTED,
+      headers: REDACTED,
+      ok: 1,
+    })
+  })
+})

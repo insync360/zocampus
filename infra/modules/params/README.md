@@ -9,6 +9,7 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 /school-os/<env>/app/AWS_REGION       ap-south-1
 /school-os/<env>/app/FILES_BUCKET     school-os-<env>-files-<account>
 /school-os/<env>/app/DATABASE_URL     postgres://app_user@<rds endpoint>:5432/school_os?sslmode=require   (no password)
+/school-os/<env>/app/TRUSTED_PROXY_HOPS  2   (CloudFront VPC origin -> internal ALB -> EC2; the API refuses to start in production without it)
 /school-os/<env>/infra/db_master_secret_arn  Secrets Manager ARN of the RDS master password
 ```
 

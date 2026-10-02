@@ -1,6 +1,6 @@
 // Background jobs on pg-boss (a job queue in Postgres; no Redis). It runs inside the API process on both servers;
-// pg-boss makes sure each scheduled run happens once across them. pg-boss creates and migrates its own schema
-// ("pgboss") on start.
+// pg-boss makes sure each scheduled run happens once across them. pg-boss's own schema ("pgboss"), the queues and
+// their schedules are created by the migrate step (migrateJobs), not by the app.
 //
 // Every queue retries with exponential backoff, and finished jobs, failed ones included, stay in pgboss.job for
 // 30 days so a failure can be inspected.
@@ -19,13 +19,22 @@ export const QUEUE_DEFAULTS = {
   deleteAfterSeconds: 30 * 24 * 60 * 60,
 } as const
 
-export interface RecurringJob {
+export interface JobSchedule {
   /** The queue name, also used in logs. */
   name: string
   /** Cron expression, evaluated in IST. */
   cron: string
+}
+
+export interface RecurringJob extends JobSchedule {
   run(): Promise<Record<string, unknown> | void>
 }
+
+/** The recurring jobs this build runs, without their code (all the migrate step needs). */
+export const JOB_SCHEDULES = {
+  idempotencyCleanup: { name: 'idempotency-cleanup', cron: '0 * * * *' }, // hourly
+  rateLimitCleanup: { name: 'rate-limit-cleanup', cron: '30 * * * *' }, // hourly, offset from the one above
+} as const satisfies Record<string, JobSchedule>
 
 export interface JobDeps {
   clock: Clock
@@ -36,20 +45,18 @@ export interface JobDeps {
 export function recurringJobs({ clock, stores }: JobDeps): RecurringJob[] {
   return [
     {
-      name: 'idempotency-cleanup',
-      cron: '0 * * * *', // hourly
+      ...JOB_SCHEDULES.idempotencyCleanup,
       run: async () => ({ deleted: await stores.idempotency.deleteExpired(clock.now()) }),
     },
     {
-      name: 'rate-limit-cleanup',
-      cron: '30 * * * *', // hourly, offset from the one above
+      ...JOB_SCHEDULES.rateLimitCleanup,
       run: async () => ({ deleted: await stores.rateLimit.deleteExpired(clock.now()) }),
     },
   ]
 }
 
 export interface Jobs {
-  /** Starts pg-boss, creates the queues and schedules, and starts the workers. Throws if the database is down. */
+  /** Starts pg-boss and the workers. Throws if the database is down or the migrate step hasn't run. */
   start(): Promise<void>
   /** Keeps calling start() with backoff until it works or stop() is called. Never throws. */
   startInBackground(): void
@@ -66,9 +73,79 @@ export interface JobsOptions {
   jobs: RecurringJob[]
   /** pg-boss's schema; "pgboss" by default, a throwaway one in integration tests. */
   schema?: string
+  /** How long stop() waits for an in-flight start before giving up on it. */
+  startWaitMs?: number
 }
 
-export function createJobs({ connectionString, log, jobs, schema = 'pgboss' }: JobsOptions): Jobs {
+export const DEFAULT_JOBS_SCHEMA = 'pgboss'
+
+function bossOptions(connectionString: string, schema: string, applicationName: string) {
+  return {
+    connectionString,
+    schema,
+    max: 4,
+    application_name: applicationName,
+    // Fail fast when the database is down, like the app's own pool.
+    connectionTimeoutMillis: 2_000,
+  }
+}
+
+/**
+ * Creates or upgrades pg-boss's schema and the queues and schedules this build uses. Runs in the migrate step (npm
+ * run db:migrate, node dist/migrate.js) as the migration role, so the app's database user needs no DDL rights: the
+ * app starts pg-boss with migrate: false and only works the queues.
+ */
+export async function migrateJobs({
+  connectionString,
+  jobs,
+  schema = DEFAULT_JOBS_SCHEMA,
+  bamTimeoutMs = 10 * 60_000,
+}: {
+  connectionString: string
+  jobs: readonly JobSchedule[]
+  schema?: string
+  bamTimeoutMs?: number
+}): Promise<void> {
+  const boss = new PgBoss({
+    ...bossOptions(connectionString, schema, 'school-os-migrate'),
+    migrate: true,
+    supervise: false,
+    // On, so pg-boss creates its own internal scheduling queue here rather than in the app.
+    schedule: true,
+    // Run any background index builds a pg-boss upgrade queued, promptly (they only run where migrate is on).
+    bamIntervalSeconds: 10, // the minimum pg-boss allows
+  })
+  boss.on('error', () => {}) // surfaced through start() and the calls below
+  try {
+    await boss.start()
+    for (const job of jobs) {
+      await boss.createQueue(job.name, QUEUE_DEFAULTS)
+      await boss.updateQueue(job.name, QUEUE_DEFAULTS)
+      await boss.schedule(job.name, job.cron, null, { tz: 'Asia/Kolkata' })
+    }
+    // Wait (bounded) for those background builds, so an upgrade's indexes exist before the app runs on it.
+    const deadline = Date.now() + bamTimeoutMs
+    for (;;) {
+      const open = (await boss.getBamStatus()).filter((s) => s.status === 'pending' || s.status === 'in_progress')
+      if (!open.length) break
+      if (Date.now() > deadline)
+        throw new Error('pg-boss background migrations did not finish in time; run migrate again')
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+    }
+    const failed = (await boss.getBamStatus()).filter((s) => s.status === 'failed')
+    if (failed.length) throw new Error(`pg-boss background migrations failed (${failed.length}); see ${schema}.bam`)
+  } finally {
+    await boss.stop({ graceful: false, close: true }).catch(() => {})
+  }
+}
+
+export function createJobs({
+  connectionString,
+  log,
+  jobs,
+  schema = DEFAULT_JOBS_SCHEMA,
+  startWaitMs = 3_000,
+}: JobsOptions): Jobs {
   const jobLog = log.child({ component: 'jobs' })
   let boss: PgBoss | undefined
   let running = false
@@ -76,13 +153,18 @@ export function createJobs({ connectionString, log, jobs, schema = 'pgboss' }: J
   let starting: Promise<void> | undefined
 
   async function startOnce() {
-    // A fresh instance per attempt: one that failed to start is not reused.
-    const instance = new PgBoss({ connectionString, schema, max: 4, application_name: 'school-os-jobs' })
+    // A fresh instance per attempt: one that failed to start is not reused. migrate: false, because the migrate step
+    // owns pg-boss's schema; reindex: false, because rebuilding indexes needs ownership the app's user doesn't have.
+    const instance = new PgBoss({
+      ...bossOptions(connectionString, schema, 'school-os-jobs'),
+      migrate: false,
+      reindex: false,
+    })
     instance.on('error', (error) => jobLog.error({ err: error }, 'job queue error'))
     instance.on('warning', (warning) => jobLog.warn({ warning }, 'job queue warning'))
     boss = instance
     try {
-      await startQueues(instance)
+      await startWorkers(instance)
     } catch (error) {
       boss = undefined
       await instance.stop({ graceful: false, close: true }).catch(() => {})
@@ -90,11 +172,16 @@ export function createJobs({ connectionString, log, jobs, schema = 'pgboss' }: J
     }
   }
 
-  async function startQueues(boss: PgBoss) {
+  async function startWorkers(boss: PgBoss) {
     await boss.start()
+    // stop() gave up waiting on this start: don't come alive after shutdown began (startOnce closes the instance).
+    if (stopping) throw new Error('job queue start abandoned: shutting down')
+    // The queues are created by migrateJobs(); work() doesn't check, so a queue missing (a new job, migrate not run
+    // yet) fails the start here, and /api/health/ready shows jobs: fail until the migrate step has run.
+    const missing = []
+    for (const job of jobs) if (!(await boss.getQueue(job.name))) missing.push(job.name)
+    if (missing.length) throw new Error(`job queues missing (run the migrate step): ${missing.join(', ')}`)
     for (const job of jobs) {
-      await boss.createQueue(job.name, QUEUE_DEFAULTS)
-      await boss.schedule(job.name, job.cron, null, { tz: 'Asia/Kolkata' })
       await boss.work(job.name, async ([item]) => {
         const started = performance.now()
         try {
@@ -110,6 +197,7 @@ export function createJobs({ connectionString, log, jobs, schema = 'pgboss' }: J
         }
       })
     }
+    if (stopping) throw new Error('job queue start abandoned: shutting down')
     running = true
     jobLog.info({ queues: jobs.map((j) => j.name) }, 'job queue started')
   }
@@ -140,10 +228,18 @@ export function createJobs({ connectionString, log, jobs, schema = 'pgboss' }: J
     },
     async stop(timeoutMs = 10_000) {
       stopping = true
-      await starting?.catch(() => {})
-      if (!running || !boss) return
+      // A start stuck on an unreachable database must not hold up shutdown.
+      if (starting) {
+        await Promise.race([
+          starting.catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, startWaitMs).unref()),
+        ])
+      }
+      const current = boss
+      // Not running: a start still in flight cleans up after itself when it fails or sees `stopping`.
+      if (!current || !running) return
       running = false
-      await boss.stop({ graceful: true, timeout: timeoutMs, close: true })
+      await current.stop({ graceful: true, timeout: timeoutMs, close: true })
       jobLog.info('job queue stopped')
     },
   }

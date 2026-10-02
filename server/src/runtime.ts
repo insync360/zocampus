@@ -38,6 +38,14 @@ export function createRuntime({
   jobsSchema,
 }: RuntimeOptions): Runtime {
   const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
+  const healthPool = createPool({
+    connectionString: config.databaseUrl,
+    log,
+    searchPath,
+    max: 1,
+    statementTimeoutMs: 2_000,
+    applicationName: 'school-os-health',
+  })
   const db = createDatabase(pool)
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const jobs = createJobs({
@@ -52,6 +60,7 @@ export function createRuntime({
     log,
     startedAt: clock.now(),
     pool,
+    healthPool,
     db,
     stores,
     jobs,
@@ -63,7 +72,7 @@ export function createRuntime({
     jobs,
     async close() {
       await jobs.stop()
-      await pool.end()
+      await Promise.all([pool.end(), healthPool.end()])
     },
   }
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Context } from 'hono'
 import { afterEach, describe, expect, it } from 'vitest'
 import { clientIp } from '../http/client-ip'
@@ -23,9 +24,16 @@ describe('fixedWindow', () => {
 
 describe('rateLimitKey', () => {
   it('hashes the subject so raw IPs and ids are never stored', () => {
-    const key = rateLimitKey({ name: 'otp', limit: 5, windowSeconds: 60, by: 'ip' }, '203.0.113.9')
+    const key = rateLimitKey('k'.repeat(32), { name: 'otp', limit: 5, windowSeconds: 60, by: 'ip' }, '203.0.113.9')
     expect(key).toMatch(/^[0-9a-f]{64}$/)
-    expect(key).not.toBe(rateLimitKey({ name: 'login', limit: 5, windowSeconds: 60, by: 'ip' }, '203.0.113.9'))
+    expect(key).not.toBe(
+      rateLimitKey('k'.repeat(32), { name: 'login', limit: 5, windowSeconds: 60, by: 'ip' }, '203.0.113.9'),
+    )
+    // Keyed: without the secret the IP can't be recovered by hashing every address.
+    expect(key).not.toBe(
+      rateLimitKey('z'.repeat(32), { name: 'otp', limit: 5, windowSeconds: 60, by: 'ip' }, '203.0.113.9'),
+    )
+    expect(key).not.toBe(createHash('sha256').update('otp:ip:203.0.113.9').digest('hex'))
   })
 })
 

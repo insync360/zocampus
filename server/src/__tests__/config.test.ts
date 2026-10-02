@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ConfigError, loadConfig } from '../config'
+import { ConfigError, DEV_IP_HASH_SECRET, loadConfig } from '../config'
 
 const base = { DATABASE_URL: 'postgres://u:secret-password@localhost:5432/db' }
 
@@ -15,28 +15,31 @@ describe('loadConfig', () => {
       sentryDsn: undefined,
       appOrigins: [],
       trustedProxyHops: 0,
+      ipHashSecret: DEV_IP_HASH_SECRET,
     })
   })
 
   it('reads every variable', () => {
     const config = loadConfig({
       ...base,
-      NODE_ENV: 'production',
+      NODE_ENV: 'test',
       PORT: '8080',
       LOG_LEVEL: 'warn',
       RELEASE_SHA: 'a'.repeat(40),
       SENTRY_DSN: 'https://abc@o1.ingest.sentry.io/2',
       APP_ORIGINS: 'https://demo.schoolos.in, http://localhost:5173',
       TRUSTED_PROXY_HOPS: '2',
+      IP_HASH_SECRET: 's'.repeat(40),
     })
     expect(config).toMatchObject({
-      nodeEnv: 'production',
+      nodeEnv: 'test',
       port: 8080,
       logLevel: 'warn',
       releaseSha: 'a'.repeat(40),
       sentryDsn: 'https://abc@o1.ingest.sentry.io/2',
       appOrigins: ['https://demo.schoolos.in', 'http://localhost:5173'],
       trustedProxyHops: 2,
+      ipHashSecret: 's'.repeat(40),
     })
   })
 
@@ -76,5 +79,47 @@ describe('loadConfig', () => {
   it('rejects an out-of-range port and an unknown log level', () => {
     expect(() => loadConfig({ ...base, PORT: '70000' })).toThrow(/PORT/)
     expect(() => loadConfig({ ...base, LOG_LEVEL: 'loud' })).toThrow(/LOG_LEVEL/)
+  })
+})
+
+describe('loadConfig in production', () => {
+  const prod = {
+    ...base,
+    NODE_ENV: 'production',
+    TRUSTED_PROXY_HOPS: '2',
+    IP_HASH_SECRET: 'p'.repeat(32),
+  }
+
+  it('accepts a complete production configuration', () => {
+    expect(loadConfig(prod)).toMatchObject({ nodeEnv: 'production', trustedProxyHops: 2, ipHashSecret: 'p'.repeat(32) })
+  })
+
+  it('refuses to start without TRUSTED_PROXY_HOPS', () => {
+    expect(() => loadConfig({ ...prod, TRUSTED_PROXY_HOPS: undefined })).toThrow(
+      /TRUSTED_PROXY_HOPS: is required in production/,
+    )
+    expect(() => loadConfig({ ...prod, TRUSTED_PROXY_HOPS: '' })).toThrow(/TRUSTED_PROXY_HOPS/)
+    // 0 is an explicit choice and allowed.
+    expect(loadConfig({ ...prod, TRUSTED_PROXY_HOPS: '0' }).trustedProxyHops).toBe(0)
+  })
+
+  it('requires an IP_HASH_SECRET of at least 32 bytes', () => {
+    expect(() => loadConfig({ ...prod, IP_HASH_SECRET: undefined })).toThrow(
+      /IP_HASH_SECRET: is required in production/,
+    )
+    expect(() => loadConfig({ ...prod, IP_HASH_SECRET: 'short' })).toThrow(/IP_HASH_SECRET: must be at least 32 bytes/)
+  })
+
+  it('allows only https origins for CORS', () => {
+    expect(() => loadConfig({ ...prod, APP_ORIGINS: 'https://a.example,http://b.example' })).toThrow(
+      /APP_ORIGINS: must be https in production/,
+    )
+    expect(loadConfig({ ...prod, APP_ORIGINS: 'https://a.example' }).appOrigins).toEqual(['https://a.example'])
+  })
+
+  it('never echoes the secret in the error', () => {
+    expect(() => loadConfig({ ...prod, IP_HASH_SECRET: 'tiny-secret-value' })).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('tiny-secret-value') }),
+    )
   })
 })

@@ -36,17 +36,38 @@ const embedMigrations = {
   },
 }
 
-await build({
-  absWorkingDir: serverDir,
-  entryPoints: { index: 'src/index.ts', migrate: 'src/db/migrate-cli.ts' },
-  outdir: 'dist',
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  target: 'node22',
-  packages: 'external',
-  tsconfig: 'tsconfig.json',
-  sourcemap: true,
-  logLevel: 'info',
-  plugins: [embedMigrations],
-})
+// The runtime dependencies stay external: the release ships them in node_modules. @sentry/* is the exception: it
+// is bundled (and is a devDependency), because the published @sentry/node also drags its build-time tooling (the
+// sentry CLI, a native parser) into a production install. Bundling keeps only the code the server can reach, and
+// the bundle loads it only when SENTRY_DSN is set (a dynamic import, split into its own chunk).
+const serverPackage = JSON.parse(readFileSync(join(serverDir, 'package.json'), 'utf8'))
+const external = Object.keys(serverPackage.dependencies ?? {}).flatMap((name) => [name, `${name}/*`])
+
+/** esbuild options for the server bundle; tests build the same way. */
+export function serverBuildOptions(overrides = {}) {
+  return {
+    absWorkingDir: serverDir,
+    entryPoints: { index: 'src/index.ts', migrate: 'src/db/migrate-cli.ts' },
+    outdir: 'dist',
+    bundle: true,
+    splitting: true,
+    chunkNames: 'chunks/[name]-[hash]',
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    external,
+    // Bundled CommonJS code (Sentry's dependencies) calls require(); give the ESM bundle one.
+    banner: {
+      js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+    },
+    tsconfig: 'tsconfig.json',
+    sourcemap: true,
+    logLevel: 'info',
+    plugins: [embedMigrations],
+    ...overrides,
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  await build(serverBuildOptions())
+}

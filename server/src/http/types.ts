@@ -7,7 +7,7 @@ import type { Migration } from '../db/migrator'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
-import type { IdempotencyStore } from './idempotency'
+import type { ClaimRef, IdempotencyStore } from './idempotency'
 import type { RateLimitStore } from './rate-limit'
 
 /** Everything the app needs from outside, injected so tests can fix the clock and swap the database or stores. */
@@ -18,6 +18,8 @@ export interface AppDeps {
   /** When the process started (for /api/health uptime and /api/version). */
   startedAt: Date
   pool: Pool
+  /** One connection with short timeouts, for /api/health/ready only. */
+  healthPool: Pool
   db: Database
   stores: {
     idempotency: IdempotencyStore
@@ -37,6 +39,8 @@ export interface AppVariables {
   /** Set by the sign-in middleware (Prompt 5). */
   userId?: string
   schoolId?: string
+  /** Set by idempotent() for completeIdempotentIn(). */
+  idempotencyClaim?: ClaimRef
 }
 
 export interface AppEnv {

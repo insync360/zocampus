@@ -10,7 +10,8 @@ export type { Logger }
 export interface LoggerOptions {
   level: LogLevel
   release: string
-  /** Where to write; stdout by default (systemd sends it to the journal and on to CloudWatch). */
+  /** Where to write; stdout by default. systemd appends it to /var/log/school-os/app.log, which the CloudWatch agent
+   * ships to /school-os/<env>/app. */
   destination?: DestinationStream
 }
 
@@ -44,7 +45,14 @@ export function createLogger({ level, release, destination }: LoggerOptions): Lo
           ) {
             out = [first, (first as { err: Error }).err.message, ...rest]
           }
-          const masked = out.map((arg) => (typeof arg === 'string' ? redactErrorText(arg) : arg))
+          // Strings are masked as text; objects after the first are printf arguments (%o, %j), masked as objects.
+          const masked = out.map((arg, index) =>
+            typeof arg === 'string'
+              ? redactErrorText(arg)
+              : index > 0 && arg !== null && typeof arg === 'object'
+                ? redact(arg)
+                : arg,
+          )
           return method.apply(this, masked as Parameters<typeof method>)
         },
       },

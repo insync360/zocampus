@@ -1,15 +1,34 @@
 // Postgres implementations of the idempotency and rate-limit stores (the contracts live next to their middleware in
 // src/http). Times always come from the caller's clock, never from the database's now(), so tests control them.
 import { and, eq, lte, or, sql } from 'drizzle-orm'
-import type { ClaimInput, ClaimRef, ClaimResult, IdempotencyStore, StoredResponse } from '../http/idempotency'
+import {
+  IdempotencyClaimLostError,
+  type ClaimInput,
+  type ClaimRef,
+  type ClaimResult,
+  type IdempotencyStore,
+  type StoredResponse,
+} from '../http/idempotency'
 import type { RateLimitStore } from '../http/rate-limit'
-import type { Database } from './pool'
+import type { Database, Transaction } from './pool'
 import { idempotencyKeys, rateLimitCounters } from './schema'
 
 /** The row is still this request's claim (not completed, not taken over by a retry). */
 function mine({ scope, key, claimId }: ClaimRef) {
   const t = idempotencyKeys
   return and(eq(t.scope, scope), eq(t.key, key), eq(t.claimId, claimId), eq(t.status, 'in_progress'))
+}
+
+function completeWith(db: Database | Transaction, claim: ClaimRef, response: StoredResponse) {
+  return db
+    .update(idempotencyKeys)
+    .set({
+      status: 'completed',
+      responseStatus: response.status,
+      responseBody: response.body,
+      responseContentType: response.contentType,
+    })
+    .where(mine(claim))
 }
 
 export class PgIdempotencyStore implements IdempotencyStore {
@@ -73,16 +92,14 @@ export class PgIdempotencyStore implements IdempotencyStore {
   }
 
   async complete(claim: ClaimRef, response: StoredResponse): Promise<void> {
-    const t = idempotencyKeys
-    await this.db
-      .update(t)
-      .set({
-        status: 'completed',
-        responseStatus: response.status,
-        responseBody: response.body,
-        responseContentType: response.contentType,
-      })
-      .where(mine(claim))
+    await completeWith(this.db, claim, response)
+  }
+
+  async completeIn(tx: Transaction, claim: ClaimRef, response: StoredResponse): Promise<void> {
+    const result = await completeWith(tx, claim, response)
+    // 0 rows: a retry took the claim over (this request outlived the takeover timeout) and may be writing too. Throw,
+    // so this request's transaction rolls back instead of committing a second write.
+    if (!result.rowCount) throw new IdempotencyClaimLostError()
   }
 
   async release(claim: ClaimRef): Promise<void> {

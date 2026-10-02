@@ -4,9 +4,9 @@
 // Routes opt in, with their own limits:
 //   router.post('/otp', rateLimit({ name: 'otp', limit: 5, windowSeconds: 900, by: 'ip' }), handler)
 // A rule `by: 'user'` applies only once someone is signed in (Prompt 5 sets userId).
-import { createHash } from 'node:crypto'
 import type { MiddlewareHandler } from 'hono'
 import { AppError } from '../lib/errors'
+import { keyedHash } from '../lib/keyed-hash'
 import { clientIp } from './client-ip'
 import type { AppEnv } from './types'
 
@@ -37,9 +37,9 @@ export function fixedWindow(nowMs: number, windowSeconds: number): Window {
   return { start: new Date(start), end: new Date(start + size) }
 }
 
-/** The counter key. Hashed, so the table never holds raw IP addresses or user ids. */
-export function rateLimitKey(rule: RateLimitRule, subject: string): string {
-  return createHash('sha256').update(`${rule.name}:${rule.by}:${subject}`).digest('hex')
+/** The counter key: an HMAC, so the table never holds raw IP addresses or user ids, nor reversible hashes of them. */
+export function rateLimitKey(secret: string, rule: RateLimitRule, subject: string): string {
+  return keyedHash(secret, `${rule.name}:${rule.by}:${subject}`)
 }
 
 export function rateLimit(...rules: RateLimitRule[]): MiddlewareHandler<AppEnv> {
@@ -55,7 +55,7 @@ export function rateLimit(...rules: RateLimitRule[]): MiddlewareHandler<AppEnv> 
       const window = fixedWindow(nowMs, rule.windowSeconds)
       let count: number
       try {
-        count = await stores.rateLimit.hit(rateLimitKey(rule, subject), window.start, window.end)
+        count = await stores.rateLimit.hit(rateLimitKey(config.ipHashSecret, rule, subject), window.start, window.end)
       } catch (error) {
         // Fail open: a counter we can't reach shouldn't take the API down with it. The request still needs the
         // database for its real work, so a database outage fails it there instead.

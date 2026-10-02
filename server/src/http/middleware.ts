@@ -33,8 +33,9 @@ export function requestLog(): MiddlewareHandler<AppEnv> {
       path: c.req.path,
       status,
       durationMs: Math.round((performance.now() - started) * 10) / 10,
-      schoolId: c.var.schoolId,
-      userId: c.var.userId,
+      // snake_case, as CLAUDE.md names them for log queries.
+      school_id: c.var.schoolId,
+      user_id: c.var.userId,
     }
     // The load balancer polls /api/health every 15 s per server; keep that out of the normal log level.
     // (A 503 from /api/health/ready while staging's database sleeps is expected, not an error.)
@@ -52,6 +53,8 @@ export function securityHeaders(): MiddlewareHandler<AppEnv> {
     c.header('x-content-type-options', 'nosniff')
     c.header('referrer-policy', 'no-referrer')
     c.header('x-frame-options', 'DENY')
+    c.header('cross-origin-resource-policy', 'same-origin')
+    c.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()')
     c.header('cross-origin-opener-policy', 'same-origin')
     // API responses are per user; nothing in between may cache them.
     if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store')

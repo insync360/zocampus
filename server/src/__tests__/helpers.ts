@@ -30,6 +30,7 @@ export function recordingReporter() {
   const captured: { error: unknown; tags: Record<string, string | undefined> | undefined }[] = []
   const reporter: ErrorReporter = {
     capture: (error, tags) => captured.push({ error, tags }),
+    flush: async () => {},
     close: async () => {},
   }
   return { captured, reporter }
@@ -49,6 +50,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
   const log = createLogger({ level: 'debug', release: config.releaseSha, destination: logs.destination })
   const { captured, reporter } = recordingReporter()
   const pool = createPool({ connectionString: config.databaseUrl, log })
+  const healthPool = createPool({ connectionString: config.databaseUrl, log, max: 1, statementTimeoutMs: 2_000 })
   const stores = { idempotency: new MemoryIdempotencyStore(), rateLimit: new MemoryRateLimitStore() }
   const deps: AppDeps = {
     config,
@@ -56,6 +58,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     log,
     startedAt: new Date(Date.parse(TEST_NOW) - 90_000),
     pool,
+    healthPool,
     db: createDatabase(pool),
     stores,
     jobs: { isRunning: () => true },
@@ -64,5 +67,15 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     ...overrides,
   }
   const app = createApp(deps, options)
-  return { app, deps, clock, logs: logs.lines, captured, stores, close: () => pool.end() }
+  return {
+    app,
+    deps,
+    clock,
+    logs: logs.lines,
+    captured,
+    stores,
+    close: async () => {
+      await Promise.all([pool.end(), healthPool.end()])
+    },
+  }
 }

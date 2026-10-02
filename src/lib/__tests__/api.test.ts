@@ -137,6 +137,23 @@ describe('api client', () => {
     expect(await timedOut.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ name: 'TimeoutError' })
   })
 
+  it('puts the Idempotency-Key on the error, so a retry can reuse it', async () => {
+    const failing = setup(json(503, { error: { code: 'service_unavailable', message: 'Down' } }))
+    const error = (await failing.api.post('/v1/a', {}).catch((e: unknown) => e)) as ApiError
+    expect(error.idempotencyKey).toBe(failing.keys[0])
+    const offline = setup(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    const offlineError = (await offline.api.post('/v1/a', {}, { idempotencyKey: 'k-1' }).catch((e: unknown) => e)) as ApiError
+    expect(offlineError).toMatchObject({ code: 'network_error', idempotencyKey: 'k-1' })
+    // A 502 page from the load balancer (not our JSON) is exactly when the client must retry with the same key.
+    const gateway = setup(new Response('<html>502 Bad Gateway</html>', { status: 502 }))
+    const gatewayError = (await gateway.api.post('/v1/a', {}).catch((e: unknown) => e)) as ApiError
+    expect(gatewayError).toMatchObject({ code: 'http_error', status: 502, idempotencyKey: gateway.keys[0] })
+    const read = setup(json(404, { error: { code: 'not_found', message: 'x' } }))
+    expect(((await read.api.get('/v1/a').catch((e: unknown) => e)) as ApiError).idempotencyKey).toBeNull()
+  })
+
   it('passes an abort signal through', async () => {
     const { api, call } = setup(json(200, {}))
     const controller = new AbortController()

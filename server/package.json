@@ -14,13 +14,13 @@
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@sentry/node": "11.4.0",
     "@types/pg": "8.23.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15"
   },
   "dependencies": {
     "@hono/node-server": "2.1.3",
-    "@sentry/node": "11.4.0",
     "drizzle-orm": "0.45.3",
     "hono": "4.13.12",
     "pg": "8.23.1",

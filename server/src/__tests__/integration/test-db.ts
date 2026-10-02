@@ -6,6 +6,7 @@ import pg from 'pg'
 import { loadConfig } from '../../config'
 import { readMigrationFiles } from '../../db/migration-files'
 import { migrate, parseMigrations } from '../../db/migrator'
+import { JOB_SCHEDULES, migrateJobs } from '../../jobs'
 import { createRuntime, type Runtime } from '../../runtime'
 import { fixedClock, type FixedClock } from '../../lib/clock'
 import { createLogger } from '../../lib/logger'
@@ -28,7 +29,10 @@ export async function createTestSchema({ migrated = true } = {}): Promise<TestDa
   const admin = new pg.Pool({ connectionString: TEST_DATABASE_URL, max: 1 })
   await admin.query(`CREATE SCHEMA ${schema}`)
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL, max: 4, options: `-c search_path=${schema}` })
-  if (migrated) await migrate(pool, parseMigrations(readMigrationFiles()), () => {})
+  if (migrated) {
+    await migrate(pool, parseMigrations(readMigrationFiles()), () => {})
+    await migrateJobs({ connectionString: TEST_DATABASE_URL, jobs: Object.values(JOB_SCHEDULES), schema: jobsSchema })
+  }
   return {
     schema,
     jobsSchema,
