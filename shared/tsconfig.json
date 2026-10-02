@@ -1,0 +1,29 @@
+{
+  // Enforces that shared/ is pure TypeScript: no DOM and no Node types, so `tsc -b` fails if
+  // code here reaches for window, document, process, Buffer and the like.
+  "compilerOptions": {
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": "../node_modules/.tmp/shared",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.shared.tsbuildinfo",
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "types": [],
+    "module": "ESNext",
+    "skipLibCheck": true,
+
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["__tests__"]
+}

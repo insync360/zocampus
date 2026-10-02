@@ -12,6 +12,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
+import type { StatusKey } from '@shared/types/status'
 
 export type ModuleKey = 'adm' | 'stu' | 'att' | 'aca' | 'fin' | 'hr' | 'com' | 'ops' | 'rep' | 'ai'
 
@@ -71,7 +72,8 @@ export const EVENT_STYLE: Record<EventTypeKey, { label: string; dot: string; chi
   fee_due: { label: 'Fee due', dot: 'bg-fin', chip: 'bg-fin-tint text-fin' },
 }
 
-export type StatusKey = 'good' | 'warn' | 'bad' | 'neutral'
+// Lives in shared/ (the grade rules use it); re-exported so app imports don't change.
+export type { StatusKey } from '@shared/types/status'
 
 export const STATUS: Record<StatusKey, { label: string; hex: string; dot: string; text: string; pill: string }> = {
   good: { label: 'Good', hex: '#16A34A', dot: 'bg-good', text: 'text-good', pill: 'bg-good/10 ring-good/25' },

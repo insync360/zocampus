@@ -1,7 +1,12 @@
 // Mock data types. Dates are ISO strings ("2026-09-10"); times are "HH:mm" (24h), formatted with formatTime().
 // Fields named …Pct are 0–100 (94 means 94%). Rates in SchoolStats are fractions (0.945). pct() takes a fraction.
 
-export type ISODate = string
+import type { ISODate } from '@shared/types/common'
+import type { FeeInstalment, FeeStatus } from '@shared/types/fees'
+
+// Moved to shared/ (used by the app and the server); re-exported so app imports don't change.
+export type { ISODate } from '@shared/types/common'
+export type { FeeInstalment, FeeStatus, Payment, PaymentMode } from '@shared/types/fees'
 
 export interface LineItem {
   name: string
@@ -51,7 +56,6 @@ export interface Subject {
 }
 
 export type Gender = 'M' | 'F'
-export type FeeStatus = 'paid' | 'due' | 'overdue'
 
 export interface Student {
   id: string
@@ -261,19 +265,6 @@ export interface FeeStructure {
   instalments: { name: string; dueDate: ISODate; amount: number }[]
 }
 
-export interface FeeInstalment {
-  /** "Term 1" */
-  name: string
-  dueDate: ISODate
-  amount: number
-  status: FeeStatus
-  /** Amount paid so far towards a part-paid instalment (status stays due/overdue until covered). */
-  paidAmount?: number
-  paidOn?: ISODate
-  /** Latest receipt that paid towards this instalment. */
-  receiptNo?: string
-}
-
 export interface FeeAccount {
   studentId: string
   /** Fee heads that apply to this student (Transport only for bus users). */
@@ -283,29 +274,6 @@ export interface FeeAccount {
   due: number
   concessions: LineItem[]
   instalments: FeeInstalment[]
-}
-
-export type PaymentMode = 'upi' | 'card' | 'netbanking' | 'cash' | 'cheque' | 'dd'
-
-export interface Payment {
-  id: string
-  studentId: string
-  date: ISODate
-  amount: number
-  mode: PaymentMode
-  receiptNo: string
-  /** What it paid for, e.g. "Term 2" or "Term 3 (part)" */
-  head: string
-  status: 'success' | 'pending' | 'failed'
-  /** "11:05" for payments made in the app */
-  time?: string
-  /** Where it was taken. Unset on older records: cash, cheque and DD count as counter, the rest as online. */
-  channel?: 'online' | 'counter'
-  /** Staff id of the cashier (counter payments). */
-  collectedBy?: string
-  /** Cheque / DD number, UPI transaction id or card approval code. */
-  reference?: string
-  remarks?: string
 }
 
 export type Channel = 'push' | 'whatsapp' | 'sms'
