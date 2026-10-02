@@ -1,12 +1,61 @@
-# School OS — UI build
+# School OS (repo: zocampus)
 
 One app. One school. Everything in one place.
 
-School OS runs the day-to-day operation of an Indian K-12 school. **This repo is UI only, with mock data**: no backend, no auth, no API calls. Every screen must be fully clickable using local state. Backend wiring (Supabase or a custom API) is a separate, later playbook.
+School OS runs the day-to-day operation of an Indian K-12 school. **The UI is complete** (Prompts 0–35, mock data, no backend). **From 2 Oct 2026 we are in the backend phase**: turning it into a production-grade, multi-school product. The rules in "Backend phase" below apply to all new work and take precedence over the UI-phase rules further down.
 
-## How this project is built
+## Backend phase: how we work
 
-The UI is built from a numbered prompt playbook (Prompts 0–35), **one prompt per message, in order**.
+### Where things stand
+- **Status board** (live Kanban, updated by the main session): https://claude.ai/artifact/Bp8AgogGMoKZjgQEv2J8iB
+- **Design spec:** `docs/superpowers/specs/2026-10-02-backend-platform-design.md` (written once the user approves the plan). Then an implementation plan in `docs/superpowers/plans/`. Read both before starting any backend task.
+- **Decisions agreed so far:** 10 schools at launch, ₹10,000 per school per month, 80–85% margin target. One customer = one school. Lean AWS in Mumbai (`ap-south-1`): CloudFront + S3 for the app, Node 22 + Hono API on EC2 (2 instances behind a load balancer), RDS Postgres 16, S3 for files, SES for email, pg-boss for jobs (no Redis, no NAT gateway). Better Auth (parents: phone OTP; staff: password; platform team: password + 2FA). A platform console (`/platform`) for onboarding, the school lifecycle (Draft → Setup → UAT → Handover → Live → Suspended), usage and cost per school, and GST invoices. Messaging is push first; SMS and WhatsApp are capped per school and billed with a 20% markup. 11–12 week plan. Deferred to v1.1: admissions, transport, library, gate, Ask AI over real data, TDS engine.
+
+### Sessions and parallel work
+- **The main session is the orchestrator.** It owns this file, the spec, the plan, the status board, and merges into `main`. It keeps its context for decisions and coordination: it delegates broad reading and implementation to subagents and reads their conclusions, not file dumps.
+- **Work runs in parallel by default.** Each plan task goes to a subagent in its own git worktree: `../zocampus-wt/<task-id>` on branch `be/<area>/<task-id>`. Run independent tasks at the same time; run tasks that touch the same files, the same migration sequence or the same shared types one after another.
+- **Every subagent brief includes:** the task id, the spec and plan sections it implements, the files it owns, the acceptance criteria, the tests it must write, and "do not edit CLAUDE.md, the spec or the board". It reports back with what changed, the commands it ran with their real output, and open questions.
+- **The main session verifies before merging.** It re-runs the checks itself and reads the diff; a subagent's "done" is a claim, not evidence.
+- **Database migrations** are created on one branch at a time and numbered by the main session at merge, so parallel branches never collide.
+- When a choice belongs to the user (scope, money, vendors, legal, anything outward-facing), stop, put the card in **Decision pending** with the question, and ask. Don't guess.
+
+### Definition of done (every task)
+1. **Tests first** for business rules (TDD), then the code.
+2. Typecheck, lint, unit and integration tests pass, locally and in CI.
+3. **Code review, always.** Run a review of the diff (the `code-review` skill, or a reviewer subagent that didn't write the code). Fix every correctness, security and data-safety finding, then review again. Nothing merges with open findings.
+4. **Check it in the real browser.** Any change a user can see is verified with Claude in Chrome (the user has granted access) against dev or staging: the golden path and at least one failure path, as each affected role, with a clean console. Record a GIF for flows the user should review. Work in a new tab; never touch the user's other tabs; never make a real payment or send a real message.
+5. Merge to `main` (one squashed commit per task, with the attribution lines) and update the status board.
+6. Deploy to staging automatically. **Production deploys and `git push` need the user's OK** until the user says otherwise, and only inside the deploy window (never 7:30–10:00 am on school days, fee due dates or results days).
+
+### Production-grade engineering standards
+- **TypeScript strict**, no `any`. Validate every API input with zod. Types and business rules shared by the app and the API live in one shared folder, written once.
+- **School isolation:** `school_id` comes from the session, never from the request. Every school table has row-level security and a `school_id`-leading index. Every new table or endpoint gets a cross-school leak test (school A must never read or write school B).
+- **Permissions:** every endpoint calls `can(user, action, record)` (role + scope + state). Hiding a button in the UI is not security.
+- **Money:** integer paise. The fee ledger is append-only. Receipt and invoice numbers are gapless, taken from a locked counter inside the same transaction. Never edit or delete a financial record; reverse it with a reason.
+- **Writes:** one transaction each, with an idempotency key. Payment webhooks are signature-checked and idempotent; the browser saying "success" is never proof of payment.
+- **Audit:** every sensitive write records who, what, before, after and when.
+- **Migrations:** forward-only and compatible with the previous release (expand, migrate, then contract). Never edit a merged migration.
+- **Time:** IST and the April–March academic year. Server code takes an injected clock so tests can fix the date.
+- **Secrets** never enter the repo (only `.env.example`); they live in Parameter Store. Staging can never send to a real phone or email.
+- **Logs** are structured JSON with `school_id` and a request id, with phone numbers, emails and names masked. Errors use typed codes; clients never see stack traces.
+- **Dependencies:** no new package without a stated reason; pin versions and audit them.
+- **Code shape:** follow existing patterns, keep files focused (split anything heading past ~400 lines), paginate lists, avoid N+1 queries. When wiring the UI to the API, keep the existing selector and store-action names so screens barely change.
+
+### Testing
+- Unit tests (Vitest) for the money, payroll, grading and permission rules.
+- Integration tests against a real Postgres (Docker), including the cross-school leak suite, concurrent receipt numbering and webhook replay.
+- End-to-end tests (Playwright) built from the five demo scripts in `README.md`, run against staging.
+- A k6 load test of the 8 am attendance peak before any school goes live.
+- Report results as they are: paste the failing output, and say what was not tested.
+
+### Status board
+- Update it at every transition, using the `ArtifactData` tool on the board URL above (`tasks` collection, `meta/board` document; write with `if_version`, and use `batch` for several cards).
+- Lanes: **To do** → **In progress** (work started) → **Completed** (code done and reviewed) → **In testing** → **Testing completed** (tests and the Chrome check passed) → **Deployed** (say which environment in the note). **Decision pending** needs a `question` for the user. **Paused** needs a reason in the note.
+- Set `owner` (main, a subagent's task id, or you), `area`, `week` and `updatedAt` (real time, ISO). Add a line to `meta/board.activity` (newest first, keep the last 40) and keep `meta/board.phase` current.
+
+## How the UI was built (Prompts 0–35, complete)
+
+The UI was built from a numbered prompt playbook (Prompts 0–35), **one prompt per message, in order**. These rules still apply to UI fixes made during the backend phase, except where "Backend phase" above says otherwise.
 
 - Prompt 0 (product context) is the source of truth for colours, names and layouts. If a later request seems to contradict it, follow this file and flag the conflict.
 - Build **only** the screen or component the current prompt asks for. Do not touch other routes, and do not restyle existing screens.
