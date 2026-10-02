@@ -21,11 +21,12 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true,
 
-    // Same aliases as the app: @shared/ → shared/, and @/ → src/ (code in shared/ may import types from the app).
+    // @shared/ → shared/. There is deliberately no @/ alias: the server must never import the React app.
     "paths": {
-      "@shared/*": ["../shared/*"],
-      "@/*": ["../src/*"]
-    }
+      "@shared/*": ["../shared/*"]
+    },
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.server.tsbuildinfo"
   },
+  // ../shared includes shared/__tests__, so `npm run typecheck` also type-checks the shared tests.
   "include": ["src", "../shared"]
 }
