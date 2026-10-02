@@ -74,9 +74,16 @@ React 19 + Vite 8 + TypeScript 7 + Tailwind CSS v4 (`@tailwindcss/vite`, CSS-fir
 ```
 npm run dev        # dev server (5173 is often taken on this machine; use: npm run dev -- --port 5199)
 npm run build      # typecheck (tsc -b) + production build
-npm run typecheck  # tsc -b only
+npm run typecheck  # tsc -b: app, shared/ (no DOM or Node types), server/ and the shared tests
 npx shadcn@latest add <component>   # add a shadcn/ui primitive into src/components/ui
+npm test           # Vitest: shared/**/*.test.ts and server/**/*.test.ts
+npm run lint       # oxlint on shared/ and server/ (typescript-eslint can't run on TypeScript 7)
+npm run format     # Prettier on the backend code (the UI in src/ isn't formatted yet)
+npm run db:up      # local Postgres 16 in Docker (dev db school_os + test db school_os_test); db:down, db:reset
+npm run server:dev # API server with tsx watch (reads ../.env); server:build bundles it with esbuild
 ```
+
+- **Backend layout:** `shared/` is pure TypeScript shared by the app and the server; it never imports `src/`. `server/` is an npm workspace and never imports the app (there is no `@/` alias there). The old `src/lib/fees.ts`, `grades.ts` and `format.ts` are one-line re-exports of `shared/`.
 
 - `README.md` covers how to run the app, the six demo users, the `?dev=1` rule, and the five demo scripts.
 - Path alias: `@/` → `src/`.
