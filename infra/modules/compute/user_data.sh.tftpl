@@ -1,0 +1,141 @@
+#!/bin/bash
+# School OS app server bootstrap (Amazon Linux 2023, ARM64). Rendered by
+# Terraform (modules/compute). Runs once, at first boot.
+set -euo pipefail
+exec >>/var/log/school-os-bootstrap.log 2>&1
+echo "bootstrap start $(date -Is)"
+
+# --- Packages: Node.js 22 and the CloudWatch agent (both from the AL2023 repos)
+dnf install -y nodejs22 amazon-cloudwatch-agent
+NODE_BIN=$(command -v node-22 || command -v node)
+echo "node: $NODE_BIN $($NODE_BIN --version)"
+
+# --- Service user and directories
+id schoolos >/dev/null 2>&1 || useradd --system --home-dir /opt/school-os --shell /sbin/nologin schoolos
+install -d -m 0755 /opt/school-os /opt/school-os/releases /opt/school-os/bin /opt/school-os/placeholder/dist
+install -d -m 0700 /etc/school-os
+install -d -m 0755 -o schoolos -g schoolos /var/log/school-os
+
+# --- Placeholder server: answers /api/health until the first real deploy, so
+# the ALB target stays healthy and the ASG doesn't churn instances.
+cat >/opt/school-os/placeholder/dist/index.js <<'JS'
+const http = require("node:http");
+const port = Number(process.env.PORT || 3000);
+http
+  .createServer((req, res) => {
+    const ok = req.url === "/api/health";
+    res.writeHead(ok ? 200 : 503, { "content-type": "application/json" });
+    res.end(JSON.stringify(ok ? { status: "ok", release: "placeholder" } : { error: "not_deployed" }));
+  })
+  .listen(port, () => console.log(JSON.stringify({ msg: "placeholder listening", port })));
+JS
+
+# --- Deploy script: also what CI runs over SSM Run Command.
+#   /opt/school-os/bin/deploy.sh            -> deploy the sha in the release parameter
+#   /opt/school-os/bin/deploy.sh <sha>      -> deploy that sha (rollback = previous sha)
+cat >/opt/school-os/bin/deploy.sh <<'DEPLOY'
+#!/bin/bash
+set -euo pipefail
+REGION="${region}"
+PARAM_ROOT="${param_root}"
+BUCKET="${deploy_bucket}"
+PORT="${app_port}"
+BASE=/opt/school-os
+exec > >(tee -a /var/log/school-os/deploy.log) 2>&1
+echo "deploy start $(date -Is)"
+
+SHA="$${1:-}"
+if [ -z "$SHA" ]; then
+  SHA=$(aws ssm get-parameter --region "$REGION" --name "$PARAM_ROOT/infra/server_release" --query Parameter.Value --output text)
+fi
+case "$SHA" in
+  none) ;;
+  *[!0-9a-f]*|"") echo "invalid release sha: $SHA"; exit 2 ;;
+esac
+
+# Environment file from Parameter Store (/app/* -> NAME=value), decrypted.
+TMP=$(mktemp)
+aws ssm get-parameters-by-path --region "$REGION" --path "$PARAM_ROOT/app/" --recursive --with-decryption \
+  --query "Parameters[].[Name,Value]" --output text |
+  while IFS=$'\t' read -r name value; do printf '%s=%s\n' "$${name##*/}" "$value"; done >"$TMP"
+install -m 0600 -o root -g root "$TMP" /etc/school-os/env
+rm -f "$TMP"
+
+if [ "$SHA" = "none" ]; then
+  echo "no release yet: running the placeholder"
+  ln -sfn "$BASE/placeholder" "$BASE/current"
+else
+  DIR="$BASE/releases/$SHA"
+  if [ ! -f "$DIR/dist/index.js" ]; then
+    rm -rf "$DIR.tmp" && mkdir -p "$DIR.tmp"
+    aws s3 cp --region "$REGION" --only-show-errors "s3://$BUCKET/server/server-$SHA.tgz" - | tar -xz -C "$DIR.tmp"
+    test -f "$DIR.tmp/dist/index.js" || { echo "artifact has no dist/index.js"; exit 3; }
+    rm -rf "$DIR" && mv "$DIR.tmp" "$DIR"
+  fi
+  ln -sfn "$DIR" "$BASE/current"
+fi
+
+systemctl daemon-reload
+systemctl enable school-os >/dev/null
+systemctl restart school-os
+
+for i in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
+    echo "healthy: $SHA"
+    # Keep the five newest releases.
+    ls -1dt "$BASE"/releases/*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf
+    exit 0
+  fi
+  sleep 2
+done
+echo "unhealthy after 120 s: $SHA"
+journalctl -u school-os -n 50 --no-pager || true
+exit 1
+DEPLOY
+chmod 0755 /opt/school-os/bin/deploy.sh
+
+# --- systemd service
+cat >/etc/systemd/system/school-os.service <<UNIT
+[Unit]
+Description=School OS API (${environment})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=schoolos
+Group=schoolos
+EnvironmentFile=/etc/school-os/env
+WorkingDirectory=/opt/school-os/current
+ExecStart=$NODE_BIN --enable-source-maps /opt/school-os/current/dist/index.js
+Restart=always
+RestartSec=2
+StandardOutput=append:/var/log/school-os/app.log
+StandardError=append:/var/log/school-os/app.log
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/school-os
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat >/etc/logrotate.d/school-os <<'ROTATE'
+/var/log/school-os/*.log {
+  daily
+  rotate 3
+  compress
+  missingok
+  notifempty
+  copytruncate
+}
+ROTATE
+
+# --- CloudWatch agent (config lives in Parameter Store)
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:${cw_config_name}"
+
+# --- Start whatever release is current
+/opt/school-os/bin/deploy.sh
+echo "bootstrap done $(date -Is)"

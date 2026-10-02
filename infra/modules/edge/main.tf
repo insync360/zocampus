@@ -1,0 +1,299 @@
+locals {
+  name               = "school-os-${var.environment}"
+  origin_header_name = "X-Origin-Verify"
+  use_domain         = var.domain_name != null && var.attach_domain
+  aliases            = local.use_domain ? [var.domain_name, "*.${var.domain_name}"] : []
+}
+
+# ---------------------------------------------------------------------------
+# Application Load Balancer (public subnets, HTTP:80 from CloudFront only)
+# ---------------------------------------------------------------------------
+
+resource "aws_lb" "this" {
+  name                       = local.name
+  load_balancer_type         = "application"
+  internal                   = false
+  security_groups            = [var.alb_security_group_id]
+  subnets                    = var.public_subnet_ids
+  idle_timeout               = 60
+  drop_invalid_header_fields = true
+  enable_deletion_protection = var.alb_deletion_protection
+}
+
+resource "aws_lb_target_group" "app" {
+  name                 = "${local.name}-app"
+  port                 = var.app_port
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  target_type          = "instance"
+  deregistration_delay = 30
+
+  health_check {
+    path                = "/api/health"
+    protocol            = "HTTP"
+    matcher             = "200"
+    interval            = 15
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+}
+
+# Anything that doesn't carry the secret origin header (i.e. didn't come
+# through our CloudFront distribution) gets a 403.
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.this.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"error\":\"forbidden\"}"
+      status_code  = "403"
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "from_cloudfront" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 10
+
+  condition {
+    http_header {
+      http_header_name = local.origin_header_name
+      values           = [var.origin_secret]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.app.arn
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Optional custom domain: ACM certificate in us-east-1 (CloudFront requirement)
+# ---------------------------------------------------------------------------
+
+resource "aws_acm_certificate" "this" {
+  count    = var.domain_name == null ? 0 : 1
+  provider = aws.us_east_1
+
+  domain_name               = var.domain_name
+  subject_alternative_names = ["*.${var.domain_name}"]
+  validation_method         = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Waits until the DNS validation records (output `acm_validation_records`) are
+# published and ACM has issued the certificate.
+resource "aws_acm_certificate_validation" "this" {
+  count    = local.use_domain ? 1 : 0
+  provider = aws.us_east_1
+
+  certificate_arn = aws_acm_certificate.this[0].arn
+}
+
+# ---------------------------------------------------------------------------
+# CloudFront
+# ---------------------------------------------------------------------------
+
+resource "aws_cloudfront_origin_access_control" "app" {
+  name                              = "${local.name}-app"
+  description                       = "School OS ${var.environment} app bucket"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# SPA routing on the default (S3) behaviour only: a path whose last segment has
+# no file extension is served /index.html. Done in a viewer-request function
+# rather than distribution-wide custom error responses, because those would
+# also rewrite the API's own 403/404 JSON responses into index.html with 200.
+resource "aws_cloudfront_function" "spa_rewrite" {
+  name    = "${local.name}-spa-rewrite"
+  runtime = "cloudfront-js-2.0"
+  comment = "Serve /index.html for client-side routes"
+  publish = true
+  code    = file("${path.module}/spa_rewrite.js")
+}
+
+data "aws_cloudfront_cache_policy" "caching_optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+# Forwards every viewer header (except Host), cookie and query string.
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name    = "${local.name}-security-headers"
+  comment = "HSTS, frame-ancestors none, nosniff, referrer policy"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 63072000
+      include_subdomains         = true
+      preload                    = false
+      override                   = true
+    }
+
+    # The full CSP is the app's job (Prompt 36); this guarantees clickjacking
+    # protection on every response, including static files.
+    content_security_policy {
+      content_security_policy = "frame-ancestors 'none'"
+      override                = false
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+
+  dynamic "custom_headers_config" {
+    for_each = var.noindex ? [1] : []
+    content {
+      items {
+        header   = "X-Robots-Tag"
+        value    = "noindex, nofollow"
+        override = true
+      }
+    }
+  }
+}
+
+resource "aws_cloudfront_distribution" "this" {
+  enabled             = true
+  comment             = "School OS ${var.environment}"
+  is_ipv6_enabled     = true
+  http_version        = "http2and3"
+  price_class         = var.price_class
+  default_root_object = "index.html"
+  aliases             = local.aliases
+  wait_for_deployment = false
+
+  origin {
+    origin_id                = "app-s3"
+    domain_name              = var.app_bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.app.id
+  }
+
+  origin {
+    origin_id   = "api-alb"
+    domain_name = aws_lb.this.dns_name
+
+    # HTTP to the ALB until a domain + ACM certificate exist (see README).
+    custom_origin_config {
+      http_port                = 80
+      https_port               = 443
+      origin_protocol_policy   = "http-only"
+      origin_ssl_protocols     = ["TLSv1.2"]
+      origin_read_timeout      = 60
+      origin_keepalive_timeout = 5
+    }
+
+    custom_header {
+      name  = local.origin_header_name
+      value = var.origin_secret
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id           = "app-s3"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.spa_rewrite.arn
+    }
+  }
+
+  ordered_cache_behavior {
+    path_pattern               = "/api/*"
+    target_origin_id           = "api-alb"
+    viewer_protocol_policy     = "https-only"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = !local.use_domain
+    acm_certificate_arn            = local.use_domain ? aws_acm_certificate_validation.this[0].certificate_arn : null
+    ssl_support_method             = local.use_domain ? "sni-only" : null
+    minimum_protocol_version       = local.use_domain ? "TLSv1.2_2021" : null
+  }
+}
+
+# App bucket policy: CloudFront (this distribution only) may read; TLS only.
+data "aws_iam_policy_document" "app_bucket" {
+  statement {
+    sid       = "AllowCloudFrontRead"
+    actions   = ["s3:GetObject"]
+    resources = ["${var.app_bucket_arn}/*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.this.arn]
+    }
+  }
+
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [var.app_bucket_arn, "${var.app_bucket_arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "app" {
+  bucket = var.app_bucket_name
+  policy = data.aws_iam_policy_document.app_bucket.json
+}

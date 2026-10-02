@@ -1,0 +1,45 @@
+# Staging: same shape as production, smaller, and off outside 09:00-21:00 IST.
+# Non-secret values only. Secrets live in Parameter Store / Secrets Manager.
+
+environment = "staging"
+vpc_cidr    = "10.20.0.0/16"
+
+# App servers: 1 x t4g.small. "standard" credits: throttle rather than bill
+# surplus CPU in staging.
+instance_type        = "t4g.small"
+cpu_credits          = "standard"
+asg_min_size         = 1
+asg_desired_capacity = 1
+asg_max_size         = 1
+
+# Database: db.t4g.micro, single-AZ, 20 GB gp3.
+db_instance_class       = "db.t4g.micro"
+db_multi_az             = false
+db_allocated_storage_gb = 20
+db_deletion_protection  = false
+db_final_snapshot       = false
+db_apply_immediately    = true
+# Windows must fall while staging is running (09:00-21:00 IST).
+db_backup_window      = "06:30-07:00"         # 12:00-12:30 IST
+db_maintenance_window = "sat:08:00-sat:08:30" # Sat 13:30-14:00 IST
+db_connections_alarm  = 80
+
+# Files expire after 30 days; overwritten versions after 7.
+storage_force_destroy         = true
+files_expire_after_days       = 30
+files_noncurrent_version_days = 7
+
+noindex                   = true
+alarm_on_no_healthy_hosts = false
+alarm_emails              = ["ganesh.palli@utilitarianlabs.com"]
+
+enable_office_hours_schedule = true
+enable_dr_backup             = false
+
+# No domain yet: served on *.cloudfront.net. Later: domain_name = "staging.<domain>".
+domain_name     = null
+attach_domain   = false
+ses_domain_name = null
+
+github_repository = "insync360/zocampus"
+github_subjects   = ["ref:refs/heads/main", "environment:staging"]
