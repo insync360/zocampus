@@ -59,6 +59,8 @@ module "params" {
   db_port              = module.database.port
   db_name              = module.database.db_name
   db_master_secret_arn = module.database.master_user_secret_arn
+
+  ip_hash_secret_version = var.ip_hash_secret_version
 }
 
 module "edge" {

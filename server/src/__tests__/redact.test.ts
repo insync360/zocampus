@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REDACTED, redact, redactText } from '../lib/redact'
+import { REDACTED, REDACTION_PATTERNS, redact, redactText } from '../lib/redact'
 
 describe('redactText', () => {
   it('masks Indian mobile numbers in their usual spellings', () => {
@@ -141,5 +141,140 @@ describe('redact on database errors', () => {
     )
     expect(out.err.params).toBe(REDACTED)
     expect(out.err.cause).toMatchObject({ code: '23505', detail: REDACTED, constraint: 'students_name_key' })
+  })
+})
+
+describe('redaction nits', () => {
+  it('masks Aadhaar numbers, spaced or not', () => {
+    expect(redactText('aadhaar 2345 6789 0123 on file')).toBe('aadhaar [aadhaar] on file')
+    expect(redactText('id 234567890123.')).toBe('id [aadhaar].')
+    expect(redactText('2345-6789-0123')).toBe('[aadhaar]')
+    // Not Aadhaar: starts with 0 or 1, or is part of a longer number.
+    expect(redactText('ref 1234 5678 9012')).toBe('ref 1234 5678 9012')
+    expect(redactText('ts 17594000001234')).toBe('ts 17594000001234')
+  })
+
+  it('masks the values Postgres echoes back in error messages', () => {
+    expect(redactText('Key (full_name, dob)=(Ravi Kumar, 2014-05-01) already exists.')).toBe('Key ([redacted]')
+    expect(redactText('invalid input syntax for type uuid: "Ravi Kumar"')).toBe(
+      'invalid input syntax for type uuid: "[redacted]"',
+    )
+    expect(redactText('invalid input value for enum fee_mode: "Ravi"')).toBe(
+      'invalid input value for enum fee_mode: "[redacted]"',
+    )
+  })
+
+  it('masks more Postgres echoes: expression keys, nested or unbalanced values, other rejected inputs', () => {
+    expect(redactText('Key (lower(full_name))=(ravi kumar) already exists.')).toBe('Key ([redacted]')
+    expect(redactText('Key (name)=(Ravi (Kumar) already exists.')).toBe('Key ([redacted]')
+    expect(redactText('Key (a, b)=(x, (y, (z))) is not present in table "t".')).toBe('Key ([redacted]')
+    expect(redactText('Key (name)=(Ravi Kumar')).toBe('Key ([redacted]')
+    expect(redactText('date/time field value out of range: "1990-31-12"')).toBe(
+      'date/time field value out of range: "[redacted]"',
+    )
+    expect(redactText('malformed array literal: "{Ravi"')).toBe('malformed array literal: "[redacted]"')
+    expect(redactText('value "99999999999" is out of range for type integer')).toBe(
+      'value "[redacted]" is out of range for type integer',
+    )
+    expect(redactText('invalid input syntax for type uuid: "Ravi" Kumar"')).toBe(
+      'invalid input syntax for type uuid: "[redacted]"',
+    )
+  })
+
+  it('masks Aadhaar with mixed separators or after an underscore', () => {
+    expect(redactText('2345-6789 0123')).toBe('[aadhaar]')
+    expect(redactText('aadhaar_2345 6789 0123')).toBe('aadhaar_[aadhaar]')
+  })
+
+  it('stays fast on huge inputs (bounded patterns, capped length)', () => {
+    for (const evil of ['1'.repeat(100_000), 'a'.repeat(100_000), 'Key ('.repeat(20_000), 'for type '.repeat(10_000)]) {
+      const started = performance.now()
+      redactText(evil)
+      expect(performance.now() - started).toBeLessThan(200)
+    }
+    expect(redactText('x'.repeat(10_000))).toMatch(/\.\.\.\[truncated\]$/)
+  })
+
+  it('drops request and query payloads whole', () => {
+    expect(
+      redact({ body: { note: 'x' }, payload: 'y', query: 'select', params: [1], headers: { a: 'b' }, ok: 1 }),
+    ).toEqual({
+      body: REDACTED,
+      payload: REDACTED,
+      query: REDACTED,
+      params: REDACTED,
+      headers: REDACTED,
+      ok: 1,
+    })
+  })
+})
+
+describe('more formats', () => {
+  it('masks Aadhaar after a hyphen, with dots, or glued to letters, but not inside a UUID', () => {
+    expect(redactText('aadhaar-2345 6789 0123')).toBe('aadhaar-[aadhaar]')
+    expect(redactText('2345.6789.0123')).toBe('[aadhaar]')
+    expect(redactText('UID234567890123')).toBe('UID[aadhaar]')
+    expect(redactText('id 019a3b2c-9876-7543-8210-aabbccddeeff')).toBe('id 019a3b2c-9876-7543-8210-aabbccddeeff')
+  })
+
+  it('masks mobiles written with dots or parentheses', () => {
+    expect(redactText('call 98765.43210')).toBe('call [phone]')
+    expect(redactText('call (+91) 98765 43210')).toBe('call [phone]')
+    expect(redactText('call +91.98765.43210')).toBe('call [phone]')
+  })
+
+  it("masks a check constraint's failing row", () => {
+    expect(redactText('Failing row contains (1, Ravi Kumar, 9876543210).')).toBe('Failing row contains ([redacted]')
+  })
+})
+
+// Adversarial inputs: the shapes that make a backtracking pattern rescan from many starting points.
+const ADVERSARIAL: Record<string, string> = {
+  keyEquals: 'Key ()=()=()=('.repeat(600),
+  keyOpen: 'Key ('.repeat(1700),
+  failingRow: 'Failing row contains ('.repeat(380),
+  forType: 'for type '.repeat(950),
+  forTypeWords: 'for type aaaa '.repeat(600),
+  literal: 'literal: '.repeat(950),
+  valueQuote: 'value "'.repeat(1200),
+  valueNoClose: `value "${'a'.repeat(8000)}`,
+  digits: '9'.repeat(8192),
+  spacedDigits: '2345 '.repeat(1700),
+  dottedDigits: '9876.'.repeat(1700),
+  words: 'a'.repeat(8192),
+  atSigns: 'a@'.repeat(4096),
+  emailish: 'a.b@c.'.repeat(1400),
+  plus91: '+91 '.repeat(2000),
+  parens: '(+91)'.repeat(1600),
+  paramsLines: '\nparams: x'.repeat(800),
+}
+
+describe('redaction runs in linear time', () => {
+  it('runs each pattern on adversarial 8 KB inputs in under 20 ms', () => {
+    const slowest: Record<string, number> = {}
+    for (const [name, pattern] of Object.entries(REDACTION_PATTERNS)) {
+      for (const [shape, input] of Object.entries(ADVERSARIAL)) {
+        const text = input.slice(0, 8 * 1024)
+        const started = performance.now()
+        text.replace(pattern, '')
+        const ms = performance.now() - started
+        expect(ms, `${name} on ${shape}`).toBeLessThan(20)
+        slowest[name] = Math.max(slowest[name] ?? 0, ms)
+      }
+    }
+    console.log(
+      'slowest ms per pattern on adversarial 8 KB inputs:',
+      JSON.stringify(slowest, (_k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)),
+    )
+  })
+
+  it('redacts a log object with 50 adversarial 8 KB fields in under 100 ms', () => {
+    const shapes = Object.values(ADVERSARIAL)
+    const object = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`field${i}`, shapes[i % shapes.length]!]))
+    const started = performance.now()
+    redact(object)
+    const ms = performance.now() - started
+    console.log(`50 adversarial fields: ${ms.toFixed(1)} ms`)
+    expect(ms).toBeLessThan(100)
   })
 })

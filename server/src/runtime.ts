@@ -40,6 +40,14 @@ export function createRuntime({
 }: RuntimeOptions): Runtime {
   // app_user: every school request and job (through withSchool), plus the infrastructure stores.
   const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
+  const healthPool = createPool({
+    connectionString: config.databaseUrl,
+    log,
+    searchPath,
+    max: 1,
+    statementTimeoutMs: 2_000,
+    applicationName: 'school-os-health',
+  })
   const db = createDatabase(pool)
   // platform_app: /api/platform/* only. A small pool; the platform console is a handful of people.
   const platformPool = config.platformDatabaseUrl
@@ -64,6 +72,7 @@ export function createRuntime({
     log,
     startedAt: clock.now(),
     pool,
+    healthPool,
     db,
     platformDb: platformPool ? createPlatformDatabase(platformPool) : undefined,
     stores,
@@ -76,8 +85,7 @@ export function createRuntime({
     jobs,
     async close() {
       await jobs.stop()
-      await pool.end()
-      await platformPool?.end()
+      await Promise.all([pool.end(), healthPool.end(), platformPool?.end()])
     },
   }
 }

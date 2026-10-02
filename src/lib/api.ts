@@ -31,6 +31,8 @@ export type ApiErrorCode =
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'
+  | 'aborted'
+  | 'timeout'
   | 'http_error'
 
 export class ApiError extends Error {
@@ -40,6 +42,8 @@ export class ApiError extends Error {
   readonly status: number
   readonly details: unknown
   readonly requestId: string | null
+  /** The Idempotency-Key the failed write was sent with: pass it back to retry the same write. */
+  readonly idempotencyKey: string | null
   /** From Retry-After on 429 and 409 responses. */
   readonly retryAfterSeconds: number | null
 
@@ -50,12 +54,14 @@ export class ApiError extends Error {
     details?: unknown
     requestId?: string | null
     retryAfterSeconds?: number | null
+    idempotencyKey?: string | null
   }) {
     super(init.message)
     this.code = init.code
     this.status = init.status
     this.details = init.details
     this.requestId = init.requestId ?? null
+    this.idempotencyKey = init.idempotencyKey ?? null
     this.retryAfterSeconds = init.retryAfterSeconds ?? null
   }
 }
@@ -91,7 +97,7 @@ function buildUrl(baseUrl: string, path: string, query?: Query): string {
   return `${baseUrl}${path}${search ? `?${search}` : ''}`
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
+async function toApiError(response: Response, idempotencyKey: string | null): Promise<ApiError> {
   const requestId = response.headers.get('x-request-id')
   const retryAfter = Number(response.headers.get('retry-after'))
   const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null
@@ -110,6 +116,7 @@ async function toApiError(response: Response): Promise<ApiError> {
       details: error.details,
       requestId,
       retryAfterSeconds,
+      idempotencyKey,
     })
   }
   return new ApiError({
@@ -118,6 +125,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     message: `The server answered ${response.status}.`,
     requestId,
     retryAfterSeconds,
+    idempotencyKey,
   })
 }
 
@@ -139,13 +147,26 @@ export function createApiClient({ baseUrl = API_BASE, fetch: fetchImpl, newKey =
         signal: options.signal,
       })
     } catch (cause) {
-      // The caller cancelled (abort, or AbortSignal.timeout): pass that through as it is.
+      // The caller cancelled (an abort, or AbortSignal.timeout): its own code, so it isn't shown as a network
+      // problem, and with the Idempotency-Key, since the write may have reached the server.
       const name = (cause as { name?: unknown } | null)?.name
-      if (name === 'AbortError' || name === 'TimeoutError') throw cause
-      throw new ApiError({ code: 'network_error', status: 0, message: 'Could not reach School OS. Check the connection.' })
+      if (name === 'AbortError' || name === 'TimeoutError') {
+        throw new ApiError({
+          code: name === 'AbortError' ? 'aborted' : 'timeout',
+          status: 0,
+          message: name === 'AbortError' ? 'The request was cancelled.' : 'The request took too long.',
+          idempotencyKey: headers['idempotency-key'] ?? null,
+        })
+      }
+      throw new ApiError({
+        code: 'network_error',
+        status: 0,
+        message: 'Could not reach School OS. Check the connection.',
+        idempotencyKey: headers['idempotency-key'] ?? null,
+      })
     }
 
-    if (!response.ok) throw await toApiError(response)
+    if (!response.ok) throw await toApiError(response, headers['idempotency-key'] ?? null)
     const text = await response.text()
     if (!text) return undefined as T
     try {
@@ -157,6 +178,7 @@ export function createApiClient({ baseUrl = API_BASE, fetch: fetchImpl, newKey =
         status: response.status,
         message: 'The server sent a response School OS could not read.',
         requestId: response.headers.get('x-request-id'),
+        idempotencyKey: headers['idempotency-key'] ?? null,
       })
     }
   }

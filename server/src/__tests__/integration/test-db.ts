@@ -6,7 +6,7 @@ import pg from 'pg'
 import { loadConfig } from '../../config'
 import { readMigrationFiles } from '../../db/migration-files'
 import { migrate, parseMigrations } from '../../db/migrator'
-import { installJobsSchema } from '../../db/jobs-schema'
+import { installJobs } from '../../db/jobs-schema'
 import { credentialFromUrl, setLocalRolePasswords, type RoleCredential } from '../../db/roles'
 import { createRuntime, type Runtime } from '../../runtime'
 import { fixedClock, type FixedClock } from '../../lib/clock'
@@ -54,7 +54,7 @@ export async function createTestSchema({ migrated = true } = {}): Promise<TestDa
         .map(credentialFromUrl)
         .filter((c): c is RoleCredential => c !== undefined)
       await setLocalRolePasswords(admin, credentials, 'test')
-      await installJobsSchema(admin, jobsSchema)
+      await installJobs({ admin, connectionString: TEST_DATABASE_URL, schema: jobsSchema })
     } catch (error) {
       // Leave nothing behind when setup fails (afterAll never sees this schema).
       await pool.end()

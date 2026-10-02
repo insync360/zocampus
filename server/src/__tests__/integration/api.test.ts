@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { createApp, type App } from '../../app'
 import { withTransaction } from '../../db/pool'
 import { parseMigrations } from '../../db/migrator'
-import { idempotent } from '../../http/idempotency'
+import { completeIdempotentIn, IdempotencyClaimLostError, idempotent } from '../../http/idempotency'
 import { rateLimit } from '../../http/rate-limit'
 import { validate } from '../../http/validate'
 import { IDEMPOTENCY_TTL_MS, IN_PROGRESS_TIMEOUT_MS } from '../../http/idempotency'
@@ -28,7 +28,12 @@ beforeAll(async () => {
   await runtime.jobs.start()
   app = createApp(runtime.deps, {
     mount: ({ v1 }) => {
-      // A stand-in for a real write: validated, idempotent, one transaction.
+      // Stands in for Prompt 5's sign-in middleware.
+      v1.use('*', async (c, next) => {
+        c.set('userId', c.req.header('x-test-user') ?? 'user-1')
+        await next()
+      })
+      // A stand-in for a real write: validated, idempotent, one transaction that also stores the response.
       v1.post(
         '/payments',
         rateLimit({ name: 'payments', limit: 50, windowSeconds: 60, by: 'ip' }),
@@ -42,7 +47,10 @@ beforeAll(async () => {
             const result = await tx.execute<{ id: number }>(
               sql`INSERT INTO test_payments (amount) VALUES (${amount}) RETURNING id`,
             )
-            return result.rows[0]!
+            const inserted = result.rows[0]!
+            await completeIdempotentIn(c, tx, 201, { id: inserted.id, amount })
+            if (c.req.header('x-fail-after-complete')) throw new Error('failed after completing, before commit')
+            return inserted
           })
           return c.json({ id: row.id, amount }, 201)
         },
@@ -79,12 +87,10 @@ describe('health', () => {
   })
 
   it('ready is 200 when the database answers, migrations are current and jobs run', async () => {
-    const res = await app.request('/api/health/ready')
-    expect(await res.json()).toEqual({
-      status: 'ok',
-      release: 'test-sha',
-      checks: { database: 'ok', migrations: 'ok', jobs: 'ok' },
-    })
+    // Readiness results are cached for 5 s on the (fixed) test clock, so each readiness test uses a fresh app: a
+    // stale result from another test can't make it pass.
+    const res = await createApp(runtime.deps).request('/api/health/ready')
+    expect(await res.json()).toEqual({ status: 'ok', checks: { database: 'ok', migrations: 'ok', jobs: 'ok' } })
     expect(res.status).toBe(200)
   })
 
@@ -95,10 +101,13 @@ describe('health', () => {
     })
     const res = await pending.request('/api/health/ready')
     expect(res.status).toBe(503)
-    expect(await res.json()).toMatchObject({
+    // Only ok/fail is public; the pending migration's name goes to the log.
+    expect(await res.json()).toEqual({
       status: 'unavailable',
-      checks: { database: 'ok', migrations: 'pending', jobs: 'ok' },
-      pendingMigrations: ['9999_future'],
+      checks: { database: 'ok', migrations: 'fail', jobs: 'ok' },
+    })
+    expect(runtime.logs.find((l) => l.msg === 'readiness: migrations not current')).toMatchObject({
+      pending: ['9999_future'],
     })
   })
 })
@@ -162,8 +171,7 @@ describe('idempotent writes against Postgres', () => {
       [key],
     )
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ status: 'completed', response_status: 201 })
-    expect(rows[0].scope).toMatch(/^ip:[0-9a-f]{32}$/) // the client IP, hashed
+    expect(rows[0]).toMatchObject({ scope: 'user:user-1', status: 'completed', response_status: 201 })
     expect(rows[0].expires_at.getTime() - rows[0].created_at.getTime()).toBe(IDEMPOTENCY_TTL_MS)
 
     const cleanup = recurringJobs(runtime.deps).find((j) => j.name === 'idempotency-cleanup')!
@@ -210,11 +218,37 @@ describe('idempotent writes against Postgres', () => {
     ])
     expect(row.rows).toEqual([{ status: 'in_progress', claim_id: retryId }])
 
+    // In a transaction, the late original can't record its response either: it throws, rolling its write back.
+    await expect(
+      withTransaction(runtime.deps.db, (tx) =>
+        store.completeIn(tx, ref(slowId), { status: 201, body: 'slow', contentType: null }),
+      ),
+    ).rejects.toThrow(IdempotencyClaimLostError)
+
     await store.complete(ref(retryId), { status: 201, body: 'retry', contentType: 'application/json' })
     expect(await store.claim(claim('0192f3a4-0000-7000-8000-000000000003', later))).toMatchObject({
       claimed: false,
       existing: { status: 'completed', response: { body: 'retry' } },
     })
+  })
+
+  it('stores the response in the same transaction as the write: a rollback undoes both and frees the key', async () => {
+    const key = '0192f3a4-5b6c-7d8e-9f01-0000000000c3'
+    const before = await paymentCount()
+    const failing = await app.request('/api/v1/payments', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': key, 'x-fail-after-complete': '1' },
+      body: JSON.stringify({ amount: 444 }),
+    })
+    expect(failing.status).toBe(500)
+    expect(await paymentCount()).toBe(before)
+    expect((await db.pool.query('SELECT 1 FROM idempotency_keys WHERE key = $1', [key])).rows).toHaveLength(0)
+
+    const retry = await pay(444, key)
+    expect(retry.status).toBe(201)
+    expect(await paymentCount()).toBe(before + 1)
+    const stored = await db.pool.query('SELECT status, response_body FROM idempotency_keys WHERE key = $1', [key])
+    expect(stored.rows).toEqual([{ status: 'completed', response_body: JSON.stringify(await retry.json()) }])
   })
 
   it('validation errors are typed and leave no key behind', async () => {

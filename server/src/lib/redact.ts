@@ -7,17 +7,67 @@
 
 export const REDACTED = '[redacted]'
 
-// +91 98765 43210, +91-9876543210, 919876543210, 09876543210, 98765-43210, 9876543210. Indian mobiles start 6–9.
-// Not preceded or followed by a word character, so longer numbers and ids are not cut into.
-const MOBILE = /(?<![\w+])(?:(?:\+|00)?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\w)/g
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
+// Text longer than this is cut before masking, so a huge string in a log line or an error message costs little.
+const MAX_TEXT = 8 * 1024
 
-export function redactText(text: string): string {
-  return text.replace(EMAIL, '[email]').replace(MOBILE, '[phone]')
+// Every pattern below runs in linear time on any input (tested on adversarial 8 KB strings): each one either has a
+// fixed or small bounded length, or starts with a literal and then consumes to the end of the line, so the engine
+// never rescans a long stretch from many starting points. Keep it that way: no lazy quantifier followed by an
+// anchor that can occur many times, no nested unbounded quantifiers.
+
+// Indian mobiles start 6-9: +91 98765 43210, (+91) 98765-43210, +91.98765.43210, 0091 9876543210, 09876543210,
+// 98765.43210, 9876543210. Not preceded or followed by a word character, so longer numbers and ids are not cut into.
+const MOBILE = /(?<![\w+])(?:\(?(?:\+|00)?91\)?[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}(?!\w)/g
+const EMAIL = /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/g
+// Aadhaar: 12 digits starting 2-9, together or as 4-4-4 with spaces, hyphens or dots (mixed too), even glued to
+// letters (aadhaar234567890123). Not followed by a digit or a hyphen, which keeps UUIDs and longer numbers intact.
+const AADHAAR = /(?<![0-9+])[2-9]\d{3}[\s.-]?\d{4}[\s.-]?\d{4}(?![0-9-])/g
+// Values Postgres echoes in error messages. pg's `detail` field is dropped whole (see ERROR_DATA_KEYS); these catch
+// the same text when it reaches a message. Constraint errors: "Key (cols)=(values) already exists" and "Failing row
+// contains (...)": everything after the opening parenthesis to the end of the line goes.
+const PG_KEY = /(Key \()[^\n]*/g
+const PG_FAILING_ROW = /(Failing row contains \()[^\n]*/g
+// Rejected input: invalid input syntax for type uuid: "...", for enum x: "...", malformed array literal: "...",
+// date/time field value out of range: "...". Postgres doesn't escape quotes inside, so mask to the end of the line.
+const PG_INPUT_VALUE =
+  /((?:for (?:type|enum) [\w." ]{1,63}|literal|out of range|invalid input syntax|invalid input value)): "[^\n]*/g
+// value "99999999999" is out of range for type integer (the value never contains a quote).
+const PG_RANGE_VALUE = /value "[^"\n]{0,256}" is out of range/g
+
+export function redactText(input: string): string {
+  const text = input.length > MAX_TEXT ? `${input.slice(0, MAX_TEXT)}...[truncated]` : input
+  return text
+    .replace(EMAIL, '[email]')
+    .replace(MOBILE, '[phone]')
+    .replace(AADHAAR, '[aadhaar]')
+    .replace(PG_KEY, '$1[redacted]')
+    .replace(PG_FAILING_ROW, '$1[redacted]')
+    .replace(PG_INPUT_VALUE, '$1: "[redacted]"')
+    .replace(PG_RANGE_VALUE, 'value "[redacted]" is out of range')
+}
+
+/** The patterns, for the timing tests. */
+export const REDACTION_PATTERNS = {
+  MOBILE,
+  EMAIL,
+  AADHAAR,
+  PG_KEY,
+  PG_FAILING_ROW,
+  PG_INPUT_VALUE,
+  PG_RANGE_VALUE,
+  get DRIZZLE_PARAMS() {
+    return DRIZZLE_PARAMS
+  },
 }
 
 // Keys are compared lowercased with _ and - removed: guardian_name, guardianName and Guardian-Name are one key.
 const SENSITIVE_EXACT = new Set([
+  // Whole request or query payloads: too varied to mask field by field.
+  'body',
+  'payload',
+  'query',
+  'params',
+  'headers',
   'otp',
   'authorization',
   'cookie',
@@ -70,10 +120,14 @@ export function isSensitiveKey(key: string): boolean {
 const ERROR_DATA_KEYS = new Set(['params', 'parameters', 'detail', 'where', 'values'])
 
 /** Error text: masks phones and emails, and cuts the "params: ..." line Drizzle appends to failed-query messages. */
-export function redactErrorText(text: string): string {
-  // Up to the stack frames (which follow the message in `stack`), or the end.
-  return redactText(text.replace(/\nparams: [\s\S]*?(?=\n {4}at |$)/g, '\nparams: [redacted]'))
+export function redactErrorText(input: string): string {
+  const text = input.length > MAX_TEXT ? `${input.slice(0, MAX_TEXT)}...[truncated]` : input
+  // Up to the stack frames (which follow the message in `stack`), or the end. Linear: a match always succeeds once
+  // started (at worst at the end of the string), so no stretch is rescanned.
+  return redactText(text.replace(DRIZZLE_PARAMS, '\nparams: [redacted]'))
 }
+
+const DRIZZLE_PARAMS = /\nparams: [\s\S]*?(?=\n {4}at |$)/g
 
 /** A masked deep copy of `value`. Errors become { type, message, stack }; Dates become ISO strings. */
 export function redact(value: unknown): unknown {

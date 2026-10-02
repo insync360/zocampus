@@ -1,17 +1,18 @@
 // `npm run db:migrate` (dev database) and `npm run db:migrate:test` (test database).
 // In a release archive the same code runs as `node dist/migrate.js`, with the migrations embedded in the bundle.
 //
-// Steps: apply the SQL migrations, install or upgrade pg-boss's schema (as migrator), and, outside production, give
-// the local roles their passwords from the connection URLs (on RDS they use IAM auth instead).
-//
-// It connects with MIGRATION_DATABASE_URL (TEST_DATABASE_URL with --test): the migration user, a superuser locally.
+// Run it as the migration user (MIGRATION_DATABASE_URL; TEST_DATABASE_URL with --test): a superuser locally, the RDS
+// master user or migrator on AWS. It applies the SQL migrations, then creates or upgrades pg-boss's schema, queues
+// and schedules as migrator (src/db/jobs-schema.ts), and, with NODE_ENV=development or test only, gives the local
+// roles their passwords from the connection URLs (on RDS they use IAM auth instead).
 // Until the infrastructure follow-up sets MIGRATION_DATABASE_URL on AWS it falls back to DATABASE_URL, with a warning.
 import { createPool } from './pool'
-import { installJobsSchema } from './jobs-schema'
+import { installJobs } from './jobs-schema'
 import { readMigrationFiles } from './migration-files'
 import { migrate, parseMigrations } from './migrator'
 import { credentialFromUrl, setLocalRolePasswords, type RoleCredential } from './roles'
 import { createLogger } from '../lib/logger'
+import { JOB_SCHEDULES } from '../jobs'
 
 async function main() {
   const useTest = process.argv.includes('--test')
@@ -44,8 +45,9 @@ async function main() {
       result.applied.length ? `applied ${result.applied.length} migration(s)` : 'database is up to date',
     )
 
-    await installJobsSchema(pool)
-    log.info('job queue schema is up to date')
+    // pg-boss's schema, queues and schedules, as migrator, so the app's database user needs no DDL rights.
+    await installJobs({ admin: pool, connectionString })
+    log.info({ queues: Object.values(JOB_SCHEDULES).map((j) => j.name) }, 'job queue schema and queues are up to date')
 
     // Only when NODE_ENV says development or test explicitly (the local .env and CI do); never by default.
     const nodeEnv = env('NODE_ENV')

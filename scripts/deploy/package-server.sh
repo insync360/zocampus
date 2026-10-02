@@ -53,4 +53,6 @@ echo "$sha" >"$work/pkg/REVISION"
 
 tar -czf "$out_dir/server-$sha.tgz" -C "$work/pkg" .
 echo "Packaged $out_dir/server-$sha.tgz"
-tar -tzf "$out_dir/server-$sha.tgz" | head -n 20
+# The first entries, for the log. sed reads the whole listing (head would stop early, and tar would then die of
+# SIGPIPE, exit 141, failing the script under pipefail).
+tar -tzf "$out_dir/server-$sha.tgz" | sed -n '1,20p'

@@ -32,7 +32,10 @@ const ISO_DATE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 export function academicYearOf(date: string | Date): string {
   const iso = typeof date === 'string' ? date : istDateOf(date)
   const match = ISO_DATE.exec(iso)
-  if (!match) throw new Error(`academicYearOf expects a YYYY-MM-DD date, got "${iso}"`)
+  // The round trip rejects dates that don't exist (30 February, 31 April), which Date would roll over.
+  if (!match || new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) !== iso) {
+    throw new Error(`academicYearOf expects a YYYY-MM-DD date, got "${iso}"`)
+  }
   const year = Number(match[1])
   const month = Number(match[2])
   const start = month >= 4 ? year : year - 1

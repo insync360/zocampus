@@ -13,8 +13,10 @@
 // Keys are scoped to the signed-in user, or to the client IP before sign-in, so one user can never replay another
 // user's response.
 import { createHash } from 'node:crypto'
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
+import type { Transaction } from '../db/pool'
 import { AppError } from '../lib/errors'
+import { keyedHash } from '../lib/keyed-hash'
 import { isUuid, uuidv7 } from '../lib/uuid'
 import { clientIp } from './client-ip'
 import type { AppEnv } from './types'
@@ -67,19 +69,50 @@ export interface IdempotencyStore {
    */
   claim(input: ClaimInput): Promise<ClaimResult>
   complete(claim: ClaimRef, response: StoredResponse): Promise<void>
+  /** complete(), inside the caller's transaction: the response is stored if and only if the write commits. */
+  completeIn(tx: Transaction, claim: ClaimRef, response: StoredResponse): Promise<void>
   release(claim: ClaimRef): Promise<void>
   /** Deletes expired keys (the idempotency-cleanup job). Returns how many went. */
   deleteExpired(now: Date): Promise<number>
+}
+
+/** completeIdempotentIn() found its claim taken over by a retry: the caller's transaction must roll back. */
+// An AppError, so the client gets the same 409 idempotency_in_progress a concurrent duplicate gets (the retry that
+// took over is the one still running), and it is neither logged as unexpected nor sent to Sentry.
+export class IdempotencyClaimLostError extends AppError {
+  override name = 'IdempotencyClaimLostError'
+  constructor() {
+    super('idempotency_in_progress', 'A request with this Idempotency-Key is still being processed.', {
+      headers: { 'retry-after': '1' },
+    })
+  }
 }
 
 export function requestHash(method: string, pathAndQuery: string, body: string): string {
   return createHash('sha256').update(`${method}\n${pathAndQuery}\n${body}`).digest('hex')
 }
 
-export function idempotent(): MiddlewareHandler<AppEnv> {
+export interface IdempotentOptions {
+  /**
+   * Scope keys to the signed-in user, and fail (500, logged: a wiring bug) when there is none. On by default, for
+   * every /api/v1 and /api/platform route: the sign-in middleware must run before idempotent(). Turn it off only for
+   * routes used before sign-in, which are then scoped to the client IP.
+   */
+  requireUser?: boolean
+  /** How long a claim with no response counts as still running before a retry may take it over. */
+  inProgressTimeoutMs?: number
+}
+
+export function idempotent({
+  requireUser = true,
+  inProgressTimeoutMs = IN_PROGRESS_TIMEOUT_MS,
+}: IdempotentOptions = {}): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const method = c.req.method
     if (!WRITE_METHODS.has(method)) return next()
+    if (requireUser && !c.var.userId) {
+      throw new Error('idempotent() found no signed-in user: the sign-in middleware must run before it on this route')
+    }
 
     const header = c.req.header('idempotency-key')
     if (!header) {
@@ -89,10 +122,10 @@ export function idempotent(): MiddlewareHandler<AppEnv> {
     const key = header.toLowerCase()
 
     const { clock, config, stores } = c.var.deps
-    // Before sign-in the scope is the client IP, hashed so the table holds no raw addresses.
+    // Before sign-in the scope is the client IP, as an HMAC so the table holds no raw or reversible addresses.
     const scope = c.var.userId
       ? `user:${c.var.userId}`
-      : `ip:${createHash('sha256').update(clientIp(c, config.trustedProxyHops)).digest('hex').slice(0, 32)}`
+      : `ip:${keyedHash(config.ipHashSecret, clientIp(c, config.trustedProxyHops)).slice(0, 32)}`
     const url = new URL(c.req.url)
     const path = url.pathname + url.search
     const hash = requestHash(method, path, await c.req.text())
@@ -106,7 +139,7 @@ export function idempotent(): MiddlewareHandler<AppEnv> {
       path: url.pathname,
       now,
       expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS),
-      staleBefore: new Date(now.getTime() - IN_PROGRESS_TIMEOUT_MS),
+      staleBefore: new Date(now.getTime() - inProgressTimeoutMs),
     })
 
     if (!result.claimed) {
@@ -126,6 +159,9 @@ export function idempotent(): MiddlewareHandler<AppEnv> {
       return
     }
 
+    c.set('idempotencyClaim', claim)
+    // complete() and release() below act only on a claim still in progress, so after completeIdempotentIn() committed
+    // they do nothing.
     let succeeded = false
     try {
       await next()
@@ -150,6 +186,33 @@ export function idempotent(): MiddlewareHandler<AppEnv> {
       }
     }
   }
+}
+
+/**
+ * Stores the idempotent response inside the handler's own transaction, so the write and its stored response commit
+ * (or roll back) together and a retry can never run the write twice. If a retry has taken the claim over, it throws
+ * IdempotencyClaimLostError and the transaction rolls back. Return exactly this status and body, so replays match:
+ *
+ *   const payment = await withTransaction(c.var.deps.db, async (tx) => {
+ *     const row = await insertPayment(tx, input)
+ *     await completeIdempotentIn(c, tx, 201, row)
+ *     return row
+ *   })
+ *   return c.json(payment, 201)
+ */
+export async function completeIdempotentIn(
+  c: Context<AppEnv>,
+  tx: Transaction,
+  status: number,
+  body: unknown,
+): Promise<void> {
+  const claim = c.var.idempotencyClaim
+  if (!claim) throw new Error('completeIdempotentIn() called on a route without idempotent()')
+  await c.var.deps.stores.idempotency.completeIn(tx, claim, {
+    status,
+    body: JSON.stringify(body),
+    contentType: 'application/json',
+  })
 }
 
 /** For tests: the same contract in memory. */
@@ -182,6 +245,12 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     if (row?.status === 'in_progress' && row.claimId === claim.claimId) {
       Object.assign(row, { status: 'completed', response })
     }
+  }
+
+  async completeIn(_tx: Transaction, claim: ClaimRef, response: StoredResponse): Promise<void> {
+    const row = this.rows.get(`${claim.scope}|${claim.key}`)
+    if (row?.status !== 'in_progress' || row.claimId !== claim.claimId) throw new IdempotencyClaimLostError()
+    await this.complete(claim, response)
   }
 
   async release(claim: ClaimRef): Promise<void> {

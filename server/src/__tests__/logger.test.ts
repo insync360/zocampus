@@ -85,3 +85,12 @@ describe('createLogger with errors as the message', () => {
     expect((lines[0]!.err as { type: string }).type).toBe('Error')
   })
 })
+
+describe('createLogger printf arguments', () => {
+  it('masks objects interpolated with %o and %j', () => {
+    const { lines, stream } = capture()
+    const log = createLogger({ level: 'info', release: 'dev', destination: stream })
+    log.info('saved %o and %j', { guardianName: 'Kavita', phone: '9876543210' }, { email: 'k@x.in' })
+    expect(JSON.stringify(lines)).not.toMatch(/Kavita|9876543210|k@x\.in/)
+  })
+})

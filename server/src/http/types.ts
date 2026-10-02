@@ -8,7 +8,7 @@ import type { PlatformDatabase } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
-import type { IdempotencyStore } from './idempotency'
+import type { ClaimRef, IdempotencyStore } from './idempotency'
 import type { RateLimitStore } from './rate-limit'
 
 /** Everything the app needs from outside, injected so tests can fix the clock and swap the database or stores. */
@@ -20,6 +20,8 @@ export interface AppDeps {
   startedAt: Date
   /** app_user. School data only through withSchool(db, schoolId, ...). */
   pool: Pool
+  /** One connection with short timeouts, for /api/health/ready only. */
+  healthPool: Pool
   db: Database
   /** platform_app, for /api/platform/* (withPlatform). Unset when PLATFORM_DATABASE_URL isn't configured. */
   platformDb?: PlatformDatabase
@@ -41,6 +43,8 @@ export interface AppVariables {
   /** Set by the sign-in middleware (Prompt 5). */
   userId?: string
   schoolId?: string
+  /** Set by idempotent() for completeIdempotentIn(). */
+  idempotencyClaim?: ClaimRef
 }
 
 export interface AppEnv {

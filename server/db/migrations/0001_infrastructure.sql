@@ -5,7 +5,7 @@
 
 -- Idempotency keys for writes (server/src/http/idempotency.ts). One row per (scope, key); kept 24 hours.
 CREATE TABLE idempotency_keys (
-  scope text NOT NULL,                      -- 'user:<id>' or 'ip:<address>'
+  scope text NOT NULL,                      -- 'user:<id>', or 'ip:<HMAC-SHA256 of the address>' (no raw IPs)
   key uuid NOT NULL,                        -- the client's Idempotency-Key header
   method text NOT NULL,
   path text NOT NULL,
@@ -24,8 +24,8 @@ CREATE TABLE idempotency_keys (
 -- The cleanup job deletes by expiry.
 CREATE INDEX idempotency_keys_expires_at_idx ON idempotency_keys (expires_at);
 
--- Fixed-window rate-limit counters (server/src/http/rate-limit.ts). The key is a sha256 of rule, kind and subject,
--- so no raw IP addresses or user ids are stored.
+-- Fixed-window rate-limit counters (server/src/http/rate-limit.ts). The key is an HMAC-SHA256 (keyed with
+-- IP_HASH_SECRET) of rule, kind and subject, so no raw or reversible IP addresses or user ids are stored.
 CREATE TABLE rate_limit_counters (
   key text NOT NULL,
   window_start timestamptz NOT NULL,

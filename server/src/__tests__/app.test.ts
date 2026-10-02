@@ -30,11 +30,7 @@ describe('GET /api/version', () => {
   it('reports the release, Node version and start time', async () => {
     const { app } = setup()
     const res = await app.request('/api/version')
-    expect(await res.json()).toEqual({
-      release: 'test-sha',
-      node: process.version,
-      startedAt: '2026-10-02T04:28:30.000Z',
-    })
+    expect(await res.json()).toEqual({ release: 'test-sha', startedAt: '2026-10-02T04:28:30.000Z' })
   })
 })
 
@@ -43,10 +39,32 @@ describe('GET /api/health/ready', () => {
     const { app } = setup({ jobs: { isRunning: () => false } })
     const res = await app.request('/api/health/ready')
     expect(res.status).toBe(503)
-    expect(await res.json()).toMatchObject({
+    expect(await res.json()).toEqual({
       status: 'unavailable',
-      checks: { database: 'fail', migrations: 'unknown', jobs: 'fail' },
+      checks: { database: 'fail', migrations: 'fail', jobs: 'fail' },
     })
+  })
+})
+
+describe('GET /api/health/ready caching', () => {
+  it('reuses a result for 5 seconds, and shares one check between concurrent probes', async () => {
+    let queries = 0
+    const healthPool = {
+      query: async () => {
+        queries += 1
+        throw new Error('connection refused')
+      },
+    } as never
+    const { app, clock, logs } = setup({ healthPool })
+    await Promise.all([app.request('/api/health/ready'), app.request('/api/health/ready')])
+    clock.advance(4_999)
+    expect((await app.request('/api/health/ready')).status).toBe(503)
+    expect(queries).toBe(1)
+    clock.advance(1)
+    await app.request('/api/health/ready')
+    expect(queries).toBe(2)
+    // The reason is logged, not returned.
+    expect(logs.some((l) => l.msg === 'readiness: database check failed')).toBe(true)
   })
 })
 
@@ -82,6 +100,21 @@ describe('request logging', () => {
   })
 })
 
+describe('crafted request paths', () => {
+  it('answers an 8 KB adversarial 404 path quickly and logs only the first 512 characters of the path', async () => {
+    const { app, logs } = setup()
+    const path = `/api/v1/${'Key%20()=()=()=('.repeat(500)}`.slice(0, 8 * 1024)
+    const started = performance.now()
+    const res = await app.request(path)
+    const ms = performance.now() - started
+    console.log(`8 KB adversarial path: ${ms.toFixed(1)} ms`)
+    expect(res.status).toBe(404)
+    expect(ms).toBeLessThan(100)
+    const line = logs.find((l) => l.msg === 'request')!
+    expect((line.path as string).length).toBeLessThanOrEqual(512 + '...'.length)
+  })
+})
+
 describe('security headers', () => {
   it('sets HSTS, an API CSP, nosniff, referrer policy and no-store on every response, errors included', async () => {
     const { app } = setup()
@@ -92,6 +125,8 @@ describe('security headers', () => {
       expect(res.headers.get('x-content-type-options')).toBe('nosniff')
       expect(res.headers.get('referrer-policy')).toBe('no-referrer')
       expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+      expect(res.headers.get('permissions-policy')).toContain('camera=()')
     }
   })
 })

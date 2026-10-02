@@ -1,33 +1,53 @@
-// pg-boss's schema, installed and upgraded by the migrate step rather than by the API at startup, so app_user needs
-// no DDL rights anywhere. The schema and its objects are owned by migrator; app_user gets DML on its tables (and,
-// through default privileges, on any table a later pg-boss version adds) and nothing else. The API then starts
-// pg-boss with `migrate: false` (src/jobs/index.ts).
-import pg from 'pg'
-import { PgBoss } from 'pg-boss'
+// pg-boss's schema under the role model: owned by migrator, worked by app_user.
+//
+// The migrate step (Prompt 3's migrateJobs in src/jobs) installs or upgrades pg-boss and creates the queues and
+// schedules. installJobs runs it as migrator and gives app_user what working the queues needs, and nothing more:
+// USAGE on the schema, DML on its tables, sequences and EXECUTE on its functions, including (through default
+// privileges for migrator) tables a later pg-boss version or a new queue's partition adds. The API starts pg-boss
+// with migrate: false and reindex: false, so app_user needs no DDL rights.
+import type pg from 'pg'
+import { JOB_SCHEDULES, migrateJobs, type JobSchedule } from '../jobs'
 import { ROLES } from './roles'
 
 const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/
 
-/**
- * Creates (or upgrades) pg-boss's schema `schema`. `admin` is the migration connection (a superuser locally, the
- * RDS master user or migrator on AWS); it must be able to SET ROLE migrator, which migration 0002 arranges.
- */
-export async function installJobsSchema(admin: pg.Pool, schema = 'pgboss'): Promise<void> {
+/** A connection string whose sessions run as migrator (SET ROLE at connect: the user must be a member). */
+export function asMigrator(connectionString: string): string {
+  const url = new URL(connectionString)
+  const options = url.searchParams.get('options')
+  url.searchParams.set('options', `${options ? `${options} ` : ''}-c role=${ROLES.migrator}`)
+  return url.toString()
+}
+
+export interface InstallJobsOptions {
+  /** The migration connection (a superuser locally, the RDS master or migrator on AWS). */
+  admin: pg.Pool
+  /** The same database as `admin`, for pg-boss's own connections; they run as migrator. */
+  connectionString: string
+  schema?: string
+  jobs?: readonly JobSchedule[]
+}
+
+export async function installJobs({
+  admin,
+  connectionString,
+  schema = 'pgboss',
+  jobs = Object.values(JOB_SCHEDULES),
+}: InstallJobsOptions): Promise<void> {
   if (!SAFE_IDENT.test(schema)) throw new Error(`Unsafe schema name: ${schema}`)
   const client = await admin.connect()
   const ident = client.escapeIdentifier(schema)
-  let boss: PgBoss | undefined
   try {
     // CREATE SCHEMA needs CREATE on the database even with IF NOT EXISTS, which migrator (running migrations itself
-    // later, with IAM) won't have: only create, and hand over, what isn't already migrator's.
+    // later, with IAM) doesn't have: only create, and hand over, what isn't already migrator's.
     const { rows } = await client.query<{ owner: string }>(
       `SELECT pg_get_userbyid(nspowner) AS owner FROM pg_namespace WHERE nspname = $1`,
       [schema],
     )
     if (!rows.length) await client.query(`CREATE SCHEMA ${ident}`)
     if (rows[0]?.owner !== ROLES.migrator) await client.query(`ALTER SCHEMA ${ident} OWNER TO ${ROLES.migrator}`)
-    // Objects an earlier build's pg-boss created as another user (Prompt 3 ran pg-boss as the database owner) move
-    // to migrator, so it can upgrade them. Needs the current owner's rights: true for the local superuser.
+    // Objects an earlier build's pg-boss created as another user move to migrator, so it can upgrade them. Needs the
+    // current owner's rights: true for the local superuser (and the RDS master, for objects it created).
     const { rows: user } = await client.query<{ name: string }>('SELECT current_user AS name')
     if (user[0]?.name !== ROLES.migrator) {
       await client.query('BEGIN')
@@ -41,6 +61,7 @@ export async function installJobsSchema(admin: pg.Pool, schema = 'pgboss'): Prom
       }
     }
 
+    // Before pg-boss creates anything, so every new table, sequence and function is app_user's to work.
     await client.query(`SET ROLE ${ROLES.migrator}`)
     await client.query(`GRANT USAGE ON SCHEMA ${ident} TO ${ROLES.app}`)
     for (const statement of [
@@ -51,26 +72,14 @@ export async function installJobsSchema(admin: pg.Pool, schema = 'pgboss'): Prom
       await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ROLES.migrator} IN SCHEMA ${ident} ${statement}`)
     }
 
-    // pg-boss runs its own install or upgrade (under its advisory lock) on this one connection, as migrator.
-    boss = new PgBoss({
-      db: { executeSql: (text: string, values?: unknown[]) => client.query(text, values) },
-      schema,
-      migrate: true,
-      createSchema: false, // done above; CREATE SCHEMA would need CREATE on the database
-      supervise: false,
-      schedule: false,
-    })
-    boss.on('error', () => {}) // start() rejects with the same error
-    await boss.start()
-    await boss.stop({ graceful: false, close: false })
-    boss = undefined
+    // pg-boss's own install or upgrade, queues and schedules, as migrator. The schema exists by now.
+    await migrateJobs({ connectionString: asMigrator(connectionString), jobs, schema, createSchema: false })
 
-    // Tables that existed before the default privileges above (an install by an earlier build).
+    // Objects from before the default privileges above (an install by an earlier build).
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident} TO ${ROLES.app}`)
     await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA ${ident} TO ${ROLES.app}`)
     await client.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ${ident} TO ${ROLES.app}`)
   } finally {
-    await boss?.stop({ graceful: false, close: false }).catch(() => {})
     await client.query('RESET ROLE').catch(() => {})
     client.release()
   }

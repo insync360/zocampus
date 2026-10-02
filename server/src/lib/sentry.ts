@@ -1,8 +1,9 @@
 // Error reporting to Sentry (free tier), on only when SENTRY_DSN is set. Every event is scrubbed before it leaves the
 // process: no request bodies, cookies, query strings or auth headers, only the user's id, and the same masking as
 // the logs over everything else.
-import * as Sentry from '@sentry/node'
-import type { Breadcrumb, Event } from '@sentry/node'
+//
+// @sentry/node is loaded with a dynamic import only when a DSN is set, so a server without Sentry never loads it.
+import type { Breadcrumb, Event, NodeOptions } from '@sentry/node'
 import { redact } from './redact'
 
 const KEEP_HEADERS = new Set(['user-agent', 'x-request-id'])
@@ -36,12 +37,15 @@ export function scrubEvent<E extends Event>(event: E): E {
 export interface ErrorReporter {
   /** Report an unexpected error, tagged with the request id and the like. */
   capture(error: unknown, tags?: Record<string, string | undefined>): void
+  /** Send what is queued. */
+  flush(timeoutMs: number): Promise<void>
   /** Send what is queued and stop (shutdown). */
   close(timeoutMs: number): Promise<void>
 }
 
 export const noopReporter: ErrorReporter = {
   capture: () => {},
+  flush: async () => {},
   close: async () => {},
 }
 
@@ -50,11 +54,17 @@ export interface SentryOptions {
   release: string
   environment: string
   /** Tests pass a transport that records envelopes instead of sending them. */
-  transport?: typeof Sentry.makeNodeTransport
+  transport?: NodeOptions['transport']
 }
 
-export function createErrorReporter({ dsn, release, environment, transport }: SentryOptions): ErrorReporter {
+export async function createErrorReporter({
+  dsn,
+  release,
+  environment,
+  transport,
+}: SentryOptions): Promise<ErrorReporter> {
   if (!dsn) return noopReporter
+  const Sentry = await import('@sentry/node')
   Sentry.init({
     dsn,
     release,
@@ -71,8 +81,6 @@ export function createErrorReporter({ dsn, release, environment, transport }: Se
       stackFrameVariables: false,
       genAI: { inputs: false, outputs: false },
     },
-    // Errors only: no performance tracing on the free tier.
-    tracesSampleRate: 0,
     beforeSend: (event) => scrubEvent(event),
     beforeBreadcrumb: (breadcrumb) => redact(breadcrumb) as Breadcrumb,
     ...(transport ? { transport } : {}),
@@ -83,6 +91,9 @@ export function createErrorReporter({ dsn, release, environment, transport }: Se
         for (const [key, value] of Object.entries(tags)) if (value !== undefined) scope.setTag(key, value)
         Sentry.captureException(error)
       })
+    },
+    async flush(timeoutMs) {
+      await Sentry.flush(timeoutMs)
     },
     async close(timeoutMs) {
       await Sentry.close(timeoutMs)

@@ -1,8 +1,16 @@
-import { createHash } from 'node:crypto'
 // Idempotency logic against the in-memory store. The Postgres store gets the same scenarios in
 // integration/api.test.ts.
 import { afterEach, describe, expect, it } from 'vitest'
-import { IDEMPOTENCY_TTL_MS, IN_PROGRESS_TIMEOUT_MS, idempotent, requestHash } from '../http/idempotency'
+import {
+  completeIdempotentIn,
+  IdempotencyClaimLostError,
+  IDEMPOTENCY_TTL_MS,
+  IN_PROGRESS_TIMEOUT_MS,
+  idempotent,
+  requestHash,
+} from '../http/idempotency'
+import { DEV_IP_HASH_SECRET } from '../config'
+import { keyedHash } from '../lib/keyed-hash'
 import { buildTestApp } from './helpers'
 
 let cleanup: (() => Promise<void>)[] = []
@@ -13,7 +21,7 @@ afterEach(async () => {
 
 const KEY = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
 // app.request() has no socket, so the client IP is "unknown"; scopes hold its hash.
-const UNKNOWN_IP_SCOPE = `ip:${createHash('sha256').update('unknown').digest('hex').slice(0, 32)}`
+const UNKNOWN_IP_SCOPE = `ip:${keyedHash(DEV_IP_HASH_SECRET, 'unknown').slice(0, 32)}`
 
 function deferred() {
   let resolve!: () => void
@@ -29,7 +37,7 @@ function idempotentApp() {
     {},
     {
       mount: ({ v1 }) => {
-        v1.post('/payments', idempotent(), async (c) => {
+        v1.post('/payments', idempotent({ requireUser: false }), async (c) => {
           const body = await c.req.json()
           gate.entered.resolve()
           if (gate.current) await gate.current.promise
@@ -42,8 +50,8 @@ function idempotentApp() {
           writes.push(body)
           return c.json({ id: `pay-${writes.length}`, amount: body.amount }, 201)
         })
-        v1.delete('/payments/:id', idempotent(), (c) => c.body(null, 204))
-        v1.get('/payments', idempotent(), (c) => c.json({ list: [] }))
+        v1.delete('/payments/:id', idempotent({ requireUser: false }), (c) => c.body(null, 204))
+        v1.get('/payments', idempotent({ requireUser: false }), (c) => c.json({ list: [] }))
       },
     },
   )
@@ -233,11 +241,140 @@ describe('idempotent()', () => {
     const ref = (claimId: string) => ({ scope: UNKNOWN_IP_SCOPE, key: KEY, claimId })
     await stores.idempotency.release(ref('slow'))
     await stores.idempotency.complete(ref('slow'), { status: 201, body: 'slow', contentType: null })
+    await expect(
+      stores.idempotency.completeIn({} as never, ref('slow'), { status: 201, body: 'slow', contentType: null }),
+    ).rejects.toThrow(IdempotencyClaimLostError)
     const third = await stores.idempotency.claim(claim('third', later))
     expect(third).toMatchObject({ claimed: false, existing: { status: 'in_progress' } })
 
     await stores.idempotency.complete(ref('retry'), { status: 201, body: 'retry', contentType: null })
     const after = await stores.idempotency.claim(claim('fourth', later))
     expect(after).toMatchObject({ claimed: false, existing: { status: 'completed', response: { body: 'retry' } } })
+  })
+})
+
+describe('idempotent() options', () => {
+  it('requires a signed-in user by default, failing loudly (500, logged) when sign-in did not run first', async () => {
+    const built = buildTestApp({}, { mount: ({ v1 }) => v1.post('/things', idempotent(), (c) => c.json({ ok: true })) })
+    cleanup.push(built.close)
+    const res = await built.app.request('/api/v1/things', { method: 'POST', headers: { 'idempotency-key': KEY } })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ error: { code: 'internal_error' } })
+    const line = built.logs.find((l) => l.msg === 'unhandled error')
+    expect((line!.err as { message: string }).message).toMatch(/sign-in middleware/)
+  })
+
+  it('scopes keys to the signed-in user', async () => {
+    let calls = 0
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) =>
+          v1.post(
+            '/things',
+            async (c, next) => {
+              c.set('userId', c.req.header('x-user') ?? '')
+              await next()
+            },
+            idempotent(),
+            (c) => c.json({ call: ++calls }, 201),
+          ),
+      },
+    )
+    cleanup.push(built.close)
+    const as = (user: string) =>
+      built.app.request('/api/v1/things', { method: 'POST', headers: { 'idempotency-key': KEY, 'x-user': user } })
+    expect(await (await as('u1')).json()).toEqual({ call: 1 })
+    expect(await (await as('u1')).json()).toEqual({ call: 1 }) // replayed
+    expect(await (await as('u2')).json()).toEqual({ call: 2 }) // another user's key space
+    expect([...built.stores.idempotency.rows.keys()].sort()).toEqual([`user:u1|${KEY}`, `user:u2|${KEY}`])
+  })
+
+  it('lets a route set its own takeover timeout', async () => {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) =>
+          v1.post('/imports', idempotent({ requireUser: false, inProgressTimeoutMs: 10 * 60_000 }), (c) =>
+            c.json({ ok: true }, 201),
+          ),
+      },
+    )
+    cleanup.push(built.close)
+    const now = built.clock.now()
+    await built.stores.idempotency.claim({
+      scope: UNKNOWN_IP_SCOPE,
+      key: KEY,
+      claimId: 'crashed',
+      requestHash: requestHash('POST', '/api/v1/imports', ''),
+      method: 'POST',
+      path: '/api/v1/imports',
+      now,
+      expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS),
+      staleBefore: now,
+    })
+    const post = () => built.app.request('/api/v1/imports', { method: 'POST', headers: { 'idempotency-key': KEY } })
+    built.clock.advance(IN_PROGRESS_TIMEOUT_MS) // past the default, not past this route's 10 minutes
+    expect((await post()).status).toBe(409)
+    built.clock.advance(10 * 60_000 - IN_PROGRESS_TIMEOUT_MS)
+    expect((await post()).status).toBe(201)
+  })
+
+  it('completeIn(tx) stores the response through the store inside the handler, and the middleware leaves it', async () => {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) =>
+          v1.post('/payments', idempotent({ requireUser: false }), async (c) => {
+            const body = { id: 'pay-1' }
+            // In real code this runs inside withTransaction(db, async (tx) => { ...write...; await completeIn(...) }).
+            await completeIdempotentIn(c, {} as never, 201, body)
+            return c.json(body, 201)
+          }),
+      },
+    )
+    cleanup.push(built.close)
+    const post = () => built.app.request('/api/v1/payments', { method: 'POST', headers: { 'idempotency-key': KEY } })
+    expect((await post()).status).toBe(201)
+    const row = built.stores.idempotency.rows.get(`${UNKNOWN_IP_SCOPE}|${KEY}`)
+    expect(row).toMatchObject({ status: 'completed', response: { status: 201, body: '{"id":"pay-1"}' } })
+    expect((await post()).headers.get('idempotent-replayed')).toBe('true')
+  })
+
+  it('answers a request whose claim a retry took over with 409 idempotency_in_progress, not a 500', async () => {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) =>
+          v1.post('/payments', idempotent({ requireUser: false }), async (c) => {
+            // While this request ran, a retry took its claim over.
+            built.stores.idempotency.rows.get(`${UNKNOWN_IP_SCOPE}|${KEY}`)!.claimId = 'the-retry'
+            await completeIdempotentIn(c, {} as never, 201, { id: 'pay-1' })
+            return c.json({ id: 'pay-1' }, 201)
+          }),
+      },
+    )
+    cleanup.push(built.close)
+    const res = await built.app.request('/api/v1/payments', { method: 'POST', headers: { 'idempotency-key': KEY } })
+    expect(res.status).toBe(409)
+    expect(res.headers.get('retry-after')).toBe('1')
+    expect(await res.json()).toMatchObject({ error: { code: 'idempotency_in_progress' } })
+    expect(built.captured).toHaveLength(0) // not sent to Sentry
+    expect(built.logs.some((l) => l.msg === 'unhandled error')).toBe(false)
+  })
+
+  it('completeIn(tx) outside an idempotent route is a programming error', async () => {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) =>
+          v1.post('/x', async (c) => {
+            await completeIdempotentIn(c, {} as never, 201, {})
+            return c.json({})
+          }),
+      },
+    )
+    cleanup.push(built.close)
+    expect((await built.app.request('/api/v1/x', { method: 'POST' })).status).toBe(500)
   })
 })
