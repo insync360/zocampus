@@ -77,10 +77,14 @@ export interface IdempotencyStore {
 }
 
 /** completeIdempotentIn() found its claim taken over by a retry: the caller's transaction must roll back. */
-export class IdempotencyClaimLostError extends Error {
+// An AppError, so the client gets the same 409 idempotency_in_progress a concurrent duplicate gets (the retry that
+// took over is the one still running), and it is neither logged as unexpected nor sent to Sentry.
+export class IdempotencyClaimLostError extends AppError {
   override name = 'IdempotencyClaimLostError'
   constructor() {
-    super('The idempotency claim was taken over by a retry; rolling back this request')
+    super('idempotency_in_progress', 'A request with this Idempotency-Key is still being processed.', {
+      headers: { 'retry-after': '1' },
+    })
   }
 }
 

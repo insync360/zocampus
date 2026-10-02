@@ -6,7 +6,7 @@
 // The SQL migrations are embedded in the bundle, because the release archive holds only dist/, package.json and
 // node_modules (docs/backend/deploy.md): src/db/migration-files.ts, which reads server/db/migrations in development,
 // is swapped for a module that returns the files' contents as they were at build time.
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -69,5 +69,7 @@ export function serverBuildOptions(overrides = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // Start from an empty dist/, so chunks from an earlier build (hashed names) never ship with this one.
+  rmSync(join(serverDir, 'dist'), { recursive: true, force: true })
   await build(serverBuildOptions())
 }

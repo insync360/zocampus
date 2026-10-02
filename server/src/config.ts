@@ -55,6 +55,7 @@ const schema = z
     if (v.TRUSTED_PROXY_HOPS === undefined) problem('TRUSTED_PROXY_HOPS', 'is required in production (2 on AWS)')
     if (v.IP_HASH_SECRET === undefined) problem('IP_HASH_SECRET', 'is required in production')
     else if (Buffer.byteLength(v.IP_HASH_SECRET) < 32) problem('IP_HASH_SECRET', 'must be at least 32 bytes')
+    else if (v.IP_HASH_SECRET === DEV_IP_HASH_SECRET) problem('IP_HASH_SECRET', 'must not be the development key')
     if (v.APP_ORIGINS.some((origin) => !origin.startsWith('https://'))) {
       problem('APP_ORIGINS', 'must be https in production')
     }

@@ -20,7 +20,7 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 
 **`IP_HASH_SECRET`** is the API's key for HMACs of client IPs (rate-limit keys and idempotency scopes); the API refuses to start in production without it. An `ephemeral "random_password"` generates it and `aws_ssm_parameter` writes it through the write-only `value_wo`, so the value never appears in a plan or in Terraform state (Terraform >= 1.11, `hashicorp/random` >= 3.7). It is encrypted with the AWS-managed `aws/ssm` key, which the instance role can decrypt through SSM without a KMS grant; the boot script reads `/app/` with `--with-decryption`.
 
-- **Rotate:** bump `ip_hash_secret_version` (default 1) and apply; Terraform writes a newly generated value, and the next instance refresh picks it up. Current rate-limit windows and pre-sign-in idempotency keys simply start fresh.
+- **Rotate:** bump `ip_hash_secret_version` (default 1; set it in the env root, e.g. `ip_hash_secret_version = 2` in `infra/envs/<env>/terraform.tfvars`) and apply; Terraform writes a newly generated value, and the next instance refresh picks it up. Current rate-limit windows and pre-sign-in idempotency keys simply start fresh.
 - Terraform writes the value only when the version changes, so editing it by hand in Parameter Store sticks until the next bump.
 
 Outputs: `path_prefix`, `app_path`.

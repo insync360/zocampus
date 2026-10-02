@@ -100,6 +100,21 @@ describe('request logging', () => {
   })
 })
 
+describe('crafted request paths', () => {
+  it('answers an 8 KB adversarial 404 path quickly and logs only the first 512 characters of the path', async () => {
+    const { app, logs } = setup()
+    const path = `/api/v1/${'Key%20()=()=()=('.repeat(500)}`.slice(0, 8 * 1024)
+    const started = performance.now()
+    const res = await app.request(path)
+    const ms = performance.now() - started
+    console.log(`8 KB adversarial path: ${ms.toFixed(1)} ms`)
+    expect(res.status).toBe(404)
+    expect(ms).toBeLessThan(100)
+    const line = logs.find((l) => l.msg === 'request')!
+    expect((line.path as string).length).toBeLessThanOrEqual(512 + '...'.length)
+  })
+})
+
 describe('security headers', () => {
   it('sets HSTS, an API CSP, nosniff, referrer policy and no-store on every response, errors included', async () => {
     const { app } = setup()

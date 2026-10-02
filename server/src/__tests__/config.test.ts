@@ -110,6 +110,12 @@ describe('loadConfig in production', () => {
     expect(() => loadConfig({ ...prod, IP_HASH_SECRET: 'short' })).toThrow(/IP_HASH_SECRET: must be at least 32 bytes/)
   })
 
+  it('rejects the development key in production', () => {
+    expect(() => loadConfig({ ...prod, IP_HASH_SECRET: DEV_IP_HASH_SECRET })).toThrow(
+      /IP_HASH_SECRET: must not be the development key/,
+    )
+  })
+
   it('allows only https origins for CORS', () => {
     expect(() => loadConfig({ ...prod, APP_ORIGINS: 'https://a.example,http://b.example' })).toThrow(
       /APP_ORIGINS: must be https in production/,

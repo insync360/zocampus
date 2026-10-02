@@ -60,6 +60,10 @@ problem (never the values). Empty values count as unset.
 | `IP_HASH_SECRET`     | dev key       | HMAC key for client IPs in rate-limit keys and idempotency scopes. **Required in production, at least 32 bytes** (a SecureString under `/school-os/<env>/app/`)                                                                                                       |
 | `TEST_DATABASE_URL`  | local test db | integration tests and `db:migrate:test` only                                                                                                                                                                                                                          |
 
+**Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
+`TRUSTED_PROXY_HOPS` and the generated `IP_HASH_SECRET` in Parameter Store, without which the server refuses to start
+in production (staging included). See `docs/backend/deploy.md`.
+
 ## Endpoints
 
 | Endpoint                | What                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -156,9 +160,13 @@ that to `/school-os/<env>/app`. Every line goes through `src/lib/redact.ts`:
   `password`, `otp`, `token`, `cookie`, `authorization`, ...) and whole payloads (`body`, `payload`, `query`, `params`,
   `headers`) are replaced with `[redacted]`;
 - any other text has Indian mobile numbers (`+91 98765 43210`, `09876543210`, ...), email addresses and Aadhaar
-  numbers masked, plus the values Postgres echoes in errors (`Key (full_name)=(...)`, `invalid input ...: "..."`);
+  numbers masked, plus the values Postgres echoes in errors (everything after `Key (` and `Failing row contains (`,
+  and the quoted input in `invalid input ...: "..."`);
 - errors drop query parameters and pg's `detail`, following the `cause` chain; printf arguments (`%o`) are masked
-  too.
+  too;
+- every pattern runs in linear time (no backtracking blow-up), text is cut at 8 KB first, and request paths are logged
+  cut to 512 characters, so a crafted path or field can't stall the event loop (`redact.test.ts` times each pattern
+  on adversarial inputs).
 
 Sentry (`src/lib/sentry.ts`) is on, and loaded at all, only when `SENTRY_DSN` is set. It collects no bodies, cookies, query strings or
 user details, keeps only the `User-Agent` and `X-Request-Id` headers and the user's id, and runs the same masking
@@ -186,6 +194,9 @@ over the rest of the event (`beforeSend`).
   - Grants: the app's role (`app_user`) needs `USAGE` on the `pgboss` schema and `SELECT, INSERT, UPDATE, DELETE` on
     its tables plus `EXECUTE` on its functions (the app still writes jobs, its instance row and maintenance deletes).
     The tests run as the owner, so this is not exercised yet.
+  - Default privileges: the migration role owns `pgboss` and creates its tables (and new partitions or tables on pg-boss
+    upgrades), so grant through `ALTER DEFAULT PRIVILEGES FOR ROLE <migration role> IN SCHEMA pgboss GRANT ... TO
+app_user` as well as on the existing objects, or every pg-boss upgrade would need new grants.
 - **Ids are UUID v7** (`src/lib/uuid.ts`), generated in the app: they sort by creation time, so inserts land at the
   end of the primary-key index instead of on random pages; Postgres 16 has no `uuidv7()` (it arrives in 18); and the
   app knows a row's id before writing it, which offline queues and idempotent retries need.
@@ -226,4 +237,5 @@ can run in parallel and leave nothing behind. Start the database first (`npm run
 `src/lib/api.ts` (in the app) is the typed client the screens will use from Prompt 9: `api.get/post/put/patch/delete`,
 `credentials: 'include'`, base `/api`, an automatic `Idempotency-Key` on writes (pass `{ idempotencyKey }` to retry
 the same write), and `ApiError` with `code`, `status`, `details`, `requestId`, `retryAfterSeconds` and the `idempotencyKey` the failed
-write used (pass it back to retry the same write).
+write used (pass it back to retry the same write). A cancelled or timed-out request is an `ApiError` with code
+`aborted` or `timeout`, keeping the key, since the write may have reached the server.

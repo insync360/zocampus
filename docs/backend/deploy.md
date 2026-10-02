@@ -120,6 +120,10 @@ Node.js 22 comes from Amazon Linux 2023's `nodejs22` package. The archive's `nod
 
 Until Prompt 3 adds the Hono app and this endpoint, create both GitHub environments as described below, but **give `staging` no variables**. The deploy job then fails at its first step, "Check the environment's variables". The run shows red, but nothing touches AWS. Instances booted before any deploy run the placeholder and stay healthy. `SKIP_API_SMOKE` is no workaround: the instance refresh itself depends on the health check.
 
+**Apply Terraform before the first deploy of the Prompt 3 server (important).** From Prompt 3 the server refuses to start with `NODE_ENV=production` (staging included) unless Parameter Store has `/school-os/<env>/app/TRUSTED_PROXY_HOPS` and `/school-os/<env>/app/IP_HASH_SECRET`; both come from `infra/modules/params` (`IP_HASH_SECRET` is a generated SecureString that never enters plan or state). Run `terraform apply` in `infra/envs/staging` (and later `infra/envs/production`) **before** the first deploy of that server version. Otherwise the new instances exit at boot with "Invalid configuration", fail `/api/health`, and the instance refresh rolls back. Instances read the parameters only at boot, so a later rotation (`ip_hash_secret_version`) takes effect at the next instance refresh.
+
+**The Migrate step (from Prompt 3).** The release ships `dist/migrate.js`: `node dist/migrate.js`, run as the migration role, applies the SQL migrations and then creates or upgrades pg-boss's schema, queues and schedules. Until the Migrate step runs it, `/api/health/ready` reports `migrations` and `jobs` as `fail` (liveness is unaffected).
+
 **Instances read `server/current` only at boot.** A deploy changes it and then replaces every instance with an instance refresh; nothing on a running instance polls it.
 
 **Retention:** after each deploy, the workflow keeps the archives of the 10 most recent distinct shas in `server/history`, plus the current one, and deletes the rest. `server/history` keeps its last 500 lines. The deploy bucket's lifecycle never expires current objects; it only cleans up superseded versions after 30 days.

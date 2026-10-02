@@ -341,6 +341,28 @@ describe('idempotent() options', () => {
     expect((await post()).headers.get('idempotent-replayed')).toBe('true')
   })
 
+  it('answers a request whose claim a retry took over with 409 idempotency_in_progress, not a 500', async () => {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) =>
+          v1.post('/payments', idempotent({ requireUser: false }), async (c) => {
+            // While this request ran, a retry took its claim over.
+            built.stores.idempotency.rows.get(`${UNKNOWN_IP_SCOPE}|${KEY}`)!.claimId = 'the-retry'
+            await completeIdempotentIn(c, {} as never, 201, { id: 'pay-1' })
+            return c.json({ id: 'pay-1' }, 201)
+          }),
+      },
+    )
+    cleanup.push(built.close)
+    const res = await built.app.request('/api/v1/payments', { method: 'POST', headers: { 'idempotency-key': KEY } })
+    expect(res.status).toBe(409)
+    expect(res.headers.get('retry-after')).toBe('1')
+    expect(await res.json()).toMatchObject({ error: { code: 'idempotency_in_progress' } })
+    expect(built.captured).toHaveLength(0) // not sent to Sentry
+    expect(built.logs.some((l) => l.msg === 'unhandled error')).toBe(false)
+  })
+
   it('completeIn(tx) outside an idempotent route is a programming error', async () => {
     const built = buildTestApp(
       {},

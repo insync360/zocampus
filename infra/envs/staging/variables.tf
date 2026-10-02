@@ -239,3 +239,9 @@ variable "github_repository" {
   type        = string
   default     = "insync360/zocampus"
 }
+
+variable "ip_hash_secret_version" {
+  description = "Version of the generated IP_HASH_SECRET in Parameter Store. Bump (e.g. in terraform.tfvars) and apply to rotate it."
+  type        = number
+  default     = 1
+}

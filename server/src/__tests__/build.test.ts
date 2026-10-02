@@ -46,7 +46,10 @@ describe('server build', () => {
   it('bundles Sentry into a lazily loaded chunk and imports no @sentry package at runtime', () => {
     const files = readdirSync(outdir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.js'))
     for (const file of files) {
-      expect(readFileSync(join(outdir, file), 'utf8')).not.toMatch(/from ["']@sentry\//)
+      const code = readFileSync(join(outdir, file), 'utf8')
+      expect(code).not.toMatch(/from ["']@sentry\//)
+      expect(code).not.toMatch(/import\(["']@sentry/)
+      expect(code).not.toMatch(/require\(["']@sentry/)
     }
     const index = readFileSync(join(outdir, 'index.js'), 'utf8')
     expect(index).toMatch(/import\(["']\.\/chunks\//)

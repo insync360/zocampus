@@ -31,6 +31,8 @@ export type ApiErrorCode =
   | 'internal_error'
   | 'service_unavailable'
   | 'network_error'
+  | 'aborted'
+  | 'timeout'
   | 'http_error'
 
 export class ApiError extends Error {
@@ -145,9 +147,17 @@ export function createApiClient({ baseUrl = API_BASE, fetch: fetchImpl, newKey =
         signal: options.signal,
       })
     } catch (cause) {
-      // The caller cancelled (abort, or AbortSignal.timeout): pass that through as it is.
+      // The caller cancelled (an abort, or AbortSignal.timeout): its own code, so it isn't shown as a network
+      // problem, and with the Idempotency-Key, since the write may have reached the server.
       const name = (cause as { name?: unknown } | null)?.name
-      if (name === 'AbortError' || name === 'TimeoutError') throw cause
+      if (name === 'AbortError' || name === 'TimeoutError') {
+        throw new ApiError({
+          code: name === 'AbortError' ? 'aborted' : 'timeout',
+          status: 0,
+          message: name === 'AbortError' ? 'The request was cancelled.' : 'The request took too long.',
+          idempotencyKey: headers['idempotency-key'] ?? null,
+        })
+      }
       throw new ApiError({
         code: 'network_error',
         status: 0,

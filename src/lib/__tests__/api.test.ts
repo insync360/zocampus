@@ -126,15 +126,19 @@ describe('api client', () => {
     expect(await html.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ code: 'http_error', status: 200 })
   })
 
-  it('rethrows a cancellation rather than calling it a network error', async () => {
+  it('reports a cancellation or timeout as its own code (not a network error), with the Idempotency-Key', async () => {
     const aborted = setup(() => {
       throw new DOMException('aborted', 'AbortError')
     })
-    expect(await aborted.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ name: 'AbortError' })
+    const abortError = await aborted.api.post('/v1/a', {}).catch((e: unknown) => e)
+    expect(abortError).toBeInstanceOf(ApiError)
+    expect(abortError).toMatchObject({ code: 'aborted', status: 0, idempotencyKey: aborted.keys[0] })
     const timedOut = setup(() => {
       throw new DOMException('timed out', 'TimeoutError')
     })
-    expect(await timedOut.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ name: 'TimeoutError' })
+    const timeoutError = await timedOut.api.post('/v1/a', {}, { idempotencyKey: 'k-9' }).catch((e: unknown) => e)
+    expect(timeoutError).toMatchObject({ code: 'timeout', status: 0, idempotencyKey: 'k-9' })
+    expect(await timedOut.api.get('/v1/a').catch((e: unknown) => e)).toMatchObject({ code: 'timeout', idempotencyKey: null })
   })
 
   it('puts the Idempotency-Key on the error, so a retry can reuse it', async () => {

@@ -30,7 +30,7 @@ export function requestLog(): MiddlewareHandler<AppEnv> {
     const status = c.res.status
     const line = {
       method: c.req.method,
-      path: c.req.path,
+      path: loggedPath(c),
       status,
       durationMs: Math.round((performance.now() - started) * 10) / 10,
       // snake_case, as CLAUDE.md names them for log queries.
@@ -79,8 +79,8 @@ export function handleError(error: Error, c: Context<AppEnv>): Response {
   const mapped = toErrorResponse(error)
   if (mapped.internal) {
     const log = c.var.log ?? c.var.deps?.log
-    log?.error({ err: error, method: c.req.method, path: c.req.path }, 'unhandled error')
-    c.var.deps?.reporter.capture(error, { request_id: c.var.requestId, method: c.req.method, path: c.req.path })
+    log?.error({ err: error, method: c.req.method, path: loggedPath(c) }, 'unhandled error')
+    c.var.deps?.reporter.capture(error, { request_id: c.var.requestId, method: c.req.method, path: loggedPath(c) })
   }
   return c.json(mapped.body, mapped.status, mapped.headers)
 }
@@ -88,4 +88,12 @@ export function handleError(error: Error, c: Context<AppEnv>): Response {
 /** app.notFound: the typed 404 for /api/v1/*, /api/platform/* and anything else. */
 export function notFound(c: Context<AppEnv>): Response {
   return handleError(new AppError('not_found', `No route for ${c.req.method} ${c.req.path}`), c)
+}
+
+const MAX_LOGGED_PATH = 512
+
+/** The request path for logs and Sentry tags, cut to 512 characters: a long crafted path costs nothing to log. */
+function loggedPath(c: Context<AppEnv>): string {
+  const path = c.req.path
+  return path.length > MAX_LOGGED_PATH ? `${path.slice(0, MAX_LOGGED_PATH)}...` : path
 }
