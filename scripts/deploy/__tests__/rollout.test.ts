@@ -32,7 +32,11 @@ case "$1 $2" in
   "s3 cp")
     src="$3"; dst="$4"
     if [[ "$src" == "-" ]]; then
-      key="\${dst#s3://}"; mkdir -p "$state/s3/$(dirname "$key")"; cat >"$state/s3/$key"
+      key="\${dst#s3://}"
+      if [[ -n "$FAKE_FAIL_PUT_CURRENT" && "$key" == */server/current ]]; then
+        echo "An error occurred (AccessDenied) when calling the PutObject operation: Access Denied" >&2; exit 1
+      fi
+      mkdir -p "$state/s3/$(dirname "$key")"; cat >"$state/s3/$key"
     elif [[ "$src" == s3://* ]]; then
       key="\${src#s3://}"
       if [[ ! -f "$state/s3/$key" ]]; then
@@ -105,8 +109,12 @@ function setup(opts: { current?: string; desired?: string; refreshStatus?: strin
   }
   const log = () => readFileSync(join(dir, 'log'), 'utf8').split('\n').filter(Boolean)
   const current = () => readFileSync(join(state, 's3', BUCKET, 'server', 'current'), 'utf8').trim()
+  const object = (key: string) => {
+    const path = join(state, 's3', BUCKET, ...key.split('/'))
+    return existsSync(path) ? readFileSync(path, 'utf8') : null
+  }
   const starts = () => (existsSync(join(state, 'starts')) ? Number(readFileSync(join(state, 'starts'), 'utf8')) : 0)
-  return { run, log, current, starts }
+  return { run, log, current, starts, object }
 }
 
 const isPointerWrite = (line: string) =>
@@ -156,6 +164,21 @@ describe.runIf(canRun)('instance-refresh.sh failure handling', () => {
     expect(t.log().some((l) => l.includes('"MinHealthyPercentage":100,"MaxHealthyPercentage":200'))).toBe(true)
   })
 
+  it('still cancels a timed-out refresh when the pointer revert fails, and exits non-zero', () => {
+    const t = setup({ current: NEW })
+    const r = t.run('instance-refresh.sh', [ASG, '100', '200'], {
+      REFRESH_TIMEOUT_SECONDS: '1',
+      REVERT_BUCKET: BUCKET,
+      REVERT_TO_SHA: OLD,
+      FAKE_START_STATUS: 'InProgress',
+      FAKE_FAIL_PUT_CURRENT: '1',
+    })
+    expect(r.code, r.out).toBe(1)
+    expect(t.current()).toBe(NEW)
+    expect(t.log().some((l) => l.startsWith('aws autoscaling cancel-instance-refresh'))).toBe(true)
+    expect(r.out).toContain('NOT reverted')
+  })
+
   it('rejects 50/200 (AWS allows at most 100 points between min and max)', () => {
     const t = setup()
     expect(t.run('instance-refresh.sh', [ASG, '50', '200']).code).toBe(2)
@@ -193,6 +216,59 @@ describe.runIf(canRun)('recover-rollout.sh (job failed or cancelled mid-rollout)
     const r = t.run('recover-rollout.sh', [ASG, BUCKET, OLD, '100', '200', 'true'], { FAKE_START_STATUS: 'Failed' })
     expect(r.code).toBe(1)
     expect(t.current()).toBe(OLD)
+  })
+})
+
+describe.runIf(canRun)('recover-rollout.sh edge cases', () => {
+  it('first deploy (no previous release): cancels the running refresh and leaves the pointer alone', () => {
+    const t = setup({ current: NEW, refreshStatus: 'InProgress' })
+    const r = t.run('recover-rollout.sh', [ASG, BUCKET, '', '100', '200', 'true'])
+    expect(r.code, r.out).toBe(0)
+    expect(t.current()).toBe(NEW)
+    expect(t.log().some((l) => l.startsWith('aws autoscaling cancel-instance-refresh'))).toBe(true)
+    expect(t.log().some(isPointerWrite)).toBe(false)
+    expect(t.starts()).toBe(0)
+  })
+
+  it('is a no-op on the pointer when it already points at the previous release (record failed half-way)', () => {
+    const t = setup({ current: OLD, refreshStatus: 'Successful' })
+    const r = t.run('recover-rollout.sh', [ASG, BUCKET, OLD, '100', '200', 'false'])
+    expect(r.code, r.out).toBe(0)
+    expect(t.log().some(isPointerWrite)).toBe(false)
+    expect(t.log().some((l) => l.startsWith('aws autoscaling cancel-instance-refresh'))).toBe(false)
+  })
+
+  it('when the revert fails: still cancels, skips the rollback refresh, exits non-zero', () => {
+    const t = setup({ current: NEW, refreshStatus: 'InProgress' })
+    const r = t.run('recover-rollout.sh', [ASG, BUCKET, OLD, '100', '200', 'true'], { FAKE_FAIL_PUT_CURRENT: '1' })
+    expect(r.code).toBe(1)
+    expect(t.current()).toBe(NEW)
+    expect(t.log().some((l) => l.startsWith('aws autoscaling cancel-instance-refresh'))).toBe(true)
+    expect(t.starts()).toBe(0)
+  })
+})
+
+describe.runIf(canRun)('release.sh verify checksums', () => {
+  const SERVER_SUM = '1'.repeat(64)
+  const APP_SUM = '2'.repeat(64)
+
+  it('writes server/verified.sha256 before server/verified', () => {
+    const t = setup()
+    const r = t.run('release.sh', ['verify', BUCKET, NEW, SERVER_SUM, APP_SUM])
+    expect(r.code, r.out).toBe(0)
+    expect(t.object('server/verified.sha256')).toBe(`${NEW} ${SERVER_SUM} ${APP_SUM}\n`)
+    expect(t.object('server/verified')).toBe(`${NEW}\n`)
+    const lines = t.log()
+    expect(indexOf(lines, (l) => l.includes('server/verified.sha256'))).toBeLessThan(
+      indexOf(lines, (l) => l.includes(`s3://${BUCKET}/server/verified `)),
+    )
+    expect(t.run('release.sh', ['verified-sums', BUCKET]).out.trim()).toBe(`${NEW} ${SERVER_SUM} ${APP_SUM}`)
+  })
+
+  it('rejects malformed checksums', () => {
+    const t = setup()
+    expect(t.run('release.sh', ['verify', BUCKET, NEW, 'abc', APP_SUM]).code).toBe(2)
+    expect(t.object('server/verified')).toBeNull()
   })
 })
 

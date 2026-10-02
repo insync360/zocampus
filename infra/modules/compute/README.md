@@ -21,7 +21,7 @@ The API servers: a launch template and an Auto Scaling group behind the internal
 
 This is the release contract in `docs/backend/deploy.md`:
 
-1. Ask whether `s3://<deploy bucket>/server/current` exists, with `list-objects-v2 --prefix server/current`, the only listing the role may make.
+1. Ask whether `s3://<deploy bucket>/server/current` exists, with `list-objects-v2 --prefix server/current` (the only listing the role may make), counting only an exact key match (`length(Contents[?Key=='server/current'])`).
    - **A successful listing with no key** means nothing has been deployed yet. The instance runs a **placeholder** that answers `/api/health` with `{"status":"ok","release":"placeholder"}` and everything else with 503, so the first instances are healthy and the ASG doesn't churn.
    - **Any error** (access denied, network, throttling) is retried 5 times and then fails the boot. An instance never sits healthy on the placeholder while a release may exist.
    - Otherwise it reads the sha, which must be 40 lowercase hex characters; anything else fails the boot.

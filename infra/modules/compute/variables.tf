@@ -40,6 +40,11 @@ variable "ami_id" {
   description = "Pinned AMI (Amazon Linux 2023, arm64). Change it deliberately to roll a new image."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.use_latest_ami || (var.ami_id != null && can(regex("^ami-[0-9a-f]{8,17}$", var.ami_id)))
+    error_message = "Set ami_id to a pinned AMI id (ami-...), or opt in to use_latest_ami."
+  }
 }
 
 variable "use_latest_ami" {

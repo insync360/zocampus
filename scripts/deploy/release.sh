@@ -4,12 +4,17 @@
 #   server/current            the sha instances boot  server/history      one line per deploy, newest last:
 #                             <UTC time>\t<sha>\t<deploy|rollback|revert>\t<actor>\t<run url>
 #   server/verified           the last sha that passed its post-deploy smoke test (promotion reads staging's)
+#   server/verified.sha256    "<sha> <sha256 of server-<sha>.tgz> <sha256 of app-<sha>.tgz>" for that build; written
+#                             before server/verified, compared by production when it copies the archives
 #
 # Usage: bash scripts/deploy/release.sh <command> <deploy bucket> [args]
 #   current   <bucket>                 print the sha in server/current (empty when there is none)
 #   previous  <bucket>                 print the release to roll back to (below the current one on the release stack)
 #   verified  <bucket>                 print the sha in server/verified (the last build that passed its smoke test)
-#   verify    <bucket> <sha>           write <sha> to server/verified
+#   verify    <bucket> <sha> [server sha256] [app sha256]
+#                                      write the checksums (when given) to server/verified.sha256, then <sha> to
+#                                      server/verified
+#   verified-sums <bucket>             print server/verified.sha256 (empty when there is none)
 #   check     <bucket> <sha>           fail unless both artifacts for <sha> exist
 #   record    <bucket> <sha> <kind>    point server/current at <sha> and append a line to server/history
 #   prune     <bucket> [keep]          delete artifacts except those of the newest <keep> (default 10) distinct shas
@@ -19,7 +24,7 @@ set -euo pipefail
 cmd="${1:-}"
 bucket="${2:-}"
 if [[ -z "$cmd" || -z "$bucket" ]]; then
-  sed -n '8,16p' "$0" >&2
+  sed -n '10,21p' "$0" >&2
   exit 2
 fi
 
@@ -71,9 +76,21 @@ case "$cmd" in
     echo
     ;;
 
+  verified-sums)
+    read_object server/verified.sha256
+    ;;
+
   verify)
     sha="${3:-}"
+    server_sum="${4:-}"
+    app_sum="${5:-}"
     is_sha "$sha" || { echo "::error::not a full git sha: '$sha'" >&2; exit 2; }
+    if [[ -n "$server_sum$app_sum" ]]; then
+      [[ "$server_sum" =~ ^[0-9a-f]{64}$ && "$app_sum" =~ ^[0-9a-f]{64}$ ]] ||
+        { echo "::error::checksums must be two sha256 hex digests" >&2; exit 2; }
+      printf '%s %s %s\n' "$sha" "$server_sum" "$app_sum" |
+        aws s3 cp - "s3://$bucket/server/verified.sha256" --content-type text/plain --no-progress
+    fi
     printf '%s\n' "$sha" | aws s3 cp - "s3://$bucket/server/verified" --content-type text/plain --no-progress
     echo "server/verified -> $sha"
     ;;
@@ -136,7 +153,7 @@ case "$cmd" in
     ;;
 
   *)
-    sed -n '8,16p' "$0" >&2
+    sed -n '10,21p' "$0" >&2
     exit 2
     ;;
 esac

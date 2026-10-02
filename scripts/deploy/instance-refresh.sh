@@ -34,14 +34,21 @@ ACTIVE='^(Pending|InProgress|Cancelling|RollbackInProgress|Baking)$'
 
 output() { if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "$1" >>"$GITHUB_OUTPUT"; fi; }
 
-# Points server/current back at the previous build (no-op when not configured or already there).
+# Points server/current back at the previous build (no-op when not configured or already there). Returns non-zero
+# if that fails; callers still cancel the refresh and then exit non-zero.
 revert_pointer() {
   [[ -n "${REVERT_BUCKET:-}" && -n "${REVERT_TO_SHA:-}" ]] || return 0
   local release current
   release="$(dirname "${BASH_SOURCE[0]}")/release.sh"
-  current="$(bash "$release" current "$REVERT_BUCKET" || true)"
+  current="$(bash "$release" current "$REVERT_BUCKET")" || {
+    echo "::error::Cannot read server/current to revert it"
+    return 1
+  }
   if [[ "$current" != "$REVERT_TO_SHA" ]]; then
-    bash "$release" record "$REVERT_BUCKET" "$REVERT_TO_SHA" revert
+    bash "$release" record "$REVERT_BUCKET" "$REVERT_TO_SHA" revert || {
+      echo "::error::Could not point server/current back at $REVERT_TO_SHA"
+      return 1
+    }
     echo "::warning::server/current is back on $REVERT_TO_SHA"
   fi
 }
@@ -113,7 +120,7 @@ while true; do
         ;;
       Failed | Cancelled | RollbackSuccessful | RollbackFailed)
         echo "::error::Instance refresh $refresh_id ended as $status: ${reason:-no reason given}"
-        revert_pointer
+        revert_pointer || true
         exit 1
         ;;
     esac
@@ -122,8 +129,8 @@ while true; do
   fi
   if ((SECONDS >= deadline)); then
     echo "::error::Instance refresh $refresh_id did not finish in time (last status ${status:-unknown})"
-    revert_pointer # before cancelling: no instance may boot the failed build after this point
-    cancel_refresh
+    revert_pointer || echo "::error::server/current was NOT reverted; cancelling the refresh anyway"
+    cancel_refresh # after the revert: no instance may boot the failed build once it stops
     exit 1
   fi
   sleep "$poll_seconds"

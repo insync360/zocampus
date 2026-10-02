@@ -122,6 +122,29 @@ run "permissions_are_scoped_to_the_environment_resources" {
     ])
     error_message = "only the read-only describe statement may use Resource *"
   }
+  assert {
+    condition = (
+      toset([for s in jsondecode(data.aws_iam_policy_document.deploy["production"].json).Statement : s.Resource if s.Sid == "DeployBucketReadWrite"][0])
+      == toset([
+        "arn:aws:s3:::school-os-production-deploy/server/*",
+        "arn:aws:s3:::school-os-production-deploy/app/*",
+      ])
+      && [for s in jsondecode(data.aws_iam_policy_document.deploy["production"].json).Statement : s.Resource if s.Sid == "DeployBucketList"][0]
+      == "arn:aws:s3:::school-os-production-deploy"
+    )
+    error_message = "the production role's deploy-bucket access must cover only its own deploy bucket"
+  }
+
+  assert {
+    condition = (
+      toset([for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Resource if s.Sid == "DeployBucketReadWrite"][0])
+      == toset([
+        "arn:aws:s3:::school-os-staging-deploy/server/*",
+        "arn:aws:s3:::school-os-staging-deploy/app/*",
+      ])
+    )
+    error_message = "the staging role's deploy-bucket access must cover only its own deploy bucket"
+  }
 }
 
 run "creates_the_provider_when_asked" {

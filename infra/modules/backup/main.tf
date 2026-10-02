@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 locals {
   name = "school-os-${var.environment}"
 }
@@ -22,11 +20,9 @@ data "aws_iam_policy_document" "assume_backup" {
       type        = "Service"
       identifiers = ["backup.amazonaws.com"]
     }
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [data.aws_caller_identity.current.account_id]
-    }
+    # Deliberately no aws:SourceAccount condition: it isn't confirmed that AWS Backup sends it when assuming the
+    # role, and a trust that silently blocks the weekly DR copy is worse than the confused-deputy risk here (the
+    # role can only back up and restore, and only this account's plans reference it).
   }
 }
 

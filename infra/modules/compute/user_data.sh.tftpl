@@ -64,8 +64,10 @@ retry() {
   done
   return 1
 }
+# Exact-key match: counts only "server/current" itself, not e.g. "server/current.bak".
 COUNT=$(retry aws s3api list-objects-v2 --region "$REGION" --bucket "$BUCKET" --prefix server/current \
-  --max-keys 1 --query KeyCount --output text) || { echo "cannot check s3://$BUCKET/server/current"; exit 1; }
+  --no-paginate --query "length(Contents[?Key=='server/current'] || \`[]\`)" --output text) ||
+  { echo "cannot check s3://$BUCKET/server/current"; exit 1; }
 if [ "$COUNT" = "0" ]; then
   SHA=none
 elif [ "$COUNT" = "1" ]; then

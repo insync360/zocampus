@@ -36,9 +36,14 @@ variable "enable_error_alarm" {
 }
 
 variable "alarm_topic_arn" {
-  description = "SNS topic for the schedule-error alarm."
+  description = "SNS topic for the schedule-error alarm (required when enable_error_alarm is true)."
   type        = string
   default     = null
+
+  validation {
+    condition     = !var.enable_error_alarm || var.alarm_topic_arn != null
+    error_message = "enable_error_alarm = true needs alarm_topic_arn."
+  }
 }
 
 # All times are IST (Asia/Kolkata).

@@ -294,11 +294,4 @@ resource "aws_autoscaling_group" "app" {
   # No ignore_changes: production's desired capacity is managed here. In
   # staging desired_capacity is null (unmanaged) and owned by the office-hours
   # scheduled actions (modules/scheduler), so nothing drifts at night.
-
-  lifecycle {
-    precondition {
-      condition     = var.use_latest_ami || var.ami_id != null
-      error_message = "Set ami_id (pinned AMI) or opt in to use_latest_ami."
-    }
-  }
 }

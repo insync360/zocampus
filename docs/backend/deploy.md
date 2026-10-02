@@ -33,7 +33,7 @@ never appears in the workflows: every AWS value comes from GitHub environment va
    2. Assume the environment's deploy role with GitHub OIDC (`aws-actions/configure-aws-credentials`).
    3. **Get the archives.**
       - `build`: the workflow artifact.
-      - `promote`: copy `server/server-<sha>.tgz` and `app/app-<sha>.tgz` from **staging's** deploy bucket (`PROMOTE_FROM_BUCKET`). The production role has read-only access to exactly those keys. The job checks the archive's `REVISION` equals the sha and logs both sha256 sums, so production runs the bytes staging tested.
+      - `promote`: copy `server/server-<sha>.tgz` and `app/app-<sha>.tgz` from **staging's** deploy bucket (`PROMOTE_FROM_BUCKET`). The production role has read-only access to exactly those keys. The job checks that the archive's `REVISION` equals the sha, and that both sha256 sums equal the ones staging recorded in `server/verified.sha256` when it verified the build, so production runs the bytes staging tested. An explicitly unverified promotion (see "Promoting to production") has no sums to compare, and says so in a warning.
       - `rollback`: production's own stored copy.
 
       For `build` and `promote`, the archives are then stored in this environment's deploy bucket.
@@ -51,20 +51,21 @@ never appears in the workflows: every AWS value comes from GitHub environment va
        - `https://<domain>/` must return the app's `index.html`.
        - `https://<domain>/api/health` must return 2xx JSON whose **`release` equals the deployed sha**. Neither the placeholder (`"release":"placeholder"`) nor a server still on the old build ever passes.
        - The check is skipped when no instance was running, or when `SKIP_API_SMOKE=true` (emergency only, see below).
-   13. Write the sha to `server/verified`. This happens **only** after the release check in step 12 actually passed: not when the group was empty, and not when `SKIP_API_SMOKE` skipped it.
+   13. Write the archives' sha256 sums to `server/verified.sha256` (as `<sha> <server sum> <app sum>`), then the sha to `server/verified`. This happens **only** after the release check in step 12 actually passed: not when the group was empty, and not when `SKIP_API_SMOKE` skipped it.
 
 ### When a rollout fails or is cancelled
 
-This covers new releases only (`build` and `promote`). The order matters, and the fake-CLI tests in `scripts/deploy/__tests__/rollout.test.ts` check it.
+The order matters, and the fake-CLI tests in `scripts/deploy/__tests__/rollout.test.ts` check it.
 
-1. **`server/current` goes back to the previous sha first.**
+1. **`server/current` goes back to the previous sha first.** This applies to a new release (`build`, `promote`) that replaces an older one.
    - On a refresh that ends `Failed` or `Cancelled`, or that hits its 30-minute deadline, `instance-refresh.sh` reverts the pointer *before* it cancels the refresh.
    - So no instance launched from that moment on (by the refresh, a health replacement or a scale-out) boots the failed build.
-2. **Recovery step** (`scripts/deploy/recover-rollout.sh`) runs on `failure() || cancelled()`, also when someone cancels the run mid-rollout. It:
-   - re-checks the pointer;
-   - cancels any refresh still running and waits for it to stop;
-   - in **production** (`auto_rollback: true`), starts a new instance refresh that replaces every instance with one booting the previous release, and waits for it;
-   - in **staging**, only warns.
+   - If the revert itself fails, the refresh is still cancelled and the step fails.
+2. **Recovery step** (`scripts/deploy/recover-rollout.sh`). It runs on `failure() || cancelled()` whenever "Point server/current" had **started** and the refresh had not succeeded. That includes a cancel mid-rollout, and a failure between `release.sh record` writing `server/current` and writing `server/history`.
+   - **When there is a previous release:** points `server/current` back at it. This is a no-op when it already points there.
+   - **Always:** cancels any refresh still running and waits for it to stop. This also covers the very first deploy and rollbacks, where there is nothing to revert to.
+   - **In production** (`auto_rollback: true`) with a previous release that was successfully restored: starts a new instance refresh that replaces every instance with one booting it, and waits for it. In **staging** it only warns.
+   - Exits non-zero if any part failed.
 3. The app is never switched, because `index.html` goes up only after a successful refresh.
 
 When the **smoke test** fails after a successful refresh, nothing is undone automatically: decide, then run a rollback.
@@ -96,7 +97,7 @@ REVISION          # the sha
 
 **What an instance does at boot.** The user data in `infra/modules/compute` installs `/opt/school-os/bin/boot-release.sh` and runs it once; that module's README has the details.
 
-1. **Ask whether `server/current` exists**, with an S3 listing of exactly that key.
+1. **Ask whether `server/current` exists**, with an S3 listing filtered to an exact match on that key.
    - The instance role may list only the prefix `server/current`, and may read only `server/*`.
    - **Only a successful listing that finds nothing** means nothing is deployed yet. The instance then runs a placeholder that answers `/api/health` with `{"status":"ok","release":"placeholder"}` (and everything else with 503), so the very first instances are healthy.
    - Any error (access denied, network) is retried 5 times and then **fails the boot**. An instance never goes healthy on the placeholder while a release may exist.
@@ -178,7 +179,7 @@ Actions → **Promote to production** → Run workflow (branch `main`):
 
 - **sha:**
   - Leave it empty to promote staging's last verified build: the staging deploy bucket's `server/verified`, written only after staging's servers reported that exact release. A build that failed, or is mid-rollout on staging, is never picked up.
-  - Or give a full sha that is on `main` and whose archives staging still holds (its last 10). The run warns if it isn't staging's verified build.
+  - Or give staging's verified sha explicitly. **Any other sha is refused**, unless **unverified_reason** holds a non-empty reason. That is for exceptional cases only. The reason is logged with who ran it, like the blackout override, and the sha must still be on `main` with its archives in staging's bucket (the last 10).
 - **Run.**
   1. The blackout check runs first.
   2. A short job using the staging role picks and checks the sha. It shows up as a staging deployment in the GitHub UI.
@@ -230,10 +231,10 @@ The deploy job has a marked **Migrate** step, a no-op for now, placed before any
 
 | Step | Limit |
 | --- | --- |
-| The rollout's instance refresh | 30 min (reverts `server/current`, then cancels) |
-| Recovery: waiting for a cancel | up to 15 min |
-| Recovery: the automatic rollback refresh | up to 25 min |
-| The deploy job | 90 min |
+| The rollout's instance refresh | 30 min (reverts `server/current`, then cancels, waiting up to 10 more) |
+| Recovery: waiting for a cancel | up to 10 min |
+| Recovery: the automatic rollback refresh | up to 25 min (+ up to 10 if it must be cancelled) |
+| The deploy job | 105 min. The worst case is ~10 before the rollout + 40 + 45 of recovery = 95; the success path is ~60. |
 | The OIDC session | 2 hours (`role-duration-seconds: 7200`; the roles have `max_session_duration` 7200) |
 
 The blackout check runs when the deploy job starts. A production rollout started just before 07:30 can run into the window, so start promotions well clear of it.

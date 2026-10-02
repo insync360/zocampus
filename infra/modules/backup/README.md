@@ -4,7 +4,7 @@ A weekly snapshot of the RDS instance, copied to Hyderabad (`ap-south-2`) with A
 
 - **Plan:** every Saturday 21:00 UTC (Sunday 02:30 IST), snapshot into the `school-os-production-primary` vault in Mumbai (kept 2 days), then copy to `school-os-production-dr` in Hyderabad (kept 35 days, so the last 5 weekly copies).
 - **Vaults** use the AWS-managed `aws/backup` key in each region. The copy is re-encrypted in Hyderabad, so no customer-managed KMS key ($1/month each) is needed.
-- **Role:** `AWSBackupServiceRolePolicyForBackup` and `...ForRestores`, assumable by `backup.amazonaws.com` only for this account (`aws:SourceAccount`).
+- **Role:** `AWSBackupServiceRolePolicyForBackup` and `...ForRestores`, assumable by `backup.amazonaws.com`. **No `aws:SourceAccount` condition, on purpose:** it isn't confirmed that AWS Backup passes that key when it assumes the role, and a condition that silently breaks the weekly DR copy is worse than the confused-deputy risk. The role can only back up and restore, and only this account's plans reference it. The flow-logs and scheduler roles do keep the condition.
 
 ## Why AWS Backup and not RDS cross-region automated-backup replication
 

@@ -34,6 +34,13 @@ on:
         type: string
         required: false
         default: ''
+      unverified_reason:
+        description: >-
+          Exceptional only: a reason to promote a sha that is not staging's verified build (logged). Without it, only
+          staging's server/verified build can be promoted.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -104,6 +111,7 @@ jobs:
       id-token: write
     outputs:
       sha: ${{ steps.read.outputs.sha }}
+      checksums: ${{ steps.read.outputs.checksums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,16 +131,23 @@ jobs:
         env:
           DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
           REQUESTED: ${{ inputs.sha }}
+          UNVERIFIED_REASON: ${{ inputs.unverified_reason }}
         run: |
           verified="$(bash scripts/deploy/release.sh verified "$DEPLOY_BUCKET")"
-          if [[ -n "$REQUESTED" ]]; then
-            # An explicit sha must still have both archives in staging's bucket (the last 10 are kept).
-            bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$REQUESTED"
-            if [[ "$REQUESTED" != "$verified" ]]; then
-              echo "::warning::$REQUESTED is not staging's last verified build ($verified)"
+          if [[ -n "$REQUESTED" && "$REQUESTED" != "$verified" ]]; then
+            # Only staging's verified build is promoted, unless someone gives a reason (logged, like the blackout
+            # override). A blank or whitespace-only reason is no reason.
+            if [[ -z "${UNVERIFIED_REASON//[[:space:]]/}" ]]; then
+              echo "::error::$REQUESTED is not staging's verified build (${verified:-none}). Promote the verified build, or give an unverified_reason."
+              exit 1
             fi
-            echo "Promoting $REQUESTED"
-            echo "sha=$REQUESTED" >>"$GITHUB_OUTPUT"
+            # The archives must still be in staging's bucket (the last 10 are kept).
+            bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$REQUESTED"
+            echo "::warning::Promoting $REQUESTED, which staging has NOT verified. Reason: $UNVERIFIED_REASON (by $GITHUB_ACTOR)"
+            {
+              echo "sha=$REQUESTED"
+              echo "checksums="
+            } >>"$GITHUB_OUTPUT"
             exit 0
           fi
           sha="$verified"
@@ -148,8 +163,17 @@ jobs:
             echo "::error::Staging runs $sha, which is not on main"
             exit 1
           fi
-          echo "Staging runs $sha"
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          # The verified build's archive checksums; production compares the archives it copies against them.
+          read -r sums_sha server_sum app_sum < <(bash scripts/deploy/release.sh verified-sums "$DEPLOY_BUCKET") || true
+          if [[ "${sums_sha:-}" != "$sha" || ! "${server_sum:-}" =~ ^[0-9a-f]{64}$ || ! "${app_sum:-}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::s3://$DEPLOY_BUCKET/server/verified.sha256 does not hold checksums for $sha; redeploy staging"
+            exit 1
+          fi
+          echo "Staging's verified build is $sha (server $server_sum, app $app_sum)"
+          {
+            echo "sha=$sha"
+            echo "checksums=$server_sum $app_sum"
+          } >>"$GITHUB_OUTPUT"
 
   deploy:
     name: Production
@@ -165,6 +189,8 @@ jobs:
       environment: production
       sha: ${{ inputs.rollback && inputs.sha || needs.staging-sha.outputs.sha }}
       mode: ${{ inputs.rollback && 'rollback' || 'promote' }}
+      # Empty only for an explicitly unverified promotion (unverified_reason) and for rollbacks.
+      expected_checksums: ${{ needs.staging-sha.outputs.checksums }}
       # Two instances (max 4): both replacements launch and pass health checks before the old pair terminates, so
       # capacity never drops below two. (50/200 is not allowed: AWS caps max - min at 100 points.)
       # Matches infra/envs/production/terraform.tfvars.

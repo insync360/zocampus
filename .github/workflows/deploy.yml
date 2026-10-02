@@ -36,6 +36,13 @@ on:
         type: number
         required: false
         default: 200
+      expected_checksums:
+        description: >-
+          promote mode: "<sha256 of server-<sha>.tgz> <sha256 of app-<sha>.tgz>" from staging's
+          server/verified.sha256. The copied archives must match. Empty only for an explicitly unverified promotion.
+        type: string
+        required: false
+        default: ''
       auto_rollback:
         description: If a new release's rollout fails or is cancelled, refresh every instance back onto the previous release (production).
         type: boolean
@@ -128,9 +135,10 @@ jobs:
       (needs.build.result == 'success' ||
        ((inputs.mode == 'rollback' || inputs.mode == 'promote') && needs.build.result == 'skipped'))
     runs-on: ubuntu-24.04
-    # Budget: the refresh gives up (reverting server/current, then cancelling) after 30 minutes; recovery may then
-    # wait up to 15 minutes for the cancel and 25 for the automatic rollback refresh. All inside this.
-    timeout-minutes: 90
+    # Worst case, in minutes: steps before the rollout ~10; the refresh 30 + up to 10 waiting for its cancel; then
+    # recovery: up to 10 waiting for a cancel + the rollback refresh 25 + up to 10 for its cancel = 95. The success
+    # path is ~60 (refresh 30, CloudFront invalidation wait up to 10, smoke test up to ~8). The OIDC session is 120.
+    timeout-minutes: 105
     environment:
       name: ${{ inputs.environment }}
       url: https://${{ vars.CLOUDFRONT_DOMAIN }}
@@ -242,6 +250,7 @@ jobs:
         if: inputs.mode == 'promote'
         env:
           SHA: ${{ steps.release.outputs.sha }}
+          EXPECTED: ${{ inputs.expected_checksums }}
         run: |
           mkdir -p release
           aws s3 cp "s3://$PROMOTE_FROM_BUCKET/server/server-$SHA.tgz" "release/server-$SHA.tgz" --no-progress
@@ -251,7 +260,19 @@ jobs:
             echo "::error::server-$SHA.tgz says REVISION '$revision'"
             exit 1
           fi
-          sha256sum release/*.tgz
+          server_sum="$(sha256sum "release/server-$SHA.tgz" | cut -d' ' -f1)"
+          app_sum="$(sha256sum "release/app-$SHA.tgz" | cut -d' ' -f1)"
+          echo "sha256 server-$SHA.tgz $server_sum"
+          echo "sha256 app-$SHA.tgz    $app_sum"
+          if [[ -n "$EXPECTED" ]]; then
+            if [[ "$EXPECTED" != "$server_sum $app_sum" ]]; then
+              echo "::error::The archives differ from the ones staging verified (expected: $EXPECTED)"
+              exit 1
+            fi
+            echo "Checksums match staging's verified build"
+          else
+            echo "::warning::No verified checksums to compare (an explicitly unverified promotion)"
+          fi
 
       - name: Store the release in the deploy bucket
         if: inputs.mode != 'rollback'
@@ -344,27 +365,42 @@ jobs:
         # server/verified names the last build whose servers answered /api/health with that exact release.
         # "Promote to production" promotes staging's verified build. Not marked when the group was empty (staging
         # overnight: no server ran it) or when SKIP_API_SMOKE skipped the release check.
+        # The archives' sha256 sums go to server/verified.sha256 first; production compares them when it copies them.
         if: steps.refresh.outputs.skipped != 'true' && vars.SKIP_API_SMOKE != 'true'
         env:
           SHA: ${{ steps.release.outputs.sha }}
-        run: bash scripts/deploy/release.sh verify "$DEPLOY_BUCKET" "$SHA"
+        run: |
+          # A rollback fetched only the app archive; get the server archive too.
+          if [[ ! -f "release/server-$SHA.tgz" ]]; then
+            aws s3 cp "s3://$DEPLOY_BUCKET/server/server-$SHA.tgz" "release/server-$SHA.tgz" --no-progress
+          fi
+          server_sum="$(sha256sum "release/server-$SHA.tgz" | cut -d' ' -f1)"
+          app_sum="$(sha256sum "release/app-$SHA.tgz" | cut -d' ' -f1)"
+          bash scripts/deploy/release.sh verify "$DEPLOY_BUCKET" "$SHA" "$server_sum" "$app_sum"
 
       - name: Recover from a failed or cancelled rollout
-        # Runs when the job failed or was cancelled after server/current was pointed at a new release but before its
-        # instance refresh succeeded: points server/current back at the previous release first, then cancels any
-        # refresh still running, then (production, auto_rollback) refreshes every instance back onto the previous
-        # release. The app was not switched (index.html goes up only after a successful refresh). Not for rollbacks,
-        # and not after a successful refresh (a failed smoke test then is a decision: run a rollback).
+        # Runs when the job failed or was cancelled once "Point server/current" had started (release.sh record writes
+        # server/current, then server/history, and can fail or be cancelled in between) and the refresh had not
+        # succeeded. recover-rollout.sh:
+        #   - for a new release with a previous one: points server/current back at it (a no-op if it already does);
+        #   - always: cancels any refresh still running, even on the very first deploy or a rollback;
+        #   - production (auto_rollback) with a previous release: refreshes every instance back onto it.
+        # The app was not switched (index.html goes up only after a successful refresh). Not after a successful
+        # refresh: a failed smoke test then is a decision (run a rollback).
         if: >-
-          (failure() || cancelled()) && inputs.mode != 'rollback' &&
-          steps.pointer.outcome == 'success' && steps.refresh.outcome != 'success' &&
-          steps.release.outputs.previous != '' && steps.release.outputs.previous != steps.release.outputs.sha
+          (failure() || cancelled()) &&
+          steps.pointer.outcome != '' && steps.pointer.outcome != 'skipped' &&
+          steps.refresh.outcome != 'success'
         env:
-          PREVIOUS: ${{ steps.release.outputs.previous }}
+          # Empty for rollbacks (their "previous" is the release being rolled back from) and the very first deploy.
+          PREVIOUS: >-
+            ${{ inputs.mode != 'rollback' && steps.release.outputs.previous != steps.release.outputs.sha &&
+            steps.release.outputs.previous || '' }}
           MIN_HEALTHY: ${{ inputs.min_healthy_percentage }}
           MAX_HEALTHY: ${{ inputs.max_healthy_percentage }}
           AUTO_ROLLBACK: ${{ inputs.auto_rollback }}
           REFRESH_TIMEOUT_SECONDS: 1500
+          CANCEL_TIMEOUT_SECONDS: 600
         run: |
           bash scripts/deploy/recover-rollout.sh "$ASG_NAME" "$DEPLOY_BUCKET" "$PREVIOUS" "$MIN_HEALTHY" "$MAX_HEALTHY" "$AUTO_ROLLBACK"
 
