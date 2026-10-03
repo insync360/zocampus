@@ -278,6 +278,7 @@ describe('resetting a sandbox', () => {
     expect(r.body.loaded.students).toBe(before.length)
     expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
     expect(r.body.deleted).toMatchObject({ attendance_registers: 1, attendance_marks: 1, attendance_corrections: 1 })
+    expect(r.body.deleted).toMatchObject({ section_headcounts: 1, student_leave_requests: 1, staff_attendance: 1 })
     // That batch can never be undone afterwards: it is gone with the records it created.
     const undo = await importer.browser.post(`/api/v1/imports/students/${batchId}/undo`, {}, idem())
     expect(undo.status, JSON.stringify(undo.body)).toBe(404)
@@ -344,6 +345,9 @@ describe('resetting a sandbox', () => {
       'attendance_corrections', // attendance goes with the students it marks (Prompt 13)
       'attendance_marks',
       'attendance_registers',
+      'section_headcounts', // head counts, leave and staff days go with the sections' people and staff (0015)
+      'student_leave_requests',
+      'staff_attendance',
       'substitutions', // the timetable names the staff the reset deletes (0012)
       'timetable_slots',
       'subject_teachers',

@@ -70,6 +70,12 @@ export const FIXED_ACTIONS = {
   // principal's portal reads it). Narrower than academics.edit, which teachers hold for their own classes' syllabus
   // and homework; it also needs the school's Academics edit, so switching that off for the admin switches it off.
   'timetable.edit': ['admin'],
+  // Student leave (Prompt 14, ATT-5): a parent applies for their own children; the class teacher approves or declines
+  // (her own class-teacher sections only, by scope). Both also need the school's Attendance levels below.
+  'attendance.leave.apply': ['parent'],
+  'attendance.leave.decide': ['teacher'],
+  // Staff check-in and out (Prompt 14, ATT-6): anyone on the staff checks themselves in (their own record only).
+  'attendance.checkin': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -80,6 +86,8 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'students.notes.view': 'students.view',
   'students.notes.edit': 'students.view',
   'timetable.edit': 'academics.edit',
+  'attendance.leave.apply': 'attendance.view',
+  'attendance.leave.decide': 'attendance.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

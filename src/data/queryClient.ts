@@ -5,6 +5,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { usePeopleCache } from '@/store/peopleCache'
 import { useAttendanceCache } from '@/store/attendanceCache'
+import { useAttendanceOfficeCache } from '@/store/attendanceOfficeCache'
 import { useTimetableCache } from '@/store/timetableCache'
 import { useSession } from '@/store/session'
 
@@ -47,6 +48,7 @@ export function clearCachesOnSessionChange(): void {
     queryClient.clear()
     usePeopleCache.getState().reset()
     useAttendanceCache.getState().reset()
+    useAttendanceOfficeCache.getState().reset()
     useTimetableCache.getState().reset()
   })
 }

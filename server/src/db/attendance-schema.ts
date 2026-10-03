@@ -43,7 +43,8 @@ export const attendanceCorrections = pgTable('attendance_corrections', {
   registerId: uuid('register_id').notNull(),
   reason: text('reason').notNull(),
   changes: jsonb('changes').$type<MarkChange[]>().notNull(),
-  correctedBy: uuid('corrected_by').notNull(),
+  /** null: a correction the seed loaded (0015), which names only the staff member. */
+  correctedBy: uuid('corrected_by'),
   correctedByStaffId: uuid('corrected_by_staff_id'),
   correctedByName: text('corrected_by_name').notNull(),
   correctedAt: timestamptz('corrected_at').notNull(),

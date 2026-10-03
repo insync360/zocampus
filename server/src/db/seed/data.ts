@@ -151,6 +151,73 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // Prompt 14. Head counts of sections still on paper (no students on School OS), by a staff member or a teacher known
+  // only by name.
+  sectionHeadcounts: z
+    .array(
+      z.object({
+        sectionKey: key,
+        date: isoDate,
+        present: z.number().int().min(0),
+        total: z.number().int().min(1),
+        markedAt: hhmm,
+        markedByKey: key.optional(),
+        markedByName: z.string().min(1),
+      }),
+    )
+    .default([]),
+  // Corrections to the registers above, by a staff member (no account), with the students they changed.
+  attendanceCorrections: z
+    .array(
+      z.object({
+        key,
+        sectionKey: key,
+        date: isoDate,
+        period: z.number().int().min(1).max(20).optional(),
+        reason: z.string().min(1).max(200),
+        at: hhmm,
+        byKey: key,
+        changes: z
+          .array(
+            z.object({
+              studentKey: key,
+              from: z.enum(['present', 'absent', 'late', 'halfday', 'leave']),
+              to: z.enum(['present', 'absent', 'late', 'halfday', 'leave']),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .default([]),
+  // Parents' leave requests; a decided one was decided by the student's class teacher.
+  studentLeaves: z
+    .array(
+      z.object({
+        key,
+        studentKey: key,
+        from: isoDate,
+        to: isoDate,
+        reason: z.string().min(1).max(60),
+        note: z.string().min(1).max(500).optional(),
+        status: z.enum(['pending', 'approved', 'declined']),
+        appliedOn: isoDate,
+        guardianKey: key,
+      }),
+    )
+    .default([]),
+  // Staff days: check-ins from the app or a device.
+  staffAttendance: z
+    .array(
+      z.object({
+        staffKey: key,
+        date: isoDate,
+        status: z.enum(['present', 'late', 'halfday', 'absent', 'leave']),
+        checkIn: hhmm.optional(),
+        checkOut: hhmm.optional(),
+        source: z.enum(['app', 'device']),
+      }),
+    )
+    .default([]),
   // The timetable (Prompt 12): this year's weekly lessons and who teaches each subject in each section. Optional, so
   // older files still load; a school without them has no timetable.
   timetableSlots: z

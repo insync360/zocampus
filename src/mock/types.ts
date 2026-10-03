@@ -201,6 +201,8 @@ export interface StaffAttendance {
   status: AttendanceStatus
   checkIn?: string
   checkOut?: string
+  /** Where the day came from (API records, Prompt 14): the person's app, a device, or the office's manual entry. */
+  source?: 'app' | 'device' | 'manual'
 }
 
 export type ChapterStatus = 'not_started' | 'in_progress' | 'completed'

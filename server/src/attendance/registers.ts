@@ -20,7 +20,7 @@ import {
 import type { Page } from '@shared/people'
 import type { SchoolScope } from '../db/school-scope'
 import { uuidArray } from '../people/common'
-import { noApprovedLeave, type ApprovedLeaveSource } from './leave'
+import { approvedLeave, type ApprovedLeaveSource } from './leave'
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000
 
@@ -262,6 +262,14 @@ async function correctionsOf({ tx }: SchoolScope, registerId: string): Promise<A
   })
 }
 
+/** Every morning register of the school on a date (the console's Today, Prompt 14), as summaries. */
+export async function morningRegistersOn({ tx }: SchoolScope, date: string): Promise<ApiRegisterSummary[]> {
+  const { rows } = await tx.execute<RegisterRow>(
+    sql`${SELECT_REGISTER} ${FROM_REGISTERS} WHERE r.register_date = ${date}::date AND r.period IS NULL`,
+  )
+  return rows.map(toSummary)
+}
+
 /** One register with its marks and corrections, or null. */
 export async function getRegister(scope: SchoolScope, id: string): Promise<ApiRegister | null> {
   const { rows } = await scope.tx.execute<RegisterRow>(sql`${SELECT_REGISTER} ${FROM_REGISTERS} WHERE r.id = ${id}`)
@@ -330,7 +338,7 @@ export async function openRegister(
   section: RegisterSectionInfo,
   date: string,
   period: number | null,
-  leaveSource: ApprovedLeaveSource = noApprovedLeave,
+  leaveSource: ApprovedLeaveSource = approvedLeave,
   /** Include the morning register's marks (and carry them into the pre-fill): only for someone who may mark it. */
   withMorning = true,
 ): Promise<ApiOpenRegister> {

@@ -9,11 +9,14 @@
 // data files, not @/mock's index, which pulls in the zustand store).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { academicYears, bellSchedule, school, sections, subjects } from '@/mock/data/school'
+import { academicYears, bellSchedule, school, sections, subjects, TODAY_ISO } from '@/mock/data/school'
 import { staff } from '@/mock/data/staff'
 import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
 import { studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
-import { attendanceRecords, guardians, students } from '@/mock/data/students'
+import { attendanceRecords, guardians, studentLeaveRequests, students } from '@/mock/data/students'
+import { staffAttendance } from '@/mock/data/staff'
+import { schoolSections } from '@/mock/data/console'
+import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendanceConsole'
 import type { AttendanceStatus } from '@/mock/types'
 import { timetableSlots } from '@/mock/data/timetable'
 import { initialSubjectTeachers } from '@/mock/data/timetableConsole'
@@ -73,6 +76,50 @@ export function buildRegisters() {
   )
 }
 
+/** The whole school's other sections (Prompt 14): on School OS without their students yet, so they take head counts. */
+const otherSections = () => schoolSections.filter((s) => !s.sample)
+
+/**
+ * Today's head counts (Prompt 14): every section still on paper whose morning register the mock has as marked (all but
+ * 9-C and 3-B), by its class teacher (a staff member, or a primary teacher known by name only).
+ */
+export function buildHeadcounts() {
+  return otherSections().flatMap((s) =>
+    s.register
+      ? [
+          {
+            sectionKey: s.id,
+            date: TODAY_ISO,
+            present: s.register.present,
+            total: s.strength,
+            markedAt: s.register.markedAt,
+            ...(s.classTeacherId ? { markedByKey: s.classTeacherId } : {}),
+            markedByName: s.classTeacher,
+          },
+        ]
+      : [],
+  )
+}
+
+/** The corrections before today (Prompt 14): absent → late on a morning register, by the section's class teacher. */
+export function buildCorrections() {
+  const sectionOf = new Map(students.map((s) => [s.id, s.sectionId]))
+  const teacherOf = new Map(sections.map((s) => [s.id, s.classTeacherId]))
+  return seededAttendanceAudit.map((a) => {
+    const sectionKey = sectionOf.get(a.studentId)!
+    return {
+      key: a.id,
+      sectionKey,
+      date: a.date,
+      ...(a.period ? { period: a.period } : {}),
+      reason: a.reason,
+      at: a.at,
+      byKey: teacherOf.get(sectionKey)!,
+      changes: [{ studentKey: a.studentId, from: a.from, to: a.to }],
+    }
+  })
+}
+
 export function buildAarambh() {
   const profileOf = new Map(staffProfiles.map((p) => [p.staffId, p]))
   return {
@@ -95,13 +142,22 @@ export function buildAarambh() {
     })),
     bellSchedule: bellSchedule.map(({ period, startTime, endTime }) => ({ period, startTime, endTime })),
     subjects: subjects.map((s) => ({ key: s.id, name: s.name, code: s.code, shortName: s.shortName })),
-    sections: sections.map((s) => ({
-      key: s.id,
-      className: s.className,
-      sectionName: s.sectionName,
-      room: s.room,
-      classTeacherKey: s.classTeacherId,
-    })),
+    sections: [
+      ...sections.map((s) => ({
+        key: s.id,
+        className: s.className,
+        sectionName: s.sectionName,
+        room: s.room,
+        classTeacherKey: s.classTeacherId,
+      })),
+      // The rest of the school (Prompt 14): no students on School OS yet, so the console takes their head counts.
+      ...otherSections().map((s) => ({
+        key: s.id,
+        className: s.className,
+        sectionName: s.sectionName,
+        ...(s.classTeacherId ? { classTeacherKey: s.classTeacherId } : {}),
+      })),
+    ],
     staff: staff.map((s) => {
       const p = profileOf.get(s.id)
       return {
@@ -179,6 +235,28 @@ export function buildAarambh() {
     })),
     // Attendance (Prompt 13): 60 school days of morning registers, today's, and Priya's two period registers today.
     attendanceRegisters: buildRegisters(),
+    // Prompt 14: today's head counts, earlier corrections, parents' leave requests and staff check-ins.
+    sectionHeadcounts: buildHeadcounts(),
+    attendanceCorrections: buildCorrections(),
+    studentLeaves: studentLeaveRequests.map((l) => ({
+      key: l.id,
+      studentKey: l.studentId,
+      from: l.from,
+      to: l.to,
+      reason: l.reason,
+      ...(l.note ? { note: l.note } : {}),
+      status: l.status === 'rejected' ? ('declined' as const) : l.status,
+      appliedOn: l.appliedOn,
+      guardianKey: l.appliedBy,
+    })),
+    staffAttendance: staffAttendance.map((d) => ({
+      staffKey: d.staffId,
+      date: d.date,
+      status: d.status as Exclude<AttendanceStatus, 'holiday'>,
+      ...(d.checkIn ? { checkIn: d.checkIn } : {}),
+      ...(d.checkOut ? { checkOut: d.checkOut } : {}),
+      source: APP_CHECKIN_STAFF.includes(d.staffId) && d.date === TODAY_ISO ? ('app' as const) : ('device' as const),
+    })),
     // The timetable (Prompt 12): the sample sections' week and their subject teachers.
     timetableSlots: timetableSlots.map((l) => ({
       sectionKey: l.sectionId,

@@ -30,7 +30,7 @@ import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
-import { noApprovedLeave } from '../attendance/leave'
+import { approvedLeave } from '../attendance/leave'
 import { isDemoSchool, takesPeriod, taughtSectionIds } from '../attendance/teaching'
 import { attendanceActor, correctRegister, registerAuditView, submitRegister } from '../attendance/register-writes'
 import {
@@ -199,7 +199,7 @@ export function attendanceRoutes() {
         // teacher reading a period of a section she teaches, but not hers, doesn't see the class teacher's morning.
         const slot = { sectionId: query.sectionId, date: query.date, period }
         const withMorning = period === null || (await mayMark(c, scope, slot))
-        return openRegister(scope, section, query.date, period, noApprovedLeave, withMorning)
+        return openRegister(scope, section, query.date, period, approvedLeave, withMorning)
       })
       return c.json(body)
     },

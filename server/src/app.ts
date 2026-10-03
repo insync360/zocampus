@@ -17,6 +17,8 @@ import type { AppDeps, AppEnv } from './http/types'
 import { authenticate, csrfProtection } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
 import { attendanceRoutes } from './routes/attendance'
+import { attendanceLeaveRoutes } from './routes/attendance-leave'
+import { attendanceOfficeRoutes } from './routes/attendance-office'
 import { auditRoutes } from './routes/audit'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
@@ -33,6 +35,7 @@ import { platformRoutes } from './routes/platform'
 import { platformOnboardingRoutes } from './routes/platform-onboarding'
 import { platformUatRoutes } from './routes/platform-uat'
 import { handoverRoutes } from './routes/handover'
+import { staffAttendanceRoutes } from './routes/staff-attendance'
 import { timetableRoutes } from './routes/timetable'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
@@ -104,6 +107,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', handoverRoutes())
   // Prompt 13: student attendance registers (shared/attendance.ts).
   v1.route('/', attendanceRoutes())
+  // Prompt 14: the console's and parents' attendance, student leave, staff check-ins (shared/attendance-office.ts).
+  v1.route('/', attendanceOfficeRoutes())
+  v1.route('/', attendanceLeaveRoutes())
+  v1.route('/', staffAttendanceRoutes())
   v1.route('/', timetableRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
