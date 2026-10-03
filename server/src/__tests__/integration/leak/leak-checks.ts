@@ -414,6 +414,19 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   (onboarding.test.ts).
  * - platform_user_enabled(uuid): app_user only. Whether a platform user is enabled: a boolean, for accepting an
  *   invite the platform sent (onboarding.test.ts).
+ * - set_handover_item(uuid,text,boolean,text,uuid,text,timestamp with time zone): platform_app only (an enabled
+ *   owner). Ticks one go-live checklist item of one school in UAT or Handover (never a sandbox, never after the
+ *   sign-off) and audits it in platform_audit; returns nothing (handover.test.ts).
+ * - sign_off_handover(uuid,uuid,text,timestamp with time zone): app_user only, for the transaction's own school
+ *   (app.school_id) and an enabled admin of it. Records the sign-off and moves that school Handover → Live; returns
+ *   the sign-off time, go-live and billing start dates only (handover.test.ts).
+ * - create_training_sandbox(uuid,uuid,uuid,text,jsonb,jsonb): platform_app only (an enabled owner). Creates one NEW
+ *   school, the parent's sandbox, through create_school, copies the parent's settings (never its people or profile)
+ *   and inserts the generated people given; returns whether it created it (training.test.ts).
+ * - reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone): platform_app only (an enabled owner).
+ *   Refuses any school that isn't a training sandbox; replaces that sandbox's people; returns counts (training.test.ts).
+ * - schools_for_user(uuid): app_user only. The ids of open schools a person holds a role in, for a password reset asked
+ *   for at the root address (uat.test.ts); ids only.
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
@@ -424,6 +437,11 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'create_school(uuid,uuid,text,jsonb,jsonb)',
   'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone)',
   'platform_user_enabled(uuid)',
+  'set_handover_item(uuid,text,boolean,text,uuid,text,timestamp with time zone)',
+  'sign_off_handover(uuid,uuid,text,timestamp with time zone)',
+  'create_training_sandbox(uuid,uuid,uuid,text,jsonb,jsonb)',
+  'reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone)',
+  'schools_for_user(uuid)',
 ])
 
 /**

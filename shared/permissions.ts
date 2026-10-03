@@ -59,6 +59,9 @@ export const FIXED_ACTIONS = {
   'settings.school.edit': ['admin', 'principal'],
   'audit.view': ['admin', 'principal'],
   'users.invite': ['admin', 'principal'],
+  // The handover (Prompt 11, PLAT-6): the school's leaders see the go-live checklist; only the admin signs it off.
+  'handover.view': ['admin', 'principal'],
+  'handover.sign': ['admin'],
   'students.documents.view': ['admin', 'principal', 'front_office', 'parent'],
   'students.documents.edit': ['admin', 'front_office'],
   'students.notes.view': ['admin', 'principal', 'counsellor'],

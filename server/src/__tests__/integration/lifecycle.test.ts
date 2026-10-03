@@ -60,6 +60,16 @@ const call = (
     ])
     .catch((e: unknown) => e as Error)
 
+/** The school admin's handover sign-off, as a fixture (0011: Handover → Live needs it; LC006 otherwise). */
+async function signed(schoolId: string) {
+  const user = uuidv7()
+  await db.pool.query(`INSERT INTO users (id, name, email) VALUES ($1, 'Signer', $2)`, [user, `${user}@signer.test`])
+  await db.pool.query('UPDATE schools SET handover_signed_at = now(), handover_signed_by = $2 WHERE id = $1', [
+    schoolId,
+    user,
+  ])
+}
+
 const stateOf = async (schoolId: string) =>
   (await db.pool.query('SELECT lifecycle_state FROM schools WHERE id = $1', [schoolId])).rows[0].lifecycle_state
 
@@ -172,8 +182,30 @@ describe('transition_school', { timeout: 30_000 }, () => {
     }
   })
 
+  it('Handover → Live waits for the school admin’s sign-off (LC006), and then sets the billing start date', async () => {
+    const id = await school('lc-unsigned', 'handover')
+    expect(pgCode(await call(db.platformPool, id, 'handover', 'live'))).toBe('LC006')
+    expect(await stateOf(id)).toBe('handover')
+    await signed(id)
+    await call(db.platformPool, id, 'handover', 'live', platformUser, null, new Date('2026-06-01T20:00:00Z'))
+    const { rows } = await db.pool.query('SELECT billing_starts_on::text AS d FROM schools WHERE id = $1', [id])
+    expect(rows[0].d).toBe('2026-06-02')
+  })
+
+  it('a training sandbox never moves towards go-live (LC005)', async () => {
+    const parent = await school('lc-parent', 'live')
+    const id = await school('lc-sandbox', 'uat')
+    await db.pool.query(
+      'UPDATE schools SET is_training = true, training_of = $2, plan = NULL, monthly_price_paise = NULL WHERE id = $1',
+      [id, parent],
+    )
+    expect(pgCode(await call(db.platformPool, id, 'uat', 'handover'))).toBe('LC005')
+    expect(await call(db.platformPool, id, 'uat', 'setup')).not.toBeInstanceOf(Error)
+  })
+
   it('stamps the change and the go-live date from the caller’s clock (IST date)', async () => {
     const id = await school('lc-clock', 'handover')
+    await signed(id)
     // 20:00 UTC on 1 June is 01:30 IST on 2 June.
     await call(db.platformPool, id, 'handover', 'live', platformUser, null, new Date('2026-06-01T20:00:00Z'))
     const { rows } = await db.pool.query(
@@ -185,6 +217,7 @@ describe('transition_school', { timeout: 30_000 }, () => {
 
   it('sets the go-live date the first time a school goes live, and keeps it on resume', async () => {
     const id = await school('lc-golive', 'handover')
+    await signed(id)
     await call(db.platformPool, id, 'handover', 'live')
     const first = (await db.pool.query('SELECT go_live_on::text AS d FROM schools WHERE id = $1', [id])).rows[0].d
     expect(first).toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -299,7 +332,8 @@ describe('suspended schools are read-only in the database too', { timeout: 30_00
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE']) AS w(command)
         WHERE n.nspname = $1 AND c.relkind = 'r' AND c.relrowsecurity
-          AND c.relname NOT IN ('audit_log', 'platform_audit')
+          -- message_log (0011) is a log like audit_log: a suspended school's sign-in codes are still recorded.
+          AND c.relname NOT IN ('audit_log', 'platform_audit', 'message_log')
           -- Column-level grants count too (0005 grants UPDATE (allowed) only on the permission tables).
           AND (has_table_privilege('app_user', c.oid, w.command)
                OR (w.command <> 'DELETE' AND has_any_column_privilege('app_user', c.oid, w.command)))

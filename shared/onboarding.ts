@@ -14,6 +14,7 @@ import { classTemplate, holidaysFor, INDIAN_STATES, subjectsFor } from './onboar
 import { DEFAULT_MESSAGE_TEMPLATES, type TemplateLanguage } from './message-templates'
 import type { LifecycleState } from './lifecycle'
 import type { ModuleKey } from './modules'
+import type { PaymentMode } from './uat'
 
 /** The year a school onboarded now starts in (2026-27, April to March). */
 export const ONBOARDING_YEAR = '2026-27'
@@ -63,6 +64,9 @@ export const RESERVED_SUBDOMAINS: readonly string[] = [
 ]
 
 export const SUBDOMAIN_MIN = 3
+/** A school's training sandbox lives at <subdomain>-training (Prompt 11). */
+export const TRAINING_SUFFIX = '-training'
+
 export const SUBDOMAIN_MAX = 40
 
 /** What is wrong with a subdomain, in words for the person typing it; null when it is fine. */
@@ -74,6 +78,8 @@ export function subdomainProblem(value: string): string | null {
   if (value.startsWith('-') || value.endsWith('-')) return 'Start and end with a letter or digit.'
   if (value.includes('--')) return 'Don’t use two hyphens in a row.'
   if (RESERVED_SUBDOMAINS.includes(value)) return 'That name is reserved. Choose another.'
+  // <school>-training is each school's training sandbox (Prompt 11).
+  if (value.endsWith(TRAINING_SUFFIX)) return 'Names ending in “-training” are kept for training sandboxes.'
   return null
 }
 
@@ -280,6 +286,12 @@ export interface PlatformSchoolSettings {
   markupPct: number
   /** Staging and UAT send only to these (E.164 phones and lowercase emails). */
   uatWhitelist: { phones: string[]; emails: string[] }
+  /**
+   * The payment gateway mode the platform configures (Prompt 11). The gateway runs in it only once the school is live:
+   * UAT, Handover and every earlier state force test mode, and a training sandbox is always test
+   * (shared/uat.ts effectivePaymentMode; the database computes the same, schools.payment_mode_effective).
+   */
+  paymentMode: PaymentMode
 }
 
 export type PlatformSchoolSettingsUpdate = Partial<Omit<PlatformSchoolSettings, 'branding'>> & {
@@ -296,6 +308,10 @@ export interface PlatformSchoolSettingsView {
     expiresAt: string
     status: 'pending' | 'accepted' | 'expired'
   } | null
+  /** The mode the payment gateway actually runs in now. */
+  paymentModeEffective: PaymentMode
+  /** A training sandbox: its payment mode is always test. */
+  isTraining: boolean
 }
 
 // ── Onboarding contracts ────────────────────────────────────────────────────────────────────────────────────────────

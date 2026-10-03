@@ -17,7 +17,30 @@ import type {
   PlatformSchoolSettingsView,
   SubdomainAvailability,
 } from '@shared/onboarding'
+import type { HandoverItem, HandoverItemRequest, HandoverView } from '@shared/handover'
+import type { MessageLogPage, MessageStatus, TestMessageResult } from '@shared/uat'
 import { api } from './api'
+
+/** POST .../training-sandbox (Prompt 11). */
+export interface SandboxCreated {
+  sandboxId: string
+  subdomain: string
+  created: boolean
+  people: { staff: number; students: number; guardians: number }
+}
+
+export interface SandboxReset {
+  sandboxId: string
+  deleted: Record<string, number>
+  loaded: { staff: number; students: number; guardians: number }
+}
+
+export interface DemoResetResult {
+  schoolId: string
+  deleted: Record<string, number>
+  counts: Record<string, number>
+  relinkedPeople: number
+}
 
 export interface SchoolListQuery {
   q?: string
@@ -52,4 +75,16 @@ export const platformApi = {
   settings: (id: string) => api.get<PlatformSchoolSettingsView>(`/platform/schools/${id}/settings`),
   saveSettings: (id: string, body: PlatformSchoolSettingsUpdate) =>
     api.put<PlatformSchoolSettingsView>(`/platform/schools/${id}/settings`, body),
+  // UAT, the go-live checklist, training sandboxes and the demo reset (Prompt 11).
+  testMessage: (id: string, text?: string) =>
+    api.post<TestMessageResult>(`/platform/schools/${id}/test-message`, text ? { text } : {}),
+  messages: (id: string, query: { status?: MessageStatus; batch?: string; limit?: number; cursor?: string } = {}) =>
+    api.get<MessageLogPage>(`/platform/schools/${id}/messages`, { query: { ...query } }),
+  setHandoverItem: (id: string, item: HandoverItem, body: HandoverItemRequest) =>
+    api.put<HandoverView>(`/platform/schools/${id}/handover/items/${item}`, body),
+  createSandbox: (id: string, sandboxId: string) =>
+    api.post<SandboxCreated>(`/platform/schools/${id}/training-sandbox`, { sandboxId }),
+  resetSandbox: (sandboxId: string) =>
+    api.post<SandboxReset>(`/platform/schools/${sandboxId}/training-sandbox/reset`, {}),
+  resetDemo: (id: string) => api.post<DemoResetResult>(`/platform/schools/${id}/demo-reset`, {}),
 }

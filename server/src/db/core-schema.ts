@@ -1,6 +1,7 @@
 // Drizzle definitions of the core school tables created by migration 0002. The migration is the source of truth
 // (constraints, RLS and grants live there); these must match its columns, which an integration test checks.
 // Every table except schools has school_id, and is only reachable through withSchool (src/db/school-scope.ts).
+import { sql } from 'drizzle-orm'
 import {
   bigint,
   boolean,
@@ -62,6 +63,19 @@ export const schools = pgTable('schools', {
     .$type<{ phones: string[]; emails: string[] }>()
     .notNull()
     .default({ phones: [], emails: [] }),
+  // UAT, training and handover (migration 0011). Set only through SECURITY DEFINER functions, except payment_mode
+  // (platform_app); payment_mode_effective is computed by the database (shared/uat.ts effectivePaymentMode).
+  isTraining: boolean('is_training').notNull().default(false),
+  trainingOf: uuid('training_of'),
+  paymentMode: text('payment_mode', { enum: ['test', 'live'] })
+    .notNull()
+    .default('test'),
+  paymentModeEffective: text('payment_mode_effective', { enum: ['test', 'live'] }).generatedAlwaysAs(
+    sql`CASE WHEN NOT is_training AND lifecycle_state IN ('live', 'suspended') THEN payment_mode ELSE 'test' END`,
+  ),
+  billingStartsOn: date('billing_starts_on'),
+  handoverSignedAt: timestamptz('handover_signed_at'),
+  handoverSignedBy: uuid('handover_signed_by'),
   ...audit,
 })
 

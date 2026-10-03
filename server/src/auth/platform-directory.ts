@@ -39,7 +39,7 @@ export async function schoolAccounts(tx: PlatformTx, schoolId: string): Promise<
 export async function accountNames(tx: PlatformTx, ids: readonly string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
   const { rows } = await tx.execute<{ id: string; name: string }>(
-    sql`SELECT id, name FROM users WHERE id = ANY(${[...ids]}::uuid[])`,
+    sql`SELECT id, name FROM users WHERE id = ANY(${sql.param([...ids])}::uuid[])`,
   )
   return new Map(rows.map((r) => [r.id, r.name]))
 }

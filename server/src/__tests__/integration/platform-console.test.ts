@@ -149,7 +149,13 @@ describe('GET /api/platform/schools/:id', () => {
       activeStudents: 4,
       handoverSignedAt: null,
       isDemo: false,
+      isTraining: false,
     })
+    // Prompt 11: a live school sends and charges for real; nothing signed (it was seeded live), no sandbox.
+    expect(r.body.testMode).toBeNull()
+    expect(r.body.payment).toEqual({ configured: 'test', effective: 'test' })
+    expect(r.body.training).toEqual({ parent: null, sandbox: null })
+    expect(r.body.handover).toMatchObject({ state: 'live', complete: false, signedAt: null })
     expect(r.body.transitions.map((t) => [t.to, t.allowed])).toEqual([
       ['suspended', true],
       ['offboarded', true],

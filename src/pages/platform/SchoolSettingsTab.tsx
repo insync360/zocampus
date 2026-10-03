@@ -50,6 +50,7 @@ interface Draft {
   markupPct: string
   phones: string
   emails: string
+  paymentMode: 'test' | 'live'
 }
 
 function draftOf(s: PlatformSchoolSettings): Draft {
@@ -62,6 +63,7 @@ function draftOf(s: PlatformSchoolSettings): Draft {
     capRupees: String(s.messagingCapPaise / 100),
     markupPct: String(s.markupPct),
     phones: s.uatWhitelist.phones.join('\n'),
+    paymentMode: s.paymentMode,
     emails: s.uatWhitelist.emails.join('\n'),
   }
 }
@@ -163,6 +165,7 @@ export function SchoolSettingsTab({
         ...(changed('channels') && { channels: MESSAGING_CHANNELS.filter((c) => draft.channels.includes(c)) }),
         ...(changed('capRupees') && { messagingCapPaise: rupeesToPaise(Number(draft.capRupees)) }),
         ...(changed('markupPct') && { markupPct: Number(draft.markupPct) }),
+        ...(changed('paymentMode') && { paymentMode: draft.paymentMode }),
         ...((changed('phones') || changed('emails')) && {
           uatWhitelist: { phones: lines(draft.phones), emails: lines(draft.emails) },
         }),
@@ -306,7 +309,32 @@ export function SchoolSettingsTab({
         </div>
       </SectionCard>
 
-      <SectionCard title="UAT whitelist" aside="Staging and UAT send only to these">
+      <SectionCard
+        title="Payment gateway"
+        aside={view.paymentModeEffective === 'live' ? 'Running live: real payments' : 'Running in test mode: no real money moves'}
+      >
+        <div className="flex flex-wrap items-center gap-3 p-4" data-testid="payment-mode">
+          {(['test', 'live'] as const).map((mode) => (
+            <label key={mode} className="flex cursor-pointer items-center gap-2 rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink has-[:checked]:border-role has-[:checked]:bg-role-tint">
+              <input
+                type="radio"
+                name="st-payment-mode"
+                checked={draft.paymentMode === mode}
+                disabled={inputsOff || (mode === 'live' && view.isTraining)}
+                onChange={() => set('paymentMode', mode)}
+              />
+              {mode === 'test' ? 'Test mode' : 'Live'}
+            </label>
+          ))}
+          <p className="text-sm text-ink2">
+            {view.isTraining
+              ? 'A training sandbox always runs payments in test mode.'
+              : 'Live takes effect only once the school is live: UAT and handover always run in test mode.'}
+          </p>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="UAT whitelist" aside="UAT, handover and training sandboxes send only to these">
         <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field id="st-phones" label="Mobile numbers, one per line" error={errors.uatWhitelist_phones}>
             <Textarea id="st-phones" rows={4} value={draft.phones} disabled={inputsOff} onChange={(e) => set('phones', e.target.value)} aria-invalid={Boolean(errors.uatWhitelist_phones)} />

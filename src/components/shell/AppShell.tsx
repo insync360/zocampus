@@ -11,6 +11,7 @@ import { BottomTabs } from './BottomTabs'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { SuspendedBanner } from './SuspendedBanner'
+import { TestModeBanner } from './TestModeBanner'
 
 /** Pages already opened this session: the loading skeleton only shows the first time. */
 const loadedPaths = new Set<string>()
@@ -94,6 +95,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
       </a>
       <TopBar role={role} />
       <SuspendedBanner />
+      <TestModeBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

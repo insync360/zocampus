@@ -8,7 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase } from '../../db/pool'
 import { createPlatformDatabase, withSchool } from '../../db/school-scope'
 import { readAarambh, TEST_SCHOOL_B } from '../../db/seed/demo'
-import { loadSchool, resetSchool, schoolIdFor } from '../../db/seed/load'
+import { loadSchool, RESET_KEEPS, RESET_TABLES, resetSchool, schoolIdFor } from '../../db/seed/load'
+import { schoolTables } from './leak/leak-checks'
+import { loadOnboardingFixture } from './leak/onboarding-fixture'
+import { loadImportFixture } from './leak/import-fixture'
 import { seedId } from '../../db/seed/ids'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
@@ -184,6 +187,57 @@ describe('db:seed', () => {
     const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
+  })
+})
+
+describe('reset covers every school table (found missing in Prompt 11)', () => {
+  it('a reset succeeds for a school with onboarding rows (holidays, templates, number series, setup steps)', async () => {
+    const { schoolId } = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW })
+    // What onboarding (create_school) and the school's own setup wizard leave behind, as the superuser, and a
+    // committed import batch (Prompt 10).
+    await loadOnboardingFixture(db.pool, schoolId)
+    await loadImportFixture(app(), schoolId, '0192f000-0000-7000-8000-0000000000ee')
+    const reset = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW, reset: true })
+    expect(reset.deleted).toMatchObject({
+      holidays: 2,
+      message_templates: 1,
+      school_setup_steps: 2,
+      import_batches: 1,
+      import_rows: 1,
+      import_records: 1,
+    })
+    // Import history goes with the people it created: no batch is left that an undo could act on.
+    for (const table of [
+      'holidays',
+      'message_templates',
+      'school_setup_steps',
+      'import_batches',
+      'import_rows',
+      'import_records',
+    ]) {
+      const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [schoolId])
+      expect(rows[0].n, table).toBe(0)
+    }
+    // The logs stay, like audit_log, and the gapless number series are never deleted.
+    const { rows } = await db.pool.query('SELECT count(*)::int AS n FROM message_log WHERE school_id = $1', [schoolId])
+    expect(rows[0].n).toBe(2)
+    const { rows: series } = await db.pool.query('SELECT count(*)::int AS n FROM number_series WHERE school_id = $1', [
+      schoolId,
+    ])
+    expect(series[0].n).toBe(2)
+    // app_user can't delete them at all.
+    const refused = await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql`DELETE FROM number_series`)).catch(
+      (e: unknown) => e,
+    )
+    expect(refused).toBeInstanceOf(Error)
+  })
+
+  it('every school table is either reset or kept on purpose (a new table fails here until it is placed)', async () => {
+    const tables = await schoolTables(db.pool, db.schema)
+    const placed = new Set([...RESET_TABLES, ...Object.keys(RESET_KEEPS)])
+    expect(tables.filter((t) => !placed.has(t))).toEqual([])
+    // And nothing listed that doesn't exist (a renamed table).
+    expect([...placed].filter((t) => !tables.includes(t))).toEqual([])
   })
 })
 

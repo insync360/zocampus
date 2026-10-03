@@ -67,6 +67,9 @@ export default function SchoolsList() {
               {s.isDemo && (
                 <span className="rounded-full bg-role-tint px-2 py-0.5 text-[11px] font-bold text-role">Demo</span>
               )}
+              {s.isTraining && (
+                <span className="rounded-full bg-paper2 px-2 py-0.5 text-[11px] font-bold text-ink2 ring-1 ring-line">Training</span>
+              )}
             </p>
             <p className="text-xs text-ink3">{s.subdomain}</p>
           </div>

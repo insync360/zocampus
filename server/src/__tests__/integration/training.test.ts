@@ -1,0 +1,376 @@
+// Training sandboxes (Prompt 11; PRD PLAT-7) against Postgres: Platform → School → "Create training sandbox" makes a
+// separate tenant at <subdomain>-training with the school's settings and structure and fake people only; it is always
+// in test mode, can never go live or be billed, and "Reset" replaces its people while keeping trainees who signed in.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { PlatformSchoolDetail } from '@shared/platform'
+import { MessageGateway } from '../../messaging/gateway'
+import type { Transmission } from '../../messaging/transports'
+import { seedSchoolUsers } from '../../db/seed/users'
+import type { SandboxCreated, SandboxReset } from '../../platform/training'
+import { pgCode, schoolTables } from './leak/leak-checks'
+import { createAuthHarness, type Harness } from './auth-harness'
+import { idem, platformPeople, setWhitelist, staffSignIn, type PlatformPeople } from './platform-harness'
+import { loadImportFixture } from './leak/import-fixture'
+
+let h: Harness
+let p: PlatformPeople
+let sandbox: SandboxCreated
+const SANDBOX_ID = '0192f000-0000-7000-8000-00000000aa01'
+
+beforeAll(async () => {
+  h = await createAuthHarness()
+  p = await platformPeople(h)
+  await setWhitelist(h, h.a.id, ['+919845022187'], ['trainer@school.in'])
+  await h.db.pool.query(
+    `UPDATE schools SET grading_scheme = 'icse', languages = '{en,kn}', messaging_markup_pct = 30, plan = 'monthly',
+            monthly_price_paise = 1000000, gstin = '29AAGCB7383J1Z4',
+            settings = settings || '{"profile": {"phone": "+919845011111", "email": "office@auth-a.in"}}'
+      WHERE id = $1`,
+    [h.a.id],
+  )
+}, 120_000)
+
+afterAll(async () => {
+  await h?.close()
+}, 30_000)
+
+const create = (schoolId: string, sandboxId = SANDBOX_ID, key = idem()) =>
+  p.owner.post<SandboxCreated & { error?: { code: string } }>(
+    `/api/platform/schools/${schoolId}/training-sandbox`,
+    { sandboxId },
+    key,
+  )
+
+const one = async (sql: string, params: unknown[]) => (await h.db.pool.query(sql, params)).rows
+
+describe('creating a training sandbox', () => {
+  it('only an owner creates one', async () => {
+    const r = await p.support.post(
+      `/api/platform/schools/${h.a.id}/training-sandbox`,
+      { sandboxId: SANDBOX_ID },
+      idem(),
+    )
+    expect(r.status).toBe(403)
+  })
+
+  it('makes <subdomain>-training in Setup, marked as a sandbox, with the school’s settings and structure', async () => {
+    const r = await create(h.a.id)
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    sandbox = r.body
+    expect(sandbox).toMatchObject({ sandboxId: SANDBOX_ID, subdomain: 'auth-a-training', created: true })
+    expect(sandbox.people.students).toBeGreaterThan(0)
+    const [row] = await one(
+      `SELECT name, lifecycle_state, is_training, training_of::text, is_demo, plan, monthly_price_paise, gstin,
+              grading_scheme, languages, messaging_markup_pct, uat_whitelist, payment_mode_effective, settings
+         FROM schools WHERE id = $1`,
+      [SANDBOX_ID],
+    )
+    expect(row).toMatchObject({
+      name: 'Auth School A (Training)',
+      lifecycle_state: 'setup',
+      is_training: true,
+      training_of: h.a.id,
+      is_demo: false,
+      plan: null,
+      monthly_price_paise: null,
+      gstin: null,
+      grading_scheme: 'icse',
+      languages: ['en', 'kn'],
+      messaging_markup_pct: 30,
+      uat_whitelist: { phones: ['+919845022187'], emails: ['trainer@school.in'] },
+      payment_mode_effective: 'test',
+    })
+    // The office's contact (possibly a person's phone and email) is never copied.
+    expect(row.settings.profile).toBeUndefined()
+    // The same classes, sections and subjects, under new ids.
+    const names = async (school: string, table: string) =>
+      (await one(`SELECT name FROM ${table} WHERE school_id = $1 ORDER BY name`, [school])).map((r) => r.name)
+    for (const table of ['classes', 'sections', 'subjects']) {
+      expect(await names(SANDBOX_ID, table), table).toEqual(await names(h.a.id, table))
+    }
+    const detail = await p.owner.get<PlatformSchoolDetail>(`/api/platform/schools/${h.a.id}`)
+    expect(detail.body.training.sandbox).toMatchObject({ id: SANDBOX_ID, subdomain: 'auth-a-training' })
+    const sandboxDetail = await p.owner.get<PlatformSchoolDetail>(`/api/platform/schools/${SANDBOX_ID}`)
+    expect(sandboxDetail.body).toMatchObject({ testMode: 'training', training: { parent: { id: h.a.id } } })
+    const audit = await one(
+      `SELECT action FROM platform_audit WHERE school_id = $1 AND action LIKE 'school.training%'`,
+      [h.a.id],
+    )
+    expect(audit).toEqual([{ action: 'school.training_sandbox_created' }])
+  })
+
+  it('copies no real person: no name, phone, email or admission number of the school appears in the sandbox', async () => {
+    const people = async (school: string) => {
+      const rows = await one(
+        `SELECT first_name || ' ' || coalesce(last_name, '') AS v FROM students WHERE school_id = $1
+         UNION ALL SELECT admission_no FROM students WHERE school_id = $1
+         UNION ALL SELECT name FROM guardians WHERE school_id = $1
+         UNION ALL SELECT phone FROM guardians WHERE school_id = $1
+         UNION ALL SELECT coalesce(email, '-') FROM guardians WHERE school_id = $1
+         UNION ALL SELECT name FROM staff WHERE school_id = $1
+         UNION ALL SELECT coalesce(phone, '-') FROM staff WHERE school_id = $1
+         UNION ALL SELECT coalesce(email, '-') FROM staff WHERE school_id = $1
+         UNION ALL SELECT employee_id FROM staff WHERE school_id = $1`,
+        [school],
+      )
+      return new Set(rows.map((r) => r.v).filter((v) => v !== '-'))
+    }
+    const real = await people(h.a.id)
+    const fake = await people(SANDBOX_ID)
+    expect(fake.size).toBeGreaterThan(10)
+    expect([...fake].filter((v) => real.has(v))).toEqual([])
+    // Nor any of the school's files or notes.
+    for (const table of ['student_notes', 'student_health', 'student_documents', 'staff_documents']) {
+      expect((await one(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [SANDBOX_ID]))[0].n).toBe(0)
+    }
+  })
+
+  it('is idempotent with the same id, and a school gets one sandbox only', async () => {
+    const retry = await create(h.a.id)
+    expect(retry.status).toBe(200)
+    expect(retry.body).toMatchObject({ sandboxId: SANDBOX_ID, created: false })
+    const second = await create(h.a.id, '0192f000-0000-7000-8000-00000000aa02')
+    expect(second.status).toBe(409)
+  })
+
+  it('needs a free subdomain, and never for a sandbox, the demo school or an offboarded school', async () => {
+    await h.db.pool.query(
+      `INSERT INTO schools (id, name, subdomain, lifecycle_state) VALUES ('0192f000-0000-7000-8000-00000000bb01', 'Squatter', 'auth-b-training', 'draft')`,
+    )
+    const taken = await create(h.b.id, '0192f000-0000-7000-8000-00000000aa03')
+    expect(taken.status).toBe(409)
+    expect(taken.body).toMatchObject({ error: { code: 'subdomain_taken' } })
+    expect((await create(SANDBOX_ID, '0192f000-0000-7000-8000-00000000aa04')).status).toBe(409)
+    await h.db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [h.c.id])
+    try {
+      expect((await create(h.c.id, '0192f000-0000-7000-8000-00000000aa05')).status).toBe(409)
+    } finally {
+      await h.db.pool.query('UPDATE schools SET is_demo = false WHERE id = $1', [h.c.id])
+    }
+  })
+})
+
+describe('a sandbox can never go live or be billed', () => {
+  it('the console blocks Handover with the reason, and the database refuses it', async () => {
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'uat' WHERE id = $1`, [SANDBOX_ID])
+    const r = await p.owner.post(`/api/platform/schools/${SANDBOX_ID}/transitions`, { to: 'handover' }, idem())
+    expect(r.status).toBe(409)
+    expect(r.body).toMatchObject({
+      error: { code: 'transition_blocked', message: 'A training sandbox never goes live.' },
+    })
+    const direct = await h.db.platformPool
+      .query('SELECT * FROM transition_school($1, $2, $3, $4, NULL, $5, now())', [
+        SANDBOX_ID,
+        'uat',
+        'handover',
+        p.ownerId,
+        'r',
+      ])
+      .catch((e: unknown) => e)
+    expect(pgCode(direct)).toBe('LC005')
+    // No plan or price, ever (platform_app may set them on a real school).
+    const priced = await h.db.platformPool
+      .query(`UPDATE schools SET plan = 'monthly', monthly_price_paise = 100 WHERE id = $1`, [SANDBOX_ID])
+      .catch((e: unknown) => e)
+    expect(pgCode(priced)).toBe('23514')
+    // Payments stay in test mode.
+    const live = await p.owner.request(
+      'PUT',
+      `/api/platform/schools/${SANDBOX_ID}/settings`,
+      { paymentMode: 'live' },
+      idem(),
+    )
+    expect(live.status).toBe(400)
+    // platform_app can't unmark it.
+    const unmark = await h.db.platformPool
+      .query('UPDATE schools SET is_training = false, training_of = NULL WHERE id = $1', [SANDBOX_ID])
+      .catch((e: unknown) => e)
+    expect(pgCode(unmark)).toBe('42501')
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'setup' WHERE id = $1`, [SANDBOX_ID])
+  })
+
+  it('platform_app can’t insert a school that is already a sandbox, signed, billed, in Handover or paid live', async () => {
+    const insert = (columns: string, values: string) =>
+      h.db.platformPool
+        .query(
+          `INSERT INTO schools (id, name, subdomain, ${columns}) VALUES (gen_random_uuid(), 'Forged', 'forged-${Math.random()
+            .toString(36)
+            .slice(2, 8)}', ${values})`,
+        )
+        .catch((e: unknown) => e)
+    expect(pgCode(await insert('is_training, training_of', `true, '${h.a.id}'`))).toBe('42501')
+    expect(pgCode(await insert('lifecycle_state', `'handover'`))).toBe('42501')
+    expect(pgCode(await insert('payment_mode, lifecycle_state', `'live', 'live'`))).toBe('42501')
+    expect(pgCode(await insert('billing_starts_on', `'2026-10-01'`))).toBe('42501')
+    // An ordinary new school is still fine (the seed creates the demo school live this way).
+    expect(await insert('lifecycle_state', `'live'`)).not.toBeInstanceOf(Error)
+  })
+
+  it('is always in test mode: only the whitelist gets its messages', async () => {
+    await h.db.pool.query(
+      `UPDATE schools SET messaging_channels = '{sms}', messaging_cap_paise = 500000 WHERE id = $1`,
+      [SANDBOX_ID],
+    )
+    const sent: Transmission[] = []
+    const gateway = new MessageGateway({
+      db: h.appDb,
+      transport: { transmit: async (m) => void sent.push(m) },
+      log: h.runtime.deps.log,
+      now: () => h.runtime.clock.now(),
+    })
+    const [guardian] = await one('SELECT phone FROM guardians WHERE school_id = $1 LIMIT 1', [SANDBOX_ID])
+    const result = await gateway.dispatch(
+      [
+        {
+          channel: 'sms',
+          to: guardian.phone,
+          recipient: { phone: guardian.phone },
+          purpose: 'test_message',
+          text: 'x',
+        },
+        {
+          channel: 'sms',
+          to: '+919845022187',
+          recipient: { phone: '+919845022187' },
+          purpose: 'test_message',
+          text: 'x',
+        },
+      ],
+      { scope: { schools: [SANDBOX_ID] } },
+    )
+    expect(result).toMatchObject({ delivered: 1, suppressed: 1, testModes: { [SANDBOX_ID]: 'training' } })
+    expect(sent.map((m) => m.to)).toEqual(['+919845022187'])
+  })
+})
+
+describe('resetting a sandbox', () => {
+  it('replaces its people, keeps a trainee who signed in (and their role), and is audited', async () => {
+    // A trainee: one of the sandbox's staff records, linked to an account with the admin role, with a document.
+    const [st] = await one(`SELECT id, name FROM staff WHERE school_id = $1 AND designation = 'Office administrator'`, [
+      SANDBOX_ID,
+    ])
+    await h.db.pool.query(
+      `INSERT INTO staff_documents (id, school_id, staff_id, doc_type, file_name) VALUES (gen_random_uuid(), $1, $2, 'PAN card', 'pan.pdf')`,
+      [SANDBOX_ID, st.id],
+    )
+    await seedSchoolUsers(
+      h.appDb,
+      SANDBOX_ID,
+      [{ name: 'Trainee', email: 'trainee@school.in', roles: ['admin'], staffId: st.id }],
+      { hasher: h.runtime.deps.auth.hasher },
+    )
+    // A trainee admin who imported students (Prompt 10): a committed batch whose records the reset deletes.
+    const importer = await staffSignIn(
+      h,
+      { id: SANDBOX_ID, subdomain: 'auth-a-training' },
+      (await one(`SELECT employee_id FROM staff WHERE school_id = $1 AND designation = 'Accountant'`, [SANDBOX_ID]))[0]
+        .employee_id,
+      ['admin'],
+    )
+    const { batchId } = await loadImportFixture(h.appDb, SANDBOX_ID, importer.userId)
+    const before = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
+    const r = await p.owner.post<SandboxReset>(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(r.body.deleted).toMatchObject({ students: before.length, guardians: before.length * 2 })
+    expect(r.body.loaded.students).toBe(before.length)
+    expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
+    // That batch can never be undone afterwards: it is gone with the records it created.
+    const undo = await importer.browser.post(`/api/v1/imports/students/${batchId}/undo`, {}, idem())
+    expect(undo.status, JSON.stringify(undo.body)).toBe(404)
+    // The trainee's own documents stay; only never-signed-in staff's go.
+    expect((await one('SELECT count(*)::int AS n FROM staff_documents WHERE staff_id = $1', [st.id]))[0].n).toBe(1)
+    const after = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
+    expect(after.filter((id) => before.includes(id))).toEqual([])
+    expect(await one('SELECT user_id IS NOT NULL AS linked FROM staff WHERE id = $1', [st.id])).toEqual([
+      { linked: true },
+    ])
+    expect(
+      (await one(`SELECT count(*)::int AS n FROM user_roles WHERE school_id = $1 AND role = 'admin'`, [SANDBOX_ID]))[0]
+        .n,
+    ).toBe(2)
+    expect(
+      await one(`SELECT action FROM platform_audit WHERE school_id = $1 AND action = 'school.training_sandbox_reset'`, [
+        SANDBOX_ID,
+      ]),
+    ).toEqual([{ action: 'school.training_sandbox_reset' }])
+  })
+
+  it('is refused while an import is running in the sandbox', async () => {
+    const [st] = await one(`SELECT user_id FROM staff WHERE school_id = $1 AND user_id IS NOT NULL LIMIT 1`, [
+      SANDBOX_ID,
+    ])
+    const { batchId } = await loadImportFixture(h.appDb, SANDBOX_ID, st.user_id)
+    await h.db.pool.query(`UPDATE import_batches SET status = 'committing' WHERE id = $1`, [batchId])
+    expect((await p.owner.post(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())).status).toBe(
+      409,
+    )
+    await h.db.pool.query(`UPDATE import_batches SET status = 'committed' WHERE id = $1`, [batchId])
+  })
+
+  it('an offboarded sandbox is never reset, and frees the slot for a new one', async () => {
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'offboarded' WHERE id = $1`, [SANDBOX_ID])
+    expect((await p.owner.post(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())).status).toBe(
+      409,
+    )
+    const again = await create(h.a.id, '0192f000-0000-7000-8000-00000000aa09')
+    expect(again.status, JSON.stringify(again.body)).toBe(409) // the subdomain is still the old sandbox's
+    expect(again.body).toMatchObject({ error: { code: 'subdomain_taken' } })
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'setup' WHERE id = $1`, [SANDBOX_ID])
+  })
+
+  it('refuses a real school (API and database), and support', async () => {
+    const studentsA = (await one('SELECT count(*)::int AS n FROM students WHERE school_id = $1', [h.a.id]))[0].n
+    expect((await p.owner.post(`/api/platform/schools/${h.a.id}/training-sandbox/reset`, {}, idem())).status).toBe(409)
+    const direct = await h.db.platformPool
+      .query(`SELECT reset_training_sandbox($1, $2, 'r', '{}'::jsonb, now())`, [h.a.id, p.ownerId])
+      .catch((e: unknown) => e)
+    expect(pgCode(direct)).toBe('TS003')
+    expect((await one('SELECT count(*)::int AS n FROM students WHERE school_id = $1', [h.a.id]))[0].n).toBe(studentsA)
+    expect(
+      (await p.support.post(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())).status,
+    ).toBe(403)
+  })
+
+  it('every school table is either reset or deliberately kept by reset_training_sandbox', async () => {
+    // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
+    const RESET = [
+      'import_records', // import history goes with the people it created
+      'import_rows',
+      'import_batches',
+      'student_notes',
+      'student_health',
+      'student_documents',
+      'enrolments',
+      'student_guardians',
+      'students',
+      'guardians',
+      'school_setup_steps',
+      'staff_invites',
+      'staff_documents',
+      'staff',
+    ]
+    const KEPT = [
+      'academic_years', // the structure the sandbox trains on
+      'classes',
+      'sections',
+      'subjects',
+      'bell_periods',
+      'holidays',
+      'message_templates',
+      'number_series',
+      'role_permissions', // the permission table
+      'field_permissions',
+      'user_roles', // trainees keep their access
+      'audit_log', // append-only logs
+      'message_log',
+      'handover_checklist', // a sandbox never has one
+    ]
+    const tables = await schoolTables(h.db.pool, h.db.schema)
+    expect(tables.filter((t) => !RESET.includes(t) && !KEPT.includes(t))).toEqual([])
+    const [{ def }] = await one(
+      `SELECT pg_get_functiondef('reset_training_sandbox(uuid,uuid,text,jsonb,timestamptz)'::regprocedure) AS def`,
+      [],
+    )
+    for (const t of RESET) expect(def, t).toMatch(new RegExp(`DELETE FROM ${t}\\b`))
+  })
+})

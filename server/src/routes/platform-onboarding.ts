@@ -20,6 +20,7 @@ import {
 } from '@shared/onboarding'
 import { CLASS_TEMPLATES, GRADING_SCHEME_KEYS } from '@shared/onboarding-catalog'
 import { MODULE_KEYS } from '@shared/modules'
+import { PAYMENT_MODES } from '@shared/uat'
 import { prepareAdminInvite } from '../auth/platform-invites'
 import { withPlatform, type PlatformDatabase } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
@@ -98,6 +99,8 @@ const settingsBody = z.strictObject({
       emails: z.array(z.string().max(254)).max(100),
     })
     .optional(),
+  // Prompt 11: the configured mode; the gateway runs live only once the school is (shared/uat.ts).
+  paymentMode: z.enum(PAYMENT_MODES).optional(),
 })
 
 export function platformOnboardingRoutes() {

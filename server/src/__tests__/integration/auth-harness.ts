@@ -35,10 +35,25 @@ export interface Harness {
   close(): Promise<void>
 }
 
+/**
+ * Sign-in doesn't await its sends (a response must not reveal them), and every send now goes through the message
+ * gateway, which reads the school's policy first. So a test that reads the outbox right after a request waits for the
+ * gateway's in-flight sends here, as if the message had arrived.
+ */
+export function settlingSends(app: App, runtime: TestRuntime): App {
+  const request = app.request.bind(app)
+  app.request = (async (...args: Parameters<App['request']>) => {
+    const res = await request(...args)
+    await runtime.deps.messaging.gateway.idle()
+    return res
+  }) as App['request']
+  return app
+}
+
 export async function createAuthHarness(): Promise<Harness> {
   const db = await createTestSchema()
   const runtime = createTestRuntime(db)
-  const app = createApp(runtime.deps)
+  const app = settlingSends(createApp(runtime.deps), runtime)
   const appDb = createDatabase(db.appPool)
   const platformDb = createPlatformDatabase(db.platformPool)
   const load = async (key: string, name: string) => {

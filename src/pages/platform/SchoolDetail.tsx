@@ -30,9 +30,10 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDay, formatInstant, StatePill } from './platformUi'
 import { SchoolSettingsTab } from './SchoolSettingsTab'
+import { SchoolGoLiveTab } from './SchoolGoLiveTab'
 import type { PlatformOutletContext } from './PlatformShell'
 
-type Tab = 'overview' | 'timeline' | 'users' | 'settings'
+type Tab = 'overview' | 'golive' | 'timeline' | 'users' | 'settings'
 
 /** /platform/schools/:id (PLAT-3): overview, lifecycle timeline, users, and a button for each allowed transition. */
 export default function SchoolDetail() {
@@ -118,7 +119,7 @@ export default function SchoolDetail() {
             <StatePill state={school.lifecycleState} />
           </span>
         }
-        subtitle={`${school.subdomain}${school.isDemo ? ' · the demo school' : ''}`}
+        subtitle={`${school.subdomain}${school.isDemo ? ' · the demo school' : ''}${school.isTraining ? ' · training sandbox' : ''}${data.testMode ? ' · test mode' : ''}`}
         back={{ to: '/platform/schools', label: 'Schools' }}
         actions={(canMove ? transitions : []).map((t) => (
           <Button
@@ -150,6 +151,7 @@ export default function SchoolDetail() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="golive">{school.isDemo ? 'Demo' : school.isTraining ? 'Training' : 'UAT & go-live'}</TabsTrigger>
           <TabsTrigger value="timeline" count={data.timeline.length}>
             Lifecycle timeline
           </TabsTrigger>
@@ -200,7 +202,7 @@ export default function SchoolDetail() {
                 <Fact ok={data.facts.activeStudents > 0} text={`Students: ${formatNumber(data.facts.activeStudents)}`} />
                 <Fact
                   ok={data.facts.handoverSignedAt !== null}
-                  text={data.facts.handoverSignedAt ? 'Handover signed' : 'Handover not signed yet (Prompt 11)'}
+                  text={data.facts.handoverSignedAt ? 'Handover signed' : 'Handover not signed yet: the school admin signs it in the app'}
                 />
               </ul>
             </SectionCard>
@@ -223,6 +225,10 @@ export default function SchoolDetail() {
               })}
             </ul>
           </SectionCard>
+        </TabsContent>
+
+        <TabsContent value="golive" className="mt-6">
+          <SchoolGoLiveTab data={data} canEdit={canMove} onChanged={() => void load()} />
         </TabsContent>
 
         <TabsContent value="timeline" className="mt-6">

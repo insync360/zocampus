@@ -22,6 +22,7 @@ import {
   type SchoolLanguage,
 } from '@shared/onboarding'
 import { GRADING_SCHEME_KEYS, type GradingSchemeKey } from '@shared/onboarding-catalog'
+import { PAYMENT_MODES, type PaymentMode } from '@shared/uat'
 import { normalizeEmail, normalizePhone } from '../auth/phone'
 import type { PlatformTx } from '../db/school-scope'
 import { AppError } from '../lib/errors'
@@ -37,6 +38,9 @@ type SettingsRow = {
   messaging_cap_paise: string | number
   messaging_markup_pct: number
   uat_whitelist: { phones?: unknown; emails?: unknown } | null
+  payment_mode: string
+  payment_mode_effective: string
+  is_training: boolean
 }
 
 const invalid = (path: string, message: string) =>
@@ -62,16 +66,17 @@ function toSettings(r: SettingsRow): PlatformSchoolSettings {
     messagingCapPaise: Number(r.messaging_cap_paise),
     markupPct: r.messaging_markup_pct,
     uatWhitelist: { phones: strings(r.uat_whitelist?.phones), emails: strings(r.uat_whitelist?.emails) },
+    paymentMode: oneOf<PaymentMode>(PAYMENT_MODES, r.payment_mode, 'test'),
   }
 }
 
-async function load(tx: PlatformTx, schoolId: string, forUpdate = false): Promise<PlatformSchoolSettings> {
+async function loadRow(tx: PlatformTx, schoolId: string, forUpdate = false): Promise<SettingsRow> {
   const { rows } = await tx.execute<SettingsRow>(sql`
     SELECT brand_accent, logo_key, grading_scheme, number_formats, languages, messaging_channels,
-           messaging_cap_paise, messaging_markup_pct, uat_whitelist
+           messaging_cap_paise, messaging_markup_pct, uat_whitelist, payment_mode, payment_mode_effective, is_training
       FROM schools WHERE id = ${schoolId} ${forUpdate ? sql`FOR UPDATE` : sql``}`)
   if (!rows[0]) throw notFound()
-  return toSettings(rows[0])
+  return rows[0]
 }
 
 export async function schoolSettingsView(
@@ -79,7 +84,8 @@ export async function schoolSettingsView(
   schoolId: string,
   now: Date,
 ): Promise<PlatformSchoolSettingsView> {
-  const settings = await load(tx, schoolId)
+  const row = await loadRow(tx, schoolId)
+  const settings = toSettings(row)
   const { rows } = await tx.execute<{
     name: string
     channel: 'email' | 'phone'
@@ -109,6 +115,8 @@ export async function schoolSettingsView(
               : 'pending',
         }
       : null,
+    paymentModeEffective: oneOf<PaymentMode>(PAYMENT_MODES, row.payment_mode_effective, 'test'),
+    isTraining: row.is_training,
   }
 }
 
@@ -167,8 +175,14 @@ export async function updateSchoolSettings(
   },
 ): Promise<PlatformSchoolSettingsView> {
   await requireOwner(tx, input.platformUserId, 'change a school’s settings')
-  const before = await load(tx, input.schoolId, true)
+  const beforeRow = await loadRow(tx, input.schoolId, true)
+  const before = toSettings(beforeRow)
   const update = normaliseUpdate(input.update)
+  // A training sandbox is never live: its payment gateway stays in test mode (the database refuses nothing here, since
+  // payment_mode_effective is test for a sandbox anyway, but saying "live" for one would only mislead).
+  if (update.paymentMode === 'live' && beforeRow.is_training) {
+    throw invalid('paymentMode', 'A training sandbox always runs payments in test mode.')
+  }
   const after: PlatformSchoolSettings = {
     ...before,
     ...update,
@@ -197,7 +211,8 @@ export async function updateSchoolSettings(
         },
         messaging_cap_paise = ${after.messagingCapPaise},
         messaging_markup_pct = ${after.markupPct},
-        uat_whitelist = ${JSON.stringify(after.uatWhitelist)}::jsonb
+        uat_whitelist = ${JSON.stringify(after.uatWhitelist)}::jsonb,
+        payment_mode = ${after.paymentMode}
       WHERE id = ${input.schoolId}`)
     const pick = (s: PlatformSchoolSettings) => auditable(Object.fromEntries(changed.map((k) => [k, s[k]])))
     await tx.execute(sql`

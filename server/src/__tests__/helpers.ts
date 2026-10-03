@@ -4,6 +4,7 @@ import { Writable } from 'node:stream'
 import { createApp, type CreateAppOptions } from '../app'
 import { createFileStore } from '../storage'
 import { createAuthDeps } from '../auth/deps'
+import { createMessaging } from '../messaging'
 import { loadConfig, type Config } from '../config'
 import { dbConnection } from '../db/connection'
 import { createDatabase, createPool } from '../db/pool'
@@ -58,6 +59,8 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
   const pool = createPool({ connection: dbConnection(config.database), log })
   const healthPool = createPool({ connection: dbConnection(config.database), log, max: 1, statementTimeoutMs: 2_000 })
   const stores = { idempotency: new MemoryIdempotencyStore(), rateLimit: new MemoryRateLimitStore() }
+  const db = createDatabase(pool)
+  const messaging = createMessaging(config, log, clock, db)
   const deps: AppDeps = {
     config,
     clock,
@@ -65,12 +68,13 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     startedAt: new Date(Date.parse(TEST_NOW) - 90_000),
     pool,
     healthPool,
-    db: createDatabase(pool),
+    db,
     stores,
     jobs: { isRunning: () => true, enqueue: noQueue },
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
-    auth: createAuthDeps(config, log, clock, { hasher: { params: { ln: 10, r: 8, p: 1 } } }),
+    auth: createAuthDeps(config, messaging, { hasher: { params: { ln: 10, r: 8, p: 1 } } }),
+    messaging,
     files: createFileStore(config, clock),
     ...overrides,
   }

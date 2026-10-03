@@ -1,11 +1,12 @@
 // Staff sign in at their school's address with an email address or phone number and a password (AUTH-3), then an
 // authenticator code when they have one set up or the school requires one for admin and accountant (AUTH-4).
 // Forgotten passwords are reset with a 6-digit code sent to the person's phone (or email).
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { OTP_TTL_SECONDS, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SignInResult } from '@shared/auth'
 import { otpChallenges } from '../db/auth-schema'
 import { schools } from '../db/core-schema'
+import type { Database } from '../db/pool'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
@@ -36,6 +37,12 @@ const invalidCredentials = () =>
   new AppError('invalid_credentials', 'That sign-in name or password is wrong. Check them and try again.')
 
 /** AUTH-4: schools.settings.auth.requireTotpForAdminAndAccountant, the school's own setting. */
+/** schools_for_user (SECURITY DEFINER, on the allowlist): open schools the person holds a role in. */
+async function schoolsForUser(db: Database, userId: string): Promise<string[]> {
+  const result = await db.execute<{ id: string }>(sql`SELECT id::text AS id FROM schools_for_user(${userId}::uuid)`)
+  return result.rows.map((r) => r.id)
+}
+
 export async function schoolRequiresTotp(scope: SchoolScope): Promise<boolean> {
   const [row] = await scope.tx.select({ settings: schools.settings }).from(schools)
   const auth = (row?.settings as { auth?: { requireTotpForAdminAndAccountant?: unknown } } | undefined)?.auth
@@ -208,8 +215,18 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
   })
   if (user && credentials?.passwordHash && !user.disabledAt) {
     const to = user.phone ?? user.email!
+    // At the root address: the schools the person holds a role in, so a school in UAT still guards the code.
+    const schoolIds = school ? [school.id] : await schoolsForUser(db, user.id)
     void auth.sender
-      .deliver({ channel: user.phone ? 'sms' : 'email', to, purpose: 'reset_code', code, schoolName: school?.name })
+      .deliver({
+        channel: user.phone ? 'sms' : 'email',
+        to,
+        purpose: 'reset_code',
+        code,
+        schoolName: school?.name,
+        // Empty only for a person with no role at any open school: the gateway then delivers (their own reset).
+        schoolIds,
+      })
       .catch((error: unknown) => c.var.log.error({ err: error, recipient: maskPhone(to) }, 'sending a code failed'))
   }
   return { status: 'sent' }

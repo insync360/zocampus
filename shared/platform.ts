@@ -5,6 +5,8 @@ import type { SchoolRole } from './auth'
 import { formatRupeesFromPaise } from './format'
 import type { LifecycleFacts, LifecycleState, TransitionConfirm } from './lifecycle'
 import type { ModuleKey } from './modules'
+import type { HandoverView } from './handover'
+import type { PaymentMode, TestMode } from './uat'
 
 export type SchoolPlan = 'monthly' | 'annual'
 
@@ -15,6 +17,8 @@ export interface PlatformSchoolRow {
   subdomain: string
   lifecycleState: LifecycleState
   isDemo: boolean
+  /** A training sandbox (Prompt 11): never billed, never live. */
+  isTraining: boolean
   plan: SchoolPlan | null
   monthlyPricePaise: number | null
   /** Students with status active. */
@@ -83,6 +87,19 @@ export interface PlatformSchoolDetail {
   users: PlatformSchoolUser[]
   /** Parent accounts, counted. */
   parentUsers: number
+  /** Prompt 11: why the school is in test mode (UAT, Handover, a sandbox), or null. */
+  testMode: TestMode | null
+  /** The payment gateway mode configured, and the one it runs in (test until the school is live). */
+  payment: { configured: PaymentMode; effective: PaymentMode }
+  /** YYYY-MM-DD (IST), set by the handover sign-off. */
+  billingStartsOn: string | null
+  /** The go-live checklist and the sign-off. */
+  handover: HandoverView
+  /** For a real school: its training sandbox, if any. For a sandbox: the school it trains for. */
+  training: {
+    parent: { id: string; name: string; subdomain: string } | null
+    sandbox: { id: string; name: string; subdomain: string; lifecycleState: LifecycleState } | null
+  }
 }
 
 export interface TransitionRequest {
@@ -126,6 +143,10 @@ export interface SchoolStatus {
   /** Suspended or offboarded: every write is refused with 423 school_suspended. */
   readOnly: boolean
   isDemo: boolean
+  /** Prompt 11: UAT, Handover or a training sandbox: messages go only to the whitelist, payments run in test mode. */
+  testMode: TestMode | null
+  /** The payment gateway mode the school runs in (shared/uat.ts effectivePaymentMode). */
+  paymentMode: PaymentMode
   /** What is on, after the v1.1 rule. */
   modules: Record<ModuleKey, boolean>
   /** Whether the school may switch each module on at all ("Coming in v1.1" when not). */

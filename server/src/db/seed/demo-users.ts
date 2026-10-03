@@ -19,7 +19,8 @@ const DEMO_STAFF: { key: string; roles: SchoolRole[] }[] = [
 ]
 const DEMO_PARENT = 'gdn-suresh'
 
-export function demoUsers(data: SeedData, password: string): SeedUser[] {
+/** The demo people; without a password (the platform's demo reset) their passwords are left as they are. */
+export function demoUsers(data: SeedData, password?: string): SeedUser[] {
   const schoolKey = data.school.key
   const staff = DEMO_STAFF.map(({ key, roles }) => {
     const s = data.staff.find((x) => x.key === key)
@@ -30,7 +31,7 @@ export function demoUsers(data: SeedData, password: string): SeedUser[] {
       phone: s.phone ? toE164(s.phone) : null,
       roles,
       staffId: seedId(schoolKey, `staff:${key}`),
-      password,
+      ...(password ? { password } : {}),
     }
   })
   const g = data.guardians.find((x) => x.key === DEMO_PARENT)
