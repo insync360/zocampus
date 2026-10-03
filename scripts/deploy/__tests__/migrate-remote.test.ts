@@ -28,6 +28,11 @@ const MASTER_PASSWORD = 'Sup3r-secret-master-pw'
 const IAM_TOKEN = `${DB_HOST}:5432/?Action=connect&DBUser=migrator&X-Amz-Signature=fake`
 
 const FAKE_AWS = `#!/usr/bin/env bash
+# FAKE_CRLF: answer like the Windows AWS CLI (aws.exe under Git Bash), which ends every output line with CRLF.
+# (bash builtins, not sed: MSYS sed drops carriage returns.)
+if [[ -n "\${FAKE_CRLF:-}" ]]; then
+  exec > >(while IFS= read -r line || [[ -n "$line" ]]; do printf '%s\\r\\n' "$line"; done)
+fi
 echo "aws $*" >>"$FAKE_LOG"
 echo "msys: MSYS_NO_PATHCONV=\${MSYS_NO_PATHCONV:-} MSYS2_ARG_CONV_EXCL=\${MSYS2_ARG_CONV_EXCL:-}" >>"$FAKE_LOG"
 case "$1 $2" in
@@ -392,6 +397,45 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('migrate.js failed (exit 1)')
     expect(await portIsClosed(Number(result.out!.DB_TUNNEL_PORT))).toBe(true)
+  }, 90_000)
+
+  // Regression (staging bootstrap, 3 Oct 2026): aws.exe's CRLF output put a \r into DB_HOST and DB_NAME.
+  it('copes with CRLF output from the Windows AWS CLI: every captured value is clean', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { FAKE_CRLF: '1' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.out).toMatchObject({
+      DB_HOST,
+      DB_PORT: '5432',
+      DB_NAME: 'school_os',
+      MIGRATION_DB_USER: 'migrator',
+      tokenFirst: IAM_TOKEN, // the token file holds no \r
+      password: 'token-file',
+    })
+    expect(JSON.stringify(result.out)).not.toContain('\\r')
+    // The instance id and the SSM session id came through clean too.
+    expect(result.log).toMatch(/--target i-0abc123 --document-name/)
+    expect(result.log).toMatch(/terminate-session --region ap-south-1 --session-id gha-test-0abc123def$/m)
+    expect(result.log).not.toContain('\r')
+
+    const master = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master'], { FAKE_CRLF: '1' })
+    expect(master.status, master.stderr).toBe(0)
+    expect(master.out).toMatchObject({ MIGRATION_DB_USER: 'school_os_admin', password: 'master' })
+  }, 90_000)
+
+  it('--as master-iam signs the master in with an IAM token (its password stops working once 0002 commits)', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master-iam'], { FAKE_CRLF: '1' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.log).toContain(
+      `aws rds generate-db-auth-token --region ap-south-1 --hostname ${DB_HOST} --port 5432 --username school_os_admin`,
+    )
+    expect(result.out).toMatchObject({
+      MIGRATION_DB_AUTH: 'password',
+      MIGRATION_DB_USER: 'school_os_admin',
+      password: 'token-file',
+      passwordInEnv: false,
+      awsVariables: [],
+    })
+    expect(result.stdout + result.stderr).not.toContain(MASTER_PASSWORD)
   }, 90_000)
 
   it('rejects bad usage', () => {

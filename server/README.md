@@ -268,7 +268,11 @@ table that shadows a school table for the rest of a pooled session. It refuses t
 
 The migration user must be able to create roles and act as `migrator`. Locally it is the Docker superuser; on RDS
 it is the master user, which 0002 makes a member of `migrator` (`INHERIT`, `SET`). That path was checked by running
-both migrations and the pg-boss install as a non-superuser `CREATEROLE` user in the test database.
+both migrations and the pg-boss install as a non-superuser `CREATEROLE` user in the test database. On RDS that
+membership also makes the master (nested) a member of `rds_iam`, so once 0002 commits the master can only sign in
+with IAM tokens: the migrate step therefore runs everything, pg-boss's install included (pg-boss's `db` option on the
+migrate connection), on its one sign-in (`jobs-single-signin.test.ts`), and later master runs use IAM
+(`scripts/deploy/migrate-remote.sh --as master-iam`).
 
 **Conventions for new migrations:** start with `SET LOCAL ROLE migrator;` (a test fails if any object isn't owned by
 `migrator`). A new school table gets `school_id uuid NOT NULL REFERENCES schools (id)`, `UNIQUE (school_id, id)`,

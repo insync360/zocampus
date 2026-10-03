@@ -10,9 +10,8 @@
 // refuseUntrustedWork stops the install if anything in those tables wasn't planned by pg-boss.
 // The API starts pg-boss with migrate: false and reindex: false, so app_user needs no DDL rights.
 import type pg from 'pg'
-import { JOB_SCHEDULES, migrateJobs, type JobSchedule } from '../jobs'
-import { withOptions, type DbConnection } from './connection'
-import { resolveTarget } from './pool'
+import { JOB_SCHEDULES, migrateJobs, type JobsDatabase, type JobSchedule } from '../jobs'
+import type { DbConnection } from './connection'
 import { ROLES } from './roles'
 
 const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/
@@ -24,20 +23,16 @@ const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/
  */
 export const APP_JOB_FUNCTIONS = ['create_queue', 'job_now'] as const
 
-/**
- * A connection whose sessions run as migrator (SET ROLE at connect: the user must be a member; a no-op when the user
- * is migrator itself, as on AWS after the first migration).
- */
-export function asMigrator(target: string | DbConnection): DbConnection {
-  const connection = typeof target === 'string' ? { connectionString: target } : target
-  return withOptions(connection, `-c role=${ROLES.migrator}`)
-}
-
 export interface InstallJobsOptions {
   /** The migration connection (a superuser locally, the RDS master or migrator on AWS). */
   admin: pg.Pool
-  /** The same database as `admin` (a URL, or the same connection), for pg-boss's own connections, as migrator. */
+  /**
+   * Ignored (kept so existing callers compile): pg-boss now runs on `admin`'s own connection, so the migrate step
+   * signs in exactly once. See the note in installJobs.
+   * @deprecated
+   */
   connectionString?: string
+  /** @deprecated Ignored, as `connectionString`. */
   connection?: DbConnection
   schema?: string
   jobs?: readonly JobSchedule[]
@@ -47,8 +42,6 @@ export interface InstallJobsOptions {
 
 export async function installJobs({
   admin,
-  connectionString,
-  connection,
   schema = 'pgboss',
   jobs = Object.values(JOB_SCHEDULES),
   migrate = migrateJobs,
@@ -95,18 +88,21 @@ export async function installJobs({
     await lockDown(client, schema, ident)
     await refuseUntrustedWork(client, schema, ident)
 
-    // pg-boss's own install or upgrade, queues and schedules, as migrator. The schema exists by now.
+    // pg-boss's own install or upgrade, queues and schedules, as migrator (this client did SET ROLE migrator above).
+    // The schema exists by now. pg-boss runs on THIS connection, not on a pool of its own: the migrate step must sign
+    // in exactly once. On RDS the first migration's master user becomes an IAM-only login as 0002 commits (it is
+    // made a member of migrator, which is a member of rds_iam, and RDS honours nested rds_iam membership), so any
+    // new password sign-in after the SQL migrations fails (28P01/28000), while this connection stays signed in.
+    const db: JobsDatabase = { executeSql: (text, values) => client.query(text, values) }
     try {
-      await migrate({
-        connection: asMigrator(resolveTarget({ connectionString, connection })),
-        jobs,
-        schema,
-        createSchema: false,
-      })
+      await migrate({ db, jobs, schema, createSchema: false })
       // Objects from before the default privileges above (an install by an earlier build).
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident} TO ${ROLES.app}`)
       await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA ${ident} TO ${ROLES.app}`)
     } finally {
+      // A pg-boss statement that failed inside its own BEGIN ... COMMIT would leave this shared connection in an
+      // aborted transaction: end it (a no-op warning otherwise; the session-level SET ROLE survives).
+      await client.query('ROLLBACK').catch(() => {})
       // Always, even when the migrate failed half-way: whatever pg-boss created must not stay open to PUBLIC.
       await lockDown(client, schema, ident)
     }
