@@ -1,10 +1,24 @@
 // Migrations and the transaction helper against the Docker test database.
+import { randomInt } from 'node:crypto'
+import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase, withTransaction } from '../../db/pool'
 import { readMigrationFiles } from '../../db/migration-files'
 import { appliedMigrations, migrate, parseMigrations } from '../../db/migrator'
 import { sql } from 'drizzle-orm'
-import { createTestSchema, type TestDatabase } from './test-db'
+import { createTestSchema, TEST_DATABASE_URL, type TestDatabase } from './test-db'
+
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+/** Is a backend (matched by its query or application_name) waiting on an advisory lock right now? */
+async function waitingOnAdvisoryLock(pattern: string, by: 'query' | 'application_name'): Promise<boolean> {
+  const { rows } = await db.pool.query(
+    `SELECT 1 FROM pg_stat_activity
+      WHERE wait_event_type = 'Lock' AND wait_event = 'advisory' AND ${by} LIKE $1 AND pid <> pg_backend_pid()`,
+    [pattern],
+  )
+  return rows.length > 0
+}
 
 let db: TestDatabase
 beforeAll(async () => {
@@ -30,12 +44,29 @@ describe('migrate', () => {
     expect(applied).toEqual(migrations.map(({ name, checksum }) => ({ name, checksum })))
   })
 
-  it('created the infrastructure tables in the target schema only', async () => {
+  it('created the tables in the target schema only', async () => {
     const { rows } = await db.pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY table_name`,
       [db.schema],
     )
-    expect(rows.map((r) => r.table_name)).toEqual(['idempotency_keys', 'rate_limit_counters', 'schema_migrations'])
+    expect(rows.map((r) => r.table_name)).toEqual([
+      'academic_years',
+      'audit_log',
+      'bell_periods',
+      'classes',
+      'enrolments',
+      'guardians',
+      'idempotency_keys',
+      'rate_limit_counters',
+      'schema_migrations',
+      'schools',
+      'sections',
+      'staff',
+      'staff_documents',
+      'student_guardians',
+      'students',
+      'subjects',
+    ])
   })
 
   it('refuses to run when an applied migration was edited', async () => {
@@ -64,6 +95,84 @@ describe('migrate', () => {
     const results = await Promise.all([migrate(db.pool, extra, () => {}), migrate(db.pool, extra, () => {})])
     expect(results.map((r) => r.applied.length).sort()).toEqual([0, 1])
   })
+
+  it('locks per schema: a run on another schema does not wait for this one', async () => {
+    // Every test file migrates its own schema; a database-wide lock queued them all behind each other, and under
+    // load a test waiting its turn ran past Vitest's 5 s timeout (the flaky failure this pins). No timing here: the
+    // second run either finishes or is seen waiting on an advisory lock, whichever happens first.
+    const gate = randomInt(1, 2 ** 31 - 1) // unique, so parallel test runs never share it
+    const probe = `school-os-lock-probe-${gate}`
+    const blocked = await createTestSchema({ migrated: false })
+    const other = await createTestSchema({ migrated: false })
+    const otherPool = new pg.Pool({
+      connectionString: TEST_DATABASE_URL,
+      max: 1,
+      application_name: probe,
+      options: `-c search_path=${other.schema}`,
+    })
+    const holder = await db.pool.connect()
+    try {
+      // A migration on `blocked` that holds its migration lock until the gate opens.
+      await holder.query('SELECT pg_advisory_lock($1)', [gate])
+      const slow = parseMigrations([{ filename: '0001_waits.sql', sql: `SELECT pg_advisory_xact_lock(${gate});` }])
+      const stuck = migrate(blocked.pool, slow, () => {})
+      // Wait (by observation, not time) until it is parked on the gate, i.e. holds the migration lock.
+      while (!(await waitingOnAdvisoryLock(`%pg_advisory_xact_lock(${gate})%`, 'query'))) await tick()
+
+      let settled = false
+      const run = migrate(otherPool, migrations, () => {}).finally(() => (settled = true))
+      let outcome = 'finished'
+      while (!settled) {
+        if (await waitingOnAdvisoryLock(probe, 'application_name')) {
+          outcome = 'waited for the other schema'
+          break
+        }
+        await tick()
+      }
+      await holder.query('SELECT pg_advisory_unlock($1)', [gate])
+      await Promise.all([stuck, run])
+      expect(outcome).toBe('finished')
+    } finally {
+      await holder.query('SELECT pg_advisory_unlock_all()')
+      holder.release()
+      await otherPool.end()
+      await blocked.drop()
+      await other.drop()
+    }
+  }, 60_000)
+})
+
+describe('0003_idempotency_scope on a database with existing keys', () => {
+  it('clears stored anonymous bodies and drops malformed scopes before adding its checks', async () => {
+    const fresh = await createTestSchema({ migrated: false })
+    try {
+      const all = parseMigrations(readMigrationFiles())
+      await migrate(
+        fresh.pool,
+        all.filter((m) => m.name < '0003'),
+        () => {},
+      )
+      const insert = (scope: string, body: string) =>
+        fresh.pool.query(
+          `INSERT INTO idempotency_keys (scope, key, method, path, request_hash, status, claim_id, response_status,
+             response_body, created_at, expires_at)
+           VALUES ($1, gen_random_uuid(), 'POST', '/x', 'h', 'completed', gen_random_uuid(), 201, $2, now(), now())`,
+          [scope, body],
+        )
+      await insert('ip:abc', '{"secret":1}')
+      await insert('user:u1', '{"ok":1}')
+      await insert('weird', '{"x":1}')
+      const result = await migrate(fresh.pool, all, () => {})
+      expect(result.applied).toEqual(['0003_idempotency_scope'])
+      const { rows } = await fresh.pool.query('SELECT scope, response_body FROM idempotency_keys ORDER BY scope')
+      expect(rows).toEqual([
+        { scope: 'ip:abc', response_body: null },
+        { scope: 'user:u1', response_body: '{"ok":1}' },
+      ])
+    } finally {
+      await fresh.drop()
+    }
+  }, 30_000)
 })
 
 describe('withTransaction', () => {

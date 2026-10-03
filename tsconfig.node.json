@@ -18,5 +18,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "scripts/**/*.ts"]
+  "include": ["vite.config.ts", "scripts/**/*.ts"],
+  // The mock export tool needs the app's @/ alias; it has its own project (scripts/seed/tsconfig.json).
+  "exclude": ["scripts/seed"]
 }

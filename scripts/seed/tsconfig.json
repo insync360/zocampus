@@ -1,0 +1,26 @@
+{
+  // The mock export tool (scripts/seed/export-mock.ts): Node, plus the app's @/ alias so it can read src/mock.
+  // tsx runs it with this file (npm run seed:export); `npm run typecheck` checks it through the root references.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["../../src/*"],
+      "@shared/*": ["../../shared/*"]
+    },
+    "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.seed.tsbuildinfo"
+  },
+  "include": ["*.ts", "__tests__/*.ts"]
+}

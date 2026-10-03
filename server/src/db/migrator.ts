@@ -2,7 +2,10 @@
 // its own transaction, and recorded in schema_migrations with a checksum. An applied migration whose file has since
 // changed stops the run: merged migrations are never edited (add a new one instead).
 //
-// A Postgres advisory lock makes concurrent runs (two deploys, or a deploy and a developer) wait for each other.
+// A Postgres advisory lock makes concurrent runs (two deploys, or a deploy and a developer) wait for each other. The
+// lock is per schema, (LOCK_CLASS, hashtext(current_schema())): the deployed database has one schema, so every run
+// still queues behind the others, while the integration tests, which migrate a throwaway schema per file, no longer
+// wait for each other (they did, and under load a test waiting its turn ran past Vitest's timeout).
 // Note for later prompts: statements that can't run inside a transaction (CREATE INDEX CONCURRENTLY) need their own
 // handling here before they are used.
 import { createHash } from 'node:crypto'
@@ -23,8 +26,9 @@ export interface AppliedMigration {
 // A statement that starts or ends a transaction, at the start of a line.
 const TRANSACTION_CONTROL = /^\s*(BEGIN|COMMIT|ROLLBACK|START\s+TRANSACTION)\s*;/im
 const FILENAME = /^(\d{4})_[a-z0-9_]+\.sql$/
-// An arbitrary constant shared by every migration run ("school-os migrations").
-const LOCK_ID = 7_340_291_105
+// An arbitrary constant shared by every migration run ("school-os migrations"); the second key is the schema.
+const LOCK_CLASS = 734_029_110
+const LOCK_SQL = (fn: string) => `SELECT ${fn}($1, hashtext(current_schema()))`
 
 export function parseMigrations(files: MigrationFile[]): Migration[] {
   const seen = new Map<string, string>()
@@ -104,7 +108,7 @@ export async function migrate(
   try {
     // Wait at most 2 minutes for another run to finish, instead of hanging a deploy forever.
     await client.query(`SET lock_timeout = '2min'`)
-    await client.query('SELECT pg_advisory_lock($1)', [LOCK_ID])
+    await client.query(LOCK_SQL('pg_advisory_lock'), [LOCK_CLASS])
     // That wait could be long; each migration's own statements must not queue behind traffic for minutes.
     await client.query(`SET lock_timeout = '5s'`)
     try {
@@ -143,7 +147,7 @@ export async function migrate(
       return { applied, unknown: status.unknown }
     } finally {
       // If the connection died, the lock went with it; don't hide the real error behind this one.
-      await client.query('SELECT pg_advisory_unlock($1)', [LOCK_ID]).catch(() => {})
+      await client.query(LOCK_SQL('pg_advisory_unlock'), [LOCK_CLASS]).catch(() => {})
     }
   } catch (error) {
     failure = error

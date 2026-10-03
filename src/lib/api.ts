@@ -24,6 +24,7 @@ export type ApiErrorCode =
   | 'method_not_allowed'
   | 'conflict'
   | 'idempotency_in_progress'
+  | 'idempotency_already_processed'
   | 'payload_too_large'
   | 'unsupported_media_type'
   | 'idempotency_key_reused'

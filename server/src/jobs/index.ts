@@ -100,15 +100,19 @@ export async function migrateJobs({
   jobs,
   schema = DEFAULT_JOBS_SCHEMA,
   bamTimeoutMs = 10 * 60_000,
+  createSchema = true,
 }: {
   connectionString: string
   jobs: readonly JobSchedule[]
   schema?: string
   bamTimeoutMs?: number
+  /** false when the caller has created the schema (src/db/jobs-schema.ts, which runs this as migrator). */
+  createSchema?: boolean
 }): Promise<void> {
   const boss = new PgBoss({
     ...bossOptions(connectionString, schema, 'school-os-migrate'),
     migrate: true,
+    createSchema,
     supervise: false,
     // On, so pg-boss creates its own internal scheduling queue here rather than in the app.
     schedule: true,

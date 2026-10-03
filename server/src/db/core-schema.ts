@@ -1,0 +1,213 @@
+// Drizzle definitions of the core school tables created by migration 0002. The migration is the source of truth
+// (constraints, RLS and grants live there); these must match its columns, which an integration test checks.
+// Every table except schools has school_id, and is only reachable through withSchool (src/db/school-scope.ts).
+import {
+  bigint,
+  boolean,
+  date,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  time,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core'
+
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
+const audit = {
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+}
+const schoolId = () => uuid('school_id').notNull()
+
+export const SCHOOL_LIFECYCLE_STATES = ['draft', 'setup', 'uat', 'handover', 'live', 'suspended', 'offboarded'] as const
+
+export const schools = pgTable('schools', {
+  id: uuid('id').primaryKey(),
+  name: text('name').notNull(),
+  subdomain: text('subdomain').notNull().unique(),
+  lifecycleState: text('lifecycle_state', { enum: SCHOOL_LIFECYCLE_STATES }).notNull().default('draft'),
+  board: text('board'),
+  address: text('address'),
+  city: text('city'),
+  state: text('state'),
+  gstin: text('gstin'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  ...audit,
+})
+
+export const academicYears = pgTable('academic_years', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  label: text('label').notNull(),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on').notNull(),
+  isCurrent: boolean('is_current').notNull().default(false),
+  ...audit,
+})
+
+export const classes = pgTable('classes', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  name: text('name').notNull(),
+  sortOrder: smallint('sort_order').notNull().default(0),
+  ...audit,
+})
+
+export const subjects = pgTable('subjects', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  name: text('name').notNull(),
+  code: text('code').notNull(),
+  shortName: text('short_name'),
+  ...audit,
+})
+
+export const bellPeriods = pgTable('bell_periods', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  period: smallint('period').notNull(),
+  startsAt: time('starts_at').notNull(),
+  endsAt: time('ends_at').notNull(),
+  ...audit,
+})
+
+export const staff = pgTable('staff', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  employeeId: text('employee_id').notNull(),
+  name: text('name').notNull(),
+  staffType: text('staff_type', { enum: ['teaching', 'non_teaching'] }).notNull(),
+  department: text('department'),
+  designation: text('designation'),
+  phone: text('phone'),
+  email: text('email'),
+  qualification: text('qualification'),
+  joiningDate: date('joining_date').notNull(),
+  employmentType: text('employment_type', { enum: ['permanent', 'probation', 'contract'] })
+    .notNull()
+    .default('permanent'),
+  status: text('status', { enum: ['active', 'on_probation', 'notice_period', 'left'] })
+    .notNull()
+    .default('active'),
+  lastWorkingDay: date('last_working_day'),
+  reportingToId: uuid('reporting_to_id'),
+  basicPayPaise: bigint('basic_pay_paise', { mode: 'number' }),
+  ...audit,
+})
+
+export const staffDocuments = pgTable('staff_documents', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  staffId: uuid('staff_id').notNull(),
+  docType: text('doc_type').notNull(),
+  fileName: text('file_name').notNull(),
+  fileKey: text('file_key'),
+  contentType: text('content_type'),
+  sizeBytes: bigint('size_bytes', { mode: 'number' }),
+  maskedValue: text('masked_value'),
+  uploadedAt: timestamptz('uploaded_at'),
+  ...audit,
+})
+
+export const sections = pgTable('sections', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  academicYearId: uuid('academic_year_id').notNull(),
+  classId: uuid('class_id').notNull(),
+  name: text('name').notNull(),
+  room: text('room'),
+  classTeacherId: uuid('class_teacher_id'),
+  ...audit,
+})
+
+export const students = pgTable('students', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  admissionNo: text('admission_no').notNull(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name'),
+  dob: date('dob').notNull(),
+  gender: text('gender', { enum: ['M', 'F', 'O'] }).notNull(),
+  house: text('house'),
+  apaarId: text('apaar_id'),
+  status: text('status', { enum: ['active', 'withdrawn', 'graduated'] })
+    .notNull()
+    .default('active'),
+  ...audit,
+})
+
+export const guardians = pgTable('guardians', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  name: text('name').notNull(),
+  phone: text('phone').notNull(),
+  email: text('email'),
+  language: text('language').notNull().default('en'),
+  hasWhatsapp: boolean('has_whatsapp').notNull().default(false),
+  ...audit,
+})
+
+export const studentGuardians = pgTable(
+  'student_guardians',
+  {
+    schoolId: schoolId(),
+    studentId: uuid('student_id').notNull(),
+    guardianId: uuid('guardian_id').notNull(),
+    relation: text('relation', { enum: ['father', 'mother', 'guardian'] }).notNull(),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.schoolId, t.studentId, t.guardianId] }),
+    index('student_guardians_guardian_idx').on(t.schoolId, t.guardianId),
+  ],
+)
+
+export const enrolments = pgTable('enrolments', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  studentId: uuid('student_id').notNull(),
+  academicYearId: uuid('academic_year_id').notNull(),
+  sectionId: uuid('section_id').notNull(),
+  rollNo: smallint('roll_no'),
+  status: text('status', { enum: ['active', 'transferred', 'withdrawn', 'completed'] })
+    .notNull()
+    .default('active'),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on'),
+  ...audit,
+})
+
+export const auditLog = pgTable('audit_log', {
+  id: uuid('id').primaryKey(),
+  schoolId: schoolId(),
+  occurredAt: timestamptz('occurred_at').notNull().defaultNow(),
+  actorType: text('actor_type', { enum: ['user', 'platform', 'system'] }).notNull(),
+  actorId: uuid('actor_id'),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: uuid('entity_id'),
+  before: jsonb('before'),
+  after: jsonb('after'),
+  requestId: text('request_id'),
+})
+
+export const coreSchema = {
+  schools,
+  academicYears,
+  classes,
+  subjects,
+  bellPeriods,
+  staff,
+  staffDocuments,
+  sections,
+  students,
+  guardians,
+  studentGuardians,
+  enrolments,
+  auditLog,
+}

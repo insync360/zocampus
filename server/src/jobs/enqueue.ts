@@ -1,0 +1,72 @@
+// The only way server code puts a job on a queue. pg-boss's tables have no row-level security, so a job payload is
+// the one place school data could escape a school's isolation; this wrapper keeps that from happening:
+//
+// - School jobs are enqueued with enqueue(scope, queue, payload): the school comes from the SchoolScope (never the
+//   caller), and the job row is inserted inside the scope's own transaction (pg-boss's `db` option), as app_user, so
+//   it commits or rolls back with the write that caused it.
+// - Every queue declares its payload as ids only (idsOnly): no names, phones, amounts or free text. A handler loads
+//   what it needs inside withSchool, for the schoolId the job carries (schoolJob()).
+//
+// A source scan (src/__tests__/job-enqueue.test.ts) fails if anything else calls boss.send/insert.
+import { sql } from 'drizzle-orm'
+import { fromDrizzle, type PgBoss } from 'pg-boss'
+import { z } from 'zod'
+import type { SchoolScope } from '../db/school-scope'
+
+/** A payload field: a UUID or a list of UUIDs. */
+type IdField = z.ZodUUID | z.ZodArray<z.ZodUUID>
+
+/** A job payload of ids only. Strict: unknown fields are rejected, not stripped. */
+export function idsOnly<S extends Record<string, IdField>>(shape: S) {
+  return z.strictObject(shape)
+}
+
+export type QueueRegistry = Record<string, ReturnType<typeof idsOnly>>
+
+/** The school queues this build uses: queue name → payload. Modules add theirs here (none yet). */
+export const SCHOOL_QUEUES = {} satisfies QueueRegistry
+
+/** What a school job carries: its payload plus the school it belongs to. */
+export const schoolJob = <P extends ReturnType<typeof idsOnly>>(payload: P) =>
+  payload.extend({ schoolId: z.uuid() }).strict()
+
+/**
+ * The send options a caller may set. Everything else (the queue's retry policy, priority, dead letters) belongs to
+ * the queue, set by the migrate step. A singleton key ends up in the job row, so it must be an id too.
+ */
+export const enqueueOptionsSchema = z.strictObject({
+  startAfter: z.union([z.date(), z.number().int().nonnegative()]).optional(),
+  retryLimit: z.number().int().min(0).max(20).optional(),
+  retryDelay: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60 * 60)
+    .optional(),
+  singletonKey: z.uuid().optional(),
+})
+export type EnqueueOptions = z.input<typeof enqueueOptionsSchema>
+
+export class JobQueueNotRunningError extends Error {
+  override name = 'JobQueueNotRunningError'
+}
+
+export function createEnqueue<R extends QueueRegistry>(registry: R, boss: () => PgBoss | undefined) {
+  /** Enqueues a job for the scope's school, in the scope's transaction. Returns the job id. */
+  return async function enqueue<Q extends keyof R & string>(
+    scope: SchoolScope,
+    queue: Q,
+    payload: z.input<R[Q]>,
+    options: EnqueueOptions = {},
+  ): Promise<string> {
+    const schema = registry[queue]
+    if (!schema) throw new Error(`Unknown school queue: ${queue}`)
+    const data = { ...schema.parse(payload), schoolId: scope.schoolId }
+    const sendOptions = enqueueOptionsSchema.parse(options)
+    const instance = boss()
+    if (!instance) throw new JobQueueNotRunningError('The job queue is not running')
+    const id = await instance.send(queue, data, { ...sendOptions, db: fromDrizzle(scope.tx, sql) })
+    if (!id) throw new Error(`pg-boss did not create the job on ${queue}`)
+    return id
+  }
+}

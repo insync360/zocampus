@@ -1,6 +1,6 @@
 {
   "files": [],
-  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }, { "path": "./shared" }, { "path": "./server" }],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }, { "path": "./shared" }, { "path": "./server" }, { "path": "./scripts/seed" }],
   "compilerOptions": {
     "paths": { "@/*": ["./src/*"], "@shared/*": ["./shared/*"] }
   }

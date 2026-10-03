@@ -29,6 +29,10 @@ const schema = z
       .string({ error: 'is required' })
       .min(1, 'is required')
       .refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgres:// connection string'),
+    // platform_app, for /api/platform/* only. Optional until the platform console (Prompt 7) needs it.
+    PLATFORM_DATABASE_URL: optional(
+      z.string().refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgres:// connection string'),
+    ),
     LOG_LEVEL: optional(z.enum(LOG_LEVELS)).transform((v) => v ?? 'info'),
     RELEASE_SHA: optional(z.string()).transform((v) => v ?? 'dev'),
     SENTRY_DSN: optional(z.url({ protocol: /^https?$/, error: 'must be a Sentry DSN URL' })),
@@ -69,7 +73,10 @@ export type LogLevel = (typeof LOG_LEVELS)[number]
 export interface Config {
   nodeEnv: 'development' | 'test' | 'production'
   port: number
+  /** app_user: every school request and job, through withSchool. */
   databaseUrl: string
+  /** platform_app: cross-school reads for /api/platform/*. */
+  platformDatabaseUrl: string | undefined
   logLevel: LogLevel
   releaseSha: string
   sentryDsn: string | undefined
@@ -93,6 +100,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     nodeEnv: v.NODE_ENV,
     port: v.PORT,
     databaseUrl: v.DATABASE_URL,
+    platformDatabaseUrl: v.PLATFORM_DATABASE_URL,
     logLevel: v.LOG_LEVEL,
     releaseSha: v.RELEASE_SHA,
     sentryDsn: v.SENTRY_DSN,

@@ -12,21 +12,28 @@ All commands run from the repo root. There is one `package-lock.json`, at the ro
 npm ci
 cp .env.example .env   # local defaults; edit if port 5432 or the credentials clash with something on your machine
 npm run db:up          # Postgres 16 in Docker
-npm run db:migrate     # create the tables and pg-boss's schema in the dev database
+npm run db:migrate     # create the roles and tables in the dev database (and set the local role passwords)
+npm run db:seed        # load the demo school (Aarambh) and Test School B
 npm run server:dev     # http://localhost:3000/api/health
 ```
 
-The server reads `.env` in `server:dev`, `start` and `db:migrate` (Node's `--env-file-if-exists`; there is no
-dotenv). Vitest does not read it: the integration tests use `TEST_DATABASE_URL` from the environment, or the local
-default `postgres://school_os:school_os_dev@localhost:5432/school_os_test`.
+The server reads `.env` in `server:dev`, `start`, `db:migrate` and `db:seed` (Node's `--env-file-if-exists`; there
+is no dotenv). Vitest does not read it: the integration tests use `TEST_DATABASE_URL`, `TEST_APP_DATABASE_URL` and
+`TEST_PLATFORM_DATABASE_URL` from the environment, or the local defaults (the Docker superuser, `app_user` /
+`app_user_dev` and `platform_app` / `platform_app_dev` on `school_os_test`).
+
+**Upgrading a dev database from Prompt 3:** copy the new database lines from `.env.example` into `.env`
+(`DATABASE_URL` now connects as `app_user`), then run `npm run db:migrate`.
 
 ## Commands
 
 ```sh
 npm run server:dev       # src/index.ts with tsx, restarting on changes
 npm run server:build     # bundle into server/dist/ with esbuild (server/scripts/build.mjs)
-npm run db:migrate       # apply pending migrations, then pg-boss's schema and queues, to DATABASE_URL
+npm run db:migrate       # migrations (MIGRATION_DATABASE_URL), pg-boss's schema, local role passwords
 npm run db:migrate:test  # the same against TEST_DATABASE_URL
+npm run db:seed          # load Aarambh + Test School B (idempotent); `-- --reset` deletes their rows first
+npm run seed:export      # re-export server/db/seed/aarambh.json from src/mock (`-- --check` only compares)
 npm test                 # Vitest: unit tests, and integration tests against the Docker test database
 npx tsc -p server        # type-check the server (and shared/)
 ```
@@ -47,18 +54,21 @@ CLI, a native parser) into any production install; bundling cut the release's `n
 Validated with zod at startup (`src/config.ts`); a missing or bad value stops the server with a message naming each
 problem (never the values). Empty values count as unset.
 
-| Variable             | Default       | Meaning                                                                                                                                                                                                                                                               |
-| -------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | required      | `postgres://` connection string                                                                                                                                                                                                                                       |
-| `NODE_ENV`           | `development` | `development`, `test` or `production`                                                                                                                                                                                                                                 |
-| `PORT`               | `3000`        | HTTP port                                                                                                                                                                                                                                                             |
-| `LOG_LEVEL`          | `info`        | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                                                                                                                                |
-| `RELEASE_SHA`        | `dev`         | the git sha of the build; the servers get it from the release (`/etc/school-os/env`)                                                                                                                                                                                  |
-| `SENTRY_DSN`         | unset         | Sentry is off unless this is set                                                                                                                                                                                                                                      |
-| `APP_ORIGINS`        | none          | comma-separated origins allowed by CORS with cookies (the Vite dev server locally; in production the app and API share an origin, and only `https://` origins are accepted)                                                                                           |
-| `TRUSTED_PROXY_HOPS` | `0`           | proxies that append to `X-Forwarded-For`: `0` locally, **`2` on AWS** (CloudFront, then the load balancer). Used for per-IP rate limits and idempotency scopes. **Required in production** (`/school-os/<env>/app/TRUSTED_PROXY_HOPS`, set by `infra/modules/params`) |
-| `IP_HASH_SECRET`     | dev key       | HMAC key for client IPs in rate-limit keys and idempotency scopes. **Required in production, at least 32 bytes** (a SecureString under `/school-os/<env>/app/`)                                                                                                       |
-| `TEST_DATABASE_URL`  | local test db | integration tests and `db:migrate:test` only                                                                                                                                                                                                                          |
+| Variable                                              | Default                                   | Meaning                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                        | required                                  | `postgres://` connection string for **`app_user`** (the API and jobs; RLS applies)                                                                                                                                                                                    |
+| `PLATFORM_DATABASE_URL`                               | unset                                     | **`platform_app`**, for `/api/platform/*` (`withPlatform`) and `db:seed`. Optional until the platform console (Prompt 7)                                                                                                                                              |
+| `MIGRATION_DATABASE_URL`                              | unset                                     | the migration user; read by `db:migrate` / `dist/migrate.js` only, never by the API. Falls back to `DATABASE_URL` with a warning                                                                                                                                      |
+| `NODE_ENV`                                            | `development`                             | `development`, `test` or `production`                                                                                                                                                                                                                                 |
+| `PORT`                                                | `3000`                                    | HTTP port                                                                                                                                                                                                                                                             |
+| `LOG_LEVEL`                                           | `info`                                    | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                                                                                                                                |
+| `RELEASE_SHA`                                         | `dev`                                     | the git sha of the build; the servers get it from the release (`/etc/school-os/env`)                                                                                                                                                                                  |
+| `SENTRY_DSN`                                          | unset                                     | Sentry is off unless this is set                                                                                                                                                                                                                                      |
+| `APP_ORIGINS`                                         | none                                      | comma-separated origins allowed by CORS with cookies (the Vite dev server locally; in production the app and API share an origin, and only `https://` origins are accepted)                                                                                           |
+| `TRUSTED_PROXY_HOPS`                                  | `0`                                       | proxies that append to `X-Forwarded-For`: `0` locally, **`2` on AWS** (CloudFront, then the load balancer). Used for per-IP rate limits and idempotency scopes. **Required in production** (`/school-os/<env>/app/TRUSTED_PROXY_HOPS`, set by `infra/modules/params`) |
+| `IP_HASH_SECRET`                                      | dev key                                   | HMAC key for client IPs in rate-limit keys and idempotency scopes. **Required in production, at least 32 bytes** (a SecureString under `/school-os/<env>/app/`)                                                                                                       |
+| `TEST_DATABASE_URL`                                   | local test db                             | integration tests and `db:migrate:test` only (the migration connection)                                                                                                                                                                                               |
+| `TEST_APP_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL` | `app_user`, `platform_app` on the test db | the roles the integration tests run the app as                                                                                                                                                                                                                        |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
 `TRUSTED_PROXY_HOPS` and the generated `IP_HASH_SECRET` in Parameter Store, without which the server refuses to start
@@ -133,7 +143,10 @@ router.post(
   for 24 hours, scoped to the signed-in user. **The sign-in middleware must run before `idempotent()`**: by default it
   requires a user and fails with a logged 500 without one (a wiring bug). Routes used before sign-in pass
   `idempotent({ requireUser: false })` and are scoped to an HMAC of the client IP.
-  - same key, same request: the stored response is returned with `Idempotent-Replayed: true`, nothing runs again;
+  - same key, same request: the stored response is returned with `Idempotent-Replayed: true`, nothing runs again.
+    **Before sign-in (an `ip:` scope) the response body is never stored** (a shared or re-assigned address must not
+    hand one person's response to another; migration 0003 makes it a CHECK): the key still dedupes the write, and a
+    replay gets `409 idempotency_already_processed` instead;
   - same key, different method, path, query or body: `422 idempotency_key_reused`;
   - same key while the first is still running: `409 idempotency_in_progress` (with `Retry-After: 1`);
   - only successful (2xx/3xx) responses are stored; a failure releases the key so the client can retry with it.
@@ -180,26 +193,183 @@ over the rest of the event (`beforeSend`).
   throws.
 - **Migrations** are SQL files in `server/db/migrations/`, named `NNNN_name.sql`, **forward-only** and compatible
   with the previous release (expand, migrate, contract later). The runner (`src/db/migrator.ts`) takes an advisory
-  lock, applies each pending file in its own transaction and records it in `schema_migrations` with a checksum. It
+  lock per schema (`(class, hashtext(current_schema()))`: every run on the deployed schema queues behind the others,
+  while the integration tests, one throwaway schema per file, don't wait for each other), applies each pending file in its own transaction and records it in `schema_migrations` with a checksum. It
   refuses to run if an applied file was edited: never edit a merged migration, add a new one. Migration numbers are
   assigned by the main session at merge.
-- **0001_infrastructure** creates `idempotency_keys` and `rate_limit_counters` only. School tables arrive in Prompt 4.
+- **0001_infrastructure** creates `idempotency_keys` and `rate_limit_counters`. **0002_core_schema** creates the
+  database roles, the core school tables and school isolation (below). **0003_idempotency_scope** clears and then
+  forbids stored bodies for `ip:` scopes, requires scopes to start `ip:` or `user:` (dropping any other row first),
+  and adds a nullable `idempotency_keys.school_id`. It is unused for now: Prompt 5 (sessions)
+  fills it and makes it part of the scope and primary key, so a user who belongs to two schools gets separate key
+  spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
+  in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions.
+- **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
+  `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
+  one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
 - **pg-boss's schema** (`pgboss`), its queues and their schedules are created and upgraded by the migrate step
-  (`npm run db:migrate`, `node dist/migrate.js`), run as the migration role. The app starts pg-boss with
-  `migrate: false` (and no index rebuilds), so the app's database user needs no DDL rights. The migrate step also
-  waits for any background index builds a pg-boss upgrade queues. Until it has run (or when this build adds a queue
-  it hasn't created yet), the job queue doesn't start and `/api/health/ready` reports `jobs: fail`.
-- **Left for Prompt 4:**
-  - `sslmode=verify-full` with the RDS CA bundle (the URL says `sslmode=require` today).
-  - Grants: the app's role (`app_user`) needs `USAGE` on the `pgboss` schema and `SELECT, INSERT, UPDATE, DELETE` on
-    its tables plus `EXECUTE` on its functions (the app still writes jobs, its instance row and maintenance deletes).
-    The tests run as the owner, so this is not exercised yet.
-  - Default privileges: the migration role owns `pgboss` and creates its tables (and new partitions or tables on pg-boss
-    upgrades), so grant through `ALTER DEFAULT PRIVILEGES FOR ROLE <migration role> IN SCHEMA pgboss GRANT ... TO
-app_user` as well as on the existing objects, or every pg-boss upgrade would need new grants.
+  (`npm run db:migrate`, `node dist/migrate.js`): `migrateJobs` (`src/jobs`), run as `migrator` by `installJobs`
+  (`src/db/jobs-schema.ts`). The app starts pg-boss with `migrate: false` and `reindex: false`, so `app_user` needs no
+  DDL rights. `app_user` gets `USAGE` on the schema and DML on its tables and sequences, on the existing objects and,
+  through `ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA pgboss`, on any table or partition a later pg-boss
+  version or a new queue adds, **except the tables pg-boss's migrate step reads as code** (`JOB_CODE_TABLES`):
+  `bam` (its `command` is SQL that pg-boss runs as `migrator`; `app_user` may only read it), `version` (`app_user` may
+  only update the timestamp columns, never `version`), and `queue`'s structure (`name`, `policy`, `partition`,
+  `table_name`, `dead_letter`, which pg-boss splices into DDL; `app_user` may update the statistics columns and insert
+  rows through `create_queue`, but never delete). Before pg-boss runs as `migrator`, `installJobs` refuses to continue
+  if `bam` holds any unfinished row (pg-boss only queues them inside the migrate step, which waits for them, so one at
+  the start of a run was planted or left by a run that timed out: a person checks it first) or a queue has a
+  `table_name` pg-boss wouldn't generate. The grants are tightened before pg-boss runs and again afterwards, in a
+  `finally`, so even a failed migrate leaves nothing new open. Functions are an allowlist (`APP_JOB_FUNCTIONS`): `job_now` and `create_queue` (pg-boss's
+  scheduler re-creates its internal queue on every start; for an ordinary queue that only adds a row, and a
+  partitioned queue's `CREATE TABLE` fails for `app_user`, which has no `CREATE` on the schema). Every other function
+  (`delete_queue`, the `job_table_*` DDL helpers, anything a later pg-boss adds) is revoked from `app_user` and from
+  `PUBLIC` on every migrate run, so `app_user` can't delete a queue. The migrate step also waits for any background
+  index builds a pg-boss upgrade queues. Until it has run (or when this build adds a queue it hasn't created yet), the
+  job queue doesn't start and `/api/health/ready` reports `jobs: fail`.
 - **Ids are UUID v7** (`src/lib/uuid.ts`), generated in the app: they sort by creation time, so inserts land at the
   end of the primary-key index instead of on random pages; Postgres 16 has no `uuidv7()` (it arrives in 18); and the
   app knows a row's id before writing it, which offline queues and idempotent retries need.
+
+## Database roles
+
+| Role           | Used by                                                         | Can                                                                                                                                                                                                                                                                |
+| -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrator`     | migrations (the migration user acts as it; LOGIN for IAM later) | owns every table, function and type; runs migrations' DDL (`SET LOCAL ROLE migrator`). Has an all-rows policy on every school table, so data migrations and dumps see every school (as the owner it could drop any policy anyway). Not a superuser, no `BYPASSRLS` |
+| `app_user`     | the API and jobs (`DATABASE_URL`)                               | DML on school tables, always through RLS; only `SELECT` and `INSERT` on `audit_log`; its own school's profile; DML on `idempotency_keys`, `rate_limit_counters` and pg-boss's tables; `SELECT` on `schema_migrations` (readiness). No DDL anywhere                 |
+| `platform_app` | `/api/platform/*` (`PLATFORM_DATABASE_URL`)                     | `SELECT` on every school table across schools; creates `schools` and updates their profile, subdomain and lifecycle (never `id` or `created_at`); adds `audit_log` entries marked `actor_type = 'platform'`. No other writes to school data                        |
+
+Migration 0002 creates the three roles if they don't exist (roles are cluster-wide), refuses to continue if any of
+them is a superuser or has `BYPASSRLS`, and grants `rds_iam` to each only when that role exists (on RDS, not
+locally). It never sets passwords. Locally, `db:migrate` sets the `app_user` and `platform_app` passwords from
+`DATABASE_URL` and `PLATFORM_DATABASE_URL`, only when `NODE_ENV` is `development` or `test` and never when an
+`rds_iam` role exists, so each credential is written once, in `.env`.
+
+Migration 0002 also revokes `TEMPORARY` on the database from `PUBLIC`, so the app roles can't create a temporary
+table that shadows a school table for the rest of a pooled session. It refuses to run if `app_user` or
+`platform_app` already exists with `CREATEROLE`, `CREATEDB` or `REPLICATION`, or as a member of any role but
+`rds_iam`.
+
+The migration user must be able to create roles and act as `migrator`. Locally it is the Docker superuser; on RDS
+it is the master user, which 0002 makes a member of `migrator` (`INHERIT`, `SET`). That path was checked by running
+both migrations and the pg-boss install as a non-superuser `CREATEROLE` user in the test database.
+
+**Conventions for new migrations:** start with `SET LOCAL ROLE migrator;` (a test fails if any object isn't owned by
+`migrator`). A new school table gets `school_id uuid NOT NULL REFERENCES schools (id)`, `UNIQUE (school_id, id)`,
+composite foreign keys `(school_id, x_id) REFERENCES x (school_id, id)` with an index each,
+`SELECT enable_school_isolation('<table>');`, and explicit grants (nothing is granted by default).
+
+## School isolation
+
+Isolation is enforced twice. In the API, `school_id` comes from the session, and repositories take a `SchoolScope`,
+which only `withSchool` creates. In the database, row-level security does the rest:
+
+- Every table with a `school_id` column has RLS **enabled and forced**, with one policy per command for `app_user`:
+  `school_id = (SELECT app_school_id())`. `app_school_id()` reads `app.school_id` and returns NULL when it is
+  missing, empty or not a UUID (never an error), so no setting means no rows and every write rejected.
+- `platform_app` is the only role that reads across schools: its policies are granted `TO platform_app`. This is a
+  role check, not a setting such as `app.platform`, because any role can set a custom setting.
+- Composite foreign keys mean a row can never reference another school's row, even with RLS bypassed.
+- `audit_log` is append-only: `app_user` may only `SELECT` and `INSERT` (as `actor_type` `user` or `system`, a
+  restrictive policy; only `platform_app` writes `platform` entries), a trigger stamps `occurred_at` with the
+  database clock (an ordinary trigger, so replication and data-only restores keep the original times), and statement-level triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for everyone, the owner and
+  superusers included. The triggers are `ENABLE ALWAYS`, so `session_replication_role = replica` doesn't skip them.
+  DDL can still disable or drop a trigger; only the owner (`migrator`, and the RDS master as its member) can run DDL,
+  so we rely on DDL going only through reviewed migrations, which are themselves recorded in `schema_migrations`.
+- **Views and `SECURITY DEFINER`:** both run with their owner's rights and so skip RLS. Views must be created
+  `WITH (security_invoker = true)`; materialized views must never be readable by `app_user` or `platform_app`; a
+  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite, empty today)
+  and set its own `search_path`. The leak suite fails on anything else, in the app schema and the jobs schema.
+- Sections belong to an academic year (`sections.academic_year_id`; next year's 10-A is a new row), and an enrolment
+  can only reference a section of its own year (a composite foreign key on `(school_id, academic_year_id, id)`).
+  Academic years run exactly 1 April to 31 March (a `CHECK`), so they can't overlap.
+- Guardian phones are not unique: two parents may share a phone, and one person can have several guardian rows (a
+  sibling admitted later). Sign-in (Prompt 5) links every guardian row with that phone in the school.
+- `schools` (the tenants): a school sees and edits its own profile only, not its subdomain or lifecycle state.
+  `schools.settings` is the school's own preferences; platform-controlled values (plan, caps, markup, flags) must get
+  their own columns, which `app_user` is not granted.
+- `app.school_id` is only ever set by `withSchool`, transaction-locally; a test fails if anything else in the server
+  sets it (a session-level `SET` would follow a pooled connection into later queries), and another fails if a role
+  or database default sets it. `withSchool` and `withPlatform` refuse to run inside another transaction (it would be
+  a savepoint, mixing two schools' work in one commit).
+- Ids are globally unique, so a school that already knows an id can learn from a unique-key error that it exists in
+  another school. It can never read or change that row; this is accepted (ids carry no data). Ids are not secrets:
+  v7 ids start with a timestamp and seed ids are derived from the mock's public keys, so knowing an id must never be
+  treated as permission.
+- **Jobs:** pg-boss's tables have no RLS, so jobs go on a queue only through `enqueue(scope, queue, payload)`
+  (`src/jobs/enqueue.ts`, made with `createEnqueue(registry, () => jobs.boss())`). It takes the school from the
+  `SchoolScope`, inserts the job in the scope's own transaction (so it commits or rolls back with the write), and
+  accepts only payloads declared with `idsOnly(...)` (UUIDs, strict) and a small allowlist of send options
+  (`startAfter`, `retryLimit`, `retryDelay`, and a `singletonKey` that is a UUID). A handler parses the data with
+  `schoolJob(...)` and loads what it needs inside `withSchool`. Source scans (`job-enqueue.test.ts`) fail if `pg-boss`
+  is imported, or the running instance (`jobs.boss()`) used, outside `src/jobs/**` and `src/db/jobs-schema.ts`, or if
+  anything but `enqueue.ts` sends or publishes (in any spelling: aliasing, destructuring, element access) or writes a
+  job table in SQL.
+
+```ts
+import { withPlatform, withSchool, type SchoolScope } from './db/school-scope'
+
+// A repository takes a SchoolScope, never a database, so it can't run outside withSchool.
+async function listStudents({ tx }: SchoolScope) {
+  return tx.select().from(students)
+}
+
+const rows = await withSchool(c.var.deps.db, session.schoolId, listStudents)
+// BEGIN; SELECT set_config('app.school_id', $1, true); ...; COMMIT (or ROLLBACK if it throws). The setting is
+// transaction-local, so a pooled connection never carries a school into the next request.
+
+await withPlatform(c.var.deps.platformDb!, (tx) => tx.select().from(schools)) // /api/platform/* only
+```
+
+**The leak suite** (`src/__tests__/integration/leak/`) finds every table with a `school_id` column from
+`information_schema`. As `app_user` for school A, it tries to select, insert, update and delete school B's rows in
+each table. It also checks no setting, empty and malformed settings, a pooled connection after `withSchool`, the
+`schools` table, `platform_app`, and each table's shape (RLS enabled and forced, a school policy per granted command,
+owned by `migrator`, a `school_id`-leading index). A table added later is picked up automatically, and the suite
+fails until its fixture has rows for both schools. **The mutation check** (`mutation.test.ts`) breaks isolation
+one way at a time and shows the suite reports each: RLS disabled, a policy dropped, a `USING (true)` policy, a new
+table without RLS, `app_school_id()` falling back to a school, a `platform_app` write policy, a grant to `PUBLIC`, a
+view without `security_invoker`, a materialized view, a `SECURITY DEFINER` function, a `schools` policy not limited to
+the own row, and `INSERT` on `schools` for `app_user`. It is clean again once each is restored.
+
+## Seed: the demo school
+
+`npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,
+306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections (of 2026-27),
+10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students), a second
+school to test leaks against. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the
+`rds_iam` role exists). `npm run db:seed -- --demo-school-only` loads Aarambh alone and may run anywhere, staging and
+production included: the permanent demo tenant (PLAT-8). The data comes from `server/db/seed/aarambh.json`, which `npm run seed:export`
+(`scripts/seed/export-mock.ts`, run with tsx and the app's `@/` alias) exports from `src/mock`. The server never
+imports `src/`, and a test fails if the committed file drifts from the mock.
+
+The seed connects as the app's own roles: `schools` rows through `withPlatform`, everything else inside `withSchool`.
+Ids are derived from the mock's keys (`src/db/seed/ids.ts`, in the UUID v7 layout), and every insert is an upsert, so
+re-running leaves the same rows and values (only `updated_at` moves) and adds one `seed.load` audit entry. `--reset`
+deletes each seeded school's rows (as that school, through RLS) and reloads them in the same transaction, so a failed
+reload leaves the school as it was; it also clears `schools.settings`. The `schools` row and the append-only
+`audit_log` stay. Staff document rows carry
+an S3 key, but there are no real files. Money is stored in paise (`basic_pay_paise`) and phones in E.164.
+
+## Infrastructure notes (for the infrastructure follow-up; `infra/` is unchanged)
+
+- **App servers connect as `app_user` with RDS IAM auth tokens**, never a stored password. The instance role needs
+  `rds-db:connect` for `app_user` (and `platform_app`), and the pool needs a password function that generates tokens
+  (`@aws-sdk/rds-signer`, a new dependency that isn't added yet). `infra/modules/params` already writes a
+  password-less `DATABASE_URL` for `app_user`; `PLATFORM_DATABASE_URL` needs adding the same way.
+- **Migrations run as the migration user from a dedicated migration path** (decided with the infra follow-up). The
+  first run of 0002 must be by a user that can create roles (the RDS master user); after that, `migrator` itself can
+  run migrations with IAM auth. `dist/migrate.js` reads `MIGRATION_DATABASE_URL` (falling back to `DATABASE_URL`, with
+  a warning, until that exists). The app servers must never hold the migration credentials.
+- **TLS:** node-postgres 8.23 treats `sslmode=require` as `verify-full`, and the RDS CA isn't in Node's trust store.
+  Ship the RDS global CA bundle with the release and connect with `sslmode=verify-full&sslrootcert=<path>`, or set
+  `NODE_EXTRA_CA_CERTS` in the systemd unit.
+- pg-boss runs in the API with `reindex: false` (REINDEX needs ownership, which `app_user` doesn't have). Index
+  upkeep for the job tables is a follow-up for the migrate step or an ops job, as `migrator`.
+- `db:migrate` creates the `pgboss` schema only when it is missing, so a later run as `migrator` (which has no
+  `CREATE` on the database) works; checked by running the migrations and the pg-boss install as `migrator`.
+- If staging already ran Prompt 3's pg-boss as the master user, `db:migrate` hands the existing `pgboss` objects to
+  `migrator` (the master can, as their owner).
 
 ## Jobs
 
@@ -211,6 +381,10 @@ included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, sched
 | --------------------- | ----------- | -------------------------------- |
 | `idempotency-cleanup` | hourly, :00 | deletes expired idempotency keys |
 | `rate-limit-cleanup`  | hourly, :30 | deletes ended rate-limit windows |
+
+Keep pg-boss's `persistQueueStats` off in the app: its `queue_stats` table is partitioned by day, and the running
+instance creates and drops those partitions, which `app_user` can't (no DDL). Turning it on needs that upkeep moved
+to the migrate step or an ops job running as `migrator`.
 
 ## Time
 

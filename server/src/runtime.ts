@@ -4,6 +4,7 @@ import type { Config } from './config'
 import { createDatabase, createPool } from './db/pool'
 import { readMigrationFiles } from './db/migration-files'
 import { parseMigrations } from './db/migrator'
+import { createPlatformDatabase } from './db/school-scope'
 import { PgIdempotencyStore, PgRateLimitStore } from './db/stores'
 import type { AppDeps } from './http/types'
 import { createJobs, recurringJobs, type Jobs } from './jobs'
@@ -37,6 +38,7 @@ export function createRuntime({
   searchPath,
   jobsSchema,
 }: RuntimeOptions): Runtime {
+  // app_user: every school request and job (through withSchool), plus the infrastructure stores.
   const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
   const healthPool = createPool({
     connectionString: config.databaseUrl,
@@ -47,6 +49,16 @@ export function createRuntime({
     applicationName: 'school-os-health',
   })
   const db = createDatabase(pool)
+  // platform_app: /api/platform/* only. A small pool; the platform console is a handful of people.
+  const platformPool = config.platformDatabaseUrl
+    ? createPool({
+        connectionString: config.platformDatabaseUrl,
+        log,
+        searchPath,
+        max: 3,
+        applicationName: 'school-os-platform',
+      })
+    : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const jobs = createJobs({
     connectionString: config.databaseUrl,
@@ -62,6 +74,7 @@ export function createRuntime({
     pool,
     healthPool,
     db,
+    platformDb: platformPool ? createPlatformDatabase(platformPool) : undefined,
     stores,
     jobs,
     migrations: parseMigrations(readMigrationFiles()),
@@ -72,7 +85,7 @@ export function createRuntime({
     jobs,
     async close() {
       await jobs.stop()
-      await Promise.all([pool.end(), healthPool.end()])
+      await Promise.all([pool.end(), healthPool.end(), platformPool?.end()])
     },
   }
 }
