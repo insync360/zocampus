@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronDown, IdCard, Megaphone, ReceiptIndianRupee, UserPlus, WandSparkles, type LucideIcon } from 'lucide-react'
+import { ChevronDown, IdCard, Megaphone, ReceiptIndianRupee, UserPlus, type LucideIcon } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDateLong, formatINR, formatINRShort, formatNumber, formatTime, pct } from '@/lib/format'
 import {
@@ -27,7 +27,10 @@ import { AlertRow, DataTable, EmptyState, PageHeader, SectionCard, StatTileLight
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { visibleNav } from '@/components/shell/nav'
+import { useIsRealSchool, useServerSchoolName } from '@/lib/schoolStatus'
+import { useServerSetup } from '@/lib/setupApi'
 import { FeeCollectionCard } from './FeeCollectionCard'
+import { NewSchoolBody, SetupBanner } from './SchoolStart'
 import { AdmissionsFunnel, FLUSH_TABLE, HeaderLink, RecentCirculars } from './Widgets'
 
 /** Where each "Needs attention" alert lands in the console, with its filter. */
@@ -65,6 +68,13 @@ export default function AdminDashboard() {
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)
   const activeModules = useSession((s) => s.activeModules)
+  const serverRole = useSession((s) => s.serverRole)
+  const server = useSession((s) => s.source === 'server')
+  // Signed in (Prompt 8): the setup count is the school's own (admin and principal may read it), and a real school's
+  // dashboard never shows the demo school's numbers.
+  const serverSetup = useServerSetup(serverRole === 'admin' || serverRole === 'principal')
+  const realSchool = useIsRealSchool()
+  const serverName = useServerSchoolName()
   if (!role) return null
 
   // Links only where this role's menu can go (the accountant has no Students, Attendance or Academics).
@@ -76,7 +86,23 @@ export default function AdminDashboard() {
   // Whole-school fee figures including this session's collections (counter and online).
   const fees = getSchoolFeeStats()
   const quickActions = QUICK_ACTIONS.filter((q) => canOpen(q.to))
-  const showSetup = data.setupStepsDone < SETUP_STEPS.total && canOpen('/admin/setup')
+  // The dev switcher reads the store; a signed-in session the server (hidden until it has answered).
+  const setupDone = server ? (serverSetup.status === 'ready' ? serverSetup.progress.done : null) : data.setupStepsDone
+  const showSetup = setupDone !== null && setupDone < SETUP_STEPS.total && canOpen('/admin/setup')
+  const setupBanner = showSetup && <SetupBanner done={setupDone} total={SETUP_STEPS.total} />
+  const schoolName = serverName ?? school.name
+
+  if (realSchool) {
+    return (
+      <>
+        <PageHeader title="Dashboard" subtitle={`${formatDateLong(TODAY)} · ${schoolName}`} />
+        <div className="flex flex-col gap-6">
+          {setupBanner}
+          <NewSchoolBody structure={serverSetup.status === 'ready' ? serverSetup.progress.structure : null} canOpen={canOpen} />
+        </div>
+      </>
+    )
+  }
 
   // ── Attendance by class: unmarked sections first, then class order ──
   const registers = getSchoolRegisters()
@@ -197,7 +223,7 @@ export default function AdminDashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={`${formatDateLong(TODAY)} · ${school.name}`}
+        subtitle={`${formatDateLong(TODAY)} · ${schoolName}`}
         actions={
           quickActions.length > 0 && (
             <DropdownMenu>
@@ -221,30 +247,7 @@ export default function AdminDashboard() {
       />
 
       <div className="flex flex-col gap-6">
-        {showSetup && (
-          <section aria-label="Setup progress" className="flex flex-wrap items-center gap-4 rounded-card bg-role-tint px-5 py-3.5 ring-1 ring-role/20 ring-inset">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-paper text-role">
-              <WandSparkles className="size-5" aria-hidden />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-ink">
-                Setup {data.setupStepsDone} of {SETUP_STEPS.total} complete
-              </p>
-              <p className="text-xs text-ink3">Finish the setup wizard so every module is ready for the term.</p>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Setup progress"
-              aria-valuemin={0}
-              aria-valuemax={SETUP_STEPS.total}
-              aria-valuenow={data.setupStepsDone}
-              className="h-2 w-40 overflow-hidden rounded-full bg-paper ring-1 ring-line ring-inset"
-            >
-              <div className="h-full rounded-full bg-role" style={{ width: `${(data.setupStepsDone / SETUP_STEPS.total) * 100}%` }} />
-            </div>
-            <Button onClick={() => navigate('/admin/setup')}>Continue</Button>
-          </section>
-        )}
+        {setupBanner}
 
         {/* ── Row 1: school-wide numbers ── */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">

@@ -59,6 +59,7 @@ export default {
   'invite.confirm': 'Confirm password',
   'invite.mismatch': "The passwords don't match.",
   'invite.submit': 'Set password and sign in',
+  'invite.incomplete': 'This invite link is incomplete. Open it again from the invite email or message.',
   'invite.invalid': 'This invite link has expired or was already used. Ask the school office for a new one.',
 
   'platform.title': 'Platform console',

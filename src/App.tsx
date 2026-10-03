@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import SignIn from '@/pages/auth/SignIn'
 import ForgotPassword from '@/pages/auth/ForgotPassword'
@@ -12,10 +12,12 @@ import PlatformAudit from '@/pages/platform/PlatformAudit'
 import { ComingSoon } from '@/pages/platform/platformUi'
 import { isDevMode } from '@/lib/dev'
 import { homeForCurrentRole, useSession } from '@/store'
-import Styleguide from '@/pages/styleguide/Styleguide'
+// The styleguide loads only on its own route: its sample stories must never run for a real school's session.
+const Styleguide = lazy(() => import('@/pages/styleguide/Styleguide'))
 import RoleSwitcher from '@/pages/switch/RoleSwitcher'
 import LocaleQA from '@/pages/i18n/LocaleQA'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import { PageSkeleton } from '@/components/app'
 import ParentHome from '@/pages/parent/ParentHome'
 import ParentAttendance from '@/pages/parent/ParentAttendance'
 import ParentLearning from '@/pages/parent/learning/ParentLearning'
@@ -196,7 +198,14 @@ export default function App() {
       <Route path="/print/certificate/:id" element={<PrintCertificate />} />
       <Route path="/print/report-card/:studentId/:examId" element={<PrintReportCard />} />
       <Route path="/print/register/:sectionId/:month" element={<PrintRegister />} />
-      <Route path="/styleguide" element={<Styleguide />} />
+      <Route
+        path="/styleguide"
+        element={
+          <Suspense fallback={<PageSkeleton />}>
+            <Styleguide />
+          </Suspense>
+        }
+      />
       <Route path="/i18n" element={<LocaleQA />} />
       <Route path="*" element={<Entry />} />
     </Routes>

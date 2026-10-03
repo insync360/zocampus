@@ -30,8 +30,8 @@ export type ServerSetup =
  * The school's real setup progress for a signed-in session ('off' for the dev switcher). Keeps the store's
  * setupStepsDone in step, so the dashboard's "Setup n of 7" banner agrees.
  */
-export function useServerSetup(): ServerSetup {
-  const server = useSession((s) => s.source === 'server')
+export function useServerSetup(enabled = true): ServerSetup {
+  const server = useSession((s) => s.source === 'server') && enabled
   const setDone = useDataStore((s) => s.setSetupStepsDone)
   const [progress, setProgress] = useState<SetupProgress | null>(null)
   const [error, setError] = useState<string | null>(null)
