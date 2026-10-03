@@ -23,7 +23,7 @@ import type { ApiConcessionRequest, ApiLateFeeRule, ApiRefund } from '@shared/fe
 import { audit, auditContextOf } from '../audit/audit'
 import { findUserById } from '../auth/users'
 import { decideConcession, readConcessions, requestConcession, setRuleActive } from '../fees/concessions'
-import { readLateFeeRule, runLateFees, writeLateFeeRule } from '../fees/late-fees'
+import { readLateFeeRule, runLateFeesInChunks, writeLateFeeRule } from '../fees/late-fees'
 import { decideRefund, listRefunds, requestRefund } from '../fees/refunds'
 import { feeActor, type FeeActor } from '../fees/setup'
 import type { SchoolScope } from '../db/school-scope'
@@ -228,20 +228,22 @@ export function feeConcessionRoutes() {
     const ctx = auditContextOf(c)
     const actorOf = await actorFor(c)
     const { clock } = c.var.deps
-    const body = await withSchoolFor(c, async (scope) => {
-      const { unreadable: _, ...run } = await runLateFees(scope, {
-        today: clock.todayIST(),
-        actor: await actorOf(scope),
-        now: clock.now(),
-      })
-      if (run.charged) {
-        await audit(scope, ctx, 'late_fees.charge', { type: 'ledger_entries', key: `late-fees:${run.date}` }, null, {
-          date: run.date,
-          charged: run.charged,
-          students: run.accounts,
-          amount: rupeesOfPaise(run.amountPaise),
+    const actor = await withSchoolFor(c, (scope) => actorOf(scope))
+    // In chunks of accounts, each its own transaction (account locks are held until commit) with its own audit entry;
+    // the answer is stored for a replay in a last one.
+    const { unreadable: _, ...run } = await runLateFeesInChunks(
+      (fn) => withSchoolFor(c, fn),
+      { today: clock.todayIST(), actor, now: clock.now() },
+      async (scope, chunk) => {
+        await audit(scope, ctx, 'late_fees.charge', { type: 'ledger_entries', key: `late-fees:${chunk.date}` }, null, {
+          date: chunk.date,
+          charged: chunk.charged,
+          students: chunk.accounts,
+          amount: rupeesOfPaise(chunk.amountPaise),
         })
-      }
+      },
+    )
+    const body = await withSchoolFor(c, async (scope) => {
       await completeIdempotentIn(c, scope.tx, 200, run)
       return run
     })

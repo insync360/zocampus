@@ -15,6 +15,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { allocateConcession } from '@shared/fee-adjustments'
 import type {
+  ApiFeeStudent,
   ApiConcessionRegisterRow,
   ApiConcessionRequest,
   ApiConcessionRule,
@@ -78,6 +79,7 @@ const ruleView = (r: RuleRow, students: number): ApiConcessionRule => ({
 type RequestRow = {
   id: string
   account_id: string
+  year_id: string
   student_id: string
   rule_key: string
   rule_name: string
@@ -93,26 +95,32 @@ type RequestRow = {
   decided_by_name: string | null
 }
 
-async function requestRows({ tx }: SchoolScope, yearId: string, where: ReturnType<typeof sql>): Promise<RequestRow[]> {
+/** Requests of a year (null: any year, for one request by id). */
+async function requestRows(
+  { tx }: SchoolScope,
+  yearId: string | null,
+  where: ReturnType<typeof sql>,
+): Promise<RequestRow[]> {
   const { rows } = await tx.execute<RequestRow>(sql`
-    SELECT q.id, q.account_id, a.student_id, r.rule_key, r.name AS rule_name, q.amount_paise, q.reason,
+    SELECT q.id, q.account_id, a.academic_year_id AS year_id, a.student_id, r.rule_key, r.name AS rule_name, q.amount_paise, q.reason,
            q.requested_by_name, q.requested_on::text AS requested_on,
            d.decision, d.applied_paise, d.note, d.decided_on::text AS decided_on, d.decided_at, d.decided_by_name
       FROM concession_requests q
       JOIN fee_accounts a ON a.id = q.account_id
       JOIN concession_rules r ON r.id = q.rule_id
       LEFT JOIN concession_decisions d ON d.request_id = q.id
-     WHERE a.academic_year_id = ${yearId} AND ${where}
+     WHERE (${yearId}::uuid IS NULL OR a.academic_year_id = ${yearId}::uuid) AND ${where}
      ORDER BY (d.id IS NULL) DESC, coalesce(d.decided_at, q.requested_at) DESC, q.id`)
   return rows
 }
 
-async function toRequests(scope: SchoolScope, yearId: string, rows: RequestRow[]): Promise<ApiConcessionRequest[]> {
-  const students = await feeStudents(
-    scope,
-    rows.map((r) => r.student_id),
-    yearId,
-  )
+async function toRequests(scope: SchoolScope, rows: RequestRow[]): Promise<ApiConcessionRequest[]> {
+  // Each student as they were in the request's year.
+  const students = new Map<string, ApiFeeStudent>()
+  for (const yearId of new Set(rows.map((r) => r.year_id))) {
+    const ids = rows.filter((r) => r.year_id === yearId).map((r) => r.student_id)
+    for (const [id, student] of await feeStudents(scope, ids, yearId)) students.set(id, student)
+  }
   const view = rows.map((r): ApiConcessionRequest => ({
     id: r.id,
     student: students.get(r.student_id) ?? unknownStudent(r.student_id),
@@ -138,13 +146,9 @@ async function toRequests(scope: SchoolScope, yearId: string, rows: RequestRow[]
   return [...pending, ...view.filter((r) => r.status !== 'pending')]
 }
 
-/** One request, as the queue shows it; null when there is none this year. */
-export async function readRequest(
-  scope: SchoolScope,
-  yearId: string,
-  id: string,
-): Promise<ApiConcessionRequest | null> {
-  const [row] = await toRequests(scope, yearId, await requestRows(scope, yearId, sql`q.id = ${id}`))
+/** One request (of any year: one asked for last year can still be decided), as the queue shows it; null when none. */
+export async function readRequest(scope: SchoolScope, id: string): Promise<ApiConcessionRequest | null> {
+  const [row] = await toRequests(scope, await requestRows(scope, null, sql`q.id = ${id}`))
   return row ?? null
 }
 
@@ -202,7 +206,7 @@ export async function readConcessions(scope: SchoolScope): Promise<ApiConcession
   return {
     year: { id: year.id, label: year.label },
     rules: [...rules.values()].map((r) => ruleView(r, count.get(r.ruleKey) ?? 0)),
-    requests: await toRequests(scope, year.id, await requestRows(scope, year.id, sql`true`)),
+    requests: await toRequests(scope, await requestRows(scope, year.id, sql`true`)),
     register: reg,
   }
 }
@@ -241,7 +245,7 @@ export async function requestConcession(
       .from(concessionRequests)
       .where(eq(concessionRequests.idempotencyKey, input.idempotencyKey))
     if (earlier) {
-      const view = await readRequest(scope, year.id, earlier.id)
+      const view = await readRequest(scope, earlier.id)
       if (
         !view ||
         view.student.id !== input.studentId ||
@@ -292,10 +296,16 @@ export async function requestConcession(
      WHERE q.account_id = ${account.id} AND r.rule_key = ${rule.ruleKey}
        AND (d.id IS NULL OR d.decision = 'approved')
      LIMIT 1`)
-  if (clash[0]) {
+  // Or one standing on the account without a request (made with the account: the concessions approved when the year
+  // opened).
+  const { rows: standing } = await tx.execute<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM ledger_entries e JOIN concession_rules r ON r.id = e.concession_rule_id
+     WHERE e.account_id = ${account.id} AND e.entry_type = 'concession' AND r.rule_key = ${rule.ruleKey}
+       AND NOT EXISTS (SELECT 1 FROM ledger_entries x WHERE x.reverses_entry_id = e.id)`)
+  if (clash[0] || standing[0]!.n > 0) {
     throw new AppError(
       'conflict',
-      clash[0].pending
+      clash[0]?.pending
         ? `A ${rule.name} request for this student is already waiting for approval.`
         : `This student already has ${rule.name} this year.`,
     )
@@ -314,7 +324,7 @@ export async function requestConcession(
     requestedByName: input.actor.name,
     idempotencyKey: input.idempotencyKey,
   })
-  return { request: (await readRequest(scope, year.id, id))!, replayed: false }
+  return { request: (await readRequest(scope, id))!, replayed: false }
 }
 
 export interface DecideInput {
@@ -331,9 +341,8 @@ export async function decideConcession(
   input: DecideInput,
 ): Promise<{ before: ApiConcessionRequest; after: ApiConcessionRequest }> {
   const { tx, schoolId } = scope
-  const year = await yearOrThrow(scope)
   const [request] = await tx.select().from(concessionRequests).where(eq(concessionRequests.id, input.requestId))
-  const before = request ? await readRequest(scope, year.id, request.id) : null
+  const before = request ? await readRequest(scope, request.id) : null
   if (!request || !before) throw new AppError('not_found', 'No such concession request.')
   await lockAccounts(scope, [request.accountId])
   // Under the account's lock: a decision that committed meanwhile is seen here (the unique key is the last guard).
@@ -357,7 +366,7 @@ export async function decideConcession(
   }
   if (input.decision === 'rejected') {
     await tx.insert(concessionDecisions).values({ ...decision, appliedPaise: null })
-    return { before, after: (await readRequest(scope, year.id, request.id))! }
+    return { before, after: (await readRequest(scope, request.id))! }
   }
   const [account] = await tx.select().from(feeAccounts).where(eq(feeAccounts.id, request.accountId))
   const [rule] = await tx.select().from(concessionRules).where(eq(concessionRules.id, request.ruleId))
@@ -389,7 +398,7 @@ export async function decideConcession(
       createdByName: input.actor.name,
     })),
   )
-  return { before, after: (await readRequest(scope, year.id, request.id))! }
+  return { before, after: (await readRequest(scope, request.id))! }
 }
 
 /** Switches a rule on or off: its next version (see the file header). Unchanged when it already is. */

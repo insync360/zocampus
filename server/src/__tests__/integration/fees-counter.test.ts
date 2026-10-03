@@ -265,14 +265,22 @@ describe('the receipt counter under real concurrency', () => {
     for (let i = 0; i < 20; i++) {
       const studentId = people[i % 4]!
       if (i % 7 === 3) {
-        // Fails validation inside the transaction: a payer who isn't one of the student's guardians.
+        // Refused inside the transaction after the account lock, before a number is taken: the payment's split
+        // (allocatePayment) refuses nothing to pay (the route's zod never lets 0 through; this calls the repository).
         tasks.push(
-          send({
-            studentId,
-            amountPaise: rupees(10),
-            mode: 'cash',
-            payerGuardianId: '00000000-0000-4000-8000-000000000002',
-          }).then((r) => (r.status === 400 ? 'failed' : (`unexpected ${r.status}` as never))),
+          withSchool(p.h.appDb, p.h.a.id, (scope) =>
+            collectPayment(scope, {
+              studentId,
+              amountPaise: 0,
+              mode: 'cash',
+              actor: { userId: null, name: 'Concurrency' },
+              idempotencyKey: null,
+              now: p.h.runtime.clock.now(),
+            }),
+          ).then(
+            () => `unexpected success` as never,
+            (error: Error) => (/more than nothing/.test(error.message) ? ('failed' as const) : Promise.reject(error)),
+          ),
         )
       } else if (i % 7 === 5) {
         // Takes a number, then the transaction fails: the number must come back.

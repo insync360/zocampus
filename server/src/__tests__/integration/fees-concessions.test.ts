@@ -23,7 +23,7 @@ import { concessionRules } from '../../db/fees-schema'
 import { withSchool } from '../../db/school-scope'
 import { generateAccounts } from '../../fees/accounts'
 import { runLateFeeJob } from '../../fees/late-fee-job'
-import { runLateFees } from '../../fees/late-fees'
+import { runLateFeesInChunks } from '../../fees/late-fees'
 import { feeYear, writeStructureVersion } from '../../fees/setup'
 import { uuidv7 } from '../../lib/uuid'
 import { csv, ImportClient } from './imports-harness'
@@ -678,12 +678,18 @@ describe('the late-fee job: from the school’s rule, once per instalment and pe
     at('2026-10-05')
     const actor = { userId: null, name: 'Race' }
     const now = p.h.runtime.clock.now()
+    // Two runs at once, each working one account per transaction (the chunks a large school is run in).
     const runs = await Promise.all(
       [1, 2].map(() =>
-        withSchool(p.h.appDb, p.h.a.id, (scope) => runLateFees(scope, { today: '2026-10-05', actor, now })),
+        runLateFeesInChunks((fn) => withSchool(p.h.appDb, p.h.a.id, fn), {
+          today: '2026-10-05',
+          actor,
+          now,
+          maxAccounts: 1,
+        }),
       ),
     )
-    expect(runs.map((r) => r.charged).sort()).toEqual([0, 5])
+    expect(runs[0]!.charged + runs[1]!.charged).toBe(5)
     expect((await lateFees(students.dev)).map((f) => f.period)).toEqual([
       '2026-10-02',
       '2026-10-05',
@@ -812,6 +818,43 @@ describe(
     })
   },
 )
+
+describe('review guards', { timeout: 30_000 }, () => {
+  it('no refund against a cheque or DD (it may still bounce)', async () => {
+    at('2026-10-11')
+    const cheque = await collect({
+      studentId: students.bharat,
+      amountPaise: rupees(1_000),
+      mode: 'cheque',
+      reference: '771234',
+      bank: 'Canara Bank',
+    })
+    const r = await write('accountant', 'POST', '/fees/refunds', {
+      receiptId: cheque.id,
+      amountPaise: rupees(500),
+      mode: 'cash',
+      reason: 'Paid by mistake',
+    })
+    expect(r.status).toBe(409)
+    expect(JSON.stringify(r.body)).toMatch(/cheque, which may still bounce/)
+  })
+
+  it('a concession standing on the account without a request (made with the account) can’t be asked for again', async () => {
+    // As account generation writes one (the concessions approved when the year opened): a concession entry, no request.
+    await q(
+      `INSERT INTO ledger_entries (id, school_id, account_id, entry_type, amount_paise, instalment_id, structure_id,
+                                   concession_rule_id, effective_on, description, created_by_name)
+       SELECT $1, a.school_id, a.id, 'concession', -100000, i.id, a.structure_id, r.id, '2026-06-01', 'Merit (Term 1)', 'Seed'
+         FROM fee_accounts a JOIN instalments i ON i.structure_id = a.structure_id AND i.seq = 1
+         JOIN concession_rules r ON r.school_id = a.school_id AND r.rule_key = 'merit' AND r.version = 1
+        WHERE a.student_id = $2`,
+      [uuidv7(), students.chitra],
+    )
+    const r = await ask('accountant', { studentId: students.chitra, ruleKey: 'merit', reason: 'Asked again' })
+    expect(r.status).toBe(409)
+    expect(JSON.stringify(r.body)).toMatch(/already has Merit/)
+  })
+})
 
 describe('concurrent writers on one account', { timeout: 60_000 }, () => {
   it('collections, a concession approval and refunds at once: every write lands, the balance is the sum of the ledger', async () => {

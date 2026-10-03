@@ -9,7 +9,7 @@ import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
-import { auditJobRun, runLateFees } from './late-fees'
+import { auditJobRun, runLateFeesInChunks } from './late-fees'
 
 /** How the job's entries name who made them. */
 export const LATE_FEE_JOB_ACTOR = { userId: null, name: 'Late fee job' } as const
@@ -27,11 +27,12 @@ export async function runLateFeeJob(deps: {
   let failed = 0
   for (const { id } of rows) {
     try {
-      const run = await withSchool(db, id, async (scope) => {
-        const result = await runLateFees(scope, { today, actor: LATE_FEE_JOB_ACTOR, now })
-        if (result.charged) await auditJobRun(scope, result)
-        return result
-      })
+      // In chunks of accounts, each its own transaction with its own audit entry.
+      const run = await runLateFeesInChunks(
+        (fn) => withSchool(db, id, fn),
+        { today, actor: LATE_FEE_JOB_ACTOR, now },
+        auditJobRun,
+      )
       charged += run.charged
       if (run.unreadable) {
         log.warn({ school_id: id, unreadable: run.unreadable }, 'late fees: accounts whose ledger could not be read')

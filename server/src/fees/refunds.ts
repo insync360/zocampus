@@ -2,7 +2,8 @@
 // approved (Finance approve) or rejected, each a row of its own (append-only; nothing is ever deleted). Every function
 // takes a SchoolScope; the routes audit in the same transaction.
 //
-// - Asking (Finance edit): the receipt must stand (not cancelled), and what is asked for, with every other refund on
+// - Asking (Finance edit): the receipt must stand (not cancelled) and be for cash, UPI or card (a cheque or DD may
+//   still bounce, and a bounce cancels the receipt, which a refund would block), and what is asked for, with every other refund on
 //   it that isn't rejected, must not be more than the receipt took. Checked under the account's lock (lockAccounts),
 //   which a cancellation takes too, so a receipt is never both cancelled and refunded. The request's Idempotency-Key is
 //   kept on the row.
@@ -106,9 +107,10 @@ async function receiptFacts({ tx }: SchoolScope, receiptId: string) {
     payment_id: string
     account_id: string
     amount_paise: string
+    mode: string
     cancelled: boolean
   }>(sql`
-    SELECT r.receipt_no, p.id AS payment_id, p.account_id, p.amount_paise,
+    SELECT r.receipt_no, p.id AS payment_id, p.account_id, p.amount_paise, p.mode,
            EXISTS (SELECT 1 FROM fee_receipt_cancellations x WHERE x.receipt_id = r.id) AS cancelled
       FROM fee_receipts r JOIN fee_payments p ON p.id = r.payment_id
      WHERE r.id = ${receiptId}`)
@@ -167,6 +169,14 @@ export async function requestRefund(
   const now = await receiptFacts(scope, input.receiptId)
   if (now!.cancelled) {
     throw new AppError('conflict', `Receipt ${receipt.receipt_no} is cancelled: there is nothing to hand back.`)
+  }
+  // A cheque or DD may still bounce (clearing isn't recorded yet): a bounce cancels the receipt, which a refund would
+  // block, and money would be handed back that the school never got. So refunds are for cash, UPI and card receipts.
+  if (receipt.mode === 'cheque' || receipt.mode === 'dd') {
+    throw new AppError(
+      'conflict',
+      `Receipt ${receipt.receipt_no} was paid by ${receipt.mode === 'dd' ? 'DD' : 'cheque'}, which may still bounce: a refund can't be given against it yet.`,
+    )
   }
   const left = receipt.amountPaise - (await heldBack(scope, input.receiptId, null))
   if (input.amountPaise > left) {

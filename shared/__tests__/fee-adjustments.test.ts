@@ -367,6 +367,22 @@ describe('lateFeeCharges: the weekly rule', () => {
     ])
   })
 
+  it('a change of rule never charges days already covered: weekly, then daily from the week’s middle', () => {
+    const daily = { ...perDay, effectiveFrom: '2026-09-25', capPaise: null }
+    const charged = [{ instalmentId: 'i3', period: '2026-09-23', amountPaise: r(200), reversed: false, days: 7 }]
+    expect(lateFeeCharges(daily, [term3], charged, '2026-09-29', noHolidays)).toEqual([])
+    expect(lateFeeCharges(daily, [term3], charged, '2026-09-30', noHolidays).map((c) => c.period)).toEqual([
+      '2026-09-30',
+    ])
+    // Daily, then weekly with other grace days: the new weeks start after the last day charged.
+    const weekly = { ...perWeek, graceDays: 3, effectiveFrom: '2026-09-01' }
+    const days = [{ instalmentId: 'i3', period: '2026-09-25', amountPaise: r(50), reversed: false }]
+    expect(lateFeeCharges(weekly, [term3], days, '2026-10-03', noHolidays).map((c) => c.period)).toEqual([
+      '2026-09-26',
+      '2026-10-03',
+    ])
+  })
+
   it('run twice in the same week: one charge', () => {
     const charged = [
       { instalmentId: 'i3', period: '2026-09-23', amountPaise: r(200), reversed: false },

@@ -8,7 +8,6 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import {
   accountHeads,
-  ADVANCE_LABEL,
   allocateLedger,
   instalmentLines,
   MAX_AMOUNT_PAISE,
@@ -251,11 +250,14 @@ export async function lockAccounts({ tx, schoolId }: SchoolScope, accountIds: re
 
 /** Charges, concessions and every other entry of an account, oldest first, as the money rules read them. */
 export async function accountLedger({ tx }: SchoolScope, accountId: string) {
-  return tx
-    .select()
-    .from(ledgerEntries)
-    .where(eq(ledgerEntries.accountId, accountId))
-    .orderBy(asc(ledgerEntries.createdAt), asc(ledgerEntries.id))
+  return (
+    tx
+      .select()
+      .from(ledgerEntries)
+      .where(eq(ledgerEntries.accountId, accountId))
+      // The order entries went in (entry_no, assigned at insert): same-day credits apply in it.
+      .orderBy(asc(ledgerEntries.entryNo))
+  )
 }
 
 export const ledgerLine = (e: typeof ledgerEntries.$inferSelect): LedgerLine => ({
@@ -309,7 +311,7 @@ export async function readAccount(
         .where(inArray(concessionRules.id, ruleIds))
     : []
   const seqOf = new Map(plan.map((p) => [p.id, p.seq]))
-  const { payments, receiptOfInstalment, payerOfPayment, receiptOfPayment, receiptOfRefund } = await accountPayments(
+  const { payments, payerOfPayment, receiptOfPayment, receiptOfAnyPayment, receiptOfRefund } = await accountPayments(
     scope,
     account.id,
     entries,
@@ -358,7 +360,11 @@ export async function readAccount(
     instalments: reading.instalments.map(({ id, paidFrom, ...i }) => ({
       ...i,
       receiptNo:
-        i.kind === 'instalment' || i.kind === 'brought_forward' ? (receiptOfInstalment.get(id ?? '') ?? null) : null,
+        // The latest receipt among the payments that paid it, as the ledger reads (oldest dues first).
+        [...paidFrom]
+          .reverse()
+          .map((f) => receiptOfPayment.get(paymentOfEntry.get(f.entryId) ?? ''))
+          .find(Boolean) ?? null,
       paidBy: paidBy(paidFrom),
     })),
     ledger: entries.map((e) => ({
@@ -372,7 +378,7 @@ export async function readAccount(
       reason: e.reason,
       reversesEntryId: e.reversesEntryId,
       receiptNo: e.paymentId
-        ? (receiptOfPayment.get(e.paymentId) ?? null)
+        ? (receiptOfAnyPayment.get(e.paymentId) ?? null)
         : e.refundId
           ? (receiptOfRefund.get(e.refundId) ?? null)
           : null,
@@ -400,9 +406,11 @@ async function accountPayments(
   entries: readonly (typeof ledgerEntries.$inferSelect)[],
 ): Promise<{
   payments: (ApiAccountPayment & { payerGuardianId: string | null })[]
-  receiptOfInstalment: Map<string, string>
   payerOfPayment: Map<string, string>
+  /** Receipts that stand (not cancelled), by payment. */
   receiptOfPayment: Map<string, string>
+  /** Every receipt (cancelled ones too), by payment: what a ledger entry names. */
+  receiptOfAnyPayment: Map<string, string>
   receiptOfRefund: Map<string, string>
 }> {
   const { rows } = await tx.execute<{
@@ -436,14 +444,6 @@ async function accountPayments(
      WHERE f.account_id = ${accountId}`)
   const reversed = new Set(entries.flatMap((e) => (e.reversesEntryId ? [e.reversesEntryId] : [])))
   const receiptOfPayment = new Map(rows.filter((r) => !r.cancelled).map((r) => [r.payment_id, r.receipt_no]))
-  const receiptOfInstalment = new Map<string, string>()
-  // Entries come oldest first: the last live one wins. (Late fees and an advance have no instalment receipt.)
-  for (const e of entries) {
-    if (e.entryType !== 'payment' || !e.paymentId || reversed.has(e.id)) continue
-    if (e.description.includes(' late fee') || e.description.startsWith(ADVANCE_LABEL)) continue
-    const no = receiptOfPayment.get(e.paymentId)
-    if (no) receiptOfInstalment.set(e.instalmentId ?? '', no)
-  }
   const payments: (ApiAccountPayment & { payerGuardianId: string | null })[] = [
     ...rows.map((r): ApiAccountPayment & { payerGuardianId: string | null } => ({
       id: r.receipt_id,
@@ -487,9 +487,9 @@ async function accountPayments(
   )
   return {
     payments,
-    receiptOfInstalment,
     payerOfPayment: new Map(rows.flatMap((r) => (r.payer_name ? [[r.payment_id, r.payer_name] as const] : []))),
-    receiptOfPayment: new Map(rows.map((r) => [r.payment_id, r.receipt_no])),
+    receiptOfPayment,
+    receiptOfAnyPayment: new Map(rows.map((r) => [r.payment_id, r.receipt_no])),
     receiptOfRefund: new Map(refundRows.map((r) => [r.id, r.receipt_no])),
   }
 }

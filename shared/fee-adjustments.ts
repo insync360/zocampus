@@ -82,6 +82,8 @@ export interface ChargedLateFee {
   period: string
   amountPaise: number
   reversed: boolean
+  /** How many days the period covered: 1 per day, 7 per week (the rule version it was charged under). Default 1. */
+  days?: number
 }
 
 export interface LateFeeCharge {
@@ -106,8 +108,11 @@ const MAX_LOOKBACK_DAYS = 366
  * The late fees the rule asks for, as of `today` (the school's IST date), oldest period first. An instalment is late
  * from the day after its due date plus the grace days, while something is still owed on it today. Per day: one fee for
  * each late day that isn't a holiday; per week: one fee for each week from the first late day, charged on that week's
- * first day that isn't a holiday. Periods before the rule took effect are never charged; periods already in the ledger
- * (waived ones included) never again, so running twice on a day charges once, and a missed run catches up. The fees on
+ * first day that isn't a holiday. Periods before the rule took effect are never charged (per week: a week that began
+ * before it is skipped whole, so the first weekly fee falls on a week's start); periods already in the ledger (waived
+ * ones included) never again, so running twice on a day charges once, and a missed run catches up. Nor is any day an
+ * earlier charge on the instalment already covered, so changing the rule (per day ↔ per week, other grace days) never
+ * charges the same days twice: a new period must start after the last day already covered. The fees on
  * one instalment never add up to more than the cap (the last one trimmed to fit). A fixed fee is its amount; a
  * percentage is of what is still owed on the instalment today, to the paisa.
  */
@@ -127,6 +132,8 @@ export function lateFeeCharges(
     if (firstLate > todayN) continue
     const mine = charged.filter((c) => c.instalmentId === inst.id)
     const done = new Set(mine.map((c) => c.period))
+    // The last day an earlier charge (under any version of the rule, waived ones included) already covers.
+    const coveredThrough = mine.reduce((max, c) => Math.max(max, dayNumber(c.period) + (c.days ?? 1) - 1), -Infinity)
     let total = mine.filter((c) => !c.reversed).reduce((s, c) => s + c.amountPaise, 0)
     const amount =
       rule.kind === 'fixed'
@@ -142,12 +149,12 @@ export function lateFeeCharges(
     }
     if (rule.per === 'day') {
       for (let d = Math.max(firstLate, fromN); d <= todayN; d++) {
-        if (done.has(isoOfDay(d)) || isHoliday(isoOfDay(d))) continue
+        if (d <= coveredThrough || done.has(isoOfDay(d)) || isHoliday(isoOfDay(d))) continue
         if (!charge(d, d)) break
       }
     } else {
       for (let start = firstLate; start <= todayN; start += 7) {
-        if (start < fromN || done.has(isoOfDay(start))) continue
+        if (start < fromN || start <= coveredThrough || done.has(isoOfDay(start))) continue
         let on = start
         while (on <= Math.min(start + 6, todayN) && isHoliday(isoOfDay(on))) on++
         if (on > Math.min(start + 6, todayN)) continue

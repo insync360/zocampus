@@ -81,7 +81,9 @@ function ConcessionsTabBody() {
 
   const confirmStudent = confirm ? getStudent(confirm.studentId) : undefined
   const confirmAccount = confirm ? getFeeAccount(confirm.studentId) : undefined
-  const unpaidTerms = confirmAccount?.instalments.filter((i) => instalmentRemaining(i) > 0).map((i) => i.name) ?? []
+  // Plan instalments only: a concession never comes off a late fee or a balance brought forward.
+  const unpaidTerms =
+    confirmAccount?.instalments.filter((i) => (i.kind ?? 'instalment') === 'instalment' && instalmentRemaining(i) > 0).map((i) => i.name) ?? []
 
   const ruleColumns: Column<ConcessionRule>[] = [
     { id: 'name', header: 'Rule', accessor: (r) => r.name, hideable: false, cell: (r) => <span className="font-semibold text-ink">{r.name}</span> },

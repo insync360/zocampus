@@ -40,6 +40,7 @@ const istDateTime = (iso: string) => istLocal(iso).slice(0, 16)
 export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount {
   const instalments = api.instalments.map(
     (i): FeeInstalment => ({
+      kind: i.kind,
       name: i.name,
       dueDate: i.dueDate,
       amount: toRupees(i.amountPaise),

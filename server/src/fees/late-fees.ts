@@ -12,11 +12,14 @@
 //   4. every account's ledger read back as of today (allocateLedger), and the late fees it asks for
 //      (shared/fee-adjustments.ts lateFeeCharges): only what is still owed today, never a holiday, never a period
 //      already charged (waived ones included), never past the cap;
-//   5. the accounts that get one are locked (lockAccounts) and read again, so a payment taken meanwhile is counted;
+//   5. the accounts that get one are locked (lockAccounts) and read again, so a payment taken meanwhile is counted, at
+//      most MAX_ACCOUNTS_PER_RUN of them per transaction (each holds an advisory lock until commit): the caller runs it
+//      again while `more` says so, each time in a new transaction (runLateFeesInChunks);
 //   6. one 'late_fee' entry per instalment and period. The ledger's unique key on (account, instalment, period) is the
-//      last guard: a second run the same day, at the same moment or later, charges nothing.
+//      last guard: a second run the same day, at the same moment or later, charges nothing. A change of rule (per day
+//      ↔ per week, other grace days) never charges days an earlier charge already covers.
 // The day is always the school's IST date from the injected clock.
-import { desc, eq, inArray, sql } from 'drizzle-orm'
+import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { lateFeeCharges, type ChargedLateFee, type LateFeeRuleTerms } from '@shared/fee-adjustments'
 import type { ApiLateFeeRule, ApiLateFeeRun, LateFeeRuleBody } from '@shared/fee-concessions'
 import { allocateLedger, FeeRuleError, rupeesOfPaise, type PlanInstalment } from '@shared/fee-ledger'
@@ -123,6 +126,9 @@ async function holidayLookup({ tx }: SchoolScope): Promise<(iso: string) => bool
 
 type AccountRow = { id: string; structureId: string }
 
+/** Accounts locked and charged per transaction (each lock is held until commit). */
+export const MAX_ACCOUNTS_PER_RUN = 200
+
 /** The late fees each account asks for today, from its ledger as it stands. */
 async function chargesFor(
   { tx }: SchoolScope,
@@ -131,6 +137,7 @@ async function chargesFor(
   terms: LateFeeRuleTerms,
   today: string,
   isHoliday: (iso: string) => boolean,
+  daysOfRule: ReadonlyMap<string, number>,
 ) {
   if (!accounts.length) return []
   const entries = await tx
@@ -142,6 +149,8 @@ async function chargesFor(
         accounts.map((a) => a.id),
       ),
     )
+    // The order entries went in: same-day credits apply in it.
+    .orderBy(asc(ledgerEntries.entryNo))
   const byAccount = new Map<string, (typeof ledgerEntries.$inferSelect)[]>()
   for (const e of entries) {
     const list = byAccount.get(e.accountId)
@@ -167,6 +176,7 @@ async function chargesFor(
         period: e.lateFeePeriod!,
         amountPaise: e.amountPaise,
         reversed: reversed.has(e.id),
+        days: daysOfRule.get(e.lateFeeRuleId ?? '') ?? 1,
       }))
     const owed = reading.instalments
       .filter((i) => i.kind === 'instalment' && i.id !== null)
@@ -178,9 +188,10 @@ async function chargesFor(
 /** Today's late fees for the scope's school (see the file header). */
 export async function runLateFees(
   scope: SchoolScope,
-  input: { today: string; actor: FeeActor; now: Date },
-): Promise<ApiLateFeeRun & { unreadable: number }> {
+  input: { today: string; actor: FeeActor; now: Date; maxAccounts?: number },
+): Promise<ApiLateFeeRun & { unreadable: number; more: boolean }> {
   const { tx, schoolId } = scope
+  const maxAccounts = input.maxAccounts ?? MAX_ACCOUNTS_PER_RUN
   const nothing = (skipped: ApiLateFeeRun['skipped']) => ({
     date: input.today,
     charged: 0,
@@ -188,6 +199,7 @@ export async function runLateFees(
     accounts: 0,
     skipped,
     unreadable: 0,
+    more: false,
   })
   await lockSeries(scope, 'fees.late-fees')
   const year = await yearOrThrow(scope)
@@ -204,6 +216,12 @@ export async function runLateFees(
     effectiveFrom: rule.effectiveFrom,
   }
   const isHoliday = await holidayLookup(scope)
+  // Every version's period length, so a period charged under an earlier version is known for the days it covered.
+  const versions = await tx
+    .select({ id: lateFeeRules.id, per: lateFeeRules.per })
+    .from(lateFeeRules)
+    .where(eq(lateFeeRules.academicYearId, year.id))
+  const daysOfRule = new Map(versions.map((v) => [v.id, v.per === 'week' ? 7 : 1]))
   const accounts: AccountRow[] = await tx
     .select({ id: feeAccounts.id, structureId: feeAccounts.structureId })
     .from(feeAccounts)
@@ -226,15 +244,16 @@ export async function runLateFees(
     ])
   }
   // A first look without locks; then only the accounts that get a fee are locked and read again.
-  const first = await chargesFor(scope, accounts, plans, terms, input.today, isHoliday)
+  const first = await chargesFor(scope, accounts, plans, terms, input.today, isHoliday, daysOfRule)
   const unreadable = first.filter((x) => x.unreadable).length
-  const candidates = first.filter((x) => x.charges.length).map((x) => x.account)
-  if (!candidates.length) return { ...nothing(null), unreadable }
+  const all = first.filter((x) => x.charges.length).map((x) => x.account)
+  if (!all.length) return { ...nothing(null), unreadable }
+  const candidates = all.slice(0, maxAccounts)
   await lockAccounts(
     scope,
     candidates.map((a) => a.id),
   )
-  const settled = await chargesFor(scope, candidates, plans, terms, input.today, isHoliday)
+  const settled = await chargesFor(scope, candidates, plans, terms, input.today, isHoliday, daysOfRule)
   const nameOf = new Map(planRows.map((p) => [p.id, p.name]))
   const rows = settled.flatMap(({ account, charges }) =>
     charges.map((c) => ({
@@ -275,6 +294,42 @@ export async function runLateFees(
     accounts: new Set(inserted.map((e) => e.accountId)).size,
     skipped: null,
     unreadable,
+    more: all.length > candidates.length,
+  }
+}
+
+/**
+ * Runs runLateFees for one school until no account is left to charge, each chunk of accounts in its own transaction
+ * (`each` runs in it after the chunk: the caller's audit entry). Returns the run's totals. Bounded: a chunk that
+ * charged nothing (everything it found was paid meanwhile) ends the run; the next run picks up anything left.
+ */
+export async function runLateFeesInChunks(
+  transaction: <T>(fn: (scope: SchoolScope) => Promise<T>) => Promise<T>,
+  input: { today: string; actor: FeeActor; now: Date; maxAccounts?: number },
+  each: (scope: SchoolScope, run: ApiLateFeeRun) => Promise<void> = async () => {},
+): Promise<ApiLateFeeRun & { unreadable: number }> {
+  const total = {
+    date: input.today,
+    charged: 0,
+    amountPaise: 0,
+    accounts: 0,
+    skipped: null,
+    unreadable: 0,
+  } as ApiLateFeeRun & {
+    unreadable: number
+  }
+  for (;;) {
+    const run = await transaction(async (scope) => {
+      const result = await runLateFees(scope, input)
+      if (result.charged) await each(scope, result)
+      return result
+    })
+    total.charged += run.charged
+    total.amountPaise += run.amountPaise
+    total.accounts += run.accounts
+    total.unreadable = Math.max(total.unreadable, run.unreadable)
+    total.skipped = run.skipped
+    if (!run.more || !run.charged) return total
   }
 }
 

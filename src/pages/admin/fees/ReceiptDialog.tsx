@@ -101,7 +101,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
     touched: boolean
     failed?: string
   } | null>(null)
-  const refundAmount = Number(refunding?.amount || 0)
+  const refundAmount = Math.round(Number(refunding?.amount || 0) * 100) / 100
   const refundError = !refunding
     ? ''
     : !refundAmount
@@ -211,7 +211,8 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
           </>
         ) : (
           <>
-            {canAskRefund && !payment.cancelled && refundable > 0 && (
+            {/* Not against a cheque or DD: it may still bounce (the API refuses it too). */}
+            {canAskRefund && !payment.cancelled && refundable > 0 && payment.mode !== 'cheque' && payment.mode !== 'dd' && (
               <Button
                 variant="outline"
                 onClick={() =>
@@ -310,17 +311,25 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 </Label>
                 <Input
                   id="refund-amount"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   autoComplete="off"
                   value={refunding.amount}
-                  onChange={(e) => setRefunding({ ...refunding, amount: e.target.value.replace(/\D/g, '').slice(0, 7), failed: undefined })}
+                  onChange={(e) => {
+                    // Rupees, with up to two decimals (paise).
+                    const v = e.target.value.replace(/[^\d.]/g, '')
+                    if (/^\d{0,7}(\.\d{0,2})?$/.test(v)) setRefunding({ ...refunding, amount: v, failed: undefined })
+                  }}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="refund-mode" className="text-ink2">
                   Handed back as
                 </Label>
-                <Select value={refunding.mode} onValueChange={(v) => setRefunding({ ...refunding, mode: v as RefundMode })}>
+                <Select
+                  value={refunding.mode}
+                  // Cash carries no reference: one typed for another mode is dropped.
+                  onValueChange={(v) => setRefunding({ ...refunding, mode: v as RefundMode, reference: v === 'cash' ? '' : refunding.reference })}
+                >
                   <SelectTrigger id="refund-mode" className="w-full">
                     <SelectValue />
                   </SelectTrigger>

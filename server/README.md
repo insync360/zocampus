@@ -1106,8 +1106,11 @@ now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, th
   `lateFeeCharges` asks for (only on what is still owed today; never on a holiday, from the one holiday list, 0008;
   never a period already in the ledger, waived ones included; never past the cap; a missed day is caught up, never
   before the rule took effect), then the accounts that get one locked and read again, and one `late_fee` entry per
-  instalment and period. A unique key on (account, instalment, period) is the last guard: **run twice the same day, or
-  at the same moment, it charges once.** A school whose run fails is logged and the job fails at the end, so pg-boss
+  instalment and period, at most 200 accounts per transaction (each account lock is held until commit; the run goes
+  on in a new transaction while accounts are left, `runLateFeesInChunks`). A unique key on (account, instalment,
+  period) is the last guard: **run twice the same day, or at the same moment, it charges once.** A new period must also
+  start after the last day an earlier charge on the instalment covers, so changing the rule (per day ↔ per week, other
+  grace days) never charges the same days twice; a weekly rule skips the week it took effect in. A school whose run fails is logged and the job fails at the end, so pg-boss
   retries (safely). The job's audit entry is `late_fees.charge` as the system; `POST /fees/late-fees/run` does the same
   for the caller's school (audited as them), which is how to try it in dev. An instalment's late fees are a due of their
   own ("Term 3 late fee", after the instalment), paid oldest dues first like everything else. The demo's rule (₹50 a
@@ -1120,7 +1123,8 @@ now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, th
   forward) uses it up** with nothing written.
 - **Refunds.** Asked for against the receipt the money came in on (the receipt, its payment and its account are tied
   by composite keys), with the amount, how it is handed back (cash, UPI, card, cheque, net banking) and why; never more
-  than the receipt took, counting every refund on it that isn't rejected (checked under `lockAccounts`). Approved (once),
+  than the receipt took, counting every refund on it that isn't rejected (checked under `lockAccounts`). Not against a
+  cheque or DD receipt: it may still bounce (clearing isn't recorded yet), and a bounce cancels the receipt. Approved (once),
   it is one `refund` entry (positive: what was handed back comes out of credit, newest first, or is owed again),
   naming the refund. This is how cash, UPI or card money is handed back **after its day was closed** (a receipt can't
   be cancelled then), and how credit is paid back. A receipt with a refund waiting or given can't be cancelled, and a

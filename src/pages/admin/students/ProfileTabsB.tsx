@@ -82,6 +82,8 @@ function FeesTabBody({ student }: { student: Student }) {
     )
   }
   const ledger = getFeeLedger(student.id)
+  // The plan's instalments (an API account also lists late fees and balances brought forward as dues).
+  const plan = account.instalments.filter((i) => (i.kind ?? 'instalment') === 'instalment')
   const concession = account.concessions.reduce((s, c) => s + c.amount, 0)
   const nextDue = account.instalments.find((i) => i.status !== 'paid')
   const collect = () => navigate(`/admin/fees?student=${student.id}`)
@@ -124,7 +126,7 @@ function FeesTabBody({ student }: { student: Student }) {
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTileLight module="fin" label="Annual fee" value={formatINR(account.annualFee)} sub={account.heads.map((h) => h.name).join(', ')} />
-        <StatTileLight module="fin" label="Paid" value={formatINR(account.paid)} sub={`${account.instalments.filter((i) => i.status === 'paid').length} of ${account.instalments.length} instalments`} />
+        <StatTileLight module="fin" label="Paid" value={formatINR(account.paid)} sub={`${plan.filter((i) => i.status === 'paid').length} of ${plan.length} instalments`} />
         <StatTileLight module="fin" label="Due" value={formatINR(account.due)} sub={nextDue ? `${nextDue.name} · ${day(nextDue.dueDate)}` : 'Nothing due'} />
         <StatTileLight module="fin" label="Concessions" value={formatINR(concession)} sub={account.concessions.map((c) => c.name).join(', ') || 'None'} />
       </div>
