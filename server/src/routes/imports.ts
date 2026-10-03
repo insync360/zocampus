@@ -10,9 +10,11 @@
 //   POST /imports/:kind/:id/commit        write the new rows (one transaction)
 //   POST /imports/:kind/:id/undo          delete what the commit created, if nothing depends on it
 //
-// :kind is students (students.edit) or staff (hr.edit), each route registered per kind so its permission is declared
-// first. Whole-school roles only (a teacher with students.edit for her sections can't import into the school). Student
-// imports also need guardian_phones: the rows and the report show guardians' numbers. Pay (salaries) is hidden from
+// :kind is students (students.edit), staff (hr.edit) or opening_balances (finance.edit; Prompt 16), each route
+// registered per kind so its permission is declared first. Whole-school roles only (a teacher with students.edit for
+// her sections can't import into the school). Student imports also need guardian_phones: the rows and the report show
+// guardians' numbers. Opening balances need fee_dues (the rows are dues), and their undo writes reversals in the
+// append-only ledger instead of deleting (src/imports/opening-balances.ts). Pay (salaries) is hidden from
 // roles without the flag, and such a role can't import a pay column. Steps for small files run in the request (200);
 // larger ones are queued (202) and the app polls GET /imports/:kind/:id.
 import { eq, sql } from 'drizzle-orm'
@@ -34,6 +36,7 @@ import { checkMapping, reportCsv } from '@shared/import-rules'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import { signedIn } from '../auth/middleware'
+import { findUserById } from '../auth/users'
 import { importBatches } from '../db/imports-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
@@ -57,11 +60,16 @@ import {
   type BatchRow,
 } from '../imports/batches'
 import { INLINE_MAX_ROWS, smallFile, KINDS, runImportBatch, type ImportDeps } from '../imports/steps'
+import { openingUndoBlockers, undoOpeningBalances } from '../imports/opening-balances'
 import { batchRecords, deleteRecords, lockRecords, undoBlockers } from '../imports/undo'
 import { importFileKey, UPLOAD_LINK_SECONDS } from '../storage/files'
 import { readSchool } from './students'
 
-const ACTION: Record<ImportKind, Action> = { students: 'students.edit', staff: 'hr.edit' }
+const ACTION: Record<ImportKind, Action> = {
+  students: 'students.edit',
+  staff: 'hr.edit',
+  opening_balances: 'finance.edit',
+}
 
 const byId = z.object({ id: z.uuid() })
 const newImportBody = z.strictObject({
@@ -90,6 +98,9 @@ function importDeps(c: Context<AppEnv>): ImportDeps {
 function checkFields(kind: ImportKind, principal: Principal) {
   if (kind === 'students' && !canSeeField(principal, 'guardian_phones')) {
     throw new AppError('forbidden', 'Importing students needs permission to see guardians’ phone numbers.')
+  }
+  if (kind === 'opening_balances' && !canSeeField(principal, 'fee_dues')) {
+    throw new AppError('forbidden', 'Importing opening balances needs permission to see fee dues.')
   }
 }
 
@@ -127,7 +138,11 @@ async function loadBatch(scope: SchoolScope, kind: ImportKind, id: string): Prom
 /** The batch for the API, with whether (and why not) a committed batch can be undone. */
 async function apiBatch(scope: SchoolScope, batch: BatchRow): Promise<ApiImportBatch> {
   if (batch.status !== 'committed' || !batch.committedAt) return toApiBatch(batch)
-  const reasons = await undoBlockers(scope, batch.id, await batchRecords(scope, batch.id))
+  const records = await batchRecords(scope, batch.id)
+  const reasons =
+    batch.kind === 'opening_balances'
+      ? await openingUndoBlockers(scope, batch.id, records.ids.get('ledger_entries') ?? [])
+      : await undoBlockers(scope, batch.id, records)
   return toApiBatch(batch, { allowed: reasons.length === 0, reasons })
 }
 
@@ -343,6 +358,8 @@ export function importRoutes() {
       const principal = await principalOf(c)
       checkFields(kind, principal)
       const session = signedIn(c)
+      const undoneByName =
+        kind === 'opening_balances' ? ((await findUserById(c.var.deps.db, session.userId))?.name ?? null) : null
       const body = await withSchoolFor(c, async (scope) => {
         await lockBatch(scope, id)
         const batch = await loadBatch(scope, kind, id)
@@ -350,13 +367,31 @@ export function importRoutes() {
           throw new AppError('conflict', 'Only an import that was committed can be undone.')
         await lockSeries(scope, KINDS[kind].series)
         const records = await batchRecords(scope, id)
-        // Locked first, so nothing can start depending on them between the check and the delete.
-        await lockRecords(scope, records)
-        const reasons = await undoBlockers(scope, id, records)
-        if (reasons.length) {
-          throw new AppError('conflict', `This import can’t be undone: ${reasons.join(' ')}`, { details: { reasons } })
+        let deleted: Record<string, number>
+        if (kind === 'opening_balances') {
+          // The ledger is append-only: the batch's entries are reversed, not deleted (after their accounts are locked
+          // and the check that nothing depends on them).
+          const { clock } = c.var.deps
+          const { reversed } = await undoOpeningBalances(scope, {
+            batchId: id,
+            entryIds: records.ids.get('ledger_entries') ?? [],
+            undoneBy: session.userId,
+            undoneByName,
+            today: clock.todayIST(),
+            nowMs: clock.now().getTime(),
+          })
+          deleted = { reversed }
+        } else {
+          // Locked first, so nothing can start depending on them between the check and the delete.
+          await lockRecords(scope, records)
+          const reasons = await undoBlockers(scope, id, records)
+          if (reasons.length) {
+            throw new AppError('conflict', `This import can’t be undone: ${reasons.join(' ')}`, {
+              details: { reasons },
+            })
+          }
+          deleted = await deleteRecords(scope, records)
         }
-        const deleted = await deleteRecords(scope, records)
         await forgetCreated(scope, id)
         await scope.tx
           .update(importBatches)

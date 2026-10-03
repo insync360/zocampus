@@ -8,12 +8,29 @@
 // Runs with tsx and the app's @/ alias through scripts/seed/tsconfig.json. Only the static fixtures are read (the
 // data files, not @/mock's index, which pulls in the zustand store).
 import { readFileSync, writeFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { academicYears, bellSchedule, school, sections, subjects, TODAY_ISO } from '@/mock/data/school'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import {
+  academicYears,
+  bellSchedule,
+  feeStructures,
+  routes,
+  school,
+  sections,
+  subjects,
+  TODAY_ISO,
+} from '@/mock/data/school'
 import { staff } from '@/mock/data/staff'
 import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
 import { studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
-import { attendanceRecords, guardians, studentLeaveRequests, students } from '@/mock/data/students'
+import {
+  attendanceRecords,
+  feeAccounts,
+  guardians,
+  payments,
+  studentLeaveRequests,
+  students,
+} from '@/mock/data/students'
+import { concessionRules, feeSetup, oneTimeFees, previousYearHeads, routeFees } from '@/mock/data/fees'
 import { staffAttendance } from '@/mock/data/staff'
 import { schoolSections } from '@/mock/data/console'
 import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendanceConsole'
@@ -118,6 +135,84 @@ export function buildCorrections() {
       changes: [{ studentKey: a.studentId, before: a.from, after: a.to }],
     }
   })
+}
+
+/** "cr-sibling" → "sibling": the server's rule keys (the sibling rule must be keyed "sibling"). */
+const ruleKey = (id: string) => id.replace(/^cr-/, '')
+const categoryOf = (name: string): 'tuition' | 'transport' | 'other' =>
+  name === 'Tuition' ? 'tuition' : name === 'Transport' ? 'transport' : 'other'
+
+/**
+ * Fees (Prompt 16): this year's structures (Classes 1–10, as the Structure tab sets them up), last year's (for "Copy
+ * from previous year"), route fees and riders, one-time heads, the concession rules, the merit scholarships approved
+ * when the year opened, and every payment the mock records, which the seed loads as payments made before School OS
+ * (ledger entries, never receipts). The sibling discount isn't exported: account generation applies the rule.
+ */
+export function buildFees() {
+  const plan = feeStructures[0]!.instalments
+  const lastYear = academicYears[academicYears.indexOf(school.academicYear) + 1]!
+  const shift = (iso: string) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`
+  const ruleOfName = new Map(concessionRules.map((r) => [r.name, ruleKey(r.id)]))
+  return {
+    accountsRaisedOn: '2026-06-01',
+    structures: [
+      ...feeSetup.map((f) => ({
+        year: school.academicYear,
+        className: f.className,
+        heads: f.heads.map((h) => ({
+          name: h.name,
+          category: categoryOf(h.name),
+          amount: h.amount,
+          frequency: h.frequency,
+        })),
+        instalments: plan.map((i) => ({ name: i.name, dueDate: i.dueDate })),
+      })),
+      ...feeSetup.map((f) => ({
+        year: lastYear,
+        className: f.className,
+        heads: (previousYearHeads[f.className] ?? []).map((h) => ({
+          name: h.name,
+          category: categoryOf(h.name),
+          amount: h.amount,
+          frequency: 'termly' as const,
+        })),
+        instalments: plan.map((i) => ({ name: i.name, dueDate: shift(i.dueDate) })),
+      })),
+    ],
+    routeFees: routeFees.map((f) => {
+      const route = routes.find((r) => r.id === f.routeId)!
+      return { key: f.routeId, name: route.name, area: route.area, amount: f.amount }
+    }),
+    studentRoutes: students.flatMap((s) => (s.routeId ? [{ studentKey: s.id, routeKey: s.routeId }] : [])),
+    oneTimeHeads: oneTimeFees.map((f) => ({ name: f.name, amount: f.amount, refundable: f.refundable, note: f.note })),
+    concessionRules: concessionRules.map((r) => ({
+      key: ruleKey(r.id),
+      name: r.name,
+      kind: r.kind,
+      value: r.value,
+      appliesTo: r.appliesTo === 'Tuition' ? ('tuition' as const) : ('all' as const),
+      ...(r.cap ? { cap: r.cap } : {}),
+      eligibility: r.eligibility,
+      approver: r.approver.toLowerCase() as 'accountant' | 'principal' | 'admin',
+      active: r.active,
+      ...(r.id === 'cr-sibling' ? { automatic: 'sibling' as const } : {}),
+    })),
+    approvedConcessions: feeAccounts.flatMap((a) =>
+      a.concessions
+        .filter((c) => c.name !== 'Sibling discount')
+        .map((c) => ({ studentKey: a.studentId, ruleKey: ruleOfName.get(c.name)!, amount: c.amount })),
+    ),
+    priorPayments: payments
+      .filter((p) => p.status === 'success')
+      .map((p) => ({
+        key: p.id,
+        studentKey: p.studentId,
+        date: p.date,
+        amount: p.amount,
+        mode: p.mode,
+        instalment: p.head,
+      })),
+  }
 }
 
 export function buildAarambh() {
@@ -273,6 +368,7 @@ export function buildAarambh() {
         teacherKey,
       })),
     ),
+    fees: buildFees(),
   }
 }
 
@@ -302,4 +398,5 @@ function main() {
   console.log(`wrote server/db/seed/aarambh.json (${summary})`)
 }
 
-main()
+// Only when run as the tool (scripts/seed/fee-figures.ts imports buildAarambh).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

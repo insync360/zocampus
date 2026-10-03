@@ -40807,5 +40807,4005 @@
       "subjectKey": "sub-lib",
       "teacherKey": "stf-lakshmi"
     }
-  ]
+  ],
+  "fees": {
+    "accountsRaisedOn": "2026-06-01",
+    "structures": [
+      {
+        "year": "2026-27",
+        "className": "1",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 26000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "2",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 26000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "3",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 28000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "4",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 28000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "5",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 28000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "6",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 30000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "7",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 32000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "8",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 34000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "9",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 38000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 5000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2026-27",
+        "className": "10",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 40000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 10000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 5000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 5000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2026-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2026-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2026-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "1",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 24500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "2",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 24500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "3",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 26000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "4",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 26000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "5",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 26000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "6",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 28000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "7",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 30000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "8",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 32000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 3500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "9",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 35500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 4000,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      },
+      {
+        "year": "2025-26",
+        "className": "10",
+        "heads": [
+          {
+            "name": "Tuition",
+            "category": "tuition",
+            "amount": 37500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Transport",
+            "category": "transport",
+            "amount": 9500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Activities",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          },
+          {
+            "name": "Exam",
+            "category": "other",
+            "amount": 4500,
+            "frequency": "termly"
+          }
+        ],
+        "instalments": [
+          {
+            "name": "Term 1",
+            "dueDate": "2025-06-10"
+          },
+          {
+            "name": "Term 2",
+            "dueDate": "2025-07-10"
+          },
+          {
+            "name": "Term 3",
+            "dueDate": "2025-09-15"
+          }
+        ]
+      }
+    ],
+    "routeFees": [
+      {
+        "key": "rt-1",
+        "name": "Route 1",
+        "area": "Koramangala",
+        "amount": 10000
+      },
+      {
+        "key": "rt-2",
+        "name": "Route 2",
+        "area": "BTM Layout",
+        "amount": 10000
+      },
+      {
+        "key": "rt-3",
+        "name": "Route 3",
+        "area": "Jayanagar",
+        "amount": 10000
+      },
+      {
+        "key": "rt-4",
+        "name": "Route 4",
+        "area": "HSR Layout",
+        "amount": 10000
+      },
+      {
+        "key": "rt-5",
+        "name": "Route 5",
+        "area": "Bannerghatta Road",
+        "amount": 12000
+      },
+      {
+        "key": "rt-6",
+        "name": "Route 6",
+        "area": "Whitefield",
+        "amount": 14000
+      }
+    ],
+    "studentRoutes": [
+      {
+        "studentKey": "stu-10a-01",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-02",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-03",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-04",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-06",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-10a-08",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-09",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-10a-11",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-rahul",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-10a-15",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-16",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-10a-18",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-10a-20",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-10a-21",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-10a-23",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-10a-27",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-10a-28",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-10a-29",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-10a-33",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-34",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-10a-35",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-10a-36",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-10a-38",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-9b-01",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-9b-06",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-9b-08",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-9b-09",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-9b-14",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-9b-18",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-9b-20",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-9b-21",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-9b-22",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-9b-23",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-9b-25",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-9b-28",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-9b-30",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-9b-31",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-9b-32",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-9b-35",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-9b-37",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-9b-38",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-8a-03",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-8a-04",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-8a-11",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-8a-13",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-8a-15",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-8a-19",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-8a-20",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-8a-22",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-8a-25",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-8a-26",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-8a-32",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-8a-33",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-8a-34",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-8a-37",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-8a-39",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-8a-40",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-6b-03",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-6b-06",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-ananya",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-6b-09",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-6b-10",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-6b-12",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-6b-13",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-6b-16",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-6b-17",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-6b-21",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-6b-23",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-6b-24",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-6b-25",
+        "routeKey": "rt-3"
+      },
+      {
+        "studentKey": "stu-6b-27",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-6b-31",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-6b-32",
+        "routeKey": "rt-1"
+      },
+      {
+        "studentKey": "stu-6b-35",
+        "routeKey": "rt-2"
+      },
+      {
+        "studentKey": "stu-6b-36",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-6b-37",
+        "routeKey": "rt-4"
+      },
+      {
+        "studentKey": "stu-6b-39",
+        "routeKey": "rt-1"
+      }
+    ],
+    "oneTimeHeads": [
+      {
+        "name": "Admission fee",
+        "amount": 10000,
+        "refundable": false,
+        "note": "Charged once when a new student joins"
+      },
+      {
+        "name": "Caution deposit",
+        "amount": 5000,
+        "refundable": true,
+        "note": "Refunded when the student leaves the school"
+      }
+    ],
+    "concessionRules": [
+      {
+        "key": "sibling",
+        "name": "Sibling discount",
+        "kind": "percent",
+        "value": 10,
+        "appliesTo": "tuition",
+        "cap": 3000,
+        "eligibility": "Younger children of families with more than one child in the school",
+        "approver": "accountant",
+        "active": true,
+        "automatic": "sibling"
+      },
+      {
+        "key": "staff",
+        "name": "Staff ward",
+        "kind": "percent",
+        "value": 50,
+        "appliesTo": "tuition",
+        "eligibility": "Children of school staff",
+        "approver": "principal",
+        "active": true
+      },
+      {
+        "key": "rte",
+        "name": "RTE",
+        "kind": "percent",
+        "value": 100,
+        "appliesTo": "all",
+        "eligibility": "RTE Act seats (25% quota at entry level), verified by the office",
+        "approver": "admin",
+        "active": true
+      },
+      {
+        "key": "merit",
+        "name": "Merit scholarship",
+        "kind": "fixed",
+        "value": 5000,
+        "appliesTo": "all",
+        "eligibility": "Top performers, reviewed every year",
+        "approver": "principal",
+        "active": true
+      },
+      {
+        "key": "mgmt",
+        "name": "Management discretionary",
+        "kind": "discretionary",
+        "value": 0,
+        "appliesTo": "all",
+        "eligibility": "Case by case, for families in difficulty",
+        "approver": "principal",
+        "active": true
+      }
+    ],
+    "approvedConcessions": [
+      {
+        "studentKey": "stu-10a-07",
+        "ruleKey": "merit",
+        "amount": 5000
+      },
+      {
+        "studentKey": "stu-9b-10",
+        "ruleKey": "merit",
+        "amount": 5000
+      },
+      {
+        "studentKey": "stu-8a-21",
+        "ruleKey": "merit",
+        "amount": 5000
+      }
+    ],
+    "priorPayments": [
+      {
+        "key": "pay-1",
+        "studentKey": "stu-10a-04",
+        "date": "2026-06-01",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-2",
+        "studentKey": "stu-10a-07",
+        "date": "2026-06-01",
+        "amount": 15000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-3",
+        "studentKey": "stu-10a-09",
+        "date": "2026-06-01",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-4",
+        "studentKey": "stu-10a-17",
+        "date": "2026-06-01",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-5",
+        "studentKey": "stu-10a-20",
+        "date": "2026-06-01",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-6",
+        "studentKey": "stu-10a-32",
+        "date": "2026-06-01",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-7",
+        "studentKey": "stu-10a-38",
+        "date": "2026-06-01",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-8",
+        "studentKey": "stu-10a-40",
+        "date": "2026-06-01",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-9",
+        "studentKey": "stu-6b-01",
+        "date": "2026-06-01",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-10",
+        "studentKey": "stu-6b-02",
+        "date": "2026-06-01",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-11",
+        "studentKey": "stu-6b-19",
+        "date": "2026-06-01",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-12",
+        "studentKey": "stu-6b-20",
+        "date": "2026-06-01",
+        "amount": 12700,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-13",
+        "studentKey": "stu-6b-23",
+        "date": "2026-06-01",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-14",
+        "studentKey": "stu-6b-31",
+        "date": "2026-06-01",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-15",
+        "studentKey": "stu-6b-35",
+        "date": "2026-06-01",
+        "amount": 16000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-16",
+        "studentKey": "stu-6b-40",
+        "date": "2026-06-01",
+        "amount": 12700,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-17",
+        "studentKey": "stu-8a-25",
+        "date": "2026-06-01",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-18",
+        "studentKey": "stu-8a-35",
+        "date": "2026-06-01",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-19",
+        "studentKey": "stu-9b-03",
+        "date": "2026-06-01",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-20",
+        "studentKey": "stu-9b-04",
+        "date": "2026-06-01",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-21",
+        "studentKey": "stu-9b-23",
+        "date": "2026-06-01",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-22",
+        "studentKey": "stu-10a-06",
+        "date": "2026-06-02",
+        "amount": 20000,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-23",
+        "studentKey": "stu-10a-15",
+        "date": "2026-06-02",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-24",
+        "studentKey": "stu-10a-19",
+        "date": "2026-06-02",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-25",
+        "studentKey": "stu-10a-30",
+        "date": "2026-06-02",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-26",
+        "studentKey": "stu-6b-32",
+        "date": "2026-06-02",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-27",
+        "studentKey": "stu-6b-33",
+        "date": "2026-06-02",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-28",
+        "studentKey": "stu-8a-07",
+        "date": "2026-06-02",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-29",
+        "studentKey": "stu-8a-10",
+        "date": "2026-06-02",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-30",
+        "studentKey": "stu-8a-11",
+        "date": "2026-06-02",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-31",
+        "studentKey": "stu-8a-13",
+        "date": "2026-06-02",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-32",
+        "studentKey": "stu-8a-16",
+        "date": "2026-06-02",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-33",
+        "studentKey": "stu-8a-19",
+        "date": "2026-06-02",
+        "amount": 17300,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-34",
+        "studentKey": "stu-8a-29",
+        "date": "2026-06-02",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-35",
+        "studentKey": "stu-8a-37",
+        "date": "2026-06-02",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-36",
+        "studentKey": "stu-8a-38",
+        "date": "2026-06-02",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-37",
+        "studentKey": "stu-9b-01",
+        "date": "2026-06-02",
+        "amount": 19200,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-38",
+        "studentKey": "stu-9b-02",
+        "date": "2026-06-02",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-39",
+        "studentKey": "stu-9b-14",
+        "date": "2026-06-02",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-40",
+        "studentKey": "stu-9b-15",
+        "date": "2026-06-02",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-41",
+        "studentKey": "stu-9b-26",
+        "date": "2026-06-02",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-42",
+        "studentKey": "stu-9b-35",
+        "date": "2026-06-02",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-43",
+        "studentKey": "stu-10a-03",
+        "date": "2026-06-03",
+        "amount": 20000,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-44",
+        "studentKey": "stu-10a-11",
+        "date": "2026-06-03",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-45",
+        "studentKey": "stu-10a-18",
+        "date": "2026-06-03",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-46",
+        "studentKey": "stu-10a-22",
+        "date": "2026-06-03",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-47",
+        "studentKey": "stu-10a-33",
+        "date": "2026-06-03",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-48",
+        "studentKey": "stu-10a-35",
+        "date": "2026-06-03",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-49",
+        "studentKey": "stu-10a-36",
+        "date": "2026-06-03",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-50",
+        "studentKey": "stu-6b-04",
+        "date": "2026-06-03",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-51",
+        "studentKey": "stu-6b-15",
+        "date": "2026-06-03",
+        "amount": 11700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-52",
+        "studentKey": "stu-6b-25",
+        "date": "2026-06-03",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-53",
+        "studentKey": "stu-6b-27",
+        "date": "2026-06-03",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-54",
+        "studentKey": "stu-8a-08",
+        "date": "2026-06-03",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-55",
+        "studentKey": "stu-8a-32",
+        "date": "2026-06-03",
+        "amount": 17300,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-56",
+        "studentKey": "stu-9b-16",
+        "date": "2026-06-03",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-57",
+        "studentKey": "stu-9b-39",
+        "date": "2026-06-03",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-58",
+        "studentKey": "stu-10a-01",
+        "date": "2026-06-04",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-59",
+        "studentKey": "stu-10a-23",
+        "date": "2026-06-04",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-60",
+        "studentKey": "stu-6b-05",
+        "date": "2026-06-04",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-61",
+        "studentKey": "stu-6b-08",
+        "date": "2026-06-04",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-62",
+        "studentKey": "stu-6b-22",
+        "date": "2026-06-04",
+        "amount": 11700,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-63",
+        "studentKey": "stu-6b-34",
+        "date": "2026-06-04",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-64",
+        "studentKey": "stu-6b-36",
+        "date": "2026-06-04",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-65",
+        "studentKey": "stu-8a-06",
+        "date": "2026-06-04",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-66",
+        "studentKey": "stu-8a-34",
+        "date": "2026-06-04",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-67",
+        "studentKey": "stu-8a-36",
+        "date": "2026-06-04",
+        "amount": 14000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-68",
+        "studentKey": "stu-9b-30",
+        "date": "2026-06-04",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-69",
+        "studentKey": "stu-9b-32",
+        "date": "2026-06-04",
+        "amount": 19200,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-70",
+        "studentKey": "stu-9b-38",
+        "date": "2026-06-04",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-71",
+        "studentKey": "stu-10a-25",
+        "date": "2026-06-05",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-72",
+        "studentKey": "stu-10a-26",
+        "date": "2026-06-05",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-73",
+        "studentKey": "stu-10a-34",
+        "date": "2026-06-05",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-74",
+        "studentKey": "stu-6b-03",
+        "date": "2026-06-05",
+        "amount": 16000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-75",
+        "studentKey": "stu-6b-09",
+        "date": "2026-06-05",
+        "amount": 16000,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-76",
+        "studentKey": "stu-6b-14",
+        "date": "2026-06-05",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-77",
+        "studentKey": "stu-6b-28",
+        "date": "2026-06-05",
+        "amount": 12700,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-78",
+        "studentKey": "stu-6b-38",
+        "date": "2026-06-05",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-79",
+        "studentKey": "stu-6b-39",
+        "date": "2026-06-05",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-80",
+        "studentKey": "stu-8a-01",
+        "date": "2026-06-05",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-81",
+        "studentKey": "stu-8a-23",
+        "date": "2026-06-05",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-82",
+        "studentKey": "stu-8a-27",
+        "date": "2026-06-05",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-83",
+        "studentKey": "stu-8a-30",
+        "date": "2026-06-05",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-84",
+        "studentKey": "stu-8a-31",
+        "date": "2026-06-05",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-85",
+        "studentKey": "stu-9b-11",
+        "date": "2026-06-05",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-86",
+        "studentKey": "stu-9b-12",
+        "date": "2026-06-05",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-87",
+        "studentKey": "stu-9b-25",
+        "date": "2026-06-05",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-88",
+        "studentKey": "stu-9b-27",
+        "date": "2026-06-05",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-89",
+        "studentKey": "stu-ananya",
+        "date": "2026-06-05",
+        "amount": 15000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-90",
+        "studentKey": "stu-10a-08",
+        "date": "2026-06-06",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-91",
+        "studentKey": "stu-10a-14",
+        "date": "2026-06-06",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-92",
+        "studentKey": "stu-6b-21",
+        "date": "2026-06-06",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-93",
+        "studentKey": "stu-8a-02",
+        "date": "2026-06-06",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-94",
+        "studentKey": "stu-8a-03",
+        "date": "2026-06-06",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-95",
+        "studentKey": "stu-8a-05",
+        "date": "2026-06-06",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-96",
+        "studentKey": "stu-8a-09",
+        "date": "2026-06-06",
+        "amount": 13000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-97",
+        "studentKey": "stu-8a-15",
+        "date": "2026-06-06",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-98",
+        "studentKey": "stu-8a-20",
+        "date": "2026-06-06",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-99",
+        "studentKey": "stu-8a-24",
+        "date": "2026-06-06",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-100",
+        "studentKey": "stu-8a-26",
+        "date": "2026-06-06",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-101",
+        "studentKey": "stu-9b-07",
+        "date": "2026-06-06",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-102",
+        "studentKey": "stu-9b-08",
+        "date": "2026-06-06",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-103",
+        "studentKey": "stu-9b-09",
+        "date": "2026-06-06",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-104",
+        "studentKey": "stu-9b-10",
+        "date": "2026-06-06",
+        "amount": 14200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-105",
+        "studentKey": "stu-9b-17",
+        "date": "2026-06-06",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-106",
+        "studentKey": "stu-9b-18",
+        "date": "2026-06-06",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-107",
+        "studentKey": "stu-9b-19",
+        "date": "2026-06-06",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-108",
+        "studentKey": "stu-9b-22",
+        "date": "2026-06-06",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-109",
+        "studentKey": "stu-9b-24",
+        "date": "2026-06-06",
+        "amount": 15800,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-110",
+        "studentKey": "stu-9b-37",
+        "date": "2026-06-06",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-111",
+        "studentKey": "stu-10a-10",
+        "date": "2026-06-07",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-112",
+        "studentKey": "stu-10a-13",
+        "date": "2026-06-07",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-113",
+        "studentKey": "stu-10a-16",
+        "date": "2026-06-07",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-114",
+        "studentKey": "stu-10a-21",
+        "date": "2026-06-07",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-115",
+        "studentKey": "stu-10a-24",
+        "date": "2026-06-07",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-116",
+        "studentKey": "stu-10a-28",
+        "date": "2026-06-07",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-117",
+        "studentKey": "stu-6b-06",
+        "date": "2026-06-07",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-118",
+        "studentKey": "stu-6b-12",
+        "date": "2026-06-07",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-119",
+        "studentKey": "stu-6b-30",
+        "date": "2026-06-07",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-120",
+        "studentKey": "stu-6b-37",
+        "date": "2026-06-07",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-121",
+        "studentKey": "stu-8a-22",
+        "date": "2026-06-07",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-122",
+        "studentKey": "stu-9b-29",
+        "date": "2026-06-07",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-123",
+        "studentKey": "stu-9b-33",
+        "date": "2026-06-07",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-124",
+        "studentKey": "stu-9b-34",
+        "date": "2026-06-07",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-125",
+        "studentKey": "stu-10a-02",
+        "date": "2026-06-08",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-126",
+        "studentKey": "stu-10a-05",
+        "date": "2026-06-08",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-127",
+        "studentKey": "stu-10a-29",
+        "date": "2026-06-08",
+        "amount": 20000,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-128",
+        "studentKey": "stu-10a-37",
+        "date": "2026-06-08",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-129",
+        "studentKey": "stu-10a-39",
+        "date": "2026-06-08",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-130",
+        "studentKey": "stu-6b-17",
+        "date": "2026-06-08",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-131",
+        "studentKey": "stu-6b-24",
+        "date": "2026-06-08",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-132",
+        "studentKey": "stu-6b-26",
+        "date": "2026-06-08",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-133",
+        "studentKey": "stu-8a-12",
+        "date": "2026-06-08",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-134",
+        "studentKey": "stu-8a-14",
+        "date": "2026-06-08",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-135",
+        "studentKey": "stu-8a-17",
+        "date": "2026-06-08",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-136",
+        "studentKey": "stu-8a-21",
+        "date": "2026-06-08",
+        "amount": 12300,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-137",
+        "studentKey": "stu-8a-28",
+        "date": "2026-06-08",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-138",
+        "studentKey": "stu-8a-39",
+        "date": "2026-06-08",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-139",
+        "studentKey": "stu-9b-05",
+        "date": "2026-06-08",
+        "amount": 15800,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-140",
+        "studentKey": "stu-9b-13",
+        "date": "2026-06-08",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-141",
+        "studentKey": "stu-9b-21",
+        "date": "2026-06-08",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-142",
+        "studentKey": "stu-9b-36",
+        "date": "2026-06-08",
+        "amount": 15800,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-143",
+        "studentKey": "stu-9b-40",
+        "date": "2026-06-08",
+        "amount": 15800,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-144",
+        "studentKey": "stu-10a-27",
+        "date": "2026-06-09",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-145",
+        "studentKey": "stu-10a-31",
+        "date": "2026-06-09",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-146",
+        "studentKey": "stu-6b-10",
+        "date": "2026-06-09",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-147",
+        "studentKey": "stu-6b-11",
+        "date": "2026-06-09",
+        "amount": 12700,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-148",
+        "studentKey": "stu-6b-13",
+        "date": "2026-06-09",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-149",
+        "studentKey": "stu-6b-16",
+        "date": "2026-06-09",
+        "amount": 16000,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-150",
+        "studentKey": "stu-6b-18",
+        "date": "2026-06-09",
+        "amount": 12700,
+        "mode": "cheque",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-151",
+        "studentKey": "stu-6b-29",
+        "date": "2026-06-09",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-152",
+        "studentKey": "stu-8a-04",
+        "date": "2026-06-09",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-153",
+        "studentKey": "stu-8a-18",
+        "date": "2026-06-09",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-154",
+        "studentKey": "stu-8a-33",
+        "date": "2026-06-09",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-155",
+        "studentKey": "stu-8a-40",
+        "date": "2026-06-09",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-156",
+        "studentKey": "stu-9b-06",
+        "date": "2026-06-09",
+        "amount": 19200,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-157",
+        "studentKey": "stu-9b-20",
+        "date": "2026-06-09",
+        "amount": 19200,
+        "mode": "card",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-158",
+        "studentKey": "stu-9b-28",
+        "date": "2026-06-09",
+        "amount": 19200,
+        "mode": "cash",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-159",
+        "studentKey": "stu-9b-31",
+        "date": "2026-06-09",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-160",
+        "studentKey": "stu-rahul",
+        "date": "2026-06-10",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 1"
+      },
+      {
+        "key": "pay-161",
+        "studentKey": "stu-10a-03",
+        "date": "2026-07-01",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-162",
+        "studentKey": "stu-10a-13",
+        "date": "2026-07-01",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-163",
+        "studentKey": "stu-10a-27",
+        "date": "2026-07-01",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-164",
+        "studentKey": "stu-10a-30",
+        "date": "2026-07-01",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-165",
+        "studentKey": "stu-6b-31",
+        "date": "2026-07-01",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-166",
+        "studentKey": "stu-8a-05",
+        "date": "2026-07-01",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-167",
+        "studentKey": "stu-8a-23",
+        "date": "2026-07-01",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-168",
+        "studentKey": "stu-8a-30",
+        "date": "2026-07-01",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-169",
+        "studentKey": "stu-9b-09",
+        "date": "2026-07-01",
+        "amount": 19200,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-170",
+        "studentKey": "stu-9b-13",
+        "date": "2026-07-01",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-171",
+        "studentKey": "stu-9b-14",
+        "date": "2026-07-01",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-172",
+        "studentKey": "stu-9b-19",
+        "date": "2026-07-01",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-173",
+        "studentKey": "stu-9b-40",
+        "date": "2026-07-01",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-174",
+        "studentKey": "stu-ananya",
+        "date": "2026-07-01",
+        "amount": 15000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-175",
+        "studentKey": "stu-10a-04",
+        "date": "2026-07-02",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-176",
+        "studentKey": "stu-10a-25",
+        "date": "2026-07-02",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-177",
+        "studentKey": "stu-10a-36",
+        "date": "2026-07-02",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-178",
+        "studentKey": "stu-6b-06",
+        "date": "2026-07-02",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-179",
+        "studentKey": "stu-6b-10",
+        "date": "2026-07-02",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-180",
+        "studentKey": "stu-6b-22",
+        "date": "2026-07-02",
+        "amount": 11700,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-181",
+        "studentKey": "stu-6b-27",
+        "date": "2026-07-02",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-182",
+        "studentKey": "stu-6b-33",
+        "date": "2026-07-02",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-183",
+        "studentKey": "stu-6b-38",
+        "date": "2026-07-02",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-184",
+        "studentKey": "stu-6b-39",
+        "date": "2026-07-02",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-185",
+        "studentKey": "stu-6b-40",
+        "date": "2026-07-02",
+        "amount": 12700,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-186",
+        "studentKey": "stu-8a-01",
+        "date": "2026-07-02",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-187",
+        "studentKey": "stu-8a-03",
+        "date": "2026-07-02",
+        "amount": 17300,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-188",
+        "studentKey": "stu-8a-12",
+        "date": "2026-07-02",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-189",
+        "studentKey": "stu-8a-22",
+        "date": "2026-07-02",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-190",
+        "studentKey": "stu-8a-29",
+        "date": "2026-07-02",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-191",
+        "studentKey": "stu-9b-01",
+        "date": "2026-07-02",
+        "amount": 19200,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-192",
+        "studentKey": "stu-9b-12",
+        "date": "2026-07-02",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-193",
+        "studentKey": "stu-9b-15",
+        "date": "2026-07-02",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-194",
+        "studentKey": "stu-9b-36",
+        "date": "2026-07-02",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-195",
+        "studentKey": "stu-9b-38",
+        "date": "2026-07-02",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-196",
+        "studentKey": "stu-10a-21",
+        "date": "2026-07-03",
+        "amount": 20000,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-197",
+        "studentKey": "stu-10a-23",
+        "date": "2026-07-03",
+        "amount": 20000,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-198",
+        "studentKey": "stu-10a-26",
+        "date": "2026-07-03",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-199",
+        "studentKey": "stu-6b-20",
+        "date": "2026-07-03",
+        "amount": 12700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-200",
+        "studentKey": "stu-6b-29",
+        "date": "2026-07-03",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-201",
+        "studentKey": "stu-6b-30",
+        "date": "2026-07-03",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-202",
+        "studentKey": "stu-6b-32",
+        "date": "2026-07-03",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-203",
+        "studentKey": "stu-8a-13",
+        "date": "2026-07-03",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-204",
+        "studentKey": "stu-8a-15",
+        "date": "2026-07-03",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-205",
+        "studentKey": "stu-8a-19",
+        "date": "2026-07-03",
+        "amount": 17300,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-206",
+        "studentKey": "stu-8a-20",
+        "date": "2026-07-03",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-207",
+        "studentKey": "stu-8a-33",
+        "date": "2026-07-03",
+        "amount": 17300,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-208",
+        "studentKey": "stu-9b-26",
+        "date": "2026-07-03",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-209",
+        "studentKey": "stu-10a-02",
+        "date": "2026-07-04",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-210",
+        "studentKey": "stu-10a-06",
+        "date": "2026-07-04",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-211",
+        "studentKey": "stu-10a-19",
+        "date": "2026-07-04",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-212",
+        "studentKey": "stu-10a-29",
+        "date": "2026-07-04",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-213",
+        "studentKey": "stu-10a-34",
+        "date": "2026-07-04",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-214",
+        "studentKey": "stu-6b-04",
+        "date": "2026-07-04",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-215",
+        "studentKey": "stu-6b-05",
+        "date": "2026-07-04",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-216",
+        "studentKey": "stu-6b-08",
+        "date": "2026-07-04",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-217",
+        "studentKey": "stu-6b-19",
+        "date": "2026-07-04",
+        "amount": 12700,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-218",
+        "studentKey": "stu-6b-24",
+        "date": "2026-07-04",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-219",
+        "studentKey": "stu-6b-25",
+        "date": "2026-07-04",
+        "amount": 16000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-220",
+        "studentKey": "stu-6b-26",
+        "date": "2026-07-04",
+        "amount": 12700,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-221",
+        "studentKey": "stu-8a-02",
+        "date": "2026-07-04",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-222",
+        "studentKey": "stu-9b-07",
+        "date": "2026-07-04",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-223",
+        "studentKey": "stu-9b-08",
+        "date": "2026-07-04",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-224",
+        "studentKey": "stu-9b-18",
+        "date": "2026-07-04",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-225",
+        "studentKey": "stu-9b-20",
+        "date": "2026-07-04",
+        "amount": 19200,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-226",
+        "studentKey": "stu-9b-39",
+        "date": "2026-07-04",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-227",
+        "studentKey": "stu-6b-13",
+        "date": "2026-07-05",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-228",
+        "studentKey": "stu-6b-15",
+        "date": "2026-07-05",
+        "amount": 11700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-229",
+        "studentKey": "stu-6b-28",
+        "date": "2026-07-05",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-230",
+        "studentKey": "stu-8a-06",
+        "date": "2026-07-05",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-231",
+        "studentKey": "stu-8a-11",
+        "date": "2026-07-05",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-232",
+        "studentKey": "stu-8a-24",
+        "date": "2026-07-05",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-233",
+        "studentKey": "stu-8a-26",
+        "date": "2026-07-05",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-234",
+        "studentKey": "stu-8a-32",
+        "date": "2026-07-05",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-235",
+        "studentKey": "stu-9b-06",
+        "date": "2026-07-05",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-236",
+        "studentKey": "stu-9b-11",
+        "date": "2026-07-05",
+        "amount": 15800,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-237",
+        "studentKey": "stu-9b-17",
+        "date": "2026-07-05",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-238",
+        "studentKey": "stu-9b-22",
+        "date": "2026-07-05",
+        "amount": 19200,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-239",
+        "studentKey": "stu-9b-24",
+        "date": "2026-07-05",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-240",
+        "studentKey": "stu-9b-28",
+        "date": "2026-07-05",
+        "amount": 19200,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-241",
+        "studentKey": "stu-9b-29",
+        "date": "2026-07-05",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-242",
+        "studentKey": "stu-10a-07",
+        "date": "2026-07-06",
+        "amount": 15000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-243",
+        "studentKey": "stu-10a-15",
+        "date": "2026-07-06",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-244",
+        "studentKey": "stu-10a-16",
+        "date": "2026-07-06",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-245",
+        "studentKey": "stu-10a-18",
+        "date": "2026-07-06",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-246",
+        "studentKey": "stu-10a-33",
+        "date": "2026-07-06",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-247",
+        "studentKey": "stu-6b-02",
+        "date": "2026-07-06",
+        "amount": 12700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-248",
+        "studentKey": "stu-6b-23",
+        "date": "2026-07-06",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-249",
+        "studentKey": "stu-6b-37",
+        "date": "2026-07-06",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-250",
+        "studentKey": "stu-8a-04",
+        "date": "2026-07-06",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-251",
+        "studentKey": "stu-8a-27",
+        "date": "2026-07-06",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-252",
+        "studentKey": "stu-8a-36",
+        "date": "2026-07-06",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-253",
+        "studentKey": "stu-8a-39",
+        "date": "2026-07-06",
+        "amount": 17300,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-254",
+        "studentKey": "stu-8a-40",
+        "date": "2026-07-06",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-255",
+        "studentKey": "stu-9b-03",
+        "date": "2026-07-06",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-256",
+        "studentKey": "stu-9b-04",
+        "date": "2026-07-06",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-257",
+        "studentKey": "stu-9b-10",
+        "date": "2026-07-06",
+        "amount": 14200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-258",
+        "studentKey": "stu-9b-16",
+        "date": "2026-07-06",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-259",
+        "studentKey": "stu-9b-21",
+        "date": "2026-07-06",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-260",
+        "studentKey": "stu-10a-10",
+        "date": "2026-07-07",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-261",
+        "studentKey": "stu-10a-11",
+        "date": "2026-07-07",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-262",
+        "studentKey": "stu-10a-31",
+        "date": "2026-07-07",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-263",
+        "studentKey": "stu-10a-38",
+        "date": "2026-07-07",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-264",
+        "studentKey": "stu-6b-01",
+        "date": "2026-07-07",
+        "amount": 12700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-265",
+        "studentKey": "stu-6b-12",
+        "date": "2026-07-07",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-266",
+        "studentKey": "stu-8a-16",
+        "date": "2026-07-07",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-267",
+        "studentKey": "stu-8a-17",
+        "date": "2026-07-07",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-268",
+        "studentKey": "stu-8a-28",
+        "date": "2026-07-07",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-269",
+        "studentKey": "stu-9b-31",
+        "date": "2026-07-07",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-270",
+        "studentKey": "stu-10a-17",
+        "date": "2026-07-08",
+        "amount": 16700,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-271",
+        "studentKey": "stu-10a-20",
+        "date": "2026-07-08",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-272",
+        "studentKey": "stu-10a-22",
+        "date": "2026-07-08",
+        "amount": 16700,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-273",
+        "studentKey": "stu-10a-35",
+        "date": "2026-07-08",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-274",
+        "studentKey": "stu-10a-40",
+        "date": "2026-07-08",
+        "amount": 16700,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-275",
+        "studentKey": "stu-6b-17",
+        "date": "2026-07-08",
+        "amount": 16000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-276",
+        "studentKey": "stu-6b-21",
+        "date": "2026-07-08",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-277",
+        "studentKey": "stu-6b-34",
+        "date": "2026-07-08",
+        "amount": 12700,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-278",
+        "studentKey": "stu-8a-07",
+        "date": "2026-07-08",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-279",
+        "studentKey": "stu-8a-08",
+        "date": "2026-07-08",
+        "amount": 14000,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-280",
+        "studentKey": "stu-8a-09",
+        "date": "2026-07-08",
+        "amount": 13000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-281",
+        "studentKey": "stu-8a-14",
+        "date": "2026-07-08",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-282",
+        "studentKey": "stu-8a-31",
+        "date": "2026-07-08",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-283",
+        "studentKey": "stu-9b-27",
+        "date": "2026-07-08",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-284",
+        "studentKey": "stu-9b-33",
+        "date": "2026-07-08",
+        "amount": 15800,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-285",
+        "studentKey": "stu-9b-34",
+        "date": "2026-07-08",
+        "amount": 15800,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-286",
+        "studentKey": "stu-9b-35",
+        "date": "2026-07-08",
+        "amount": 19200,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-287",
+        "studentKey": "stu-9b-37",
+        "date": "2026-07-08",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-288",
+        "studentKey": "stu-10a-05",
+        "date": "2026-07-09",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-289",
+        "studentKey": "stu-10a-08",
+        "date": "2026-07-09",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-290",
+        "studentKey": "stu-10a-09",
+        "date": "2026-07-09",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-291",
+        "studentKey": "stu-10a-24",
+        "date": "2026-07-09",
+        "amount": 16700,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-292",
+        "studentKey": "stu-10a-37",
+        "date": "2026-07-09",
+        "amount": 16700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-293",
+        "studentKey": "stu-6b-09",
+        "date": "2026-07-09",
+        "amount": 16000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-294",
+        "studentKey": "stu-6b-11",
+        "date": "2026-07-09",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-295",
+        "studentKey": "stu-6b-16",
+        "date": "2026-07-09",
+        "amount": 16000,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-296",
+        "studentKey": "stu-6b-18",
+        "date": "2026-07-09",
+        "amount": 12700,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-297",
+        "studentKey": "stu-8a-18",
+        "date": "2026-07-09",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-298",
+        "studentKey": "stu-8a-21",
+        "date": "2026-07-09",
+        "amount": 12300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-299",
+        "studentKey": "stu-8a-25",
+        "date": "2026-07-09",
+        "amount": 17300,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-300",
+        "studentKey": "stu-8a-34",
+        "date": "2026-07-09",
+        "amount": 17300,
+        "mode": "cheque",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-301",
+        "studentKey": "stu-8a-35",
+        "date": "2026-07-09",
+        "amount": 14000,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-302",
+        "studentKey": "stu-8a-37",
+        "date": "2026-07-09",
+        "amount": 17300,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-303",
+        "studentKey": "stu-9b-05",
+        "date": "2026-07-09",
+        "amount": 15800,
+        "mode": "cash",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-304",
+        "studentKey": "stu-9b-23",
+        "date": "2026-07-09",
+        "amount": 19200,
+        "mode": "card",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-305",
+        "studentKey": "stu-9b-30",
+        "date": "2026-07-09",
+        "amount": 19200,
+        "mode": "upi",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-306",
+        "studentKey": "stu-rahul",
+        "date": "2026-07-10",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 2"
+      },
+      {
+        "key": "pay-307",
+        "studentKey": "stu-10a-08",
+        "date": "2026-08-20",
+        "amount": 20000,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-308",
+        "studentKey": "stu-6b-28",
+        "date": "2026-08-21",
+        "amount": 12600,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-309",
+        "studentKey": "stu-10a-03",
+        "date": "2026-08-22",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-310",
+        "studentKey": "stu-10a-25",
+        "date": "2026-08-22",
+        "amount": 16600,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-311",
+        "studentKey": "stu-6b-25",
+        "date": "2026-08-22",
+        "amount": 16000,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-312",
+        "studentKey": "stu-9b-38",
+        "date": "2026-08-22",
+        "amount": 19100,
+        "mode": "card",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-313",
+        "studentKey": "stu-6b-01",
+        "date": "2026-08-23",
+        "amount": 12600,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-314",
+        "studentKey": "stu-6b-02",
+        "date": "2026-08-25",
+        "amount": 12600,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-315",
+        "studentKey": "stu-8a-37",
+        "date": "2026-08-25",
+        "amount": 17400,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-316",
+        "studentKey": "stu-10a-07",
+        "date": "2026-08-26",
+        "amount": 15000,
+        "mode": "card",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-317",
+        "studentKey": "stu-8a-22",
+        "date": "2026-08-29",
+        "amount": 17400,
+        "mode": "netbanking",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-318",
+        "studentKey": "stu-10a-24",
+        "date": "2026-08-30",
+        "amount": 16600,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-319",
+        "studentKey": "stu-8a-30",
+        "date": "2026-08-30",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-320",
+        "studentKey": "stu-10a-23",
+        "date": "2026-08-31",
+        "amount": 20000,
+        "mode": "netbanking",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-321",
+        "studentKey": "stu-8a-29",
+        "date": "2026-08-31",
+        "amount": 14000,
+        "mode": "netbanking",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-322",
+        "studentKey": "stu-9b-03",
+        "date": "2026-09-01",
+        "amount": 15900,
+        "mode": "cheque",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-323",
+        "studentKey": "stu-10a-16",
+        "date": "2026-09-02",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-324",
+        "studentKey": "stu-6b-30",
+        "date": "2026-09-02",
+        "amount": 12600,
+        "mode": "netbanking",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-325",
+        "studentKey": "stu-8a-03",
+        "date": "2026-09-02",
+        "amount": 17400,
+        "mode": "netbanking",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-326",
+        "studentKey": "stu-8a-11",
+        "date": "2026-09-03",
+        "amount": 17400,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-327",
+        "studentKey": "stu-8a-01",
+        "date": "2026-09-04",
+        "amount": 14000,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-328",
+        "studentKey": "stu-10a-27",
+        "date": "2026-09-06",
+        "amount": 20000,
+        "mode": "card",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-329",
+        "studentKey": "stu-8a-21",
+        "date": "2026-09-07",
+        "amount": 12400,
+        "mode": "cheque",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-330",
+        "studentKey": "stu-9b-24",
+        "date": "2026-09-07",
+        "amount": 15900,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-331",
+        "studentKey": "stu-10a-35",
+        "date": "2026-09-08",
+        "amount": 20000,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-332",
+        "studentKey": "stu-9b-37",
+        "date": "2026-09-08",
+        "amount": 19100,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-333",
+        "studentKey": "stu-8a-15",
+        "date": "2026-09-09",
+        "amount": 17400,
+        "mode": "upi",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-334",
+        "studentKey": "stu-10a-37",
+        "date": "2026-09-10",
+        "amount": 16600,
+        "mode": "cash",
+        "instalment": "Term 3"
+      },
+      {
+        "key": "pay-335",
+        "studentKey": "stu-6b-32",
+        "date": "2026-09-10",
+        "amount": 16000,
+        "mode": "card",
+        "instalment": "Term 3"
+      }
+    ]
+  }
 }

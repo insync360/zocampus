@@ -1,19 +1,26 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Copy, Info, Pencil } from 'lucide-react'
+import { Copy, Info, Pencil, Upload } from 'lucide-react'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
 import {
-  academicYears,
-  feeStructures,
+  getFeeInstalmentPlan,
   getFeeSetup,
+  getFeeSetupClasses,
+  getOneTimeFees,
+  getPreviousFeeYear,
+  getPreviousYearHeads,
   getRouteFees,
-  oneTimeFees,
-  previousYearHeads,
-  school,
   TODAY_ISO,
   type FeeFrequency,
   type FeeHeadSetting,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { useLiveData } from '@/store'
+import { useCan, useServerFieldRule } from '@/lib/permissions'
+import { useDataSource } from '@/data/source'
+import { LoadGate } from '@/data/LoadGate'
+import { useFeeSetupLoader } from '@/data/fees/loaders'
+import { useFeeActions } from '@/data/fees/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { ServerImportDialog } from '../imports/ServerImportDialog'
 import { ConfirmDialog, DataTable, MoneyText, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,8 +33,6 @@ const FREQUENCY_LABEL: Record<FeeFrequency, string> = {
   one_time: 'One time',
 }
 
-/** The academic year before this one ("2025-26"); academicYears is newest first. */
-const PREVIOUS_YEAR = academicYears[academicYears.indexOf(school.academicYear) + 1] ?? academicYears[academicYears.length - 1]
 const round100 = (n: number) => Math.round(n / 100) * 100
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 7)
 
@@ -42,13 +47,31 @@ function termAmounts(heads: FeeHeadSetting[]): [number, number, number] {
 type HeadRow = FeeHeadSetting & { index: number }
 type RouteRow = ReturnType<typeof getRouteFees>[number]
 
-/** Structure: heads per class (inline edit), instalment plan, transport fee per route, one-time heads. */
+/**
+ * Structure: heads per class (inline edit), instalment plan, transport fee per route, one-time heads. In a signed-in
+ * session it reads and saves through the API (Prompt 16): an edit is a new version of the class's structure, which
+ * applies to fee accounts made from now on.
+ */
 export function StructureTab() {
-  const updateFeeHead = useDataStore((s) => s.updateFeeHead)
-  const setFeeHeads = useDataStore((s) => s.setFeeHeads)
-  const updateRouteFee = useDataStore((s) => s.updateRouteFee)
-  const classes = useDataStore((s) => s.feeSetup).map((f) => f.className)
-  const [className, setClassName] = useState('10')
+  const loader = useFeeSetupLoader()
+  return (
+    <LoadGate loader={loader}>
+      <StructureTabView />
+    </LoadGate>
+  )
+}
+
+function StructureTabView() {
+  useLiveData()
+  const { updateFeeHead, setFeeHeads, updateRouteFee } = useFeeActions()
+  const canEdit = useCan('finance.edit')
+  const seesDues = useServerFieldRule('fee_dues')
+  const canImport = useDataSource() === 'api' && canEdit && seesDues === true
+  const classes = getFeeSetupClasses()
+  const [picked, setClassName] = useState<string | null>(null)
+  const className = picked && classes.includes(picked) ? picked : classes.includes('10') ? '10' : (classes[0] ?? '10')
+  const [saving, setSaving] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   // `tried` shows the inline errors once Save has been pressed.
   const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean } | null>(null)
   const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string; tried?: boolean } | null>(null)
@@ -61,30 +84,61 @@ export function StructureTab() {
   const withBus = termAmounts(heads)
   const withoutBus = termAmounts(heads.filter((h) => !h.busOnly))
   // Every class shares the term dates.
-  const plan = feeStructures[0].instalments
-  const previous = previousYearHeads[className] ?? []
+  const plan = getFeeInstalmentPlan(className)
+  const previous = getPreviousYearHeads(className)
+  const previousYear = getPreviousFeeYear()
 
-  function saveHead() {
-    if (!editing) return
+  async function saveHead() {
+    if (!editing || saving) return
     const amount = Number(editing.amount || 0)
     if (!editing.name.trim() || !amount) {
       setEditing({ ...editing, tried: true })
       return
     }
-    updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
-    toast.success('Fee head saved', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
-    setEditing(null)
+    setSaving(true)
+    try {
+      await updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
+      toast.success('Fee head saved', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
+      setEditing(null)
+    } catch (error) {
+      toast.error('Fee head not saved', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function saveRoute(row: RouteRow) {
+  async function saveRoute(row: RouteRow) {
+    if (saving) return
     const amount = Number(editingRoute?.amount || 0)
     if (!amount) {
       setEditingRoute((r) => r && { ...r, tried: true })
       return
     }
-    updateRouteFee(row.route.id, amount)
-    toast.success('Route fee saved', { description: `${row.route.name} · ${formatINR(amount)} a year` })
-    setEditingRoute(null)
+    setSaving(true)
+    try {
+      await updateRouteFee(row.route.id, amount)
+      toast.success('Route fee saved', { description: `${row.route.name} · ${formatINR(amount)} a year` })
+      setEditingRoute(null)
+    } catch (error) {
+      toast.error('Route fee not saved', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function copyPrevious() {
+    if (!previousYear) return
+    try {
+      await setFeeHeads(
+        className,
+        previous.map((p) => ({ ...(heads.find((h) => h.name === p.name) ?? { frequency: 'termly' as const }), name: p.name, amount: p.amount })),
+        { copiedFrom: previousYear },
+      )
+      setEditing(null)
+      toast.success(`Structure copied from ${previousYear}`, { description: `Class ${className} · ${formatINR(previous.reduce((s, h) => s + h.amount, 0))} a year` })
+    } catch (error) {
+      toast.error('Structure not copied', { description: actionErrorMessage(error) })
+    }
   }
 
   const editKeys = (save: () => void, cancel: () => void) => (e: KeyboardEvent) => {
@@ -108,7 +162,7 @@ export function StructureTab() {
               value={editing.name}
               autoFocus
               onChange={(e) => setEditing({ ...editing, name: e.target.value.slice(0, 40) })}
-              onKeyDown={editKeys(saveHead, () => setEditing(null))}
+              onKeyDown={editKeys(() => void saveHead(), () => setEditing(null))}
               aria-invalid={(editing.tried && !editing.name.trim()) || undefined}
               className="h-9 w-44"
             />
@@ -134,7 +188,7 @@ export function StructureTab() {
               inputMode="numeric"
               value={editing.amount}
               onChange={(e) => setEditing({ ...editing, amount: digits(e.target.value) })}
-              onKeyDown={editKeys(saveHead, () => setEditing(null))}
+              onKeyDown={editKeys(() => void saveHead(), () => setEditing(null))}
               aria-invalid={(editing.tried && !Number(editing.amount || 0)) || undefined}
               className="h-9 w-28 text-right tabular-nums"
             />
@@ -184,11 +238,11 @@ export function StructureTab() {
             <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={saveHead}>
+            <Button size="sm" onClick={() => void saveHead()} disabled={saving}>
               Save
             </Button>
           </span>
-        ) : (
+        ) : canEdit ? (
           <Button
             size="sm"
             variant="ghost"
@@ -199,7 +253,7 @@ export function StructureTab() {
             <Pencil />
             Edit
           </Button>
-        ),
+        ) : null,
     },
   ]
 
@@ -232,7 +286,7 @@ export function StructureTab() {
               autoFocus
               value={editingRoute.amount}
               onChange={(e) => setEditingRoute({ ...editingRoute, amount: digits(e.target.value) })}
-              onKeyDown={editKeys(() => saveRoute(r), () => setEditingRoute(null))}
+              onKeyDown={editKeys(() => void saveRoute(r), () => setEditingRoute(null))}
               aria-invalid={(editingRoute.tried && !Number(editingRoute.amount || 0)) || undefined}
               className="h-9 w-28 text-right tabular-nums"
             />
@@ -254,11 +308,11 @@ export function StructureTab() {
             <Button size="sm" variant="ghost" onClick={() => setEditingRoute(null)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={() => saveRoute(r)}>
+            <Button size="sm" onClick={() => void saveRoute(r)} disabled={saving}>
               Save
             </Button>
           </span>
-        ) : (
+        ) : canEdit ? (
           <Button
             size="sm"
             variant="ghost"
@@ -269,7 +323,7 @@ export function StructureTab() {
             <Pencil />
             Edit
           </Button>
-        ),
+        ) : null,
     },
   ]
 
@@ -298,10 +352,22 @@ export function StructureTab() {
           <Info className="size-4 shrink-0" aria-hidden />
           Changes apply to new fee accounts. Current students' accounts don't change.
         </p>
-        <Button variant="outline" className="ml-auto" onClick={() => setCopyOpen(true)}>
-          <Copy />
-          Copy from previous year
-        </Button>
+        {(canImport || canEdit) && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload />
+                Import opening balances
+              </Button>
+            )}
+            {canEdit && (
+              <Button variant="outline" disabled={!previousYear || previous.length === 0} onClick={() => setCopyOpen(true)}>
+                <Copy />
+                Copy from previous year
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -383,7 +449,7 @@ export function StructureTab() {
 
           <SectionCard title="One-time heads" aside="New admissions">
             <ul className="divide-y divide-line">
-              {oneTimeFees.map((f) => (
+              {getOneTimeFees().map((f) => (
                 <li key={f.name} className="flex items-start justify-between gap-3 px-5 py-3">
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -407,18 +473,12 @@ export function StructureTab() {
       <ConfirmDialog
         open={copyOpen}
         onOpenChange={setCopyOpen}
-        title={`Copy the ${PREVIOUS_YEAR} structure for Class ${className}?`}
+        title={`Copy the ${previousYear ?? 'previous year’s'} structure for Class ${className}?`}
         description={`This replaces the heads above with last year's amounts: ${previous.map((h) => `${h.name} ${formatINR(h.amount)}`).join(', ')}. You can edit them after.`}
         confirmLabel="Copy structure"
-        onConfirm={() => {
-          setFeeHeads(
-            className,
-            previous.map((p) => ({ ...(heads.find((h) => h.name === p.name) ?? { frequency: 'termly' as const }), name: p.name, amount: p.amount })),
-          )
-          setEditing(null)
-          toast.success(`Structure copied from ${PREVIOUS_YEAR}`, { description: `Class ${className} · ${formatINR(previous.reduce((s, h) => s + h.amount, 0))} a year` })
-        }}
+        onConfirm={() => void copyPrevious()}
       />
+      {canImport && <ServerImportDialog kind="opening_balances" open={importOpen} onOpenChange={setImportOpen} />}
     </div>
   )
 }

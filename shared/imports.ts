@@ -8,14 +8,14 @@
 // row number and the file's own column name, downloadable) → commit (one transaction, one import_batches row) → undo
 // (only while nothing depends on what the batch created).
 //
-// Kinds built now: students (with their guardians, one sheet) and staff. Opening fee balances (Prompt 16) and last
-// year's marks (Prompt 25) are reserved: the tables take any kind in RESERVED_IMPORT_KINDS, a batch's per-kind options
-// live in `params`, and what a commit creates is recorded per table in import_records, so they add a kind definition
-// and a commit function here, not a schema change.
-export const IMPORT_KINDS = ['students', 'staff'] as const
+// Kinds built now: students (with their guardians, one sheet), staff, and opening fee balances (Prompt 16: one ledger
+// entry of type opening_balance per student). Last year's marks (Prompt 25) are reserved: the tables take any kind in
+// RESERVED_IMPORT_KINDS, a batch's per-kind options live in `params`, and what a commit creates is recorded per table
+// in import_records, so a kind adds a definition and a commit function here, not a schema change.
+export const IMPORT_KINDS = ['students', 'staff', 'opening_balances'] as const
 export type ImportKind = (typeof IMPORT_KINDS)[number]
-/** Kinds the tables already accept, built by later prompts (16: opening balances, 25: last year's marks). */
-export const RESERVED_IMPORT_KINDS = ['opening_balances', 'marks'] as const
+/** Kinds the tables already accept, built by a later prompt (25: last year's marks). */
+export const RESERVED_IMPORT_KINDS = ['marks'] as const
 
 export function isImportKind(value: string): value is ImportKind {
   return (IMPORT_KINDS as readonly string[]).includes(value)
@@ -80,6 +80,20 @@ const f = (key: string, label: string, header: string, aliases: string[], exampl
   aliases: [header, ...aliases],
   example,
 })
+
+const ADMISSION_NO_ALIASES = [
+  'Admission number',
+  'Adm no',
+  'Admn no',
+  'Admission',
+  'SR no',
+  'Scholar no',
+  'Enrolment no',
+  'Enrollment no',
+  'Registration no',
+  'Reg no',
+  'GR no',
+]
 
 const STUDENT_FIELDS: readonly ImportFieldDef[] = [
   f(
@@ -248,6 +262,41 @@ const STAFF_FIELDS: readonly ImportFieldDef[] = [
   ),
 ]
 
+/**
+ * Opening fee balances (Prompt 16; PRD CORE-4): what each student owed (or had paid in advance) before School OS, as
+ * one ledger entry per student. A negative amount, or one marked "Cr", is an advance held for the family.
+ */
+const OPENING_BALANCE_FIELDS: readonly ImportFieldDef[] = [
+  f('admissionNo', 'Admission no', 'Admission no', ADMISSION_NO_ALIASES, 'APS-2019-1004'),
+  f(
+    'studentName',
+    'Student name (checked)',
+    'Student name',
+    ['Name', 'Full name', 'Name of student', 'Student full name', 'Student'],
+    'Ananya Sharma',
+  ),
+  f(
+    'amount',
+    'Opening balance (₹)',
+    'Opening balance (₹)',
+    [
+      'Opening balance',
+      'Balance',
+      'Amount',
+      'Arrears',
+      'Dues',
+      'Outstanding',
+      'Balance due',
+      'Amount due',
+      'Previous dues',
+      'Pending fees',
+    ],
+    '4500',
+  ),
+  f('asOf', 'As of', 'As of (DD/MM/YYYY)', ['As of', 'As on', 'As on date', 'Balance date', 'Date'], '31/03/2026'),
+  f('note', 'Note', 'Note', ['Remarks', 'Remark', 'Comment', 'Details', 'Particulars'], 'Term 3 of 2025-26 unpaid'),
+]
+
 export const IMPORT_KIND_DEFS: Record<ImportKind, ImportKindDef> = {
   students: {
     kind: 'students',
@@ -278,6 +327,15 @@ export const IMPORT_KIND_DEFS: Record<ImportKind, ImportKindDef> = {
       { label: 'Joining date', anyOf: [['joiningDate']] },
     ],
   },
+  opening_balances: {
+    kind: 'opening_balances',
+    noun: { one: 'opening balance', many: 'opening balances' },
+    fields: OPENING_BALANCE_FIELDS,
+    requirements: [
+      { label: 'Admission no', anyOf: [['admissionNo']] },
+      { label: 'Opening balance', anyOf: [['amount']] },
+    ],
+  },
 }
 
 /** The template a school fills in: every field's header and one example row (CSV, which Excel opens). */
@@ -289,8 +347,14 @@ export function importTemplateCsv(kind: ImportKind): string {
   return `${fields.map((field) => quote(field.header)).join(',')}\r\n${fields.map((field) => quote(field.example)).join(',')}\r\n`
 }
 
+const TEMPLATE_NAMES: Record<ImportKind, string> = {
+  students: 'student-import-template.csv',
+  staff: 'staff-import-template.csv',
+  opening_balances: 'opening-balances-import-template.csv',
+}
+
 export function importTemplateName(kind: ImportKind): string {
-  return `${kind === 'students' ? 'student' : 'staff'}-import-template.csv`
+  return TEMPLATE_NAMES[kind]
 }
 
 // ── The API's contract ───────────────────────────────────────────────────────────────────────────────────────────────

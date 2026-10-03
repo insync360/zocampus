@@ -2,10 +2,17 @@
 // to each other by `key` (the mock's string ids, such as "stu-rahul"); the loader turns keys into stable UUIDs.
 // Amounts are in rupees here, as in the mock; the loader stores paise.
 import { z } from 'zod'
+import { FEE_FREQUENCIES, FEE_HEAD_CATEGORIES } from '@shared/fee-ledger'
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/, 'must be HH:mm')
 const key = z.string().min(1).max(80)
+const yearLabel = z.string().regex(/^\d{4}-\d{2}$/)
+/** Whole rupees or rupees and paise, positive. */
+const rupees = z
+  .number()
+  .positive()
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'at most two decimals')
 
 export const seedDataSchema = z.object({
   school: z.object({
@@ -235,6 +242,68 @@ export const seedDataSchema = z.object({
     )
     .default([]),
   subjectTeachers: z.array(z.object({ sectionKey: key, subjectKey: key, teacherKey: key })).default([]),
+  // Fees (Prompt 16). Optional, so older files still load; a school without them has no fee setup. Amounts in rupees.
+  fees: z
+    .object({
+      /** The day the year's accounts were raised (their charges' date). */
+      accountsRaisedOn: isoDate,
+      /** Each class's structure, per year (this year's and last year's, for "Copy from previous year"). */
+      structures: z.array(
+        z.object({
+          year: yearLabel,
+          className: z.string().min(1),
+          heads: z
+            .array(
+              z.object({
+                name: z.string().min(1).max(40),
+                category: z.enum(FEE_HEAD_CATEGORIES),
+                amount: rupees,
+                frequency: z.enum(FEE_FREQUENCIES),
+              }),
+            )
+            .min(1),
+          instalments: z.array(z.object({ name: z.string().min(1).max(40), dueDate: isoDate })).min(1),
+        }),
+      ),
+      /** This year's route fees, and who rides which route. */
+      routeFees: z.array(z.object({ key, name: z.string().min(1), area: z.string().optional(), amount: rupees })),
+      studentRoutes: z.array(z.object({ studentKey: key, routeKey: key })),
+      oneTimeHeads: z.array(
+        z.object({ name: z.string().min(1).max(40), amount: rupees, refundable: z.boolean(), note: z.string() }),
+      ),
+      concessionRules: z.array(
+        z.object({
+          key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+          name: z.string().min(1),
+          kind: z.enum(['percent', 'fixed', 'discretionary']),
+          /** Percent for percent rules, rupees for fixed ones. */
+          value: z.number().nonnegative(),
+          appliesTo: z.enum(['tuition', 'all']),
+          cap: rupees.optional(),
+          eligibility: z.string().min(1),
+          approver: z.enum(['accountant', 'principal', 'admin']),
+          active: z.boolean(),
+          automatic: z.enum(['sibling']).optional(),
+        }),
+      ),
+      /** Concessions approved when the year opened (the sibling rule is applied by account generation itself). */
+      approvedConcessions: z.array(z.object({ studentKey: key, ruleKey: z.string().min(1), amount: rupees })),
+      /**
+       * Payments made before School OS (the demo's history), loaded as ledger entries of type imported_payment:
+       * never as receipts, which only the counter numbers (Prompt 17).
+       */
+      priorPayments: z.array(
+        z.object({
+          key,
+          studentKey: key,
+          date: isoDate,
+          amount: rupees,
+          mode: z.enum(['upi', 'card', 'netbanking', 'cash', 'cheque', 'dd']),
+          instalment: z.string().min(1).max(40),
+        }),
+      ),
+    })
+    .optional(),
 })
 
 /** A seed file as written (the student-file, timetable and attendance arrays may be left out). */

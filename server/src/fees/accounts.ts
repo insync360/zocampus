@@ -1,0 +1,357 @@
+// Fee accounts (Prompt 16; PRD FEE-1, FEE-2): generating an account for every enrolled student from their class's
+// structure, and reading an account back from its ledger. Every function takes a SchoolScope.
+//
+// Generating writes, per student: the fee_accounts row (the structure version, the transport fee for bus users, the
+// sibling rule version if it applies) and the ledger entries (shared/fee-ledger.ts instalmentLines): one charge per
+// instalment, and each concession's share of each instalment. Nothing about an account is ever updated: its balance is
+// the sum of its ledger, read every time.
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import {
+  accountHeads,
+  allocateLedger,
+  instalmentLines,
+  percentConcession,
+  siblingDiscountees,
+  type ConcessionLine,
+  type LedgerLine,
+} from '@shared/fee-ledger'
+import type { ApiFeeAccount, GenerateAccountsResult } from '@shared/fee-setup'
+import { concessionRules, feeAccounts, ledgerEntries } from '../db/fees-schema'
+import type { SchoolScope } from '../db/school-scope'
+import { uuidv7 } from '../lib/uuid'
+import { lockSeries } from '../people/common'
+import { latestRule, latestStructures, type FeeActor, type FeeYear, type StructureRow } from './setup'
+
+/** Rows per insert statement (well under Postgres's 65,535 parameters). */
+const CHUNK = 500
+
+export interface GenerateInput {
+  year: FeeYear
+  /** One class only; every class by default. */
+  classId?: string
+  /** The day the charges are raised. */
+  effectiveOn: string
+  actor: FeeActor
+  /** Ids for the new rows (the seed's are stable); a fresh UUID v7 each by default. */
+  newId?: (kind: 'account' | 'entry', key: string) => string
+  /** Concessions approved before the accounts were made (the demo's merit scholarships), by student. */
+  approved?: ReadonlyMap<string, readonly ConcessionLine[]>
+}
+
+interface Enrolled {
+  studentId: string
+  classId: string
+  className: string
+  classOrder: number
+  dob: string | null
+  admissionNo: string
+  guardianIds: string[]
+}
+
+/** Students enrolled (active) in the year, with their class and guardians. */
+async function enrolledStudents({ tx }: SchoolScope, yearId: string): Promise<Enrolled[]> {
+  const { rows } = await tx.execute<{
+    student_id: string
+    class_id: string
+    class_name: string
+    sort_order: number
+    dob: string | null
+    admission_no: string
+    guardian_ids: string[] | null
+  }>(sql`
+    SELECT DISTINCT ON (e.student_id) e.student_id, sec.class_id, c.name AS class_name, c.sort_order,
+           s.dob::text AS dob, s.admission_no,
+           (SELECT array_agg(sg.guardian_id ORDER BY sg.guardian_id) FROM student_guardians sg
+             WHERE sg.student_id = e.student_id) AS guardian_ids
+      FROM enrolments e
+      JOIN students s ON s.id = e.student_id
+      JOIN sections sec ON sec.id = e.section_id
+      JOIN classes c ON c.id = sec.class_id
+     WHERE e.academic_year_id = ${yearId} AND e.status = 'active'
+     ORDER BY e.student_id, e.starts_on DESC`)
+  return rows.map((r) => ({
+    studentId: r.student_id,
+    classId: r.class_id,
+    className: r.class_name,
+    classOrder: r.sort_order,
+    dob: r.dob,
+    admissionNo: r.admission_no,
+    guardianIds: r.guardian_ids ?? [],
+  }))
+}
+
+/**
+ * An account for every enrolled student who has none this year (or only one class's), from the class's current
+ * structure. Bus users pay transport at their route's fee; the sibling rule (if the school has it on) applies to every
+ * child but the eldest of a family enrolled this year. Serialised per school, and the one-account-per-year key is the
+ * last guard: two runs at once never make two accounts for a student.
+ */
+export async function generateAccounts(
+  scope: SchoolScope,
+  input: GenerateInput,
+): Promise<GenerateAccountsResult & { accountIds: string[] }> {
+  const { tx, schoolId } = scope
+  await lockSeries(scope, 'fees.accounts')
+  const newId = input.newId ?? (() => uuidv7())
+  const enrolled = await enrolledStudents(scope, input.year.id)
+  const { rows: existingRows } = await tx.execute<{ student_id: string }>(
+    sql`SELECT student_id FROM fee_accounts WHERE academic_year_id = ${input.year.id}`,
+  )
+  const existing = new Set(existingRows.map((r) => r.student_id))
+  const structures = await latestStructures(scope, input.year.id)
+  const { rows: rides } = await tx.execute<{ student_id: string; route_fee_id: string; amount_paise: string }>(sql`
+    SELECT sr.student_id, r.id AS route_fee_id, r.amount_paise
+      FROM student_routes sr JOIN route_fees r ON r.id = sr.route_fee_id
+     WHERE sr.academic_year_id = ${input.year.id}`)
+  const routeOf = new Map(rides.map((r) => [r.student_id, { id: r.route_fee_id, amountPaise: Number(r.amount_paise) }]))
+  const rule = await latestRule(scope, input.year.id, 'sibling')
+  const sibling = rule?.active && rule.percentBp !== null ? rule : null
+  const discounted = siblingDiscountees(
+    enrolled.map((s) => ({
+      id: s.studentId,
+      dob: s.dob,
+      classOrder: s.classOrder,
+      admissionNo: s.admissionNo,
+      guardianIds: s.guardianIds,
+    })),
+  )
+
+  const targets = enrolled.filter((s) => !input.classId || s.classId === input.classId)
+  const missing = new Set<string>()
+  const accounts: (typeof feeAccounts.$inferInsert)[] = []
+  const entries: (typeof ledgerEntries.$inferInsert)[] = []
+  let siblingDiscounts = 0
+  let alreadyThere = 0
+  for (const s of targets) {
+    if (existing.has(s.studentId)) {
+      alreadyThere++
+      continue
+    }
+    const structure = structures.get(s.classId)
+    if (!structure) {
+      missing.add(s.className)
+      continue
+    }
+    const route = routeOf.get(s.studentId) ?? null
+    const heads = accountHeads(structure.heads, route?.amountPaise ?? null)
+    const concessions: ConcessionLine[] = []
+    if (sibling && discounted.has(s.studentId)) {
+      const amount = percentConcession(
+        { percentBp: sibling.percentBp!, capPaise: sibling.capPaise, appliesTo: sibling.appliesTo },
+        heads,
+      )
+      if (amount > 0) {
+        concessions.push({ ruleId: sibling.id, name: sibling.name, amountPaise: amount })
+        siblingDiscounts++
+      }
+    }
+    concessions.push(...(input.approved?.get(s.studentId) ?? []))
+    const accountId = newId('account', `${s.studentId}:${input.year.label}`)
+    accounts.push({
+      id: accountId,
+      schoolId,
+      studentId: s.studentId,
+      academicYearId: input.year.id,
+      structureId: structure.id,
+      routeFeeId: route?.id ?? null,
+      transportPaise: route?.amountPaise ?? null,
+      siblingRuleId: concessions.some((c) => c.ruleId === sibling?.id) ? sibling!.id : null,
+      createdBy: input.actor.userId,
+      createdByName: input.actor.name,
+    })
+    entries.push(...accountEntries(schoolId, accountId, structure, heads, concessions, input, newId))
+  }
+  for (let i = 0; i < accounts.length; i += CHUNK) await tx.insert(feeAccounts).values(accounts.slice(i, i + CHUNK))
+  for (let i = 0; i < entries.length; i += CHUNK) await tx.insert(ledgerEntries).values(entries.slice(i, i + CHUNK))
+  return {
+    created: accounts.length,
+    existing: alreadyThere,
+    siblingDiscounts,
+    missingStructure: [...missing].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
+    accountIds: accounts.map((a) => a.id),
+  }
+}
+
+/** One account's charges and concessions, per instalment. */
+function accountEntries(
+  schoolId: string,
+  accountId: string,
+  structure: StructureRow,
+  heads: ReturnType<typeof accountHeads>,
+  concessions: readonly ConcessionLine[],
+  input: GenerateInput,
+  newId: NonNullable<GenerateInput['newId']>,
+): (typeof ledgerEntries.$inferInsert)[] {
+  const names = heads.map((h) => h.name).join(', ')
+  const plan = structure.instalments.map((p) => ({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate }))
+  const base = {
+    schoolId,
+    accountId,
+    effectiveOn: input.effectiveOn,
+    createdBy: input.actor.userId,
+    createdByName: input.actor.name,
+  }
+  const out: (typeof ledgerEntries.$inferInsert)[] = []
+  for (const line of instalmentLines(heads, plan, concessions)) {
+    const inst = plan.find((p) => p.id === line.instalmentId)!
+    if (line.chargePaise > 0) {
+      out.push({
+        ...base,
+        id: newId('entry', `${accountId}:charge:${inst.seq}`),
+        entryType: 'charge',
+        amountPaise: line.chargePaise,
+        instalmentId: inst.id,
+        description: `${inst.name} fee (${names})`.slice(0, 200),
+      })
+    }
+    for (const c of line.concessions) {
+      if (c.amountPaise <= 0) continue
+      out.push({
+        ...base,
+        id: newId('entry', `${accountId}:concession:${c.ruleId}:${inst.seq}`),
+        entryType: 'concession',
+        amountPaise: -c.amountPaise,
+        instalmentId: inst.id,
+        concessionRuleId: c.ruleId,
+        description: `${c.name} (${inst.name})`.slice(0, 200),
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Serialises writes to these accounts' ledgers until the transaction ends: every write that adds entries to an
+ * existing account (the opening-balance import and its undo now; the counter, concessions and refunds in Prompts 17–18)
+ * takes it first, so a check made on an account ("nothing has happened since the import") still holds when the entries
+ * go in. Advisory locks, in id order (no deadlock between two writers): app_user has no UPDATE on fee_accounts, so it
+ * can't take row locks there.
+ */
+export async function lockAccounts({ tx, schoolId }: SchoolScope, accountIds: readonly string[]): Promise<void> {
+  for (const id of [...new Set(accountIds)].sort()) {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fees.account:${schoolId}`}), hashtext(${id}))`)
+  }
+}
+
+/** Charges, concessions and every other entry of an account, oldest first, as the money rules read them. */
+export async function accountLedger({ tx }: SchoolScope, accountId: string) {
+  return tx
+    .select()
+    .from(ledgerEntries)
+    .where(eq(ledgerEntries.accountId, accountId))
+    .orderBy(asc(ledgerEntries.createdAt), asc(ledgerEntries.id))
+}
+
+export const ledgerLine = (e: typeof ledgerEntries.$inferSelect): LedgerLine => ({
+  id: e.id,
+  type: e.entryType,
+  amountPaise: e.amountPaise,
+  instalmentId: e.instalmentId,
+  effectiveOn: e.effectiveOn,
+  reversesEntryId: e.reversesEntryId,
+  ruleId: e.concessionRuleId,
+})
+
+/** A student's account for a year, read from its ledger; null when they have none. */
+export async function readAccount(
+  scope: SchoolScope,
+  studentId: string,
+  year: FeeYear,
+  today: string,
+): Promise<ApiFeeAccount | null> {
+  const { tx } = scope
+  const [account] = await tx
+    .select()
+    .from(feeAccounts)
+    .where(and(eq(feeAccounts.studentId, studentId), eq(feeAccounts.academicYearId, year.id)))
+  if (!account) return null
+  const { rows } = await tx.execute<{ class_id: string; class_name: string; version: number }>(sql`
+    SELECT f.class_id, c.name AS class_name, f.version
+      FROM fee_structures f JOIN classes c ON c.id = f.class_id WHERE f.id = ${account.structureId}`)
+  const info = rows[0]!
+  const structure = await structureById(scope, account.structureId, info.class_id, year.id)
+  const plan = structure.instalments.map((p) => ({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate }))
+  const entries = await accountLedger(scope, account.id)
+  const reading = allocateLedger(plan, entries.map(ledgerLine), today)
+  const ruleIds = reading.concessions.flatMap((c) => (c.ruleId ? [c.ruleId] : []))
+  const rules = ruleIds.length
+    ? await tx
+        .select({ id: concessionRules.id, name: concessionRules.name })
+        .from(concessionRules)
+        .where(inArray(concessionRules.id, ruleIds))
+    : []
+  const seqOf = new Map(plan.map((p) => [p.id, p.seq]))
+  return {
+    id: account.id,
+    studentId,
+    year: { id: year.id, label: year.label },
+    className: info.class_name,
+    structureVersion: info.version,
+    heads: accountHeads(structure.heads, account.transportPaise),
+    concessions: reading.concessions.map((c) => ({
+      name: rules.find((r) => r.id === c.ruleId)?.name ?? 'Concession',
+      amountPaise: c.amountPaise,
+    })),
+    annualFeePaise: reading.annualFeePaise,
+    openingBalancePaise: reading.openingBalancePaise,
+    paidPaise: reading.paidPaise,
+    advancePaise: reading.advancePaise,
+    balancePaise: reading.balancePaise,
+    instalments: reading.instalments.map(({ id: _id, ...i }) => i),
+    ledger: entries.map((e) => ({
+      id: e.id,
+      type: e.entryType,
+      amountPaise: e.amountPaise,
+      instalmentSeq: e.instalmentId ? (seqOf.get(e.instalmentId) ?? null) : null,
+      effectiveOn: e.effectiveOn,
+      description: e.description,
+      note: e.note,
+      reason: e.reason,
+      reversesEntryId: e.reversesEntryId,
+      createdAt: e.createdAt.toISOString(),
+      createdByName: e.createdByName,
+    })),
+  }
+}
+
+/** A structure version by id (an account's, which may no longer be the latest). */
+async function structureById(scope: SchoolScope, id: string, classId: string, yearId: string): Promise<StructureRow> {
+  const latest = (await latestStructures(scope, yearId, classId)).get(classId)
+  if (latest?.id === id) return latest
+  const { tx } = scope
+  const { rows: heads } = await tx.execute<{
+    id: string
+    name: string
+    category: 'tuition' | 'transport' | 'other'
+    amount_paise: string
+    frequency: 'termly' | 'annual' | 'monthly' | 'one_time'
+  }>(
+    sql`SELECT id, name, category, amount_paise, frequency FROM fee_heads WHERE structure_id = ${id} ORDER BY position`,
+  )
+  const { rows: plan } = await tx.execute<{ id: string; seq: number; name: string; due_date: string }>(
+    sql`SELECT id, seq, name, due_date::text AS due_date FROM instalments WHERE structure_id = ${id} ORDER BY seq`,
+  )
+  const { rows } = await tx.execute<{
+    version: number
+    source: 'seed' | 'edit' | 'copy_previous_year'
+    created_at: Date | string
+    created_by_name: string
+  }>(sql`SELECT version, source, created_at, created_by_name FROM fee_structures WHERE id = ${id}`)
+  const s = rows[0]!
+  return {
+    id,
+    classId,
+    version: s.version,
+    source: s.source,
+    createdAt: new Date(s.created_at).toISOString(),
+    createdByName: s.created_by_name,
+    heads: heads.map((h) => ({
+      id: h.id,
+      name: h.name,
+      category: h.category,
+      amountPaise: Number(h.amount_paise),
+      frequency: h.frequency,
+    })),
+    instalments: plan.map((p) => ({ id: p.id, seq: p.seq, name: p.name, dueDate: p.due_date })),
+  }
+}

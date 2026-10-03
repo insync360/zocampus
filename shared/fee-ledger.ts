@@ -1,0 +1,404 @@
+// The fee money rules (Prompt 16; PRD FEE-1, FEE-2), shared by the API, the seed and the app. Pure functions over
+// integer paise: no rounding to rupees anywhere except the instalment plan's ₹100 parts, which always add up exactly.
+//
+//   accountHeads          the heads a student pays: transport only for bus users, at their route's fee
+//   percentConcession     a percentage rule's amount (the sibling rule: 10% of tuition, capped at ₹3,000)
+//   siblingDiscountees    who in a family gets the sibling rule: every child but the eldest
+//   instalmentLines       the annual fee split into instalments, as the ledger's charge and concession entries
+//   allocateLedger        the ledger read back: each instalment's due, paid and remaining (payments go to the oldest
+//                         dues first), the balance (always the sum of the ledger) and any advance held as credit
+//
+// The ledger (ledger_entries) is append-only: a mistake is undone by a reversal entry that cancels the entry it names.
+// A balance is never stored; it is the sum of the account's entries, and allocateLedger checks its own figures against
+// that sum before answering.
+import type { FeeStatus } from './types/fees'
+
+export const FEE_FREQUENCIES = ['termly', 'annual', 'monthly', 'one_time'] as const
+/** How a head is billed: termly and monthly heads are spread over the instalments; annual and one-time heads go with the first. */
+export type FeeFrequency = (typeof FEE_FREQUENCIES)[number]
+
+export const FEE_HEAD_CATEGORIES = ['tuition', 'transport', 'other'] as const
+/** Tuition is what the sibling rule takes its percentage of; transport is charged to bus users only. */
+export type FeeHeadCategory = (typeof FEE_HEAD_CATEGORIES)[number]
+
+export const LEDGER_ENTRY_TYPES = ['charge', 'concession', 'opening_balance', 'imported_payment', 'reversal'] as const
+/**
+ * charge            the fee for one instalment (positive)
+ * concession        an approved concession on one instalment (negative), naming its rule
+ * opening_balance   owed from before School OS (positive), or an advance held (negative); one per student, imported
+ * imported_payment  a payment made before School OS, loaded with the school's records (negative). Not a receipt:
+ *                   receipts are numbered by the counter (Prompt 17) and never invented for old payments
+ * reversal          cancels the entry it names, with a reason (the same amount, the other sign)
+ */
+export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number]
+
+/** Upper bound for any one amount: ₹1 crore (also a CHECK in migration 0016). */
+export const MAX_AMOUNT_PAISE = 1_000_000_000
+
+/** The instalment plan rounds its parts to ₹100. */
+export const PLAN_ROUNDING_PAISE = 10_000
+
+export class FeeRuleError extends Error {
+  override name = 'FeeRuleError'
+}
+
+export interface FeeHeadLine {
+  name: string
+  category: FeeHeadCategory
+  /** Annual amount. */
+  amountPaise: number
+  frequency: FeeFrequency
+}
+
+export interface PlanInstalment {
+  id: string
+  seq: number
+  name: string
+  dueDate: string
+}
+
+const isPaise = (n: number) => Number.isSafeInteger(n)
+const sum = (values: readonly number[]) => values.reduce((s, v) => s + v, 0)
+
+// ── Heads ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The heads a student pays from their class's structure. Transport is for bus users only (`transportPaise` null for
+ * everyone else), at their route's annual fee; a class whose structure has no transport head gets one for its bus
+ * users.
+ */
+export function accountHeads(structure: readonly FeeHeadLine[], transportPaise: number | null): FeeHeadLine[] {
+  const heads = structure
+    .filter((h) => h.category !== 'transport' || transportPaise !== null)
+    .map((h) =>
+      h.category === 'transport' && transportPaise !== null ? { ...h, amountPaise: transportPaise } : { ...h },
+    )
+  if (transportPaise !== null && !heads.some((h) => h.category === 'transport')) {
+    heads.push({ name: 'Transport', category: 'transport', amountPaise: transportPaise, frequency: 'termly' })
+  }
+  return heads
+}
+
+// ── Concession rules ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface PercentRule {
+  /** Basis points: 1,000 = 10%. */
+  percentBp: number
+  capPaise: number | null
+  appliesTo: 'tuition' | 'all'
+}
+
+/** What a percentage rule takes off: a percentage of tuition (or of every head), to the paisa, up to its cap. */
+export function percentConcession(rule: PercentRule, heads: readonly FeeHeadLine[]): number {
+  const base = sum(heads.filter((h) => rule.appliesTo === 'all' || h.category === 'tuition').map((h) => h.amountPaise))
+  const amount = Math.round((base * rule.percentBp) / 10_000)
+  return rule.capPaise === null ? amount : Math.min(amount, rule.capPaise)
+}
+
+export interface SiblingCandidate {
+  id: string
+  /** ISO; null when unknown (sorts as the youngest). */
+  dob: string | null
+  /** The class's sort order (higher is a higher class). */
+  classOrder: number
+  admissionNo: string
+  guardianIds: readonly string[]
+}
+
+/**
+ * Students who get the sibling rule: in every family with more than one child enrolled, everyone but the eldest.
+ * A family is the students linked through any shared guardian. The eldest is the earliest date of birth, then the
+ * higher class, then the lower admission number (twins), so the answer never depends on the order of the list.
+ */
+export function siblingDiscountees(students: readonly SiblingCandidate[]): Set<string> {
+  const parent = new Map<string, string>()
+  const find = (x: string): string => {
+    let root = x
+    while (parent.get(root) !== root) root = parent.get(root)!
+    while (parent.get(x) !== root) {
+      const next = parent.get(x)!
+      parent.set(x, root)
+      x = next
+    }
+    return root
+  }
+  for (const s of students) parent.set(s.id, s.id)
+  const byGuardian = new Map<string, string>()
+  for (const s of students) {
+    for (const g of s.guardianIds) {
+      const other = byGuardian.get(g)
+      if (other) parent.set(find(s.id), find(other))
+      else byGuardian.set(g, s.id)
+    }
+  }
+  const families = new Map<string, SiblingCandidate[]>()
+  for (const s of students) families.set(find(s.id), [...(families.get(find(s.id)) ?? []), s])
+  const elderFirst = (a: SiblingCandidate, b: SiblingCandidate) =>
+    (a.dob ?? '9999-12-31').localeCompare(b.dob ?? '9999-12-31') ||
+    b.classOrder - a.classOrder ||
+    a.admissionNo.localeCompare(b.admissionNo) ||
+    a.id.localeCompare(b.id)
+  const out = new Set<string>()
+  for (const members of families.values()) {
+    if (members.length < 2) continue
+    for (const s of [...members].sort(elderFirst).slice(1)) out.add(s.id)
+  }
+  return out
+}
+
+// ── Instalments ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Splits an amount into `n` parts rounded to ₹100, with the rest on the last part (as the schools write their term
+ * fees: ₹55,000 is ₹18,300 + ₹18,300 + ₹18,400). Falls back to rounding down when rounding to the nearest ₹100 would
+ * leave the last part negative. Always adds up to the total.
+ */
+export function splitPlan(totalPaise: number, n: number): number[] {
+  if (!isPaise(totalPaise) || totalPaise < 0 || !Number.isInteger(n) || n < 1) {
+    throw new FeeRuleError('An instalment plan needs a whole, non-negative amount and at least one instalment.')
+  }
+  let part = Math.round(totalPaise / n / PLAN_ROUNDING_PAISE) * PLAN_ROUNDING_PAISE
+  if (part * (n - 1) > totalPaise) part = Math.floor(totalPaise / n / PLAN_ROUNDING_PAISE) * PLAN_ROUNDING_PAISE
+  return Array.from({ length: n }, (_, i) => (i < n - 1 ? part : totalPaise - part * (n - 1)))
+}
+
+/** Splits an amount into `n` equal parts to the paisa, the rest on the last. */
+export function splitEvenly(totalPaise: number, n: number): number[] {
+  if (!isPaise(totalPaise) || totalPaise < 0 || !Number.isInteger(n) || n < 1) {
+    throw new FeeRuleError('Can only split a whole, non-negative amount into one or more parts.')
+  }
+  const part = Math.floor(totalPaise / n)
+  return Array.from({ length: n }, (_, i) => (i < n - 1 ? part : totalPaise - part * (n - 1)))
+}
+
+export interface ConcessionLine {
+  /** The concession rule (version) it comes from. */
+  ruleId: string
+  name: string
+  amountPaise: number
+}
+
+export interface InstalmentLine {
+  instalmentId: string
+  seq: number
+  /** The charge entry for this instalment (0: no entry). */
+  chargePaise: number
+  /** Each concession's share of this instalment (positive here; the ledger stores it negative). */
+  concessions: ConcessionLine[]
+  /** What the instalment asks for: the charge less its concessions. */
+  netPaise: number
+}
+
+/**
+ * The annual fee in instalments, as the ledger records it. The plan is worked out on the fee after concessions, so
+ * every term asks for a round amount (Ananya: ₹45,000 is three terms of ₹15,000): termly and monthly heads less the
+ * concessions are split with splitPlan; annual and one-time heads go with the first instalment (a concession bigger
+ * than the spread heads comes off those). Each concession is spread evenly over the instalments, and each
+ * instalment's charge is its share of the plan plus its concessions, so the charges add up to the heads and the
+ * concessions to the concessions, to the paisa.
+ */
+export function instalmentLines(
+  heads: readonly FeeHeadLine[],
+  instalments: readonly PlanInstalment[],
+  concessions: readonly ConcessionLine[],
+): InstalmentLine[] {
+  if (!instalments.length) throw new FeeRuleError('The structure has no instalments.')
+  for (const h of heads) {
+    if (!isPaise(h.amountPaise) || h.amountPaise < 0) throw new FeeRuleError(`${h.name} is not an amount in paise.`)
+  }
+  for (const c of concessions) {
+    if (!isPaise(c.amountPaise) || c.amountPaise < 0) throw new FeeRuleError(`${c.name} is not an amount in paise.`)
+  }
+  const ordered = [...instalments].sort((a, b) => a.seq - b.seq)
+  const n = ordered.length
+  const spread = sum(
+    heads.filter((h) => h.frequency === 'termly' || h.frequency === 'monthly').map((h) => h.amountPaise),
+  )
+  const upfront = sum(
+    heads.filter((h) => h.frequency === 'annual' || h.frequency === 'one_time').map((h) => h.amountPaise),
+  )
+  const off = sum(concessions.map((c) => c.amountPaise))
+  if (off > spread + upfront) throw new FeeRuleError('The concessions are more than the fee.')
+  const fromSpread = Math.min(off, spread)
+  const net = splitPlan(spread - fromSpread, n)
+  net[0]! += upfront - (off - fromSpread)
+  const shares = concessions.map((c) => splitEvenly(c.amountPaise, n))
+  return ordered.map((inst, i) => {
+    const mine = concessions.map((c, k) => ({ ...c, amountPaise: shares[k]![i]! }))
+    return {
+      instalmentId: inst.id,
+      seq: inst.seq,
+      chargePaise: net[i]! + sum(mine.map((c) => c.amountPaise)),
+      concessions: mine,
+      netPaise: net[i]!,
+    }
+  })
+}
+
+// ── The ledger read back ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface LedgerLine {
+  id: string
+  type: LedgerEntryType
+  /** Positive: owed; negative: paid, conceded or credited. */
+  amountPaise: number
+  instalmentId: string | null
+  /** The day it counts from (ISO). */
+  effectiveOn: string
+  reversesEntryId: string | null
+  ruleId?: string | null
+}
+
+export interface AllocatedInstalment {
+  /** Null for what was brought forward (an opening balance). */
+  id: string | null
+  seq: number
+  name: string
+  dueDate: string
+  amountPaise: number
+  paidPaise: number
+  remainingPaise: number
+  status: FeeStatus
+  /** When the payment that completed it was made (paid instalments). */
+  paidOn: string | null
+}
+
+export interface LedgerReading {
+  /** Opening balance first (if any), then the instalments in order. */
+  instalments: AllocatedInstalment[]
+  /** The year's fee: charges less concessions, as the instalments ask for it (opening balance not included). */
+  annualFeePaise: number
+  /** Concessions by rule (positive amounts). */
+  concessions: { ruleId: string | null; amountPaise: number }[]
+  /** Owed from before School OS (net of reversals; negative: an advance). */
+  openingBalancePaise: number
+  /** Payments and credits applied to dues. */
+  paidPaise: number
+  /** Credit left after every due is paid. */
+  advancePaise: number
+  /** The sum of the ledger: positive is owed, negative is held for the family. */
+  balancePaise: number
+}
+
+/** The sum of the ledger: the only balance there is. */
+export function ledgerBalance(entries: readonly Pick<LedgerLine, 'amountPaise'>[]): number {
+  return sum(entries.map((e) => e.amountPaise))
+}
+
+/**
+ * Reads an account's ledger. Reversals cancel the entry they name. Charges and concessions belong to their instalment;
+ * a positive opening balance is a due of its own ("Brought forward", due on its date), the oldest; payments and
+ * advances are credits, applied to the dues in due-date order (FEE-2: oldest dues first), each due recording the day
+ * of the credit that completed it. Throws when the ledger can't be read (a reversal of an entry that isn't there, an
+ * entry for an instalment outside the plan) and when its figures don't add up to the sum of the ledger.
+ */
+export function allocateLedger(
+  plan: readonly PlanInstalment[],
+  entries: readonly LedgerLine[],
+  today: string,
+): LedgerReading {
+  const byId = new Map(entries.map((e) => [e.id, e]))
+  const cancelled = new Set<string>()
+  for (const e of entries) {
+    if (e.type !== 'reversal') continue
+    const original = e.reversesEntryId ? byId.get(e.reversesEntryId) : undefined
+    if (
+      !original ||
+      original.type === 'reversal' ||
+      cancelled.has(original.id) ||
+      original.amountPaise !== -e.amountPaise
+    ) {
+      throw new FeeRuleError('The ledger has a reversal that doesn’t match an entry.')
+    }
+    cancelled.add(original.id)
+    cancelled.add(e.id)
+  }
+  const live = entries.filter((e) => !cancelled.has(e.id))
+
+  const buckets = new Map(plan.map((p) => [p.id, 0]))
+  const concessions = new Map<string | null, number>()
+  type Due = { id: string | null; seq: number; name: string; dueDate: string; amount: number }
+  type Credit = { on: string; amount: number; key: string }
+  const dues: Due[] = []
+  const credits: Credit[] = []
+  let opening = 0
+  for (const e of live) {
+    if (e.type === 'charge' || e.type === 'concession') {
+      if (!e.instalmentId || !buckets.has(e.instalmentId)) {
+        throw new FeeRuleError('The ledger has an entry for an instalment outside the account’s plan.')
+      }
+      buckets.set(e.instalmentId, buckets.get(e.instalmentId)! + e.amountPaise)
+      if (e.type === 'concession') {
+        const rule = e.ruleId ?? null
+        concessions.set(rule, (concessions.get(rule) ?? 0) - e.amountPaise)
+      }
+    } else if (e.type === 'opening_balance') {
+      opening += e.amountPaise
+      if (e.amountPaise > 0) {
+        dues.push({ id: null, seq: 0, name: 'Brought forward', dueDate: e.effectiveOn, amount: e.amountPaise })
+      } else credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id })
+    } else if (e.type === 'imported_payment') {
+      if (e.amountPaise >= 0) throw new FeeRuleError('A payment must reduce what is owed.')
+      credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id })
+    } else {
+      throw new FeeRuleError(`The ledger has an entry of an unknown type: ${String(e.type)}.`)
+    }
+  }
+  let annual = 0
+  for (const p of plan) {
+    const amount = buckets.get(p.id)!
+    annual += amount
+    // An instalment conceded below nothing (it can't happen through the API) gives the rest back as a credit.
+    if (amount < 0) credits.push({ on: p.dueDate, amount: -amount, key: `~${p.id}` })
+    dues.push({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate, amount: Math.max(0, amount) })
+  }
+
+  // Oldest first: the brought-forward balances (seq 0) before an instalment due the same day.
+  dues.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.seq - b.seq)
+  credits.sort((a, b) => a.on.localeCompare(b.on) || a.key.localeCompare(b.key))
+  let c = 0
+  let left = credits[0]?.amount ?? 0
+  let paidTotal = 0
+  const instalments = dues.map((d): AllocatedInstalment => {
+    let remaining = d.amount
+    let paidOn: string | null = null
+    while (remaining > 0 && c < credits.length) {
+      const take = Math.min(remaining, left)
+      remaining -= take
+      left -= take
+      paidTotal += take
+      if (remaining === 0) paidOn = credits[c]!.on
+      if (left === 0) {
+        c++
+        left = credits[c]?.amount ?? 0
+      }
+    }
+    const status: FeeStatus = remaining === 0 ? 'paid' : d.dueDate < today ? 'overdue' : 'due'
+    return {
+      id: d.id,
+      seq: d.seq,
+      name: d.name,
+      dueDate: d.dueDate,
+      amountPaise: d.amount,
+      paidPaise: d.amount - remaining,
+      remainingPaise: remaining,
+      status,
+      paidOn: remaining === 0 && d.amount > 0 ? paidOn : null,
+    }
+  })
+  const advance = left + sum(credits.slice(c + 1).map((x) => x.amount))
+  const balance = ledgerBalance(entries)
+  // The figures must be the ledger's: what is still owed less what is held is exactly the sum of the entries.
+  if (sum(instalments.map((i) => i.remainingPaise)) - advance !== balance) {
+    throw new FeeRuleError('The fee account doesn’t add up to its ledger.')
+  }
+  return {
+    instalments,
+    annualFeePaise: annual,
+    concessions: [...concessions].map(([ruleId, amountPaise]) => ({ ruleId, amountPaise })),
+    openingBalancePaise: opening,
+    paidPaise: paidTotal,
+    advancePaise: advance,
+    balancePaise: balance,
+  }
+}
