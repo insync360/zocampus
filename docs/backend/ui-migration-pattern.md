@@ -97,7 +97,8 @@ must survive a dropped connection. What later modules can reuse:
   resent with that key on `online`, on every app open, when the signed-in person changes, and every 30 s while anything
   waits (`offline.ts`, installed from `main.tsx`). Only the person who saved an entry sends it: entries are filtered
   by user and school, and before each send the app asks `GET /me` who the server sees behind the browser's cookie
-  (another tab may have signed someone else in). A final answer (a 409 "someone else did it", a 4xx other than CSRF)
+  (another tab may have signed someone else in), in the role the entry was saved in. Teacher Today
+  prefetches the day's registers (kept for the school day) so a register opened after the network drops still opens. A final answer (a 409 "someone else did it", a 4xx other than CSRF)
   drops the entry and tells the user; an entry older than a week is dropped unsent, with a notice. The server side is a durable key on the record (`submission_key`), so a resend
   after the 24-hour key store has forgotten the key still finds the first write.
 - **Pending records in selectors:** a queued submission shows through the same selectors with `pending: true`

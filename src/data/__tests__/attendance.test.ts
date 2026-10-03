@@ -345,6 +345,23 @@ describe('submitting through a bad network (ATT-1)', () => {
     expect(server.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   })
 
+  it('a submission waits for the role it was marked in, and a reused key means it already went through', async () => {
+    const { server, queue } = await opened()
+    const actions = apiActions(server.api, new QueryClient(), queue, () => false)
+    await actions.submitAttendance(submitInput('k-role'))
+    expect((await queue.pending({ userId: 'stf-priya', school: 'aarambh' }))).toHaveLength(1)
+    // The same person, switched to another role in this tab: nothing is sent.
+    useSession.setState({ serverRole: 'admin' })
+    expect(await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)).toEqual([])
+    expect(server.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+    // Back as teacher: the server says the key was used for another form of the request (its first send went through).
+    useSession.setState({ serverRole: 'teacher' })
+    vi.spyOn(server.api, 'submit').mockRejectedValueOnce(new ApiError({ code: 'idempotency_key_reused', status: 422, message: 'used' }))
+    const outcomes = await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)
+    expect(outcomes.map((o) => o.kind)).toEqual(['resolved'])
+    expect(await queue.pending({ userId: 'stf-priya', school: 'aarambh' })).toEqual([])
+  })
+
   it('what counts as worth resending', () => {
     expect(isRetryable(new TypeError('Failed to fetch'))).toBe(true)
     expect(isRetryable(new ApiError({ code: 'network_error', status: 0, message: '' }))).toBe(true)

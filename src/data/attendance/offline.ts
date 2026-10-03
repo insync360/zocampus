@@ -17,6 +17,10 @@ function report(outcomes: FlushOutcome[]) {
   const who = queueIdentity()
   for (const o of outcomes) {
     if (o.item.userId !== who?.userId || o.item.school !== who.school) continue
+    if (o.kind === 'resolved') {
+      toast.info(translate('teacher', 'mark.sent'), { description: translate('teacher', 'mark.sentDesc', { register: o.item.label }) })
+      continue
+    }
     if (o.kind === 'expired') {
       toast.error(translate('teacher', 'mark.notSent', { register: o.item.label }), { description: translate('teacher', 'mark.expiredDesc') })
       continue

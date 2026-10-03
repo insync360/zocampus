@@ -302,6 +302,10 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       setReason(null)
     } catch (error) {
       toast.error(t('mark.correctFailed'), { description: actionErrorMessage(error) })
+      // The next save is a new request, checked against the register as it now is on the server (an earlier save
+      // may have gone through with its answer lost).
+      setCorrectionKey(newIdempotencyKey())
+      void queryClient.invalidateQueries({ queryKey: attendanceKeys.all })
     } finally {
       inFlight.current = false
       setSaving(false)

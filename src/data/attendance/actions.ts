@@ -88,10 +88,14 @@ export function submissionQueue(): SubmissionQueue {
  * Whether the person the server sees for this browser's cookie is `who` (GET /me, mapped to the app's user id as the
  * session store maps it). Throws when the server can't be reached.
  */
-export async function serverSeesSamePerson(who: Identity): Promise<boolean> {
+export async function serverSeesSamePerson(item: Pick<QueuedSubmission, 'userId' | 'school' | 'role'>): Promise<boolean> {
   try {
     const me = await api.get<MeResponse>('/v1/me')
-    return me.school.subdomain === who.school && userFromMe(me).user.id === who.userId
+    return (
+      me.school.subdomain === item.school &&
+      userFromMe(me).user.id === item.userId &&
+      (!item.role || me.activeRole === item.role)
+    )
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return false
     throw error
@@ -145,6 +149,7 @@ export function apiActions(
         key: input.key,
         userId: who.userId,
         school: who.school,
+        role: useSession.getState().serverRole ?? undefined,
         createdAt: new Date().toISOString(),
         attempts: 0,
         label: input.label,
@@ -202,12 +207,13 @@ export async function flushSavedSubmissions(
   const who = queueIdentity()
   if (!who) return []
   const generation = useAttendanceCache.getState().generation
-  const outcomes = await queue.flush(who, async (person) => {
+  const outcomes = await queue.flush(who, async (item) => {
     // This tab's session first (cheap), then the server's view of the browser's cookie (another tab may have
-    // signed someone else in).
+    // signed someone else in), in the role it was marked in.
     const here = queueIdentity()
-    if (here?.userId !== person.userId || here.school !== person.school) return false
-    return confirm(person)
+    if (here?.userId !== item.userId || here.school !== item.school) return false
+    if (item.role && useSession.getState().serverRole !== item.role) return false
+    return confirm(item)
   })
   // A sign-out or switch during the send: the answers belong to the previous person's cache, which is gone.
   if (useAttendanceCache.getState().generation !== generation) return outcomes

@@ -17,6 +17,8 @@ export interface QueuedSubmission {
   /** Who saved it, and in which school: only their session sends it. */
   userId: string
   school: string
+  /** The role it was marked in (a person with two roles sends it only in that one). */
+  role?: string
   createdAt: string
   attempts: number
   /** "10-A · Period 6", for messages about it. */
@@ -137,6 +139,8 @@ export type FlushOutcome =
   | { kind: 'taken'; item: QueuedSubmission; error: ApiError }
   /** Refused for good (no longer valid): dropped, with the reason. */
   | { kind: 'refused'; item: QueuedSubmission; error: unknown }
+  /** The server already has this submission's first answer under another form (its key was used): nothing to send. */
+  | { kind: 'resolved'; item: QueuedSubmission; error: ApiError }
   /** Saved longer than QUEUE_TTL_MS ago: dropped unsent. */
   | { kind: 'expired'; item: QueuedSubmission }
   /** Still offline (or the server is down): kept for the next try. */
@@ -157,7 +161,7 @@ export interface SubmissionQueueDeps {
  * Before each send: is the person the server sees for this browser's cookie still the one who saved the submission?
  * (Another tab may have signed someone else in.) Throws when it can't tell (offline): the item is kept.
  */
-export type ConfirmIdentity = (who: Identity) => Promise<boolean>
+export type ConfirmIdentity = (item: QueuedSubmission) => Promise<boolean>
 
 /** The queue: save, list and send (one flush per person at a time). */
 export function createSubmissionQueue({ store, send, now = Date.now }: SubmissionQueueDeps) {
@@ -176,7 +180,7 @@ export function createSubmissionQueue({ store, send, now = Date.now }: Submissio
       // Each send goes out with the browser's cookie: never send one person's register in someone else's session.
       let same: boolean
       try {
-        same = await confirm(who)
+        same = await confirm(item)
       } catch (error) {
         outcomes.push({ kind: 'kept', item, error })
         break
@@ -189,6 +193,10 @@ export function createSubmissionQueue({ store, send, now = Date.now }: Submissio
         if (isAlreadySubmitted(error)) {
           await store.remove(item.key)
           outcomes.push({ kind: 'taken', item, error })
+        } else if (error instanceof ApiError && error.code === 'idempotency_key_reused') {
+          // Only after the first send went through (a replay in another form): the register is already there.
+          await store.remove(item.key)
+          outcomes.push({ kind: 'resolved', item, error })
         } else if (isRetryable(error)) {
           await store.put({ ...item, attempts: item.attempts + 1 })
           outcomes.push({ kind: 'kept', item, error })

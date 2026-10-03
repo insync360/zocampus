@@ -12,7 +12,7 @@ import { useDataSource } from '@/data/source'
 import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
 import { bridgeFor } from '@/data/people/bridge'
 import { loadRoster, peopleKeys, StaleLoadError } from '@/data/people/loaders'
-import { apiIdOf } from '@/data/people/read'
+import { apiIdOf, cachedScopedSectionIds } from '@/data/people/read'
 import { attendanceApi, type AttendanceApi } from './api'
 import { openFrom, registerFrom, sectionIdsOf } from './normalize'
 import { attendanceToday, historyFrom } from './today'
@@ -150,12 +150,27 @@ export function usePrefetchRegisters(date: string, slots: { sectionId: string; p
   const key = slots.map((s) => `${s.sectionId}:${s.period ?? 0}`).join(',')
   useEffect(() => {
     if (source !== 'api' || !enabled) return
-    void client.prefetchQuery({ queryKey: peopleKeys.roster, queryFn: () => loadRoster() }).then(() => {
-      for (const s of slots) {
-        void client.prefetchQuery({ queryKey: attendanceKeys.open(s.sectionId, date, s.period), queryFn: () => loadOpenRegister(s.sectionId, date, s.period) })
+    void (async () => {
+      try {
+        // Kept for the school day (nothing on Today watches them, and the default is 5 minutes).
+        await client.fetchQuery({ queryKey: peopleKeys.roster, queryFn: () => loadRoster(), gcTime: PREFETCH_GC_MS })
+      } catch {
+        return // Without the roster the students can't be placed: MarkAttendance loads it when opened.
       }
-    })
+      // Her periods, and the morning register of each section she is class teacher of.
+      const morning = (cachedScopedSectionIds() ?? []).map((sectionId) => ({ sectionId, period: undefined }))
+      for (const s of [...slots, ...morning]) {
+        void client.prefetchQuery({
+          queryKey: attendanceKeys.open(s.sectionId, date, s.period),
+          queryFn: () => loadOpenRegister(s.sectionId, date, s.period),
+          gcTime: PREFETCH_GC_MS,
+        })
+      }
+    })()
     // The slots are listed by `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, enabled, date, key, client])
 }
+
+/** How long a prefetched register stays in memory: a school day. */
+const PREFETCH_GC_MS = 10 * 60 * 60 * 1000
