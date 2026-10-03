@@ -18,9 +18,14 @@ import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../att
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
 import {
+  bankDeposits,
   concessionRules,
+  dayClosings,
   feeAccounts,
   feeHeads,
+  feePayments,
+  feeReceiptCancellations,
+  feeReceipts,
   feeStructures,
   instalments,
   ledgerEntries,
@@ -668,6 +673,11 @@ const SEED_CHUNK = 500
 /** The fee tables, children first: deleted under the purge (migration 0017's guard is on each). */
 const FEE_TABLES = [
   ledgerEntries,
+  feeReceiptCancellations,
+  feeReceipts,
+  bankDeposits,
+  dayClosings,
+  feePayments,
   feeAccounts,
   studentRoutes,
   instalments,
@@ -682,8 +692,13 @@ const RESET_ORDER = [
   // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
   // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
   // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it
-  // refers to.
+  // refers to. The counter's records (Prompt 17) between: the ledger names the payments, the payments the accounts.
   ledgerEntries,
+  feeReceiptCancellations,
+  feeReceipts,
+  bankDeposits,
+  dayClosings,
+  feePayments,
   feeAccounts,
   studentRoutes,
   instalments,

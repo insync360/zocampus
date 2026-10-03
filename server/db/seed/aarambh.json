@@ -42125,6 +42125,10 @@
         "amount": 5000
       }
     ],
+    "receiptSeries": {
+      "financialYear": "2026-27",
+      "lastNumber": 335
+    },
     "priorPayments": [
       {
         "key": "pay-1",

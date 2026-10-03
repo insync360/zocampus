@@ -18,6 +18,9 @@ import {
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { useT } from '@/i18n'
+import { LoadGate } from '@/data/LoadGate'
+import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
+import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { DataTable, EmptyState, MoneyText, PageHeader, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { feeName, modeKey, PayFeesDialog } from '@/components/parent/PayFeesDialog'
@@ -31,8 +34,21 @@ const PAYMENT_STATUS: Record<Payment['status'], StatusKey> = {
 const daysUntil = (iso: string) => Math.round((parseISODate(iso).getTime() - parseISODate(TODAY_ISO).getTime()) / 86_400_000)
 const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 
-/** /parent/fees: summary + instalments (55%), fee structure + payment history (45%). */
-export default function ParentFees() {
+/**
+ * /parent/fees: summary + instalments (55%), fee structure + payment history (45%). In an API session the child's
+ * instalments and receipts come from the ledger (Prompt 17: what the counter collects shows here); the rest of the
+ * screen moves with Prompt 20.
+ */
+export default function ParentFeesPage() {
+  const loader = useChildFeeAccountLoader(useSelectedChildId())
+  return (
+    <LoadGate loader={loader}>
+      <ParentFees />
+    </LoadGate>
+  )
+}
+
+function ParentFees() {
   useLiveData()
   const t = useT('parentCore')
   const c = useT('common')
@@ -70,7 +86,8 @@ export default function ParentFees() {
   const paymentStatusLabel = (status: Payment['status']) =>
     status === 'success' ? t('fees.status.paid') : status === 'pending' ? c('status.pending') : t('fees.status.failed')
 
-  const payments = getPayments(child.id)
+  // A cancelled receipt (Prompt 17) isn't a payment the family made.
+  const payments = getPayments(child.id).filter((p) => !p.cancelled)
   const paidPct = account.annualFee ? Math.round((account.paid / account.annualFee) * 100) : 0
   const next = account.instalments.find((i) => instalmentRemaining(i) > 0)
   const nextPill = next ? duePill(next) : undefined
@@ -119,16 +136,18 @@ export default function ParentFees() {
       header: t('fees.col.receipt'),
       hideable: false,
       align: 'right',
-      cell: (p) => (
-        <span className="inline-flex gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label={t('fees.downloadReceiptNo', { no: p.receiptNo })} onClick={() => downloadReceipt(p.receiptNo)}>
-            <Download />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={t('fees.viewReceiptNo', { no: p.receiptNo })} onClick={() => navigate(`/print/receipt/${p.id}`)}>
-            <Eye />
-          </Button>
-        </span>
-      ),
+      // A payment made before School OS (API sessions) has no receipt to download or view.
+      cell: (p) =>
+        p.receiptNo ? (
+          <span className="inline-flex gap-1">
+            <Button variant="ghost" size="icon-sm" aria-label={t('fees.downloadReceiptNo', { no: p.receiptNo })} onClick={() => downloadReceipt(p.receiptNo)}>
+              <Download />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label={t('fees.viewReceiptNo', { no: p.receiptNo })} onClick={() => navigate(`/print/receipt/${p.id}`)}>
+              <Eye />
+            </Button>
+          </span>
+        ) : null,
     },
   ]
 
@@ -238,7 +257,7 @@ export default function ParentFees() {
                             : t('fees.dueOn', { date: dayMonth(inst.dueDate) })}
                       </p>
                     </div>
-                    {paid ? (
+                    {paid && inst.receiptNo ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <Button size="sm" variant="outline" onClick={() => downloadReceipt(inst.receiptNo)}>
                           <Download />
@@ -248,7 +267,7 @@ export default function ParentFees() {
                           {c('view')}
                         </Button>
                       </div>
-                    ) : (
+                    ) : paid ? null : (
                       <div className="flex flex-wrap items-center gap-2">
                         {pill && (
                           <StatusPill variant={pill.variant} size="sm">

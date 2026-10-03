@@ -33,6 +33,8 @@ export const ERROR_STATUS = {
   subdomain_taken: 409,
   // The timetable (Prompt 12): a save would put a teacher in two classes at once.
   timetable_clash: 409,
+  // The fee counter (Prompt 17): today's counter is closed, so it takes no more collections today.
+  counter_closed: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

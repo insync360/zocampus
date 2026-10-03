@@ -1,0 +1,393 @@
+// The fee counter (Prompt 17; PRD FEE-2, FEE-3, FEE-4): taking a payment and issuing its receipt, cancelling a
+// receipt, and reading receipts back. Every function takes a SchoolScope (one transaction, one school).
+//
+// collectPayment, in the caller's one transaction:
+//   1. a replayed Idempotency-Key finds its first payment (and nothing else happens);
+//   2. the counter day: a shared advisory lock on (school, today) that closeDay takes exclusively, then "is today
+//      closed?": a collection either commits before the day closes (and is in its totals) or sees the closing and is
+//      refused;
+//   3. the student's account this year, locked (lockAccounts), read from its ledger (allocateLedger) and the payment
+//      split over the oldest dues first (allocatePayment; more than is owed is refused: credits are Prompt 18's);
+//   4. the receipt number, last, from number_series under SELECT ... FOR UPDATE: the row stays locked until commit,
+//      so two collections never get the same number, and a collection that fails after taking one rolls the
+//      increment back with everything else: numbers are gapless;
+//   5. the payment, its receipt and one ledger entry per due it paid. The caller audits and stores the idempotent
+//      response in the same transaction.
+//
+// Cancelling a receipt appends a cancellation row and one reversal entry per payment entry (same transaction, the
+// account locked): the balance is back where it was, the receipt stays (shown as cancelled) and its number is spent.
+import { and, eq, sql } from 'drizzle-orm'
+import { allocatePayment, FeeRuleError, paymentPartLabel, rupeesOfPaise } from '@shared/fee-ledger'
+import { COUNTER_MODE_NEEDS, type ApiReceipt, type CounterMode, type InstrumentStatus } from '@shared/fee-counter'
+import { formatSeriesNumber, DEFAULT_NUMBER_FORMATS } from '@shared/onboarding'
+import type { PaymentMode } from '@shared/types/fees'
+import { feeAccounts, feePayments, feeReceiptCancellations, feeReceipts, ledgerEntries } from '../db/fees-schema'
+import type { SchoolScope } from '../db/school-scope'
+import { academicYearOf, istDateOf } from '../lib/clock'
+import { AppError } from '../lib/errors'
+import { uuidv7 } from '../lib/uuid'
+import { accountReading, lockAccounts } from './accounts'
+import { feeYear, type FeeActor } from './setup'
+
+export interface CollectInput {
+  /** The API's student id. */
+  studentId: string
+  amountPaise: number
+  mode: CounterMode
+  reference?: string | null
+  bank?: string | null
+  remarks?: string | null
+  actor: FeeActor
+  /** The request's Idempotency-Key (kept on the payment). */
+  idempotencyKey: string | null
+  now: Date
+}
+
+/** The counter's day lock: collections share it, closing the day takes it alone. */
+export async function lockCounterDay({ tx, schoolId }: SchoolScope, day: string, exclusive: boolean): Promise<void> {
+  const fn = exclusive ? sql`pg_advisory_xact_lock` : sql`pg_advisory_xact_lock_shared`
+  await tx.execute(sql`SELECT ${fn}(hashtext(${`fees.counter-day:${schoolId}`}), hashtext(${day}))`)
+}
+
+/** The day's closing, if the counter has closed it. */
+export async function closingOn({ tx }: SchoolScope, day: string) {
+  const { rows } = await tx.execute<{ id: string; closed_at: Date | string; closed_by_name: string }>(
+    sql`SELECT id, closed_at, closed_by_name FROM day_closings WHERE closed_on = ${day}`,
+  )
+  return rows[0] ?? null
+}
+
+const blankToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null)
+
+/** Checks what the mode must carry, as the database's CHECKs do (a clear message instead of a constraint error). */
+function checkMode(mode: CounterMode, reference: string | null, bank: string | null) {
+  const needs = COUNTER_MODE_NEEDS[mode]
+  if (needs.reference && !reference) {
+    const what = { cheque: 'cheque number', dd: 'DD number', upi: 'UPI transaction ID', card: 'card approval code' }
+    throw new AppError('bad_request', `Enter the ${what[mode as Exclude<CounterMode, 'cash'>]}.`)
+  }
+  if (needs.bank && !bank) throw new AppError('bad_request', 'Enter the bank name.')
+  if (!needs.bank && bank) throw new AppError('bad_request', 'Only cheques and DDs carry a bank.')
+  if (mode === 'cash' && reference) throw new AppError('bad_request', 'A cash payment has no reference.')
+}
+
+/** Takes the next number of the school's receipt series for a financial year (the row stays locked until commit). */
+async function takeReceiptNumber(
+  { tx, schoolId }: SchoolScope,
+  financialYear: string,
+): Promise<{ seq: number; no: string }> {
+  // The first receipt of a financial year opens its series (concurrent openers: one inserts, the rest find it).
+  await tx.execute(sql`
+    INSERT INTO number_series (id, school_id, kind, financial_year, next_value)
+    VALUES (${uuidv7()}, ${schoolId}, 'receipt', ${financialYear}, 1)
+    ON CONFLICT (school_id, kind, financial_year) DO NOTHING`)
+  const { rows } = await tx.execute<{ id: string; next_value: string }>(sql`
+    SELECT id, next_value FROM number_series WHERE kind = 'receipt' AND financial_year = ${financialYear} FOR UPDATE`)
+  const series = rows[0]
+  if (!series) throw new Error('takeReceiptNumber: the series row is missing after its insert')
+  await tx.execute(sql`UPDATE number_series SET next_value = next_value + 1 WHERE id = ${series.id}`)
+  const { rows: formats } = await tx.execute<{ format: string | null }>(
+    sql`SELECT number_formats ->> 'receipt' AS format FROM schools WHERE id = ${schoolId}`,
+  )
+  const seq = Number(series.next_value)
+  return { seq, no: formatSeriesNumber(formats[0]?.format ?? DEFAULT_NUMBER_FORMATS.receipt, financialYear, seq) }
+}
+
+/** A payment's receipt, by the payment's Idempotency-Key. */
+async function receiptOfKey({ tx }: SchoolScope, key: string) {
+  const { rows } = await tx.execute<{
+    receipt_id: string
+    student_id: string
+    amount_paise: string
+    mode: PaymentMode
+  }>(sql`
+    SELECT r.id AS receipt_id, a.student_id, p.amount_paise, p.mode
+      FROM fee_payments p JOIN fee_receipts r ON r.payment_id = p.id JOIN fee_accounts a ON a.id = p.account_id
+     WHERE p.idempotency_key = ${key}`)
+  return rows[0] ?? null
+}
+
+/**
+ * Takes a payment at the counter and issues its receipt (see the file header). Returns the receipt, and whether it
+ * was already taken under this Idempotency-Key (nothing new written).
+ */
+export async function collectPayment(
+  scope: SchoolScope,
+  input: CollectInput,
+): Promise<{ receipt: ApiReceipt; replayed: boolean }> {
+  const { tx, schoolId } = scope
+  if (input.idempotencyKey) {
+    const earlier = await receiptOfKey(scope, input.idempotencyKey)
+    if (earlier) {
+      if (
+        earlier.student_id !== input.studentId ||
+        Number(earlier.amount_paise) !== input.amountPaise ||
+        earlier.mode !== input.mode
+      ) {
+        throw new AppError('idempotency_key_reused', 'This Idempotency-Key was already used for a different payment.')
+      }
+      return { receipt: (await readReceipt(scope, earlier.receipt_id))!, replayed: true }
+    }
+  }
+  const reference = blankToNull(input.reference)
+  const bank = blankToNull(input.bank)
+  const remarks = blankToNull(input.remarks)
+  checkMode(input.mode, reference, bank)
+
+  const today = istDateOf(input.now)
+  await lockCounterDay(scope, today, false)
+  const closed = await closingOn(scope, today)
+  if (closed) {
+    throw new AppError(
+      'counter_closed',
+      `Today’s counter was closed by ${closed.closed_by_name}. Collections resume tomorrow.`,
+    )
+  }
+
+  const year = await feeYear(scope)
+  if (!year) throw new AppError('not_found', 'Set up the current year first.')
+  const [account] = await tx
+    .select()
+    .from(feeAccounts)
+    .where(and(eq(feeAccounts.studentId, input.studentId), eq(feeAccounts.academicYearId, year.id)))
+  if (!account) throw new AppError('not_found', 'This student has no fee account this year.')
+  await lockAccounts(scope, [account.id])
+  const { reading, structure } = await accountReading(scope, account, year.id, today)
+  let parts
+  try {
+    parts = allocatePayment(reading, input.amountPaise)
+  } catch (error) {
+    if (error instanceof FeeRuleError) throw new AppError('bad_request', error.message)
+    throw error
+  }
+
+  // Last: the number, held under the series row's lock until this transaction ends.
+  const financialYear = academicYearOf(today)
+  const number = await takeReceiptNumber(scope, financialYear)
+
+  const paymentId = uuidv7(input.now.getTime())
+  const receiptId = uuidv7(input.now.getTime())
+  await tx.insert(feePayments).values({
+    id: paymentId,
+    schoolId,
+    accountId: account.id,
+    amountPaise: input.amountPaise,
+    mode: input.mode,
+    channel: 'counter',
+    reference,
+    bank,
+    remarks,
+    paidOn: today,
+    collectedAt: input.now,
+    collectedBy: input.actor.userId,
+    collectedByName: input.actor.name,
+    idempotencyKey: input.idempotencyKey,
+  })
+  const lines = parts.map((p) => ({ label: paymentPartLabel(p), amountPaise: p.amountPaise }))
+  const head = lines.map((l) => l.label).join(', ')
+  await tx.insert(feeReceipts).values({
+    id: receiptId,
+    schoolId,
+    paymentId,
+    financialYear,
+    seq: number.seq,
+    receiptNo: number.no,
+    issuedOn: today,
+    lines,
+    head: head.slice(0, 200),
+    balanceAfterPaise: reading.balancePaise - input.amountPaise,
+  })
+  await tx.insert(ledgerEntries).values(
+    parts.map((p) => ({
+      id: uuidv7(input.now.getTime()),
+      schoolId,
+      accountId: account.id,
+      entryType: 'payment' as const,
+      amountPaise: -p.amountPaise,
+      instalmentId: p.instalmentId,
+      structureId: p.instalmentId ? structure.id : null,
+      effectiveOn: today,
+      description: `${paymentPartLabel(p)} · receipt ${number.no}`.slice(0, 200),
+      paymentId,
+      createdBy: input.actor.userId,
+      createdByName: input.actor.name,
+    })),
+  )
+  return { receipt: (await readReceipt(scope, receiptId))!, replayed: false }
+}
+
+export interface CancelInput {
+  receiptId: string
+  reason: string
+  actor: FeeActor
+  now: Date
+}
+
+/** Cancels a receipt (see the file header). 404 for no such receipt, 409 when it is already cancelled. */
+export async function cancelReceipt(
+  scope: SchoolScope,
+  input: CancelInput,
+): Promise<{ before: ApiReceipt; after: ApiReceipt }> {
+  const { tx, schoolId } = scope
+  const reason = input.reason.trim()
+  if (reason.length < 5) throw new AppError('bad_request', 'Say why the receipt is cancelled.')
+  const before = await readReceipt(scope, input.receiptId)
+  if (!before) throw new AppError('not_found', 'No such receipt.')
+  const { rows } = await tx.execute<{ payment_id: string; account_id: string }>(sql`
+    SELECT p.id AS payment_id, p.account_id FROM fee_receipts r JOIN fee_payments p ON p.id = r.payment_id
+     WHERE r.id = ${input.receiptId}`)
+  const { payment_id: paymentId, account_id: accountId } = rows[0]!
+  await lockAccounts(scope, [accountId])
+  // Under the account's lock: a cancellation that committed meanwhile is seen here.
+  const { rows: done } = await tx.execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM fee_receipt_cancellations WHERE receipt_id = ${input.receiptId}`,
+  )
+  if (done[0]!.n > 0) throw new AppError('conflict', `Receipt ${before.receiptNo} is already cancelled.`)
+  const today = istDateOf(input.now)
+  await tx.insert(feeReceiptCancellations).values({
+    id: uuidv7(input.now.getTime()),
+    schoolId,
+    receiptId: input.receiptId,
+    reason,
+    cancelledOn: today,
+    cancelledAt: input.now,
+    cancelledBy: input.actor.userId,
+    cancelledByName: input.actor.name,
+  })
+  const entries = await tx
+    .select()
+    .from(ledgerEntries)
+    .where(and(eq(ledgerEntries.paymentId, paymentId), eq(ledgerEntries.entryType, 'payment')))
+  if (!entries.length) throw new Error(`cancelReceipt: receipt ${input.receiptId} has no payment entries`)
+  await tx.insert(ledgerEntries).values(
+    entries.map((e) => ({
+      id: uuidv7(input.now.getTime()),
+      schoolId,
+      accountId,
+      entryType: 'reversal' as const,
+      amountPaise: -e.amountPaise,
+      effectiveOn: today,
+      description: `Receipt ${before.receiptNo} cancelled (${rupeesOfPaise(-e.amountPaise)})`.slice(0, 200),
+      reversesEntryId: e.id,
+      reversedAmountPaise: e.amountPaise,
+      reversedEntryType: 'payment' as const,
+      reason: reason.slice(0, 500),
+      createdBy: input.actor.userId,
+      createdByName: input.actor.name,
+    })),
+  )
+  return { before, after: (await readReceipt(scope, input.receiptId))! }
+}
+
+type ReceiptRow = {
+  id: string
+  receipt_no: string
+  financial_year: string
+  issued_on: string
+  lines: { label: string; amountPaise: number }[]
+  head: string
+  balance_after_paise: string
+  amount_paise: string
+  mode: PaymentMode
+  reference: string | null
+  bank: string | null
+  remarks: string | null
+  collected_at: Date | string
+  collected_by_name: string
+  student_id: string
+  first_name: string
+  last_name: string | null
+  admission_no: string
+  section_label: string | null
+  roll_no: number | null
+  guardian_name: string | null
+  cancel_reason: string | null
+  cancelled_by_name: string | null
+  cancelled_at: Date | string | null
+  day_closed: boolean
+}
+
+/** Receipts with everything the dialog and the print page show. `where` picks them. */
+async function receiptRows({ tx }: SchoolScope, where: ReturnType<typeof sql>): Promise<ReceiptRow[]> {
+  const { rows } = await tx.execute<ReceiptRow>(sql`
+    SELECT r.id, r.receipt_no, r.financial_year, r.issued_on::text AS issued_on, r.lines, r.head,
+           r.balance_after_paise, p.amount_paise, p.mode, p.reference, p.bank, p.remarks, p.collected_at,
+           p.collected_by_name, s.id AS student_id, s.first_name, s.last_name, s.admission_no,
+           (SELECT c.name || '-' || sec.name FROM enrolments e JOIN sections sec ON sec.id = e.section_id
+              JOIN classes c ON c.id = sec.class_id
+             WHERE e.student_id = s.id AND e.academic_year_id = a.academic_year_id
+             ORDER BY (e.status = 'active') DESC, e.starts_on DESC LIMIT 1) AS section_label,
+           (SELECT e.roll_no FROM enrolments e
+             WHERE e.student_id = s.id AND e.academic_year_id = a.academic_year_id
+             ORDER BY (e.status = 'active') DESC, e.starts_on DESC LIMIT 1) AS roll_no,
+           (SELECT g.name FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+             WHERE sg.student_id = s.id ORDER BY sg.is_primary DESC, g.name LIMIT 1) AS guardian_name,
+           x.reason AS cancel_reason, x.cancelled_by_name, x.cancelled_at,
+           EXISTS (SELECT 1 FROM day_closings d WHERE d.closed_on = p.paid_on) AS day_closed
+      FROM fee_receipts r
+      JOIN fee_payments p ON p.id = r.payment_id
+      JOIN fee_accounts a ON a.id = p.account_id
+      JOIN students s ON s.id = a.student_id
+      LEFT JOIN fee_receipt_cancellations x ON x.receipt_id = r.id
+     WHERE ${where}
+     ORDER BY p.collected_at DESC, r.seq DESC`)
+  return rows
+}
+
+function toApiReceipt(r: ReceiptRow): ApiReceipt {
+  const instrument = r.mode === 'cheque' || r.mode === 'dd'
+  return {
+    id: r.id,
+    receiptNo: r.receipt_no,
+    financialYear: r.financial_year,
+    issuedOn: r.issued_on,
+    issuedAt: new Date(r.collected_at).toISOString(),
+    student: {
+      id: r.student_id,
+      name: [r.first_name, r.last_name].filter(Boolean).join(' '),
+      admissionNo: r.admission_no,
+      sectionLabel: r.section_label,
+      rollNo: r.roll_no,
+      guardianName: r.guardian_name,
+    },
+    amountPaise: Number(r.amount_paise),
+    mode: r.mode,
+    channel: 'counter',
+    reference: r.reference,
+    bank: r.bank,
+    remarks: r.remarks,
+    collectedByName: r.collected_by_name,
+    head: r.head,
+    lines: r.lines.map((l) => ({ label: l.label, amountPaise: Number(l.amountPaise) })),
+    balanceAfterPaise: Number(r.balance_after_paise),
+    status: r.cancel_reason === null ? 'issued' : 'cancelled',
+    cancellation:
+      r.cancel_reason === null
+        ? null
+        : {
+            reason: r.cancel_reason,
+            byName: r.cancelled_by_name ?? '',
+            at: new Date(r.cancelled_at!).toISOString(),
+          },
+    instrumentStatus: instrument ? ((r.day_closed ? 'in_clearing' : 'received') satisfies InstrumentStatus) : null,
+  }
+}
+
+/** One receipt; null when there is none. */
+export async function readReceipt(scope: SchoolScope, id: string): Promise<ApiReceipt | null> {
+  const rows = await receiptRows(scope, sql`r.id = ${id}`)
+  return rows[0] ? toApiReceipt(rows[0]) : null
+}
+
+/** Every receipt issued on a day, newest first (cancelled ones included). */
+export async function receiptsOn(scope: SchoolScope, day: string): Promise<ApiReceipt[]> {
+  return (await receiptRows(scope, sql`r.issued_on = ${day}`)).map(toApiReceipt)
+}
+
+/** The student a receipt is for (the scope check of a parent reading one). */
+export async function receiptStudent({ tx }: SchoolScope, id: string): Promise<string | null> {
+  const { rows } = await tx.execute<{ student_id: string }>(sql`
+    SELECT a.student_id FROM fee_receipts r JOIN fee_payments p ON p.id = r.payment_id
+      JOIN fee_accounts a ON a.id = p.account_id WHERE r.id = ${id}`)
+  return rows[0]?.student_id ?? null
+}

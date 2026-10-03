@@ -43,6 +43,8 @@ import { Button } from '@/components/ui/button'
 import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
+import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
+import { combineLoaders } from '@/data/loader'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { attendanceToday } from '@/data/attendance/today'
 import { BusPanel } from './BusPanel'
@@ -78,8 +80,10 @@ interface FeedItem {
 
 /** /parent: the selected child's day. Everything follows the child switcher in the sidebar. */
 export default function ParentHomePage() {
-  // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API.
-  const loader = useChildAttendanceLoader(useSelectedChildId())
+  // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API. Prompt 17: the
+  // child's fee account (the fees tile and the pay button) from the ledger.
+  const childId = useSelectedChildId()
+  const loader = combineLoaders(useChildAttendanceLoader(childId), useChildFeeAccountLoader(childId))
   return (
     <LoadGate loader={loader}>
       <ParentHome />

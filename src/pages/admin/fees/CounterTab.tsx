@@ -16,7 +16,6 @@ import {
   getStudent,
   searchAll,
   sectionLabel,
-  TODAY_ISO,
   type FeeAccount,
   type FeeInstalment,
   type Payment,
@@ -24,6 +23,12 @@ import {
   type Student,
 } from '@/mock'
 import { useDataStore, useSession } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { LoadGate } from '@/data/LoadGate'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useCounterActions } from '@/data/fees/counter-actions'
+import { useCounterLoader } from '@/data/fees/counter-loaders'
+import { feesToday } from '@/data/fees/counter-read'
 import { Avatar, EmptyState, MoneyText, SectionCard, StatusPill, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -52,24 +57,45 @@ const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 function instalmentPill(i: FeeInstalment): { variant: StatusKey; label: string } {
   const remaining = instalmentRemaining(i)
   if (!remaining) return { variant: 'good', label: 'Paid' }
-  if (i.dueDate < TODAY_ISO) return { variant: 'bad', label: 'Overdue' }
+  const today = feesToday()
+  if (i.dueDate < today) return { variant: 'bad', label: 'Overdue' }
   if ((i.paidAmount ?? 0) > 0) return { variant: 'warn', label: 'Part paid' }
-  const days = Math.round((parseISODate(i.dueDate).getTime() - parseISODate(TODAY_ISO).getTime()) / 86_400_000)
+  const days = Math.round((parseISODate(i.dueDate).getTime() - parseISODate(today).getTime()) / 86_400_000)
   if (days <= 7) return { variant: 'warn', label: days === 0 ? 'Due today' : `Due in ${days} ${days === 1 ? 'day' : 'days'}` }
   return { variant: 'neutral', label: 'Not due yet' }
 }
 
-/** Counter: find a student (left) and collect fees with a receipt (right). ?student= preselects. */
+/** The student ?student= names: an id, or an admission number. */
+function studentOfParam(param: string): Student | undefined {
+  return getStudent(param) ?? useDataStore.getState().students.find((s) => s.admissionNo === param)
+}
+
+/**
+ * Counter: find a student (left) and collect fees with a receipt (right). ?student= preselects. In an API session it
+ * loads the students, today's counter and the chosen student's account (Prompt 17).
+ */
 export function CounterTab() {
+  const [params] = useSearchParams()
+  const loader = useCounterLoader(studentOfParam(params.get('student') ?? '')?.id)
+  return (
+    <LoadGate loader={loader}>
+      <CounterScreen />
+    </LoadGate>
+  )
+}
+
+function CounterScreen() {
   const [params, setParams] = useSearchParams()
   const [, setTab] = useTabParam('counter')
   const [receipt, setReceipt] = useState<{ open: boolean; payment?: Payment }>({ open: false })
 
   const param = params.get('student') ?? ''
-  const student = getStudent(param) ?? useDataStore.getState().students.find((s) => s.admissionNo === param)
+  const student = studentOfParam(param)
   const account = student ? getFeeAccount(student.id) : undefined
   const closing = getDayClosing()
   const today = getCollections()
+  // A cancelled receipt stays on the list, marked, but doesn't count.
+  const counted = today.filter((p) => !p.cancelled)
 
   function selectStudent(id: string | null) {
     setParams(
@@ -112,7 +138,7 @@ export function CounterTab() {
               <div className="min-w-0 flex-1">
                 <h2 className="text-base font-bold text-ink">Today's counter is closed</h2>
                 <p className="mt-1 text-sm text-ink3">
-                  {getStaff(closing.closedBy)?.name ?? 'The cashier'} closed the day at {formatTime(closing.closedAt)}. Today's counter entries are locked, so
+                  {closing.closedByName ?? getStaff(closing.closedBy)?.name ?? 'The cashier'} closed the day at {formatTime(closing.closedAt)}. Today's counter entries are locked, so
                   collections resume tomorrow.
                 </p>
                 <Button variant="outline" className="mt-3" onClick={() => setTab('day-end')}>
@@ -152,7 +178,7 @@ export function CounterTab() {
 
         <SectionCard
           title="Today's receipts"
-          aside={`${today.length} · ${formatINR(today.reduce((s, p) => s + p.amount, 0))}`}
+          aside={`${counted.length} · ${formatINR(counted.reduce((s, p) => s + p.amount, 0))}`}
           action={
             <Button variant="ghost" size="sm" onClick={() => setTab('day-end')}>
               Day-end
@@ -180,12 +206,18 @@ export function CounterTab() {
                     >
                       <span className="w-24 shrink-0 text-sm font-semibold text-ink tabular-nums">{p.receiptNo}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-ink">{s ? fullName(s) : p.studentId}</span>
+                        <span className="block truncate text-sm text-ink">{s ? fullName(s) : (p.party?.name ?? p.studentId)}</span>
                         <span className="block truncate text-xs text-ink3">
                           {PAYMENT_MODE_LABEL[p.mode]} · {p.time ? formatTime(p.time) : cashierOf(p)}
                         </span>
                       </span>
-                      <MoneyText amount={p.amount} />
+                      {p.cancelled ? (
+                        <StatusPill variant="bad" size="sm">
+                          Cancelled
+                        </StatusPill>
+                      ) : (
+                        <MoneyText amount={p.amount} />
+                      )}
                     </button>
                   </li>
                 )
@@ -423,17 +455,25 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
               <ul className="divide-y divide-line rounded-control border border-line">
                 {payments.map((p) => (
                   <li key={p.id}>
+                    {/* A payment made before School OS has no receipt to open (the API's ledger, Prompt 17). */}
                     <button
                       type="button"
-                      onClick={() => onViewReceipt(p)}
-                      aria-label={`View receipt ${p.receiptNo}`}
-                      className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm hover:bg-paper2"
+                      onClick={() => p.receiptNo && onViewReceipt(p)}
+                      disabled={!p.receiptNo}
+                      aria-label={p.receiptNo ? `View receipt ${p.receiptNo}` : `${p.head}, no School OS receipt`}
+                      className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm hover:bg-paper2 disabled:cursor-default disabled:hover:bg-transparent"
                     >
-                      <span className="w-24 shrink-0 font-semibold text-ink tabular-nums">{p.receiptNo}</span>
+                      <span className="w-24 shrink-0 font-semibold text-ink tabular-nums">{p.receiptNo || '—'}</span>
                       <span className="min-w-0 flex-1 truncate text-ink3">
                         {dayMonth(p.date)} · {p.head} · {PAYMENT_MODE_LABEL[p.mode]}
                       </span>
-                      <MoneyText amount={p.amount} className="font-medium" />
+                      {p.cancelled ? (
+                        <StatusPill variant="bad" size="sm">
+                          Cancelled
+                        </StatusPill>
+                      ) : (
+                        <MoneyText amount={p.amount} className="font-medium" />
+                      )}
                     </button>
                   </li>
                 ))}
@@ -448,7 +488,10 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
 
 function CollectForm({ student, account, onCollected }: { student: Student; account: FeeAccount; onCollected: (p: Payment) => void }) {
   const user = useSession((s) => s.currentUser)
-  const collectAtCounter = useDataStore((s) => s.collectAtCounter)
+  const { collectAtCounter } = useCounterActions()
+  // One key per opening of the form: a retried submit (a double click, a dropped answer) never takes the money twice.
+  const [idempotencyKey] = useState(newIdempotencyKey)
+  const [saving, setSaving] = useState(false)
   const next = account.instalments.find((i) => instalmentRemaining(i) > 0)
   const nextAmount = next ? instalmentRemaining(next) : account.due
 
@@ -470,17 +513,24 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
   const valid = !errors.amount && !errors.reference && !errors.bank
   const chips: [string, number][] = next && nextAmount !== account.due ? [[next.name, nextAmount], ['Full due', account.due]] : [['Full due', account.due]]
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (!valid) return
-    const payment = collectAtCounter({ studentId: student.id, amount, mode, reference, bank, remarks, collectedBy: user?.id ?? '' })
-    if (!payment) {
-      toast.error('Could not collect', { description: 'Nothing is due on this account.' })
-      return
+    if (!valid || saving) return
+    setSaving(true)
+    try {
+      const payment = await collectAtCounter({ studentId: student.id, amount, mode, reference, bank, remarks, collectedBy: user?.id ?? '' }, idempotencyKey)
+      if (!payment) {
+        toast.error('Could not collect', { description: 'Nothing is due on this account.' })
+        return
+      }
+      toast.success(`Fee collected ${formatINR(payment.amount)}`, { description: `${payment.receiptNo} · ${fullName(student)}` })
+      onCollected(payment)
+    } catch (error) {
+      toast.error('Could not collect', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
     }
-    toast.success(`Fee collected ${formatINR(payment.amount)}`, { description: `${payment.receiptNo} · ${fullName(student)}` })
-    onCollected(payment)
   }
 
   return (
@@ -604,7 +654,7 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
       </div>
 
       <footer className="border-t border-line px-5 py-4">
-        <Button type="submit" size="lg" className="w-full">
+        <Button type="submit" size="lg" className="w-full" disabled={saving}>
           Collect {amount ? formatINR(amount) : ''}
         </Button>
       </footer>

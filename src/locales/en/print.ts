@@ -41,6 +41,7 @@ export default {
   'receipt.paidToDate': 'Paid to date',
   'receipt.balance': 'Balance due',
   'receipt.cut': 'Cut here',
+  'receipt.cancelled': 'CANCELLED · this receipt is not valid',
 
   // Payslip
   'payslip.doc': 'Payslip for {month}',

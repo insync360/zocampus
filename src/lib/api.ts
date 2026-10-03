@@ -41,6 +41,7 @@ export type ApiErrorCode =
   | 'module_unavailable'
   | 'subdomain_taken'
   | 'timetable_clash'
+  | 'counter_closed'
   | 'school_suspended'
   | 'payload_too_large'
   | 'unsupported_media_type'

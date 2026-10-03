@@ -7,17 +7,17 @@
 //   PUT  /fees/route-fees/:id               finance.edit, whole school   a route's annual fee
 //   POST /fees/accounts/generate            finance.edit, whole school   an account for every enrolled student without
 //                                                                        one this year (or one class's)
-//   GET  /fees/accounts/:studentId?year=    finance.view + fee_dues,     a student's account, read from the ledger
-//                                           whole school
+//   GET  /fees/accounts/:studentId?year=    finance.view + fee_dues,     a student's account, read from the ledger,
+//                                           whole school or a parent's   with its payments and receipts (Prompt 17)
+//                                           own children
 //
 // Every write is idempotent (Idempotency-Key), one transaction, and audited in it. Changes to a structure or a route
 // fee apply to accounts generated afterwards: accounts already made keep their charges (the ledger is append-only).
-// Parents' own fee screen arrives with Prompt 20.
+// Parents read their own children's accounts (Prompt 17); their own fee screen arrives with Prompt 20.
 import { Hono } from 'hono'
 import { canSeeField } from '@shared/permissions'
 import type { ApiClassFees } from '@shared/fee-setup'
 import { audit, auditContextOf } from '../audit/audit'
-import { principalOf } from '../auth/principal'
 import { findUserById } from '../auth/users'
 import { generateAccounts, readAccount } from '../fees/accounts'
 import {
@@ -33,7 +33,7 @@ import {
 } from '../fees/setup'
 import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
-import { permission, withSchoolFor } from '../http/permission'
+import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -211,14 +211,22 @@ export function feeRoutes() {
 
   r.get(
     '/fees/accounts/:studentId',
-    permission('finance.view', { scope: 'school-only' }),
+    // A parent reads their own children's (Prompt 17: the parent portal shows what the counter collected).
+    permission('finance.view'),
     validate('param', studentParam),
     validate('query', yearQuery),
     async (c) => {
       const { studentId } = c.req.valid('param')
       const { year } = c.req.valid('query')
+      // Someone else's child is "not found", with no hint that the student exists.
+      const principal = await authorize(c, 'finance.view', { studentId }).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === 'forbidden') {
+          throw new AppError('not_found', 'This student has no fee account for that year.')
+        }
+        throw error
+      })
       // An account is nothing but dues: a role without the fee_dues field rule sees none of it.
-      if (!canSeeField(await principalOf(c), 'fee_dues')) {
+      if (!canSeeField(principal, 'fee_dues')) {
         throw new AppError('forbidden', 'Your role can’t see fee dues.')
       }
       const { clock } = c.var.deps
