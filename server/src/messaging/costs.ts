@@ -3,7 +3,7 @@
 //
 //   paidSpendThisMonth   SUM(billed_paise) of the school's message_log rows in the current IST month, plus the live
 //                        spend holds of dispatches still sending. Only paid school messages ever carry a billed amount
-//                        (migration 0017's CHECK), so codes and invites never count.
+//                        (migration 0016's CHECK), so codes and invites never count.
 //   holdSpend / releaseHold  reserve a dispatch's billed estimate before it sends, release it when its rows are logged.
 //   warnCapReached       the in-app warning to the school's admins (notifications, notice.messagingCap), once per IST
 //                        month: its dedupe key messaging-cap-80:<YYYY-MM> makes a second attempt a no-op for each admin.
@@ -17,7 +17,7 @@ import { TRANSMIT_TIMEOUT_MS } from './outcome'
 
 /**
  * The school's committed messaging spend in the IST month of `now`, in paise (as the school: RLS limits the rows): what
- * message_log has billed, plus the live holds of dispatches still sending (messaging_spend_holds, migration 0017).
+ * message_log has billed, plus the live holds of dispatches still sending (messaging_spend_holds, migration 0016).
  */
 export async function paidSpendThisMonth({ tx }: SchoolScope, now: Date): Promise<number> {
   const { start, end } = istMonthBounds(now)
@@ -34,7 +34,7 @@ export async function paidSpendThisMonth({ tx }: SchoolScope, now: Date): Promis
 
 /** How long a hold outlives its dispatch's longest possible run if the dispatch never releases it (a crash). */
 export const HOLD_MARGIN_MS = 60 * 60 * 1000
-/** The longest a hold may last (migration 0017's CHECK). */
+/** The longest a hold may last (migration 0016's CHECK). */
 const HOLD_MAX_MS = 24 * 60 * 60 * 1000
 
 /**

@@ -79,7 +79,7 @@ export function istMonthBounds(instant: Date): { start: Date; end: Date } {
 //
 // message_log.status is what the gateway did (delivered to the provider, suppressed, failed). delivery_status is what
 // the provider later reports through its signed callback: sent → delivered → read, or failed. It only moves forward
-// (a late "sent" never undoes "read"), and "failed" is accepted only before "delivered". Migration 0017's
+// (a late "sent" never undoes "read"), and "failed" is accepted only before "delivered". Migration 0016's
 // record_message_delivery applies the same rule; a test compares them.
 
 export const DELIVERY_STATUSES = ['sent', 'delivered', 'read', 'failed'] as const
@@ -102,7 +102,7 @@ export function nextDeliveryStatus(current: DeliveryStatus | null, incoming: Del
 
 // ── Templates (the platform registry) ───────────────────────────────────────────────────────────────────────────────
 //
-// Platform-level templates (table platform_message_templates, migration 0017): one row per key and language, with the
+// Platform-level templates (table platform_message_templates, migration 0016): one row per key and language, with the
 // DLT template id an SMS must carry in India and the WhatsApp template name Meta approved. The ids stay empty until the
 // templates are registered with the chosen providers; an SMS or WhatsApp adapter refuses a template without its id.
 // Schools read them; only the platform changes them. Bodies use {name} placeholders; the text registered with DLT

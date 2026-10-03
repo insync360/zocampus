@@ -9,7 +9,7 @@
 //
 // Delivery callbacks: each provider posts status reports to POST /api/webhooks/messaging/<provider>
 // (routes/messaging-callbacks.ts). A provider's CallbackVerifier checks the request's signature over the raw body
-// before anything is read, then parses it into DeliveryReports; record_message_delivery (migration 0017) applies each.
+// before anything is read, then parses it into DeliveryReports; record_message_delivery (migration 0016) applies each.
 // The only verifier wired today is the log stub's, outside production, so the endpoint can be exercised locally.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { isDeliveryStatus, type DeliveryStatus } from '@shared/messaging'

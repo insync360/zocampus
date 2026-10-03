@@ -1,6 +1,6 @@
--- 0017: the messaging service: costs, caps, delivery callbacks and the platform's templates (Prompt 21; PRD COM-3,
+-- 0016: the messaging service: costs, caps, delivery callbacks and the platform's templates (Prompt 21; PRD COM-3,
 -- COM-4, COM-5, COM-9, AUTH-1). Forward-only: never edit this file once merged; add a new numbered migration instead.
--- (0016 is reserved by the parallel fees branch; the main session renumbers at merge.)
+-- (Renumbered from 0017 at merge: it landed before the fees migration.)
 --
 -- 1. platform_message_templates: the platform's registry of message templates, one row per key and language (en, hi,
 --    kn), with the DLT content template id an SMS must carry in India and the WhatsApp template name and language Meta

@@ -1,4 +1,4 @@
-// The platform's message templates (Prompt 21; migration 0017 platform_message_templates), read by the gateway to give
+// The platform's message templates (Prompt 21; migration 0016 platform_message_templates), read by the gateway to give
 // each SMS its DLT template and each WhatsApp message its approved template, in the person's language. Schools read
 // the registry (app_user SELECT); only the platform changes it. Lookup and rendering rules: shared/messaging.ts.
 import { sql } from 'drizzle-orm'

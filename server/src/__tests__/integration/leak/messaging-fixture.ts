@@ -1,4 +1,4 @@
-// A spend hold (migration 0017: messaging_spend_holds) for a leak-suite school. The gateway writes them as app_user
+// A spend hold (migration 0016: messaging_spend_holds) for a leak-suite school. The gateway writes them as app_user
 // inside withSchool while a paid dispatch is with the providers; the fixture writes one as the superuser, like ground
 // truth, since the leak checks only need a row for both schools to try to reach.
 import type pg from 'pg'

@@ -1138,7 +1138,7 @@ DKIM, DMARC).
   built). Config: `messaging-config.ts`; an adapter is wired only in production, configured and approved.
 - **Costs and caps:** `costs.ts` (the IST month's billed spend, the admins' 80% warning); rules in
   `shared/messaging.ts` (`billedPaise`, `capAllowsSend`, `capWarningDue`, `istMonthBounds`, `nextDeliveryStatus`).
-- **Templates:** `platform_message_templates` (migration 0017), read through `templates.ts`.
+- **Templates:** `platform_message_templates` (migration 0016), read through `templates.ts`.
 - **Callbacks:** `routes/messaging-callbacks.ts` → `record_message_delivery` (SECURITY DEFINER; moves `delivery_status`
   forward only). Locally, the logging stub's sends can be acknowledged with a stub signature (`X-Stub-Signature`,
   `providers.ts LogCallbackVerifier`).

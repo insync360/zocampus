@@ -45,7 +45,7 @@ billed = round_half_up(cost × (100 + markup) / 100)  =  floor((cost × (100 + m
 - **80% warning:** when `spent × 100 >= cap × 80`, each admin of the school gets one in-app notification per IST month (`notice.messagingCap`, dedupe key `messaging-cap-80:<YYYY-MM>`). It links to Settings and is never pushed.
 - **100%:** paid messages are `suppressed_cap`. Push and in-app still go. That is the push-only fallback.
 
-## message_log (migration 0017)
+## message_log (migration 0016)
 
 New columns:
 

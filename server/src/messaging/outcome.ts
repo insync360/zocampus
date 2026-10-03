@@ -89,7 +89,7 @@ export function paiseOr(value: unknown, fallback: number, max = MAX_MESSAGE_COST
 const PROVIDER_NAME = /^[a-z0-9-]{2,30}$/
 
 /**
- * What of a transport's receipt message_log may hold (migration 0017's CHECKs): a provider name of the right shape
+ * What of a transport's receipt message_log may hold (migration 0016's CHECKs): a provider name of the right shape
  * (else none, and no id), and an id that is non-blank and at most 200 characters (else none). A bad receipt never
  * stops the row, and its billing, being written.
  */

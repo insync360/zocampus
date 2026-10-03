@@ -6,7 +6,7 @@
 // Public by necessity (the provider calls it, with no session or cookie, for every school at once), so the request's
 // signature IS the permission: the provider's CallbackVerifier checks it over the raw body before anything in the body
 // is read, and an unknown provider or a bad signature gets nothing but a 404 or 401. A verified report moves the
-// message's delivery_status forward through record_message_delivery (migration 0017), the only write a callback can
+// message's delivery_status forward through record_message_delivery (migration 0016), the only write a callback can
 // make: it can't create, bill or delete anything, and replays change nothing. No rate limit: a provider sends bursts
 // from a few addresses, and an unsigned request costs one HMAC. Bodies are capped by the app's 1 MB limit.
 //
