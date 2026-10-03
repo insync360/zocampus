@@ -35,7 +35,9 @@ follows the same steps, so screens barely change and demos still run offline. Th
    ids. Any other school uses the API's ids. Field-rule-hidden values become empty, **never** the mock's value.
 5. **Loaders.** One hook per screen. A whole list sets a `loaded` flag; a profile loads the list first when it needs it
    (siblings, or to map an app id to an API id after a reload), then the record. A record the API refuses or doesn't
-   have (403/404) loads as missing so the screen shows its own "not found" state.
+   have (403/404) loads as missing so the screen shows its own "not found" state; a part with its own permission
+   (people: office notes, documents) that is refused loads as empty. The parent portal waits for the parent's children
+   in `AppShell` (the same `LoadGate`), since every parent page shows the selected child.
 6. **Selectors.** Keep the names and signatures. Read the cache when `isApiSource()` and the relevant `loaded` flag is
    set; otherwise the mock store. For the demo school only, lookups fall back to the mock until the list is loaded, so
    screens still on the mock keep working in an API session (people: Teacher Today, Mark attendance, Fees); any other
@@ -82,5 +84,4 @@ follows the same steps, so screens barely change and demos still run offline. Th
   the timetable move.
 - Teacher remarks (`studentRemarks`) and certificates are still on the mock store.
 - Uploads from the browser to S3 need CORS on the bucket for the app's origin (infrastructure).
-- The parent's child switcher loads the children but shows no skeleton or retry of its own while they load.
 - Remove `src/data/people/bridge.ts` once no screen reads people-keyed data from the mock.

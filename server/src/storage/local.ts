@@ -120,6 +120,19 @@ export class LocalFileStore implements FileStore {
     return true
   }
 
+  /**
+   * Stores a file directly (no signed link), unless one is already there: the dev seed's placeholders for seeded
+   * documents. Returns whether it wrote.
+   */
+  async ensureFile(key: string, contentType: string, data: Uint8Array): Promise<boolean> {
+    if (await this.head(key)) return false
+    const path = this.pathOf(key)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, data)
+    await writeFile(`${path}.meta.json`, JSON.stringify({ contentType }))
+    return true
+  }
+
   async read(key: string): Promise<{ data: Buffer; contentType: string | null } | null> {
     const path = this.pathOf(key)
     try {

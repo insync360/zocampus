@@ -97,6 +97,12 @@ variable "files_bucket_arn" {
   type = string
 }
 
+variable "files_documents_only" {
+  description = "Limit the files-bucket grant to s3:GetObject/s3:PutObject on schools/* (the document keys the API presigns, Prompt 9). false keeps the earlier Get/Put/Delete on every key plus ListBucket."
+  type        = bool
+  default     = false
+}
+
 variable "app_log_group_name" {
   type = string
 }

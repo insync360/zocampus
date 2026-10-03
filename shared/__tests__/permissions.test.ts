@@ -188,3 +188,31 @@ describe('withLevel (the Settings table’s rule)', () => {
     expect(withLevel(['view'], 'view', true)).toEqual(['view'])
   })
 })
+
+describe('can(): the student file actions (Prompt 9)', () => {
+  it('give documents and office notes to the roles named, not to everyone with students.view', () => {
+    const roles = (action: keyof typeof FIXED_ACTIONS) => SCHOOL_ROLES.filter((r) => can(principal(r), action))
+    expect(roles('students.documents.view')).toEqual(['parent', 'principal', 'admin', 'front_office'])
+    expect(roles('students.documents.edit')).toEqual(['admin', 'front_office'])
+    expect(roles('students.notes.view')).toEqual(['principal', 'admin', 'counsellor'])
+    expect(roles('students.notes.edit')).toEqual(['principal', 'admin', 'counsellor'])
+  })
+
+  it('a fixed action with a record is also limited to the role’s scope: a parent sees only her own children', () => {
+    expect(can(principal('parent'), 'students.documents.view', { studentId: 'stu-1' })).toBe(true)
+    expect(can(principal('parent'), 'students.documents.view', { studentId: 'stu-2' })).toBe(false)
+    expect(can(principal('parent'), 'students.documents.view', {})).toBe(false)
+    // Whole-school roles reach any record; a teacher has no fixed student-file action at all.
+    expect(can(principal('front_office'), 'students.documents.edit', { studentId: 'stu-2' })).toBe(true)
+    expect(can(principal('teacher'), 'students.notes.view', { sectionId: 'sec-10a' })).toBe(false)
+    // Without a record the role check alone decides (settings, audit, invites).
+    expect(can(principal('admin'), 'settings.permissions.edit')).toBe(true)
+  })
+
+  it('switch off with the school’s Students view for roles in the table; front office keeps its grant', () => {
+    const noStudents = { modules: { ...principal('counsellor').modules, stu: [] } }
+    expect(can(principal('counsellor', noStudents), 'students.notes.view', { studentId: 'stu-2' })).toBe(false)
+    expect(can(principal('parent', { modules: {} }), 'students.documents.view', { studentId: 'stu-1' })).toBe(false)
+    expect(can(principal('front_office'), 'students.documents.view', { studentId: 'stu-2' })).toBe(true)
+  })
+})

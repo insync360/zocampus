@@ -7,7 +7,8 @@ import { Browser, createAuthHarness, lastCode, type Harness } from './auth-harne
 
 export const PASSWORD = 'correct horse battery'
 
-export type Person = 'admin' | 'principal' | 'teacher' | 'otherTeacher' | 'accountant' | 'adminB'
+export type Person =
+  'admin' | 'principal' | 'teacher' | 'otherTeacher' | 'accountant' | 'counsellor' | 'frontOffice' | 'adminB'
 
 export interface PeopleHarness {
   h: Harness
@@ -33,6 +34,9 @@ export async function createPeopleHarness(): Promise<PeopleHarness> {
     otherTeacher: { school: h.a.subdomain, schoolId: h.a.id, employeeId: 'T-002', role: 'teacher' },
     // The accountant shares the principal's staff record (synthetic schools have four staff); a separate user.
     accountant: { school: h.a.subdomain, schoolId: h.a.id, employeeId: 'P-001', role: 'accountant' },
+    // The counsellor and front office too (people of their own, without a staff link).
+    counsellor: { school: h.a.subdomain, schoolId: h.a.id, employeeId: 'N-001', role: 'counsellor' },
+    frontOffice: { school: h.a.subdomain, schoolId: h.a.id, employeeId: 'N-001', role: 'front_office' },
     adminB: { school: h.b.subdomain, schoolId: h.b.id, employeeId: 'N-001', role: 'admin' },
   }
   const emails = {} as Record<Person, string>
@@ -43,8 +47,8 @@ export async function createPeopleHarness(): Promise<PeopleHarness> {
       [p.schoolId, p.employeeId],
     )
     const email = `${person.toLowerCase()}@people.example`
-    // The accountant is a person of their own (no staff link: the principal's record already has one).
-    const staffId = person === 'accountant' ? undefined : rows[0]!.id
+    // The accountant, counsellor and front office are people of their own (no staff link: the record already has one).
+    const staffId = ['accountant', 'counsellor', 'frontOffice'].includes(person) ? undefined : rows[0]!.id
     await seedSchoolUsers(
       h.appDb,
       p.schoolId,

@@ -32,6 +32,7 @@ import {
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { openFetchedLink } from '@/data/openLink'
 import { AttachmentPreview, DataTable, EmptyState, SectionCard, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -338,6 +339,9 @@ export function DocumentsTab({ student }: { student: Student }) {
   useLiveData()
   const { addStudentDocument: add, documentLink } = usePeopleActions()
   const source = useDataSource()
+  // Documents have their own permission (Prompt 9): uploading is the office's (admin, front office).
+  const canUpload = useCan('students.documents.edit')
+  const canView = useCan('students.documents.view')
   const [preview, setPreview] = useState<StudentDocument | null>(null)
   const [dragging, setDragging] = useState(false)
   const target = useRef<string | null>(null)
@@ -376,6 +380,8 @@ export function DocumentsTab({ student }: { student: Student }) {
     void upload([...e.dataTransfer.files])
   }
 
+  if (!canView)
+    return <EmptyState module="stu" title="Documents are kept by the office" description="The admin, the principal and the front office can see a student's documents." />
   return (
     <div className="flex flex-col gap-4">
       <SectionCard title="Documents" aside={`${docs.filter((d) => d.uploadedOn).length} of ${docs.length} uploaded`}>
@@ -401,17 +407,19 @@ export function DocumentsTab({ student }: { student: Student }) {
                   <StatusPill variant="warn" size="sm">
                     Missing
                   </StatusPill>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      target.current = d.name
-                      inputRef.current?.click()
-                    }}
-                  >
-                    <Upload />
-                    Upload
-                  </Button>
+                  {canUpload && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        target.current = d.name
+                        inputRef.current?.click()
+                      }}
+                    >
+                      <Upload />
+                      Upload
+                    </Button>
+                  )}
                 </>
               )}
             </li>
@@ -419,35 +427,37 @@ export function DocumentsTab({ student }: { student: Student }) {
         </ul>
       </SectionCard>
 
-      <label
-        onDragOver={(e) => {
-          e.preventDefault()
-          setDragging(true)
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        onClick={() => (target.current = null)}
-        className={cn(
-          'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed px-6 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-role',
-          dragging ? 'border-role bg-role-tint' : 'border-line bg-paper hover:bg-paper2',
-        )}
-        aria-label="Upload documents"
-      >
-        <Upload className="size-6 text-ink3" aria-hidden />
-        <span className="text-sm font-semibold text-ink">Drop files here, or choose files</span>
-        <span className="text-xs text-ink3">PDF, JPG or PNG. Name the file after the document (e.g. “transfer-certificate.pdf”) and we'll file it.</span>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept=".pdf,.jpg,.jpeg,.png"
-          className="sr-only"
-          onChange={(e) => {
-            void upload([...(e.target.files ?? [])])
-            e.target.value = ''
+      {canUpload && (
+        <label
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
           }}
-        />
-      </label>
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          onClick={() => (target.current = null)}
+          className={cn(
+            'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed px-6 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-role',
+            dragging ? 'border-role bg-role-tint' : 'border-line bg-paper hover:bg-paper2',
+          )}
+          aria-label="Upload documents"
+        >
+          <Upload className="size-6 text-ink3" aria-hidden />
+          <span className="text-sm font-semibold text-ink">Drop files here, or choose files</span>
+          <span className="text-xs text-ink3">PDF, JPG or PNG. Name the file after the document (e.g. “transfer-certificate.pdf”) and we'll file it.</span>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept=".pdf,.jpg,.jpeg,.png"
+            className="sr-only"
+            onChange={(e) => {
+              void upload([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      )}
 
       <AttachmentPreview
         open={preview !== null}
@@ -511,6 +521,8 @@ type TeacherCategory = (typeof TEACHER_REMARK_CATEGORIES)[number]['value']
 function AddEntryPanel({ open, onOpenChange, student }: { open: boolean; onOpenChange: (open: boolean) => void; student: Student }) {
   // Remarks go to the teachers' remarks (staff track) so class teachers see them; incidents stay on the school file.
   const addRemark = useDataStore((s) => s.addStudentRemark)
+  // Incidents are office notes, with their own permission (admin, principal, counsellor).
+  const canRecordIncident = useCan('students.notes.edit')
   const { addStudentNote: addNote } = usePeopleActions()
   const [saving, setSaving] = useState(false)
   const userId = useSession((s) => s.currentUser?.id ?? '')
@@ -574,7 +586,7 @@ function AddEntryPanel({ open, onOpenChange, student }: { open: boolean; onOpenC
     >
       <div className="flex flex-col gap-4">
         <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-2">
-          {(['remark', 'incident'] as const).map((k) => (
+          {(canRecordIncident ? (['remark', 'incident'] as const) : (['remark'] as const)).map((k) => (
             <button
               key={k}
               type="button"

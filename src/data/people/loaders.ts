@@ -98,7 +98,15 @@ export async function loadStudentFile(appId: string, api: PeopleApi = peopleApi)
   const id = apiIdOf(appId)
   if (!id) return false
   try {
-    const [student, notes, health, documents] = await Promise.all([api.student(id), api.notes(id), api.health(id), api.studentDocuments.list(id)])
+    // Office notes and documents have their own permissions (a teacher sees the student, not the office's file):
+    // a refusal of one part loads it as empty, not the whole file as missing.
+    const part = <T,>(load: Promise<T>, empty: T) => load.catch((error: unknown) => (error instanceof ApiError && error.status === 403 ? empty : Promise.reject(error)))
+    const [student, notes, health, documents] = await Promise.all([
+      api.student(id),
+      part(api.notes(id), []),
+      api.health(id),
+      part(api.studentDocuments.list(id), []),
+    ])
     cache().ingestStudents(studentBundle([student], bridge()))
     cache().setNotes(appId, notes.map((n) => noteFrom(n, appId)))
     cache().setHealth(appId, healthFrom(health, appId))
@@ -116,7 +124,10 @@ export async function loadStaffFile(appId: string, api: PeopleApi = peopleApi): 
   const id = apiIdOf(appId)
   if (!id) return false
   try {
-    const [member, documents] = await Promise.all([api.staff(id), api.staffDocuments.list(id)])
+    const [member, documents] = await Promise.all([
+      api.staff(id),
+      api.staffDocuments.list(id).catch((error: unknown) => (error instanceof ApiError && error.status === 403 ? [] : Promise.reject(error))),
+    ])
     cache().ingestStaff(staffBundle([member], bridge(), cache().appId))
     cache().setStaffDocuments(appId, documents.map((d) => staffDocumentFrom(d, appId)))
     return true

@@ -8,6 +8,15 @@ locals {
     Environment = var.environment
     ManagedBy   = "terraform"
   }
+
+  # Where the app is: the attached domain, else the CloudFront domain.
+  app_base_url = var.attach_domain && var.domain_name != null ? "https://${var.domain_name}" : "https://${module.edge.cloudfront_domain_name}"
+  # Origins the browser uploads documents from (the files bucket's CORS rule): the app, plus the school subdomains
+  # the distribution serves once a domain is attached (modules/edge aliases).
+  app_origins = concat(
+    [local.app_base_url],
+    var.attach_domain && var.domain_name != null ? ["https://*.${var.domain_name}"] : [],
+  )
 }
 
 module "network" {
@@ -27,6 +36,8 @@ module "storage" {
   force_destroy                 = var.storage_force_destroy
   files_expire_after_days       = var.files_expire_after_days
   files_noncurrent_version_days = var.files_noncurrent_version_days
+  # Documents (Prompt 9): browsers PUT to presigned URLs on the files bucket from the app's origin(s).
+  files_cors_allowed_origins = var.enable_document_store ? local.app_origins : []
 }
 
 module "database" {
@@ -68,11 +79,14 @@ module "params" {
   school_base_domain  = var.school_base_domain
   default_school      = var.default_school
   # Invite links point here when schools have no addresses of their own.
-  app_base_url          = var.attach_domain && var.domain_name != null ? "https://${var.domain_name}" : "https://${module.edge.cloudfront_domain_name}"
+  app_base_url          = local.app_base_url
   trust_forwarded_host  = module.edge.forwards_viewer_host
   auth_log_codes        = var.auth_log_codes
   create_demo_password  = var.create_demo_password
   demo_password_version = var.demo_password_version
+
+  # Documents (Prompt 9).
+  file_store_s3 = var.enable_document_store
 }
 
 module "edge" {
@@ -129,6 +143,7 @@ module "compute" {
   deploy_bucket_name    = module.storage.deploy_bucket_name
   deploy_bucket_arn     = module.storage.deploy_bucket_arn
   files_bucket_arn      = module.storage.files_bucket_arn
+  files_documents_only  = var.enable_document_store
   app_log_group_name    = module.observability.app_log_group_name
   system_log_group_name = module.observability.system_log_group_name
   tags                  = local.tags

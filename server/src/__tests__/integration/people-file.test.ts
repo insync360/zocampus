@@ -49,13 +49,14 @@ describe('office notes', () => {
     const { rows } = await p.h.db.pool.query(`SELECT after FROM audit_log WHERE entity_id = $1`, [r.body.id])
     expect(rows[0].after).toMatchObject({ note: '[redacted]', category: 'Discipline' })
 
-    const teacher = await p.as('teacher')
-    const notes = await teacher.get<ApiStudentNote[]>(`/api/v1/students/${ownStudent.id}/notes`)
+    // The principal reads them (students.notes.view); teachers don't, even for their own section's students.
+    const principal = await p.as('principal')
+    const notes = await principal.get<ApiStudentNote[]>(`/api/v1/students/${ownStudent.id}/notes`)
     expect(notes.body[0]!.id).toBe(r.body.id)
     expect(notes.body.at(-1)!.date).toBe('2026-07-01')
-    expect((await teacher.get(`/api/v1/students/${otherStudent.id}/notes`)).status).toBe(403)
-    // The list shows the latest note date.
-    const listed = await teacher.get<ApiStudent>(`/api/v1/students/${ownStudent.id}`)
+    expect((await (await p.as('teacher')).get(`/api/v1/students/${ownStudent.id}/notes`)).status).toBe(403)
+    // The record shows the latest note date.
+    const listed = await principal.get<ApiStudent>(`/api/v1/students/${ownStudent.id}`)
     expect(listed.body.lastNoteOn).toBe('2026-10-02')
   })
 
@@ -247,10 +248,11 @@ describe('documents', () => {
       uploadedAt: expect.any(String),
     })
 
-    const teacher = await p.as('teacher')
-    const docs = await teacher.get<ApiDocument[]>(`/api/v1/students/${ownStudent.id}/documents`)
+    // The principal may view documents (students.documents.view).
+    const viewer = await p.as('principal')
+    const docs = await viewer.get<ApiDocument[]>(`/api/v1/students/${ownStudent.id}/documents`)
     expect(docs.body.map((d) => d.docType).sort()).toEqual(['Birth certificate', 'Transfer certificate'])
-    const link = await teacher.get<DocumentLink>(`/api/v1/students/${ownStudent.id}/documents/${done.body.id}/download`)
+    const link = await viewer.get<DocumentLink>(`/api/v1/students/${ownStudent.id}/documents/${done.body.id}/download`)
     expect(link.status).toBe(200)
     const downloaded = await p.h.app.request(link.body.url)
     expect(downloaded.status).toBe(200)
@@ -269,7 +271,7 @@ describe('documents', () => {
     const replacement = new TextEncoder().encode('%PDF-1.4 a DIFFERENT file!')
     expect(replacement.byteLength).toBe(file.byteLength)
     expect((await put(again.body.upload.url, again.body.upload.headers, replacement)).status).toBe(200)
-    const relink = await teacher.get<DocumentLink>(
+    const relink = await viewer.get<DocumentLink>(
       `/api/v1/students/${ownStudent.id}/documents/${done.body.id}/download`,
     )
     expect(new Uint8Array(await (await p.h.app.request(relink.body.url)).arrayBuffer())).toEqual(file)
@@ -289,12 +291,12 @@ describe('documents', () => {
     expect((await write('admin', 'POST', completePath, newer)).status).toBe(200)
     const older = { ...describeFile, docType: 'Transfer certificate', uploadId: ticket.body.upload.uploadId }
     expect((await write('admin', 'POST', completePath, older)).status).toBe(409)
-    const latest = await teacher.get<DocumentLink>(
+    const latest = await viewer.get<DocumentLink>(
       `/api/v1/students/${ownStudent.id}/documents/${done.body.id}/download`,
     )
     expect(new Uint8Array(await (await p.h.app.request(latest.body.url)).arrayBuffer())).toEqual(replacement)
 
-    // Out of scope: the other teacher gets neither the list nor a link.
+    // Teachers get neither the list nor a link (documents aren't part of students.view).
     const otherTeacher = await p.as('otherTeacher')
     expect((await otherTeacher.get(`/api/v1/students/${ownStudent.id}/documents`)).status).toBe(403)
     expect(
@@ -366,10 +368,10 @@ describe('documents', () => {
       expect(r.status, maskedValue).toBe(status)
     }
     // A seeded document with no file has no link.
-    const teacher = await p.as('teacher')
-    const docs = await teacher.get<ApiDocument[]>(`/api/v1/students/${ownStudent.id}/documents`)
+    const viewer = await p.as('principal')
+    const docs = await viewer.get<ApiDocument[]>(`/api/v1/students/${ownStudent.id}/documents`)
     const photo = docs.body.find((d) => d.docType === 'Photo')!
-    expect((await teacher.get(`/api/v1/students/${ownStudent.id}/documents/${photo.id}/download`)).status).toBe(404)
+    expect((await viewer.get(`/api/v1/students/${ownStudent.id}/documents/${photo.id}/download`)).status).toBe(404)
   })
 })
 

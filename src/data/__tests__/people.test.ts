@@ -243,6 +243,29 @@ describe('selectors in an API session', () => {
   })
 })
 
+describe('a student file with parts the role may not see', () => {
+  it('loads refused notes and documents as empty, not the whole file as missing', async () => {
+    signInServer('teacher', 'stf-priya')
+    const refused = () => {
+      throw new ApiError({ code: 'forbidden', status: 403, message: '' })
+    }
+    const { client } = stubClient({
+      'GET /v1/sections': () => [SEC_10A],
+      'GET /v1/students': () => page([apiStudent()]),
+      [`GET /v1/students/${U(100)}`]: () => apiStudent(),
+      [`GET /v1/students/${U(100)}/notes`]: refused,
+      [`GET /v1/students/${U(100)}/health`]: () => ({ studentId: U(100), bloodGroup: 'B+', updatedAt: null }),
+      [`GET /v1/students/${U(100)}/documents`]: refused,
+    })
+    const api = createPeopleApi(client)
+    await loadRoster(api)
+    expect(await loadStudentFile('stu-rahul', api)).toBe(true)
+    expect(usePeopleCache.getState().notes['stu-rahul']).toEqual([])
+    expect(usePeopleCache.getState().documents['stu-rahul']).toEqual([])
+    expect(usePeopleCache.getState().health['stu-rahul']?.bloodGroup).toBe('B+')
+  })
+})
+
 describe('selectors in a mock session', () => {
   it('ignore the cache', async () => {
     signInServer('admin', 'stf-ramesh')

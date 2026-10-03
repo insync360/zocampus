@@ -189,7 +189,7 @@ export const documentBody = z.strictObject({
 })
 
 /** The upload's description again, plus the ticket's upload id. */
-export const documentCompleteBody = documentBody.extend({ uploadId: z.uuid() })
+export const documentCompleteBody = documentBody.extend({ uploadId: z.uuid().transform((id) => id.toLowerCase()) })
 
 // ── Staff ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

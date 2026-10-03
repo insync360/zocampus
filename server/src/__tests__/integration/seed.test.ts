@@ -1,5 +1,8 @@
 // The demo-school seed: Aarambh from server/db/seed/aarambh.json plus Test School B, loaded through withPlatform and
 // withSchool as the app's own roles. Counts, idempotency and reset.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase } from '../../db/pool'
@@ -7,7 +10,10 @@ import { createPlatformDatabase, withSchool } from '../../db/school-scope'
 import { readAarambh, TEST_SCHOOL_B } from '../../db/seed/demo'
 import { loadSchool, resetSchool, schoolIdFor } from '../../db/seed/load'
 import { seedId } from '../../db/seed/ids'
+import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
+import { fixedClock } from '../../lib/clock'
 import { isUuid } from '../../lib/uuid'
+import { LocalFileStore } from '../../storage/local'
 import { createTestSchema, type TestDatabase } from './test-db'
 
 let db: TestDatabase
@@ -223,5 +229,45 @@ describe('demo sign-ins (Prompt 5)', () => {
       `SELECT count(*)::int AS n FROM user_credentials WHERE password_hash LIKE '$scrypt$%'`,
     )
     expect(creds[0].n).toBe(5)
+  })
+})
+
+describe('placeholder document files (development)', () => {
+  it('are written only for a local database, outside production, with the local file store', () => {
+    const local = { nodeEnv: 'development', onRds: false, remote: false, fileStore: undefined, filesBucket: undefined }
+    expect(placeholderFilesDir({ ...local, filesDir: 'C:/files' })).toBe('C:/files')
+    expect(placeholderFilesDir({ ...local, filesDir: undefined })).toMatch(/school-os-files$/)
+    expect(placeholderFilesDir({ ...local, fileStore: 'local', filesDir: undefined })).not.toBeNull()
+    for (const change of [
+      { nodeEnv: 'production' },
+      { onRds: true },
+      { remote: true },
+      { fileStore: 's3' },
+      { filesBucket: 'docs-bucket' },
+    ]) {
+      expect(placeholderFilesDir({ ...local, filesDir: undefined, ...change }), JSON.stringify(change)).toBeNull()
+    }
+  })
+
+  it('writes a placeholder at every seeded document key, idempotently, in the layout the local store reads', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'school-os-seed-files-'))
+    try {
+      const schoolId = schoolIdFor('test-school-b')
+      await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW })
+      const first = await writePlaceholderFiles(app(), schoolId, dir)
+      // Test School B: 4 staff PAN cards and 20 birth certificates, all marked uploaded.
+      expect(first).toEqual({ written: 24, kept: 0, skipped: 0 })
+      const store = new LocalFileStore(dir, fixedClock(NOW))
+      const { rows } = await db.pool.query<{ file_key: string }>(
+        `SELECT file_key FROM student_documents WHERE school_id = $1 LIMIT 1`,
+        [schoolId],
+      )
+      const file = await store.read(rows[0]!.file_key)
+      expect(file?.contentType).toBe('application/pdf')
+      expect(file?.data.subarray(0, 8).toString()).toBe('%PDF-1.4')
+      expect(await writePlaceholderFiles(app(), schoolId, dir)).toEqual({ written: 0, kept: 24, skipped: 0 })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

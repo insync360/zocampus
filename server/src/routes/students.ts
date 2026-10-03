@@ -14,7 +14,7 @@
 // only to roles with guardian_phones (hideFields). Writes are idempotent and audited in the write's transaction.
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { can, canSeeField, type FieldKey, type Principal } from '@shared/permissions'
+import { can, canSeeField, type Action, type FieldKey, type Principal } from '@shared/permissions'
 import type { ApiStudent } from '@shared/people'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
@@ -53,7 +53,7 @@ export function studentFilter(scope: ListScope): StudentFilterScope {
 export async function checkStudent(
   c: Context<AppEnv>,
   scope: SchoolScope,
-  action: 'students.view' | 'students.edit',
+  action: Action,
   id: string,
 ): Promise<Principal> {
   const ref = await studentRef(scope, id)
@@ -73,7 +73,14 @@ function relationOf(links: { relation: string }[]): { relation?: string } {
   return values.length === 1 ? { relation: values[0]! } : {}
 }
 
-const show = (principal: Principal, student: ApiStudent) => hideFields(principal, student, STUDENT_FIELDS)
+/**
+ * A student as this caller may see them: guardian contact details by field rule, and the date of the latest office
+ * note only for roles that may read notes (students.notes.view), since even the date says something about the file.
+ */
+export function show<T extends ApiStudent>(principal: Principal, student: T): T {
+  const visible = can(principal, 'students.notes.view') ? student : { ...student, lastNoteOn: null }
+  return hideFields(principal, visible, STUDENT_FIELDS)
+}
 
 async function loadStudent(scope: SchoolScope, id: string): Promise<ApiStudent> {
   const student = await getStudent(scope, id)
@@ -96,7 +103,7 @@ export function studentRoutes() {
     const page = await readSchool(c, (scope) =>
       listStudents(scope, { ...query, scope: filter, searchPhones: canSeeField(principal, 'guardian_phones') }),
     )
-    return c.json(hideFields(principal, page, STUDENT_FIELDS))
+    return c.json({ ...page, items: page.items.map((s) => show(principal, s)) })
   })
 
   r.get('/students/:id', permission('students.view'), validate('param', byId), async (c) => {

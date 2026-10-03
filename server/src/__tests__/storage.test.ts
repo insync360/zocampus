@@ -206,7 +206,11 @@ describe('configuration', () => {
     }
     expect(loadConfig(prod).files).toEqual({ kind: 'none' })
     expect(() => loadConfig({ ...prod, FILE_STORE: 'local' })).toThrow(/FILE_STORE: must be s3 in production/)
-    expect(loadConfig({ ...prod, FILES_BUCKET: 'docs-bucket', AWS_REGION: 'ap-south-1' }).files.kind).toBe('s3')
+    // A bucket name alone (written for every environment) doesn't switch documents on: FILE_STORE=s3 does.
+    expect(loadConfig({ ...prod, FILES_BUCKET: 'docs-bucket', AWS_REGION: 'ap-south-1' }).files.kind).toBe('none')
+    expect(
+      loadConfig({ ...prod, FILE_STORE: 's3', FILES_BUCKET: 'docs-bucket', AWS_REGION: 'ap-south-1' }).files.kind,
+    ).toBe('s3')
   })
 
   it('the store without a bucket answers 503 service_unavailable', async () => {

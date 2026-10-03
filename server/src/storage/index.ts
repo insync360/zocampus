@@ -17,7 +17,12 @@ export function createFileStore(config: Config, clock: Clock): FileStore {
   if (config.nodeEnv === 'test' && !files.dir) {
     return new LocalFileStore(mkdtempSync(join(tmpdir(), 'school-os-files-')), clock, { removeOnClose: true })
   }
-  return new LocalFileStore(files.dir ?? join(tmpdir(), 'school-os-files'), clock)
+  return new LocalFileStore(localFilesDir(files.dir), clock)
+}
+
+/** Where the local store keeps files: FILES_DIR, or school-os-files in the system temp directory. */
+export function localFilesDir(dir: string | undefined): string {
+  return dir || join(tmpdir(), 'school-os-files')
 }
 
 const unavailable = () =>

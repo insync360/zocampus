@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { isDevMode } from '@/lib/dev'
-import { accentOf, ROLE_PROFILES, useSession } from '@/store'
+import { accentOf, ROLE_PROFILES, useSession, type AppRole } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useChildrenLoader } from '@/data/people/loaders'
 import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
@@ -31,6 +33,21 @@ function useFirstLoad(pathname: string) {
     return () => window.clearTimeout(t)
   }, [loading, pathname])
   return loading
+}
+
+/**
+ * The page. A parent's pages all show the selected child, so in an API session they wait for the parent's children
+ * (Prompt 9): the skeleton while they load, the error page with "Try again" if they fail.
+ */
+function PortalContent({ role }: { role: AppRole }) {
+  const children = useChildrenLoader()
+  return role === 'parent' ? (
+    <LoadGate loader={children}>
+      <Outlet />
+    </LoadGate>
+  ) : (
+    <Outlet />
+  )
 }
 
 /**
@@ -81,7 +98,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
           <div className="mx-auto w-full max-w-[1440px] p-4 lg:p-7">
             {/* Keyed by the path: another page starts with a clean error state. */}
             <ErrorBoundary key={pathname} homeHref={ROLE_PROFILES[role].home}>
-              {loading ? <PageSkeleton /> : <Outlet />}
+              {loading ? <PageSkeleton /> : <PortalContent role={role} />}
             </ErrorBoundary>
           </div>
         </main>

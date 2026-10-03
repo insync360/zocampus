@@ -60,3 +60,7 @@ promote_from_environment = "staging"
 # school_base_domain is set here (a decision pending: the production domain). Codes are never logged here and there
 # is no demo password.
 # school_base_domain = "<domain>"
+
+# Documents (Prompt 9): off until production opts in. true writes FILE_STORE=s3, adds the files bucket's CORS rule for
+# the app's origin(s) and narrows the instance role's files access to Get/Put on schools/*.
+# enable_document_store = true

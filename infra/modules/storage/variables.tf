@@ -31,3 +31,17 @@ variable "deploy_noncurrent_version_days" {
   type        = number
   default     = 30
 }
+
+variable "files_cors_allowed_origins" {
+  description = <<-EOT
+    Origins (https://host, one "*" label allowed) the browser may PUT documents to the files bucket from, with the
+    presigned URLs the API makes (Prompt 9: server/src/storage/s3.ts). Empty: no CORS rule (browser uploads blocked).
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for o in var.files_cors_allowed_origins : can(regex("^https://(\\*\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+$", o))])
+    error_message = "files_cors_allowed_origins must be https://<host> origins (no path or port; at most a leading *. label), never a bare *."
+  }
+}

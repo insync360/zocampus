@@ -231,6 +231,19 @@ describe('loadConfig in production', () => {
     )
   })
 
+  it('uses S3 for documents only with an explicit FILE_STORE=s3 (a bucket name alone leaves them off)', () => {
+    expect(loadConfig({ ...prod, FILES_BUCKET: 'docs-bucket', AWS_REGION: 'ap-south-1' }).files).toEqual({
+      kind: 'none',
+    })
+    expect(
+      loadConfig({ ...prod, FILE_STORE: 's3', FILES_BUCKET: 'docs-bucket', AWS_REGION: 'ap-south-1' }).files,
+    ).toEqual({
+      kind: 's3',
+      bucket: 'docs-bucket',
+      region: 'ap-south-1',
+    })
+  })
+
   it('allows only https origins for CORS', () => {
     expect(() => loadConfig({ ...prod, APP_ORIGINS: 'https://a.example,http://b.example' })).toThrow(
       /APP_ORIGINS: must be https in production/,

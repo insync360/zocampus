@@ -171,8 +171,11 @@ type FileEnv = { FILE_STORE?: 'local' | 's3'; FILES_BUCKET?: string; NODE_ENV: s
 
 function fileStoreKind(v: FileEnv): 'local' | 's3' | 'none' {
   if (v.FILE_STORE) return v.FILE_STORE
+  // Production uses S3 only when FILE_STORE=s3 says so (the document store is switched on per environment); a bucket
+  // name alone (written for every environment) leaves documents off there: 503.
+  if (v.NODE_ENV === 'production') return 'none'
   if (v.FILES_BUCKET !== undefined) return 's3'
-  return v.NODE_ENV === 'production' ? 'none' : 'local'
+  return 'local'
 }
 
 function fileSettings(v: z.output<typeof schema>): Config['files'] {

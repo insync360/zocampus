@@ -57,9 +57,9 @@ variable "extra_app_params" {
     # Generated SecureStrings and the sign-in settings have their own variables.
     condition = length(setintersection(keys(var.extra_app_params), [
       "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN",
-      "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST",
+      "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST", "FILE_STORE",
     ])) == 0
-    error_message = "Sign-in settings and secrets have their own variables in this module; don't set them in extra_app_params."
+    error_message = "Sign-in settings, FILE_STORE and secrets have their own variables in this module; don't set them in extra_app_params."
   }
 }
 
@@ -157,4 +157,12 @@ variable "demo_password_version" {
   description = "Bump to rotate DEMO_STAFF_PASSWORD (then re-run the seed)."
   type        = number
   default     = 1
+}
+
+# ── Documents (Prompt 9) ────────────────────────────────────────────────────────────────────────────────────────────
+
+variable "file_store_s3" {
+  description = "Write FILE_STORE=s3: student and staff documents go to the files bucket (FILES_BUCKET) through presigned links."
+  type        = bool
+  default     = false
 }

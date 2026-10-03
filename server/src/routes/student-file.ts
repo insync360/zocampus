@@ -1,14 +1,18 @@
 // The student file (Prompt 9; PRD CORE-2): office notes, the health record and documents. The contract is
 // shared/people.ts.
 //
-//   GET  /students/:id/notes                         students.view   ApiStudentNote[], newest first
-//   POST /students/:id/notes                         students.edit   201 ApiStudentNote (audited; the text redacted)
-//   GET  /students/:id/health                        students.view   ApiStudentHealth (health_notes field rule)
-//   PUT  /students/:id/health                        students.edit   + health_notes; ApiStudentHealth (audited)
-//   GET  /students/:id/documents                     students.view   ApiDocument[]
-//   POST /students/:id/documents                     students.edit   201 DocumentUploadTicket
-//   POST /students/:id/documents/:docId/complete     students.edit   ApiDocument (audited)
-//   GET  /students/:id/documents/:docId/download     students.view   DocumentLink (short-lived signed GET)
+//   GET  /students/:id/notes                       students.notes.view      ApiStudentNote[], newest first
+//   POST /students/:id/notes                       students.notes.edit      201 ApiStudentNote (audited; text redacted)
+//   GET  /students/:id/health                      students.view            ApiStudentHealth (health_notes field rule)
+//   PUT  /students/:id/health                      students.edit            + health_notes; ApiStudentHealth (audited)
+//   GET  /students/:id/documents                   students.documents.view  ApiDocument[]
+//   POST /students/:id/documents                   students.documents.edit  201 DocumentUploadTicket
+//   POST /students/:id/documents/:docId/complete   students.documents.edit  ApiDocument (audited)
+//   GET  /students/:id/documents/:docId/download   students.documents.view  DocumentLink (short-lived signed GET)
+//
+// Notes and documents have their own fixed actions (shared/permissions.ts), narrower than students.view: notes for
+// the office, the principal and the counsellor; documents for the office, the principal and, for their own children
+// only, parents (the record's scope still applies). Teachers get neither.
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { canSeeField, type Action, type FieldKey } from '@shared/permissions'
@@ -47,11 +51,11 @@ export const HEALTH_FIELDS: Record<string, FieldKey> = {
 export function studentFileRoutes() {
   const r = new Hono<AppEnv>()
 
-  r.get('/students/:id/notes', permission('students.view'), validate('param', byId), async (c) => {
+  r.get('/students/:id/notes', permission('students.notes.view'), validate('param', byId), async (c) => {
     const { id } = c.req.valid('param')
     return c.json(
       await readSchool(c, async (scope) => {
-        await checkStudent(c, scope, 'students.view', id)
+        await checkStudent(c, scope, 'students.notes.view', id)
         return listNotes(scope, id)
       }),
     )
@@ -59,7 +63,7 @@ export function studentFileRoutes() {
 
   r.post(
     '/students/:id/notes',
-    permission('students.edit'),
+    permission('students.notes.edit'),
     idempotent(),
     validate('param', byId),
     validate('json', newNoteBody),
@@ -73,7 +77,7 @@ export function studentFileRoutes() {
       const session = signedIn(c)
       const byName = (await findUserById(db, session.userId))?.name ?? 'School office'
       const body = await withSchoolFor(c, async (scope) => {
-        await checkStudent(c, scope, 'students.edit', id)
+        await checkStudent(c, scope, 'students.notes.edit', id)
         const note = await addNote(scope, clock, { ...input, date, studentId: id, userId: session.userId, byName })
         await audit(scope, auditContextOf(c), 'student_note.create', { type: 'student_note', id: note.id }, null, {
           studentId: id,
@@ -142,8 +146,8 @@ export function studentFileRoutes() {
   mountDocuments(r, {
     base: '/students/:id/documents',
     owner: STUDENT_DOCUMENTS,
-    view: 'students.view',
-    edit: 'students.edit',
+    view: 'students.documents.view',
+    edit: 'students.documents.edit',
     check: async (c, scope, action, id) => {
       const ref = await studentRef(scope, id)
       await authorize(c, action, { studentId: id, sectionId: ref?.sectionId ?? null })

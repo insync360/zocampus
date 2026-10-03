@@ -13,7 +13,7 @@ import type { ApiDocument, DocumentCompleteBody, DocumentUploadBody, DocumentUpl
 import type { SchoolScope } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
-import { uuidv7 } from '../lib/uuid'
+import { orderedUuidv7, uuidv7 } from '../lib/uuid'
 import { documentKey, DOWNLOAD_LINK_SECONDS, UPLOAD_LINK_SECONDS, type FileStore } from '../storage/files'
 import { lockSeries } from './common'
 
@@ -108,7 +108,8 @@ export async function requestUpload(
     )
     row = inserted.rows[0]!
   }
-  const uploadId = uuidv7(deps.clock.now().getTime())
+  // Ordered: completing an older ticket after a newer one must never roll the document back (completeUpload).
+  const uploadId = orderedUuidv7(deps.clock.now().getTime())
   const key = documentKey(scope.schoolId, owner.keyPart, ownerId, row.id, uploadId, body.fileName)
   const upload = await deps.files.presignPut({
     key,
@@ -155,7 +156,7 @@ export async function completeUpload(
            -- Never back to an older upload: upload ids are UUID v7 (time-ordered), and the current file's id is the
            -- key's sixth segment (seeded keys have none and may be replaced).
            AND (file_key IS NULL OR file_key NOT LIKE ${`schools/${scope.schoolId}/${owner.keyPart}/${ownerId}/${documentId}/%/%`}
-                OR split_part(file_key, '/', 6) < ${body.uploadId})
+                OR split_part(file_key, '/', 6) COLLATE "C" < ${body.uploadId.toLowerCase()} COLLATE "C")
      RETURNING ${columns(owner)}`,
   )
   if (!rows[0]) throw new AppError('conflict', 'A newer upload of this document is already complete.')
