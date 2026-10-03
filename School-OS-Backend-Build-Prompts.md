@@ -44,7 +44,7 @@ FIXED DECISIONS (do not re-decide):
 - Hosting: AWS Mumbai (ap-south-1), weekly snapshot copies to Hyderabad (ap-south-2). All data stays in India.
 - Stack: CloudFront + S3 for the React app; Node 22 + Hono (TypeScript) API on 2 × EC2 t4g.small behind an Application Load Balancer; RDS PostgreSQL 16 (db.t4g.small, 7-day point-in-time recovery); Drizzle ORM + SQL migrations; pg-boss job queue in Postgres; S3 private bucket (signed URLs only); SES email; Terraform for infrastructure; GitHub Actions for CI/CD. NO NAT gateway, NO Redis, NO Cognito.
 - Repo layout: src/ (React app, plus the new /platform routes), server/ (API, jobs, migrations, seeds), shared/ (types, zod schemas, pure business rules: fees, grades, format, permissions).
-- Auth: Better Auth. Parents: phone + one-time code (WhatsApp, falling back to SMS), 180-day sliding sessions. Staff: invite + password (TOTP optional per school for admin/accountant). Platform team: email + password + TOTP always. HTTP-only cookies.
+- Auth: our own small module on Hono + pg (Better Auth was dropped on 3 Oct 2026 because it stores session tokens and OTP codes in plain text). Session tokens and codes hashed at rest; passwords with node:crypto scrypt. Parents: phone + one-time code (WhatsApp, falling back to SMS), 180-day sliding sessions. Staff: invite + password (TOTP optional per school for admin/accountant). Platform team: email + password + TOTP always. HTTP-only cookies.
 - Isolation: school_id comes from the session only. Every school table has row-level security (SET LOCAL app.school_id per transaction; app connects as app_user without BYPASSRLS) and a school_id-leading index. Only /platform/* uses the platform_app role.
 - Money: integer paise; append-only ledger; gapless receipt and invoice series per school per financial year (locked counter row, same transaction); never edit or delete a financial record, reverse it.
 - Writes: one transaction + idempotency key; payment webhooks signature-checked and idempotent; sensitive writes go to the append-only audit_log.
@@ -169,7 +169,7 @@ Follow Prompt 0. Don't change other modules or restyle screens.
 Replace the mock role switcher with real sign-in in production builds, keeping the dev switcher for development. PRD: AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, PLAT-1.
 
 BUILD:
-- Better Auth on the server with sessions and users in Postgres. Tables: users, user_roles (school_id, role, scope), sessions, otp_challenges, platform_users.
+- An auth module on the server (originally Better Auth; replaced by our own module, see Prompt 0) with sessions and users in Postgres. Tables: users, user_roles (school_id, role, scope), sessions, otp_challenges, platform_users.
 - School resolution: the subdomain (<school>.<domain>; localhost uses ?school= in dev) picks the school before sign-in.
 - Parents: enter a mobile number → a 6-digit code through an OtpSender interface (adapters: console/log for dev and staging now; WhatsApp and SMS adapters arrive in Prompt 21) → session (180 days, sliding). The number matches guardians, which links every child. A number held at two schools shows a school picker.
 - Staff: admin invites by phone or email → invite link → set password → session (30 days on phones, 12 hours on desktops, "Remember this device" extends it). Forgot password by code. Optional TOTP for admin and accountant when the school setting requires it.

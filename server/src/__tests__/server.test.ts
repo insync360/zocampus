@@ -65,24 +65,25 @@ describe('createShutdown', () => {
       drainTimeoutMs: 5_000,
     })
 
-    const slow = fetch(`${url}/api/v1/slow`).then(async (res) => {
-      events.push('slow request answered')
-      return { status: res.status, body: await res.json() }
+    // Recorded on the server, once the response has been handed to the socket: close() must come after that. (Not when
+    // the client's fetch resolves: reading the response off the socket is a separate event, which under load can run
+    // after close(), and that ordering is fine; the client still gets the whole response, checked below.)
+    http.server.on('request', (req, res) => {
+      if (req.url === '/api/v1/slow') res.on('finish', () => events.push('slow request answered'))
     })
+    const slow = fetch(`${url}/api/v1/slow`).then(async (res) => ({ status: res.status, body: await res.json() }))
     await inHandler
     const done = shutdown('SIGTERM')
 
-    // New connections are refused while the request in flight finishes.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // New connections are refused while the request in flight finishes. shutdown() stops listening synchronously.
+    expect(http.server.listening).toBe(false)
     await expect(fetch(`${url}/api/health`)).rejects.toThrow()
     expect(events).toEqual([])
 
     release()
     expect(await slow).toEqual({ status: 200, body: { finished: true } })
     await done
-    // The guarantee is that resources close only once nothing is in flight. When the client's own callback runs
-    // relative to that is up to its event loop (under a loaded test run it can come second), so it isn't asserted.
-    expect([...events].sort()).toEqual(['close (in flight: 0)', 'slow request answered'])
+    expect(events).toEqual(['slow request answered', 'close (in flight: 0)'])
     expect(exits).toEqual([0])
     expect(logs.map((l) => l.msg)).toEqual(
       expect.arrayContaining(['shutting down: no new connections, draining requests', 'shutdown complete']),

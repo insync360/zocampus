@@ -199,7 +199,9 @@ describe('idempotent writes against Postgres', () => {
     const statuses = responses.map((r) => r.status)
     const fresh = responses.filter((r) => r.status === 201 && !r.headers.get('idempotent-replayed'))
     expect(fresh).toHaveLength(1)
-    expect(statuses.every((s) => s === 201 || s === 409)).toBe(true)
+    // Any other answer is shown with its body (a pool or connection error reads as a 500 here).
+    const others = responses.filter((r) => r.status !== 201 && r.status !== 409)
+    expect(await Promise.all(others.map(async (r) => `${r.status} ${await r.text()}`)), statuses.join()).toEqual([])
     expect(await paymentCount()).toBe(before + 1)
   })
 

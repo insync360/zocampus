@@ -491,6 +491,23 @@ no database. Integration tests (`src/__tests__/integration/`) boot the real wiri
 file in its own throwaway schemas (`t_<random>` and `t_<random>_jobs`) that it migrates and drops at the end, so they
 can run in parallel and leave nothing behind. Start the database first (`npm run db:up`).
 
+Vitest runs two projects (`vitest.config.ts`): `unit` with full parallelism, then `integration`, three files at a
+time. The cap is a connection budget: the local Postgres allows 100 connections for every suite on the machine (two
+worktrees running `npm test` at once share it), and an integration file uses up to ~15. Run one side with
+`npx vitest run --project unit` or `--project integration`.
+
+Keeping the suite deterministic under load (a 2-vCPU CI runner, or two suites at once):
+
+- Don't assert the order of events that have no happens-before between them (for example, the client reading a
+  response vs the server closing its pools): record the event on the side that orders it.
+- No fixed sleeps or wall-clock deadlines: wait for an observable state (`pg_stat_activity`, a promise, an event),
+  and give scripts under test a zero deadline or poll interval instead of a short real one.
+- A test that holds a lock for as long as other work takes must not inherit the migrator's 5 s `lock_timeout`.
+- Close every pool you open (`drop()`, `runtime.close()`, `pool.end()` in `finally`/`afterAll`), and keep new pools
+  small: they count against the shared connection budget.
+- A time budget (the ReDoS guards) measures with `fastestMs` from `src/__tests__/timing.ts`: the fastest of a few
+  runs, since being descheduled only ever adds time.
+
 ## The app's API client
 
 `src/lib/api.ts` (in the app) is the typed client the screens will use from Prompt 9: `api.get/post/put/patch/delete`,
