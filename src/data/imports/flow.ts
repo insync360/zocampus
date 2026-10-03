@@ -32,6 +32,8 @@ export interface ImportFlowState {
   error: string | null
   rows: { items: ApiImportRow[]; total: number }
   errorsOnly: boolean
+  /** The session ended (401, e.g. signed out in another tab): nothing more is sent or polled until sign-in. */
+  signedOut: boolean
 }
 
 export interface ImportFlowDeps {
@@ -61,7 +63,11 @@ const initial = (): ImportFlowState => ({
   error: null,
   rows: { items: [], total: 0 },
   errorsOnly: false,
+  signedOut: false,
 })
+
+export const SIGNED_OUT_MESSAGE = 'Your session has ended. Sign in again to continue.'
+const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401
 
 const busy = (b: ApiImportBatch | null) => Boolean(b && IMPORT_BUSY_STATUSES.includes(b.status))
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.')
@@ -107,17 +113,31 @@ export class ImportFlow {
     this.set({ screen, error: null })
   }
 
+  /**
+   * Shows a failure. A 401 (the session ended) is the same everywhere: one message with a way to sign in, polling stops
+   * and nothing more is sent until the person signs in again. Returns true for a 401.
+   */
+  private fail(error: unknown, patch: Partial<ImportFlowState> = {}): boolean {
+    if (isSignedOut(error)) {
+      this.polling = false
+      this.set({ ...patch, working: null, error: SIGNED_OUT_MESSAGE, signedOut: true })
+      return true
+    }
+    this.set({ ...patch, working: null, error: message(error) })
+    return false
+  }
+
   /** Runs an API call that answers with the batch; a refusal reloads the batch so the dialog shows its real state. */
   private async act(label: string, intent: Intent, call: () => Promise<ApiImportBatch>): Promise<void> {
     const generation = this.generation
-    this.set({ working: label, error: null })
+    this.set({ working: label, error: null, signedOut: false })
     try {
       const batch = await call()
       if (generation !== this.generation) return
       await this.track(batch, intent)
     } catch (error) {
       if (generation !== this.generation) return
-      this.set({ working: null, error: message(error) })
+      if (this.fail(error)) return
       if (error instanceof ApiError && error.status === 409) await this.refresh(message(error))
     }
   }
@@ -132,7 +152,7 @@ export class ImportFlow {
       if (generation !== this.generation) return
       await this.track(fresh, undefined, keepError)
     } catch (error) {
-      if (generation === this.generation) this.set({ error: keepError ?? message(error) })
+      if (generation === this.generation && !this.fail(error) && keepError) this.set({ error: keepError })
     }
   }
 
@@ -154,7 +174,7 @@ export class ImportFlow {
           this.set({ batch: current })
         }
       } catch (error) {
-        if (generation === this.generation) this.set({ working: null, error: message(error) })
+        if (generation === this.generation) this.fail(error)
         return
       } finally {
         if (generation === this.generation) this.polling = false
@@ -211,13 +231,13 @@ export class ImportFlow {
       const rows = await this.deps.api.rows(this.deps.kind, batch.id, { filter: errorsOnly ? 'errors' : 'all', limit: PREVIEW_LIMIT })
       if (generation === this.generation) this.set({ rows, errorsOnly })
     } catch (error) {
-      if (generation === this.generation) this.set({ error: message(error) })
+      if (generation === this.generation) this.fail(error)
     }
   }
 
   /** A step is running on the server but nothing here is following it (a poll gave up, or an error): follow it again. */
   get stalled(): boolean {
-    return busy(this.state.batch) && !this.state.working
+    return busy(this.state.batch) && !this.state.working && !this.state.signedOut
   }
 
   // ── actions ──
@@ -232,7 +252,7 @@ export class ImportFlow {
     if (file.size === 0) return this.set({ error: 'The file is empty.' })
     if (file.size > IMPORT_LIMITS.maxBytes) return this.set({ error: 'The file is larger than 5 MB. Split it into smaller files.' })
     const generation = this.generation
-    this.set({ fileName: file.name, working: 'Uploading', error: null, batch: null })
+    this.set({ fileName: file.name, working: 'Uploading', error: null, batch: null, signedOut: false })
     try {
       const ticket = await this.deps.api.create(this.deps.kind, { fileName: file.name, contentType, sizeBytes: file.size })
       if (generation !== this.generation) return
@@ -242,7 +262,7 @@ export class ImportFlow {
       await this.track(await this.deps.api.uploaded(this.deps.kind, ticket.batch.id), 'inspect')
     } catch (error) {
       if (generation !== this.generation) return
-      this.set({ working: null, error: message(error), fileName: null, batch: null })
+      this.fail(error, { fileName: null, batch: null })
     }
   }
 
@@ -280,7 +300,7 @@ export class ImportFlow {
   private async runUndo(target: ApiImportBatch): Promise<ApiImportBatch> {
     const mine = this.state.batch?.id === target.id
     const generation = this.generation
-    if (mine) this.set({ working: 'Undoing', error: null })
+    if (mine) this.set({ working: 'Undoing', error: null, signedOut: false })
     try {
       const undone = await this.deps.api.undo(this.deps.kind, target.id)
       await this.deps.onChanged?.(undone)
@@ -288,10 +308,9 @@ export class ImportFlow {
       return undone
     } catch (error) {
       if (mine && generation === this.generation) {
-        this.set({ working: null, error: message(error) })
-        if (error instanceof ApiError && error.status === 409) await this.refresh(message(error))
+        if (!this.fail(error) && error instanceof ApiError && error.status === 409) await this.refresh(message(error))
       }
-      throw error
+      throw isSignedOut(error) ? new Error(SIGNED_OUT_MESSAGE) : error
     }
   }
 }

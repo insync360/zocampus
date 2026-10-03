@@ -8,7 +8,8 @@ import { queryClient } from '@/data/queryClient'
 import { peopleKeys } from '@/data/people/loaders'
 import { actionErrorMessage } from '@/data/people/actions'
 import { downloadText, importsApi } from '@/data/imports/api'
-import { ImportFlow } from '@/data/imports/flow'
+import { ImportFlow, SIGNED_OUT_MESSAGE } from '@/data/imports/flow'
+import { rememberedSchool } from '@/lib/api'
 import { ConfirmDialog, Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -85,7 +86,9 @@ export function ServerImportDialog({
       }),
   )
   const state = useSyncExternalStore(flow.subscribe, flow.get)
-  const { screen, batch, fileName, mapping, working, error, rows, errorsOnly } = state
+  const { screen, batch, fileName, mapping, working, error, rows, errorsOnly, signedOut } = state
+  const school = rememberedSchool()
+  const signInHref = `/sign-in${school ? `?school=${encodeURIComponent(school)}` : ''}`
   const [tried, setTried] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [last, setLast] = useState<ApiImportBatch | null>(null)
@@ -240,6 +243,15 @@ export function ServerImportDialog({
         currentStep={STEP_OF[screen]}
         footer={footer}
       >
+        {signedOut && (
+          <p role="alert" className="mb-3 rounded-control border border-bad/40 bg-paper px-3 py-2 text-sm font-medium text-bad">
+            {SIGNED_OUT_MESSAGE}{' '}
+            <a href={signInHref} target="_blank" rel="noopener" className="font-semibold text-role underline">
+              Sign in again
+            </a>
+            , then try once more.
+          </p>
+        )}
         {screen === 'upload' && (
           <div className="flex flex-col gap-3">
             {fileName ? (
@@ -286,7 +298,7 @@ export function ServerImportDialog({
                 />
               </label>
             )}
-            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
             {tried && !error && !fileName && <p className="text-xs font-medium text-bad">Choose a file to continue.</p>}
             <button
               type="button"
@@ -354,7 +366,7 @@ export function ServerImportDialog({
               </tbody>
             </table>
             {tried && mappingProblems.length > 0 && <p className="text-xs font-medium text-bad">{mappingProblems.join(' ')}</p>}
-            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
           </div>
         )}
 
@@ -372,7 +384,7 @@ export function ServerImportDialog({
                 </button>
               )}
             </div>
-            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
             <p className="text-sm text-ink2">
               {batch?.undo?.allowed
                 ? 'You can undo this import while nothing has been added to these records.'
@@ -390,7 +402,7 @@ export function ServerImportDialog({
               {batch?.status === 'committing' ? `Importing ${def.noun.many}` : 'Checking the rows'}
               {progress ? progress.replace(' · ', ': ') : ''}. You can close this window; the work goes on.
             </p>
-            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
           </div>
         )}
 
@@ -399,7 +411,7 @@ export function ServerImportDialog({
             <StatusPill variant="neutral" className="self-start">
               Import undone
             </StatusPill>
-            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
             <p className="text-sm text-ink2">The {def.noun.many} from {batch?.fileName} are no longer on School OS. Check the file again to import it again.</p>
           </div>
         )}
@@ -420,7 +432,7 @@ export function ServerImportDialog({
                 Show only rows that need fixing
               </Label>
             </div>
-            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            {error && !signedOut && <p className="text-xs font-medium text-bad">{error}</p>}
             <div className="max-h-80 overflow-auto rounded-card border border-line">
               <table className="w-full border-separate border-spacing-0 text-sm">
                 <thead className="sticky top-0 bg-paper2 text-left text-xs text-ink2">

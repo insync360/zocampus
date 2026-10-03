@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApiImportBatch, ImportUploadTicket } from '@shared/imports'
 import { ApiError } from '@/lib/api'
 import type { ImportsApi } from '@/data/imports/api'
-import { ImportFlow } from '@/data/imports/flow'
+import { ImportFlow, SIGNED_OUT_MESSAGE } from '@/data/imports/flow'
 
 const ID = '0199a000-0000-7000-8000-000000000001'
 const batch = (status: ApiImportBatch['status'], over: Partial<ApiImportBatch> = {}): ApiImportBatch => ({
@@ -198,5 +198,45 @@ describe('the import flow', () => {
     expect(flow.get().rows).toEqual({ items: [], total: 0 })
     release(batch('validated'))
     await pending
+  })
+
+  describe('a session that ended (401) shows one sign-in message on every step and stops', () => {
+    const signedOut = () => new ApiError({ code: 'unauthorized', status: 401, message: 'Sign in to continue.' })
+
+    it('upload', async () => {
+      const { flow } = flowWith({ create: [signedOut()] })
+      await flow.upload(new File(['x'], 'students.xlsx'))
+      expect(flow.get()).toMatchObject({ signedOut: true, error: SIGNED_OUT_MESSAGE, working: null, screen: 'upload' })
+    })
+
+    it('validate (after Back, from Match columns), and a later success clears it', async () => {
+      const { flow } = await validatedFlow({ validate: [batch('validated'), signedOut(), batch('validated')] })
+      flow.goTo('match')
+      await flow.check()
+      expect(flow.get()).toMatchObject({ signedOut: true, error: SIGNED_OUT_MESSAGE, working: null, screen: 'match' })
+      expect(flow.stalled).toBe(false)
+      await flow.check() // signed in again in another tab
+      expect(flow.get()).toMatchObject({ signedOut: false, error: null, screen: 'results' })
+    })
+
+    it('commit', async () => {
+      const { flow } = await validatedFlow({ commit: [signedOut()] })
+      await flow.commit()
+      expect(flow.get()).toMatchObject({ signedOut: true, error: SIGNED_OUT_MESSAGE, working: null })
+    })
+
+    it('polling stops at the first 401', async () => {
+      const { flow, calls } = await validatedFlow({ commit: [batch('committing')], get: [batch('committing'), signedOut(), batch('committed')] })
+      await flow.commit()
+      expect(calls.filter((c) => c === 'get')).toHaveLength(2)
+      expect(flow.get()).toMatchObject({ signedOut: true, error: SIGNED_OUT_MESSAGE, working: null, batch: { status: 'committing' } })
+    })
+
+    it('undo (the caller’s toast gets the same message)', async () => {
+      const { flow } = await validatedFlow({ commit: [batch('committed')], undo: [signedOut()] })
+      await flow.commit()
+      await expect(flow.undo()).rejects.toThrow(SIGNED_OUT_MESSAGE)
+      expect(flow.get()).toMatchObject({ signedOut: true, error: SIGNED_OUT_MESSAGE, working: null })
+    })
   })
 })
