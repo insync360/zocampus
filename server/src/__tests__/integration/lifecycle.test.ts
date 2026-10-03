@@ -349,7 +349,7 @@ describe('v1.1 modules and the demo school', { timeout: 30_000 }, () => {
 })
 
 describe('re-seeding a school', { timeout: 30_000 }, () => {
-  it('keeps its lifecycle state, demo flag, plan and price (set when it was created)', async () => {
+  it('keeps its lifecycle state, demo flag, plan and price; fills a missing plan', async () => {
     const app = createDatabase(db.appPool)
     const platform = createPlatformDatabase(db.platformPool)
     const data = syntheticSchool({ key: 'lc-reseed', name: 'Reseed', students: 1, lifecycleState: 'draft' })
@@ -365,6 +365,12 @@ describe('re-seeding a school', { timeout: 30_000 }, () => {
       [schoolId],
     )
     expect(rows[0]).toEqual({ plan: 'annual', monthly_price_paise: 900000, lifecycle_state: 'setup', is_demo: false })
+    await db.pool.query('UPDATE schools SET plan = NULL, monthly_price_paise = NULL WHERE id = $1', [schoolId])
+    await loadSchool(app, platform, seeded)
+    const { rows: filled } = await db.pool.query('SELECT plan, monthly_price_paise FROM schools WHERE id = $1', [
+      schoolId,
+    ])
+    expect(filled[0]).toEqual({ plan: 'monthly', monthly_price_paise: 1000000 })
   })
 })
 

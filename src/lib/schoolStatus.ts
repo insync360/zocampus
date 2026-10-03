@@ -11,19 +11,22 @@ import { api } from './api'
 
 interface SchoolStatusState {
   status: SchoolStatus | null
-  set: (status: SchoolStatus | null) => void
+  /** Whose status it is: shown only to that person. */
+  userId: string | null
+  set: (status: SchoolStatus | null, userId: string | null) => void
 }
 
 export const useSchoolStatusStore = create<SchoolStatusState>()((set) => ({
   status: null,
-  set: (status) => set({ status }),
+  userId: null,
+  set: (status, userId) => set({ status, userId }),
 }))
 
-/** Applies a status from the server (also after Settings → Modules saves one). */
+/** Applies a status from the server (also after Settings → Modules saves one), for the signed-in person. */
 export function applySchoolStatus(status: SchoolStatus): void {
-  useSchoolStatusStore.getState().set(status)
   const session = useSession.getState()
-  if (session.source !== 'server') return
+  if (session.source !== 'server' || !session.currentUser) return
+  useSchoolStatusStore.getState().set(status, session.currentUser.id)
   for (const key of MODULE_KEYS) {
     if (session.activeModules[key] !== status.modules[key]) session.setModuleActive(key, status.modules[key])
   }
@@ -62,14 +65,14 @@ export function useSchoolStatus(): SchoolStatus | null {
   const source = useSession((s) => s.source)
   const userId = useSession((s) => s.currentUser?.id)
   const status = useSchoolStatusStore((s) => s.status)
+  const owner = useSchoolStatusStore((s) => s.userId)
   useEffect(() => {
-    // Another person (or no server session): never show the previous one's school.
-    useSchoolStatusStore.getState().set(null)
     if (source !== 'server') return
     void refreshSchoolStatus()
     const onFocus = () => void refreshSchoolStatus()
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [source, userId])
-  return source === 'server' ? status : null
+  // Another person's (or no server session): never show the previous one's school.
+  return source === 'server' && userId && owner === userId ? status : null
 }

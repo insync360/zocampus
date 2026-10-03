@@ -599,9 +599,11 @@ nothing irreversible has happened (whitelisted messages, test-mode payments), so
 UAT can go back and fix it; once Live it can only be suspended or offboarded. Checks, from facts the API loads:
 Draft → Setup needs the plan and monthly price; Setup → UAT and UAT → Handover need an enabled school admin and
 active students; Handover → Live needs the admin's handover sign-off (`handoverSignedAt`), which nothing records until
-Prompt 11, so the console shows that reason. Suspend needs a reason; Offboard a reason and the subdomain typed again. The demo school is a permanent tenant
-(PLAT-8): it can never be offboarded (`LC004`); suspending it is reversible and allowed (the demo of read-only mode). Only the `owner` role moves schools; `support` reads the
-console but gets 403 (the function checks the role too), and a disabled team member's open sessions stop at once.
+Prompt 11, so the console shows that reason. Suspend needs a reason; Offboard a reason and the subdomain typed again.
+The demo school is a permanent tenant (PLAT-8): it can never be offboarded (`LC004`); suspending it is reversible and
+allowed (the demo of read-only mode), but resume it before `db:seed` or a reset, which write as the school and fail
+while it is read-only. Only the `owner` role moves schools; `support` reads the console but gets 403 (the function
+checks the role too), and a disabled team member's open sessions stop at once.
 
 **One way to move a school:** `transition_school(school, expected state, new state, platform user, reason, request
 id, now)` (migration 0006), `SECURITY DEFINER`, `EXECUTE` for `platform_app` only, on the leak suite's allowlist.
@@ -609,8 +611,8 @@ id, now)` (migration 0006), `SECURITY DEFINER`, `EXECUTE` for `platform_app` onl
 (`src/platform/schools.ts`) locks the school row (`FOR UPDATE`), loads the facts, checks with the shared rules, then
 calls the function, which locks the same row, refuses a stale expected state (`LC001` → 409 `conflict`), re-checks the
 pair against its SQL mirror of the state machine (`LC002`; `lifecycle.test.ts` compares all 49 pairs), requires the
-reason (`LC003`), stamps `lifecycle_changed_at` (and `go_live_on`, in IST, on Handover → Live only) from the API's injected clock (`now`) and writes the
-`platform_audit` row (`school.lifecycle_changed`, before/after state, reason). Concurrent moves serialise on the row
+reason (`LC003`), stamps `lifecycle_changed_at` (and `go_live_on`, in IST, on Handover → Live only) from the API's
+injected clock (`now`) and writes the `platform_audit` row (`school.lifecycle_changed`, before/after state, reason). Concurrent moves serialise on the row
 lock. The timeline is that audit (no second history table that could disagree with it).
 
 **Read-only schools.** Suspended and offboarded schools take no writes from their people, twice:
