@@ -151,7 +151,22 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // The timetable (Prompt 12): this year's weekly lessons and who teaches each subject in each section. Optional, so
+  // older files still load; a school without them has no timetable.
+  timetableSlots: z
+    .array(
+      z.object({
+        sectionKey: key,
+        day: z.number().int().min(1).max(6),
+        period: z.number().int().min(1).max(12),
+        subjectKey: key,
+        teacherKey: key,
+        room: z.string().min(1).max(60).optional(),
+      }),
+    )
+    .default([]),
+  subjectTeachers: z.array(z.object({ sectionKey: key, subjectKey: key, teacherKey: key })).default([]),
 })
 
-/** A seed file as written (the student-file and attendance arrays may be left out). */
+/** A seed file as written (the student-file, timetable and attendance arrays may be left out). */
 export type SeedData = z.input<typeof seedDataSchema>

@@ -12,6 +12,7 @@ import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
+import { loadTimetableFixture } from './timetable-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -57,7 +58,11 @@ const KNOWN_SCHOOL_TABLES = [
   'student_health',
   'student_notes',
   'students',
+  'subject_teachers',
   'subjects',
+  'substitutions',
+  'timetable_settings',
+  'timetable_slots',
   'user_roles',
 ]
 
@@ -78,6 +83,8 @@ beforeAll(async () => {
   await loadAttendanceFixture(app, b.schoolId, authB.userId)
   await loadOnboardingFixture(db.pool, a.schoolId)
   await loadOnboardingFixture(db.pool, b.schoolId)
+  await loadTimetableFixture(app, a.schoolId)
+  await loadTimetableFixture(app, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

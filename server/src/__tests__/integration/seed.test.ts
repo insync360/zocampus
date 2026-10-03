@@ -344,6 +344,51 @@ describe('the permission table (Prompt 6)', () => {
   })
 })
 
+describe('the timetable (Prompt 12)', () => {
+  const lessonAt = (schoolId: string) =>
+    withSchool(app(), schoolId, async ({ tx }) => {
+      const { rows } = await tx.execute<{ teacher: string; subject: string; room: string | null }>(sql`
+        SELECT st.name AS teacher, sub.name AS subject, t.room
+          FROM timetable_slots t
+          JOIN sections s ON s.id = t.section_id JOIN classes c ON c.id = s.class_id
+          JOIN staff st ON st.id = t.teacher_id JOIN subjects sub ON sub.id = t.subject_id
+         WHERE c.name = '10' AND s.name = 'A' AND t.day = 4 AND t.period = 6`)
+      return rows[0]
+    })
+
+  it('Aarambh gets the mock’s week (192 lessons, no clashes): Priya teaches 10-A Maths in period 6 on Thursday', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    expect(await lessonAt(schoolId)).toEqual({ teacher: 'Priya Sharma', subject: 'Mathematics', room: 'Room 204' })
+    const { rows } = await db.pool.query<{ lessons: number; clashes: number; mapped: number }>(
+      `SELECT (SELECT count(*)::int FROM timetable_slots WHERE school_id = $1) AS lessons,
+              (SELECT count(*)::int FROM (SELECT 1 FROM timetable_slots WHERE school_id = $1
+                 GROUP BY teacher_id, day, period HAVING count(*) > 1) x) AS clashes,
+              (SELECT count(*)::int FROM subject_teachers WHERE school_id = $1) AS mapped`,
+      [schoolId],
+    )
+    expect(rows[0]).toEqual({ lessons: 192, clashes: 0, mapped: 38 })
+    // Test School B is a real school being set up: no timetable at all.
+    const b = await db.pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM timetable_slots WHERE school_id = $1',
+      [schoolIdFor(TEST_SCHOOL_B.school.key)],
+    )
+    expect(b.rows[0]!.n).toBe(0)
+  })
+
+  it('a re-seed keeps the office’s edits to the week; a reset loads the mock’s week again', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await db.pool.query(
+      `UPDATE timetable_slots SET room = 'Hall' WHERE school_id = $1 AND day = 4 AND period = 6
+          AND section_id IN (SELECT s.id FROM sections s WHERE s.school_id = $1 AND s.room = 'Room 204')`,
+      [schoolId],
+    )
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    expect((await lessonAt(schoolId))?.room).toBe('Hall')
+    await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
+    expect((await lessonAt(schoolId))?.room).toBe('Room 204')
+  })
+})
+
 describe('demo sign-ins (Prompt 5)', () => {
   it('links Priya, Meera, Ramesh, Shalini and Mary to their staff records with their roles, and Suresh as a parent', async () => {
     const { demoUsers } = await import('../../db/seed/demo-users')

@@ -21183,5 +21183,1735 @@
         "stu-9b-22": "absent"
       }
     }
+  ],
+  "timetableSlots": [
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 1,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 2,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 3,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 4,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 6,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 7,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 1,
+      "period": 8,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 1,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 3,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 4,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 6,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 7,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 2,
+      "period": 8,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 1,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 2,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 3,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 4,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 6,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 7,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 3,
+      "period": 8,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 1,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 2,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 3,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 4,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 6,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 7,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 4,
+      "period": 8,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 1,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 2,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 3,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 4,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 5,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 6,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 7,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 5,
+      "period": 8,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 1,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 2,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 3,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 4,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 204"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 6,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 7,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "day": 6,
+      "period": 8,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 1,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 3,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 4,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 6,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 7,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 1,
+      "period": 8,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-pooja",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 1,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 2,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 3,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 4,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 5,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 6,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 7,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 2,
+      "period": 8,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 1,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-pooja",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 2,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 3,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 4,
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini",
+      "room": "Art Room"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 5,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 6,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 7,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 3,
+      "period": 8,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 1,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 3,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 4,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-pooja",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 5,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 6,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 7,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 4,
+      "period": 8,
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini",
+      "room": "Art Room"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 1,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 3,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-pooja",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 4,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 5,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 6,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 7,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 5,
+      "period": 8,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 1,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 2,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-pooja",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 3,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 4,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 5,
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini",
+      "room": "Art Room"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 6,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 7,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 015"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "day": 6,
+      "period": 8,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 1,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 3,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 4,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 5,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 6,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 7,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 1,
+      "period": 8,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 1,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 2,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 3,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 4,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 5,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 6,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 7,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 2,
+      "period": 8,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 1,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 2,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 3,
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini",
+      "room": "Art Room"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 4,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 5,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 6,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 7,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 3,
+      "period": 8,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 1,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 2,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 3,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 4,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 5,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 6,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 7,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 4,
+      "period": 8,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 1,
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini",
+      "room": "Art Room"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 2,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 3,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 4,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 5,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 6,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 7,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 5,
+      "period": 8,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 1,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 3,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 4,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 5,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 6,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 7,
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini",
+      "room": "Art Room"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "day": 6,
+      "period": 8,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 108"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 1,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 2,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 3,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 4,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 5,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 6,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 7,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 1,
+      "period": 8,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 1,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 2,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 3,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 4,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 5,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 6,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 7,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 2,
+      "period": 8,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 1,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 3,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 4,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 5,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 6,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 7,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 3,
+      "period": 8,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 1,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 2,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 3,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 4,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 5,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 6,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 7,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 4,
+      "period": 8,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 1,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 2,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 3,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 4,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 5,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 6,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 7,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 5,
+      "period": 8,
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 1,
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi",
+      "room": "Library"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 2,
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 3,
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun",
+      "room": "Computer Lab"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 4,
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 5,
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 6,
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha",
+      "room": "Room 112"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 7,
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet",
+      "room": "Playground"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "day": 6,
+      "period": 8,
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya",
+      "room": "Room 112"
+    }
+  ],
+  "subjectTeachers": [
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet"
+    },
+    {
+      "sectionKey": "sec-10a",
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-anitha"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-rajesh"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-manjunath"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet"
+    },
+    {
+      "sectionKey": "sec-9b",
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-priya"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-ravi"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-sunita"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini"
+    },
+    {
+      "sectionKey": "sec-8a",
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-mat",
+      "teacherKey": "stf-venkatesh"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-sci",
+      "teacherKey": "stf-farah"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-eng",
+      "teacherKey": "stf-rebecca"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-sst",
+      "teacherKey": "stf-kavitha"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-hin",
+      "teacherKey": "stf-pooja"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-kan",
+      "teacherKey": "stf-shwetha"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-cs",
+      "teacherKey": "stf-arjun"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-pe",
+      "teacherKey": "stf-harpreet"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-art",
+      "teacherKey": "stf-nandini"
+    },
+    {
+      "sectionKey": "sec-6b",
+      "subjectKey": "sub-lib",
+      "teacherKey": "stf-lakshmi"
+    }
   ]
 }

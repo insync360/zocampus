@@ -15,6 +15,8 @@ import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
 import { studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
 import { attendanceRecords, guardians, students } from '@/mock/data/students'
 import type { AttendanceStatus } from '@/mock/types'
+import { timetableSlots } from '@/mock/data/timetable'
+import { initialSubjectTeachers } from '@/mock/data/timetableConsole'
 
 export const OUTPUT = fileURLToPath(new URL('../../server/db/seed/aarambh.json', import.meta.url))
 
@@ -177,6 +179,22 @@ export function buildAarambh() {
     })),
     // Attendance (Prompt 13): 60 school days of morning registers, today's, and Priya's two period registers today.
     attendanceRegisters: buildRegisters(),
+    // The timetable (Prompt 12): the sample sections' week and their subject teachers.
+    timetableSlots: timetableSlots.map((l) => ({
+      sectionKey: l.sectionId,
+      day: l.day,
+      period: l.period,
+      subjectKey: l.subjectId,
+      teacherKey: l.teacherId,
+      room: l.room,
+    })),
+    subjectTeachers: sections.flatMap((s) =>
+      Object.entries(initialSubjectTeachers[s.id] ?? {}).map(([subjectKey, teacherKey]) => ({
+        sectionKey: s.id,
+        subjectKey,
+        teacherKey,
+      })),
+    ),
   }
 }
 

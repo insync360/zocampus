@@ -33,6 +33,7 @@ import { platformRoutes } from './routes/platform'
 import { platformOnboardingRoutes } from './routes/platform-onboarding'
 import { platformUatRoutes } from './routes/platform-uat'
 import { handoverRoutes } from './routes/handover'
+import { timetableRoutes } from './routes/timetable'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
 import { settingsRoutes } from './routes/settings'
@@ -103,6 +104,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', handoverRoutes())
   // Prompt 13: student attendance registers (shared/attendance.ts).
   v1.route('/', attendanceRoutes())
+  v1.route('/', timetableRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

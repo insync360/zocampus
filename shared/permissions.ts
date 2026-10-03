@@ -66,6 +66,10 @@ export const FIXED_ACTIONS = {
   'students.documents.edit': ['admin', 'front_office'],
   'students.notes.view': ['admin', 'principal', 'counsellor'],
   'students.notes.edit': ['admin', 'principal', 'counsellor'],
+  // The timetable (Prompt 12, ATT-7): the office builds the week and assigns cover (the console is the admin's; the
+  // principal's portal reads it). Narrower than academics.edit, which teachers hold for their own classes' syllabus
+  // and homework; it also needs the school's Academics edit, so switching that off for the admin switches it off.
+  'timetable.edit': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -75,6 +79,7 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'students.documents.edit': 'students.view',
   'students.notes.view': 'students.view',
   'students.notes.edit': 'students.view',
+  'timetable.edit': 'academics.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

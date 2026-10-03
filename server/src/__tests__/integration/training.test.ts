@@ -344,6 +344,9 @@ describe('resetting a sandbox', () => {
       'attendance_corrections', // attendance goes with the students it marks (Prompt 13)
       'attendance_marks',
       'attendance_registers',
+      'substitutions', // the timetable names the staff the reset deletes (0012)
+      'timetable_slots',
+      'subject_teachers',
       'student_notes',
       'student_health',
       'student_documents',
@@ -362,6 +365,7 @@ describe('resetting a sandbox', () => {
       'sections',
       'subjects',
       'bell_periods',
+      'timetable_settings', // the builder's school day stays with the structure
       'holidays',
       'message_templates',
       'number_series',

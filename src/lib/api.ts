@@ -40,6 +40,7 @@ export type ApiErrorCode =
   | 'transition_blocked'
   | 'module_unavailable'
   | 'subdomain_taken'
+  | 'timetable_clash'
   | 'school_suspended'
   | 'payload_too_large'
   | 'unsupported_media_type'

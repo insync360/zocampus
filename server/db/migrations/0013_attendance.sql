@@ -22,7 +22,8 @@
 -- by their school_id column), explicit grants. app_user gets DELETE only for the seed's --reset, which deletes a
 -- school's rows as app_user (through RLS); no route deletes attendance.
 --
--- 4. reset_training_sandbox (0011) also deletes the sandbox's attendance, which refers to the students it deletes.
+-- 4. reset_training_sandbox (as 0012 left it) also deletes the sandbox's attendance, which refers to the students it
+--    deletes.
 SET LOCAL ROLE migrator;
 
 -- ── 1. Registers ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -112,7 +113,8 @@ GRANT UPDATE (status) ON attendance_marks TO app_user;
 GRANT SELECT ON attendance_registers, attendance_marks, attendance_corrections TO platform_app;
 
 -- ── 5. The training sandbox's reset deletes its attendance too ──────────────────────────────────────────────────────
--- As in 0011, with the three attendance tables emptied before the students they refer to. CREATE OR REPLACE keeps the
+-- As in 0012 (0011's, plus the timetable's lessons, subject teachers and substitutions; the settings kept), with the
+-- three attendance tables emptied before the students they refer to. CREATE OR REPLACE keeps the
 -- owner and the grants; the search_path setting is set again below (a replaced function loses its SET clauses).
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
@@ -155,6 +157,13 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_rows', n);
   DELETE FROM import_batches WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_batches', n);
+  -- The timetable (0012) names the staff deleted below.
+  DELETE FROM substitutions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('substitutions', n);
+  DELETE FROM timetable_slots WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('timetable_slots', n);
+  DELETE FROM subject_teachers WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('subject_teachers', n);
   -- Attendance (0013) goes with the students it marks: corrections and marks first, then their registers.
   DELETE FROM attendance_corrections WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('attendance_corrections', n);

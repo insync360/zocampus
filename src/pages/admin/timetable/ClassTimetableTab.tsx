@@ -13,15 +13,18 @@ import {
   getTeacherLoad,
   getTeachersAway,
   getTeachersForSubject,
+  getTimetable,
   getTimetableClash,
+  getTimetableSections,
   PERIOD_NORM,
-  schoolSections,
   sectionLabel,
   subjectShort,
   TODAY_ISO,
   type BellPeriod,
 } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData } from '@/store'
+import { useTimetableActions } from '@/data/timetable/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Dialog, EmptyState, SectionCard, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -33,10 +36,6 @@ const WEEKS = [0, 1, 2, 3]
 const weekLabel = (o: number) =>
   `${o === 0 ? 'This week' : o === 1 ? 'Next week' : `In ${o} weeks`} · ${formatDayMonth(weekStart(o))}–${formatDayMonth(dateInWeek(weekStart(o), 6))}`
 
-const SECTIONS = [...schoolSections].sort(
-  (a, b) => Number(b.sample) - Number(a.sample) || Number(b.className) - Number(a.className) || a.sectionName.localeCompare(b.sectionName),
-)
-
 interface ClassTimetableTabProps {
   sectionId: string
   onSection: (id: string) => void
@@ -46,9 +45,11 @@ interface ClassTimetableTabProps {
 
 /** A section's week (days × periods). Click a cell to set its subject and teacher; clashes are blocked unless swapped. */
 export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenSettings }: ClassTimetableTabProps) {
-  const data = useLiveData()
+  useLiveData()
   const navigate = useNavigate()
-  const updateTimetable = useDataStore((s) => s.updateTimetable)
+  const { updateTimetable } = useTimetableActions()
+  const SECTIONS = getTimetableSections()
+  const [saving, setSaving] = useState(false)
   const [week, setWeek] = useState(0)
   const [openCell, setOpenCell] = useState<string | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
@@ -67,7 +68,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
   })
   const inGrid = slots.filter((t) => days.includes(t.day) && bells.some((b) => b.period === t.period)).length
   const gaps = days.length * bells.length - inGrid
-  const withTimetable = new Set(data.timetable.map((t) => t.sectionId))
+  const withTimetable = new Set(getTimetable().map((t) => t.sectionId))
 
   const subjects = getSectionSubjects(sectionId)
   const mapped = subjects.filter((s) => getSubjectTeacher(sectionId, s.subjectId))
@@ -83,7 +84,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
     .sort((a, b) => b.load - a.load || a.name.localeCompare(b.name))
   const scale = Math.max(PERIOD_NORM + 4, ...rail.map((r) => r.load))
 
-  function autoFill() {
+  async function autoFill() {
     const plan = planAutoFill(sectionId)
     if (!plan.filled.length) {
       toast.info(gaps ? 'No periods could be filled' : 'No gaps to fill', {
@@ -91,7 +92,15 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
       })
       return
     }
-    updateTimetable(plan.filled)
+    setSaving(true)
+    try {
+      await updateTimetable(plan.filled)
+    } catch (error) {
+      toast.error('Gaps not filled', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
     const where = plan.filled
       .slice(0, 3)
       .map((t) => `${DAY_NAMES[t.day]} P${t.period} ${subjectShort(t.subjectId)} (${shortName(t.teacherId)})`)
@@ -106,9 +115,17 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
   }
 
   const copyPreview = target ? planCopy(sectionId, target) : undefined
-  function copy() {
+  async function copy() {
     if (!copyPreview) return
-    updateTimetable(copyPreview.cells, copyPreview.clear)
+    setSaving(true)
+    try {
+      await updateTimetable(copyPreview.cells, copyPreview.clear)
+    } catch (error) {
+      toast.error('Timetable not copied', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
     toast.success('Timetable copied', {
       description: `${label} → ${sectionLabel(target)} · ${copyPreview.cells.length} periods${copyPreview.left.length ? `, ${copyPreview.left.length} left empty` : ''}`,
     })
@@ -150,7 +167,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
           {inGrid} of {days.length * bells.length} periods set{gaps ? ` · ${gaps} empty` : ''}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" onClick={autoFill}>
+          <Button variant="outline" onClick={autoFill} disabled={saving}>
             <Wand2 />
             Auto-fill gaps
           </Button>
@@ -331,7 +348,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
             <Button variant="outline" onClick={() => setCopyOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={!copyPreview} onClick={copy}>
+            <Button disabled={!copyPreview || saving} onClick={copy}>
               Copy timetable
             </Button>
           </>
@@ -379,7 +396,8 @@ interface CellEditorProps {
 
 /** The cell popover: subject, then teacher (from the subject teachers; changeable). A clash blocks Save unless swapped. */
 function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
-  const updateTimetable = useDataStore((s) => s.updateTimetable)
+  const { updateTimetable } = useTimetableActions()
+  const [saving, setSaving] = useState(false)
   const period = bell.period
   const slot = getSectionTimetable(sectionId).find((t) => t.day === day && t.period === period)
   const subjects = getSectionSubjects(sectionId)
@@ -394,19 +412,32 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
   const sub = getSubstitution(isoOf(date), sectionId, period)
   const where = `${sectionLabel(sectionId)} · ${DAY_NAMES[day]} · Period ${period}`
 
-  function save() {
-    updateTimetable([makeSlot(sectionId, day, period, subjectId, teacherId)])
+  // Each write waits for the API (which refuses a clash too); on failure the popover stays open with the reason.
+  async function write(cells: Parameters<typeof updateTimetable>[0], clearCells: Parameters<typeof updateTimetable>[1], failed: string) {
+    setSaving(true)
+    try {
+      await updateTimetable(cells, clearCells)
+      return true
+    } catch (error) {
+      toast.error(failed, { description: actionErrorMessage(error) })
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function save() {
+    if (!(await write([makeSlot(sectionId, day, period, subjectId, teacherId)], [], 'Period not saved'))) return
     toast.success('Period saved', { description: `${where} · ${subjectShort(subjectId)} with ${teacherName(teacherId)}` })
     onDone()
   }
-  function doSwap() {
+  async function doSwap() {
     if (!swap) return
-    updateTimetable(swap.cells, swap.clear)
+    if (!(await write(swap.cells, swap.clear, 'Periods not swapped'))) return
     toast.success('Periods swapped', { description: swap.summary })
     onDone()
   }
-  function clear() {
-    updateTimetable([], [{ sectionId, day, period }])
+  async function clear() {
+    if (!(await write([], [{ sectionId, day, period }], 'Period not cleared'))) return
     toast.success('Period cleared', { description: `${where} is empty` })
     onDone()
   }
@@ -481,7 +512,7 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
             <p className="text-xs text-ink2">
               {teacherName(teacherId)} has {sectionLabel(clash.sectionId)} {subjectShort(clash.subjectId)} in this period. Pick a free teacher, or swap: {swap?.summary}
             </p>
-            <Button size="sm" variant="outline" className="self-start bg-paper" onClick={doSwap}>
+            <Button size="sm" variant="outline" className="self-start bg-paper" onClick={doSwap} disabled={saving}>
               Swap
             </Button>
           </div>
@@ -489,7 +520,7 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
         {slot ? (
-          <Button size="sm" variant="ghost" onClick={clear}>
+          <Button size="sm" variant="ghost" onClick={clear} disabled={saving}>
             Clear period
           </Button>
         ) : (
@@ -499,7 +530,7 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
           <Button size="sm" variant="outline" onClick={onDone}>
             Cancel
           </Button>
-          <Button size="sm" disabled={!teacherId || Boolean(clash) || unchanged} onClick={save}>
+          <Button size="sm" disabled={!teacherId || Boolean(clash) || unchanged || saving} onClick={save}>
             Save period
           </Button>
         </div>
