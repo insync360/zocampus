@@ -65,15 +65,18 @@ describe('createShutdown', () => {
       drainTimeoutMs: 5_000,
     })
 
-    const slow = fetch(`${url}/api/v1/slow`).then(async (res) => {
-      events.push('slow request answered')
-      return { status: res.status, body: await res.json() }
+    // Recorded on the server, once the response has been handed to the socket: close() must come after that. (Not when
+    // the client's fetch resolves: reading the response off the socket is a separate event, which under load can run
+    // after close(), and that ordering is fine; the client still gets the whole response, checked below.)
+    http.server.on('request', (req, res) => {
+      if (req.url === '/api/v1/slow') res.on('finish', () => events.push('slow request answered'))
     })
+    const slow = fetch(`${url}/api/v1/slow`).then(async (res) => ({ status: res.status, body: await res.json() }))
     await inHandler
     const done = shutdown('SIGTERM')
 
-    // New connections are refused while the request in flight finishes.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // New connections are refused while the request in flight finishes. shutdown() stops listening synchronously.
+    expect(http.server.listening).toBe(false)
     await expect(fetch(`${url}/api/health`)).rejects.toThrow()
     expect(events).toEqual([])
 

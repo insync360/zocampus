@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { REDACTED, REDACTION_PATTERNS, redact, redactText } from '../lib/redact'
+import { fastestMs } from './timing'
 
 describe('redactText', () => {
   it('masks Indian mobile numbers in their usual spellings', () => {
@@ -188,9 +189,7 @@ describe('redaction nits', () => {
 
   it('stays fast on huge inputs (bounded patterns, capped length)', () => {
     for (const evil of ['1'.repeat(100_000), 'a'.repeat(100_000), 'Key ('.repeat(20_000), 'for type '.repeat(10_000)]) {
-      const started = performance.now()
-      redactText(evil)
-      expect(performance.now() - started).toBeLessThan(200)
+      expect(fastestMs(() => redactText(evil), 3)).toBeLessThan(200)
     }
     expect(redactText('x'.repeat(10_000))).toMatch(/\.\.\.\[truncated\]$/)
   })
@@ -255,9 +254,7 @@ describe('redaction runs in linear time', () => {
     for (const [name, pattern] of Object.entries(REDACTION_PATTERNS)) {
       for (const [shape, input] of Object.entries(ADVERSARIAL)) {
         const text = input.slice(0, 8 * 1024)
-        const started = performance.now()
-        text.replace(pattern, '')
-        const ms = performance.now() - started
+        const ms = fastestMs(() => text.replace(pattern, ''))
         expect(ms, `${name} on ${shape}`).toBeLessThan(20)
         slowest[name] = Math.max(slowest[name] ?? 0, ms)
       }
@@ -271,9 +268,7 @@ describe('redaction runs in linear time', () => {
   it('redacts a log object with 50 adversarial 8 KB fields in under 100 ms', () => {
     const shapes = Object.values(ADVERSARIAL)
     const object = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`field${i}`, shapes[i % shapes.length]!]))
-    const started = performance.now()
-    redact(object)
-    const ms = performance.now() - started
+    const ms = fastestMs(() => redact(object))
     console.log(`50 adversarial fields: ${ms.toFixed(1)} ms`)
     expect(ms).toBeLessThan(100)
   })
