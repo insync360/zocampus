@@ -39,13 +39,69 @@ export const MESSAGE_PURPOSES = ['sign_in_code', 'reset_code', 'invite', 'test_m
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 
 /** What happened to a message (message_log.status). */
-export const MESSAGE_STATUSES = ['delivered', 'suppressed_uat', 'failed'] as const
+export const MESSAGE_STATUSES = [
+  'delivered',
+  'suppressed_uat',
+  'suppressed_channel_off',
+  'suppressed_cap',
+  'failed',
+] as const
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
 
 export const MESSAGE_STATUS_LABEL: Record<MessageStatus, string> = {
   delivered: 'Delivered',
   suppressed_uat: 'Suppressed (UAT)',
+  suppressed_channel_off: 'Suppressed (channel off)',
+  suppressed_cap: 'Suppressed (monthly cap)',
   failed: 'Failed',
+}
+
+// ── Channels and the cap ────────────────────────────────────────────────────────────────────────────────────────────
+//
+// System and sign-in messages (codes, resets, invites) are the platform's cost, never billed to the school: they always
+// go on the channel they need. Everything a school sends (the test message now; circulars, fee reminders and alerts
+// later) may use only the channels the school has: push and in-app always, email when the person has an address, and
+// SMS or WhatsApp only when the school switched that paid channel on. A paid channel that is off falls back to email
+// when the person has one, else the message is logged as suppressed_channel_off. A paid send also stops at the school's
+// monthly cap (suppressed_cap). The UAT whitelist applies on top of all of this.
+
+/** Messages that are the platform's cost and always go out on the channel they need. */
+export const SYSTEM_PURPOSES: readonly MessagePurpose[] = ['sign_in_code', 'reset_code', 'invite']
+
+/** The channels billed to the school (with the markup). */
+export const PAID_CHANNELS: readonly MessageChannel[] = ['sms', 'whatsapp']
+
+export function isSystemMessage(purpose: MessagePurpose): boolean {
+  return SYSTEM_PURPOSES.includes(purpose)
+}
+
+export function isPaidChannel(channel: MessageChannel): boolean {
+  return PAID_CHANNELS.includes(channel)
+}
+
+/**
+ * The channel and address a message actually goes on, or null when the school can't send it (a paid channel that is
+ * off, and no email to fall back to). System messages keep their channel.
+ */
+export function routeMessage(
+  message: { purpose: MessagePurpose; channel: MessageChannel; to: string; recipient: Recipient },
+  enabledChannels: readonly MessageChannel[],
+): { channel: MessageChannel; to: string } | null {
+  if (isSystemMessage(message.purpose)) return { channel: message.channel, to: message.to }
+  if (!isPaidChannel(message.channel) || enabledChannels.includes(message.channel)) {
+    return { channel: message.channel, to: message.to }
+  }
+  const email = message.recipient.email
+  return email ? { channel: 'email', to: email } : null
+}
+
+/**
+ * Whether one more paid message fits the school's monthly cap (paise). A cap of 0 means no paid messaging (Settings:
+ * "SMS and WhatsApp stop at this cost in a month"). Until usage is tracked (Prompt 22, messaging costs), spent is 0,
+ * so only a zero cap stops sends.
+ */
+export function capAllows(capPaise: number, spentThisMonthPaise: number): boolean {
+  return capPaise > 0 && spentThisMonthPaise < capPaise
 }
 
 export interface Whitelist {
@@ -114,7 +170,11 @@ export interface TestMessageResult {
   batchId: string
   recipients: number
   delivered: number
+  /** All suppressions, then by reason. */
   suppressed: number
+  suppressedUat: number
+  suppressedChannelOff: number
+  suppressedCap: number
   failed: number
   testMode: TestMode | null
 }

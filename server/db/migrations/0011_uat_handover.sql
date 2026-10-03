@@ -26,7 +26,7 @@
 --    and not yet signed, records the date and signer, and moves the school to Live (which sets go_live_on and
 --    billing_starts_on), all under the school's row lock.
 -- 5. message_log: every outbound message the gateway handled (server/src/messaging), with the recipient masked and
---    no content: delivered, suppressed (UAT) or failed. Append-only for app_user (SELECT, INSERT), and like audit_log
+--    no content: delivered, suppressed (UAT, channel off, monthly cap) or failed. Append-only for app_user (SELECT, INSERT), and like audit_log
 --    it stays writable at a suspended school (people still sign in there, read-only).
 -- 6. create_training_sandbox(...) / reset_training_sandbox(...): SECURITY DEFINER, platform_app only (an enabled
 --    owner). create makes `<subdomain>-training` through create_school with the parent's settings (never its
@@ -365,7 +365,9 @@ CREATE TABLE message_log (
   purpose text NOT NULL CHECK (purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message')),
   -- Masked like the audit log (••••2187, s•••@gmail.com): enough to tell who, never the address itself.
   recipient_masked text NOT NULL CHECK (btrim(recipient_masked) <> '' AND length(recipient_masked) <= 80),
-  status text NOT NULL CHECK (status IN ('delivered', 'suppressed_uat', 'failed')),
+  -- suppressed_channel_off: a school message on a paid channel the school switched off (no email to fall back to);
+  -- suppressed_cap: a paid school message past the school's monthly cap.
+  status text NOT NULL CHECK (status IN ('delivered', 'suppressed_uat', 'suppressed_channel_off', 'suppressed_cap', 'failed')),
   -- The school's test mode when it was handled (NULL: not in test mode). Only a test-mode school suppresses.
   test_mode text CHECK (test_mode IN ('uat', 'handover', 'training')),
   -- The messages of one send (the platform's test message), to count and list them together.

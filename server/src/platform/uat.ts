@@ -52,12 +52,13 @@ export async function planTestMessage(
     )
   }
   const text = (input.text?.trim() || DEFAULT_TEST_MESSAGE).replaceAll('{school}', school.name)
-  // Staff who haven't left (a phone, else an email), and every guardian (a phone). One message per address.
+  // Staff who haven't left and every guardian, by SMS to a phone (else email). The gateway decides the channel actually
+  // used: SMS only if the school has it on, else email when the person has one. One message per address.
   const { rows: people } = await tx.execute<{ phone: string | null; email: string | null }>(sql`
-    SELECT phone, CASE WHEN phone IS NULL THEN email END AS email
+    SELECT phone, email
       FROM staff WHERE school_id = ${input.schoolId} AND status <> 'left' AND (phone IS NOT NULL OR email IS NOT NULL)
     UNION
-    SELECT phone, NULL FROM guardians WHERE school_id = ${input.schoolId}`)
+    SELECT phone, email FROM guardians WHERE school_id = ${input.schoolId}`)
   const seen = new Set<string>()
   const messages: OutboundMessage[] = []
   for (const p of people) {
@@ -68,7 +69,7 @@ export async function planTestMessage(
     messages.push({
       channel,
       to,
-      recipient: p.phone ? { phone: p.phone } : { email: p.email },
+      recipient: { phone: p.phone, email: p.email },
       purpose: 'test_message',
       text,
       schoolName: school.name,
@@ -100,6 +101,9 @@ export async function sendTestMessage(
     recipients: plan.messages.length,
     delivered: sent.delivered,
     suppressed: sent.suppressed,
+    suppressedUat: sent.byStatus.suppressed_uat,
+    suppressedChannelOff: sent.byStatus.suppressed_channel_off,
+    suppressedCap: sent.byStatus.suppressed_cap,
     failed: sent.failed,
     testMode: sent.testModes[schoolId] ?? null,
   }
@@ -121,6 +125,9 @@ export async function auditTestMessage(
               recipients: result.recipients,
               delivered: result.delivered,
               suppressed: result.suppressed,
+              suppressedUat: result.suppressedUat,
+              suppressedChannelOff: result.suppressedChannelOff,
+              suppressedCap: result.suppressedCap,
               failed: result.failed,
               testMode: result.testMode,
             })}::jsonb, ${input.requestId.slice(0, 128)})`)

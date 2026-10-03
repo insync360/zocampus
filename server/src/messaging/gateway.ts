@@ -3,8 +3,10 @@
 // (auth/otp-sender.ts GatewayOtpSender), the platform's test message, and the circulars, reminders and notifications
 // of later prompts. Nothing else may reach a transport (messaging-boundary.test.ts scans the source).
 //
-// For each message the gateway loads the school's policy (its lifecycle state, training flag and UAT whitelist, read
-// as that school through RLS), and:
+// For each message the gateway loads the school's policy (its lifecycle state, training flag, UAT whitelist, paid
+// channels and monthly cap, read as that school through RLS). A school's own message (anything but a code or an
+// invite) first goes only on a channel the school has (shared/uat.ts routeMessage: a paid channel that is off falls
+// back to email, else suppressed_channel_off) and stops at the monthly cap (suppressed_cap); then, for every message:
 //   - a school in test mode (UAT, Handover, any training sandbox; shared/uat.ts testModeOf) gets only whitelisted
 //     recipients delivered; everyone else is recorded as `suppressed_uat` and never reaches a transport;
 //   - any other school gets everything delivered;
@@ -22,7 +24,12 @@
 // the platform's check before it can't race a school going live.
 import { sql } from 'drizzle-orm'
 import {
+  MESSAGE_STATUSES,
+  capAllows,
+  isPaidChannel,
+  isSystemMessage,
   outboundDecision,
+  routeMessage,
   testModeOf,
   type MessageChannel,
   type MessagePurpose,
@@ -69,8 +76,10 @@ const AUTH_PURPOSES: readonly MessagePurpose[] = ['sign_in_code', 'reset_code']
 
 export interface SendResult {
   delivered: number
+  /** All suppressions; by reason in `byStatus`. */
   suppressed: number
   failed: number
+  byStatus: Record<MessageStatus, number>
   /** Each school's test mode when the message was handled. */
   testModes: Record<string, TestMode | null>
 }
@@ -79,6 +88,26 @@ interface SchoolPolicy {
   schoolId: string
   testMode: TestMode | null
   whitelist: Whitelist
+  /** The paid channels the school switched on (sms, whatsapp). */
+  channels: MessageChannel[]
+  capPaise: number
+}
+
+/**
+ * What the school has spent on paid messages this month, in paise.
+ * TODO(Prompt 22, messaging costs): sum the month's provider cost from the per-send cost log. Nothing records a cost
+ * yet (only the log transport exists), so this is 0 and only a zero cap stops paid sends.
+ */
+async function paidSpendThisMonthPaise(_policy: SchoolPolicy): Promise<number> {
+  return 0
+}
+
+/**
+ * What one paid message will cost, in paise, added to the running spend as a dispatch sends.
+ * TODO(Prompt 22): the provider's price per channel (and per SMS segment), with the school's markup.
+ */
+function estimatedCostPaise(_message: OutboundMessage): number {
+  return 0
 }
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
@@ -131,18 +160,58 @@ export class MessageGateway {
       delivered: 0,
       suppressed: 0,
       failed: 0,
+      byStatus: Object.fromEntries(MESSAGE_STATUSES.map((s) => [s, 0])) as Record<MessageStatus, number>,
       testModes: Object.fromEntries(policies.map((p) => [p.schoolId, p.testMode])),
     }
     const outcomes: { message: OutboundMessage; status: MessageStatus }[] = []
-    for (const message of messages) {
-      // Unscoped (a root-address reset, checked above): delivered. Otherwise any school that would deliver it.
+    // School messages name exactly one school (checked above). Without one, only system messages may go (the scope
+    // checks above guarantee it; this keeps a later change from skipping the channel and cap rules silently).
+    const school = policies.length === 1 ? policies[0]! : null
+    if (!school && messages.some((m) => !isSystemMessage(m.purpose))) {
+      throw new OutboundRefusedError('a school message needs exactly one school')
+    }
+    // The month's paid spend so far, plus what this dispatch adds as it goes, so a big batch can't overshoot the cap.
+    let spent = school ? await paidSpendThisMonthPaise(school) : 0
+    // One message per routed address: two people whose paid channel falls back to the same email get it once.
+    const routedTo = new Set<string>()
+    const count = (status: MessageStatus) => {
+      result.byStatus[status]++
+      if (status === 'delivered') result.delivered++
+      else if (status === 'failed') result.failed++
+      else result.suppressed++
+    }
+    for (const original of messages) {
+      // 1. The channel: a school message uses only channels the school has (system messages keep theirs).
+      const routed = school ? routeMessage(original, school.channels) : { channel: original.channel, to: original.to }
+      if (!routed) {
+        this.deps.log.info(
+          { channel: original.channel, recipient: maskForLog(original.to), purpose: original.purpose },
+          'outbound message suppressed: the school has this paid channel off and the person has no email',
+        )
+        count('suppressed_channel_off')
+        outcomes.push({ message: original, status: 'suppressed_channel_off' })
+        continue
+      }
+      const key = `${routed.channel}:${routed.to.toLowerCase()}`
+      if (school && !isSystemMessage(original.purpose) && routedTo.has(key)) continue
+      routedTo.add(key)
+      const message: OutboundMessage = { ...original, channel: routed.channel, to: routed.to }
+      // 2. The UAT whitelist, on the channel actually used. Unscoped (a root-address reset, checked above): delivered.
+      // Otherwise any school that would deliver it.
       const deliver =
         policies.length === 0 ||
         policies.some(
           (p) => outboundDecision(p.testMode, p.whitelist, message.channel, message.recipient) === 'deliver',
         )
-      let status: MessageStatus = 'suppressed_uat'
-      if (deliver) {
+      // 3. The monthly cap, for a paid school message (system messages are the platform's cost).
+      const overCap =
+        deliver &&
+        school !== null &&
+        !isSystemMessage(message.purpose) &&
+        isPaidChannel(message.channel) &&
+        !capAllows(school.capPaise, spent)
+      let status: MessageStatus = overCap ? 'suppressed_cap' : 'suppressed_uat'
+      if (deliver && !overCap) {
         try {
           await this.deps.transport.transmit({
             channel: message.channel,
@@ -154,6 +223,9 @@ export class MessageGateway {
             schoolName: message.schoolName,
           })
           status = 'delivered'
+          if (school && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)) {
+            spent += estimatedCostPaise(message)
+          }
         } catch (error) {
           status = 'failed'
           this.deps.log.error(
@@ -164,12 +236,12 @@ export class MessageGateway {
       } else {
         this.deps.log.info(
           { channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
-          'outbound message suppressed: the school is in test mode and the recipient is not on its whitelist',
+          overCap
+            ? 'outbound message suppressed: the school reached its monthly messaging cap'
+            : 'outbound message suppressed: the school is in test mode and the recipient is not on its whitelist',
         )
       }
-      if (status === 'delivered') result.delivered++
-      else if (status === 'failed') result.failed++
-      else result.suppressed++
+      count(status)
       outcomes.push({ message, status })
     }
     for (const policy of policies) await this.record(policy, outcomes, options.batchId ?? null)
@@ -183,7 +255,10 @@ export class MessageGateway {
         lifecycle_state: string
         is_training: boolean
         uat_whitelist: { phones?: unknown; emails?: unknown } | null
-      }>(sql`SELECT lifecycle_state, is_training, uat_whitelist FROM schools WHERE id = ${schoolId}`)
+        messaging_channels: string[] | null
+        messaging_cap_paise: string | number
+      }>(sql`SELECT lifecycle_state, is_training, uat_whitelist, messaging_channels, messaging_cap_paise
+               FROM schools WHERE id = ${schoolId}`)
       return rows[0]
     })
     // An unknown school can't be checked: fail closed (deliver nothing, log nothing anywhere it could leak).
@@ -194,6 +269,8 @@ export class MessageGateway {
       schoolId,
       testMode: testModeOf(row.lifecycle_state, row.is_training),
       whitelist: { phones: strings(row.uat_whitelist?.phones), emails: strings(row.uat_whitelist?.emails) },
+      channels: (row.messaging_channels ?? []).filter((c): c is MessageChannel => c === 'sms' || c === 'whatsapp'),
+      capPaise: Number(row.messaging_cap_paise),
     }
   }
 

@@ -49,8 +49,17 @@ beforeEach(async () => {
   for (const s of [h.a, h.b, h.c]) {
     await setState(h, s.id, 'live')
     await setWhitelist(h, s.id, [])
+    await setChannels(s.id, [], 0)
   }
 })
+
+/** The school's paid channels and monthly cap (paise), as Settings saves them. */
+const setChannels = (schoolId: string, channels: string[], capPaise: number) =>
+  h.db.pool.query('UPDATE schools SET messaging_channels = $2, messaging_cap_paise = $3 WHERE id = $1', [
+    schoolId,
+    channels,
+    capPaise,
+  ])
 
 const sms = (phone: string): OutboundMessage => ({
   channel: 'sms',
@@ -71,6 +80,7 @@ describe('the outbound gateway', () => {
   it('in UAT delivers only to the whitelist and logs the rest as suppressed (UAT)', async () => {
     await setState(h, h.a.id, 'uat')
     await setWhitelist(h, h.a.id, ['+919845022187'], ['qa@school.in'])
+    await setChannels(h.a.id, ['sms'], 500_000)
     const result = await gateway.dispatch(
       [sms('+919845022187'), sms('+919000000001'), email('QA@school.in'), email('parent@gmail.com')],
       { scope: { schools: [h.a.id] } },
@@ -259,6 +269,8 @@ describe('the platform’s "Send test message to all staff and guardians"', () =
       [h.a.id],
     )
     await setWhitelist(h, h.a.id, [h.phoneA, staff[0]!.phone])
+    // The school has SMS on, with room under its monthly cap.
+    await setChannels(h.a.id, ['sms'], 500_000)
     const r = await p.owner.post<TestMessageResult>(`/api/platform/schools/${h.a.id}/test-message`, {}, idem())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     // 4 staff with phones, and the guardians' distinct phones (4 students × 2).
@@ -268,7 +280,13 @@ describe('the platform’s "Send test message to all staff and guardians"', () =
     expect(outbox[0]!.text).toContain('Auth School A')
 
     const log = await p.owner.get<MessageLogPage>(`/api/platform/schools/${h.a.id}/messages?batch=${r.body.batchId}`)
-    expect(log.body.counts).toEqual({ delivered: 2, suppressed_uat: 10, failed: 0 })
+    expect(log.body.counts).toEqual({
+      delivered: 2,
+      suppressed_uat: 10,
+      suppressed_channel_off: 0,
+      suppressed_cap: 0,
+      failed: 0,
+    })
     expect(log.body.entries).toHaveLength(12)
     const suppressed = await p.owner.get<MessageLogPage>(
       `/api/platform/schools/${h.a.id}/messages?status=suppressed_uat&limit=4`,
@@ -287,6 +305,67 @@ describe('the platform’s "Send test message to all staff and guardians"', () =
     expect(rows).toEqual([
       { actor_type: 'platform', after: expect.objectContaining({ recipients: 12, delivered: 2, suppressed: 10 }) },
     ])
+  })
+
+  it('never uses a paid channel the school has off: email when the person has one, else suppressed (channel off)', async () => {
+    await setState(h, h.a.id, 'uat')
+    const { rows: staff } = await h.db.pool.query<{ phone: string; email: string }>(
+      `SELECT phone, email FROM staff WHERE school_id = $1 ORDER BY employee_id LIMIT 1`,
+      [h.a.id],
+    )
+    // SMS and WhatsApp off (Settings: no paid channels). The whitelist has a guardian's phone and a staff email.
+    await setWhitelist(h, h.a.id, [h.phoneA, staff[0]!.phone], [staff[0]!.email])
+    const r = await p.owner.post<TestMessageResult>(`/api/platform/schools/${h.a.id}/test-message`, {}, idem())
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    const log = await messageLog(h, h.a.id)
+    // Nothing went by SMS at all, even to the whitelisted phones.
+    expect(log.filter((m) => m.channel === 'sms' && m.status === 'delivered')).toEqual([])
+    // Guardians have no email: suppressed because the channel is off. Staff fell back to email; the UAT whitelist
+    // still applies on top (only the whitelisted address got it).
+    expect(log.filter((m) => m.status === 'suppressed_channel_off')).toHaveLength(8)
+    expect(log.filter((m) => m.channel === 'email' && m.status === 'delivered')).toHaveLength(1)
+    expect(log.filter((m) => m.channel === 'email' && m.status === 'suppressed_uat')).toHaveLength(3)
+    const outbox = h.runtime.deps.auth.outbox!.list().filter((m) => m.purpose === 'test_message')
+    expect(outbox.map((m) => [m.channel, m.to])).toEqual([['email', staff[0]!.email]])
+    expect(r.body).toMatchObject({ delivered: 1, suppressedUat: 3, suppressedChannelOff: 8, suppressedCap: 0 })
+  })
+
+  it('two people whose SMS falls back to the same email get it once', async () => {
+    await setState(h, h.a.id, 'uat')
+    await setWhitelist(h, h.a.id, [], ['shared@family.in'])
+    const fallback = (phone: string): OutboundMessage => ({
+      ...sms(phone),
+      recipient: { phone, email: 'shared@family.in' },
+    })
+    const r = await gateway.dispatch([fallback('+919000000011'), fallback('+919000000012')], {
+      scope: { schools: [h.a.id] },
+    })
+    expect(r).toMatchObject({ delivered: 1, suppressed: 0 })
+    expect(sent.map((m) => [m.channel, m.to])).toEqual([['email', 'shared@family.in']])
+  })
+
+  it('stops paid school messages at the monthly cap (a zero cap allows none), logged as suppressed (cap)', async () => {
+    await setState(h, h.a.id, 'uat')
+    await setWhitelist(h, h.a.id, [h.phoneA])
+    await setChannels(h.a.id, ['sms'], 0)
+    const r = await p.owner.post<TestMessageResult>(`/api/platform/schools/${h.a.id}/test-message`, {}, idem())
+    expect(r.status).toBe(200)
+    expect(r.body.delivered).toBe(0)
+    const log = await messageLog(h, h.a.id)
+    expect(log.filter((m) => m.status === 'suppressed_cap').map((m) => m.recipient_masked)).toEqual([
+      `••••${h.phoneA.slice(-4)}`,
+    ])
+  })
+
+  it('system messages ignore the school’s channels and cap: a code still goes by SMS with every paid channel off', async () => {
+    await setState(h, h.a.id, 'uat')
+    await setWhitelist(h, h.a.id, [h.phoneA])
+    await setChannels(h.a.id, [], 0)
+    const parent = new Browser(h.app, 'auth-a')
+    await parent.open()
+    await parent.post('/api/v1/auth/otp/request', { phone: h.phoneA })
+    expect(lastCode(h, h.phoneA)).toMatch(/^\d{6}$/)
+    expect((await messageLog(h, h.a.id)).map((m) => [m.channel, m.status])).toEqual([['sms', 'delivered']])
   })
 
   it('is refused for a live school (it would message real people), for support, and for school sessions', async () => {

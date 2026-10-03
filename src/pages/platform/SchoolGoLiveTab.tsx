@@ -14,7 +14,13 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDay, formatInstant } from './platformUi'
 
-const STATUS_VARIANT: Record<MessageStatus, 'good' | 'warn' | 'bad'> = { delivered: 'good', suppressed_uat: 'warn', failed: 'bad' }
+const STATUS_VARIANT: Record<MessageStatus, 'good' | 'warn' | 'bad'> = {
+  delivered: 'good',
+  suppressed_uat: 'warn',
+  suppressed_channel_off: 'warn',
+  suppressed_cap: 'warn',
+  failed: 'bad',
+}
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
 
 /**
@@ -53,7 +59,12 @@ function TestModeCard({ data, canEdit }: { data: PlatformSchoolDetail; canEdit: 
     try {
       const r = await platformApi.testMessage(id)
       toast.success('Test message sent', {
-        description: `${formatNumber(r.delivered)} delivered (whitelist) · ${formatNumber(r.suppressed)} suppressed (UAT) of ${formatNumber(r.recipients)}`,
+        description: [
+          `${formatNumber(r.delivered)} delivered (whitelist)`,
+          `${formatNumber(r.suppressedUat)} suppressed (UAT)`,
+          ...(r.suppressedChannelOff ? [`${formatNumber(r.suppressedChannelOff)} on a channel that is off`] : []),
+          ...(r.suppressedCap ? [`${formatNumber(r.suppressedCap)} over the monthly cap`] : []),
+        ].join(' · ') + ` of ${formatNumber(r.recipients)}`,
       })
       load()
     } catch (e) {
@@ -108,7 +119,7 @@ function TestModeCard({ data, canEdit }: { data: PlatformSchoolDetail; canEdit: 
         open={confirm}
         onOpenChange={setConfirm}
         title="Send a test message to everyone at the school?"
-        description="Every staff member and guardian gets one message through the gateway. In test mode only the whitelist receives it; everyone else is logged as suppressed (UAT)."
+        description="Every staff member and guardian gets one message through the gateway. It goes only on channels the school has on (SMS only if switched on, else email), within the monthly cap, and in test mode only to the whitelist; everyone else is logged as suppressed with the reason."
         confirmLabel="Send test message"
         onConfirm={() => void send()}
       />

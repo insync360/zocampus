@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { LIFECYCLE_STATES } from '../lifecycle'
-import { effectivePaymentMode, outboundDecision, recipientWhitelisted, testModeOf, type Whitelist } from '../uat'
+import {
+  capAllows,
+  routeMessage,
+  effectivePaymentMode,
+  outboundDecision,
+  recipientWhitelisted,
+  testModeOf,
+  type Whitelist,
+} from '../uat'
 import { checklistComplete, HANDOVER_ITEMS, signOffProblems } from '../handover'
 
 const WHITELIST: Whitelist = { phones: ['+919845022187'], emails: ['tester@school.in'] }
@@ -111,5 +119,48 @@ describe('the go-live checklist (PLAT-6)', () => {
     expect(signOffProblems({ state: 'handover', items: all, role: 'admin', signed: true })).toEqual([
       'The handover is already signed.',
     ])
+  })
+})
+
+describe('channels and the monthly cap', () => {
+  const sms = (purpose: 'test_message' | 'sign_in_code' | 'invite' | 'reset_code', email: string | null = null) => ({
+    purpose,
+    channel: 'sms' as const,
+    to: '+919845022187',
+    recipient: { phone: '+919845022187', email },
+  })
+
+  it('a school message uses a paid channel only when the school has it on', () => {
+    expect(routeMessage(sms('test_message'), ['sms'])).toEqual({ channel: 'sms', to: '+919845022187' })
+    expect(routeMessage({ ...sms('test_message'), channel: 'whatsapp' }, ['sms'])).toBeNull()
+  })
+
+  it('a paid channel that is off falls back to email when the person has one, else nothing', () => {
+    expect(routeMessage(sms('test_message', 'a@b.in'), [])).toEqual({ channel: 'email', to: 'a@b.in' })
+    expect(routeMessage(sms('test_message'), [])).toBeNull()
+  })
+
+  it('email and push are always allowed for a school message', () => {
+    expect(routeMessage({ ...sms('test_message'), channel: 'email', to: 'a@b.in' }, [])).toEqual({
+      channel: 'email',
+      to: 'a@b.in',
+    })
+    expect(routeMessage({ ...sms('test_message'), channel: 'push', to: 'device' }, [])).toEqual({
+      channel: 'push',
+      to: 'device',
+    })
+  })
+
+  it('system messages (codes, resets, invites) keep their channel whatever the school has on', () => {
+    for (const purpose of ['sign_in_code', 'reset_code', 'invite'] as const) {
+      expect(routeMessage(sms(purpose), [])).toEqual({ channel: 'sms', to: '+919845022187' })
+    }
+  })
+
+  it('the cap: zero allows no paid message; otherwise paid sends stop once the month reaches it', () => {
+    expect(capAllows(0, 0)).toBe(false)
+    expect(capAllows(10_000, 0)).toBe(true)
+    expect(capAllows(10_000, 9_999)).toBe(true)
+    expect(capAllows(10_000, 10_000)).toBe(false)
   })
 })

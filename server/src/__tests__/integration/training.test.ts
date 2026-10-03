@@ -207,6 +207,10 @@ describe('a sandbox can never go live or be billed', () => {
   })
 
   it('is always in test mode: only the whitelist gets its messages', async () => {
+    await h.db.pool.query(
+      `UPDATE schools SET messaging_channels = '{sms}', messaging_cap_paise = 500000 WHERE id = $1`,
+      [SANDBOX_ID],
+    )
     const sent: Transmission[] = []
     const gateway = new MessageGateway({
       db: h.appDb,
