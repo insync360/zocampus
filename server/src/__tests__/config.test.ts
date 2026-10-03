@@ -25,6 +25,7 @@ describe('loadConfig', () => {
         schoolResolution: 'subdomain',
         defaultSchool: undefined,
         appBaseUrl: undefined,
+        trustForwardedHost: false,
         secureCookies: false,
         devSchoolOverride: true,
         logCodes: true,
@@ -109,6 +110,7 @@ describe('loadConfig in production', () => {
     IP_HASH_SECRET: 'p'.repeat(32),
     AUTH_SECRET: 'q'.repeat(32),
     SCHOOL_BASE_DOMAIN: 'schoolos.in',
+    TRUST_FORWARDED_HOST: 'true',
   }
 
   it('accepts a complete production configuration', () => {
@@ -163,6 +165,7 @@ describe('loadConfig in production', () => {
       schoolResolution: 'subdomain',
       defaultSchool: undefined,
       appBaseUrl: undefined,
+      trustForwardedHost: true,
       secureCookies: true,
       devSchoolOverride: false,
       // Codes stay out of production logs unless staging asks for them.
@@ -171,8 +174,24 @@ describe('loadConfig in production', () => {
     expect(loadConfig({ ...prod, AUTH_LOG_CODES: 'true' }).auth.logCodes).toBe(true)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: 'not a domain' })).toThrow(/SCHOOL_BASE_DOMAIN/)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: undefined })).toThrow(/SCHOOL_BASE_DOMAIN: is required/)
+    // Subdomains in production need the edge to pass the viewer's host (TRUST_FORWARDED_HOST, set with the function).
+    expect(() => loadConfig({ ...prod, TRUST_FORWARDED_HOST: undefined })).toThrow(
+      /TRUST_FORWARDED_HOST: is required with SCHOOL_RESOLUTION=subdomain in production/,
+    )
+    // Codes never go to production's logs, whatever AUTH_LOG_CODES says.
+    expect(() => loadConfig({ ...prod, APP_ENV: 'production', AUTH_LOG_CODES: 'true' })).toThrow(
+      /AUTH_LOG_CODES: must not be true in production/,
+    )
+    // APP_BASE_URL is https in production.
+    expect(() => loadConfig({ ...prod, APP_BASE_URL: 'http://app.example' })).toThrow(
+      /APP_BASE_URL: must be https in production/,
+    )
     // One host, one school (staging on *.cloudfront.net): no base domain, a default school instead.
-    const single = { ...prod, SCHOOL_BASE_DOMAIN: undefined, SCHOOL_RESOLUTION: 'default' }
+    const single = { ...prod, APP_ENV: 'staging', SCHOOL_BASE_DOMAIN: undefined, SCHOOL_RESOLUTION: 'default' }
+    // ...and staging only.
+    expect(() => loadConfig({ ...single, APP_ENV: 'production', DEFAULT_SCHOOL: 'aarambh' })).toThrow(
+      /SCHOOL_RESOLUTION: default is for staging only/,
+    )
     expect(() => loadConfig(single)).toThrow(/DEFAULT_SCHOOL: is required with SCHOOL_RESOLUTION=default/)
     expect(
       loadConfig({ ...single, DEFAULT_SCHOOL: 'aarambh', APP_BASE_URL: 'https://d8zot4p44kvdn.cloudfront.net' }).auth,

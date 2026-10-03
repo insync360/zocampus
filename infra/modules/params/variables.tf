@@ -52,7 +52,7 @@ variable "extra_app_params" {
     # Generated SecureStrings and the sign-in settings have their own variables.
     condition = length(setintersection(keys(var.extra_app_params), [
       "AUTH_SECRET", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN", "DEFAULT_SCHOOL", "APP_BASE_URL",
-      "AUTH_LOG_CODES",
+      "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST",
     ])) == 0
     error_message = "Sign-in settings and secrets have their own variables in this module; don't set them in extra_app_params."
   }
@@ -91,6 +91,17 @@ variable "school_resolution" {
     condition     = contains(["subdomain", "default"], var.school_resolution)
     error_message = "school_resolution must be subdomain or default."
   }
+
+  validation {
+    condition     = !(var.school_resolution == "default" && var.environment == "production")
+    error_message = "school_resolution = default is for staging only (one host, one school); production uses subdomains."
+  }
+}
+
+variable "trust_forwarded_host" {
+  description = "Write TRUST_FORWARDED_HOST=true: the edge's CloudFront function sets X-Forwarded-Host (pass module.edge.forwards_viewer_host)."
+  type        = bool
+  default     = false
 }
 
 variable "school_base_domain" {

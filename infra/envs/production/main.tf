@@ -69,6 +69,7 @@ module "params" {
   default_school      = var.default_school
   # Invite links point here when schools have no addresses of their own.
   app_base_url          = var.attach_domain && var.domain_name != null ? "https://${var.domain_name}" : "https://${module.edge.cloudfront_domain_name}"
+  trust_forwarded_host  = module.edge.forwards_viewer_host
   auth_log_codes        = var.auth_log_codes
   create_demo_password  = var.create_demo_password
   demo_password_version = var.demo_password_version

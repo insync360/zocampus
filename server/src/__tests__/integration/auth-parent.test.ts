@@ -293,6 +293,33 @@ describe('the origin check behind CloudFront', () => {
   })
 })
 
+describe('the viewer host behind CloudFront (TRUST_FORWARDED_HOST)', () => {
+  it('reads X-Forwarded-Host only when trusted, and refuses a joined value', async () => {
+    const auth = h.runtime.deps.config.auth
+    const saved = { ...auth }
+    Object.assign(auth, { schoolBaseDomain: 'schoolos.test', devSchoolOverride: false })
+    const school = (headers: Record<string, string>) =>
+      new Browser(h.app).get<{ school: { subdomain: string } | null }>('/api/v1/auth/school', { headers })
+    try {
+      // Not trusted: the request's own Host counts, the forwarded one is ignored.
+      expect(
+        (await school({ host: 'auth-a.schoolos.test', 'x-forwarded-host': 'auth-b.schoolos.test' })).body.school,
+      ).toMatchObject({ subdomain: 'auth-a' })
+      auth.trustForwardedHost = true
+      // Trusted: the forwarded host counts, and the origin's own Host means nothing.
+      expect(
+        (await school({ host: 'internal-alb', 'x-forwarded-host': 'auth-b.schoolos.test' })).body.school,
+      ).toMatchObject({ subdomain: 'auth-b' })
+      expect((await school({ host: 'auth-a.schoolos.test' })).body.school).toBeNull()
+      expect(
+        (await school({ host: 'x', 'x-forwarded-host': 'auth-a.schoolos.test, auth-b.schoolos.test' })).body.school,
+      ).toBeNull()
+    } finally {
+      Object.assign(auth, saved)
+    }
+  })
+})
+
 describe('one host, one school (SCHOOL_RESOLUTION=default)', () => {
   it('every request is for the default school, without any address or header', async () => {
     const auth = h.runtime.deps.config.auth

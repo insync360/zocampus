@@ -6,6 +6,7 @@
 //
 // Shutdown (SIGTERM from systemd or an instance refresh, SIGINT from Ctrl-C): see createShutdown in server.ts.
 import { createApp } from './app'
+import { checkTotpKeysInBackground } from './auth/totp-keys'
 import { ConfigError, loadConfig } from './config'
 import { systemClock } from './lib/clock'
 import { createLogger } from './lib/logger'
@@ -42,11 +43,14 @@ async function main() {
     )
   })
   runtime.jobs.startInBackground()
+  // AUTH_SECRET rotation safety: exits if any stored authenticator secret's key isn't loaded (src/auth/totp-keys.ts).
+  const totpKeys = checkTotpKeysInBackground({ deps: runtime.deps, log, exit: (code) => process.exit(code) })
 
   const shutdown = createShutdown({
     http,
     log,
     close: async () => {
+      totpKeys.stop()
       try {
         await runtime.close()
       } finally {

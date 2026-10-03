@@ -12,7 +12,7 @@ import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditPlatform } from './audit'
 import { clearCookie, readCookie, writeCookie } from './cookies'
-import { decryptSecret, hashToken, newToken, verifyTotp } from './crypto'
+import { decryptSecret, encryptSecret, hashToken, keyIdOfSealed, newToken, verifyTotp } from './crypto'
 import { limitVerify } from './limits'
 import { clearFailures, reserveAttempt } from './lockout'
 import { normalizeEmail } from './phone'
@@ -86,7 +86,7 @@ export async function platformSignIn(c: Context<AppEnv>, input: { email: string;
   const db = platformDb(c)
   await limitVerify(c)
   const email = normalizeEmail(input.email) ?? input.email.trim().toLowerCase()
-  const subject = auth.secrets.subjectHash(`platform:${email}`)
+  const subject = auth.secrets.subject(`platform:${email}`)
   const now = clock.now()
   const { locks } = await reserveAttempt(appDb, subject, now)
   const [user] = await withPlatform(db, (tx) => tx.select().from(platformUsers).where(eq(platformUsers.email, email)))
@@ -139,7 +139,7 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
     throw new AppError('unauthorized', 'Sign in with your password first.')
   await limitVerify(c)
   const now = clock.now()
-  const subject = auth.secrets.subjectHash(`platform-totp:${session.platformUserId}`)
+  const subject = auth.secrets.subject(`platform-totp:${session.platformUserId}`)
   const { locks } = await reserveAttempt(appDb, subject, now)
   const [user] = await withPlatform(db, (tx) =>
     tx.select().from(platformUsers).where(eq(platformUsers.id, session.platformUserId)),
@@ -172,6 +172,13 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
     throw new AppError('invalid_code', 'That code is wrong. Use the newest code from your authenticator app.')
   }
   await clearFailures(appDb, subject)
+  // Sealed under a key from before a rotation: re-seal it under the current one.
+  if (user && keyIdOfSealed(user.totpSecret) !== auth.secrets.keyId) {
+    const resealed = encryptSecret(auth.secrets, decryptSecret(auth.secrets, user.totpSecret))
+    await withPlatform(db, (tx) =>
+      tx.update(platformUsers).set({ totpSecret: resealed }).where(eq(platformUsers.id, user.id)),
+    )
+  }
   // A new token for the full session.
   const token = newToken()
   const life = LIFETIMES.platform

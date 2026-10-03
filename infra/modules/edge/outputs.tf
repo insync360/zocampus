@@ -48,3 +48,8 @@ output "acm_validation_records" {
     }
   ]
 }
+
+output "forwards_viewer_host" {
+  description = "True: /api/* requests carry the viewer's host in X-Forwarded-Host (always overwritten at the edge), so the API may trust it (TRUST_FORWARDED_HOST)."
+  value       = aws_cloudfront_function.forwarded_host.arn != ""
+}

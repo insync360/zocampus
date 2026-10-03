@@ -11,6 +11,11 @@
 //                          SCHOOL_BASE_DOMAIN and default needs DEFAULT_SCHOOL.
 //   DEFAULT_SCHOOL         the subdomain of the school SCHOOL_RESOLUTION=default serves.
 //   APP_BASE_URL           https://... where the app is, for invite links when there are no school addresses.
+//   TRUST_FORWARDED_HOST   true: read the viewer's host from X-Forwarded-Host. Terraform sets it together with the
+//                          CloudFront function that always overwrites that header (CloudFront doesn't pass Host on).
+//                          Required for SCHOOL_RESOLUTION=subdomain in production.
+//   APP_ENV                staging | production (Parameter Store): SCHOOL_RESOLUTION=default and AUTH_LOG_CODES are
+//                          refused in production.
 //   AUTH_LOG_CODES         true: the log sender writes codes and invite links to the log (development and tests
 //                          always; staging sets it, "code from the log"). Production must not: until the WhatsApp/SMS
 //                          adapters (Prompt 21), anyone who can read the logs could sign in as any parent.
@@ -28,6 +33,8 @@ export interface AuthConfig {
   defaultSchool: string | undefined
   /** Where the app is, for invite links without school addresses. */
   appBaseUrl: string | undefined
+  /** Read the viewer's host from X-Forwarded-Host (only ever set by our CloudFront function). */
+  trustForwardedHost: boolean
   /** Production: `__Host-` cookies with Secure. Locally plain names (http://localhost). */
   secureCookies: boolean
   /** Development and tests: ?school= and X-School pick the school, and /api/dev/outbox exists. */
@@ -43,6 +50,8 @@ export const authEnvSchema = z.object({
   AUTH_SECRET: optional(z.string()),
   AUTH_SECRET_PREVIOUS: optional(z.string()),
   AUTH_LOG_CODES: optional(z.enum(['true', 'false'])),
+  TRUST_FORWARDED_HOST: optional(z.enum(['true', 'false'])),
+  APP_ENV: optional(z.string()),
   SCHOOL_RESOLUTION: optional(z.enum(['subdomain', 'default'])),
   DEFAULT_SCHOOL: optional(z.string().regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be a school subdomain')),
   APP_BASE_URL: optional(
@@ -67,11 +76,28 @@ export function authConfigProblems(env: AuthEnv, nodeEnv: string): [string, stri
   if (nodeEnv === 'production') {
     if (env.AUTH_SECRET === undefined) problems.push(['AUTH_SECRET', 'is required in production'])
     else if (env.AUTH_SECRET === DEV_AUTH_SECRET) problems.push(['AUTH_SECRET', 'must not be the development key'])
+    const realProduction = env.APP_ENV === 'production'
     if (env.SCHOOL_RESOLUTION === 'default') {
-      if (env.DEFAULT_SCHOOL === undefined)
+      if (realProduction) problems.push(['SCHOOL_RESOLUTION', 'default is for staging only (one host, one school)'])
+      if (env.DEFAULT_SCHOOL === undefined) {
         problems.push(['DEFAULT_SCHOOL', 'is required with SCHOOL_RESOLUTION=default'])
-    } else if (env.SCHOOL_BASE_DOMAIN === undefined) {
-      problems.push(['SCHOOL_BASE_DOMAIN', 'is required in production (schools sign in at <school>.<domain>)'])
+      }
+    } else {
+      if (env.SCHOOL_BASE_DOMAIN === undefined) {
+        problems.push(['SCHOOL_BASE_DOMAIN', 'is required in production (schools sign in at <school>.<domain>)'])
+      }
+      if (env.TRUST_FORWARDED_HOST !== 'true') {
+        problems.push([
+          'TRUST_FORWARDED_HOST',
+          'is required with SCHOOL_RESOLUTION=subdomain in production (the edge passes the viewer host)',
+        ])
+      }
+    }
+    if (realProduction && env.AUTH_LOG_CODES === 'true') {
+      problems.push(['AUTH_LOG_CODES', 'must not be true in production (anyone reading logs could sign in)'])
+    }
+    if (env.APP_BASE_URL !== undefined && !env.APP_BASE_URL.startsWith('https://')) {
+      problems.push(['APP_BASE_URL', 'must be https in production'])
     }
   }
   for (const old of (env.AUTH_SECRET_PREVIOUS ?? '').split(',').filter(Boolean)) {
@@ -91,8 +117,9 @@ export function toAuthConfig(env: AuthEnv, nodeEnv: 'development' | 'test' | 'pr
     schoolResolution: env.SCHOOL_RESOLUTION ?? 'subdomain',
     defaultSchool: env.DEFAULT_SCHOOL,
     appBaseUrl: env.APP_BASE_URL,
+    trustForwardedHost: env.TRUST_FORWARDED_HOST === 'true',
     secureCookies: nodeEnv === 'production',
     devSchoolOverride: nodeEnv !== 'production',
-    logCodes: nodeEnv !== 'production' || env.AUTH_LOG_CODES === 'true',
+    logCodes: nodeEnv !== 'production' || (env.AUTH_LOG_CODES === 'true' && env.APP_ENV !== 'production'),
   }
 }

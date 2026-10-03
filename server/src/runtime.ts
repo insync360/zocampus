@@ -69,7 +69,14 @@ export function createRuntime({
   const jobs = createJobs({
     connectionString: config.databaseUrl,
     log,
-    jobs: recurringJobs({ clock, stores, authCleanup: (now) => deleteExpiredAuth(db, now, platformDb) }),
+    jobs: recurringJobs({
+      clock,
+      stores,
+      authCleanup: async (now) => {
+        if (!platformDb) log.warn('auth-cleanup: platform sessions skipped (PLATFORM_DATABASE_URL is not set)')
+        return deleteExpiredAuth(db, now, platformDb)
+      },
+    }),
     schema: jobsSchema,
   })
   const deps: AppDeps = {

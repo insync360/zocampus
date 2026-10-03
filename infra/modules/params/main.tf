@@ -23,7 +23,10 @@ locals {
     SCHOOL_BASE_DOMAIN = var.school_base_domain
     DEFAULT_SCHOOL     = var.default_school
     APP_BASE_URL       = var.app_base_url
-    AUTH_LOG_CODES     = var.auth_log_codes ? "true" : null
+    # The app's own origin, for the API's CORS/CSRF Origin check (CloudFront doesn't pass the viewer Host on).
+    APP_ORIGINS          = var.app_base_url
+    TRUST_FORWARDED_HOST = var.trust_forwarded_host ? "true" : null
+    AUTH_LOG_CODES       = var.auth_log_codes ? "true" : null
   } : k => v if v != null }
 }
 
@@ -76,9 +79,10 @@ resource "aws_ssm_parameter" "auth_secret" {
   tier             = "Standard"
 }
 
-# DEMO_STAFF_PASSWORD: staging only (create_demo_password). `db:seed -- --demo-school-only` reads it to give the demo
-# school's staff (Priya, Meera, Ramesh, Shalini, Mary) sign-ins; read the value from Parameter Store to sign in. Never
-# created in production (a validation refuses it), and the seed refuses it there too.
+# DEMO_STAFF_PASSWORD: staging only (create_demo_password). Under /ops/, not /app/, so it is never in the API's
+# environment: the operator passes it to `db:seed -- --demo-school-only` to give the demo school's staff (Priya, Meera,
+# Ramesh, Shalini, Mary) sign-ins, and reads it to sign in. Never created in production (a validation refuses it), and
+# the seed refuses it there too.
 ephemeral "random_password" "demo_staff_password" {
   count   = var.create_demo_password ? 1 : 0
   length  = 20
@@ -87,7 +91,7 @@ ephemeral "random_password" "demo_staff_password" {
 
 resource "aws_ssm_parameter" "demo_staff_password" {
   count            = var.create_demo_password ? 1 : 0
-  name             = "${local.root}/app/DEMO_STAFF_PASSWORD"
+  name             = "${local.root}/ops/DEMO_STAFF_PASSWORD"
   type             = "SecureString"
   value_wo         = ephemeral.random_password.demo_staff_password[0].result
   value_wo_version = var.demo_password_version

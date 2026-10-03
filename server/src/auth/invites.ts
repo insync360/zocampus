@@ -29,11 +29,20 @@ import { users } from '../db/auth-schema'
 export const INVITE_TTL_MS = 7 * 24 * 3600 * 1000
 /**
  * Who may invite, and which roles they may hand out (until Prompt 6's can()): the admin any staff role; the principal
- * any except admin and principal, so nobody can create someone more powerful than themselves.
+ * neither admin nor principal (nobody creates someone more powerful than themselves) nor accountant (money access is
+ * the admin's to give).
  */
 export const GRANTABLE: Partial<Record<SchoolRole, readonly SchoolRole[]>> = {
   admin: ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
-  principal: ['teacher', 'staff', 'accountant', 'front_office', 'counsellor'],
+  principal: ['teacher', 'staff', 'front_office', 'counsellor'],
+}
+
+/** Whether someone holding `held` may hand out every one of `roles`. */
+export function mayGrant(held: readonly SchoolRole[], roles: readonly SchoolRole[]): boolean {
+  return held.some((h) => {
+    const grantable = GRANTABLE[h]
+    return grantable !== undefined && roles.every((r) => grantable.includes(r))
+  })
 }
 
 const badInvite = () =>
@@ -76,7 +85,16 @@ export async function createInvite(
     await tx
       .update(staffInvites)
       .set({ revokedAt: now })
-      .where(and(eq(staffInvites.staffId, person.id), isNull(staffInvites.acceptedAt), isNull(staffInvites.revokedAt)))
+      .where(
+        and(
+          eq(staffInvites.staffId, person.id),
+          isNull(staffInvites.acceptedAt),
+          isNull(staffInvites.revokedAt),
+          // A new invite replaces only pending ones the inviter could have sent: a principal can't cancel an
+          // admin's invite that hands out admin.
+          sql`${staffInvites.roles} <@ ${sql.raw(`ARRAY[${grantable.map((r) => `'${r}'`).join(',')}]::text[]`)}`,
+        ),
+      )
     const id = uuidv7(now.getTime())
     const expiresAt = new Date(now.getTime() + INVITE_TTL_MS)
     await tx.insert(staffInvites).values({
@@ -85,7 +103,7 @@ export async function createInvite(
       staffId: person.id,
       roles: input.roles,
       channel: input.channel,
-      sentToHash: sentTo(c, input.channel, to),
+      sentToHash: sentTo(c, input.channel, to).hash,
       tokenHash: hashToken(token),
       createdBy: session.userId,
       createdAt: now,
@@ -134,8 +152,8 @@ async function liveInvite(c: Context<AppEnv>, schoolId: string, token: string) {
   })
 }
 
-function sentTo(c: Context<AppEnv>, channel: 'phone' | 'email', to: string): string {
-  return c.var.deps.auth.secrets.subjectHash(`invite:${channel}:${channel === 'email' ? to.toLowerCase() : to}`)
+function sentTo(c: Context<AppEnv>, channel: 'phone' | 'email', to: string) {
+  return c.var.deps.auth.secrets.subject(`invite:${channel}:${channel === 'email' ? to.toLowerCase() : to}`)
 }
 
 /**
@@ -147,7 +165,7 @@ function sentTo(c: Context<AppEnv>, channel: 'phone' | 'email', to: string): str
 function provenAddress(c: Context<AppEnv>, row: NonNullable<Awaited<ReturnType<typeof liveInvite>>>) {
   const channel = row.invite.channel
   const to = channel === 'phone' ? row.staff.phone : (row.staff.email?.toLowerCase() ?? null)
-  if (!to || !sameHash(sentTo(c, channel, to), row.invite.sentToHash)) return undefined
+  if (!to || !sentTo(c, channel, to).hashes.some((h) => sameHash(h, row.invite.sentToHash))) return undefined
   return channel === 'phone' ? { phone: to } : { email: to }
 }
 
@@ -191,7 +209,7 @@ export async function acceptInvite(
   let newHash: string | undefined
   if (user && credentials?.passwordHash) {
     // Someone who already has a password proves it, under the same lockout as signing in.
-    const account = auth.secrets.subjectHash(`account:${user.id}`)
+    const account = auth.secrets.subject(`account:${user.id}`)
     const { locks } = await reserveAttempt(db, account, now)
     const check = await auth.hasher.verify(credentials.passwordHash, input.password)
     if (!check.ok) {
@@ -227,6 +245,9 @@ export async function acceptInvite(
       .where(and(eq(staffInvites.id, row.invite.id), isNull(staffInvites.acceptedAt), isNull(staffInvites.revokedAt)))
       .returning({ id: staffInvites.id })
     if (!claimed.length) throw badInvite()
+    // The inviter must still be able to hand these roles out (they may have lost the role since sending the link).
+    const inviterRoles = (await rolesIn(scope, row.invite.createdBy)).map((r) => r.role)
+    if (!mayGrant(inviterRoles, granted)) throw badInvite()
     const linked = await scope.tx
       .update(staff)
       .set({ userId: person.id })

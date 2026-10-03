@@ -17,6 +17,7 @@ viewer --HTTPS--> CloudFront (*.cloudfront.net certificate, or the product domai
 - **Target group:** health check `GET /api/health` → 200 every 15 s, 2 healthy / 3 unhealthy, with a 30 s deregistration delay.
 - **Default behaviour:** the S3 app bucket through Origin Access Control. HTTP redirects to HTTPS, responses are compressed, and the cache honours the origin's `Cache-Control` (the deploy sets `immutable` on hashed assets and `no-cache` on `index.html`).
 - **SPA fallback:** a CloudFront Function (`spa_rewrite.js`) on viewer request rewrites any path without a file extension to `/index.html`.
+- **Viewer host for the API:** a second CloudFront Function (`forwarded_host.js`) on the `/api/*` behaviour always overwrites `X-Forwarded-Host` with the viewer's `Host` (the origin request policy forwards every header except `Host`). The API trusts it only with `TRUST_FORWARDED_HOST=true`, which the env root writes from the `forwards_viewer_host` output. Tested in `server/src/__tests__/edge-functions.test.ts`.
   - It does not use distribution-wide custom error responses (403/404 → `/index.html` with 200). Those apply to every origin, so they would turn the API's own 403/404 JSON into the HTML shell.
   - No error responses are cached, so the stale-`index.html` concern in `docs/backend/deploy.md` does not arise.
   - Cost: $0.10 per million invocations, after 2 million free.

@@ -6,10 +6,11 @@
 // Every check *reserves* its attempt first, counting it as a failure under a row lock, and success clears the count.
 // So requests sent in parallel can't each pass a "not locked" check before any of them records its failure: the
 // sixth of them finds the lock, however they interleave.
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type { Database } from '../db/pool'
 import { authLockouts } from '../db/auth-schema'
 import { AppError } from '../lib/errors'
+import type { SubjectKey } from './crypto'
 
 export const MAX_FAILURES = 5
 export const FAILURE_WINDOW_MS = 15 * 60_000
@@ -22,26 +23,32 @@ export function lockedError(until: Date, now: Date): AppError {
   })
 }
 
-/** Throws account_locked while the subject is locked (read only: asking for a new code). */
-export async function assertNotLocked(db: Database, subjectHash: string, now: Date): Promise<void> {
-  const [row] = await db.select().from(authLockouts).where(eq(authLockouts.subjectHash, subjectHash))
-  if (row?.lockedUntil && row.lockedUntil > now) throw lockedError(row.lockedUntil, now)
+/** Throws account_locked while the subject is locked under any loaded key (read only: asking for a new code). */
+export async function assertNotLocked(db: Database, subject: SubjectKey, now: Date): Promise<void> {
+  const rows = await db.select().from(authLockouts).where(inArray(authLockouts.subjectHash, subject.hashes))
+  for (const row of rows) if (row.lockedUntil && row.lockedUntil > now) throw lockedError(row.lockedUntil, now)
 }
 
 /**
- * Reserves one attempt: throws account_locked if the subject is locked; otherwise counts the attempt as a failure
- * (cleared by clearFailures on success) and returns whether this attempt is the one that locks the subject.
+ * Reserves one attempt: throws account_locked if the subject is locked (under the current key or one kept from
+ * before a rotation); otherwise counts the attempt as a failure on the current key's row (cleared by clearFailures
+ * on success) and returns whether this attempt is the one that locks the subject.
  */
-export async function reserveAttempt(db: Database, subjectHash: string, now: Date): Promise<{ locks: boolean }> {
+export async function reserveAttempt(db: Database, subject: SubjectKey, now: Date): Promise<{ locks: boolean }> {
   const windowStart = new Date(now.getTime() - FAILURE_WINDOW_MS)
   return db.transaction(async (tx) => {
     const t = authLockouts
-    await tx.insert(t).values({ subjectHash, failures: 0, lastFailureAt: now, lockedUntil: null }).onConflictDoNothing()
-    const [row] = await tx.select().from(t).where(eq(t.subjectHash, subjectHash)).for('update')
-    if (row!.lockedUntil && row!.lockedUntil > now) throw lockedError(row!.lockedUntil, now)
+    await tx
+      .insert(t)
+      .values({ subjectHash: subject.hash, failures: 0, lastFailureAt: now, lockedUntil: null })
+      .onConflictDoNothing()
+    const rows = await tx.select().from(t).where(inArray(t.subjectHash, subject.hashes)).for('update')
+    for (const other of rows)
+      if (other.lockedUntil && other.lockedUntil > now) throw lockedError(other.lockedUntil, now)
+    const row = rows.find((r) => r.subjectHash === subject.hash)!
     // A failure long after the last one, or after a lock ended, starts a new run.
-    const fresh = row!.lockedUntil !== null || row!.lastFailureAt <= windowStart
-    const failures = (fresh ? 0 : row!.failures) + 1
+    const fresh = row.lockedUntil !== null || row.lastFailureAt <= windowStart
+    const failures = (fresh ? 0 : row.failures) + 1
     const locks = failures >= MAX_FAILURES
     await tx
       .update(t)
@@ -50,11 +57,11 @@ export async function reserveAttempt(db: Database, subjectHash: string, now: Dat
         lastFailureAt: now,
         lockedUntil: locks ? new Date(now.getTime() + LOCK_MS) : null,
       })
-      .where(eq(t.subjectHash, subjectHash))
+      .where(eq(t.subjectHash, subject.hash))
     return { locks }
   })
 }
 
-export async function clearFailures(db: Database, subjectHash: string): Promise<void> {
-  await db.delete(authLockouts).where(eq(authLockouts.subjectHash, subjectHash))
+export async function clearFailures(db: Database, subject: SubjectKey): Promise<void> {
+  await db.delete(authLockouts).where(inArray(authLockouts.subjectHash, subject.hashes))
 }

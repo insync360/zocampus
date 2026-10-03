@@ -37,35 +37,70 @@ function derive(secret: string, purpose: string): Buffer {
   return Buffer.from(hkdfSync('sha256', Buffer.from(secret, 'utf8'), Buffer.alloc(0), `school-os:${purpose}`, 32))
 }
 
-/** Keys derived from AUTH_SECRET, one per purpose, plus the previous secrets for decrypting during a rotation. */
+/** A subject's HMAC under the current key (for writing) and under every loaded key (for finding and checking). */
+export interface SubjectKey {
+  hash: string
+  hashes: string[]
+}
+
+/**
+ * Keys derived from AUTH_SECRET, one per purpose, and from AUTH_SECRET_PREVIOUS during a rotation. New HMACs and
+ * encryptions use the current key; checks accept the current and every previous one, so codes, lockouts and invites
+ * issued just before a rotation still work.
+ */
 export class AuthSecrets {
   readonly keyId: string
-  private readonly codeKey: Buffer
-  private readonly subjectKey: Buffer
+  private readonly codeKeys: Buffer[]
+  private readonly subjectKeys: Buffer[]
   private readonly encryptionKeys = new Map<string, Buffer>()
 
   constructor(secret: string, previous: string[] = []) {
     if (Buffer.byteLength(secret) < 32) throw new Error('AUTH_SECRET must be at least 32 bytes')
-    this.codeKey = derive(secret, 'otp-code')
-    this.subjectKey = derive(secret, 'subject')
+    const all = [secret, ...previous]
+    this.codeKeys = all.map((s) => derive(s, 'otp-code'))
+    this.subjectKeys = all.map((s) => derive(s, 'subject'))
     this.keyId = keyIdOf(secret)
-    this.encryptionKeys.set(this.keyId, derive(secret, 'totp-encryption'))
-    for (const old of previous) this.encryptionKeys.set(keyIdOf(old), derive(old, 'totp-encryption'))
+    for (const s of all)
+      if (!this.encryptionKeys.has(keyIdOf(s))) this.encryptionKeys.set(keyIdOf(s), derive(s, 'totp-encryption'))
   }
 
-  /** HMAC of a one-time code. */
+  /** HMAC of a one-time code under the current key (what is stored). */
   codeHash(code: string): string {
-    return createHmac('sha256', this.codeKey).update(code).digest('hex')
+    return createHmac('sha256', this.codeKeys[0]!).update(code).digest('hex')
   }
 
-  /** HMAC of a subject ("phone:+91...", "login:priya@...", "totp:<user id>"), for lockouts and challenges. */
+  /** Does `code` match a stored code HMAC made under the current or a previous key? (Constant time per key.) */
+  codeMatches(code: string, stored: string): boolean {
+    let match = false
+    for (const key of this.codeKeys) {
+      if (sameHash(createHmac('sha256', key).update(code).digest('hex'), stored)) match = true
+    }
+    return match
+  }
+
+  /** HMAC of a subject ("phone:+91...", "login:priya@...", "totp:<user id>") under the current key. */
   subjectHash(subject: string): string {
-    return createHmac('sha256', this.subjectKey).update(subject).digest('hex')
+    return this.subject(subject).hash
+  }
+
+  /** The subject's HMAC under the current key and under every loaded key. */
+  subject(subject: string): SubjectKey {
+    const hashes = this.subjectKeys.map((key) => createHmac('sha256', key).update(subject).digest('hex'))
+    return { hash: hashes[0]!, hashes }
   }
 
   encryptionKey(id: string): Buffer | undefined {
     return this.encryptionKeys.get(id)
   }
+
+  hasKey(id: string): boolean {
+    return this.encryptionKeys.has(id)
+  }
+}
+
+/** The key id an encrypted secret was sealed under ('v1:<key id>:...'). */
+export function keyIdOfSealed(sealed: string): string {
+  return sealed.split(':')[1] ?? ''
 }
 
 function keyIdOf(secret: string): string {

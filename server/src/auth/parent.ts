@@ -10,7 +10,7 @@
 //   the person see those schools (schools_for_phone), as a single-use 5-minute ticket for the school picker. Before
 //   that, schools_for_phone only decides whether to send a code.
 import { randomInt } from 'node:crypto'
-import { and, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { OTP_TTL_SECONDS, type SignInResult } from '@shared/auth'
 import { otpChallenges } from '../db/auth-schema'
@@ -21,7 +21,7 @@ import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
-import { hashToken, newToken, sameHash } from './crypto'
+import { hashToken, newToken, type SubjectKey } from './crypto'
 import { limitCodeRequest, limitVerify } from './limits'
 import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, startSession } from './middleware'
@@ -72,8 +72,8 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
   const now = clock.now()
   const school = await schoolOfRequest(c)
   if (school) assertOpen(school)
-  const subject = auth.secrets.subjectHash(`phone:${phone}`)
-  await limitCodeRequest(c, subject)
+  const subject = auth.secrets.subject(`phone:${phone}`)
+  await limitCodeRequest(c, subject.hash)
   await assertNotLocked(db, subject, now)
 
   const registered = school
@@ -87,7 +87,7 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
       .set({ consumedAt: now })
       .where(
         and(
-          eq(otpChallenges.subjectHash, subject),
+          inArray(otpChallenges.subjectHash, subject.hashes),
           eq(otpChallenges.purpose, 'parent_sign_in'),
           isNull(otpChallenges.consumedAt),
         ),
@@ -95,7 +95,7 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
     await tx.insert(otpChallenges).values({
       id: uuidv7(now.getTime()),
       purpose: 'parent_sign_in',
-      subjectHash: subject,
+      subjectHash: subject.hash,
       schoolId: school?.id ?? null,
       codeHash: auth.secrets.codeHash(code),
       createdAt: now,
@@ -118,7 +118,7 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
  */
 export async function checkCode(
   c: Context<AppEnv>,
-  opts: { purpose: 'parent_sign_in' | 'password_reset'; subject: string; code: string; schoolId: string | null },
+  opts: { purpose: 'parent_sign_in' | 'password_reset'; subject: SubjectKey; code: string; schoolId: string | null },
 ): Promise<typeof otpChallenges.$inferSelect> {
   const { db, clock, auth } = c.var.deps
   const now = clock.now()
@@ -126,7 +126,7 @@ export async function checkCode(
   const { locks } = await reserveAttempt(db, opts.subject, now)
   const t = otpChallenges
   const live = and(
-    eq(t.subjectHash, opts.subject),
+    inArray(t.subjectHash, opts.subject.hashes),
     eq(t.purpose, opts.purpose),
     isNull(t.consumedAt),
     gt(t.expiresAt, now),
@@ -143,7 +143,7 @@ export async function checkCode(
     .set({ attempts: sql`${t.attempts} + 1` })
     .where(eq(t.id, sql`(SELECT ${t.id} FROM ${t} WHERE ${live} ORDER BY ${t.createdAt} DESC LIMIT 1 FOR UPDATE)`))
     .returning()
-  const matches = challenge !== undefined && sameHash(auth.secrets.codeHash(opts.code), challenge.codeHash)
+  const matches = challenge !== undefined && auth.secrets.codeMatches(opts.code, challenge.codeHash)
   if (!matches) {
     const action = opts.purpose === 'parent_sign_in' ? 'auth.sign_in_failed' : 'auth.password_reset_failed'
     await auditAuth(c, { action, schoolId: opts.schoolId, detail: { method: 'otp', reason: 'wrong_code' } })
@@ -169,7 +169,7 @@ export async function verifyParentCode(
   const now = clock.now()
   const school = await schoolOfRequest(c)
   if (school) assertOpen(school)
-  const subject = auth.secrets.subjectHash(`phone:${input.phone}`)
+  const subject = auth.secrets.subject(`phone:${input.phone}`)
   const challenge = await checkCode(c, {
     purpose: 'parent_sign_in',
     subject,

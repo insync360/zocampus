@@ -17,7 +17,9 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 /school-os/<env>/app/DEFAULT_SCHOOL      aarambh                (with default)
 /school-os/<env>/app/APP_BASE_URL        https://<cloudfront domain or domain_name>   (invite links)
 /school-os/<env>/app/AUTH_LOG_CODES      true                   (staging only: sign-in codes in the log)
-/school-os/<env>/app/DEMO_STAFF_PASSWORD SecureString, staging only (create_demo_password): demo staff sign-ins
+/school-os/<env>/app/APP_ORIGINS         = APP_BASE_URL (the API's Origin check)
+/school-os/<env>/app/TRUST_FORWARDED_HOST true (with the edge's X-Forwarded-Host function)
+/school-os/<env>/ops/DEMO_STAFF_PASSWORD SecureString, staging only (create_demo_password); not in the API's environment
 /school-os/<env>/infra/db_master_secret_arn  Secrets Manager ARN of the RDS master password
 ```
 
@@ -36,6 +38,8 @@ Outputs: `path_prefix`, `app_path`.
 `IP_HASH_SECRET` (`auth_secret_version`); before bumping it, copy the current value to
 `/school-os/<env>/app/AUTH_SECRET_PREVIOUS` by hand so enrolled authenticator apps keep working. The other settings
 come from `school_resolution`, `school_base_domain`, `default_school`, `app_base_url` (set by the env root from the
-domain or the CloudFront domain) and `auth_log_codes`. `create_demo_password` (staging only; a validation refuses it,
-and `auth_log_codes`, in production) makes `DEMO_STAFF_PASSWORD`, which `db:seed -- --demo-school-only` uses to give
+domain or the CloudFront domain) `auth_log_codes`, and `trust_forwarded_host` (from the edge module, whose `/api/*` CloudFront function always overwrites
+`X-Forwarded-Host` with the viewer's host). `create_demo_password` (staging only; a validation refuses it,
+and `auth_log_codes`, in production) makes `/ops/DEMO_STAFF_PASSWORD` (outside `/app/`, so the API never has it), which the operator passes to
+`db:seed -- --demo-school-only` to give
 the demo school's staff sign-ins; read it from Parameter Store to sign in as Priya, Meera, Ramesh, Shalini or Mary.

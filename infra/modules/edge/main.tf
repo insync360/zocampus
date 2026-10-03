@@ -145,6 +145,17 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   code    = file("${path.module}/spa_rewrite.js")
 }
 
+# The /api/* behaviour: the origin request policy forwards every viewer header except Host, so this passes the viewer's
+# host on as X-Forwarded-Host (always overwriting the client's). The API reads it only with TRUST_FORWARDED_HOST=true,
+# which the env root writes from this module's forwards_viewer_host output.
+resource "aws_cloudfront_function" "forwarded_host" {
+  name    = "${local.name}-forwarded-host"
+  runtime = "cloudfront-js-2.0"
+  comment = "Pass the viewer Host to the API as X-Forwarded-Host"
+  publish = true
+  code    = file("${path.module}/forwarded_host.js")
+}
+
 data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
@@ -258,6 +269,11 @@ resource "aws_cloudfront_distribution" "this" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.forwarded_host.arn
+    }
   }
 
   restrictions {

@@ -1,7 +1,7 @@
 // Staff sign in at their school's address with an email address or phone number and a password (AUTH-3), then an
 // authenticator code when they have one set up or the school requires one for admin and accountant (AUTH-4).
 // Forgotten passwords are reset with a 6-digit code sent to the person's phone (or email).
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { OTP_TTL_SECONDS, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SignInResult } from '@shared/auth'
 import { otpChallenges } from '../db/auth-schema'
@@ -11,7 +11,7 @@ import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
-import { decryptSecret, encryptSecret, newTotpSecret, totpUri, verifyTotp } from './crypto'
+import { decryptSecret, encryptSecret, keyIdOfSealed, newTotpSecret, totpUri, verifyTotp } from './crypto'
 import { limitCodeRequest, limitVerify } from './limits'
 import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, setSessionCookie, startSession } from './middleware'
@@ -25,6 +25,7 @@ import {
   findUserBy,
   findUserById,
   landingRole,
+  resealTotp,
   rolesIn,
   setPasswordHash,
   setPendingTotp,
@@ -48,11 +49,11 @@ export async function signInWithPassword(
   const school = await requireOpenSchool(c)
   await limitVerify(c)
   const id = normalizeIdentifier(input.identifier)
-  const subject = auth.secrets.subjectHash(`login:${id?.value ?? input.identifier.trim().toLowerCase()}`)
+  const subject = auth.secrets.subject(`login:${id?.value ?? input.identifier.trim().toLowerCase()}`)
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
   // Reserved before the check (parallel guesses can't outrun the lockout): per sign-in name and, once the person is
   // known, per account, so the email and the phone don't each get their own 5 tries.
-  const account = user ? auth.secrets.subjectHash(`account:${user.id}`) : null
+  const account = user ? auth.secrets.subject(`account:${user.id}`) : null
   const locks =
     (await reserveAttempt(db, subject, clock.now())).locks ||
     (account ? (await reserveAttempt(db, account, clock.now())).locks : false)
@@ -126,7 +127,7 @@ export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise
   const session = pending(c)
   const now = clock.now()
   await limitVerify(c)
-  const subject = auth.secrets.subjectHash(`totp:${session.userId}`)
+  const subject = auth.secrets.subject(`totp:${session.userId}`)
   const { locks } = await reserveAttempt(db, subject, now)
   const credentials = await credentialsOf(db, session.userId)
   if (!credentials?.totpSecret) throw new AppError('totp_setup_required', 'Set up an authenticator app first.')
@@ -144,6 +145,11 @@ export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise
     throw new AppError('invalid_code', 'That code is wrong. Check the time on your phone and try the newest code.')
   }
   await clearFailures(db, subject)
+  // Sealed under a key from before a rotation: re-seal it under the current one, so the old key can be retired.
+  if (keyIdOfSealed(credentials.totpSecret) !== auth.secrets.keyId) {
+    const plain = decryptSecret(auth.secrets, credentials.totpSecret)
+    await resealTotp(db, session.userId, encryptSecret(auth.secrets, plain))
+  }
   const { token, row } = await rotateSession(db, session, now, { activate: true })
   setSessionCookie(c, token, row)
   c.set('pendingSession', undefined)
@@ -166,8 +172,8 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
   const school = await schoolOfRequest(c)
   if (school) assertOpen(school)
   const id = normalizeIdentifier(identifier)
-  const subject = auth.secrets.subjectHash(`reset:${id?.value ?? identifier.trim().toLowerCase()}`)
-  await limitCodeRequest(c, subject)
+  const subject = auth.secrets.subject(`reset:${id?.value ?? identifier.trim().toLowerCase()}`)
+  await limitCodeRequest(c, subject.hash)
   await assertNotLocked(db, subject, now)
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
   const credentials = user ? await credentialsOf(db, user.id) : undefined
@@ -178,7 +184,7 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
       .set({ consumedAt: now })
       .where(
         and(
-          eq(otpChallenges.subjectHash, subject),
+          inArray(otpChallenges.subjectHash, subject.hashes),
           eq(otpChallenges.purpose, 'password_reset'),
           isNull(otpChallenges.consumedAt),
         ),
@@ -186,7 +192,7 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
     await tx.insert(otpChallenges).values({
       id: uuidv7(now.getTime()),
       purpose: 'password_reset',
-      subjectHash: subject,
+      subjectHash: subject.hash,
       schoolId: school?.id ?? null,
       codeHash: auth.secrets.codeHash(code),
       createdAt: now,
@@ -211,7 +217,7 @@ export async function resetPassword(
   const school = await schoolOfRequest(c)
   if (school) assertOpen(school)
   const id = normalizeIdentifier(input.identifier)
-  const subject = auth.secrets.subjectHash(`reset:${id?.value ?? input.identifier.trim().toLowerCase()}`)
+  const subject = auth.secrets.subject(`reset:${id?.value ?? input.identifier.trim().toLowerCase()}`)
   await checkCode(c, { purpose: 'password_reset', subject, code: input.code, schoolId: school?.id ?? null })
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
   const credentials = user ? await credentialsOf(db, user.id) : undefined
@@ -222,7 +228,7 @@ export async function resetPassword(
   await setPasswordHash(db, user.id, await auth.hasher.hash(input.password), now)
   const ended = await revokeUserSessions(db, user.id, now)
   // A fresh start for the sign-in name as well.
-  await clearFailures(db, auth.secrets.subjectHash(`login:${id!.value}`))
+  await clearFailures(db, auth.secrets.subject(`login:${id!.value}`))
   await auditAuth(c, {
     action: 'auth.password_reset',
     schoolId: school?.id ?? null,

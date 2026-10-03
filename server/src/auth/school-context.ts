@@ -47,12 +47,15 @@ export function requestedSubdomain(
 
 /**
  * The host the browser asked for. Behind CloudFront and the load balancer the request's own Host is the origin's, so
- * the viewer's host must arrive as X-Forwarded-Host (set at the edge; see server/README.md, "Sign-in"); it is only
- * trusted when TRUSTED_PROXY_HOPS says there are proxies in front.
+ * the viewer's host arrives as X-Forwarded-Host, which our CloudFront function always overwrites (a client can't
+ * smuggle its own). It is read only with TRUST_FORWARDED_HOST=true, which Terraform sets together with that function.
+ * A value with a comma (a header joined from several) is refused: no host, so no school and no same-origin match.
  */
 export function viewerHost(c: Context<AppEnv>): string | undefined {
-  const forwarded = c.var.deps.config.trustedProxyHops > 0 ? c.req.header('x-forwarded-host') : undefined
-  return forwarded?.split(',')[0]?.trim() || c.req.header('host')
+  if (!c.var.deps.config.auth.trustForwardedHost) return c.req.header('host')
+  const forwarded = c.req.header('x-forwarded-host')?.trim()
+  if (!forwarded || forwarded.includes(',')) return undefined
+  return forwarded
 }
 
 const TTL_MS = 60_000

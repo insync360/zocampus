@@ -398,23 +398,63 @@ describe('invites', () => {
     }
   })
 
-  it("a principal can't hand out admin or principal; an admin can", async () => {
+  it("a principal can't hand out admin, principal or accountant; an admin can; and the inviter must still be entitled", async () => {
     const principal = new Browser(h.app, 'auth-a')
     await signIn(principal, principalEmail)
-    const staffId = await staffIdByEmployee(h, h.a.id, 'T-001')
+    // A staff member nobody has invited before.
+    const { rows } = await h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, email, joining_date)
+       VALUES (gen_random_uuid(), $1, 'T-099', 'Fresh Teacher', 'teaching', 'fresh.teacher@auth-a.example.com', '2026-06-01')
+       RETURNING id, email`,
+      [h.a.id],
+    )
+    const staffId = rows[0].id as string
     const send = (b: Browser, roles: string[], key: string) =>
       b.post('/api/v1/auth/invites', { staffId, roles, channel: 'email' }, { headers: { 'idempotency-key': key } })
     for (const [roles, key] of [
       [['admin'], '0192f3a4-5b6c-7d8e-9f01-23456789ac01'],
       [['principal'], '0192f3a4-5b6c-7d8e-9f01-23456789ac02'],
       [['teacher', 'admin'], '0192f3a4-5b6c-7d8e-9f01-23456789ac03'],
+      [['accountant'], '0192f3a4-5b6c-7d8e-9f01-23456789ac06'],
     ] as const) {
       expect((await send(principal, [...roles], key)).status, roles.join()).toBe(403)
     }
-    expect((await send(principal, ['teacher', 'accountant'], '0192f3a4-5b6c-7d8e-9f01-23456789ac04')).status).toBe(201)
     const admin = new Browser(h.app, 'auth-a')
     await signIn(admin, officeEmail)
+    // The admin's pending invite that hands out admin...
     expect((await send(admin, ['admin'], '0192f3a4-5b6c-7d8e-9f01-23456789ac05')).status).toBe(201)
+    const adminLink = lastLink(h, rows[0].email)!
+    // ...isn't cancelled by the principal's own invite for the same person.
+    expect((await send(principal, ['teacher', 'counsellor'], '0192f3a4-5b6c-7d8e-9f01-23456789ac04')).status).toBe(201)
+    const principalLink = lastLink(h, rows[0].email)!
+    const { rows: pending } = await h.db.pool.query(
+      'SELECT roles FROM staff_invites WHERE staff_id = $1 AND revoked_at IS NULL AND accepted_at IS NULL ORDER BY created_at',
+      [staffId],
+    )
+    expect(pending.map((p) => p.roles)).toEqual([['admin'], ['teacher', 'counsellor']])
+
+    // The principal loses the role before the link is used: it no longer works.
+    await h.db.pool.query(
+      `DELETE FROM user_roles WHERE role = 'principal' AND user_id = (SELECT id FROM users WHERE email = $1)`,
+      [principalEmail],
+    )
+    try {
+      const invitee = new Browser(h.app, 'auth-a')
+      await invitee.open()
+      const token = principalLink.split('#token=')[1]!
+      expect(
+        (await invitee.post('/api/v1/auth/invites/accept', { token, password: 'invitee password 1' })).status,
+      ).toBe(401)
+      // The admin's still does.
+      const adminToken = adminLink.split('#token=')[1]!
+      expect(
+        (await invitee.post('/api/v1/auth/invites/accept', { token: adminToken, password: 'invitee password 1' })).body,
+      ).toMatchObject({ status: 'signed_in', activeRole: 'admin' })
+    } finally {
+      await seedSchoolUsers(h.appDb, h.a.id, [{ name: 'x', email: principalEmail, roles: ['principal'] }], {
+        hasher: h.runtime.deps.auth.hasher,
+      })
+    }
   })
 })
 

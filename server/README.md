@@ -76,6 +76,7 @@ problem (never the values). Empty values count as unset.
 | `AUTH_LOG_CODES`                                      | unset                                     | `true` lets the log sender write codes and invite links to the log in production (staging only, until Prompt 21's adapters). Always on in development and tests                                                                                                       |
 | `SCHOOL_RESOLUTION`, `DEFAULT_SCHOOL`                 | `subdomain`                               | `default` serves `DEFAULT_SCHOOL` on any host (staging, until a domain); production then needs `DEFAULT_SCHOOL` instead of `SCHOOL_BASE_DOMAIN`                                                                                                                       |
 | `APP_BASE_URL`                                        | unset                                     | `https://...` of the app, for invite links when schools have no addresses                                                                                                                                                                                             |
+| `TRUST_FORWARDED_HOST`                                | unset                                     | `true` reads the viewer's host from `X-Forwarded-Host`, which only our CloudFront function sets. Required in production with `SCHOOL_RESOLUTION=subdomain`                                                                                                            |
 | `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only, development only: the local demo sign-ins (see "Sign-in")                                                                                                                                                                                             |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
@@ -365,12 +366,18 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   Staff sign in at their school's address only. A session counts only at its own school's address; with school
   addresses (production) the root address holds no school session, so even a single school's parent finishes at the
   school's address with a ticket.
-- **One host, one school** (`SCHOOL_RESOLUTION=default`, `DEFAULT_SCHOOL`): every request is for that school and
-  there is no root address. Staging runs this way on its `*.cloudfront.net` host until it has a domain; invite links
-  then use `APP_BASE_URL`. Behind CloudFront the API never sees the viewer's `Host` (the origin request policy is
-  AllViewerExceptHostHeader), so with subdomains the edge must pass it as `X-Forwarded-Host` (read only when
-  `TRUSTED_PROXY_HOPS` > 0): a CloudFront Function for the domain work, not done yet. For the same reason the CSRF
-  Origin check also accepts the browser's own `Sec-Fetch-Site: same-origin`.
+- **One host, one school** (`SCHOOL_RESOLUTION=default`, `DEFAULT_SCHOOL`; staging only, production refuses it):
+  every request is for that school and there is no root address. Staging runs this way on its `*.cloudfront.net` host
+  until it has a domain; invite links then use `APP_BASE_URL`, and `APP_ORIGINS` is set to it for the Origin check.
+- **The viewer's host behind CloudFront.** CloudFront doesn't pass `Host` on, so an edge function on `/api/*`
+  (`infra/modules/edge/forwarded_host.js`) always overwrites `X-Forwarded-Host` with it. The API reads that header only
+  with `TRUST_FORWARDED_HOST=true` (Terraform writes it with the function), refuses a joined value (a comma), and in
+  production subdomain mode refuses to start without it. The CSRF Origin check also accepts `Sec-Fetch-Site:
+same-origin`.
+- **Rotating `AUTH_SECRET`:** move the old value to `AUTH_SECRET_PREVIOUS`, then bump `auth_secret_version`. Codes,
+  lockouts and invite addresses are checked under the current and every previous key; authenticator secrets are
+  re-sealed under the current key when used. At startup (once the database answers) the server exits, naming the key
+  ids, if a stored authenticator secret's key isn't loaded; drop an old key only after that check passes without it.
 - **Still entitled, every request.** A session stops working on the next request when its person is disabled, no
   longer holds the role it is in, or is admin or accountant at a school that now requires an authenticator the session
   didn't pass (switching into such a role is refused the same way). Signing in again ends the browser's previous
@@ -382,6 +389,9 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   wait), constant-time comparison, and a dummy hash for unknown people so timing says nothing. TOTP secrets: AES-256-GCM
   with a key-id prefix (rotate with `AUTH_SECRET_PREVIOUS`); RFC 6238, one step either side, and a code can't be reused
   (`totp_last_step`).
+- **Session length changes** take effect for new sessions. Sessions made before the "remember this device only" rule
+  existed only on development databases (this was never deployed), so nothing is revoked; a deployed rule change
+  like it would revoke `password` sessions without `remember` whose `expires_at` exceeds 12 hours in a migration.
 - **Tokens rotate** on sign-in, on passing the authenticator step and on every role switch.
 - **Answers say nothing.** Asking for a code or a reset always answers `{ "status": "sent" }` and does the same work
   (the send isn't awaited). Wrong codes, wrong passwords, unknown people and people without a role here all fail alike
@@ -405,7 +415,8 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   staff (non-teaching), admin, accountant, front_office, counsellor. A code proves only a phone, so a code session may
   use the parent role only; a password session may switch among every role the person holds there (`/switch-role`).
   Invites (`POST /api/v1/auth/invites`; until Prompt 6's `can()`, the admin may give any staff role and the principal
-  any but admin and principal) go by phone or email. The account
+  teacher, staff, front office and counsellor) go by phone or email. A new invite replaces only pending ones the
+  inviter could have sent, and accepting needs the inviter to still be entitled to give the roles. The account
   is found or created by the address the link was sent to, and only while the staff record still has that address.
 - **Which tables are school data.** `user_roles`, `staff_invites` and `staff.user_id` are school data with forced RLS,
   covered by the leak suite. `users`, `user_credentials`, `sessions`, `otp_challenges` and `auth_lockouts` are
@@ -418,8 +429,9 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   are logged only with `AUTH_LOG_CODES=true` ("code from the log" on staging); otherwise nothing is delivered and the
   log says so, because whoever reads logs could otherwise sign in as anyone. The WhatsApp and SMS adapters arrive in
   Prompt 21.
-- **Staging demo sign-ins:** `db:seed -- --demo-school-only` with `DEMO_STAFF_PASSWORD` (a SecureString only staging
-  has, `create_demo_password` in Terraform) and `APP_ENV=staging` gives the five demo staff that password; in
+- **Staging demo sign-ins:** `db:seed -- --demo-school-only` with `DEMO_STAFF_PASSWORD` (from the SecureString
+  `/school-os/staging/ops/DEMO_STAFF_PASSWORD`, outside the API's `/app/` environment; `create_demo_password` in
+  Terraform) and `APP_ENV=staging` gives the five demo staff that password; in
   production a set `DEMO_STAFF_PASSWORD` stops the seed. (Staging has no path to run the seed yet: an open item.)
 - **Local demo sign-ins** (`npm run db:seed` with the `.env.example` values): Priya, Meera, Ramesh (admin and
   counsellor), Shalini and Mary with their email from `server/db/seed/aarambh.json` and `DEMO_STAFF_PASSWORD`; Suresh

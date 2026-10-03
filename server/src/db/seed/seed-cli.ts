@@ -45,20 +45,21 @@ async function main() {
         'RESETTING IN PRODUCTION: deleting and reloading the demo school data (its schools row and audit log stay)',
       )
     }
+    // Demo sign-ins (Prompt 5): locally, and on staging (APP_ENV=staging; the operator passes DEMO_STAFF_PASSWORD from
+    // /school-os/staging/ops/DEMO_STAFF_PASSWORD, which the API's environment never sees). Decided before anything is
+    // loaded, so a password set in production stops the seed before it changes a row (demoSignInsAllowed in ./demo).
+    const staffPassword = process.env.DEMO_STAFF_PASSWORD
+    const demo = demoSignInsAllowed({
+      nodeEnv: process.env.NODE_ENV,
+      appEnv: process.env.APP_ENV,
+      onRds: rows.length > 0,
+      password: staffPassword,
+    })
     for (const data of schools) {
       // With --reset, the delete and the reload are one transaction: a failed load leaves the school as it was.
       const { schoolId, counts, deleted } = await loadSchool(app, platform, data, { now: systemClock.now(), reset })
       if (deleted) log.info({ school: data.school.name, deleted }, 'reset: school rows deleted')
       log.info({ school: data.school.name, schoolId, counts }, 'seeded')
-      // Demo sign-ins (Prompt 5): locally, and on staging (APP_ENV=staging, whose Parameter Store alone holds
-      // DEMO_STAFF_PASSWORD); refused in production (demoSignInsAllowed in ./demo).
-      const staffPassword = process.env.DEMO_STAFF_PASSWORD
-      const demo = demoSignInsAllowed({
-        nodeEnv: process.env.NODE_ENV,
-        appEnv: process.env.APP_ENV,
-        onRds: rows.length > 0,
-        password: staffPassword,
-      })
       if (demo && data.school.key === 'aarambh' && staffPassword) {
         const people = demoUsers(data, staffPassword)
         await seedSchoolUsers(app, schoolId, people, { hasher })
