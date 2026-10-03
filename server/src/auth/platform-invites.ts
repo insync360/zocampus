@@ -16,7 +16,7 @@ import { uuidv7 } from '../lib/uuid'
 import { hashToken, newToken } from './crypto'
 import type { AuthDeps } from './deps'
 import { INVITE_TTL_MS, inviteAddressSubject, inviteLink } from './invites'
-import { maskPhone, normalizeEmail, normalizePhone } from './phone'
+import { maskEmail, maskPhone, normalizeEmail, normalizePhone } from './phone'
 
 export interface AdminInviteInput {
   schoolId: string
@@ -34,12 +34,6 @@ export interface PreparedInvite {
   expiresAt: string
   /** Sends the link; call it once the transaction has committed. Never throws (a failure is logged). */
   deliver: () => Promise<void>
-}
-
-/** a***@school.in: enough to tell addresses apart in a log, not to read one. */
-function maskEmail(email: string): string {
-  const [local = '', domain = ''] = email.split('@')
-  return `${local.slice(0, 1)}***@${domain}`
 }
 
 const invalid = (path: string, message: string) =>

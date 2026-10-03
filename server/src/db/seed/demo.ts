@@ -76,3 +76,39 @@ export function demoSignInsAllowed({
   const local = (nodeEnv === 'development' || nodeEnv === 'test') && !onRds
   return local || appEnv === 'staging'
 }
+
+/**
+ * Whether this run may create the local demo platform owner (DEMO_PLATFORM_PASSWORD): only in local development or
+ * tests, on a local database. Never on staging or production, never on RDS, never through the ops tunnel: a real
+ * environment's first owner comes from scripts/ops/create-platform-owner.sh (a one-time enrolment link), so nobody's
+ * password or authenticator secret ever sits in an environment variable there. A password set anywhere else stops the
+ * seed before it changes a row, rather than being ignored silently.
+ */
+export function demoPlatformOwnerAllowed({
+  nodeEnv,
+  appEnv,
+  onRds,
+  remote,
+  password,
+}: {
+  nodeEnv: string | undefined
+  appEnv: string | undefined
+  onRds: boolean
+  /** Connected through the ops tunnel (SEED_DB_AUTH=password). */
+  remote: boolean
+  password: string | undefined
+}): boolean {
+  if (!password) return false
+  const local =
+    (nodeEnv === 'development' || nodeEnv === 'test') &&
+    !onRds &&
+    !remote &&
+    (appEnv === undefined || appEnv === '' || appEnv === 'local' || appEnv === 'development')
+  if (!local) {
+    throw new SeedRefusedError(
+      'DEMO_PLATFORM_PASSWORD is set outside local development: the demo platform owner is local-only. On a real ' +
+        'environment, create the first owner with scripts/ops/create-platform-owner.sh.',
+    )
+  }
+  return true
+}

@@ -34,6 +34,8 @@ export const LIFETIMES = {
   mfaPending: { idleSeconds: 10 * 60, absoluteSeconds: 10 * 60 },
   platform: { idleSeconds: 2 * HOUR, absoluteSeconds: 8 * HOUR },
   platformMfaPending: { idleSeconds: 10 * 60, absoluteSeconds: 10 * 60 },
+  /** Opened by a used enrolment link: long enough to install an authenticator app, no longer (it doesn't slide). */
+  platformEnrolling: { idleSeconds: 30 * 60, absoluteSeconds: 30 * 60 },
 } as const satisfies Record<string, Lifetime>
 
 export type Device = 'phone' | 'desktop'

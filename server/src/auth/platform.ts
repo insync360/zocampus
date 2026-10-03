@@ -94,12 +94,16 @@ export async function platformSignIn(c: Context<AppEnv>, input: { email: string;
   const { locks } = await reserveAttempt(appDb, subject, now)
   const [user] = await withPlatform(db, (tx) => tx.select().from(platformUsers).where(eq(platformUsers.email, email)))
   const check = await auth.hasher.verify(user?.passwordHash ?? null, input.password)
-  if (!user || !check.ok || user.disabledAt) {
+  // Only an enrolled account signs in: a password and a confirmed authenticator (migration 0009). One whose enrolment
+  // link was used but whose authenticator isn't confirmed yet finishes through that link's session, never here.
+  const enrolled = Boolean(user?.passwordHash && user.totpSecret && user.totpEnabledAt)
+  if (!user || !check.ok || user.disabledAt || !enrolled) {
     const locked = locks
+    const reason = !user ? 'unknown' : !check.ok ? 'wrong_password' : user.disabledAt ? 'disabled' : 'not_enrolled'
     await auditPlatform(c, db, {
       action: 'auth.sign_in_failed',
       platformUserId: user?.id ?? null,
-      detail: { method: 'password', reason: !user ? 'unknown' : !check.ok ? 'wrong_password' : 'disabled' },
+      detail: { method: 'password', reason },
     })
     if (locked) await auditPlatform(c, db, { action: 'auth.lockout', platformUserId: user?.id ?? null })
     throw invalid()
@@ -150,7 +154,10 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
   const [user] = await withPlatform(db, (tx) =>
     tx.select().from(platformUsers).where(eq(platformUsers.id, session.platformUserId)),
   )
-  const step = user ? verifyTotp(decryptSecret(auth.secrets, user.totpSecret), code, now, user.totpLastStep) : null
+  const step =
+    user?.totpSecret && user.totpEnabledAt
+      ? verifyTotp(decryptSecret(auth.secrets, user.totpSecret), code, now, user.totpLastStep)
+      : null
   const accepted =
     step !== null &&
     (
@@ -179,13 +186,14 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
   }
   await clearFailures(appDb, subject)
   // Sealed under a key from before a rotation: re-seal it under the current one.
-  if (user && keyIdOfSealed(user.totpSecret) !== auth.secrets.keyId) {
-    const resealed = encryptSecret(auth.secrets, decryptSecret(auth.secrets, user.totpSecret))
+  const sealed = user?.totpSecret
+  if (user && sealed && keyIdOfSealed(sealed) !== auth.secrets.keyId) {
+    const resealed = encryptSecret(auth.secrets, decryptSecret(auth.secrets, sealed))
     await withPlatform(db, (tx) =>
       tx
         .update(platformUsers)
         .set({ totpSecret: resealed })
-        .where(and(eq(platformUsers.id, user.id), eq(platformUsers.totpSecret, user.totpSecret))),
+        .where(and(eq(platformUsers.id, user.id), eq(platformUsers.totpSecret, sealed))),
     )
   }
   // A new token for the full session.

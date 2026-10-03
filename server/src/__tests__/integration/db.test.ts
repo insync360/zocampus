@@ -69,6 +69,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'number_series',
       'otp_challenges',
       'platform_audit',
+      'platform_enrolments',
       'platform_sessions',
       'platform_users',
       'rate_limit_counters',
