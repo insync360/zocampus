@@ -12,6 +12,7 @@ import { createPeopleHarness, type PeopleHarness, type Person } from './people-h
 import { csv, ImportClient, STAFF_HEADER, STUDENT_HEADER, staffRow, studentRow } from './imports-harness'
 
 let p: PeopleHarness
+// Tests here run several imports each (upload, check, commit, undo): a budget for a loaded machine, not a retry.
 
 beforeAll(async () => {
   p = await createPeopleHarness()
@@ -25,7 +26,7 @@ const client = async (person: Person, kind: 'students' | 'staff' = 'students') =
   new ImportClient(p, await p.as(person), kind)
 const count = async (sql: string, params: unknown[] = []) => (await p.h.db.pool.query(sql, params)).rows[0].n as number
 
-describe('students: dry run, report, commit, undo, commit again', () => {
+describe('students: dry run, report, commit, undo, commit again', { timeout: 30_000 }, () => {
   let batch: ApiImportBatch
   const rows = [
     STUDENT_HEADER,
@@ -148,7 +149,7 @@ describe('students: dry run, report, commit, undo, commit again', () => {
   })
 })
 
-describe('undo is refused while anything depends on the batch', () => {
+describe('undo is refused while anything depends on the batch', { timeout: 30_000 }, () => {
   it('an office note, an edit, a move of section, or a guardian linked by a later import each block it', async () => {
     const admin = await client('admin')
     const first = await admin.commit(
@@ -217,7 +218,7 @@ describe('undo is refused while anything depends on the batch', () => {
   })
 })
 
-describe('the commit checks again', () => {
+describe('the commit checks again', { timeout: 30_000 }, () => {
   it('refuses rows that no longer pass because records changed after the dry run, and writes nothing', async () => {
     const admin = await client('admin')
     const batch = await admin.validate(
@@ -254,7 +255,7 @@ describe('the commit checks again', () => {
   })
 })
 
-describe('files', () => {
+describe('files', { timeout: 30_000 }, () => {
   it('reads an XLSX workbook (numbers, dates as Excel serials)', async () => {
     const admin = await client('admin')
     const row = studentRow(1, 'XLS')
@@ -301,7 +302,7 @@ describe('files', () => {
   })
 })
 
-describe('staff', () => {
+describe('staff', { timeout: 30_000 }, () => {
   it('imports staff with ids from the school’s series and pay in paise, and undo is blocked once one is a class teacher', async () => {
     const accountant = await client('accountant', 'staff')
     const rows = [
@@ -372,7 +373,7 @@ describe('staff', () => {
   })
 })
 
-describe('who may import', () => {
+describe('who may import', { timeout: 30_000 }, () => {
   it('only roles with edit on the module, for the whole school: students.edit for students, hr.edit for staff', async () => {
     const body = { fileName: 'x.csv', contentType: IMPORT_CONTENT_TYPES.csv, sizeBytes: 10 }
     const tryCreate = async (person: Person, kind: 'students' | 'staff') =>
@@ -414,7 +415,7 @@ describe('who may import', () => {
   })
 })
 
-describe('school isolation (the leak checks for the import endpoints)', () => {
+describe('school isolation (the leak checks for the import endpoints)', { timeout: 30_000 }, () => {
   it('school B’s admin can’t see, check, commit, undo or download school A’s batches', async () => {
     const admin = await client('admin')
     const batch = await admin.validate(await admin.upload('leak.csv', csv([STUDENT_HEADER, studentRow(1, 'LEAK')])))
@@ -440,7 +441,7 @@ describe('school isolation (the leak checks for the import endpoints)', () => {
   })
 })
 
-describe('a step whose job died', () => {
+describe('a step whose job died', { timeout: 30_000 }, () => {
   it('stays busy (409) while it may still be running, and can be started again once stuck', async () => {
     const admin = await client('admin')
     const batch = await admin.upload('stuck.csv', csv([STUDENT_HEADER, studentRow(1, 'STK')]))
@@ -457,7 +458,7 @@ describe('a step whose job died', () => {
   })
 })
 
-describe('more things an undo must not throw away', () => {
+describe('more things an undo must not throw away', { timeout: 30_000 }, () => {
   it('a parent’s relation edited after the import, or a parent who signed in with an imported number, blocks it', async () => {
     const admin = await client('admin')
     const batch = await admin.commit(

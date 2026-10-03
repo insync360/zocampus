@@ -1,24 +1,14 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { FileSpreadsheet, Upload, X } from 'lucide-react'
-import {
-  IMPORT_BUSY_STATUSES,
-  IMPORT_KIND_DEFS,
-  IMPORT_LIMITS,
-  importContentTypeOf,
-  importTemplateCsv,
-  importTemplateName,
-  type ApiImportBatch,
-  type ApiImportRow,
-  type ImportKind,
-  type ImportMapping,
-} from '@shared/imports'
+import { IMPORT_KIND_DEFS, IMPORT_LIMITS, importTemplateCsv, importTemplateName, type ApiImportBatch, type ImportKind } from '@shared/imports'
 import { checkMapping } from '@shared/import-rules'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
 import { queryClient } from '@/data/queryClient'
 import { peopleKeys } from '@/data/people/loaders'
 import { actionErrorMessage } from '@/data/people/actions'
-import { downloadText, importsApi, putSheet, settleBatch } from '@/data/imports/api'
+import { downloadText, importsApi } from '@/data/imports/api'
+import { ImportFlow } from '@/data/imports/flow'
 import { ConfirmDialog, Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -27,7 +17,7 @@ import { Switch } from '@/components/ui/switch'
 
 const STEPS = ['Upload', 'Match columns', 'Preview']
 const SKIP = '__skip'
-const PREVIEW_LIMIT = 500
+const STEP_OF = { upload: 0, match: 1, results: 2 } as const
 
 /** Fields that some requirement names: the rest show "(optional)". */
 const requiredFields = (kind: ImportKind) => new Set(IMPORT_KIND_DEFS[kind].requirements.flatMap((r) => r.anyOf.flat()))
@@ -54,132 +44,54 @@ const PREVIEW: Record<ImportKind, { headers: string[]; name: (c: Record<string, 
 
 const listKey = (kind: ImportKind) => (kind === 'students' ? peopleKeys.students : peopleKeys.staffList)
 
-/** What to say when a step's answer isn't the one hoped for: still running (polling gave up), or its problem. */
-const stepProblem = (batch: ApiImportBatch, fallback: string) =>
-  IMPORT_BUSY_STATUSES.includes(batch.status) ? 'This is taking longer than usual. Try again in a few minutes.' : (batch.problem ?? fallback)
-
 /**
  * Import from Excel for a signed-in school (Prompt 10): the same three steps and look as the demo's dialog, on the API.
- * Upload sends the file to storage and the server reads it; Match columns starts from the server's guess; Preview shows
- * the dry run (problems per row, downloadable report), and Import commits the new rows in one go. Large files are
- * worked in the background while this polls. The last import can be undone from the Upload step.
+ * The state lives in an ImportFlow (src/data/imports/flow.ts), which follows the batch on the server: Upload → Match
+ * columns → Preview (the dry run) → Import, which ends on a Done view (counts, report, Undo, Close); an undo ends on an
+ * Undone view whose "Check again" runs the dry run again. Large files are worked in the background while it polls.
  */
 export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; open: boolean; onOpenChange: (open: boolean) => void }) {
   const def = IMPORT_KIND_DEFS[kind]
-  const [step, setStep] = useState(0)
-  const [batch, setBatch] = useState<ApiImportBatch | null>(null)
-  const [fileName, setFileName] = useState<string | null>(null)
-  const [mapping, setMapping] = useState<ImportMapping>({})
-  const [working, setWorking] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [flow] = useState(
+    () =>
+      new ImportFlow({
+        api: importsApi,
+        kind,
+        onChanged: () => queryClient.invalidateQueries({ queryKey: listKey(kind) }),
+        onCommitted: (done) => {
+          const count = done.created?.[kind] ?? done.counts?.new ?? 0
+          const skipped = done.counts?.errors ?? 0
+          toast.success(`${formatNumber(count)} ${count === 1 ? def.noun.one : def.noun.many} imported`, {
+            description: skipped ? `${formatNumber(skipped)} ${skipped === 1 ? 'row needs' : 'rows need'} fixing: correct them in the file and import it again.` : undefined,
+            action: { label: 'Undo', onClick: () => void undo(done) },
+          })
+        },
+      }),
+  )
+  const state = useSyncExternalStore(flow.subscribe, flow.get)
+  const { screen, batch, fileName, mapping, working, error, rows, errorsOnly } = state
   const [tried, setTried] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [errorsOnly, setErrorsOnly] = useState(false)
-  const [rows, setRows] = useState<{ items: ApiImportRow[]; total: number }>({ items: [], total: 0 })
   const [last, setLast] = useState<ApiImportBatch | null>(null)
-  const [confirmUndo, setConfirmUndo] = useState(false)
+  const [confirmUndo, setConfirmUndo] = useState<ApiImportBatch | null>(null)
   const openRef = useRef(open)
   const inputRef = useRef<HTMLInputElement>(null)
   openRef.current = open
 
   useEffect(() => {
     if (!open) return
-    setStep(0)
-    setBatch(null)
-    setFileName(null)
-    setMapping({})
-    setWorking(null)
-    setError(null)
+    flow.reset()
     setTried(false)
-    setErrorsOnly(false)
-    setRows({ items: [], total: 0 })
     setLast(null)
     importsApi.list(kind).then(
       (batches) => openRef.current && setLast(batches.find((b) => b.status === 'committed') ?? null),
       () => undefined,
     )
-  }, [open, kind])
-
-  const settle = (b: ApiImportBatch) => settleBatch(importsApi, b, setBatch, { isCancelled: () => !openRef.current })
-
-  async function pickFile(file: File | undefined) {
-    if (!file || working) return
-    setError(null)
-    const contentType = importContentTypeOf(file.name)
-    if (!contentType) {
-      setError(/\.xls$/i.test(file.name) ? 'Old Excel files (.xls) can’t be read. Save it as .xlsx or CSV.' : 'Choose a .xlsx or .csv file.')
-      return
-    }
-    if (file.size === 0) return setError('The file is empty.')
-    if (file.size > IMPORT_LIMITS.maxBytes) return setError('The file is larger than 5 MB. Split it into smaller files.')
-    setFileName(file.name)
-    setWorking('Uploading')
-    try {
-      const ticket = await importsApi.create(kind, { fileName: file.name, contentType, sizeBytes: file.size })
-      setBatch(ticket.batch)
-      await putSheet(ticket, file)
-      const read = await settle(await importsApi.uploaded(kind, ticket.batch.id))
-      setBatch(read)
-      setMapping(read.mapping ?? {})
-      if (read.status !== 'mapped') setError(stepProblem(read, 'The file couldn’t be read.'))
-    } catch (e) {
-      setError(actionErrorMessage(e))
-      setFileName(null)
-      setBatch(null)
-    } finally {
-      setWorking(null)
-    }
-  }
-
-  function onDrop(e: DragEvent) {
-    e.preventDefault()
-    setDragging(false)
-    void pickFile(e.dataTransfer.files[0])
-  }
-
-  async function loadRows(id: string, onlyErrors: boolean) {
-    setRows(await importsApi.rows(kind, id, { filter: onlyErrors ? 'errors' : 'all', limit: PREVIEW_LIMIT }))
-  }
-
-  async function check() {
-    if (!batch) return
-    setError(null)
-    setWorking('Checking rows')
-    try {
-      const full = Object.fromEntries(def.fields.map((f) => [f.key, mapping[f.key] ?? null]))
-      const checked = await settle(await importsApi.validate(kind, batch.id, full))
-      setBatch(checked)
-      if (checked.status !== 'validated') {
-        setError(stepProblem(checked, 'The rows couldn’t be checked. Try again.'))
-        return
-      }
-      setErrorsOnly(false)
-      await loadRows(checked.id, false)
-      setStep(2)
-    } catch (e) {
-      setError(actionErrorMessage(e))
-    } finally {
-      setWorking(null)
-    }
-  }
-
-  const mappingProblems = batch?.columns ? checkMapping(kind, mapping, batch.columns.length) : []
-
-  function next() {
-    if (step === 0) {
-      if (batch?.status !== 'mapped' && batch?.status !== 'validated' && batch?.status !== 'undone') return setTried(true)
-      setTried(false)
-      return setStep(1)
-    }
-    if (mappingProblems.length) return setTried(true)
-    setTried(false)
-    void check()
-  }
+  }, [open, kind, flow])
 
   async function undo(target: ApiImportBatch) {
     try {
-      await importsApi.undo(kind, target.id)
-      await queryClient.invalidateQueries({ queryKey: listKey(kind) })
+      await flow.undo(target)
       setLast(null)
       toast.success('Import undone', { description: `${target.fileName} is no longer on School OS.` })
     } catch (e) {
@@ -187,30 +99,11 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
     }
   }
 
-  async function runImport() {
-    if (!batch) return
-    setError(null)
-    setWorking('Importing')
-    try {
-      const done = await settle(await importsApi.commit(kind, batch.id))
-      setBatch(done)
-      if (done.status !== 'committed') {
-        setError(stepProblem(done, 'The import didn’t finish. Try again.'))
-        return
-      }
-      await queryClient.invalidateQueries({ queryKey: listKey(kind) })
-      onOpenChange(false)
-      const count = done.created?.[kind] ?? done.counts?.new ?? 0
-      const skipped = done.counts?.errors ?? 0
-      toast.success(`${formatNumber(count)} ${count === 1 ? def.noun.one : def.noun.many} imported`, {
-        description: skipped ? `${formatNumber(skipped)} ${skipped === 1 ? 'row needs' : 'rows need'} fixing: correct them in the file and import it again.` : undefined,
-        action: { label: 'Undo', onClick: () => void undo(done) },
-      })
-    } catch (e) {
-      setError(actionErrorMessage(e))
-    } finally {
-      setWorking(null)
-    }
+  function onDrop(e: DragEvent) {
+    e.preventDefault()
+    setDragging(false)
+    const file = e.dataTransfer.files[0]
+    if (file) void flow.upload(file)
   }
 
   async function downloadReport() {
@@ -223,54 +116,100 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
     }
   }
 
-  // Busy while this dialog is waiting on a step. A step still running on the server after polling gave up doesn't
-  // lock the dialog: it can be closed, or the step tried again (the server restarts a step that is stuck).
+  const mappingProblems = batch?.columns ? checkMapping(kind, mapping, batch.columns.length) : []
+  const readable = batch?.status === 'mapped' || batch?.status === 'validated' || batch?.status === 'undone'
+
+  function next() {
+    if (screen === 'upload') {
+      if (!readable) return setTried(true)
+      setTried(false)
+      return flow.goTo('match')
+    }
+    if (mappingProblems.length) return setTried(true)
+    setTried(false)
+    void flow.check()
+  }
+
   const busy = Boolean(working)
   const progress = batch?.progress && batch.progress.total ? ` · ${Math.round((batch.progress.done / batch.progress.total) * 100)}%` : ''
+  const label = (idle: string) => (working ? `${working}…${progress}` : idle)
   const counts = batch?.counts
   const required = requiredFields(kind)
   const columns = batch?.columns ?? []
   const preview = PREVIEW[kind]
-  const stale = step === 2 && batch?.status === 'mapped'
+  // What the results step shows, from the batch's status.
+  const view = screen !== 'results' ? null : batch?.status === 'committed' ? 'done' : batch?.status === 'undone' ? 'undone' : batch?.status === 'validated' ? 'preview' : 'recheck'
+  const created = batch?.created?.[kind] ?? counts?.new ?? 0
+
+  const footer = (() => {
+    const back = (
+      <Button variant="outline" disabled={busy} onClick={() => (screen === 'upload' ? onOpenChange(false) : flow.goTo(screen === 'match' ? 'upload' : 'match'))}>
+        {screen === 'upload' ? 'Cancel' : 'Back'}
+      </Button>
+    )
+    if (screen !== 'results') {
+      return (
+        <>
+          {back}
+          <Button onClick={next} disabled={busy}>
+            {label('Next')}
+          </Button>
+        </>
+      )
+    }
+    if (view === 'done') {
+      return (
+        <>
+          {batch?.undo?.allowed && (
+            <Button variant="outline" disabled={busy} onClick={() => batch && setConfirmUndo(batch)}>
+              {label('Undo import')}
+            </Button>
+          )}
+          <Button onClick={() => onOpenChange(false)}>Close</Button>
+        </>
+      )
+    }
+    if (view === 'undone' || view === 'recheck') {
+      return (
+        <>
+          <Button variant="outline" disabled={busy} onClick={() => (view === 'undone' ? onOpenChange(false) : flow.goTo('match'))}>
+            {view === 'undone' ? 'Close' : 'Back'}
+          </Button>
+          <Button onClick={() => void flow.check()} disabled={busy}>
+            {label('Check again')}
+          </Button>
+        </>
+      )
+    }
+    return (
+      <>
+        {back}
+        <Button onClick={() => void flow.commit()} disabled={busy || !counts?.new}>
+          {label(`Import ${formatNumber(counts?.new ?? 0)}`)}
+        </Button>
+      </>
+    )
+  })()
 
   return (
     <>
       <Dialog
         open={open}
-        onOpenChange={(next) => !busy && onOpenChange(next)}
+        onOpenChange={onOpenChange}
         size="lg"
         title={`Import ${def.noun.many} from Excel`}
         description={
-          step === 0
+          screen === 'upload'
             ? `Upload a spreadsheet with one ${def.noun.one} per row.`
-            : step === 1
+            : screen === 'match'
               ? 'Tell us which column holds each field.'
               : `${batch?.fileName ?? ''} · ${formatNumber(counts?.total ?? 0)} rows`
         }
         steps={STEPS}
-        currentStep={step}
-        footer={
-          <>
-            <Button variant="outline" disabled={busy} onClick={() => (step === 0 ? onOpenChange(false) : setStep(step - 1))}>
-              {step === 0 ? 'Cancel' : 'Back'}
-            </Button>
-            {step < 2 ? (
-              <Button onClick={next} disabled={busy}>
-                {working ? `${working}…${progress}` : 'Next'}
-              </Button>
-            ) : stale ? (
-              <Button onClick={() => void check()} disabled={busy}>
-                {working ? `${working}…${progress}` : 'Check again'}
-              </Button>
-            ) : (
-              <Button onClick={() => void runImport()} disabled={busy || !counts?.new}>
-                {working ? `${working}…${progress}` : `Import ${formatNumber(counts?.new ?? 0)}`}
-              </Button>
-            )}
-          </>
-        }
+        currentStep={STEP_OF[screen]}
+        footer={footer}
       >
-        {step === 0 && (
+        {screen === 'upload' && (
           <div className="flex flex-col gap-3">
             {fileName ? (
               <div className="flex items-center gap-3 rounded-card border border-line px-4 py-3">
@@ -280,24 +219,10 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-ink">{fileName}</span>
                   <span className="block text-xs text-ink3">
-                    {working
-                      ? `${working}…${progress}`
-                      : batch?.status === 'failed'
-                        ? 'Couldn’t read this file'
-                        : `${formatNumber(counts?.total ?? 0)} rows · ${columns.length} columns`}
+                    {working ? label('') : batch?.status === 'failed' ? 'Couldn’t read this file' : `${formatNumber(counts?.total ?? 0)} rows · ${columns.length} columns`}
                   </span>
                 </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Remove file"
-                  disabled={busy}
-                  onClick={() => {
-                    setFileName(null)
-                    setBatch(null)
-                    setError(null)
-                  }}
-                >
+                <Button variant="ghost" size="icon-sm" aria-label="Remove file" disabled={busy} onClick={() => flow.reset()}>
                   <X />
                 </Button>
               </div>
@@ -323,7 +248,8 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
                   accept=".xlsx,.csv"
                   className="sr-only"
                   onChange={(e) => {
-                    void pickFile(e.target.files?.[0])
+                    const file = e.target.files?.[0]
+                    if (file) void flow.upload(file)
                     e.target.value = ''
                   }}
                 />
@@ -341,11 +267,11 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
             >
               Download the template
             </button>
-            {last && (
+            {last && last.undo && (
               <p className="text-xs text-ink3">
                 Last import: {last.fileName} · {formatNumber(last.created?.[kind] ?? 0)} {def.noun.many}.{' '}
-                {!last.undo ? null : last.undo.allowed ? (
-                  <button type="button" className="rounded-sm font-semibold text-role hover:underline" onClick={() => setConfirmUndo(true)}>
+                {last.undo.allowed ? (
+                  <button type="button" className="rounded-sm font-semibold text-role hover:underline" onClick={() => setConfirmUndo(last)}>
                     Undo it
                   </button>
                 ) : (
@@ -356,7 +282,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
           </div>
         )}
 
-        {step === 1 && (
+        {screen === 'match' && (
           <div className="flex flex-col gap-3">
             <table className="w-full text-sm">
               <thead>
@@ -376,10 +302,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
                         {required.has(f.key) ? '' : <span className="font-normal text-ink3"> (optional)</span>}
                       </td>
                       <td className="py-2 pr-3">
-                        <Select
-                          value={typeof column === 'number' ? String(column) : SKIP}
-                          onValueChange={(v) => setMapping((m) => ({ ...m, [f.key]: v === SKIP ? null : Number(v) }))}
-                        >
+                        <Select value={typeof column === 'number' ? String(column) : SKIP} onValueChange={(v) => flow.setMapping(f.key, v === SKIP ? null : Number(v))}>
                           <SelectTrigger aria-label={`Column for ${f.label}`} className="w-52">
                             <SelectValue />
                           </SelectTrigger>
@@ -404,7 +327,43 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
           </div>
         )}
 
-        {step === 2 && (
+        {view === 'done' && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill variant="good">
+                {formatNumber(created)} {created === 1 ? def.noun.one : def.noun.many} imported
+              </StatusPill>
+              {(counts?.existing ?? 0) > 0 && <StatusPill variant="neutral">{formatNumber(counts!.existing)} already on School OS</StatusPill>}
+              {(counts?.errors ?? 0) > 0 && <StatusPill variant="bad">{formatNumber(counts!.errors)} skipped: need fixing</StatusPill>}
+              {(counts?.errors ?? 0) > 0 && (
+                <button type="button" className="rounded-sm text-sm font-semibold text-role hover:underline" onClick={() => void downloadReport()}>
+                  Download report
+                </button>
+              )}
+            </div>
+            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            <p className="text-sm text-ink2">
+              {batch?.undo?.allowed
+                ? 'You can undo this import while nothing has been added to these records.'
+                : batch?.undo
+                  ? `This import can’t be undone any more: ${batch.undo.reasons.join(' ')}`
+                  : ''}
+              {(counts?.errors ?? 0) > 0 ? ' Fix the skipped rows in the file and import it again.' : ''}
+            </p>
+          </div>
+        )}
+
+        {view === 'undone' && (
+          <div className="flex flex-col gap-3">
+            <StatusPill variant="neutral" className="self-start">
+              Import undone
+            </StatusPill>
+            {error && <p className="text-xs font-medium text-bad">{error}</p>}
+            <p className="text-sm text-ink2">The {def.noun.many} from {batch?.fileName} are no longer on School OS. Check the file again to import it again.</p>
+          </div>
+        )}
+
+        {(view === 'preview' || view === 'recheck') && (
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill variant="good">{formatNumber(counts?.new ?? 0)} valid</StatusPill>
@@ -416,13 +375,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
                 </button>
               )}
               <Label className="ml-auto flex cursor-pointer items-center gap-2 text-sm font-normal text-ink2">
-                <Switch
-                  checked={errorsOnly}
-                  onCheckedChange={(on) => {
-                    setErrorsOnly(on)
-                    if (batch) void loadRows(batch.id, on).catch((e: unknown) => setError(actionErrorMessage(e)))
-                  }}
-                />
+                <Switch checked={errorsOnly} onCheckedChange={(on) => batch && void flow.loadRows(batch, on)} />
                 Show only rows that need fixing
               </Label>
             </div>
@@ -469,13 +422,13 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
         )}
       </Dialog>
       <ConfirmDialog
-        open={confirmUndo}
-        onOpenChange={setConfirmUndo}
-        title="Undo the last import?"
-        description={last ? `This removes the ${formatNumber(last.created?.[kind] ?? 0)} ${def.noun.many} added from ${last.fileName}.` : undefined}
+        open={Boolean(confirmUndo)}
+        onOpenChange={(o) => !o && setConfirmUndo(null)}
+        title={confirmUndo?.id === batch?.id ? 'Undo this import?' : 'Undo the last import?'}
+        description={confirmUndo ? `This removes the ${formatNumber(confirmUndo.created?.[kind] ?? 0)} ${def.noun.many} added from ${confirmUndo.fileName}.` : undefined}
         confirmLabel="Undo import"
         tone="destructive"
-        onConfirm={() => last && void undo(last)}
+        onConfirm={() => confirmUndo && void undo(confirmUndo)}
       />
     </>
   )
