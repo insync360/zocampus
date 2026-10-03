@@ -289,7 +289,9 @@ export function createJobs({
   return {
     boss: () => boss,
     isRunning: () => running,
-    enqueue: createEnqueue(SCHOOL_QUEUES, () => boss),
+    // Only a started queue takes jobs: during a start (or one that fails) enqueue() throws JobQueueNotRunningError,
+    // which callers can handle (an attendance register is saved without its alert), never pg-boss's own assertion.
+    enqueue: createEnqueue(SCHOOL_QUEUES, () => (running ? boss : undefined)),
     start() {
       starting ??= startOnce().finally(() => {
         starting = undefined

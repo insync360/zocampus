@@ -10,6 +10,9 @@ export interface OutboxEntry {
   code?: string
   link?: string
   text?: string
+  /** Push: the notification's title and id. */
+  title?: string
+  tag?: string
   schoolName?: string
   at: string
 }

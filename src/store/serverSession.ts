@@ -3,6 +3,7 @@
 import type { MeResponse } from '@shared/auth'
 import { api, ApiError } from '@/lib/api'
 import { authApi } from '@/lib/authApi'
+import { disableDevicePush } from '@/data/notifications/device'
 import { ROLE_PROFILES, useSession } from './session'
 
 /**
@@ -27,6 +28,8 @@ export async function refreshServerSession(): Promise<MeResponse | null> {
 /** Signs out here and, for a real session, on the server. */
 export async function signOutEverywhere(): Promise<void> {
   if (useSession.getState().source === 'server') {
+    // Prompt 15: this device stops getting the person's pushes (bounded, so sign-out never hangs on it).
+    await Promise.race([disableDevicePush(), new Promise((resolve) => setTimeout(resolve, 2_000))])
     await authApi.signOut().catch(() => undefined)
   }
   useSession.getState().signOut()

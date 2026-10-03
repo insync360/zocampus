@@ -425,11 +425,12 @@ export function getInbox(role: RoleKey): Announcement[] {
 
 export interface NotificationItem {
   id: string
-  kind: 'announcement' | 'approval' | 'payment' | 'task'
+  /** 'alert': an item from the API's notification centre (Prompt 15), which carries its own link. */
+  kind: 'announcement' | 'approval' | 'payment' | 'task' | 'alert'
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -437,6 +438,8 @@ export interface NotificationItem {
   module: ModuleKey
   unread: boolean
   refId: string
+  /** Where a click goes (API items: an app path). */
+  link?: string
 }
 
 /** Newest first. The bell shows the first five. */

@@ -30,6 +30,7 @@ describe('loadConfig', () => {
         devSchoolOverride: true,
         logCodes: true,
       },
+      push: { delivery: 'log', vapid: undefined },
       files: { kind: 'local', dir: undefined },
       warnings: [],
     })

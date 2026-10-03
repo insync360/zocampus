@@ -36,6 +36,8 @@ export default defineConfig({
             'server/**/*.test.ts',
             'scripts/**/*.test.ts',
             'src/lib/__tests__/api.test.ts',
+            // The service worker's click-link check, cut from public/sw.js (Prompt 15).
+            'src/lib/__tests__/sw-deep-link.test.ts',
           ],
           exclude: ['**/node_modules/**', '**/dist/**', INTEGRATION],
           sequence: { groupOrder: 0 },
