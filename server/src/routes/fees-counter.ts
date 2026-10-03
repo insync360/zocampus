@@ -95,10 +95,12 @@ export function feeCounterRoutes() {
             receiptForAudit(receipt),
           )
         }
-        await completeIdempotentIn(c, scope.tx, 201, receipt)
-        return receipt
+        // What the role may see is what is stored for a replay, too.
+        const shown = hideFields(await principalOf(c), receipt, RECEIPT_FIELDS)
+        await completeIdempotentIn(c, scope.tx, 201, shown)
+        return shown
       })
-      return c.json(hideFields(await principalOf(c), body, RECEIPT_FIELDS), 201)
+      return c.json(body, 201)
     },
   )
 
@@ -148,10 +150,12 @@ export function feeCounterRoutes() {
           receiptForAudit(before),
           receiptForAudit(after),
         )
-        await completeIdempotentIn(c, scope.tx, 200, after)
-        return after
+        // What the role may see is what is stored for a replay, too.
+        const shown = hideFields(await principalOf(c), after, RECEIPT_FIELDS)
+        await completeIdempotentIn(c, scope.tx, 200, shown)
+        return shown
       })
-      return c.json(hideFields(await principalOf(c), body, RECEIPT_FIELDS))
+      return c.json(body)
     },
   )
 
@@ -187,10 +191,12 @@ export function feeCounterRoutes() {
           chequesAndDds: rupeesOfPaise(closing.totals.instrumentsPaise),
           digital: rupeesOfPaise(closing.totals.digitalPaise),
         })
-        await completeIdempotentIn(c, scope.tx, 200, day)
-        return day
+        // What the role may see is what is stored for a replay, too.
+        const shown = hideFields(await principalOf(c), day, RECEIPT_FIELDS)
+        await completeIdempotentIn(c, scope.tx, 200, shown)
+        return shown
       })
-      return c.json(hideFields(await principalOf(c), body, RECEIPT_FIELDS))
+      return c.json(body)
     },
   )
 

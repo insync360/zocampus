@@ -574,6 +574,19 @@ describe('day-end', () => {
 
   it('an earlier day nobody closed can still be closed; a future day can’t', async () => {
     const accountant = await p.as('accountant')
+    // A day that took no money isn't closed after the fact.
+    expect((await accountant.post('/api/v1/fees/day-end/close', { date: '2026-09-30' }, key())).status).toBe(400)
+    // 1 October: a receipt was taken (as if before School OS's clock moved on) and nobody closed the day.
+    await withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      collectPayment(scope, {
+        studentId: students.dev,
+        amountPaise: rupees(10),
+        mode: 'cash',
+        actor: { userId: null, name: 'Yesterday' },
+        idempotencyKey: null,
+        now: new Date('2026-10-01T06:00:00.000Z'),
+      }),
+    )
     const missed = await accountant.post<ApiDayEnd>('/api/v1/fees/day-end/close', { date: '2026-10-01' }, key())
     expect(missed.status, JSON.stringify(missed.body)).toBe(200)
     expect(missed.body).toMatchObject({ date: '2026-10-01', open: false, closing: { slipNo: 'DS-261001' } })

@@ -143,7 +143,12 @@ export async function closeDay(
   if (await closingRowOn(scope, day)) {
     throw new AppError('conflict', day === today ? 'Today’s counter is already closed.' : 'That day is already closed.')
   }
-  const totals = dayTotals(await receiptsOn(scope, day))
+  const receipts = await receiptsOn(scope, day)
+  // An earlier day is closed only when it took money: a mistyped date never leaves a permanent empty closing.
+  if (day < today && !receipts.length) {
+    throw new AppError('bad_request', 'No receipts were issued that day, so there is nothing to close.')
+  }
+  const totals = dayTotals(receipts)
   await tx.insert(dayClosings).values({
     id: uuidv7(input.now.getTime()),
     schoolId,
