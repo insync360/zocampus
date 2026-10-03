@@ -21570,8 +21570,8 @@
       "changes": [
         {
           "studentKey": "stu-rahul",
-          "from": "absent",
-          "to": "late"
+          "before": "absent",
+          "after": "late"
         }
       ]
     },
@@ -21585,8 +21585,8 @@
       "changes": [
         {
           "studentKey": "stu-9b-09",
-          "from": "absent",
-          "to": "late"
+          "before": "absent",
+          "after": "late"
         }
       ]
     },
@@ -21600,8 +21600,8 @@
       "changes": [
         {
           "studentKey": "stu-8a-04",
-          "from": "absent",
-          "to": "late"
+          "before": "absent",
+          "after": "late"
         }
       ]
     },
@@ -21615,8 +21615,8 @@
       "changes": [
         {
           "studentKey": "stu-6b-14",
-          "from": "absent",
-          "to": "late"
+          "before": "absent",
+          "after": "late"
         }
       ]
     }
@@ -21625,8 +21625,8 @@
     {
       "key": "slv-1",
       "studentKey": "stu-rahul",
-      "from": "2026-08-27",
-      "to": "2026-08-27",
+      "firstDay": "2026-08-27",
+      "lastDay": "2026-08-27",
       "reason": "Family function",
       "note": "Cousin's wedding in Mysuru",
       "status": "approved",
@@ -21636,8 +21636,8 @@
     {
       "key": "slv-2",
       "studentKey": "stu-10a-22",
-      "from": "2026-09-10",
-      "to": "2026-09-11",
+      "firstDay": "2026-09-10",
+      "lastDay": "2026-09-11",
       "reason": "Family function",
       "note": "Family wedding in Hubballi",
       "status": "approved",
@@ -21647,8 +21647,8 @@
     {
       "key": "slv-3",
       "studentKey": "stu-rahul",
-      "from": "2026-08-12",
-      "to": "2026-08-12",
+      "firstDay": "2026-08-12",
+      "lastDay": "2026-08-12",
       "reason": "Sick",
       "note": "Fever; the doctor advised a day of rest",
       "status": "pending",

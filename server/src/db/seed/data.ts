@@ -181,8 +181,9 @@ export const seedDataSchema = z.object({
           .array(
             z.object({
               studentKey: key,
-              from: z.enum(['present', 'absent', 'late', 'halfday', 'leave']),
-              to: z.enum(['present', 'absent', 'late', 'halfday', 'leave']),
+              // before/after, not from/to (see studentLeaves).
+              before: z.enum(['present', 'absent', 'late', 'halfday', 'leave']),
+              after: z.enum(['present', 'absent', 'late', 'halfday', 'leave']),
             }),
           )
           .min(1),
@@ -195,8 +196,9 @@ export const seedDataSchema = z.object({
       z.object({
         key,
         studentKey: key,
-        from: isoDate,
-        to: isoDate,
+        // Not from/to: the seed is bundled into dist/seed.js, where a quoted from-key followed by a string reads as an import.
+        firstDay: isoDate,
+        lastDay: isoDate,
         reason: z.string().min(1).max(60),
         note: z.string().min(1).max(500).optional(),
         status: z.enum(['pending', 'approved', 'declined']),

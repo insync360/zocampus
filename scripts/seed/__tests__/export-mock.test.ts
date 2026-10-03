@@ -25,6 +25,14 @@ describe('scripts/seed/export-mock.ts', () => {
     expect(data.students).toHaveLength(160)
     expect(data.guardians).toHaveLength(299)
     expect(data.staff).toHaveLength(36)
-    expect(data.sections.map((s: { key: string }) => s.key)).toEqual(['sec-10a', 'sec-9b', 'sec-8a', 'sec-6b'])
+    // The four sample sections first, then the rest of the school on paper (Prompt 14).
+    expect(data.sections.slice(0, 4).map((s: { key: string }) => s.key)).toEqual([
+      'sec-10a',
+      'sec-9b',
+      'sec-8a',
+      'sec-6b',
+    ])
+    expect(data.sections).toHaveLength(32)
+    expect(data.sectionHeadcounts.map((h: { sectionKey: string }) => h.sectionKey)).not.toContain('sec-9c')
   })
 })

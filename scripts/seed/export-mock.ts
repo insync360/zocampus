@@ -115,7 +115,7 @@ export function buildCorrections() {
       reason: a.reason,
       at: a.at,
       byKey: teacherOf.get(sectionKey)!,
-      changes: [{ studentKey: a.studentId, from: a.from, to: a.to }],
+      changes: [{ studentKey: a.studentId, before: a.from, after: a.to }],
     }
   })
 }
@@ -241,8 +241,8 @@ export function buildAarambh() {
     studentLeaves: studentLeaveRequests.map((l) => ({
       key: l.id,
       studentKey: l.studentId,
-      from: l.from,
-      to: l.to,
+      firstDay: l.from,
+      lastDay: l.to,
       reason: l.reason,
       ...(l.note ? { note: l.note } : {}),
       status: l.status === 'rejected' ? ('declined' as const) : l.status,
