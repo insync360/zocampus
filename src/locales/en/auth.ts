@@ -65,9 +65,6 @@ export default {
   'platform.subtitle': "For the School OS team. School staff and parents sign in at their school's address.",
   'platform.email': 'Email',
   'platform.continue': 'Continue',
-  'platform.home': 'Signed in to the platform console',
-  'platform.homeBody': 'The console itself arrives in a later release. You are signed in as {name}.',
-  'platform.signOut': 'Sign out',
 
   'error.invalid_code': 'That code is wrong or has expired.',
   'error.invalid_credentials': 'That email, mobile number or password is wrong.',

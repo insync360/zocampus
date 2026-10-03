@@ -25,9 +25,15 @@ export const ERROR_STATUS = {
   totp_setup_required: 409,
   idempotency_in_progress: 409,
   idempotency_already_processed: 409,
+  // The school lifecycle and modules (Prompt 7).
+  transition_not_allowed: 409,
+  transition_blocked: 409,
+  module_unavailable: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
+  // A suspended or offboarded school is read-only for its people (Prompt 7).
+  school_suspended: 423,
   rate_limited: 429,
   account_locked: 429,
   internal_error: 500,

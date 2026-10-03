@@ -3,7 +3,13 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import SignIn from '@/pages/auth/SignIn'
 import ForgotPassword from '@/pages/auth/ForgotPassword'
 import AcceptInvite from '@/pages/auth/AcceptInvite'
-import PlatformSignIn, { PlatformHome } from '@/pages/auth/PlatformSignIn'
+import PlatformSignIn from '@/pages/auth/PlatformSignIn'
+// Prompt 7: the platform console.
+import PlatformShell from '@/pages/platform/PlatformShell'
+import SchoolsList from '@/pages/platform/SchoolsList'
+import SchoolDetail from '@/pages/platform/SchoolDetail'
+import PlatformAudit from '@/pages/platform/PlatformAudit'
+import { ComingSoon } from '@/pages/platform/platformUi'
 import { isDevMode } from '@/lib/dev'
 import { homeForCurrentRole, useSession } from '@/store'
 import Styleguide from '@/pages/styleguide/Styleguide'
@@ -163,7 +169,17 @@ export default function App() {
       <Route path="/sign-in/forgot" element={<ForgotPassword />} />
       <Route path="/sign-in/invite" element={<AcceptInvite />} />
       <Route path="/platform/sign-in" element={<PlatformSignIn />} />
-      <Route path="/platform" element={<PlatformHome />} />
+      {/* The platform console (Prompt 7): a platform session only; anyone else gets its 404. */}
+      <Route path="/platform" element={<PlatformShell />}>
+        <Route index element={<Navigate to="/platform/schools" replace />} />
+        <Route path="schools" element={<SchoolsList />} />
+        <Route path="schools/:id" element={<SchoolDetail />} />
+        <Route path="usage" element={<ComingSoon title="Usage & cost" prompt="Prompt 31" />} />
+        <Route path="billing" element={<ComingSoon title="Billing" prompt="Prompt 32" />} />
+        <Route path="support" element={<ComingSoon title="Support" prompt="Prompt 33" />} />
+        <Route path="audit" element={<PlatformAudit />} />
+        <Route path="*" element={<Navigate to="/platform/schools" replace />} />
+      </Route>
       <Route path="/parent" element={<AppShell portal="parent" />}>
         {portalRoutes('parent')}
       </Route>

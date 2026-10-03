@@ -1,0 +1,63 @@
+// The signed-in school's status (Prompt 7): GET /api/v1/school. The shell reads it for the read-only banner of a
+// suspended school, and Settings → Modules for which modules exist ("Coming in v1.1" outside the demo school). For a
+// real (server) session it also sets the session's activeModules from the server, so the menus follow the school's
+// modules. A dev-switcher (mock) session is the demo school: nothing to load, every module available.
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import { MODULE_KEYS } from '@shared/modules'
+import type { SchoolStatus } from '@shared/platform'
+import { useSession } from '@/store'
+import { api } from './api'
+
+interface SchoolStatusState {
+  status: SchoolStatus | null
+  set: (status: SchoolStatus | null) => void
+}
+
+export const useSchoolStatusStore = create<SchoolStatusState>()((set) => ({
+  status: null,
+  set: (status) => set({ status }),
+}))
+
+/** Applies a status from the server (also after Settings → Modules saves one). */
+export function applySchoolStatus(status: SchoolStatus): void {
+  useSchoolStatusStore.getState().set(status)
+  const session = useSession.getState()
+  if (session.source !== 'server') return
+  for (const key of MODULE_KEYS) {
+    if (session.activeModules[key] !== status.modules[key]) session.setModuleActive(key, status.modules[key])
+  }
+}
+
+let inFlight: Promise<void> | null = null
+
+/** Loads the status again (a failure keeps the last one: the banner is a convenience, the API enforces). */
+export function refreshSchoolStatus(): Promise<void> {
+  if (useSession.getState().source !== 'server') return Promise.resolve()
+  inFlight ??= api
+    .get<SchoolStatus>('/v1/school')
+    .then(applySchoolStatus)
+    .catch(() => undefined)
+    .finally(() => {
+      inFlight = null
+    })
+  return inFlight
+}
+
+/** The school's status for a server session (null for the dev switcher or until loaded); reloads on window focus. */
+export function useSchoolStatus(): SchoolStatus | null {
+  const source = useSession((s) => s.source)
+  const userId = useSession((s) => s.currentUser?.id)
+  const status = useSchoolStatusStore((s) => s.status)
+  useEffect(() => {
+    if (source !== 'server') {
+      useSchoolStatusStore.getState().set(null)
+      return
+    }
+    void refreshSchoolStatus()
+    const onFocus = () => void refreshSchoolStatus()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [source, userId])
+  return source === 'server' ? status : null
+}

@@ -85,6 +85,9 @@ const hi: Translation<typeof en> = {
   'role.counsellor': 'काउंसलर',
   switchToRole: '{role} भूमिका पर जाएँ',
   roleSwitched: 'अब इस भूमिका में: {role}',
+
+  'suspended.title': 'यह स्कूल अभी केवल देखने के लिए है',
+  'suspended.body': 'स्कूल का School OS खाता निलंबित है। आप सब कुछ देख सकते हैं, लेकिन खाता फिर से चालू होने तक बदलाव सहेजे नहीं जा सकते।',
 }
 
 export default hi

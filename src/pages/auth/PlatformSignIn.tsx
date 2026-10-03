@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
-import type { PlatformMeResponse } from '@shared/auth'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/lib/authApi'
 import { useT } from '@/i18n'
 import { useRoleAccent } from '@/components/app'
@@ -77,35 +76,6 @@ export default function PlatformSignIn() {
           {step === 'password' ? t('platform.continue') : t('totp.verify')}
         </Button>
       </form>
-    </AuthLayout>
-  )
-}
-
-/** /platform: a placeholder until the console (Prompt 7); shows who is signed in and signs out. */
-export function PlatformHome() {
-  const t = useT('auth')
-  const navigate = useNavigate()
-  useRoleAccent('principal')
-  const [me, setMe] = useState<PlatformMeResponse | null>()
-  useEffect(() => {
-    authApi
-      .platformMe()
-      .then(setMe)
-      .catch(() => setMe(null))
-  }, [])
-  if (me === null) return <Navigate to="/platform/sign-in" replace />
-  return (
-    <AuthLayout title={t('platform.home')} subtitle={me ? t('platform.homeBody', { name: me.user.name }) : t('loading')}>
-      <Button
-        variant="outline"
-        className="w-full"
-        onClick={async () => {
-          await authApi.platformSignOut().catch(() => undefined)
-          navigate('/platform/sign-in', { replace: true })
-        }}
-      >
-        {t('platform.signOut')}
-      </Button>
     </AuthLayout>
   )
 }

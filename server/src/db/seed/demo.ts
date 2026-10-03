@@ -4,16 +4,19 @@ import { seedDataSchema, type SeedData } from './data'
 import { readAarambhJson } from './seed-files'
 import { syntheticSchool } from './synthetic'
 
-export const TEST_SCHOOL_B: SeedData = syntheticSchool({
-  key: 'test-school-b',
-  name: 'Test School B',
-  students: 20,
-  lifecycleState: 'uat',
-})
+/** A real school being onboarded (Prompt 7): Draft, with its plan recorded (₹10,000 a month) and no admin yet. */
+export const TEST_SCHOOL_B: SeedData = (() => {
+  const data = syntheticSchool({ key: 'test-school-b', name: 'Test School B', students: 20, lifecycleState: 'draft' })
+  return { ...data, school: { ...data.school, plan: 'monthly', monthlyPricePaise: 1_000_000 } }
+})()
 
-/** server/db/seed/aarambh.json, validated (embedded in the production build: ./seed-files). */
+/**
+ * server/db/seed/aarambh.json, validated (embedded in the production build: ./seed-files). Aarambh is the demo school
+ * (schools.is_demo, PLAT-8): the one tenant where v1.1 modules stay on.
+ */
 export function readAarambh(): SeedData {
-  return seedDataSchema.parse(JSON.parse(readAarambhJson()))
+  const data = seedDataSchema.parse(JSON.parse(readAarambhJson()))
+  return { ...data, school: { ...data.school, isDemo: true } }
 }
 
 export class SeedRefusedError extends Error {

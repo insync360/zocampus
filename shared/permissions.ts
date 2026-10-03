@@ -47,6 +47,8 @@ export function isMatrixRole(role: string): role is MatrixRole {
 export const FIXED_ACTIONS = {
   'settings.permissions.view': ['admin', 'principal'],
   'settings.permissions.edit': ['admin', 'principal'],
+  // Settings → Modules (Prompt 7): which modules the school uses.
+  'settings.modules.edit': ['admin', 'principal'],
   'audit.view': ['admin', 'principal'],
   'users.invite': ['admin', 'principal'],
 } as const satisfies Record<string, readonly SchoolRole[]>

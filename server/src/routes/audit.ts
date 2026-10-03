@@ -22,8 +22,7 @@ import { principalOf } from '../auth/principal'
 import { hideFields, permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
-import { AppError } from '../lib/errors'
-import { isUuid } from '../lib/uuid'
+import { decodeCursor, encodeCursor } from '../http/cursor'
 
 const day = z.iso.date('Use a real date, YYYY-MM-DD.')
 const query = z.strictObject({
@@ -45,29 +44,6 @@ const query = z.strictObject({
 
 // The exact time as Postgres has it (microseconds; a JS Date keeps only milliseconds), so a cursor resumes exactly.
 const exactTime = sql<string>`to_char(${auditLog.occurredAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
-
-function encodeCursor(time: string, id: string): string {
-  return Buffer.from(JSON.stringify([time, id])).toString('base64url')
-}
-
-function decodeCursor(cursor: string): { time: string; id: string } {
-  try {
-    const [time, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (
-      typeof time === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(time) &&
-      typeof id === 'string' &&
-      isUuid(id) &&
-      // A real instant: round-trips through Date (so 2026-13-45T... is a 400 here, not a database error).
-      new Date(Date.parse(time)).toISOString().slice(0, 19) === time.slice(0, 19)
-    ) {
-      return { time, id }
-    }
-  } catch {
-    // falls through
-  }
-  throw new AppError('bad_request', 'That page cursor is not valid.')
-}
 
 export function auditRoutes() {
   const r = new Hono<AppEnv>()

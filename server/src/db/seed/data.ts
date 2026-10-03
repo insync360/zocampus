@@ -18,6 +18,10 @@ export const seedDataSchema = z.object({
     city: z.string().optional(),
     state: z.string().optional(),
     gstin: z.string().optional(),
+    // The platform's columns (migration 0006). isDemo marks the one demo school (Aarambh: ./demo.ts sets it).
+    isDemo: z.boolean().optional(),
+    plan: z.enum(['monthly', 'annual']).optional(),
+    monthlyPricePaise: z.number().int().nonnegative().optional(),
   }),
   academicYears: z
     .array(

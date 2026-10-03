@@ -1,0 +1,276 @@
+// The platform console's school queries and the lifecycle move (Prompt 7; PLAT-2, PLAT-3). Everything runs as
+// platform_app inside withPlatform (src/db/school-scope.ts): it reads across schools and changes the lifecycle only
+// through transition_school() (migration 0006).
+//
+// A transition, in one transaction: lock the school row (FOR UPDATE), load the facts, check the move with the shared
+// state machine (shared/lifecycle.ts), then call transition_school, which re-checks the pair under the same lock and
+// writes platform_audit. Two requests for the same school serialise on the lock, and the second sees the first's state.
+import { sql } from 'drizzle-orm'
+import {
+  allowedTransitions,
+  checkTransition,
+  isLifecycleState,
+  LIFECYCLE_STATES,
+  transitionRule,
+  type LifecycleFacts,
+  type LifecycleState,
+} from '@shared/lifecycle'
+import { effectiveModules, parseModuleSwitches, type ModuleSwitches } from '@shared/modules'
+import type {
+  LifecycleEvent,
+  PlatformSchoolDetail,
+  PlatformSchoolList,
+  PlatformSchoolRow,
+  SchoolPlan,
+  TransitionOption,
+  TransitionRequest,
+  TransitionResponse,
+} from '@shared/platform'
+import { enabledAdmins, schoolAccounts } from '../auth/platform-directory'
+import type { PlatformTx } from '../db/school-scope'
+import { AppError } from '../lib/errors'
+
+const ACTIVE_WINDOW_MS = 7 * 24 * 3600 * 1000
+
+type SchoolRecord = {
+  id: string
+  name: string
+  subdomain: string
+  lifecycle_state: string
+  is_demo: boolean
+  plan: SchoolPlan | null
+  monthly_price_paise: number | null
+  students: number
+  active_users: number
+  last_activity: Date | null
+  go_live_on: string | null
+  lifecycle_changed_at: Date | null
+}
+
+function stateOf(value: string): LifecycleState {
+  if (!isLifecycleState(value)) throw new Error(`unknown lifecycle state ${value}`)
+  return value
+}
+
+function toRow(r: SchoolRecord): PlatformSchoolRow {
+  return {
+    id: r.id,
+    name: r.name,
+    subdomain: r.subdomain,
+    lifecycleState: stateOf(r.lifecycle_state),
+    isDemo: r.is_demo,
+    plan: r.plan,
+    monthlyPricePaise: r.monthly_price_paise,
+    students: Number(r.students),
+    activeUsers7d: Number(r.active_users),
+    lastActivityAt: r.last_activity ? new Date(r.last_activity).toISOString() : null,
+    goLiveOn: r.go_live_on,
+    lifecycleChangedAt: r.lifecycle_changed_at ? new Date(r.lifecycle_changed_at).toISOString() : null,
+  }
+}
+
+/** ILIKE pattern that matches the text literally (%, _ and \ escaped). */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`
+
+/** The columns of a schools-list row; `where` filters schools s. */
+function schoolRows(tx: PlatformTx, since: Date, where = sql`true`, tail = sql``) {
+  return tx.execute<SchoolRecord & { total: number }>(sql`
+    SELECT s.id, s.name, s.subdomain, s.lifecycle_state, s.is_demo, s.plan, s.monthly_price_paise,
+           (SELECT count(*) FROM students st WHERE st.school_id = s.id AND st.status = 'active')::int AS students,
+           coalesce(a.active_users, 0)::int AS active_users, a.last_activity,
+           s.go_live_on::text AS go_live_on, s.lifecycle_changed_at,
+           count(*) OVER ()::int AS total
+      FROM schools s
+      LEFT JOIN school_activity(${since.toISOString()}::timestamptz) a ON a.school_id = s.id
+     WHERE ${where}
+     ORDER BY s.name, s.id
+     ${tail}`)
+}
+
+export interface SchoolListQuery {
+  q?: string
+  state?: LifecycleState
+  page: number
+  pageSize: number
+}
+
+export async function listSchools(tx: PlatformTx, query: SchoolListQuery, now: Date): Promise<PlatformSchoolList> {
+  const since = new Date(now.getTime() - ACTIVE_WINDOW_MS)
+  const search = query.q?.trim()
+    ? sql`(s.name ILIKE ${containing(query.q.trim())} OR s.subdomain ILIKE ${containing(query.q.trim())})`
+    : sql`true`
+  const state = query.state ? sql`s.lifecycle_state = ${query.state}` : sql`true`
+  const { rows } = await schoolRows(
+    tx,
+    since,
+    sql`${search} AND ${state}`,
+    sql`LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
+  )
+  const counts = await tx.execute<{ lifecycle_state: string; n: number }>(
+    sql`SELECT s.lifecycle_state, count(*)::int AS n FROM schools s WHERE ${search} GROUP BY 1`,
+  )
+  const stateCounts = Object.fromEntries(LIFECYCLE_STATES.map((st) => [st, 0])) as Record<LifecycleState, number>
+  for (const c of counts.rows) stateCounts[stateOf(c.lifecycle_state)] = c.n
+  // A page past the end has no rows to carry the total: count it from the filters instead.
+  const total =
+    rows[0]?.total ??
+    (query.state ? stateCounts[query.state] : Object.values(stateCounts).reduce((sum, n) => sum + n, 0))
+  return { schools: rows.map(toRow), total, page: query.page, pageSize: query.pageSize, stateCounts }
+}
+
+/** What the lifecycle checks need (shared/lifecycle.ts LifecycleFacts). */
+export async function lifecycleFacts(tx: PlatformTx, schoolId: string): Promise<LifecycleFacts> {
+  const { rows } = await tx.execute<{ plan_recorded: boolean; students: number }>(sql`
+    SELECT (s.plan IS NOT NULL AND s.monthly_price_paise IS NOT NULL) AS plan_recorded,
+           (SELECT count(*) FROM students st WHERE st.school_id = s.id AND st.status = 'active')::int AS students
+      FROM schools s WHERE s.id = ${schoolId}`)
+  const row = rows[0]
+  if (!row) throw notFound()
+  return {
+    planRecorded: row.plan_recorded,
+    adminUsers: await enabledAdmins(tx, schoolId),
+    activeStudents: row.students,
+    // The handover sign-off arrives with Prompt 11; until then nothing records it, so Handover → Live stays blocked.
+    handoverSignedAt: null,
+  }
+}
+
+function options(from: LifecycleState, facts: LifecycleFacts): TransitionOption[] {
+  return allowedTransitions(from).map((rule) => {
+    const check = checkTransition(from, rule.to, facts)
+    return {
+      to: rule.to,
+      label: rule.label,
+      confirm: rule.confirm,
+      requiresReason: rule.requiresReason,
+      allowed: check.ok,
+      reasons: check.ok ? [] : check.reasons,
+    }
+  })
+}
+
+const notFound = () => new AppError('not_found', 'There is no such school.')
+
+export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date): Promise<PlatformSchoolDetail> {
+  const since = new Date(now.getTime() - ACTIVE_WINDOW_MS)
+  const { rows } = await schoolRows(tx, since, sql`s.id = ${schoolId}`)
+  const record = rows[0]
+  if (!record) throw notFound()
+  const school = toRow(record)
+  const { rows: extra } = await tx.execute<{
+    board: string | null
+    city: string | null
+    region: string | null
+    created_at: Date
+    modules: ModuleSwitches | null
+    require_totp: boolean
+  }>(sql`
+    SELECT board, city, state AS region, created_at, settings -> 'modules' AS modules,
+           coalesce(settings -> 'auth' ->> 'requireTotpForAdminAndAccountant' = 'true', false) AS require_totp
+      FROM schools WHERE id = ${schoolId}`)
+  const more = extra[0]!
+  const facts = await lifecycleFacts(tx, schoolId)
+  const { rows: events } = await tx.execute<{
+    id: string
+    occurred_at: Date
+    before: { state?: string } | null
+    after: { state?: string } | null
+    reason: string | null
+    actor_id: string | null
+    actor_name: string | null
+  }>(sql`
+    SELECT a.id, a.occurred_at, a.before, a.after, a.reason, a.actor_id, pu.name AS actor_name
+      FROM platform_audit a LEFT JOIN platform_users pu ON pu.id = a.actor_id AND a.actor_type = 'platform'
+     WHERE a.school_id = ${schoolId} AND a.action = 'school.lifecycle_changed'
+     ORDER BY a.occurred_at DESC, a.id DESC
+     LIMIT 100`)
+  const asState = (value: unknown) => (typeof value === 'string' && isLifecycleState(value) ? value : null)
+  const timeline: LifecycleEvent[] = events.map((e) => ({
+    id: e.id,
+    at: new Date(e.occurred_at).toISOString(),
+    from: asState(e.before?.state),
+    to: asState(e.after?.state),
+    reason: e.reason,
+    actor: { id: e.actor_id, name: e.actor_name },
+  }))
+  const accounts = await schoolAccounts(tx, schoolId)
+  const modules = effectiveModules(parseModuleSwitches(more.modules), school.isDemo)
+  return {
+    school: {
+      ...school,
+      board: more.board,
+      city: more.city,
+      region: more.region,
+      createdAt: new Date(more.created_at).toISOString(),
+    },
+    facts,
+    transitions: options(school.lifecycleState, facts),
+    timeline,
+    settings: { modules, requireTotpForAdminAndAccountant: more.require_totp },
+    users: accounts.staff,
+    parentUsers: accounts.parents,
+  }
+}
+
+const invalid = (path: string, message: string) =>
+  new AppError('validation_failed', message, { details: [{ path, message, code: 'custom' }] })
+
+/** Postgres's code on an error or its cause (drizzle wraps driver errors). */
+function pgCodeOf(error: unknown): string | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'string') return code
+    current = (current as { cause?: unknown }).cause
+  }
+  return undefined
+}
+
+export async function transitionSchool(
+  tx: PlatformTx,
+  input: { schoolId: string; request: TransitionRequest; platformUserId: string; requestId: string; now: Date },
+): Promise<TransitionResponse> {
+  const { schoolId, request } = input
+  const { rows } = await tx.execute<{ lifecycle_state: string; subdomain: string }>(
+    sql`SELECT lifecycle_state, subdomain FROM schools WHERE id = ${schoolId} FOR UPDATE`,
+  )
+  const locked = rows[0]
+  if (!locked) throw notFound()
+  const from = stateOf(locked.lifecycle_state)
+  const since = new Date(input.now.getTime() - ACTIVE_WINDOW_MS)
+  const current = async () => toRow((await schoolRows(tx, since, sql`s.id = ${schoolId}`)).rows[0]!)
+  // Already there (a repeated request, or two people pressing the same button): nothing to do.
+  if (from === request.to) return { school: await current(), changed: false }
+
+  const rule = transitionRule(from, request.to)
+  if (!rule) {
+    throw new AppError('transition_not_allowed', `A school can't move from ${from} to ${request.to}.`, {
+      details: { from, to: request.to },
+    })
+  }
+  const reason = request.reason?.trim() || null
+  if (rule.requiresReason && !reason) throw invalid('reason', 'Give a reason; it is kept in the platform audit.')
+  if (rule.confirm === 'subdomain' && request.confirm?.trim().toLowerCase() !== locked.subdomain) {
+    throw invalid('confirm', "Type the school's subdomain to confirm.")
+  }
+  const check = checkTransition(from, request.to, await lifecycleFacts(tx, schoolId))
+  if (!check.ok) {
+    throw new AppError(
+      check.code === 'blocked' ? 'transition_blocked' : 'transition_not_allowed',
+      check.reasons.join(' '),
+      { details: { reasons: check.reasons } },
+    )
+  }
+  try {
+    await tx.execute(
+      sql`SELECT * FROM transition_school(${schoolId}, ${from}, ${request.to}, ${input.platformUserId}, ${reason}, ${input.requestId})`,
+    )
+  } catch (error) {
+    const code = pgCodeOf(error)
+    if (code === 'LC001') throw new AppError('conflict', 'The school changed meanwhile. Reload and try again.')
+    if (code === 'LC002') throw new AppError('transition_not_allowed', 'That move is not allowed.')
+    if (code === 'LC003') throw invalid('reason', 'Give a reason; it is kept in the platform audit.')
+    throw error
+  }
+  return { school: await current(), changed: true }
+}
