@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEV_AUTH_SECRET } from '../auth/config'
 import { ConfigError, DEV_IP_HASH_SECRET, loadConfig } from '../config'
 
 const base = { DATABASE_URL: 'postgres://u:secret-password@localhost:5432/db' }
@@ -17,6 +18,18 @@ describe('loadConfig', () => {
       appOrigins: [],
       trustedProxyHops: 0,
       ipHashSecret: DEV_IP_HASH_SECRET,
+      auth: {
+        secret: DEV_AUTH_SECRET,
+        previousSecrets: [],
+        schoolBaseDomain: undefined,
+        schoolResolution: 'subdomain',
+        defaultSchool: undefined,
+        appBaseUrl: undefined,
+        trustForwardedHost: false,
+        secureCookies: false,
+        devSchoolOverride: true,
+        logCodes: true,
+      },
       warnings: [],
     })
   })
@@ -164,7 +177,17 @@ describe('loadConfig with DB_AUTH=iam (AWS)', () => {
 
   it('is accepted in production', () => {
     expect(
-      loadConfig({ ...iam, NODE_ENV: 'production', TRUSTED_PROXY_HOPS: '2', IP_HASH_SECRET: 'p'.repeat(32) }).database,
+      loadConfig({
+        ...iam,
+        NODE_ENV: 'production',
+        TRUSTED_PROXY_HOPS: '2',
+        IP_HASH_SECRET: 'p'.repeat(32),
+        // Sign-in (Prompt 5) has its own production requirements.
+        APP_ENV: 'production',
+        AUTH_SECRET: 'q'.repeat(32),
+        SCHOOL_BASE_DOMAIN: 'schoolos.in',
+        TRUST_FORWARDED_HOST: 'true',
+      }).database,
     ).toMatchObject({ kind: 'iam' })
   })
 })
@@ -175,6 +198,10 @@ describe('loadConfig in production', () => {
     NODE_ENV: 'production',
     TRUSTED_PROXY_HOPS: '2',
     IP_HASH_SECRET: 'p'.repeat(32),
+    AUTH_SECRET: 'q'.repeat(32),
+    SCHOOL_BASE_DOMAIN: 'schoolos.in',
+    TRUST_FORWARDED_HOST: 'true',
+    APP_ENV: 'production',
   }
 
   it('accepts a complete production configuration', () => {
@@ -208,6 +235,68 @@ describe('loadConfig in production', () => {
       /APP_ORIGINS: must be https in production/,
     )
     expect(loadConfig({ ...prod, APP_ORIGINS: 'https://a.example' }).appOrigins).toEqual(['https://a.example'])
+  })
+
+  it('requires an AUTH_SECRET of at least 32 bytes, never the development one, and uses __Host- cookies', () => {
+    expect(() => loadConfig({ ...prod, AUTH_SECRET: undefined })).toThrow(/AUTH_SECRET: is required in production/)
+    expect(() => loadConfig({ ...prod, AUTH_SECRET: 'short' })).toThrow(/AUTH_SECRET: must be at least 32 bytes/)
+    expect(() => loadConfig({ ...prod, AUTH_SECRET: DEV_AUTH_SECRET })).toThrow(
+      /AUTH_SECRET: must not be the development key/,
+    )
+    expect(() => loadConfig({ ...prod, AUTH_SECRET_PREVIOUS: 'tiny' })).toThrow(/AUTH_SECRET_PREVIOUS/)
+    const config = loadConfig({
+      ...prod,
+      AUTH_SECRET_PREVIOUS: `${'r'.repeat(32)}, ${'s'.repeat(32)}`,
+      SCHOOL_BASE_DOMAIN: '.SchoolOS.in',
+    })
+    expect(config.auth).toEqual({
+      secret: 'q'.repeat(32),
+      previousSecrets: ['r'.repeat(32), 's'.repeat(32)],
+      schoolBaseDomain: 'schoolos.in',
+      schoolResolution: 'subdomain',
+      defaultSchool: undefined,
+      appBaseUrl: undefined,
+      trustForwardedHost: true,
+      secureCookies: true,
+      devSchoolOverride: false,
+      // Codes stay out of production logs unless staging asks for them.
+      logCodes: false,
+    })
+    expect(loadConfig({ ...prod, APP_ENV: 'staging', AUTH_LOG_CODES: 'true' }).auth.logCodes).toBe(true)
+    expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: 'not a domain' })).toThrow(/SCHOOL_BASE_DOMAIN/)
+    expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: undefined })).toThrow(/SCHOOL_BASE_DOMAIN: is required/)
+    // Subdomains in production need the edge to pass the viewer's host (TRUST_FORWARDED_HOST, set with the function).
+    expect(() => loadConfig({ ...prod, TRUST_FORWARDED_HOST: undefined })).toThrow(
+      /TRUST_FORWARDED_HOST: is required with SCHOOL_RESOLUTION=subdomain in production/,
+    )
+    // Which deployment: required and spelled right.
+    expect(() => loadConfig({ ...prod, APP_ENV: undefined })).toThrow(/APP_ENV: must be staging or production/)
+    expect(() => loadConfig({ ...prod, APP_ENV: 'prod' })).toThrow(/APP_ENV: must be staging or production/)
+    // Codes never go to production's logs, whatever AUTH_LOG_CODES says.
+    expect(() => loadConfig({ ...prod, APP_ENV: 'production', AUTH_LOG_CODES: 'true' })).toThrow(
+      /AUTH_LOG_CODES: must not be true in production/,
+    )
+    // APP_BASE_URL is https in production.
+    expect(() => loadConfig({ ...prod, APP_BASE_URL: 'http://app.example' })).toThrow(
+      /APP_BASE_URL: must be https in production/,
+    )
+    // One host, one school (staging on *.cloudfront.net): no base domain, a default school instead.
+    const single = { ...prod, APP_ENV: 'staging', SCHOOL_BASE_DOMAIN: undefined, SCHOOL_RESOLUTION: 'default' }
+    // ...and staging only.
+    expect(() => loadConfig({ ...single, APP_ENV: 'production', DEFAULT_SCHOOL: 'aarambh' })).toThrow(
+      /SCHOOL_RESOLUTION: default is for staging only/,
+    )
+    expect(() => loadConfig(single)).toThrow(/DEFAULT_SCHOOL: is required with SCHOOL_RESOLUTION=default/)
+    expect(
+      loadConfig({ ...single, DEFAULT_SCHOOL: 'aarambh', APP_BASE_URL: 'https://d8zot4p44kvdn.cloudfront.net' }).auth,
+    ).toMatchObject({
+      schoolResolution: 'default',
+      defaultSchool: 'aarambh',
+      appBaseUrl: 'https://d8zot4p44kvdn.cloudfront.net',
+    })
+    expect(() => loadConfig({ ...single, DEFAULT_SCHOOL: 'aarambh', APP_BASE_URL: 'https://x.example/path' })).toThrow(
+      /APP_BASE_URL/,
+    )
   })
 
   it('never echoes the secret in the error', () => {

@@ -62,7 +62,12 @@ export function healthRoutes(): Hono<AppEnv> {
   let cached: { at: number; result: Promise<Readiness> } | undefined
 
   routes.get('/health', (c) => {
-    const { config, clock, startedAt } = c.var.deps
+    const { config, clock, startedAt, auth } = c.var.deps
+    // The one exception to "depends on nothing": a server missing an AUTH_SECRET key that enrolled authenticators
+    // need is a broken deploy, not a passing state (src/auth/totp-keys.ts). Ids stay in the log.
+    if (auth.keyState.missingTotpKeyIds.length) {
+      return c.json({ status: 'unavailable', release: config.releaseSha, reason: 'auth_key_missing' }, 503)
+    }
     return c.json({
       status: 'ok',
       release: config.releaseSha,

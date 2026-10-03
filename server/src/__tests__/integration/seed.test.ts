@@ -151,3 +151,37 @@ describe('db:seed', () => {
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
   })
 })
+
+describe('demo sign-ins (Prompt 5)', () => {
+  it('links Priya, Meera, Ramesh, Shalini and Mary to their staff records with their roles, and Suresh as a parent', async () => {
+    const { demoUsers } = await import('../../db/seed/demo-users')
+    const { seedSchoolUsers } = await import('../../db/seed/users')
+    const { PasswordHasher } = await import('../../auth/password')
+    const hasher = new PasswordHasher({ params: { ln: 10, r: 8, p: 1 } })
+    const { schoolId } = await loadSchool(app(), platform(), aarambh, { now: NOW })
+    const people = demoUsers(aarambh, 'demo-password-123')
+    await seedSchoolUsers(app(), schoolId, people, { hasher })
+    await seedSchoolUsers(app(), schoolId, people, { hasher }) // idempotent
+    const { rows } = await db.pool.query(
+      `SELECT s.employee_id, coalesce(string_agg(r.role, ',' ORDER BY r.role), '') AS roles
+         FROM staff s JOIN user_roles r ON r.school_id = s.school_id AND r.user_id = s.user_id
+        WHERE s.school_id = $1 GROUP BY 1 ORDER BY 1`,
+      [schoolId],
+    )
+    expect(rows).toEqual([
+      { employee_id: 'APS-N-001', roles: 'admin,counsellor' },
+      { employee_id: 'APS-N-002', roles: 'accountant' },
+      { employee_id: 'APS-N-007', roles: 'staff' },
+      { employee_id: 'APS-P-001', roles: 'principal' },
+      { employee_id: 'APS-T-001', roles: 'teacher' },
+    ])
+    const parent = await db.pool.query(
+      `SELECT u.name, r.role FROM users u JOIN user_roles r ON r.user_id = u.id WHERE u.phone = '+919845022187'`,
+    )
+    expect(parent.rows).toEqual([{ name: 'Suresh Sharma', role: 'parent' }])
+    const { rows: creds } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM user_credentials WHERE password_hash LIKE '$scrypt$%'`,
+    )
+    expect(creds[0].n).toBe(5)
+  })
+})

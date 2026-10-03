@@ -55,3 +55,8 @@ github_allowed_workflows = ["deploy.yml"]
 # Promote the exact archives staging verified (read-only access to staging's
 # deploy bucket: server/server-*.tgz and app/app-*.tgz).
 promote_from_environment = "staging"
+
+# Sign-in (Prompt 5): schools sign in at <school>.<school_base_domain>. The API refuses to start in production until
+# school_base_domain is set here (a decision pending: the production domain). Codes are never logged here and there
+# is no demo password.
+# school_base_domain = "<domain>"

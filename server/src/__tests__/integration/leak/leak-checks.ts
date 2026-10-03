@@ -29,7 +29,13 @@ export const RLS_DENIED = '42501' // insufficient_privilege: an RLS WITH CHECK f
  */
 export const NOT_SCHOOL_TABLES: Record<string, string> = {
   idempotency_keys:
-    'found by (scope, key) before any school is known; school_id is null until Prompt 5 makes it part of the scope',
+    "found by (scope, key) before any school is known; a signed-in key's scope names its school ('user:<id>@<school>', a CHECK ties school_id to it)",
+  sessions:
+    'found by the sha256 of a 256-bit cookie token before any school is known; school_id is the school the session is ' +
+    'for, not school data; only src/auth/** reads it (auth-boundary.test.ts)',
+  otp_challenges:
+    'found by the HMAC of a phone or sign-in name before any school is known (school_id is NULL at the root address); ' +
+    'holds no school data, only hashes; only src/auth/** reads it (auth-boundary.test.ts)',
 }
 
 export async function schoolTables(admin: pg.Pool, schema: string): Promise<string[]> {
@@ -378,10 +384,14 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
 }
 
 /**
- * SECURITY DEFINER functions the app's roles may call, as name(args). Each must fix its search_path. None yet; add
- * one only with a review of what it lets a school reach.
+ * SECURITY DEFINER functions the app's roles may call, as name(args). Each must fix its search_path. Add one only
+ * with a review of what it lets a school reach, and a test of exactly that (leak.test.ts, "before sign-in").
+ * - school_by_subdomain(text): id, display name and lifecycle state of the school at one exact subdomain (sign-in
+ *   needs the school before there is a session).
+ * - schools_for_phone(text): id, name and subdomain of the open schools where a guardian has this exact phone (the
+ *   parent's school picker; shown to the person only after the code for that phone was verified).
  */
-export const SECURITY_DEFINER_ALLOWLIST = new Set<string>()
+export const SECURITY_DEFINER_ALLOWLIST = new Set<string>(['school_by_subdomain(text)', 'schools_for_phone(text)'])
 
 /**
  * Things that run with their owner's rights and so skip RLS: views without security_invoker, materialized views

@@ -50,3 +50,28 @@ export function seedSchools({
   }
   return [readAarambh(), TEST_SCHOOL_B]
 }
+
+/**
+ * Whether the demo school's people may get sign-ins (DEMO_STAFF_PASSWORD) on this run: locally (development or test,
+ * not on RDS), and on staging (APP_ENV=staging), whose Parameter Store alone holds the password. Never in production:
+ * a password set there stops the seed rather than being ignored silently.
+ */
+export function demoSignInsAllowed({
+  nodeEnv,
+  appEnv,
+  onRds,
+  password,
+}: {
+  nodeEnv: string | undefined
+  appEnv: string | undefined
+  onRds: boolean
+  password: string | undefined
+}): boolean {
+  if (!password) return false
+  if (appEnv === 'production') {
+    throw new SeedRefusedError('DEMO_STAFF_PASSWORD is set in production: demo sign-ins exist on staging only.')
+  }
+  if (password.length < 10) throw new SeedRefusedError('DEMO_STAFF_PASSWORD must be at least 10 characters')
+  const local = (nodeEnv === 'development' || nodeEnv === 'test') && !onRds
+  return local || appEnv === 'staging'
+}

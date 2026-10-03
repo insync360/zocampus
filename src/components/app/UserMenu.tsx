@@ -3,7 +3,9 @@ import { ChevronDown, Download, Languages, LogOut, Repeat } from 'lucide-react'
 import { isDevMode } from '@/lib/dev'
 import { isStandalone, promptInstall, useCanInstall } from '@/lib/pwa'
 import { getChildrenOf, sectionLabel } from '@/mock'
-import { useSession } from '@/store'
+import type { SchoolRole } from '@shared/auth'
+import { authApi } from '@/lib/authApi'
+import { homeForCurrentRole, refreshServerSession, signOutEverywhere, useSession } from '@/store'
 import { isConsoleRole, LANGUAGE_NAME, LANGUAGES, translate, useT, type Lang } from '@/i18n'
 import {
   DropdownMenu,
@@ -20,8 +22,8 @@ import { toast } from './Toast'
 
 /**
  * Signed-in user with a dropdown: language (applies instantly to the parent and staff portals and is remembered
- * per user; the console stays in English), "Install app" (Prompt 34), "Switch role" (development builds, or
- * `?dev=1`) and sign out.
+ * per user; the console stays in English), "Install app" (Prompt 34), the person's other real roles (Prompt 5),
+ * "Switch role" to any demo role (development builds, or `?dev=1`) and sign out, which ends the server session.
  */
 export function UserMenu() {
   const t = useT('shell')
@@ -29,7 +31,9 @@ export function UserMenu() {
   const role = useSession((s) => s.currentRole)
   const language = useSession((s) => s.language)
   const setLanguage = useSession((s) => s.setLanguage)
-  const signOut = useSession((s) => s.signOut)
+  const source = useSession((s) => s.source)
+  const serverRole = useSession((s) => s.serverRole)
+  const serverRoles = useSession((s) => s.serverRoles)
   const canInstall = useCanInstall()
   const navigate = useNavigate()
   if (!user || !role) return null
@@ -46,7 +50,9 @@ export function UserMenu() {
         <Avatar name={user.name} size="sm" />
         <span className="hidden min-w-0 sm:block">
           <span className="block max-w-40 truncate text-sm leading-tight font-semibold text-ink">{user.name}</span>
-          <span className="block max-w-40 truncate text-xs leading-tight text-ink3">{t(`role.${role}`)}</span>
+          <span className="block max-w-40 truncate text-xs leading-tight text-ink3">
+            {t(`role.${source === 'server' && serverRole ? serverRole : role}`)}
+          </span>
         </span>
         <ChevronDown className="size-4 text-ink3" aria-hidden />
       </DropdownMenuTrigger>
@@ -93,6 +99,28 @@ export function UserMenu() {
             {t('installApp')}
           </DropdownMenuItem>
         )}
+        {/* The person's real roles at this school (AUTH-5). */}
+        {source === 'server' &&
+          serverRoles
+            .filter((r) => r !== serverRole)
+            .map((r: SchoolRole) => (
+              <DropdownMenuItem
+                key={r}
+                onSelect={async () => {
+                  try {
+                    await authApi.switchRole(r)
+                    await refreshServerSession()
+                    navigate(homeForCurrentRole())
+                    toast.success(t('roleSwitched', { role: t(`role.${r}`) }))
+                  } catch {
+                    toast.error(translate('auth', 'error.generic'))
+                  }
+                }}
+              >
+                <Repeat />
+                {t('switchToRole', { role: t(`role.${r}`) })}
+              </DropdownMenuItem>
+            ))}
         {isDevMode() && (
           <DropdownMenuItem onSelect={() => navigate('/switch')}>
             <Repeat />
@@ -101,9 +129,10 @@ export function UserMenu() {
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
-          onSelect={() => {
-            signOut()
-            navigate('/switch')
+          onSelect={async () => {
+            // Ends the server session too, not just this browser's copy.
+            await signOutEverywhere()
+            navigate(isDevMode() ? '/switch' : '/sign-in')
             toast.info(t('signedOut'))
           }}
         >

@@ -16,9 +16,9 @@ export default function RoleSwitcher() {
   const signInAs = useSession((s) => s.signInAs)
   const currentRole = useSession((s) => s.currentRole)
 
-  // Switching roles is a development tool (Prompt 33). Once someone is signed in, a production build reopens the
-  // switcher only with ?dev=1; signed out, it is still the way in.
-  if (!isDevMode() && currentRole) return <Navigate to={ROLE_PROFILES[currentRole].home} replace />
+  // Switching to any role is a development tool (Prompt 33): a production build shows it only with ?dev=1. Without
+  // it, the way in is real sign-in (Prompt 5).
+  if (!isDevMode()) return <Navigate to={currentRole ? ROLE_PROFILES[currentRole].home : '/sign-in'} replace />
 
   function choose(role: AppRole) {
     const profile = signInAs(role)
@@ -97,6 +97,9 @@ export default function RoleSwitcher() {
 
         <footer className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink3">
           <span>Demo data only. Nothing leaves this browser.</span>
+          <Link to="/sign-in?school=aarambh" className="font-semibold text-ink2 hover:text-ink hover:underline">
+            Real sign-in (local API)
+          </Link>
           <Link to="/styleguide" className="font-semibold text-ink2 hover:text-ink hover:underline">
             Design system
           </Link>

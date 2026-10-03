@@ -73,7 +73,9 @@ describe('rateLimit()', () => {
         v1.post('/otp', rateLimit({ name: 'otp', limit: 3, windowSeconds: 60, by: 'ip' }), (c) =>
           c.json({ sent: true }),
         )
-        v1.get('/me', rateLimit({ name: 'me', limit: 1, windowSeconds: 60, by: 'user' }), (c) => c.json({ ok: true }))
+        v1.get('/limited', rateLimit({ name: 'limited', limit: 1, windowSeconds: 60, by: 'user' }), (c) =>
+          c.json({ ok: true }),
+        )
       },
     })
     cleanup.push(built.close)
@@ -101,8 +103,8 @@ describe('rateLimit()', () => {
   it('counts per user only when someone is signed in', async () => {
     const { app } = limitedApp()
     // No userId yet (sign-in arrives in Prompt 5): the per-user rule does not apply.
-    expect((await app.request('/api/v1/me')).status).toBe(200)
-    expect((await app.request('/api/v1/me')).status).toBe(200)
+    expect((await app.request('/api/v1/limited')).status).toBe(200)
+    expect((await app.request('/api/v1/limited')).status).toBe(200)
   })
 
   it('fails open when the counter store is down', async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { isDevMode } from '@/lib/dev'
 import { accentOf, ROLE_PROFILES, useSession } from '@/store'
 import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
@@ -41,6 +42,7 @@ function useFirstLoad(pathname: string) {
  */
 export default function AppShell({ portal }: { portal: Portal }) {
   const role = useSession((s) => s.currentRole)
+  const source = useSession((s) => s.source)
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
@@ -53,7 +55,9 @@ export default function AppShell({ portal }: { portal: Portal }) {
     mainRef.current?.scrollTo({ top: 0 })
   }, [pathname])
 
-  if (!role) return <Navigate to="/switch" replace />
+  // Signed out: real sign-in, or the role switcher in development. Outside development only a real (server) session
+  // opens a portal; a demo session left in this browser's storage doesn't.
+  if (!role || (!isDevMode() && source !== 'server')) return <Navigate to={isDevMode() ? '/switch' : '/sign-in'} replace />
   if (!PORTAL_ROLES[portal].includes(role)) return <Navigate to={ROLE_PROFILES[role].home} replace />
   // Pages of a module switched off in Settings → Modules redirect to the first visible menu item, like placeholder paths do.
   const owner = findActiveItem(NAV[role], pathname)

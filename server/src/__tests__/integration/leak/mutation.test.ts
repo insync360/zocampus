@@ -5,6 +5,7 @@ import { createDatabase } from '../../../db/pool'
 import { createPlatformDatabase } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
+import { loadAuthFixture } from './auth-fixture'
 import { createTestSchema, type TestDatabase } from '../test-db'
 import { crossSchoolLeaks, noSchoolLeaks, policyGaps, type LeakContext } from './leak-checks'
 
@@ -17,6 +18,8 @@ beforeAll(async () => {
   const platform = createPlatformDatabase(db.platformPool)
   const a = await loadSchool(app, platform, syntheticSchool({ key: 'mut-a', name: 'Mutation School A', students: 4 }))
   const b = await loadSchool(app, platform, syntheticSchool({ key: 'mut-b', name: 'Mutation School B', students: 4 }))
+  await loadAuthFixture(app, a.schoolId, 'mut-a')
+  await loadAuthFixture(app, b.schoolId, 'mut-b')
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

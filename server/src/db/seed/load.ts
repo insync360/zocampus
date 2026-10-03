@@ -8,6 +8,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import type { Database } from '../pool'
 import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '../school-scope'
 import * as t from '../core-schema'
+import { staffInvites, userRoles } from '../auth-schema'
 import { uuidv7 } from '../../lib/uuid'
 import { seedId } from './ids'
 import { seedDataSchema, type SeedData } from './data'
@@ -332,6 +333,10 @@ export async function loadSchool(
 
 // Children before parents, so every foreign key is satisfied as rows go.
 const RESET_ORDER = [
+  // Sign-in (Prompt 5): who is who in the school. The people (users) are platform-level and stay; the seed's demo
+  // users are linked again after a reset.
+  staffInvites,
+  userRoles,
   t.enrolments,
   t.studentGuardians,
   t.students,
@@ -346,6 +351,7 @@ const RESET_ORDER = [
 ] as const
 
 /** Deletes the school's rows (as the school itself, through RLS). The schools row and audit_log stay. */
+// staff.user_id goes with the staff rows.
 export function resetSchool(app: Database, schoolId: string): Promise<Record<string, number>> {
   return withSchool(app, schoolId, ({ tx }) => deleteSchoolRows(tx))
 }

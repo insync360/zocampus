@@ -131,6 +131,18 @@ Until Prompt 3 adds the Hono app and this endpoint, create both GitHub environme
 
 **Retention:** after each deploy, the workflow keeps the archives of the 10 most recent distinct shas in `server/history`, plus the current one, and deletes the rest. `server/history` keeps its last 500 lines. The deploy bucket's lifecycle never expires current objects; it only cleans up superseded versions after 30 days.
 
+**Apply Terraform before the first deploy of the Prompt 5 server (sign-in; important).** From Prompt 5 the server
+refuses to start with `NODE_ENV=production` unless Parameter Store has `AUTH_SECRET`, `APP_ENV` (`staging` or
+`production`) and either `SCHOOL_RESOLUTION=subdomain` with `SCHOOL_BASE_DOMAIN` and `TRUST_FORWARDED_HOST=true`, or,
+on staging only, `SCHOOL_RESOLUTION=default` with `DEFAULT_SCHOOL`. All come from `infra/modules/params` (and the
+edge module's `/api/*` CloudFront function, which `TRUST_FORWARDED_HOST` depends on). Run `terraform apply` in
+`infra/envs/staging` **before** deploying that build there; production additionally needs `school_base_domain` in its
+`terraform.tfvars` (the production domain is still to be decided), so don't promote this build to production until it
+is set and applied. A deploy without them fails `/api/health` and the instance refresh rolls back. Once running, a
+server that finds enrolled authenticator secrets sealed under an `AUTH_SECRET` it hasn't loaded answers `/api/health`
+with 503 (`auth_key_missing`) until the old secret is back in `AUTH_SECRET_PREVIOUS`: rotate by moving the old value
+there first, then bumping `auth_secret_version` (`server/README.md`, "Sign-in").
+
 ## Configuring GitHub (one-off, by the repository owner)
 
 **Create both environments up front.** Go to Settings → Environments → **New environment**, twice, before any workflow runs. A job that names an environment which doesn't exist makes GitHub create it automatically, **with no protection rules**: no branch restriction and no reviewers. Since the deploy roles trust the environment name, that would leave a gap. Never let an environment be auto-created.

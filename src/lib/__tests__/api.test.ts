@@ -1,6 +1,6 @@
 // The app's API client, with fetch mocked (runs under Vitest's node environment; no DOM needed).
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient } from '../api'
+import { ApiError, createApiClient, readCsrfCookie } from '../api'
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
@@ -163,5 +163,32 @@ describe('api client', () => {
     const controller = new AbortController()
     await api.get('/v1/a', { signal: controller.signal })
     expect(call().init.signal).toBe(controller.signal)
+  })
+})
+
+describe('CSRF and the local school', () => {
+  it('sends the CSRF cookie back as X-CSRF-Token on writes only, and X-School when a school is remembered', async () => {
+    const fetchMock = vi.fn(async () => json(200, { ok: true }))
+    const api = createApiClient({
+      fetch: fetchMock as unknown as typeof fetch,
+      csrfToken: () => 'tok-123',
+      school: () => 'aarambh',
+    })
+    await api.get('/v1/me')
+    await api.post('/v1/auth/sign-out')
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
+    const get = new Headers(calls[0]![1].headers)
+    const post = new Headers(calls[1]![1].headers)
+    expect(get.get('x-csrf-token')).toBeNull()
+    expect(get.get('x-school')).toBe('aarambh')
+    expect(post.get('x-csrf-token')).toBe('tok-123')
+    expect(post.get('x-school')).toBe('aarambh')
+  })
+
+  it('reads the CSRF cookie under either name', () => {
+    expect(readCsrfCookie('a=1; sos_csrf=abc; b=2')).toBe('abc')
+    expect(readCsrfCookie('__Host-sos_csrf=xyz')).toBe('xyz')
+    expect(readCsrfCookie('sos_session=nope')).toBeNull()
+    expect(readCsrfCookie(undefined)).toBeNull()
   })
 })

@@ -4,6 +4,7 @@
 // Locally the variables come from .env (Node's --env-file-if-exists in the dev and start scripts). On the servers
 // they come from /etc/school-os/env, written from Parameter Store at boot.
 import { z } from 'zod'
+import { authConfigProblems, authEnvSchema, toAuthConfig, type AuthConfig } from './auth/config'
 import type { DbSettings } from './db/connection'
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
@@ -71,8 +72,11 @@ const schema = z
     // Key for the HMAC that turns client IPs into rate-limit and idempotency keys. Required in production.
     IP_HASH_SECRET: optional(z.string()),
   })
+  // Sign-in (Prompt 5): AUTH_SECRET, AUTH_SECRET_PREVIOUS, SCHOOL_BASE_DOMAIN, in their own module.
+  .extend(authEnvSchema.shape)
   .superRefine((v, ctx) => {
     const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    for (const [path, message] of authConfigProblems(v, v.NODE_ENV)) problem(path, message)
     if (v.DB_AUTH === 'password') {
       if (v.DATABASE_URL === undefined) problem('DATABASE_URL', 'is required')
       if (v.DB_PLATFORM_USER !== undefined) problem('DB_PLATFORM_USER', 'is only used with DB_AUTH=iam')
@@ -115,6 +119,8 @@ export interface Config {
   appOrigins: string[]
   trustedProxyHops: number
   ipHashSecret: string
+  /** Sign-in (src/auth/config.ts). */
+  auth: AuthConfig
   /** Problems that don't stop the server, logged at startup (e.g. DATABASE_URL ignored with DB_AUTH=iam). */
   warnings: string[]
 }
@@ -140,6 +146,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     appOrigins: v.APP_ORIGINS,
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
+    auth: toAuthConfig(v, v.NODE_ENV),
     warnings: configWarnings(v),
   }
 }

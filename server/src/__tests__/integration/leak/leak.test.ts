@@ -8,6 +8,7 @@ import { createDatabase } from '../../../db/pool'
 import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
+import { loadAuthFixture } from './auth-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -33,9 +34,11 @@ const KNOWN_SCHOOL_TABLES = [
   'sections',
   'staff',
   'staff_documents',
+  'staff_invites',
   'student_guardians',
   'students',
   'subjects',
+  'user_roles',
 ]
 
 let db: TestDatabase
@@ -47,6 +50,8 @@ beforeAll(async () => {
   const platform = createPlatformDatabase(db.platformPool)
   const a = await loadSchool(app, platform, syntheticSchool({ key: 'leak-a', name: 'Leak School A', students: 6 }))
   const b = await loadSchool(app, platform, syntheticSchool({ key: 'leak-b', name: 'Leak School B', students: 6 }))
+  await loadAuthFixture(app, a.schoolId, 'leak-a')
+  await loadAuthFixture(app, b.schoolId, 'leak-b')
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 
@@ -65,7 +70,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
   })
 
   it('treats only the reviewed tables as having a school_id but no school data', () => {
-    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual(['idempotency_keys'])
+    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual(['idempotency_keys', 'sessions', 'otp_challenges'])
   })
 
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {
@@ -171,6 +176,94 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       ]) {
         const error = await withPlatform(platform, (tx) => tx.execute(statement)).catch((e: unknown) => e)
         expect(pgCode(error)).toBe('42501')
+      }
+    })
+  })
+
+  describe('before sign-in: the two SECURITY DEFINER lookups', () => {
+    const asApp = <T>(fn: (client: pg.PoolClient) => Promise<T>) =>
+      db.appPool.connect().then(async (client) => {
+        try {
+          return await fn(client)
+        } finally {
+          client.release()
+        }
+      })
+
+    it('school_by_subdomain answers one exact subdomain with id, name and state only', async () => {
+      await asApp(async (client) => {
+        const exact = await client.query('SELECT * FROM school_by_subdomain($1)', ['leak-a'])
+        expect(exact.rows).toEqual([{ id: ctx.schoolA, name: 'Leak School A', lifecycle_state: 'setup' }])
+        for (const probe of ['%', 'leak-%', 'LEAK-A', ' leak-a', "leak-a' OR true --", '']) {
+          const r = await client.query('SELECT * FROM school_by_subdomain($1)', [probe])
+          expect(r.rows, probe).toEqual([])
+        }
+        // Without a school, app_user still can't read the schools table itself.
+        const direct = await client.query('SELECT count(*)::int AS n FROM schools')
+        expect(direct.rows[0].n).toBe(0)
+      })
+    })
+
+    it('schools_for_phone lists only schools with a guardian holding that exact phone', async () => {
+      const { rows: phones } = await db.pool.query<{ phone: string }>(
+        'SELECT phone FROM guardians WHERE school_id = $1 ORDER BY phone LIMIT 1',
+        [ctx.schoolA],
+      )
+      const phone = phones[0]!.phone
+      await asApp(async (client) => {
+        const r = await client.query('SELECT * FROM schools_for_phone($1)', [phone])
+        expect(r.rows).toEqual([{ id: ctx.schoolA, name: 'Leak School A', subdomain: 'leak-a' }])
+        for (const probe of ['%', phone.slice(0, -1) + '%', '', phone + ' ']) {
+          expect((await client.query('SELECT * FROM schools_for_phone($1)', [probe])).rows, probe).toEqual([])
+        }
+        // Still no guardian rows without a school.
+        expect((await client.query('SELECT count(*)::int AS n FROM guardians')).rows[0].n).toBe(0)
+      })
+    })
+
+    it('platform_app (and PUBLIC) cannot call them', async () => {
+      const { rows } = await db.pool.query(
+        `SELECT p.proname, has_function_privilege('platform_app', p.oid, 'EXECUTE') AS platform,
+                has_function_privilege('app_user', p.oid, 'EXECUTE') AS app
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = $1 AND p.proname IN ('school_by_subdomain', 'schools_for_phone') ORDER BY 1`,
+        [db.schema],
+      )
+      expect(rows).toEqual([
+        { proname: 'school_by_subdomain', platform: false, app: true },
+        { proname: 'schools_for_phone', platform: false, app: true },
+      ])
+    })
+  })
+
+  describe('the platform realm', () => {
+    it("app_user can't touch platform_users or platform_sessions, and can only add school-realm audit entries", async () => {
+      const appDb = createDatabase(db.appPool)
+      for (const statement of [
+        sql`SELECT count(*) FROM platform_users`,
+        sql`SELECT count(*) FROM platform_sessions`,
+        sql`UPDATE platform_users SET name = 'x'`,
+        sql`SELECT count(*) FROM platform_audit`,
+        sql`INSERT INTO platform_audit (id, realm, actor_type, action, entity_type) VALUES (gen_random_uuid(), 'platform', 'system', 'x', 'x')`,
+      ]) {
+        const error = await appDb.execute(statement).catch((e: unknown) => e)
+        expect(pgCode(error), String(statement.queryChunks[0])).toBe('42501')
+      }
+      await appDb.execute(
+        sql`INSERT INTO platform_audit (id, realm, actor_type, action, entity_type) VALUES (gen_random_uuid(), 'school', 'system', 'auth.sign_in_failed', 'user')`,
+      )
+    })
+
+    it('platform_app reads identity tables but cannot write school users, roles or sessions', async () => {
+      const platform = createPlatformDatabase(db.platformPool)
+      for (const statement of [
+        sql`UPDATE users SET name = 'x'`,
+        sql`INSERT INTO user_roles (id, school_id, user_id, role, scope) SELECT gen_random_uuid(), school_id, user_id, 'admin', 'school' FROM user_roles LIMIT 1`,
+        sql`SELECT count(*) FROM sessions`,
+        sql`SELECT count(*) FROM user_credentials`,
+      ]) {
+        const error = await withPlatform(platform, (tx) => tx.execute(statement)).catch((e: unknown) => e)
+        expect(pgCode(error), String(statement.queryChunks[0])).toBe('42501')
       }
     })
   })

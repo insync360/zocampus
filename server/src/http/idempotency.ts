@@ -58,6 +58,8 @@ export interface ClaimRef {
 }
 
 export interface ClaimInput extends ClaimRef {
+  /** The signed-in school, recorded with the key (its scope already names it). */
+  schoolId?: string
   requestHash: string
   method: string
   path: string
@@ -117,7 +119,7 @@ export function idempotent({
   return async (c, next) => {
     const method = c.req.method
     if (!WRITE_METHODS.has(method)) return next()
-    if (requireUser && !c.var.userId) {
+    if (requireUser && !c.var.userId && !c.var.platformUserId) {
       throw new Error('idempotent() found no signed-in user: the sign-in middleware must run before it on this route')
     }
 
@@ -129,10 +131,16 @@ export function idempotent({
     const key = header.toLowerCase()
 
     const { clock, config, stores } = c.var.deps
-    // Before sign-in the scope is the client IP, as an HMAC so the table holds no raw or reversible addresses.
+    // Signed in: the person in this school ('user:<id>@<school>'), so someone in two schools has two key spaces; the
+    // platform team: 'platform:<id>'. Before sign-in the scope is the client IP, as an HMAC so the table holds no raw
+    // or reversible addresses.
     const scope = c.var.userId
-      ? `user:${c.var.userId}`
-      : `ip:${keyedHash(config.ipHashSecret, clientIp(c, config.trustedProxyHops)).slice(0, 32)}`
+      ? c.var.schoolId
+        ? `user:${c.var.userId}@${c.var.schoolId}`
+        : `user:${c.var.userId}`
+      : c.var.platformUserId
+        ? `platform:${c.var.platformUserId}`
+        : `ip:${keyedHash(config.ipHashSecret, clientIp(c, config.trustedProxyHops)).slice(0, 32)}`
     const url = new URL(c.req.url)
     const path = url.pathname + url.search
     const hash = requestHash(method, path, await c.req.text())
@@ -141,6 +149,7 @@ export function idempotent({
 
     const result = await stores.idempotency.claim({
       ...claim,
+      schoolId: c.var.userId ? c.var.schoolId : undefined,
       requestHash: hash,
       method,
       path: url.pathname,

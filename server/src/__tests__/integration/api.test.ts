@@ -346,6 +346,7 @@ describe('jobs', () => {
     expect(queue).toMatchObject({ retryLimit: 5, retryBackoff: true, deleteAfterSeconds: 30 * 24 * 60 * 60 })
     const schedules = await boss.getSchedules()
     expect(schedules.map((s) => [s.name, s.cron, s.timezone]).sort()).toEqual([
+      ['auth-cleanup', '45 * * * *', 'Asia/Kolkata'],
       ['idempotency-cleanup', '0 * * * *', 'Asia/Kolkata'],
       ['rate-limit-cleanup', '30 * * * *', 'Asia/Kolkata'],
     ])

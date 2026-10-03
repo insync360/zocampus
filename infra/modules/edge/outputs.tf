@@ -48,3 +48,10 @@ output "acm_validation_records" {
     }
   ]
 }
+
+output "forwards_viewer_host" {
+  description = "True: /api/* requests carry the viewer's host in X-Forwarded-Host (always overwritten at the edge), so the API may trust it (TRUST_FORWARDED_HOST)."
+  # A literal: the module always creates the function and attaches it to /api/*. (A value computed from the function
+  # would be unknown until apply, and params uses it to decide which parameters exist, which must be known at plan.)
+  value = true
+}

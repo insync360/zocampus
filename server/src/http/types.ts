@@ -1,6 +1,9 @@
 // Types shared by the app, its middleware and (later) the route modules.
 import type { HttpBindings } from '@hono/node-server'
 import type { Pool } from 'pg'
+import type { AuthDeps } from '../auth/deps'
+import type { PlatformSessionRow } from '../auth/platform'
+import type { SessionRow } from '../auth/sessions'
 import type { Config } from '../config'
 import type { Database } from '../db/pool'
 import type { Migration } from '../db/migrator'
@@ -33,6 +36,8 @@ export interface AppDeps {
   /** The migrations this build ships with; /api/health/ready checks they are all applied. */
   migrations: Migration[]
   reporter: ErrorReporter
+  /** Sign-in: secrets, the password hasher, the code sender, the school lookup. */
+  auth: AuthDeps
 }
 
 export interface AppVariables {
@@ -40,9 +45,16 @@ export interface AppVariables {
   requestId: string
   /** A child logger carrying requestId (and, after sign-in, schoolId and userId). */
   log: Logger
-  /** Set by the sign-in middleware (Prompt 5). */
+  /** Set by authenticate() (src/auth/middleware.ts) for a live, fully signed-in school session. */
   userId?: string
   schoolId?: string
+  session?: SessionRow
+  /** A session still waiting for its authenticator code: only the TOTP routes accept it. */
+  pendingSession?: SessionRow
+  /** Set by authenticatePlatform() for a live platform-team session (/api/platform/*). */
+  platformUserId?: string
+  /** The platform session, active or still waiting for its authenticator code. */
+  platformSession?: PlatformSessionRow
   /** Set by idempotent() for completeIdempotentIn(). */
   idempotencyClaim?: ClaimRef
 }

@@ -1,5 +1,7 @@
 // Wires the real dependencies together: pool, Drizzle, stores, jobs, migrations list, error reporter. Used by
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
+import { deleteExpiredAuth } from './auth/cleanup'
+import { createAuthDeps } from './auth/deps'
 import type { Config } from './config'
 import { dbConnection, describeDb } from './db/connection'
 import { createDatabase, createPool } from './db/pool'
@@ -22,6 +24,8 @@ export interface RuntimeOptions {
   searchPath?: string
   /** Integration tests: pg-boss's schema. */
   jobsSchema?: string
+  /** Integration tests: faster password hashing, a recording sender. */
+  auth?: Parameters<typeof createAuthDeps>[3]
 }
 
 export interface Runtime {
@@ -38,6 +42,7 @@ export function createRuntime({
   reporter = noopReporter,
   searchPath,
   jobsSchema,
+  auth,
 }: RuntimeOptions): Runtime {
   // app_user: every school request and job (through withSchool), plus the infrastructure stores. Each pool gets its
   // own connection, so on AWS each has its own IAM token provider (dbConnection reads the CA bundle now: a missing
@@ -63,11 +68,22 @@ export function createRuntime({
         applicationName: 'school-os-platform',
       })
     : undefined
+  const platformDb = platformPool ? createPlatformDatabase(platformPool) : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const jobs = createJobs({
     connection: dbConnection(config.database),
     log,
-    jobs: recurringJobs({ clock, stores }),
+    jobs: recurringJobs({
+      clock,
+      stores,
+      authCleanup: async (now) => {
+        if (!platformDb)
+          log.warn(
+            'auth-cleanup: platform sessions skipped (no platform database configured: PLATFORM_DATABASE_URL or DB_PLATFORM_USER)',
+          )
+        return deleteExpiredAuth(db, now, platformDb)
+      },
+    }),
     schema: jobsSchema,
   })
   const deps: AppDeps = {
@@ -78,11 +94,12 @@ export function createRuntime({
     pool,
     healthPool,
     db,
-    platformDb: platformPool ? createPlatformDatabase(platformPool) : undefined,
+    platformDb,
     stores,
     jobs,
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
+    auth: createAuthDeps(config, log, clock, auth),
   }
   return {
     deps,

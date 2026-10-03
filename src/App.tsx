@@ -1,5 +1,11 @@
 import type { ReactElement } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import SignIn from '@/pages/auth/SignIn'
+import ForgotPassword from '@/pages/auth/ForgotPassword'
+import AcceptInvite from '@/pages/auth/AcceptInvite'
+import PlatformSignIn, { PlatformHome } from '@/pages/auth/PlatformSignIn'
+import { isDevMode } from '@/lib/dev'
+import { homeForCurrentRole, useSession } from '@/store'
 import Styleguide from '@/pages/styleguide/Styleguide'
 import RoleSwitcher from '@/pages/switch/RoleSwitcher'
 import LocaleQA from '@/pages/i18n/LocaleQA'
@@ -135,11 +141,29 @@ function portalRoutes(portal: Portal) {
   ]
 }
 
+/**
+ * Where "/" (and unknown paths) go: the signed-in role's home; otherwise the dev role switcher in development, real
+ * sign-in everywhere else. ?school= travels along (local development picks the school with it).
+ */
+function Entry() {
+  const { search } = useLocation()
+  const role = useSession((s) => s.currentRole)
+  const source = useSession((s) => s.source)
+  if (role && (source === 'server' || isDevMode())) return <Navigate to={homeForCurrentRole()} replace />
+  return <Navigate to={isDevMode() ? `/switch${search}` : `/sign-in${search}`} replace />
+}
+
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/switch" replace />} />
+      <Route path="/" element={<Entry />} />
       <Route path="/switch" element={<RoleSwitcher />} />
+      {/* Sign-in (Prompt 5). */}
+      <Route path="/sign-in" element={<SignIn />} />
+      <Route path="/sign-in/forgot" element={<ForgotPassword />} />
+      <Route path="/sign-in/invite" element={<AcceptInvite />} />
+      <Route path="/platform/sign-in" element={<PlatformSignIn />} />
+      <Route path="/platform" element={<PlatformHome />} />
       <Route path="/parent" element={<AppShell portal="parent" />}>
         {portalRoutes('parent')}
       </Route>
@@ -158,7 +182,7 @@ export default function App() {
       <Route path="/print/register/:sectionId/:month" element={<PrintRegister />} />
       <Route path="/styleguide" element={<Styleguide />} />
       <Route path="/i18n" element={<LocaleQA />} />
-      <Route path="*" element={<Navigate to="/switch" replace />} />
+      <Route path="*" element={<Entry />} />
     </Routes>
   )
 }
