@@ -28,9 +28,9 @@
 --    INSERT for the seed, which loads the demo school's templates as app_user.
 -- 5. notifications.title_key gains 'notice.circular' (the bell item and push for a circular) and message_log.purpose
 --    gains 'circular' (shared/uat.ts MESSAGE_PURPOSES).
--- 6. reset_training_sandbox: also deletes the sandbox's circulars and their recipients (they name the guardians and
---    staff it deletes). STARTED FROM 0015's VERSION: 0017 (fees) also replaces this function in parallel, so the main
---    session must merge the two DELETE lists at merge time. Calendar events are kept, like holidays (structure).
+-- 6. reset_training_sandbox: 0017's function (fees included, the ledger purged inside its app.ledger_purge flag) plus
+--    the sandbox's circulars and their recipients (they name the guardians and staff it deletes). Calendar events are
+--    kept, like holidays (structure).
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys, an index for each foreign key,
 -- forced RLS through enable_school_isolation, explicit grants. app_user gets DELETE only for the seed's --reset, which
@@ -229,9 +229,9 @@ ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check CHECK (
 ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
 -- ── 6. The training sandbox's reset deletes circulars too ───────────────────────────────────────────────────────────
--- 0015's function, with the circulars and their recipients emptied before the guardians and staff they name (marked
--- below). CREATE OR REPLACE keeps the owner and the grants; the search_path setting is set again below. NOTE: 0017
--- (fees) replaces this function too; merge both lists when the two land.
+-- 0017's function, with the circulars and their recipients emptied before the guardians and staff they name (marked
+-- below); everything else, the fees and their purge flag included, is unchanged. CREATE OR REPLACE keeps the owner and
+-- the grants; the search_path setting is set again below.
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
   p_school_id uuid, p_platform_user_id uuid, p_request_id text, p_people jsonb, p_now timestamptz
@@ -275,6 +275,29 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circular_recipients', n);
   DELETE FROM circulars WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circulars', n);
+
+  -- Fees (0017) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
+  -- documented bypass (this is a training sandbox, whose fee data is not real money), then what it refers to.
+  PERFORM set_config('app.ledger_purge', p_school_id::text, true);
+  DELETE FROM ledger_entries WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ledger_entries', n);
+  DELETE FROM fee_accounts WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_accounts', n);
+  DELETE FROM student_routes WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('student_routes', n);
+  DELETE FROM instalments WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('instalments', n);
+  DELETE FROM fee_heads WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_heads', n);
+  DELETE FROM fee_structures WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_structures', n);
+  DELETE FROM route_fees WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('route_fees', n);
+  DELETE FROM one_time_heads WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('one_time_heads', n);
+  DELETE FROM concession_rules WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('concession_rules', n);
+  PERFORM set_config('app.ledger_purge', '', true);
 
   -- Import history goes with the people it created (0010): a batch whose records are deleted here must never be
   -- undone afterwards, so the batch itself goes too.

@@ -11,6 +11,7 @@ import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadCircularsFixture } from './circulars-fixture'
+import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
@@ -42,7 +43,11 @@ const KNOWN_SCHOOL_TABLES = [
   'circular_recipients',
   'circulars',
   'classes',
+  'concession_rules',
   'enrolments',
+  'fee_accounts',
+  'fee_heads',
+  'fee_structures',
   'field_permissions',
   'guardians',
   'handover_checklist',
@@ -50,12 +55,16 @@ const KNOWN_SCHOOL_TABLES = [
   'import_batches',
   'import_records',
   'import_rows',
+  'instalments',
+  'ledger_entries',
   'message_log',
   'message_templates',
   'notifications',
   'number_series',
+  'one_time_heads',
   'push_subscriptions',
   'role_permissions',
+  'route_fees',
   'school_setup_steps',
   'section_headcounts',
   'sections',
@@ -68,6 +77,7 @@ const KNOWN_SCHOOL_TABLES = [
   'student_health',
   'student_leave_requests',
   'student_notes',
+  'student_routes',
   'students',
   'subject_teachers',
   'subjects',
@@ -99,6 +109,8 @@ beforeAll(async () => {
   await loadNotificationsFixture(db.pool, b.schoolId, authB.userId)
   await loadTimetableFixture(app, a.schoolId)
   await loadTimetableFixture(app, b.schoolId)
+  await loadFeesFixture(app, a.schoolId)
+  await loadFeesFixture(app, b.schoolId)
   await loadMessagingFixture(db.pool, a.schoolId)
   await loadMessagingFixture(db.pool, b.schoolId)
   await loadCircularsFixture(db.pool, a.schoolId)

@@ -96,7 +96,9 @@ export function pgCode(error: unknown): string {
 function insertCopy(table: string, row: Record<string, unknown>): SQL {
   const copy = 'id' in row ? { ...row, id: uuidv7() } : row
   const t = sql.identifier(table)
-  return sql`INSERT INTO ${t} SELECT * FROM json_populate_record(NULL::${t}, ${JSON.stringify(copy)}::json)`
+  // OVERRIDING SYSTEM VALUE: a copy keeps every column, identity columns included (ledger_entries.entry_no is
+  // GENERATED ALWAYS); the insert must still be refused by row-level security.
+  return sql`INSERT INTO ${t} OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(NULL::${t}, ${JSON.stringify(copy)}::json)`
 }
 
 const rejected = (o: Outcome) => !o.ok && o.code === RLS_DENIED

@@ -7,6 +7,7 @@ import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAuthFixture } from './auth-fixture'
 import { loadCircularsFixture } from './circulars-fixture'
+import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
@@ -37,6 +38,8 @@ beforeAll(async () => {
   await loadNotificationsFixture(db.pool, b.schoolId, authB.userId)
   await loadTimetableFixture(app, a.schoolId)
   await loadTimetableFixture(app, b.schoolId)
+  await loadFeesFixture(app, a.schoolId)
+  await loadFeesFixture(app, b.schoolId)
   await loadMessagingFixture(db.pool, a.schoolId)
   await loadMessagingFixture(db.pool, b.schoolId)
   await loadCircularsFixture(db.pool, a.schoolId)

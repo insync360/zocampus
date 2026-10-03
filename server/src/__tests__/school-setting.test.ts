@@ -62,3 +62,27 @@ describe('app.actor_id and app.actor_role', () => {
     expect(offenders).toEqual([])
   })
 })
+
+// The fee ledger's one bypass (migration 0017): app.ledger_purge lets a transaction delete a demo, training or draft
+// school's ledger wholesale. Only the seed's reset (src/db/seed/load.ts deleteSchoolRows, which the demo reset uses)
+// sets it, transaction-locally; reset_training_sandbox sets it inside the database.
+const SETS_PURGE =
+  /\bSET\s+(SESSION\s+|LOCAL\s+)?"?app"?\s*\.\s*"?ledger_purge\b|set_config\(\s*['"]app\.ledger_purge['"]/i
+
+describe('app.ledger_purge', () => {
+  it('the scan catches setting it', () => {
+    expect(SETS_PURGE.test("SELECT set_config('app.ledger_purge', ${schoolId}, true)")).toBe(true)
+    expect(SETS_PURGE.test('SET LOCAL app.ledger_purge = x')).toBe(true)
+    expect(SETS_PURGE.test("current_setting('app.ledger_purge', true)")).toBe(false)
+  })
+
+  it('is set only by the seed’s reset, for the transaction only', () => {
+    const offenders = sourceFiles(SRC)
+      .map((file) => relative(SRC, file).split(sep).join('/'))
+      .filter((file) => file !== 'db/seed/load.ts' && SETS_PURGE.test(readFileSync(join(SRC, file), 'utf8')))
+    expect(offenders).toEqual([])
+    const load = readFileSync(join(SRC, 'db/seed/load.ts'), 'utf8')
+    for (const call of load.match(/set_config\('app\.ledger_purge'[^)]*\)/g) ?? []) expect(call).toMatch(/, true\)$/)
+    expect(load).toContain("set_config('app.ledger_purge', '', true)")
+  })
+})

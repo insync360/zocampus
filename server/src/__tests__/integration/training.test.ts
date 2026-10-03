@@ -13,6 +13,7 @@ import { createAuthHarness, type Harness } from './auth-harness'
 import { idem, platformPeople, setWhitelist, staffSignIn, type PlatformPeople } from './platform-harness'
 import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
+import { loadFeesFixture } from './leak/fees-fixture'
 
 const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
 
@@ -275,6 +276,11 @@ describe('resetting a sandbox', () => {
     const { batchId } = await loadImportFixture(h.appDb, SANDBOX_ID, importer.userId)
     // A register with a mark and a correction (Prompt 13): it refers to the students the reset deletes.
     await loadAttendanceFixture(h.appDb, SANDBOX_ID, importer.userId)
+    // Fees (Prompt 16): structures, a route, rules, every student's account and its ledger. The ledger is append-only;
+    // a sandbox's goes wholesale under its one documented bypass.
+    await loadFeesFixture(h.appDb, SANDBOX_ID)
+    const ledger = (await one('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [SANDBOX_ID]))[0].n
+    expect(ledger).toBeGreaterThan(0)
     const before = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
     const r = await p.owner.post<SandboxReset>(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
@@ -283,6 +289,8 @@ describe('resetting a sandbox', () => {
     expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
     expect(r.body.deleted).toMatchObject({ attendance_registers: 1, attendance_marks: 1, attendance_corrections: 1 })
     expect(r.body.deleted).toMatchObject({ section_headcounts: 1, student_leave_requests: 1, staff_attendance: 1 })
+    expect(r.body.deleted).toMatchObject({ ledger_entries: ledger, fee_accounts: before.length, route_fees: 1 })
+    expect((await one('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(0)
     // That batch can never be undone afterwards: it is gone with the records it created.
     const undo = await importer.browser.post(`/api/v1/imports/students/${batchId}/undo`, {}, idem())
     expect(undo.status, JSON.stringify(undo.body)).toBe(404)
@@ -343,6 +351,15 @@ describe('resetting a sandbox', () => {
   it('every school table is either reset or deliberately kept by reset_training_sandbox', async () => {
     // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
     const RESET = [
+      'ledger_entries', // fees (0017): the ledger, under its documented bypass (a sandbox), then what it refers to
+      'fee_accounts',
+      'student_routes',
+      'instalments',
+      'fee_heads',
+      'fee_structures',
+      'route_fees',
+      'one_time_heads',
+      'concession_rules',
       'notifications', // Prompt 15: about the people reset; devices subscribe again at the next sign-in
       'push_subscriptions',
       'circular_recipients', // circulars name the guardians and staff the reset deletes (Prompt 22)

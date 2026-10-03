@@ -4,6 +4,7 @@ import { useAttendanceCache } from './attendanceCache'
 import { useAttendanceOfficeCache } from './attendanceOfficeCache'
 import { useCommsCache } from './commsCache'
 import { useTimetableCache } from './timetableCache'
+import { useFeesCache } from './feesCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1504,5 +1505,7 @@ export function useLiveData() {
   useTimetableCache()
   // Prompt 22: circulars, templates and the calendar from the API.
   useCommsCache()
+  // Prompt 16: fee setup (Fees → Structure) from the API.
+  useFeesCache()
   return useDataStore()
 }

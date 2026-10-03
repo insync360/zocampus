@@ -60,7 +60,9 @@ const count = async (table: string, school: string) =>
 const reset = (school: string, who = p.owner) =>
   who.post<DemoResetResult>(`/api/platform/schools/${school}/demo-reset`, {}, idem())
 
-describe('reset the demo school', () => {
+// A reload is the whole demo school in one transaction (since Prompt 16 its fee accounts and ledger too): seconds on a
+// loaded machine, so a budget, not a retry.
+describe('reset the demo school', { timeout: 30_000 }, () => {
   it('refuses any school but the demo school, and support', async () => {
     const before = await count('students', B)
     expect((await reset(B)).status).toBe(409)

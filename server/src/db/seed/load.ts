@@ -18,6 +18,18 @@ import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../att
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
 import { calendarEvents, circularRecipients, circulars } from '../circulars-schema'
+import {
+  concessionRules,
+  feeAccounts,
+  feeHeads,
+  feeStructures,
+  instalments,
+  ledgerEntries,
+  oneTimeHeads,
+  routeFees,
+  studentRoutes,
+} from '../fees-schema'
+import { loadFees } from './fees'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
 import { seedId } from './ids'
@@ -97,7 +109,7 @@ export async function loadSchool(
   })
 
   const loaded = await withSchool(app, schoolId, async ({ tx }) => {
-    const deleted = reset ? await deleteSchoolRows(tx) : undefined
+    const deleted = reset ? await deleteSchoolRows(tx, schoolId) : undefined
     const current = data.academicYears.find((y) => y.current) ?? data.academicYears[0]!
     const currentYearId = id('year', current.label)
     const sectionId = (key: string) => id('section', `${current.label}:${key}`)
@@ -728,6 +740,17 @@ export async function loadSchool(
       }
     }
 
+    // Fees (Prompt 16): structures, routes, rules, every enrolled student's account (through the API's own
+    // generation) and the payments made before School OS.
+    if (data.fees) {
+      await loadFees({ tx, schoolId }, data.fees, {
+        id,
+        yearId: (label) => id('year', label),
+        currentYear: { label: current.label, startsOn: current.startsOn },
+        classId: (name) => id('class', name),
+      })
+    }
+
     const counts = await countRows(tx)
     // Append-only: every load leaves its own entry.
     await tx.insert(t.auditLog).values({
@@ -753,7 +776,33 @@ export async function loadSchool(
 const SEED_CHUNK = 500
 
 // Children before parents, so every foreign key is satisfied as rows go.
+/** The fee tables, children first: deleted under the purge (migration 0017's guard is on each). */
+const FEE_TABLES = [
+  ledgerEntries,
+  feeAccounts,
+  studentRoutes,
+  instalments,
+  feeHeads,
+  feeStructures,
+  routeFees,
+  oneTimeHeads,
+  concessionRules,
+] as const
+
 const RESET_ORDER = [
+  // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
+  // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
+  // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it
+  // refers to.
+  ledgerEntries,
+  feeAccounts,
+  studentRoutes,
+  instalments,
+  feeHeads,
+  feeStructures,
+  routeFees,
+  oneTimeHeads,
+  concessionRules,
   // Notifications (Prompt 15): the bell's items are about the people deleted below; devices subscribe again at the
   // next sign-in.
   notifications,
@@ -806,13 +855,19 @@ const RESET_ORDER = [
 /** Deletes the school's rows (as the school itself, through RLS). The schools row and audit_log stay. */
 // staff.user_id goes with the staff rows.
 export function resetSchool(app: Database, schoolId: string): Promise<Record<string, number>> {
-  return withSchool(app, schoolId, ({ tx }) => deleteSchoolRows(tx))
+  return withSchool(app, schoolId, ({ tx }) => deleteSchoolRows(tx, schoolId))
 }
 
-async function deleteSchoolRows(tx: SchoolTx): Promise<Record<string, number>> {
+async function deleteSchoolRows(tx: SchoolTx, schoolId: string): Promise<Record<string, number>> {
   const deleted: Record<string, number> = {}
   for (const table of RESET_ORDER) {
+    // The fee ledger is append-only; its trigger lets this transaction delete this school's rows only while the
+    // purge is asked for, and only if the school's fee data isn't real money (demo, training, draft). Any other school
+    // with ledger entries can't be reset: the delete fails and the whole reset rolls back.
+    if (table === FEE_TABLES[0]) await tx.execute(sql`SELECT set_config('app.ledger_purge', ${schoolId}, true)`)
     const result = await tx.delete(table)
+    if (table === FEE_TABLES[FEE_TABLES.length - 1])
+      await tx.execute(sql`SELECT set_config('app.ledger_purge', '', true)`)
     deleted[tableName(table)] = result.rowCount ?? 0
   }
   return deleted
