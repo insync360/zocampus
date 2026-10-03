@@ -97,6 +97,13 @@ export const FIXED_ACTIONS = {
   // needs the school's Communication edit. (PTMs are calendar events, created with communication.calendar.edit; their
   // invites are circulars, sent with communication.circulars.manage.)
   'communication.queries.manage': ['admin', 'principal'],
+  // Exams and marks entry (Prompt 25, ACA-1..3). A teacher enters marks on the papers of the class-subjects she teaches
+  // (the timetable's subject teachers and lessons; checked against the record); the exam cell (the admin) may enter
+  // marks on any paper still open, creates exams, opens marks entry and imports last year's marks. Both also need the
+  // school's Academics edit. Reading exams and marks is academics.view for staff (parents see results once Prompt 26
+  // publishes them). A submitted paper is locked to everyone here; moderation and publishing are Prompt 26's.
+  'academics.marks.enter': ['teacher', 'admin'],
+  'academics.exams.manage': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -119,6 +126,8 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'academics.syllabus.plan': 'academics.edit',
   'academics.syllabus.nudge': 'academics.view',
   'communication.queries.manage': 'communication.edit',
+  'academics.marks.enter': 'academics.edit',
+  'academics.exams.manage': 'academics.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

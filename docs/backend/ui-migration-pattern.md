@@ -290,6 +290,34 @@ the first one selected by default; Create plan in an API session offers a class'
 the timetable's teachers (pick the class first); seeded homework names a file without one (the mock preview opens);
 Ask AI's syllabus answers (`src/mock/copilot.ts`) still use the mock's week start.
 
+## Exams and marks entry (Prompt 25)
+
+`src/data/exams/*` and `src/store/examsCache.ts`, on the contract in `shared/exams.ts` (whose rules, `paperStage`,
+`gradeVariantFor` and the grade bands, the selectors and the marks screens use too):
+
+- **Selectors keep their names** and read the exams cache in an API session: `getExamsForSection`, `getAllExams`,
+  `getExamPublishedOn`, `getMarks` (a loaded paper's class and marks), `getMarkSubmission` (the paper's own status:
+  submitted, or approved once Prompt 26 moderates), `getPaperStatus` / `getExamMatrix` / `getExamProgress` (the
+  server's entered and total counts with the shared stage rule), `getPendingMarkExams` (Teacher Today's tile). New:
+  `getSchoolSubjects()`. `getSection` / `getSubject` also find the sections and subjects the exams responses named.
+  The demo school falls back to the mock until the list loads; any other school never does.
+- **Ids:** responses carry `refs` (sections, subjects, staff); the demo bridge keeps the mock's ids, and its three exams
+  keep theirs by name (`ex-ct1`, `ex-ut1`, `ex-mid`), so the screens still on the mock (the exam cell's moderation,
+  report cards, the parent's Marks tab, Ask AI) keep working on the demo. Students come with the paper (roll order,
+  admission number), so a teacher's 9-B and 8-A rosters load even where the people API scopes her to 10-A.
+- **Loaders:** `useExamsLoader` (gates the teacher's Marks, `/admin/exams` and `/admin/exams/:examId`; ungated on
+  Teacher Today), `usePaperMarksLoader(examId, sectionId, subjectId)` (gates the entry table, so it starts from the
+  server's marks).
+- **Actions** (`useExamsActions`): `saveMarks`, `submitMarks` (the server's answer goes into the cache, so the screen
+  locks as "Submitted · awaiting HOD"), `previewMarksImport` (an API session reads a real .xlsx or .csv on the
+  server; the mock keeps the demo sheet), `addExam`, `setExamStatus` (opening marks entry only).
+- **Grades** follow the school's scheme in an API session (`src/data/exams/grading.ts`); CBSE in the mock.
+
+Known gaps after Prompt 25: moderation (the exam cell's edits, Approve, Publish), report cards, the parent's Marks tab
+and the analysis stay on the mock until Prompt 26 (for the demo they keep reading the mock's marks; a new API exam shows
+its matrix but no marks there). Create exam's date checks on screen still use the mock's fixed day and holidays (the
+server checks the school's own). A re-seed puts back a seeded mark a teacher cleared (inserts only).
+
 ## The fee counter (Prompt 17)
 
 Counter, Day-end, the receipt dialog, `/print/receipt/:id` and the parent's fee tiles on the API

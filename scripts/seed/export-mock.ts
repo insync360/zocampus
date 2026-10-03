@@ -34,7 +34,13 @@ import {
 import { concessionRules, feeSetup, oneTimeFees, previousYearHeads, routeFees } from '@/mock/data/fees'
 import { staffAttendance } from '@/mock/data/staff'
 import { schoolSections, syllabusSnapshots } from '@/mock/data/console'
-import { homework as fixtureHomework, syllabusPlans as fixturePlans } from '@/mock/data/academics'
+import {
+  exams as fixtureExams,
+  homework as fixtureHomework,
+  marks as fixtureMarks,
+  syllabusPlans as fixturePlans,
+} from '@/mock/data/academics'
+import { examPublishedOn } from '@/mock/data/staffMarks'
 import { homeworkSeenBy } from '@/mock/data/staffClass'
 import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendanceConsole'
 import type { AttendanceStatus } from '@/mock/types'
@@ -317,6 +323,46 @@ export function buildSyllabusPlans() {
   return [...plans, ...tracked]
 }
 
+// ── Exams and marks (Prompt 25) ─────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The mock's three exams, each paper (section × subject) with the marks entered: the June Class Test (out of 20) and
+ * Unit Test 1 (out of 25), published on their mock dates with every mark in, and the Mid-term in marks entry, where
+ * every paper is still a draft (the mock starts with no submissions): Maths is complete for 6-B and entered up to roll
+ * 32 for 10-A ("32 of 40 entered"), blank for 9-B and 8-A, and Social Science is blank everywhere.
+ */
+export function buildExams() {
+  const byPaper = new Map<string, { studentKey: string; marks: number | null; absent: boolean }[]>()
+  const sectionOf = new Map(students.map((s) => [s.id, s.sectionId]))
+  const rollOf = new Map(students.map((s) => [s.id, s.rollNo]))
+  const ordered = [...fixtureMarks].sort((a, b) => (rollOf.get(a.studentId) ?? 0) - (rollOf.get(b.studentId) ?? 0))
+  for (const m of ordered) {
+    if (m.marks === null && !m.absent) continue
+    const k = `${m.examId}|${sectionOf.get(m.studentId)}|${m.subjectId}`
+    byPaper.set(k, [
+      ...(byPaper.get(k) ?? []),
+      { studentKey: m.studentId, marks: m.absent ? null : m.marks, absent: m.absent },
+    ])
+  }
+  return fixtureExams.map((e) => ({
+    key: e.id,
+    name: e.name,
+    term: e.term,
+    status: e.status,
+    ...(e.status === 'published' && examPublishedOn[e.id] ? { publishedOn: examPublishedOn[e.id] } : {}),
+    papers: e.sectionIds.flatMap((sectionKey) =>
+      e.subjects.map((p) => ({
+        sectionKey,
+        subjectKey: p.subjectId,
+        maxMarks: p.maxMarks,
+        date: p.date,
+        status: e.status === 'published' ? ('published' as const) : ('draft' as const),
+        marks: byPaper.get(`${e.id}|${sectionKey}|${p.subjectId}`) ?? [],
+      })),
+    ),
+  }))
+}
+
 const HOLIDAY_KIND = { National: 'national', State: 'state', Festival: 'festival', School: 'school' } as const
 
 /** "cr-sibling" → "sibling": the server's rule keys (the sibling rule must be keyed "sibling"). */
@@ -587,6 +633,8 @@ export function buildAarambh() {
     homework: buildHomework(),
     homeworkDone: [],
     syllabusPlans: buildSyllabusPlans(),
+    // Exams and marks (Prompt 25).
+    exams: buildExams(),
     // Messages, queries and the PTM (Prompt 23): the four threads (two waiting on Priya), Q-1021 and Q-1024 with the
     // team each is with, and the 12 Sep PTM with the slots other families took (10:30 is free with Priya).
     messageThreads: messageThreads.map((t) => ({

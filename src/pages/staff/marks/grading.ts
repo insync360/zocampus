@@ -1,9 +1,11 @@
-import { cbseGrade } from '@/lib/grades'
 import { translate } from '@/i18n'
 import type { ExamStatus } from '@/mock'
+import { gradeOfPct, gradeVariantOf } from '@/data/exams/grading'
 
-// The grade-pill colour rule lives next to cbseGrade (one helper for every marks screen).
-export { gradeVariant } from '@/lib/grades'
+// Every grade on the marks screens follows the school's grading scheme (src/data/exams/grading.ts): the API's in a real
+// session, CBSE for the mock school.
+export { gradeOfPct }
+export const gradeVariant = gradeVariantOf
 
 export type ParsedMark = { state: 'empty' } | { state: 'ok'; value: number } | { state: 'error'; message: string }
 
@@ -17,8 +19,8 @@ export function parseMark(raw: string, max: number): ParsedMark {
   return { state: 'ok', value }
 }
 
-/** CBSE grade on the percentage (A1 91–100 … E below 33). */
-export const gradeOf = (value: number, max: number) => cbseGrade((value / max) * 100)
+/** The grade for marks out of max, under the school's scheme (CBSE: A1 91–100 … E below 33). */
+export const gradeOf = (value: number, max: number) => gradeOfPct((value / max) * 100)
 
 /** Exam status wording for the exam selector, read in the active language. */
 export const EXAM_STATUS_LABEL: Record<ExamStatus, string> = {

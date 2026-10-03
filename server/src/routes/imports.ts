@@ -10,7 +10,8 @@
 //   POST /imports/:kind/:id/commit        write the new rows (one transaction)
 //   POST /imports/:kind/:id/undo          delete what the commit created, if nothing depends on it
 //
-// :kind is students (students.edit), staff (hr.edit) or opening_balances (finance.edit; Prompt 16), each route
+// :kind is students (students.edit), staff (hr.edit), opening_balances (finance.edit; Prompt 16) or marks (last year's
+// marks: academics.exams.manage; Prompt 25), each route
 // registered per kind so its permission is declared first. Whole-school roles only (a teacher with students.edit for
 // her sections can't import into the school). Student imports also need guardian_phones: the rows and the report show
 // guardians' numbers. Opening balances need fee_dues (the rows are dues), and their undo writes reversals in the
@@ -69,6 +70,8 @@ const ACTION: Record<ImportKind, Action> = {
   students: 'students.edit',
   staff: 'hr.edit',
   opening_balances: 'finance.edit',
+  // Prompt 25: the exam cell (the admin) imports last year's marks.
+  marks: 'academics.exams.manage',
 }
 
 const byId = z.object({ id: z.uuid() })

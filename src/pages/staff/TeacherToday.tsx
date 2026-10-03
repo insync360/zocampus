@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { useExamsLoader } from '@/data/exams/loaders'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookOpen, CalendarCheck, LogOut, MapPin, NotebookPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -68,6 +69,8 @@ export default function TeacherToday() {
   const [checking, setChecking] = useState(false)
   // Prompt 24: her syllabus plans (the syllabus tile and the stale-progress reminder), without holding up the page.
   useSyllabusPlansLoader()
+  // Prompt 25: her exams and papers (the pending-marks tile), ungated.
+  useExamsLoader()
   // Prompt 23: the teacher's threads from the API (the waiting messages), without holding up the page. A message's
   // notification opens the panel (?messages=open).
   useThreadsLoader()

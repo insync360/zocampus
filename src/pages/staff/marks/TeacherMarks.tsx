@@ -1,15 +1,35 @@
+import type { ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getExamsForSection, getTeacherClassSubjects, sectionLabel, type ClassSubject } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { useT } from '@/i18n'
 import { EmptyState, PageHeader } from '@/components/app'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import { LoadGate } from '@/data/LoadGate'
+import { combineLoaders } from '@/data/loader'
+import { useMyTimetableLoader } from '@/data/timetable/loaders'
+import { useExamsLoader, usePaperMarksLoader } from '@/data/exams/loaders'
 import { MarksEntry } from './MarksEntry'
 
 /** /staff/class/marks?exam=&section=&subject=: marks entry for the teacher's class-subjects. */
 export default function TeacherMarks() {
   const role = useSession((s) => s.currentRole)
-  return role === 'teacher' ? <MarksPage /> : <PlaceholderPage />
+  return role === 'teacher' ? <MarksPageGate /> : <PlaceholderPage />
+}
+
+/** Prompt 25: the teacher's week (her class-subjects) and her exams and papers from the API before the page shows. */
+function MarksPageGate() {
+  const loader = combineLoaders(useMyTimetableLoader(), useExamsLoader())
+  return (
+    <LoadGate loader={loader}>
+      <MarksPage />
+    </LoadGate>
+  )
+}
+
+/** The open paper's class and marks from the API before the entry table starts from them. */
+function PaperGate({ examId, sectionId, subjectId, children }: { examId: string; sectionId: string; subjectId: string; children: ReactNode }) {
+  return <LoadGate loader={usePaperMarksLoader(examId, sectionId, subjectId)}>{children}</LoadGate>
 }
 
 function MarksPage() {
@@ -69,6 +89,7 @@ function MarksPage() {
   }
 
   return (
+    <PaperGate key={`${exam.id}|${current.sectionId}|${current.subjectId}`} examId={exam.id} sectionId={current.sectionId} subjectId={current.subjectId}>
     <MarksEntry
       key={`${exam.id}|${current.sectionId}|${current.subjectId}`}
       exam={exam}
@@ -84,5 +105,6 @@ function MarksPage() {
         })
       }
     />
+    </PaperGate>
   )
 }

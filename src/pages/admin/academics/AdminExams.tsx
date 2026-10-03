@@ -1,8 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { FileSpreadsheet, Plus } from 'lucide-react'
 import { formatDayMonth, parseISODate } from '@/lib/format'
 import { getAllExams, getExamMatrix, getExamPublishedOn, school, type Exam } from '@/mock'
+import { LoadGate } from '@/data/LoadGate'
+import { useExamsLoader } from '@/data/exams/loaders'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { ServerImportDialog } from '../imports/ServerImportDialog'
 import { useLiveData } from '@/store'
 import { DataTable, EmptyState, FilterBar, PageHeader, StatusPill, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -26,9 +31,16 @@ interface Row {
 export default function AdminExams() {
   return (
     <AdminOnly>
-      <ExamsList />
+      <ExamsGate>
+        <ExamsList />
+      </ExamsGate>
     </AdminOnly>
   )
+}
+
+/** Prompt 25: this year's exams and papers from the API before the page shows. */
+function ExamsGate({ children }: { children: ReactNode }) {
+  return <LoadGate loader={useExamsLoader()}>{children}</LoadGate>
 }
 
 function ExamsList() {
@@ -36,6 +48,11 @@ function ExamsList() {
   const navigate = useNavigate()
   const [filters, setFilters] = useState<FilterValues>({})
   const [createOpen, setCreateOpen] = useState(false)
+  // Prompt 25: last year's marks come in through the import tooling (an API session, the exam cell).
+  const fromApi = useDataSource() === 'api'
+  const mayImport = useCan('academics.exams.manage')
+  const canImport = fromApi && mayImport
+  const [importOpen, setImportOpen] = useState(false)
 
   const rows: Row[] = getAllExams().map((exam) => {
     const m = getExamMatrix(exam.id)
@@ -143,10 +160,18 @@ function ExamsList() {
         subtitle={`${rows.length} exams in ${school.academicYear} · ${published} published`}
         module="aca"
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus />
-            Create exam
-          </Button>
+          <>
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <FileSpreadsheet />
+                Import last year’s marks
+              </Button>
+            )}
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus />
+              Create exam
+            </Button>
+          </>
         }
       />
       <DataTable
@@ -161,6 +186,7 @@ function ExamsList() {
         }
       />
       <CreateExamPanel open={createOpen} onOpenChange={setCreateOpen} onCreated={(id) => navigate(examUrl(id))} />
+      {canImport && <ServerImportDialog kind="marks" open={importOpen} onOpenChange={setImportOpen} />}
     </>
   )
 }

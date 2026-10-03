@@ -7,6 +7,9 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 export const ERROR_STATUS = {
   bad_request: 400,
   validation_failed: 400,
+  // Marks entry (Prompt 25): rows the server refused (above max, not a mark, not in the class, a blank on submit);
+  // details lists each row.
+  marks_invalid: 400,
   school_required: 400,
   idempotency_key_required: 400,
   idempotency_key_invalid: 400,
@@ -40,6 +43,8 @@ export const ERROR_STATUS = {
   already_invited: 409,
   // The fee counter (Prompt 17): today's counter is closed, so it takes no more collections today.
   counter_closed: 409,
+  // Marks entry (Prompt 25): the paper was submitted (or its exam doesn't take marks), so its marks can't change here.
+  paper_locked: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

@@ -7,6 +7,7 @@ import { useLearningCache } from './learningCache'
 import { useThreadsCache } from './threadsCache'
 import { useTimetableCache } from './timetableCache'
 import { useFeesCache } from './feesCache'
+import { useExamsCache } from './examsCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1523,5 +1524,7 @@ export function useLiveData() {
   useThreadsCache()
   // Prompt 16: fee setup (Fees → Structure) from the API.
   useFeesCache()
+  // Prompt 25: exams, papers and marks from the API.
+  useExamsCache()
   return useDataStore()
 }

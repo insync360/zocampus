@@ -26,6 +26,7 @@ const hi: Translation<typeof en> = {
   'pill.moderatedCell': 'परीक्षा विभाग द्वारा मॉडरेट',
   'pill.awaitingHod': 'जमा · HOD की प्रतीक्षा',
   'pill.inModeration': 'मॉडरेशन में',
+  'pill.notOpen': 'अंक प्रविष्टि खुली नहीं',
   'pill.unsaved': 'बिना सहेजे बदलाव',
   'pill.notSubmitted': 'जमा नहीं किया',
   'action.import': 'Excel से आयात करें',
@@ -38,6 +39,7 @@ const hi: Translation<typeof en> = {
   'lock.approvedBy': '{name} ने {when} जमा किया और {approver} ने स्वीकृत किया। अंक लॉक रहेंगे।',
   'lock.submittedBy': '{name} ने {when} जमा किया। HOD के मॉडरेशन तक अंक लॉक हैं।',
   'lock.inModeration': 'यह परीक्षा मॉडरेशन में है। अंक केवल पढ़ने के लिए हैं।',
+  'lock.notOpen': 'इस परीक्षा की अंक प्रविष्टि अभी खुली नहीं है। परीक्षा सेल इसे खोलता है।',
   'lock.theExamCell': 'परीक्षा विभाग',
   'lock.theTeacher': 'शिक्षक',
   'lock.thePrincipal': 'प्रधानाचार्य',
@@ -77,6 +79,8 @@ const hi: Translation<typeof en> = {
   'toast.fixFirst': { one: 'पहले {count} अंक ठीक करें', other: 'पहले {count} अंक ठीक करें' },
   'toast.fixFirstDesc': 'अंक 0 से {max} के बीच होने चाहिए।',
   'toast.draftSaved': 'ड्राफ़्ट सहेजा गया',
+  'toast.submitFailed': 'अंक जमा नहीं हुए',
+  'toast.saveFailed': 'अंक सहेजे नहीं गए',
   'toast.draftSavedDesc': '{label} · {total} में से {entered} दर्ज',
   'toast.submitted': 'अंक जमा किए गए',
   'toast.submittedDesc': '{exam} · {label} · मॉडरेशन के लिए HOD को भेजे गए',
@@ -103,6 +107,7 @@ const hi: Translation<typeof en> = {
   'import.drop': 'अपनी Excel फ़ाइल यहाँ छोड़ें',
   'import.browse': 'या फ़ाइल चुनने के लिए क्लिक करें · .xlsx या .csv',
   'import.templateToast': 'टेम्पलेट डाउनलोड हुआ',
+  'import.readFailed': 'फ़ाइल पढ़ी नहीं जा सकी',
   'import.templateDesc': 'Marks-template.xlsx · रोल, नाम, अंक',
   'import.template': 'टेम्पलेट डाउनलोड करें',
   'import.problemsAria': 'जिन पंक्तियों को ठीक करना है',
@@ -114,6 +119,9 @@ const hi: Translation<typeof en> = {
   'import.pillReady': 'तैयार',
   'import.error.overMax': 'अंक {marks} अधिकतम {max} से ज़्यादा',
   'import.error.notFound': 'रोल {roll} नहीं मिला',
+  'import.error.duplicate': 'रोल {roll} एक से अधिक बार है',
+  'import.error.blank': 'रोल {roll} के अंक नहीं हैं',
+  'import.error.notAMark': '{value} 0 से {max} तक का अंक नहीं है',
 }
 
 export default hi

@@ -676,7 +676,8 @@ max age 3000 s. See `docs/backend/deploy.md`. Staging's bucket deletes every fil
 ## Data imports (Prompt 10; PRD CORE-4)
 
 The onboarding team loads a school's existing data from a spreadsheet. Kinds now: **students with their guardians** (one
-sheet), **staff**, and **opening fee balances** (Prompt 16; see "Fees"). The contract is `shared/imports.ts` (kinds, fields, header aliases, the template, API types), the
+sheet), **staff**, **opening fee balances** (Prompt 16; see "Fees") and **last year's marks** (Prompt 25; see "Exams and marks
+entry"). The contract is `shared/imports.ts` (kinds, fields, header aliases, the template, API types), the
 rules `shared/import-rules.ts` (pure, unit-tested), the server `src/imports/*` and `src/routes/imports.ts`, the app
 `src/pages/admin/imports/ServerImportDialog.tsx` (the Students list's Import dialog in an API session, and the Staff
 list's new Import button; a dev-switcher session keeps the demo's sample-file dialog unchanged).
@@ -1418,6 +1419,57 @@ day, who teaches a class-subject, homework, plans, attachments, the pushes), `sr
   no Done ticks (the mock starts with none), Priya's three Maths plans with their chapters (10-A: 61% against 75%) and
   the six tracked class-subjects, so the dashboard shows 3 behind and 4 teachers not updated this week. A re-seed
   inserts only (the school's own posts, reads, ticks and progress stay); `--reset` loads them again.
+
+## Exams and marks entry (Prompt 25; PRD ACA-1, ACA-2, ACA-3, CORE-4)
+
+Contract and rules: `shared/exams.ts` (statuses, marks against the paper's max, the exam cell's stage of a paper,
+grades per scheme, the marks sheet) and `shared/past-marks-rules.ts` (last year's marks). Code: `src/exams/` (reads,
+writes, the sheet preview), `src/routes/exams.ts`, `src/imports/past-marks.ts`, migration 0023 (renumbered at merge;
+0022 is Prompt 18's).
+
+| Endpoint (`/api/v1`)                    | Who                                                                 | What                                                                                                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /exams`                            | `academics.view`: whole school, or a teacher's own class-subjects   | this year's exams, oldest first, each with its papers (`entered` / `total`, status, who submitted it and when), the school's `gradingScheme` and day (`today`); 403 for parents |
+| `POST /exams`                           | `academics.exams.manage` (the exam cell: admin)                     | 201 Create exam: a draft with a paper for every section × subject; dates from the school's day, on a school day; one name per year (409) (audited `exam.create`)                |
+| `POST /exams/:id/open`                  | `academics.exams.manage`                                            | Open marks entry: draft → `marks_entry`; 409 otherwise (audited `exam.open`)                                                                                                    |
+| `GET /exam-papers/:id/marks`            | `academics.view`: whole school, her class-subjects or her own class | the paper with its exam, its class in roll order, the marks (marks or absent; a blank has none), the grading scheme                                                             |
+| `PUT /exam-papers/:id/marks`            | `academics.marks.enter`: a teacher's own class-subjects; the admin  | save a draft: `{ rows: [{ studentId, marks, absent }] }`, any part of the class; a blank row clears a mark; unchanged rows change nothing (audited `marks.save`, by student)    |
+| `POST /exam-papers/:id/submit`          | `academics.marks.enter`                                             | the final rows, then lock the paper for moderation (`submitted`, by whom, when); a blank blocks it (audited `marks.submit`)                                                     |
+| `POST /exam-papers/:id/import-preview`  | `academics.marks.enter`                                             | `{ fileName, contentBase64 }` (.xlsx or .csv, ≤ 512 KB): the sheet matched to the class, every row with its problem; nothing is written                                         |
+| `/imports/marks/*` (see "Data imports") | `academics.exams.manage`                                            | last year's marks: dry run, report, commit, undo                                                                                                                                |
+
+- **Statuses.** An exam is `draft` → `marks_entry` → `moderation` → `published`; a paper `draft` → `submitted` →
+  `moderated` / `approved` → `published`. Prompt 25 writes `draft` and `submitted` (and the demo's published papers);
+  moderation, approval and publishing are Prompt 26's, and the column already takes their values.
+- **Marks entry takes marks only while the exam is in `marks_entry` and the paper is a `draft`.** Anything else is
+  `409 paper_locked`, for every role: a submitted paper refuses saves, submits and sheet previews server-side, the
+  teacher's and the exam cell's alike. The paper row is taken `FOR UPDATE` (its exam `FOR SHARE`) in each write, so a
+  save and a submit never interleave.
+- **Validation** (`400 marks_invalid`, `details` naming each row): whole or half marks from 0 to the paper's max
+  (`over_max`, `not_a_mark`), a student of the class (`not_in_class`), once per save (`repeated`), never marks and
+  absent together (`absent_with_marks`); on submit, every student needs marks or absent (`blank`). Nothing of a refused
+  request is kept. The database checks the max too (trigger `marks_within_max`) and the half-mark rule (a CHECK).
+- **Who.** A teacher enters marks on papers of the class-subjects she teaches (her `subject_teachers` rows or a lesson
+  in this year's timetable, as homework); as class teacher she may read her class's other papers, not enter them (403,
+  the same as for a paper that doesn't exist). The exam cell is the admin (whole school): any paper still open. The
+  principal reads. Parents get 403 until Prompt 26 publishes results.
+- **The exam cell's stage** (`paperStage`): published with its exam; moderated once approved; "submitted" when the
+  teacher submitted it or every student has marks or is absent; a draft when some are in; otherwise not started.
+- **Grades** come from the school's `grading_scheme` (Prompt 8: CBSE 8-point, ICSE A–F, state board), with the bands in
+  `shared/onboarding-catalog.ts`; the pill colour follows the band (`gradeVariantFor`; for CBSE the app's
+  `gradeVariant`).
+- **The marks sheet** (Import from Excel on the teacher's screen): read with Prompt 10's readers and limits; the
+  header row must have a roll column and a marks column (a name column is optional and, when there, must match the
+  roll's student, or the row is "Roll 17 not found"); `AB` is absent; a roll twice is flagged on both rows. The
+  teacher's screen fills the valid rows, and she saves or submits them as typed marks.
+- **Last year's marks** (import kind `marks`, `past_marks`): one row per student, earlier academic year (default: the
+  year before this one), exam and subject (by code, name or short name), with the max marks and the class last year;
+  `AB` is absent. The same marks again are "existing"; different marks for the same student, exam and subject are an
+  error (undo first). Undone by the generic undo (deletes the rows), refused once a row has changed.
+- **Seed:** the demo's June Class Test (out of 20) and Unit Test 1 (out of 25), published on 3 Jul and 28 Aug with every
+  mark in, and the Mid-term in marks entry with every paper a draft: Maths complete for 6-B, entered up to roll 32 for
+  10-A ("32 of 40 entered"), blank for 9-B and 8-A, Social Science blank, so the exam cell opens at 17 of 24. A
+  re-seed inserts only (marks the school changed stay); `--reset` and the training sandbox's reset clear them.
 
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 

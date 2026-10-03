@@ -8,14 +8,12 @@
 // row number and the file's own column name, downloadable) → commit (one transaction, one import_batches row) → undo
 // (only while nothing depends on what the batch created).
 //
-// Kinds built now: students (with their guardians, one sheet), staff, and opening fee balances (Prompt 16: one ledger
-// entry of type opening_balance per student). Last year's marks (Prompt 25) are reserved: the tables take any kind in
-// RESERVED_IMPORT_KINDS, a batch's per-kind options live in `params`, and what a commit creates is recorded per table
-// in import_records, so a kind adds a definition and a commit function here, not a schema change.
-export const IMPORT_KINDS = ['students', 'staff', 'opening_balances'] as const
+// Kinds built: students (with their guardians, one sheet), staff, opening fee balances (Prompt 16: one ledger entry of
+// type opening_balance per student) and last year's marks (Prompt 25: one past_marks row per student, exam and
+// subject). Each kind adds a definition and a commit function, not a schema change: a batch's per-kind options live in
+// `params`, and what a commit creates is recorded per table in import_records.
+export const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks'] as const
 export type ImportKind = (typeof IMPORT_KINDS)[number]
-/** Kinds the tables already accept, built by a later prompt (25: last year's marks). */
-export const RESERVED_IMPORT_KINDS = ['marks'] as const
 
 export function isImportKind(value: string): value is ImportKind {
   return (IMPORT_KINDS as readonly string[]).includes(value)
@@ -297,6 +295,27 @@ const OPENING_BALANCE_FIELDS: readonly ImportFieldDef[] = [
   f('note', 'Note', 'Note', ['Remarks', 'Remark', 'Comment', 'Details', 'Particulars'], 'Term 3 of 2025-26 unpaid'),
 ]
 
+/**
+ * Last year's marks (Prompt 25; PRD CORE-4): one row per student, exam and subject of an earlier year, so a school's
+ * history comes with it. "AB" in Marks is a student who was absent. The rules are shared/past-marks-rules.ts.
+ */
+const PAST_MARKS_FIELDS: readonly ImportFieldDef[] = [
+  f('admissionNo', 'Admission no', 'Admission no', ADMISSION_NO_ALIASES, 'APS-2019-1004'),
+  f(
+    'studentName',
+    'Student name (checked)',
+    'Student name',
+    ['Name', 'Full name', 'Name of student', 'Student full name', 'Student'],
+    'Ananya Sharma',
+  ),
+  f('academicYear', 'Academic year', 'Academic year (2025-26)', ['Academic year', 'Year', 'Session', 'AY'], '2025-26'),
+  f('className', 'Class last year', 'Class', ['Class last year', 'Std', 'Standard', 'Grade', 'Class-section'], '5-B'),
+  f('exam', 'Exam', 'Exam', ['Exam name', 'Examination', 'Test', 'Assessment', 'Term'], 'Annual examination'),
+  f('subject', 'Subject', 'Subject', ['Subject name', 'Subject code', 'Paper'], 'Mathematics'),
+  f('marks', 'Marks (AB for absent)', 'Marks', ['Marks obtained', 'Score', 'Obtained', 'Mark'], '68'),
+  f('maxMarks', 'Max marks', 'Max marks', ['Maximum marks', 'Out of', 'Max', 'Total marks', 'Full marks'], '80'),
+]
+
 export const IMPORT_KIND_DEFS: Record<ImportKind, ImportKindDef> = {
   students: {
     kind: 'students',
@@ -336,6 +355,18 @@ export const IMPORT_KIND_DEFS: Record<ImportKind, ImportKindDef> = {
       { label: 'Opening balance', anyOf: [['amount']] },
     ],
   },
+  marks: {
+    kind: 'marks',
+    noun: { one: 'mark', many: 'last year’s marks' },
+    fields: PAST_MARKS_FIELDS,
+    requirements: [
+      { label: 'Admission no', anyOf: [['admissionNo']] },
+      { label: 'Exam', anyOf: [['exam']] },
+      { label: 'Subject', anyOf: [['subject']] },
+      { label: 'Marks', anyOf: [['marks']] },
+      { label: 'Max marks', anyOf: [['maxMarks']] },
+    ],
+  },
 }
 
 /** The template a school fills in: every field's header and one example row (CSV, which Excel opens). */
@@ -351,6 +382,7 @@ const TEMPLATE_NAMES: Record<ImportKind, string> = {
   students: 'student-import-template.csv',
   staff: 'staff-import-template.csv',
   opening_balances: 'opening-balances-import-template.csv',
+  marks: 'last-years-marks-import-template.csv',
 }
 
 export function importTemplateName(kind: ImportKind): string {

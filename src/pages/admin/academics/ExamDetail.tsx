@@ -1,9 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCheck, FileText, PlayCircle, Send } from 'lucide-react'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getExamMatrix, getExamPublishedOn, getMarks, getStudentsBySection, getSubject, sectionLabel, subjectShort, TEACHING, type Exam, type Mark, type PaperCell } from '@/mock'
+import { useExamsActions } from '@/data/exams/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { LoadGate } from '@/data/LoadGate'
+import { useExamsLoader } from '@/data/exams/loaders'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { ConfirmDialog, EmptyState, PageHeader, SectionCard, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -22,9 +26,16 @@ const paperMarks = (examId: string, sectionId: string, subjectId: string): Mark[
 export default function ExamDetail() {
   return (
     <AdminOnly>
-      <ExamPage />
+      <ExamsGate>
+        <ExamPage />
+      </ExamsGate>
     </AdminOnly>
   )
+}
+
+/** Prompt 25: this year's exams and papers from the API before the page shows. */
+function ExamsGate({ children }: { children: ReactNode }) {
+  return <LoadGate loader={useExamsLoader()}>{children}</LoadGate>
 }
 
 function ExamPage() {
@@ -41,7 +52,7 @@ function ExamPage() {
   const [cardOpen, setCardOpen] = useState(false)
   const moderatePaper = useDataStore((s) => s.moderatePaper)
   const publishExam = useDataStore((s) => s.publishExam)
-  const setExamStatus = useDataStore((s) => s.setExamStatus)
+  const { setExamStatus } = useExamsActions()
   const matrix = getExamMatrix(examId)
 
   if (!matrix) {
@@ -107,9 +118,14 @@ function ExamPage() {
           </Button>
           {exam.status === 'draft' ? (
             <Button
-              onClick={() => {
-                setExamStatus(exam.id, 'marks_entry')
-                toast.success('Marks entry opened', { description: `${exam.name} · teachers can enter marks now` })
+              onClick={async () => {
+                // Prompt 25: through the API in a real session (draft → marks entry).
+                try {
+                  await setExamStatus(exam.id, 'marks_entry')
+                  toast.success('Marks entry opened', { description: `${exam.name} · teachers can enter marks now` })
+                } catch (error) {
+                  toast.error("Marks entry wasn't opened", { description: actionErrorMessage(error) })
+                }
               }}
             >
               <PlayCircle />
