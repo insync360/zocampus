@@ -82,7 +82,7 @@ problem (never the values). Empty values count as unset.
 | `SCHOOL_RESOLUTION`, `DEFAULT_SCHOOL`                 | `subdomain`                               | `default` serves `DEFAULT_SCHOOL` on any host (staging, until a domain); production then needs `DEFAULT_SCHOOL` instead of `SCHOOL_BASE_DOMAIN`                                                                                                                       |
 | `APP_BASE_URL`                                        | unset                                     | `https://...` of the app, for invite links when schools have no addresses                                                                                                                                                                                             |
 | `TRUST_FORWARDED_HOST`                                | unset                                     | `true` reads the viewer's host from `X-Forwarded-Host`, which only our CloudFront function sets. Required in production with `SCHOOL_RESOLUTION=subdomain`                                                                                                            |
-| `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only, development only: the local demo sign-ins (see "Sign-in")                                                                                                                                                                                             |
+| `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only: the local demo sign-ins, and `DEMO_STAFF_PASSWORD` on staging through `seed-remote.sh` (see "Sign-in")                                                                                                                                                |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
 `TRUSTED_PROXY_HOPS`, the generated `IP_HASH_SECRET` and the `DB_*` settings in Parameter Store, without which the
@@ -455,7 +455,8 @@ same-origin`.
 - **Staging demo sign-ins:** `db:seed -- --demo-school-only` with `DEMO_STAFF_PASSWORD` (from the SecureString
   `/school-os/staging/ops/DEMO_STAFF_PASSWORD`, outside the API's `/app/` environment; `create_demo_password` in
   Terraform) and `APP_ENV=staging` gives the five demo staff that password; in
-  production a set `DEMO_STAFF_PASSWORD` stops the seed. (Staging has no path to run the seed yet: an open item.)
+  production a set `DEMO_STAFF_PASSWORD` stops the seed. On AWS an operator runs it with
+  `scripts/ops/seed-remote.sh <release archive> staging` (`docs/backend/deploy.md`, "Seeding staging").
 - **Local demo sign-ins** (`npm run db:seed` with the `.env.example` values): Priya, Meera, Ramesh (admin and
   counsellor), Shalini and Mary with their email from `server/db/seed/aarambh.json` and `DEMO_STAFF_PASSWORD`; Suresh
   with `+91 98450 22187` and the code from the log or the outbox; the platform owner `DEMO_PLATFORM_EMAIL` with
@@ -475,6 +476,12 @@ production included: the permanent demo tenant (PLAT-8). The data comes from `se
 imports `src/`, and a test fails if the committed file drifts from the mock.
 
 The seed connects as the app's own roles: `schools` rows through `withPlatform`, everything else inside `withSchool`.
+On AWS, `scripts/ops/seed-remote.sh` runs the release's `dist/seed.js` (built with `aarambh.json` embedded, like the
+migrations) through the migrate step's SSM tunnel with `SEED_DB_AUTH=password`: `SEED_APP_DB_USER` /
+`SEED_APP_DB_PASSWORD_FILE` and `SEED_PLATFORM_DB_USER` / `SEED_PLATFORM_DB_PASSWORD_FILE` (IAM tokens the script
+mints with the operator's credentials) plus `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SSL_CA` and the tunnel
+(`src/db/seed/seed-settings.ts`). Staging only, or production with `--production-demo-school` and no sign-ins;
+`docs/backend/deploy.md`, "Seeding staging".
 Ids are derived from the mock's keys (`src/db/seed/ids.ts`, in the UUID v7 layout), and every insert is an upsert, so
 re-running leaves the same rows and values (only `updated_at` moves) and adds one `seed.load` audit entry. `--reset`
 deletes each seeded school's rows (as that school, through RLS) and reloads them in the same transaction, so a failed
