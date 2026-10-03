@@ -25,7 +25,13 @@ import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
-import { checkInBody, myStaffDaysQuery, staffDayBody, staffDayParams, staffDaysQuery } from './attendance-office-schemas'
+import {
+  checkInBody,
+  myStaffDaysQuery,
+  staffDayBody,
+  staffDayParams,
+  staffDaysQuery,
+} from './attendance-office-schemas'
 import { readSchool } from './students'
 
 /** The signed-in person's staff record (403 without one: there is nobody to check in). */
@@ -88,12 +94,21 @@ export function staffAttendanceRoutes() {
       const day = await withSchoolFor(c, async (scope) => {
         await checkDay(c, scope, date)
         const after =
-          action === 'check_in' ? await checkIn(scope, clock, staffId, date) : await checkOut(scope, clock, staffId, date)
-        await audit(scope, ctx, `staff_attendance.${action}`, { type: 'staff_attendance', id: staffId, key: date }, null, {
-          status: after.status,
-          checkIn: after.checkIn,
-          checkOut: after.checkOut,
-        })
+          action === 'check_in'
+            ? await checkIn(scope, clock, staffId, date)
+            : await checkOut(scope, clock, staffId, date)
+        await audit(
+          scope,
+          ctx,
+          `staff_attendance.${action}`,
+          { type: 'staff_attendance', id: staffId, key: date },
+          null,
+          {
+            status: after.status,
+            checkIn: after.checkIn,
+            checkOut: after.checkOut,
+          },
+        )
         await completeIdempotentIn(c, scope.tx, 200, after)
         return after
       })
@@ -119,7 +134,10 @@ export function staffAttendanceRoutes() {
       const day = await withSchoolFor(c, async (scope) => {
         const member = await staffMember(scope, staffId)
         if (!member) throw new AppError('not_found', 'No such staff member.')
-        const { before, after } = await recordStaffDay(scope, clock, staffId, date, input, { userId: ctx.actorId, name })
+        const { before, after } = await recordStaffDay(scope, clock, staffId, date, input, {
+          userId: ctx.actorId,
+          name,
+        })
         await audit(
           scope,
           ctx,

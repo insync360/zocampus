@@ -152,10 +152,9 @@ describe("the console's Today (ATT-4)", () => {
     // The office marks 1-A's morning register on the teacher's behalf: audited as the admin, named as the admin.
     const register = await submit(admin, p.sections.own, TODAY, null, ['absent'])
     expect(register.markedBy).toMatchObject({ staffId: p.staffIds.admin })
-    const { rows: who } = await p.h.db.pool.query<{ id: string }>(
-      `SELECT user_id AS id FROM staff WHERE id = $1`,
-      [p.staffIds.admin],
-    )
+    const { rows: who } = await p.h.db.pool.query<{ id: string }>(`SELECT user_id AS id FROM staff WHERE id = $1`, [
+      p.staffIds.admin,
+    ])
     expect(await auditFor(register.id)).toEqual([
       expect.objectContaining({ action: 'attendance.submit', actor_id: who[0]!.id }),
     ])
@@ -290,7 +289,13 @@ describe('student leave (ATT-5): the parent applies, the class teacher decides',
     const parent = await p.asParent()
     const r = await parent.post<ApiLeaveRequest>(
       '/api/v1/attendance/leave',
-      { studentId: child(), from: '2026-10-05', to: '2026-10-06', reason: 'Family function', note: 'Wedding in Mysuru' },
+      {
+        studentId: child(),
+        from: '2026-10-05',
+        to: '2026-10-06',
+        reason: 'Family function',
+        note: 'Wedding in Mysuru',
+      },
       key(),
     )
     expect(r.status, JSON.stringify(r.body)).toBe(201)
@@ -481,8 +486,18 @@ describe('staff check-in and out (ATT-6)', () => {
     ])
     const teacher = await p.as('teacher')
     expect((await put(teacher, url, { status: 'absent', reason: 'x' })).status).toBe(403)
-    expect((await put(admin, `/api/v1/attendance/staff-days/${uuidv7()}/2026-10-01`, { status: 'absent', reason: 'x' })).status).toBe(404)
-    expect((await put(admin, `/api/v1/attendance/staff-days/${p.staffIds.otherTeacher}/2026-10-05`, { status: 'absent', reason: 'x' })).status).toBe(400)
+    expect(
+      (await put(admin, `/api/v1/attendance/staff-days/${uuidv7()}/2026-10-01`, { status: 'absent', reason: 'x' }))
+        .status,
+    ).toBe(404)
+    expect(
+      (
+        await put(admin, `/api/v1/attendance/staff-days/${p.staffIds.otherTeacher}/2026-10-05`, {
+          status: 'absent',
+          reason: 'x',
+        })
+      ).status,
+    ).toBe(400)
   })
 
   it('reads: the office the whole staff; each person their own days', async () => {
@@ -496,7 +511,9 @@ describe('staff check-in and out (ATT-6)', () => {
       ]),
     )
     const teacher = await p.as('teacher')
-    const mine = await teacher.get<{ items: ApiStaffDay[] }>(`/api/v1/attendance/staff-days/me?from=2026-09-01&to=${TODAY}`)
+    const mine = await teacher.get<{ items: ApiStaffDay[] }>(
+      `/api/v1/attendance/staff-days/me?from=2026-09-01&to=${TODAY}`,
+    )
     expect(mine.body.items.map((d) => d.staffId)).toEqual([p.staffIds.teacher])
     expect((await teacher.get(`/api/v1/attendance/staff-days?from=${TODAY}`)).status).toBe(403)
   })
@@ -528,8 +545,12 @@ describe('school B never reaches school A', () => {
       ).status,
     ).toBe(404)
     expect(
-      (await put(adminB, `/api/v1/attendance/staff-days/${p.staffIds.teacher}/${TODAY}`, { status: 'absent', reason: 'x' }))
-        .status,
+      (
+        await put(adminB, `/api/v1/attendance/staff-days/${p.staffIds.teacher}/${TODAY}`, {
+          status: 'absent',
+          reason: 'x',
+        })
+      ).status,
     ).toBe(404)
   })
 })

@@ -64,7 +64,9 @@ export async function dayStudent({ tx }: SchoolScope, studentId: string): Promis
       ) e ON true
      WHERE st.id = ${studentId}`)
   const r = rows[0]
-  return r ? { id: r.id, admissionNo: r.admission_no, firstName: r.first_name, lastName: r.last_name, rollNo: r.roll_no } : null
+  return r
+    ? { id: r.id, admissionNo: r.admission_no, firstName: r.first_name, lastName: r.last_name, rollNo: r.roll_no }
+    : null
 }
 
 /** One student's days between two dates, oldest first (the parent's calendar, percentages and Home tile). */
@@ -114,7 +116,13 @@ export async function sectionMonth(
      WHERE e.section_id = ${section.id} AND e.starts_on <= ${to}::date AND (e.ends_on IS NULL OR e.ends_on > ${from}::date)
      ORDER BY st.id, e.starts_on DESC`)
   const students: ApiRegisterStudent[] = roster
-    .map((r) => ({ id: r.id, admissionNo: r.admission_no, firstName: r.first_name, lastName: r.last_name, rollNo: r.roll_no }))
+    .map((r) => ({
+      id: r.id,
+      admissionNo: r.admission_no,
+      firstName: r.first_name,
+      lastName: r.last_name,
+      rollNo: r.roll_no,
+    }))
     .sort((a, b) => (a.rollNo ?? 9_999) - (b.rollNo ?? 9_999) || a.firstName.localeCompare(b.firstName))
   const ids = students.map((s) => s.id)
   const marks = await latestMarks(scope, ids, from, to, section.id)
@@ -163,7 +171,13 @@ export async function absenteesOn({ tx }: SchoolScope, date: string): Promise<Ap
      WHERE d.status = 'absent'
      ORDER BY cl.sort_order, cl.name, s.name, e.roll_no NULLS LAST, st.first_name, st.id`)
   return rows.map((r) => ({
-    student: { id: r.student_id, admissionNo: r.admission_no, firstName: r.first_name, lastName: r.last_name, rollNo: r.roll_no },
+    student: {
+      id: r.student_id,
+      admissionNo: r.admission_no,
+      firstName: r.first_name,
+      lastName: r.last_name,
+      rollNo: r.roll_no,
+    },
     sectionId: r.section_id,
     period: r.period,
   }))

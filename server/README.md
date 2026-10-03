@@ -240,7 +240,8 @@ over the rest of the event (`beforeSend`).
   module rule (see "The platform console and the school lifecycle"). **0008_onboarding** adds the platform's
   per-school settings columns, `holidays`, `message_templates`, `number_series`, `school_setup_steps`, platform-made
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
-  **0012_timetable** adds the timetable tables (see "Timetable and substitutions").
+  **0012_timetable** adds the timetable tables (see "Timetable and substitutions"). **0015_attendance_office** adds
+  head counts, student leave and staff attendance (see "Attendance for the office and the parents").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -833,6 +834,60 @@ date, period)`) refuses a second register for the slot: the loser gets `409 conf
   re-seed keeps the registers and marks it finds (no UPDATE on registers; a corrected mark stays corrected) and adds
   missing ones; `--reset` deletes all three
   tables first.
+
+## Attendance for the office and the parents (Prompt 14; PRD ATT-4, ATT-5, ATT-6)
+
+The console's attendance, the parent's days and leave, and staff check-ins. The contract and the pure rules (the
+daily view's `latestOfDay`, `attendancePercent`, `sectionsMarked`, leave dates, `checkInStatus`) are
+`shared/attendance-office.ts`; routes `src/routes/attendance-office.ts`, `attendance-leave.ts` and
+`staff-attendance.ts` (zod schemas in `attendance-office-schemas.ts`); queries in `src/attendance/daily.ts`,
+`office.ts`, `leave.ts` and `staff-days.ts`, which take a `SchoolScope`.
+
+| Endpoint                                                | Permission                           | What                                                                                                                                    |
+| ------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /attendance/overview?date=`                        | `attendance.view`, whole school      | every section this year: class teacher, roster size, morning register or head count; and who is absent in the daily view                |
+| `GET /attendance/sections/:id/month?month=`             | `attendance.view` + scope            | the monthly register: the month's roster, each student's day, approved leave overlapping                                                |
+| `GET /attendance/students/:id/days?from=&to=`           | `attendance.view` + scope            | a student's days (≤ 400): a parent's own children, a teacher's class-teacher sections                                                   |
+| `PUT /attendance/headcounts`                            | `attendance.edit` + scope            | `{ sectionId, date, present, total }` for a section with no roster that day; a re-count replaces it; audited `attendance.headcount`     |
+| `GET /attendance/corrections?from=&to=`                 | `attendance.view`, whole school      | `Page<ApiCorrectionEntry>`: each correction with its register and students, newest first                                                |
+| `GET /attendance/leave`                                 | `attendance.view` + scope            | requests (`studentId`, `status`), newest first: a parent's children's, a teacher's class's                                              |
+| `POST /attendance/leave`                                | `attendance.leave.apply` (parents)   | `{ studentId, from, to, reason, note? }` for an own child: pending, 201; audited `student_leave.apply` (the note is redacted)           |
+| `POST /attendance/leave/:id/decision`                   | `attendance.leave.decide` (teachers) | `{ decision: approved \| declined }`, the class teacher of the student's section only, once (409 after); audited `student_leave.decide` |
+| `GET /attendance/staff-days?from=&to=&staffId=`         | `attendance.view`, whole school      | staff days (≤ 62 days for everyone, ≤ 400 for one person)                                                                               |
+| `GET /attendance/staff-days/me?from=&to=`               | `attendance.checkin`                 | the signed-in person's own days                                                                                                         |
+| `POST /attendance/staff-days/me/check-in`, `/check-out` | `attendance.checkin`                 | `{ date }`: today (IST) only, at the server's time; late after the first bell; once each (409); audited                                 |
+| `PUT /attendance/staff-days/:staffId/:date`             | `attendance.edit`, whole school      | the office's manual entry `{ status, checkIn?, checkOut?, reason }`, replacing the day; audited `staff_attendance.manual_entry`         |
+
+- **The daily view (ATT-5):** a student's day is the latest register of that day, the highest period's, else the
+  morning register's (`DISTINCT ON … ORDER BY period DESC NULLS LAST`; the app uses the same rule on the mock). So a
+  period absence marked by Priya makes the day absent on the parent's Home.
+- **"Sections marked" (ATT-4)** is one rule, `sectionsMarked`: a section counts once its morning register or its head
+  count for the day is in. The overview reports both in one read, and the console's Today, the dashboard and the
+  principal's screens all count from it, so the number is exactly the registers'.
+- **Marking on a teacher's behalf** uses Prompt 13's register endpoints with the office's own scope (the admin is a
+  whole-school role): the register and its `attendance.submit` / `attendance.correct` entries name the admin, and the
+  absent alert (Prompt 15) is queued on the same path as a teacher's.
+- **Head counts** are for sections with no students on School OS that day (409 `has_roster` otherwise); the date has
+  come and is in the section's year.
+- **Student leave:** `attendance.leave.apply` (parents, own children; also needs Attendance view) and
+  `attendance.leave.decide` (teachers, scoped to her class-teacher sections; also needs Attendance edit) are fixed
+  actions. A request spans at most 32 days, from up to 60 days back (explaining an absence) to 90 days ahead (the demo
+  school, on its fixed date, checks only the range), and may not overlap the child's pending or approved request (409).
+  **Approved leave pre-fills registers** (ATT-2): `src/attendance/leave.ts` `approvedLeave` is Prompt 13's seam,
+  now a query. Deciding notifies nobody yet (TODO for Prompt 21's messaging).
+- **Check-in rules:** a real school checks in for today only (the demo school, any day up to today); the time is the
+  server's IST clock; after the school's first bell (else 08:30) is late; a day the office recorded as leave refuses a
+  check-in; check-out needs a check-in and happens once. Someone without a staff record here gets 403.
+- **Migration 0015** adds `section_headcounts` (one per section and day), `student_leave_requests` (pending → approved
+  or declined, with who and when) and `staff_attendance` (one per person and day; source app, device or manual with a
+  reason), school tables with forced RLS, `school_id`-leading indexes and grants limited to the columns a write
+  changes, covered by the leak suite (`leak/attendance-fixture.ts`). It lets `attendance_corrections.corrected_by` be
+  null when a staff record is named (the seed's history), and replaces `reset_training_sandbox` (0014's version) so a
+  sandbox reset deletes the three tables too. The seed's `--reset` and the demo reset delete them (`RESET_ORDER`).
+- **Seed:** the rest of Aarambh's sections (32 in all; the 28 outside the sample four have no students), today's head
+  counts for 26 of them (9-C and 3-B still unmarked: 30 of 32 marked), the mock's four corrections, its three leave
+  requests (Rahul's approved 27 Aug and pending 12 Aug, Kiara's approved 10–11 Sep) and 61 days of check-ins for the 36
+  staff (Priya's today from the app at 8:21). A re-seed keeps what it finds.
 
 ## Timetable and substitutions (Prompt 12; PRD ATT-7)
 

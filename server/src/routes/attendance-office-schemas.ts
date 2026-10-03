@@ -28,9 +28,7 @@ function dateRange(maxDays: number) {
     .refine((q) => daysBetween(q.from, q.to) <= maxDays, { message: `at most ${maxDays} days at a time`, path: ['to'] })
 }
 
-const month = z
-  .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'must be YYYY-MM')
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'must be YYYY-MM')
 
 /** "08:21": a time of day, 24-hour. */
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:mm')

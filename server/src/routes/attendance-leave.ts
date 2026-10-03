@@ -13,7 +13,15 @@ import { Hono } from 'hono'
 import { leaveDatesProblem } from '@shared/attendance-office'
 import { audit, auditContextOf } from '../audit/audit'
 import { findUserById } from '../auth/users'
-import { applicantFor, applyLeave, decideLeave, getLeave, leaveStudent, listLeave, type LeaveFilter } from '../attendance/leave'
+import {
+  applicantFor,
+  applyLeave,
+  decideLeave,
+  getLeave,
+  leaveStudent,
+  listLeave,
+  type LeaveFilter,
+} from '../attendance/leave'
 import { attendanceActor } from '../attendance/register-writes'
 import { isDemoSchool } from '../attendance/teaching'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
@@ -41,7 +49,13 @@ export function attendanceLeaveRoutes() {
     const q = c.req.valid('query')
     const scope = await authorizeList(c, 'attendance.view')
     const page = await readSchool(c, (db) =>
-      listLeave(db, { filter: filterOf(scope), studentId: q.studentId, status: q.status, page: q.page, limit: q.limit }),
+      listLeave(db, {
+        filter: filterOf(scope),
+        studentId: q.studentId,
+        status: q.status,
+        page: q.page,
+        limit: q.limit,
+      }),
     )
     return c.json(page)
   })

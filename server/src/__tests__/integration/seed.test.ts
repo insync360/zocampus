@@ -214,7 +214,13 @@ describe('db:seed', () => {
       ])
       // Kiara's approved leave pre-fills Priya's period registers today (ATT-2), from the database now.
       const leave = await approvedLeave(scope, [seedId('aarambh', 'student:stu-10a-22')], '2026-09-10')
-      expect(leave).toEqual([{ studentId: seedId('aarambh', 'student:stu-10a-22'), reason: 'Family function', note: 'Family wedding in Hubballi' }])
+      expect(leave).toEqual([
+        {
+          studentId: seedId('aarambh', 'student:stu-10a-22'),
+          reason: 'Family function',
+          note: 'Family wedding in Hubballi',
+        },
+      ])
       const priya = await scope.tx.execute<{ status: string; check_in: string; source: string }>(sql`
         SELECT a.status, to_char(a.check_in, 'HH24:MI') AS check_in, a.source FROM staff_attendance a
           JOIN staff st ON st.id = a.staff_id WHERE st.name = 'Priya Sharma' AND a.attendance_date = '2026-09-10'`)

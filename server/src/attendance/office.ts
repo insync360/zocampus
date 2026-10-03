@@ -50,11 +50,7 @@ const toHeadcount = (r: HeadcountRow): ApiHeadcount => ({
   recordedBy: { staffId: r.recorded_by_staff_id, employeeId: r.employee_id, name: r.recorded_by_name },
 })
 
-export async function headcountAt(
-  { tx }: SchoolScope,
-  sectionId: string,
-  date: string,
-): Promise<ApiHeadcount | null> {
+export async function headcountAt({ tx }: SchoolScope, sectionId: string, date: string): Promise<ApiHeadcount | null> {
   const { rows } = await tx.execute<HeadcountRow>(
     sql`${SELECT_HEADCOUNT} WHERE h.section_id = ${sectionId} AND h.headcount_date = ${date}::date`,
   )
@@ -113,7 +109,8 @@ export async function overviewOn(scope: SchoolScope, date: string): Promise<ApiA
 
 /** A head count's date must have come and fall in the section's year. */
 function checkHeadcountDate(clock: Clock, section: RegisterSectionInfo, date: string): void {
-  if (date > clock.todayIST()) throw new AppError('bad_request', "A head count can't be recorded for a day that hasn't come.")
+  if (date > clock.todayIST())
+    throw new AppError('bad_request', "A head count can't be recorded for a day that hasn't come.")
   if (date < section.yearStartsOn || date > section.yearEndsOn) {
     throw new AppError('bad_request', "That date isn't in this section's academic year.")
   }
@@ -205,7 +202,9 @@ export async function listCorrections(
     JOIN sections s ON s.school_id = r.school_id AND s.id = r.section_id
     JOIN classes cl ON cl.school_id = s.school_id AND cl.id = s.class_id
     LEFT JOIN staff st ON st.school_id = k.school_id AND st.id = k.corrected_by_staff_id`
-  const { rows: totals } = await scope.tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n ${from} WHERE ${condition}`)
+  const { rows: totals } = await scope.tx.execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n ${from} WHERE ${condition}`,
+  )
   const { rows } = await scope.tx.execute<CorrectionEntryRow>(sql`
     SELECT k.id, k.register_id, k.reason, k.changes, k.corrected_at, k.corrected_by_staff_id, k.corrected_by_name,
            st.employee_id, r.section_id, cl.name AS class_name, s.name AS section_name,
@@ -220,28 +219,28 @@ export async function listCorrections(
       )
     : { rows: [] }
   const byId = new Map(students.map((s) => [s.id, s]))
-  const items = rows.map(
-    (r): ApiCorrectionEntry => ({
-      id: r.id,
-      registerId: r.register_id,
-      at: new Date(r.corrected_at).toISOString(),
-      atTime: istTime(r.corrected_at),
-      by: { staffId: r.corrected_by_staff_id, employeeId: r.employee_id, name: r.corrected_by_name },
-      reason: r.reason,
-      changes: r.changes,
-      section: {
-        id: r.section_id,
-        className: r.class_name,
-        sectionName: r.section_name,
-        label: `${r.class_name}-${r.section_name}`,
-      },
-      date: r.register_date,
-      period: r.period,
-      students: [...new Set(r.changes.map((c) => c.studentId))].flatMap((id) => {
-        const s = byId.get(id)
-        return s ? [{ id: s.id, admissionNo: s.admission_no, firstName: s.first_name, lastName: s.last_name, rollNo: null }] : []
-      }),
+  const items = rows.map((r): ApiCorrectionEntry => ({
+    id: r.id,
+    registerId: r.register_id,
+    at: new Date(r.corrected_at).toISOString(),
+    atTime: istTime(r.corrected_at),
+    by: { staffId: r.corrected_by_staff_id, employeeId: r.employee_id, name: r.corrected_by_name },
+    reason: r.reason,
+    changes: r.changes,
+    section: {
+      id: r.section_id,
+      className: r.class_name,
+      sectionName: r.section_name,
+      label: `${r.class_name}-${r.section_name}`,
+    },
+    date: r.register_date,
+    period: r.period,
+    students: [...new Set(r.changes.map((c) => c.studentId))].flatMap((id) => {
+      const s = byId.get(id)
+      return s
+        ? [{ id: s.id, admissionNo: s.admission_no, firstName: s.first_name, lastName: s.last_name, rollNo: null }]
+        : []
     }),
-  )
+  }))
   return { items, total: totals[0]?.n ?? 0, page: options.page, limit: options.limit }
 }

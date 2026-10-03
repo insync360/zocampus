@@ -71,7 +71,9 @@ describe('leave dates', () => {
     expect(leaveCovers({ from: '2026-09-10', to: '2026-09-11' }, '2026-09-11')).toBe(true)
     expect(leaveCovers({ from: '2026-09-10', to: '2026-09-11' }, '2026-09-12')).toBe(false)
     expect(rangesOverlap({ from: '2026-09-10', to: '2026-09-11' }, { from: '2026-09-11', to: '2026-09-15' })).toBe(true)
-    expect(rangesOverlap({ from: '2026-09-10', to: '2026-09-11' }, { from: '2026-09-12', to: '2026-09-15' })).toBe(false)
+    expect(rangesOverlap({ from: '2026-09-10', to: '2026-09-11' }, { from: '2026-09-12', to: '2026-09-15' })).toBe(
+      false,
+    )
   })
 
   it('refuses a backwards range, more than 32 days, too far back or too far ahead', () => {

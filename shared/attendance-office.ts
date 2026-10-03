@@ -225,9 +225,12 @@ export function rangesOverlap(a: { from: string; to: string }, b: { from: string
 /** Why a leave request's dates can't be accepted on `today`, or null. */
 export function leaveDatesProblem(range: { from: string; to: string }, today: string): string | null {
   if (range.to < range.from) return 'The last day is before the first.'
-  if (daysBetween(range.from, range.to) > LEAVE_MAX_SPAN_DAYS) return `Apply for at most ${LEAVE_MAX_SPAN_DAYS + 1} days at a time.`
-  if (daysBetween(range.from, today) > LEAVE_PAST_DAYS) return `Leave can be explained up to ${LEAVE_PAST_DAYS} days back.`
-  if (daysBetween(today, range.to) > LEAVE_FUTURE_DAYS) return `Leave can be applied up to ${LEAVE_FUTURE_DAYS} days ahead.`
+  if (daysBetween(range.from, range.to) > LEAVE_MAX_SPAN_DAYS)
+    return `Apply for at most ${LEAVE_MAX_SPAN_DAYS + 1} days at a time.`
+  if (daysBetween(range.from, today) > LEAVE_PAST_DAYS)
+    return `Leave can be explained up to ${LEAVE_PAST_DAYS} days back.`
+  if (daysBetween(today, range.to) > LEAVE_FUTURE_DAYS)
+    return `Leave can be applied up to ${LEAVE_FUTURE_DAYS} days ahead.`
   return null
 }
 
@@ -285,7 +288,11 @@ export interface StaffDayEntryBody {
 }
 
 /** Why a staff day can't be recorded as given, or null (times as "HH:MM"). */
-export function staffDayProblem(entry: { status: StaffDayStatus; checkIn?: string | null; checkOut?: string | null }): string | null {
+export function staffDayProblem(entry: {
+  status: StaffDayStatus
+  checkIn?: string | null
+  checkOut?: string | null
+}): string | null {
   if (!statusHasTimes(entry.status)) {
     return entry.checkIn || entry.checkOut ? 'Someone absent or on leave has no check-in time.' : null
   }
