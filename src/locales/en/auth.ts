@@ -67,6 +67,19 @@ export default {
   'platform.email': 'Email',
   'platform.continue': 'Continue',
 
+  'enrol.title': 'Join the platform console',
+  'enrol.body': 'Hello {name}. Set a password for {email}, then add an authenticator app. This link works once.',
+  'enrol.submit': 'Set password and continue',
+  'enrol.incomplete': 'This enrolment link is incomplete. Open it again exactly as you received it.',
+  'enrol.invalid': 'This enrolment link has expired or was already used. Ask the person who created it for a new one.',
+  'enrol.totpTitle': 'Add an authenticator app',
+  'enrol.totpBody':
+    'Scan this QR code with an app such as Google Authenticator or Microsoft Authenticator, or type the key in. Then enter the 6-digit code it shows.',
+  'enrol.qrLabel': 'QR code for your authenticator app',
+  'enrol.finish': 'Verify and sign in',
+  'enrol.keepSafe': 'There are no recovery codes: if you lose this authenticator, ask for a new enrolment link.',
+  'enrol.sessionEnded': 'Your enrolment session has ended. Ask for a new enrolment link.',
+
   'error.invalid_code': 'That code is wrong or has expired.',
   'error.invalid_credentials': 'That email, mobile number or password is wrong.',
   'error.account_locked': 'Too many attempts. Try again in 15 minutes.',

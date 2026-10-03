@@ -99,10 +99,12 @@ export async function seedPlatformUser(
         role: person.role,
         passwordHash,
         totpSecret,
+        // Enrolled from the start: the authenticator secret is known (local development and tests only).
+        totpEnabledAt: now,
       })
       .onConflictDoUpdate({
         target: platformUsers.email,
-        set: { name: person.name, role: person.role, passwordHash, totpSecret, totpLastStep: null },
+        set: { name: person.name, role: person.role, passwordHash, totpSecret, totpLastStep: null, totpEnabledAt: now },
       })
       .returning({ id: platformUsers.id })
     return row!.id

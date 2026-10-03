@@ -41,6 +41,8 @@ export const userCredentials = pgTable('user_credentials', {
 
 export const SESSION_METHODS = ['otp', 'password'] as const
 export const SESSION_STATES = ['active', 'mfa_pending'] as const
+/** Migration 0009: a platform session may also be 'enrolling' (opened by a used enrolment link, authenticator next). */
+export const PLATFORM_SESSION_STATES = ['active', 'mfa_pending', 'enrolling'] as const
 export const DEVICES = ['phone', 'desktop'] as const
 
 export const sessions = pgTable('sessions', {
@@ -119,9 +121,13 @@ export const platformUsers = pgTable('platform_users', {
   email: text('email').notNull(),
   name: text('name').notNull(),
   role: text('role', { enum: ['owner', 'support'] }).notNull(),
-  passwordHash: text('password_hash').notNull(),
-  totpSecret: text('totp_secret').notNull(),
+  /** NULL until the person sets one through their enrolment link (migration 0009). */
+  passwordHash: text('password_hash'),
+  /** Sealed (encryptSecret). Pending until totpEnabledAt is set; NULL before enrolment. */
+  totpSecret: text('totp_secret'),
   totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+  /** When the authenticator was confirmed: only an account with this set can sign in. */
+  totpEnabledAt: timestamptz('totp_enabled_at'),
   disabledAt: timestamptz('disabled_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
@@ -131,13 +137,24 @@ export const platformSessions = pgTable('platform_sessions', {
   id: uuid('id').primaryKey(),
   tokenHash: bytea('token_hash').notNull(),
   platformUserId: uuid('platform_user_id').notNull(),
-  state: text('state', { enum: SESSION_STATES }).notNull(),
+  state: text('state', { enum: PLATFORM_SESSION_STATES }).notNull(),
   idleSeconds: integer('idle_seconds').notNull(),
   createdAt: timestamptz('created_at').notNull(),
   lastSeenAt: timestamptz('last_seen_at').notNull(),
   idleExpiresAt: timestamptz('idle_expires_at').notNull(),
   expiresAt: timestamptz('expires_at').notNull(),
   mfaVerifiedAt: timestamptz('mfa_verified_at'),
+  revokedAt: timestamptz('revoked_at'),
+})
+
+/** Migration 0009: one-time enrolment links for a new platform team member (only the token's sha256). */
+export const platformEnrolments = pgTable('platform_enrolments', {
+  id: uuid('id').primaryKey(),
+  platformUserId: uuid('platform_user_id').notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  usedAt: timestamptz('used_at'),
   revokedAt: timestamptz('revoked_at'),
 })
 
@@ -169,5 +186,6 @@ export const authSchema = {
   staffInvites,
   platformUsers,
   platformSessions,
+  platformEnrolments,
   platformAudit,
 }

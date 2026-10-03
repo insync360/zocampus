@@ -356,6 +356,57 @@ bash scripts/ops/seed-remote.sh "release/server-$(git rev-parse HEAD).tgz" stagi
 - **Production.** Refused unless `--production-demo-school` is given; then it loads Aarambh (the permanent demo tenant, PLAT-8) with `APP_ENV=production` and **never** demo sign-ins: the script doesn't read `/ops/` there, and `seed.js` refuses a `DEMO_STAFF_PASSWORD` in production anyway. `--reset` is refused there. Any other environment name is refused, and so are `ASG_NAME`, `DB_TUNNEL_DOCUMENT` and `PARAM_ROOT` (the group, tunnel and parameters always follow the environment name the guards checked). Production applies and seeds need the user's approval.
 - Exit codes: 0 seeded, 1 failure (a `28P01`/`28000` in the log means the sign-in was rejected: check `rds-db:connect` for both users), 2 bad usage or a refused environment, 3 no app server running (staging is off 21:00–09:00 IST).
 
+## First platform owner on a new environment
+
+The platform console (`/platform`) needs an owner before anyone can onboard a school. Locally the seed makes a demo owner from `.env`; **on staging and production it never does** (`seed.js` stops if `DEMO_PLATFORM_PASSWORD` is set anywhere but a local database, and `seed-remote.sh` never passes it on). A real environment's first owner is created by you, with `scripts/ops/create-platform-owner.sh`, which prints a one-time enrolment link. You open the link, choose your password and enrol your authenticator app yourself.
+
+**The AI assistant never handles your password or your authenticator secret.** It can build and package the release for you, but you run the command, you open the link, and you type the password and scan the QR code in your own browser. Nothing in this flow puts either one in an environment variable, a file, a log or a chat.
+
+```sh
+# Needs what seeding needs: bash (Git Bash on Windows), Node 22, the AWS CLI v2, the Session Manager plugin.
+export AWS_PROFILE=zocampus && aws sso login
+npm ci && npm run server:build
+bash scripts/deploy/package-server.sh "$(git rev-parse HEAD)" release      # release/server-<sha>.tgz
+# While staging is up (09:00-21:00 IST), and only once a release with migration 0009 is deployed and healthy
+# (not just migrated: an older API would count the new owner's empty authenticator as a missing key, see below):
+bash scripts/ops/create-platform-owner.sh "release/server-$(git rev-parse HEAD).tgz" staging --email you@zocampus.in --name "Your Name"
+```
+
+**Where to run it.** Preferably in a separate terminal of your own (Git Bash), so the link only ever appears on your screen. You can also run it from Claude Code with the `!` prefix, so it runs in your session with your AWS credentials:
+
+```
+! bash scripts/ops/create-platform-owner.sh release/server-<sha>.tgz staging --email you@zocampus.in --name "Your Name"
+```
+
+but know the trade-off: the output of a `!` command is added to the conversation (and so is stored in the transcript and seen by the assistant). Until it is used, the link is a bearer credential: whoever opens it first chooses the password, and with `--reissue` that means taking over an existing owner. If you use `!`, open the link immediately: once you have set your password it is dead, and nothing the assistant saw can be used again. The assistant still never sees your password or your authenticator key, which you type and scan in your own browser.
+
+Then:
+
+1. **Open the link** (`https://<staging app>/platform/enrol#token=…`) in your browser within 24 hours. The page reads the token from the address and removes it from the address bar at once. It shows the name and email the link is for.
+2. **Choose a password** (at least 10 characters; hashed with scrypt, as for every account). This uses the link: it never works again, even if you stop here.
+3. **Enrol your authenticator**: scan the QR code with Google Authenticator, Microsoft Authenticator or similar (or type the key shown under it), then enter the 6-digit code it shows. There are no recovery codes on the platform team's accounts: keep the authenticator safe (see "Lost authenticator" below).
+4. You are signed in to `/platform`. From now on you sign in at `/platform/sign-in` with your email, password and an authenticator code.
+
+You have 30 minutes between choosing the password and confirming the code (reloading the page during that step is fine: it shows the same QR code and key again). If that runs out, or the link expired, run the command again with `--reissue`. The link stays in your browser's history until it is used; that is harmless once it is, so use it promptly.
+
+**What the command does.** The release's own `dist/platform-owner.js`, through the same SSM tunnel, verified TLS and allowlisted node environment as `seed-remote.sh`, signed in as `platform_app` only (one IAM token, minted with your credentials). It creates the `platform_users` row (role `owner`, no password, no authenticator) if there isn't one, and issues the link: a 32-byte random token in the URL's fragment (which browsers never send to a server), of which the database stores only the sha256, expiring 24 hours after issue by the database's own clock, never the operator's laptop (a CHECK and a trigger refuse a longer link or one dated in the future). The link's address comes from the environment's own `/school-os/<env>/app/APP_BASE_URL` and must be https.
+
+- **stdout carries the link and nothing else.** Progress and the log go to stderr; the log says `enrolment link issued` with a masked email (`y***@zocampus.in`), never the token or the link.
+- **Re-running is safe.** It refuses (exit 2, nothing changed) when that email already has an owner with a password, or when a link for it is still open. Pass `--reissue` to revoke the open link and issue a new one.
+- **Lost authenticator, forgotten password, or a link that leaked**: `--reissue` for that email. It cuts the account off at once: every session it has ends (a half-finished enrolment included), and its password and authenticator are cleared until the new link sets them again. So use the new link straight away. Anyone who can sign in to the database as `platform_app` can reissue, so treat that access as owner-level; every reissue shows in the console's Audit page as "Enrolment link issued (ops)".
+- **Audit.** Every step is a `platform_audit` row: `platform.owner_created`, `platform.enrolment_issued` and `platform.enrolment_revoked` (from the command; actor "system", detail `via: ops`), then `auth.enrolment_password_set`, `auth.enrolment_totp_issued`, `auth.totp_enabled`, `auth.enrolment_completed` and `auth.sign_in`, and `auth.enrolment_failed` for a bad link or a wrong code. Nothing in them holds the token, the password or the key.
+- **Production** works the same way, but needs `--production` as well (`... production --email ... --production`), inside the deploy window and with the user's approval. Any other environment name, and the `ASG_NAME`, `DB_TUNNEL_DOCUMENT` and `PARAM_ROOT` overrides, are refused; so is running it in GitHub Actions (the deploy role can't sign in as `platform_app`, and must never make an owner).
+- Exit codes: 0 link issued, 1 failure (a `28P01`/`28000` in the log means the sign-in was rejected: your credentials need `rds-db:connect` as `platform_app`), 2 bad usage, a refused environment or a refusal, 3 no app server running.
+- **Rolling back.** Once an owner made this way exists, don't roll the API back to a release from before migration 0009: the older release reads every `platform_users` row's authenticator key, finds this owner's empty one, reports itself unhealthy (`/api/health` 503) and turns off authenticator sign-in for everyone. Fix forward instead.
+
+**Trying it locally.** The same entry, against your local database (`PLATFORM_DATABASE_URL` from `.env`; the link uses `APP_BASE_URL`, else the first of `APP_ORIGINS`):
+
+```sh
+npm run db:migrate && npm run server:build
+APP_BASE_URL=http://localhost:5195 node --env-file=.env server/dist/platform-owner.js --email you@example.test --name "Your Name"
+# or, from source: npm run platform:owner -- --email you@example.test
+```
+
 ## Time limits
 
 | Step | Limit |

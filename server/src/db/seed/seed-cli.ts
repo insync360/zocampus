@@ -8,7 +8,8 @@
 // scripts/ops/seed-remote.sh runs the release's dist/seed.js with SEED_DB_AUTH=password instead: the same two users
 // with IAM tokens it minted, through an SSM tunnel, over verified TLS (./seed-settings).
 // With DEMO_STAFF_PASSWORD set it also creates the demo sign-ins (db/seed/demo-users.ts): locally, and on staging with
-// --demo-school-only (APP_ENV=staging); never in production. DEMO_PLATFORM_PASSWORD adds a platform owner, locally only.
+// --demo-school-only (APP_ENV=staging); never in production. DEMO_PLATFORM_PASSWORD adds a platform owner, locally only
+// (anywhere else it stops the seed: a real environment's first owner comes from scripts/ops/create-platform-owner.sh).
 // Re-running is safe (upserts on stable ids). --reset deletes each seeded school's rows and loads them again in one
 // transaction (the schools row and the append-only audit_log stay): the demo school's reset (PLAT-8).
 import { dbConnection, describeDb, isAuthFailureInChain, type DbConnection } from '../connection'
@@ -19,7 +20,7 @@ import { createLogger } from '../../lib/logger'
 import { AuthSecrets, newTotpSecret } from '../../auth/crypto'
 import { DEV_AUTH_SECRET } from '../../auth/config'
 import { PasswordHasher } from '../../auth/password'
-import { demoSignInsAllowed, seedSchools } from './demo'
+import { demoPlatformOwnerAllowed, demoSignInsAllowed, seedSchools } from './demo'
 import { demoUsers } from './demo-users'
 import { loadSchool } from './load'
 import { placeholderFilesDir, writePlaceholderFiles } from './placeholder-files'
@@ -78,6 +79,16 @@ async function main() {
       onRds: rows.length > 0,
       password: staffPassword,
     })
+    // The local demo platform owner: decided before anything is loaded too, so a password on a real environment stops
+    // the seed (demoPlatformOwnerAllowed in ./demo).
+    const platformPassword = process.env.DEMO_PLATFORM_PASSWORD
+    const demoOwner = demoPlatformOwnerAllowed({
+      nodeEnv: process.env.NODE_ENV,
+      appEnv: process.env.APP_ENV,
+      onRds: rows.length > 0,
+      remote: settings.remote,
+      password: platformPassword,
+    })
     // Development: placeholder files for the seeded documents, so their downloads work (never on S3 or RDS).
     const filesDir = placeholderFilesDir({
       nodeEnv: process.env.NODE_ENV,
@@ -102,12 +113,7 @@ async function main() {
         log.info({ school: data.school.name, people: people.length }, 'demo sign-ins ready')
       }
     }
-    const platformPassword = process.env.DEMO_PLATFORM_PASSWORD
-    if (
-      (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') &&
-      !rows.length &&
-      platformPassword
-    ) {
+    if (demoOwner && platformPassword) {
       const email = process.env.DEMO_PLATFORM_EMAIL || 'owner@schoolos.local'
       let totpSecret = process.env.DEMO_PLATFORM_TOTP_SECRET
       if (!totpSecret) {
