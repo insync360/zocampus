@@ -289,7 +289,9 @@ describe('the receipt counter under real concurrency', () => {
     const results = await Promise.all(tasks)
     const ok = results.filter((r) => r === 'ok').length
     // On a surprise, say why: the server's error logs.
-    const errors = p.h.runtime.logs.filter((l) => l.level === 'error' || l.level === 'fatal').map((l) => JSON.stringify(l.err ?? l.msg))
+    const errors = p.h.runtime.logs
+      .filter((l) => l.level === 'error' || l.level === 'fatal')
+      .map((l) => JSON.stringify(l.err ?? l.msg))
     expect(
       results.filter((r) => r !== 'ok' && r !== 'failed'),
       errors.join(' | '),
