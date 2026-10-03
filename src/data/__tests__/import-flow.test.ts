@@ -128,7 +128,7 @@ describe('the import flow', () => {
     })
     await flow.commit()
     expect(calls).toContain('get')
-    expect(flow.get()).toMatchObject({ screen: 'results', batch: { status: 'committed' }, working: null, error: 'This import isn’t at that step.' })
+    expect(flow.get()).toMatchObject({ screen: 'results', batch: { status: 'committed' }, working: null, error: null })
   })
 
   it('a refused commit (records changed since the check) shows the results with the reason, ready to check again', async () => {
@@ -152,5 +152,51 @@ describe('the import flow', () => {
     release(batch('committed'))
     await pending
     expect(flow.get()).toMatchObject({ screen: 'upload', batch: null, working: null })
+  })
+
+  it('a commit picked up by a refresh (the poll had stopped) still refreshes the list and toasts', async () => {
+    const onCommitted = vi.fn()
+    const onChanged = vi.fn()
+    const { flow } = await validatedFlow(
+      {
+        commit: [batch('committing')],
+        // The poll fails once (network), then the refresh finds it still committing, then committed.
+        get: [new Error('offline'), batch('committing'), batch('committed')],
+      },
+      { onCommitted, onChanged },
+    )
+    await flow.commit()
+    expect(flow.get()).toMatchObject({ working: null, error: 'offline', batch: { status: 'committing' } })
+    expect(flow.stalled).toBe(true)
+    await flow.refresh()
+    expect(flow.get()).toMatchObject({ screen: 'results', batch: { status: 'committed' }, error: null })
+    expect(onCommitted).toHaveBeenCalledTimes(1)
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal that lands on Done is not shown as an error', async () => {
+    const { flow } = await validatedFlow({ commit: [conflict('This import is already committed.')], get: [batch('committed')] })
+    await flow.commit()
+    expect(flow.get()).toMatchObject({ batch: { status: 'committed' }, error: null })
+  })
+
+  it('two Undo clicks send one request', async () => {
+    const { flow, calls } = await validatedFlow({ commit: [batch('committed')], undo: [batch('undone')] })
+    await flow.commit()
+    const target = flow.get().batch!
+    const [a, b] = await Promise.all([flow.undo(target), flow.undo(target)])
+    expect(a).toBe(b)
+    expect(calls.filter((c) => c === 'undo')).toHaveLength(1)
+  })
+
+  it('a new check clears the previous rows while it runs', async () => {
+    const { flow, api } = await validatedFlow({ rows: [{ items: [{ rowNo: 2, status: 'new', cells: {}, errors: [], notes: [] }], total: 1 }] })
+    expect(flow.get().rows.total).toBe(1)
+    let release: (b: ApiImportBatch) => void = () => {}
+    ;(api.validate as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise<ApiImportBatch>((r) => (release = r)))
+    const pending = flow.check()
+    expect(flow.get().rows).toEqual({ items: [], total: 0 })
+    release(batch('validated'))
+    await pending
   })
 })

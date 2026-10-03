@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { FileSpreadsheet, Upload, X } from 'lucide-react'
-import { IMPORT_KIND_DEFS, IMPORT_LIMITS, importTemplateCsv, importTemplateName, type ApiImportBatch, type ImportKind } from '@shared/imports'
+import { IMPORT_BUSY_STATUSES, IMPORT_KIND_DEFS, IMPORT_LIMITS, importTemplateCsv, importTemplateName, type ApiImportBatch, type ImportKind } from '@shared/imports'
 import { checkMapping } from '@shared/import-rules'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
@@ -50,14 +50,30 @@ const listKey = (kind: ImportKind) => (kind === 'students' ? peopleKeys.students
  * columns → Preview (the dry run) → Import, which ends on a Done view (counts, report, Undo, Close); an undo ends on an
  * Undone view whose "Check again" runs the dry run again. Large files are worked in the background while it polls.
  */
-export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ServerImportDialog({
+  kind,
+  open,
+  onOpenChange,
+  onChanged,
+}: {
+  kind: ImportKind
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** After a commit or an undo (the Setup wizard re-reads its counts). */
+  onChanged?: () => void
+}) {
+  const changed = useRef(onChanged)
+  changed.current = onChanged
   const def = IMPORT_KIND_DEFS[kind]
   const [flow] = useState(
     () =>
       new ImportFlow({
         api: importsApi,
         kind,
-        onChanged: () => queryClient.invalidateQueries({ queryKey: listKey(kind) }),
+        onChanged: async () => {
+          await queryClient.invalidateQueries({ queryKey: listKey(kind) })
+          changed.current?.()
+        },
         onCommitted: (done) => {
           const count = done.created?.[kind] ?? done.counts?.new ?? 0
           const skipped = done.counts?.errors ?? 0
@@ -80,6 +96,8 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
 
   useEffect(() => {
     if (!open) return
+    // A step still running (a commit closed mid-way): keep following it, so its toast and list refresh still happen.
+    if (flow.get().working) return
     flow.reset()
     setTried(false)
     setLast(null)
@@ -120,6 +138,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
   const readable = batch?.status === 'mapped' || batch?.status === 'validated' || batch?.status === 'undone'
 
   function next() {
+    if (flow.stalled) return void flow.refresh()
     if (screen === 'upload') {
       if (!readable) return setTried(true)
       setTried(false)
@@ -138,7 +157,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
   const columns = batch?.columns ?? []
   const preview = PREVIEW[kind]
   // What the results step shows, from the batch's status.
-  const view = screen !== 'results' ? null : batch?.status === 'committed' ? 'done' : batch?.status === 'undone' ? 'undone' : batch?.status === 'validated' ? 'preview' : 'recheck'
+  const view = screen !== 'results' ? null : batch && IMPORT_BUSY_STATUSES.includes(batch.status) ? 'working' : batch?.status === 'committed' ? 'done' : batch?.status === 'undone' ? 'undone' : batch?.status === 'validated' ? 'preview' : 'recheck'
   const created = batch?.created?.[kind] ?? counts?.new ?? 0
 
   const footer = (() => {
@@ -166,6 +185,18 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
             </Button>
           )}
           <Button onClick={() => onOpenChange(false)}>Close</Button>
+        </>
+      )
+    }
+    if (view === 'working') {
+      return (
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button onClick={() => void flow.refresh()} disabled={busy}>
+            {label('Refresh')}
+          </Button>
         </>
       )
     }
@@ -350,6 +381,16 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
                   : ''}
               {(counts?.errors ?? 0) > 0 ? ' Fix the skipped rows in the file and import it again.' : ''}
             </p>
+          </div>
+        )}
+
+        {view === 'working' && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-ink2">
+              {batch?.status === 'committing' ? `Importing ${def.noun.many}` : 'Checking the rows'}
+              {progress ? progress.replace(' · ', ': ') : ''}. You can close this window; the work goes on.
+            </p>
+            {error && <p className="text-xs font-medium text-bad">{error}</p>}
           </div>
         )}
 

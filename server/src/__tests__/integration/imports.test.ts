@@ -9,10 +9,11 @@ import type { ApiStaff, ApiStudent, Page } from '@shared/people'
 import { xlsx } from '../../../../scripts/imports/xlsx-writer'
 import { Browser, lastCode } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
+// The describes below give their tests 30 s: each runs several imports (upload, check, commit, undo), a budget for a
+// loaded machine, not a retry.
 import { csv, ImportClient, STAFF_HEADER, STUDENT_HEADER, staffRow, studentRow } from './imports-harness'
 
 let p: PeopleHarness
-// Tests here run several imports each (upload, check, commit, undo): a budget for a loaded machine, not a retry.
 
 beforeAll(async () => {
   p = await createPeopleHarness()

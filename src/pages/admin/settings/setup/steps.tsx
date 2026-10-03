@@ -684,11 +684,9 @@ function ServerImportStep({ kind, complete, back, server }: StepProps & { kind: 
         <ServerImportDialog
           kind={kind}
           open={importOpen}
-          onOpenChange={(open) => {
-            setImportOpen(open)
-            // The counts above, after an import (or an undo).
-            if (!open) server.reload()
-          }}
+          onOpenChange={setImportOpen}
+          // The counts above, after an import or an undo (also one that finishes after the dialog closed).
+          onChanged={server.reload}
         />
       )}
     </>

@@ -66,6 +66,8 @@ const initial = (): ImportFlowState => ({
 const busy = (b: ApiImportBatch | null) => Boolean(b && IMPORT_BUSY_STATUSES.includes(b.status))
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Try again.')
 const WORKING: Record<string, string> = { inspecting: 'Reading the file', validating: 'Checking rows', committing: 'Importing' }
+/** The step a busy status belongs to: a batch picked up by a refresh is settled as that step (toast, list refresh). */
+const INTENT_OF: Record<string, Intent> = { inspecting: 'inspect', validating: 'validate', committing: 'commit' }
 
 export class ImportFlow {
   private state: ImportFlowState = initial()
@@ -142,7 +144,7 @@ export class ImportFlow {
     if (busy(current)) {
       if (this.polling) return // a poll is already following this batch; it will settle it
       this.polling = true
-      this.pollIntent = intent
+      this.pollIntent = intent ?? INTENT_OF[batch.status]
       try {
         for (let polls = 0; busy(current) && polls < MAX_POLLS; polls++) {
           await this.wait(POLL_MS)
@@ -188,14 +190,15 @@ export class ImportFlow {
         this.set({ screen: 'results', mapping: batch.mapping ?? this.state.mapping, error: problem })
         return
       case 'committed':
-        this.set({ screen: 'results', error: keepError ?? null })
+        // A refusal that lands here ("already committed") isn't a problem worth showing in red.
+        this.set({ screen: 'results', error: null })
         if (intent === 'commit') {
           await this.deps.onChanged?.(batch)
           this.deps.onCommitted?.(batch)
         }
         return
       case 'undone':
-        this.set({ screen: 'results', error: keepError ?? null })
+        this.set({ screen: 'results', error: null })
         return
       default:
         this.set({ error: problem })
@@ -210,6 +213,11 @@ export class ImportFlow {
     } catch (error) {
       if (generation === this.generation) this.set({ error: message(error) })
     }
+  }
+
+  /** A step is running on the server but nothing here is following it (a poll gave up, or an error): follow it again. */
+  get stalled(): boolean {
+    return busy(this.state.batch) && !this.state.working
   }
 
   // ── actions ──
@@ -243,6 +251,7 @@ export class ImportFlow {
     const batch = this.state.batch
     if (!batch || this.state.working) return Promise.resolve()
     const full = Object.fromEntries(IMPORT_KIND_DEFS[this.deps.kind].fields.map((f) => [f.key, this.state.mapping[f.key] ?? null]))
+    this.set({ rows: { items: [], total: 0 }, errorsOnly: false })
     return this.act('Checking rows', 'validate', () => this.deps.api.validate(this.deps.kind, batch.id, full))
   }
 
@@ -256,7 +265,19 @@ export class ImportFlow {
    * Undoes a committed batch: the dialog's own (Done screen) or another (the toast's Undo, the last import). The open
    * dialog follows if it shows that batch. Throws the API's refusal for the caller's toast.
    */
-  async undo(target: ApiImportBatch = this.state.batch!): Promise<ApiImportBatch> {
+  undo(target: ApiImportBatch = this.state.batch!): Promise<ApiImportBatch> {
+    // A second click (the toast's Undo and the dialog's together) shares the first request.
+    let pending = this.undoing.get(target.id)
+    if (!pending) {
+      pending = this.runUndo(target).finally(() => this.undoing.delete(target.id))
+      this.undoing.set(target.id, pending)
+    }
+    return pending
+  }
+
+  private undoing = new Map<string, Promise<ApiImportBatch>>()
+
+  private async runUndo(target: ApiImportBatch): Promise<ApiImportBatch> {
     const mine = this.state.batch?.id === target.id
     const generation = this.generation
     if (mine) this.set({ working: 'Undoing', error: null })
