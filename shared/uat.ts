@@ -126,11 +126,17 @@ export type PaymentMode = (typeof PAYMENT_MODES)[number]
 
 /**
  * The mode the payment gateway actually runs in (Prompt 18 reads it, never the configured value): live only for a real
- * school that is live (or suspended, read-only anyway) and configured live. UAT, handover and every earlier state force
+ * school that is live (or suspended, read-only anyway), went live through the handover sign-off, and is configured live. UAT, handover and every earlier state force
  * test mode, and a training sandbox is always in test mode.
  */
-export function effectivePaymentMode(state: LifecycleState, isTraining: boolean, configured: PaymentMode): PaymentMode {
-  if (isTraining) return 'test'
+export function effectivePaymentMode(
+  state: LifecycleState,
+  isTraining: boolean,
+  configured: PaymentMode,
+  /** The admin signed the handover (or it is the demo school, seeded live). */
+  wentLiveThroughHandover: boolean,
+): PaymentMode {
+  if (isTraining || !wentLiveThroughHandover) return 'test'
   if (state !== 'live' && state !== 'suspended') return 'test'
   return configured
 }

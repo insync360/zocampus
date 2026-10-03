@@ -230,6 +230,18 @@ describe('sign-in codes go through the gateway', () => {
     expect((await parent.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code })).status).toBe(200)
   })
 
+  it('a password reset at the root address is still guarded by the person’s UAT school (schools_for_user)', async () => {
+    await setState(h, h.a.id, 'uat')
+    const staff = await staffSignIn(h, h.a, 'T-002', ['teacher'])
+    const root = new Browser(h.app)
+    await root.open()
+    expect((await root.post('/api/v1/auth/password/forgot', { identifier: staff.email })).status).toBeLessThan(300)
+    expect(h.runtime.deps.auth.outbox!.latest(staff.email)?.code).toBeUndefined()
+    expect(await messageLog(h, h.a.id)).toEqual([
+      expect.objectContaining({ purpose: 'reset_code', status: 'suppressed_uat', test_mode: 'uat' }),
+    ])
+  })
+
   it('a live school’s codes are delivered as before (and logged)', async () => {
     const parent = new Browser(h.app, 'auth-b')
     await parent.open()
@@ -324,7 +336,14 @@ describe('payment gateway test mode', () => {
     expect(put.status, JSON.stringify(put.body)).toBe(200)
     expect(put.body).toMatchObject({ settings: { paymentMode: 'live' }, paymentModeEffective: 'test' })
     expect(await withSchool(h.appDb, h.c.id, paymentModeFor)).toBe('test')
+    // Live but never signed off (seeded or inserted live): still test.
     await setState(h, h.c.id, 'live')
+    expect(await withSchool(h.appDb, h.c.id, paymentModeFor)).toBe('test')
+    const signer = (await h.db.pool.query('SELECT id FROM users LIMIT 1')).rows[0].id
+    await h.db.pool.query('UPDATE schools SET handover_signed_at = now(), handover_signed_by = $2 WHERE id = $1', [
+      h.c.id,
+      signer,
+    ])
     expect(await withSchool(h.appDb, h.c.id, paymentModeFor)).toBe('live')
     // Every state, configured live or test: the generated column agrees with shared/uat.ts.
     for (const state of LIFECYCLE_STATES) {
@@ -337,10 +356,13 @@ describe('payment gateway test mode', () => {
         const { rows } = await h.db.pool.query('SELECT payment_mode_effective AS m FROM schools WHERE id = $1', [
           h.c.id,
         ])
-        expect(rows[0].m, `${state} ${configured}`).toBe(effectivePaymentMode(state, false, configured))
+        expect(rows[0].m, `${state} ${configured}`).toBe(effectivePaymentMode(state, false, configured, true))
       }
     }
-    await h.db.pool.query(`UPDATE schools SET payment_mode = 'test' WHERE id = $1`, [h.c.id])
+    await h.db.pool.query(
+      `UPDATE schools SET payment_mode = 'test', handover_signed_at = NULL, handover_signed_by = NULL WHERE id = $1`,
+      [h.c.id],
+    )
   })
 
   it('nobody can write the effective mode, and app_user can’t change the configured one', async () => {

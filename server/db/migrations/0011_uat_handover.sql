@@ -8,8 +8,9 @@
 --      has a plan or a price, never a billing start, and never reaches handover, live or suspended (CHECKs here, LC005
 --      in the lifecycle move, and shared/lifecycle.ts).
 --    - payment_mode: the payment gateway mode the platform configures (test until the school is live), and
---      payment_mode_effective, a generated column the database computes from it, the lifecycle state and the training
---      flag: 'live' only for a real school that is live or suspended. Prompt 18 reads the effective column, never the
+--      payment_mode_effective, a generated column the database computes from it, the lifecycle state, the training
+--      flag and the sign-off: 'live' only for a real school that is live or suspended after its handover was signed
+--      (or the demo school). Prompt 18 reads the effective column, never the
 --      configured one (shared/uat.ts effectivePaymentMode mirrors it; a test compares the two). UAT forces test mode.
 --    - billing_starts_on: set by the move Handover → Live (in IST), which the school admin's sign-off makes.
 --    - handover_signed_at / handover_signed_by: the admin's sign-off (PLAT-6), set only by sign_off_handover.
@@ -59,9 +60,12 @@ ALTER TABLE schools
   ),
   ADD CONSTRAINT schools_handover_signer CHECK ((handover_signed_at IS NULL) = (handover_signed_by IS NULL));
 
--- shared/uat.ts effectivePaymentMode: live only for a real school that is live (or suspended) and configured live.
+-- shared/uat.ts effectivePaymentMode: live only for a real school that is live (or suspended), went live through the
+-- admin's handover sign-off (or is the demo school, seeded live), and is configured live. A school row inserted live
+-- some other way (platform_app keeps INSERT for the seed) therefore never takes real money.
 ALTER TABLE schools ADD COLUMN payment_mode_effective text GENERATED ALWAYS AS (
-  CASE WHEN NOT is_training AND lifecycle_state IN ('live', 'suspended') THEN payment_mode ELSE 'test' END
+  CASE WHEN NOT is_training AND lifecycle_state IN ('live', 'suspended')
+            AND (handover_signed_at IS NOT NULL OR is_demo) THEN payment_mode ELSE 'test' END
 ) STORED;
 
 -- One open sandbox per school (an offboarded one frees the slot); the second index serves the foreign key.
@@ -622,6 +626,18 @@ BEGIN
 END
 $$;
 
+-- ── 8. The schools a person holds a role in ─────────────────────────────────────────────────────────────────────────
+-- For a password reset asked for at the root address, where no school can be named: the gateway checks the code
+-- against each of these schools (any that would deliver it), like a parent's code. SECURITY DEFINER because user_roles
+-- is school data under RLS; app_user only; ids of schools people can sign in to, nothing else.
+CREATE FUNCTION schools_for_user(p_user_id uuid) RETURNS TABLE (id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+AS $$
+  SELECT DISTINCT s.id
+    FROM user_roles ur JOIN schools s ON s.id = ur.school_id
+   WHERE ur.user_id = p_user_id AND s.lifecycle_state IN ('setup', 'uat', 'handover', 'live', 'suspended')
+$$;
+
 -- ── Function settings and grants ────────────────────────────────────────────────────────────────────────────────────
 
 DO $$
@@ -654,6 +670,7 @@ BEGIN
     'ALTER FUNCTION reset_training_sandbox(uuid, uuid, text, jsonb, timestamptz) SET search_path = pg_catalog, %I, pg_temp',
     current_schema()
   );
+  EXECUTE format('ALTER FUNCTION schools_for_user(uuid) SET search_path = pg_catalog, %I, pg_temp', current_schema());
 END
 $$;
 
@@ -667,3 +684,5 @@ GRANT EXECUTE ON FUNCTION set_handover_item(uuid, text, boolean, text, uuid, tex
 GRANT EXECUTE ON FUNCTION create_training_sandbox(uuid, uuid, uuid, text, jsonb, jsonb) TO platform_app;
 GRANT EXECUTE ON FUNCTION reset_training_sandbox(uuid, uuid, text, jsonb, timestamptz) TO platform_app;
 GRANT EXECUTE ON FUNCTION sign_off_handover(uuid, uuid, text, timestamptz) TO app_user;
+REVOKE ALL ON FUNCTION schools_for_user(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION schools_for_user(uuid) TO app_user;

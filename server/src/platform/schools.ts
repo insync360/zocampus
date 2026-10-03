@@ -231,9 +231,11 @@ export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date):
     is_parent: boolean
   }>(sql`
     SELECT id, name, subdomain, lifecycle_state, (id = ${more.training_of}::uuid) AS is_parent
-      FROM schools WHERE id = ${more.training_of}::uuid OR training_of = ${schoolId}`)
+      FROM schools WHERE id = ${more.training_of}::uuid OR training_of = ${schoolId}
+     ORDER BY (lifecycle_state = 'offboarded'), created_at DESC`)
   const parent = related.find((r) => r.is_parent)
-  const sandbox = related.find((r) => !r.is_parent)
+  // The open sandbox (an offboarded one is kept, but never offered for a reset).
+  const sandbox = related.find((r) => !r.is_parent && r.lifecycle_state !== 'offboarded')
   return {
     school: {
       ...school,

@@ -425,6 +425,8 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   and inserts the generated people given; returns whether it created it (training.test.ts).
  * - reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone): platform_app only (an enabled owner).
  *   Refuses any school that isn't a training sandbox; replaces that sandbox's people; returns counts (training.test.ts).
+ * - schools_for_user(uuid): app_user only. The ids of open schools a person holds a role in, for a password reset asked
+ *   for at the root address (uat.test.ts); ids only.
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
@@ -439,6 +441,7 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'sign_off_handover(uuid,uuid,text,timestamp with time zone)',
   'create_training_sandbox(uuid,uuid,uuid,text,jsonb,jsonb)',
   'reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone)',
+  'schools_for_user(uuid)',
 ])
 
 /**

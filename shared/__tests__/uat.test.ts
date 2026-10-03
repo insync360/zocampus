@@ -56,19 +56,23 @@ describe('the outbound decision', () => {
 
 describe('the payment gateway mode', () => {
   it('is live only for a live (or suspended) real school configured live', () => {
-    expect(effectivePaymentMode('live', false, 'live')).toBe('live')
-    expect(effectivePaymentMode('suspended', false, 'live')).toBe('live')
-    expect(effectivePaymentMode('live', false, 'test')).toBe('test')
+    expect(effectivePaymentMode('live', false, 'live', true)).toBe('live')
+    expect(effectivePaymentMode('suspended', false, 'live', true)).toBe('live')
+    expect(effectivePaymentMode('live', false, 'test', true)).toBe('test')
   })
 
   it('UAT, handover and every earlier state force test mode', () => {
     for (const s of ['draft', 'setup', 'uat', 'handover', 'offboarded'] as const) {
-      expect(effectivePaymentMode(s, false, 'live')).toBe('test')
+      expect(effectivePaymentMode(s, false, 'live', true)).toBe('test')
     }
   })
 
+  it('a school that never went live through the handover sign-off stays in test mode', () => {
+    expect(effectivePaymentMode('live', false, 'live', false)).toBe('test')
+  })
+
   it('a training sandbox is always in test mode', () => {
-    for (const s of LIFECYCLE_STATES) expect(effectivePaymentMode(s, true, 'live')).toBe('test')
+    for (const s of LIFECYCLE_STATES) expect(effectivePaymentMode(s, true, 'live', true)).toBe('test')
   })
 })
 
