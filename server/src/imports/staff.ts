@@ -20,10 +20,18 @@ export async function staffContext(
     phone: string | null
     email: string | null
     staff_type: StaffType
-  }>(sql`SELECT id, employee_id, name, phone, email, staff_type FROM staff`)
+    joining_date: string
+  }>(sql`SELECT id, employee_id, name, phone, email, staff_type, joining_date::text AS joining_date FROM staff`)
   return {
     today,
-    staff: rows.map((r) => ({ id: r.id, employeeId: r.employee_id, name: r.name, phone: r.phone, email: r.email })),
+    staff: rows.map((r) => ({
+      id: r.id,
+      employeeId: r.employee_id,
+      name: r.name,
+      phone: r.phone,
+      email: r.email,
+      joiningDate: r.joining_date,
+    })),
     types: new Map(rows.map((r) => [r.employee_id, r.staff_type])),
   }
 }

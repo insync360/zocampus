@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { IMPORT_CONTENT_TYPES, type ApiImportBatch, type ApiImportRow, type ImportReport } from '@shared/imports'
 import type { ApiStaff, ApiStudent, Page } from '@shared/people'
 import { xlsx } from '../../../../scripts/imports/xlsx-writer'
+import { Browser, lastCode } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
 import { csv, ImportClient, STAFF_HEADER, STUDENT_HEADER, staffRow, studentRow } from './imports-harness'
 
@@ -346,6 +347,22 @@ describe('staff', () => {
       expect(checked.counts).toMatchObject({ new: 1 })
       const rows = await accountant.get<{ items: ApiImportRow[] }>(`/${batch.id}/rows`)
       expect(rows.body.items[0]!.cells).not.toHaveProperty('basicPay')
+      // A batch checked by someone who may see pay, with a bad amount: the accountant sees neither the amount nor a
+      // message repeating it, in the rows or the report.
+      const admin = await client('admin', 'staff')
+      const other = await admin.validate(
+        await admin.upload('pay2.csv', csv([STAFF_HEADER, staffRow(8, { 'Basic pay': '₹99,99,999' })])),
+      )
+      expect(other.counts).toMatchObject({ errors: 1 })
+      const seen = await accountant.get<{ items: ApiImportRow[] }>(`/${other.id}/rows`)
+      expect(JSON.stringify(seen.body)).not.toContain('99')
+      expect(seen.body.items[0]!.errors[0]).toMatchObject({ field: 'basicPay', value: '' })
+      const report = await accountant.get<ImportReport>(`/${other.id}/report`)
+      expect(report.body.csv).not.toContain('99,99')
+      expect(other.columns!.find((c) => c.header === 'Basic pay')!.sample).toBe('₹99,99,999')
+      expect(
+        (await accountant.get(`/${other.id}`)).body.columns!.every((c) => c.header !== 'Basic pay' || c.sample === ''),
+      ).toBe(true)
     } finally {
       await p.h.db.pool.query(
         `UPDATE field_permissions SET allowed = true WHERE school_id = $1 AND field = 'salaries' AND role = 'accountant'`,
@@ -420,5 +437,70 @@ describe('school isolation (the leak checks for the import endpoints)', () => {
         p.h.b.id,
       ]),
     ).toBe(0)
+  })
+})
+
+describe('a step whose job died', () => {
+  it('stays busy (409) while it may still be running, and can be started again once stuck', async () => {
+    const admin = await client('admin')
+    const batch = await admin.upload('stuck.csv', csv([STUDENT_HEADER, studentRow(1, 'STK')]))
+    // As if the dry run's job had been claimed and then lost for good.
+    await p.h.db.pool.query(`UPDATE import_batches SET status = 'validating' WHERE id = $1`, [batch.id])
+    expect((await admin.write(`/${batch.id}/validate`, { mapping: batch.mapping })).status).toBe(409)
+    await p.h.db.pool.query(
+      `ALTER TABLE import_batches DISABLE TRIGGER import_batches_updated_at;
+       UPDATE import_batches SET updated_at = now() - interval '16 minutes' WHERE id = '${batch.id}';
+       ALTER TABLE import_batches ENABLE TRIGGER import_batches_updated_at;`,
+    )
+    const restarted = await admin.validate({ ...batch, status: 'validating' })
+    expect(restarted).toMatchObject({ status: 'validated', counts: { new: 1 } })
+  })
+})
+
+describe('more things an undo must not throw away', () => {
+  it('a parent’s relation edited after the import, or a parent who signed in with an imported number, blocks it', async () => {
+    const admin = await client('admin')
+    const batch = await admin.commit(
+      await admin.validate(
+        await admin.upload('links.csv', csv([STUDENT_HEADER, studentRow(801, 'LNK'), studentRow(802, 'LNK')])),
+      ),
+    )
+    expect(batch.undo).toEqual({ allowed: true, reasons: [] })
+    const [s1, s2] = (await (await p.as('admin')).get<Page<ApiStudent>>('/api/v1/students?q=LNK-&sort=admissionNo'))
+      .body.items
+    const browser = await p.as('admin')
+    const edited = await browser.request(
+      'PATCH',
+      `/api/v1/guardians/${s1!.guardians[0]!.id}`,
+      { relation: 'mother' },
+      { headers: { 'idempotency-key': p.key() } },
+    )
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200)
+    let check = (await admin.get(`/${batch.id}`)).body
+    expect(check.undo!.reasons).toContain('1 parent’s relation has been changed since the import.')
+
+    // The second student's parent signs in with the imported number.
+    const parent = new Browser(p.h.app, p.h.a.subdomain)
+    await parent.open()
+    const phone = s2!.guardians[0]!.phone!
+    expect((await parent.post('/api/v1/auth/otp/request', { phone })).status).toBe(202)
+    expect((await parent.post('/api/v1/auth/otp/verify', { phone, code: lastCode(p.h, phone) })).status).toBe(200)
+    check = (await admin.get(`/${batch.id}`)).body
+    expect(check.undo!.reasons).toContain('1 parent has signed in to School OS with a number from this import.')
+    expect((await admin.write(`/${batch.id}/undo`)).status).toBe(409)
+  })
+
+  it('a sheet without admission numbers, imported twice, adds its students once', async () => {
+    const admin = await client('admin')
+    const rows = [
+      STUDENT_HEADER,
+      studentRow(901, 'TWC', { 'Admission no': '' }),
+      studentRow(902, 'TWC', { 'Admission no': '' }),
+    ]
+    const checked1 = await admin.validate(await admin.upload('twice.csv', csv(rows)))
+    const first = await admin.commit(checked1)
+    expect(first.created).toMatchObject({ students: 2 })
+    const second = await admin.validate(await admin.upload('twice.csv', csv(rows)))
+    expect(second.counts).toMatchObject({ new: 0, existing: 2, errors: 0 })
   })
 })

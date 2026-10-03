@@ -119,13 +119,13 @@ describe('XLSX', () => {
   })
 
   it('refuses a zip bomb: a part that unpacks to more than it declares, or more than the budget', () => {
-    // 64 MB of zeros deflates to about 64 KB; declared as 10 bytes.
+    // 16 MB of zeros deflates to about 16 KB; declared as 10 bytes.
     const zeros = new Uint8Array(XLSX_LIMITS.maxPartBytes + 1)
     const lying = zip([{ name: 'xl/workbook.xml', data: zeros, declaredSize: 10 }])
     expect(fails(() => readSheet(lying, XLSX))).toBe('This file is damaged or is not an Excel workbook.')
     const honest = zip([{ name: 'xl/workbook.xml', data: zeros }])
     expect(fails(() => readSheet(honest, XLSX))).toBe(
-      'This workbook unpacks to more than 32 MB. Upload a smaller file or a CSV.',
+      'This workbook unpacks to more than 16 MB. Upload a smaller file or a CSV.',
     )
   })
 
@@ -144,5 +144,14 @@ describe('XLSX', () => {
     const rows = `<worksheet><sheetData>${'<row r="1">'.repeat(200_000)}</sheetData></worksheet>`
     const rowsFile = xlsx([], { sheetXml: rows })
     expect(fastestMs(() => fails(() => readSheet(rowsFile, XLSX)))).toBeLessThan(500)
+  })
+})
+
+describe('XLSX padding', () => {
+  it('refuses a sheet of mostly empty rows (blank rows do not count as data, but are still work)', () => {
+    const padded = `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>h</t></is></c></row>${'<row/>'.repeat(XLSX_LIMITS.maxScannedRows)}</sheetData></worksheet>`
+    expect(fails(() => readSheet(xlsx([], { sheetXml: padded }), XLSX))).toBe(
+      'The sheet has too many rows, most of them empty. Copy the filled rows to a new sheet.',
+    )
   })
 })

@@ -1,6 +1,6 @@
 // The import tables (migration 0009): batches, their checked rows and the records a commit created. Every function
 // takes a SchoolScope, so RLS limits it to the session's school.
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import type {
   ApiImportBatch,
   ApiImportRow,
@@ -67,13 +67,35 @@ export async function claimBatch(
   from: readonly ImportStatus[],
   to: ImportStatus,
   set: Partial<typeof importBatches.$inferInsert> = {},
+  options: { orStuck?: boolean } = {},
 ): Promise<BatchRow | null> {
+  const claimable = options.orStuck
+    ? or(inArray(importBatches.status, [...from]), and(eq(importBatches.status, to), isStuck))
+    : inArray(importBatches.status, [...from])
   const [row] = await tx
     .update(importBatches)
     .set({ ...set, status: to })
-    .where(and(eq(importBatches.id, id), inArray(importBatches.status, [...from])))
+    .where(and(eq(importBatches.id, id), claimable))
     .returning()
   return row ?? null
+}
+
+/**
+ * How long a step may show no sign of life (no progress, no change) before it counts as stuck: well past pg-boss's
+ * expiry of a job (10 minutes) and its retries' first delays. A stuck step can be started again by the same request
+ * that starts it normally; a run that was in fact still alive is harmless, since every step re-checks the status under
+ * the batch's advisory lock and the second run finds nothing to do.
+ */
+export const STUCK_AFTER_MINUTES = 15
+const isStuck = sql`${importBatches.updatedAt} < now() - make_interval(mins => ${STUCK_AFTER_MINUTES})`
+
+/** Whether a busy batch has shown no sign of life for STUCK_AFTER_MINUTES (the database's clock). */
+export async function isStuckBatch({ tx }: SchoolScope, id: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ stuck: sql<boolean>`${isStuck}` })
+    .from(importBatches)
+    .where(eq(importBatches.id, id))
+  return row?.stuck ?? false
 }
 
 /** Progress of a background step, in its own short transaction so the dialog sees it while the step runs. */

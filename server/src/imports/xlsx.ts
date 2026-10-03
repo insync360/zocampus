@@ -14,10 +14,15 @@ import { inflateRawSync } from 'node:zlib'
 import { RowSink, SheetError } from './rows'
 
 export const XLSX_LIMITS = {
-  /** The most one part may unpack to. */
-  maxPartBytes: 32 * 1024 * 1024,
+  /**
+   * The most one part may unpack to. A full sheet (5,000 rows of 60 short cells) is a few MB of XML; anything near this
+   * is padding meant to make the server work.
+   */
+  maxPartBytes: 16 * 1024 * 1024,
   /** The most the parts we read may unpack to together. */
-  maxTotalBytes: 64 * 1024 * 1024,
+  maxTotalBytes: 24 * 1024 * 1024,
+  /** <row> elements scanned, blank ones included (blank rows don't count against the row limit). */
+  maxScannedRows: 20_000,
   /** Parts in the archive. */
   maxEntries: 2_000,
 } as const
@@ -260,7 +265,11 @@ export function readXlsxRows(data: Uint8Array, sink: RowSink): { date1904: boole
   if (!sheetData) return { date1904 }
   const rows = sheetData.body
   let rowNo = 0
+  let scanned = 0
   for (let row = nextElement(rows, 'row', 0); row; row = nextElement(rows, 'row', row.next)) {
+    if (++scanned > XLSX_LIMITS.maxScannedRows) {
+      throw new SheetError('The sheet has too many rows, most of them empty. Copy the filled rows to a new sheet.')
+    }
     const r = Number(attr(row.tag, 'r'))
     rowNo = Number.isInteger(r) && r > rowNo ? r : rowNo + 1
     const cells: string[] = []

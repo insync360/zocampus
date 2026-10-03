@@ -501,3 +501,60 @@ describe('the report and the template', () => {
     expect(matchColumns('staff', importTemplateCsv('staff').split('\r\n')[0]!.split(',')).ignored).toEqual([])
   })
 })
+
+describe('review fixes', () => {
+  it('a row without an admission number that matches a student on file (name and birth date) is existing, not new', () => {
+    const [r] = validateStudentRows(
+      [good(2, { admissionNo: '', firstName: 'Rahul', lastName: 'Sharma', dob: '14/03/2011' })],
+      studentCtx(),
+    )
+    expect(r).toMatchObject({ status: 'existing', matchId: 'stu-1' })
+    expect(r!.notes[0]).toBe(
+      'Rahul Sharma, born 2011-03-14, is already on School OS (APS-2019-0001); this row will be left as it is.',
+    )
+  })
+
+  it('a staff row without an employee id that matches someone on file (name and joining date) is existing', () => {
+    const ctx = { ...staffCtx(), staff: [{ ...staffCtx().staff[0]!, joiningDate: '2024-06-01' }] }
+    const [r] = validateStaffRows([staffRow(2, { employeeId: '', name: 'Priya Sharma', phone: '', email: '' })], ctx, {
+      canSetPay: true,
+    })
+    expect(r).toMatchObject({ status: 'existing', matchId: 'stf-1' })
+  })
+
+  it('pay messages never repeat the amount', () => {
+    expect(parseRupeesToPaise('₹12,50,000')).toEqual({
+      ok: false,
+      message: 'The pay is more than ₹10,00,000 a month. Check the amount.',
+    })
+    expect(parseRupeesToPaise('lots')).toEqual({ ok: false, message: 'The pay is not an amount in rupees.' })
+  })
+
+  it('refuses numbers whose digits would overflow a series (more than 9 in a row)', () => {
+    const [r] = validateStudentRows([good(2, { admissionNo: 'APS-2026-1234567890123' })], studentCtx())
+    expect(r!.errors[0]).toMatchObject({ field: 'admissionNo' })
+    const [s] = validateStaffRows([staffRow(2, { employeeId: 'T-12345678901' })], staffCtx(), { canSetPay: true })
+    expect(s!.errors[0]).toMatchObject({ field: 'employeeId' })
+  })
+
+  it('a row with its own admission number and another problem gets only that problem', () => {
+    const [r] = validateStudentRows(
+      [
+        good(2, {
+          admissionNo: 'APS-2019-0001',
+          firstName: 'Rahul',
+          lastName: 'Sharma',
+          dob: '14/03/2011',
+          gender: 'X',
+        }),
+      ],
+      studentCtx(),
+    )
+    expect(r!.errors.map((e) => e.field)).toEqual(['gender'])
+  })
+
+  it('neutralises formulas behind spaces and full-width signs', () => {
+    expect(csvCell(' =1+1')).toBe("' =1+1")
+    expect(csvCell('＝1+1')).toBe("'＝1+1")
+  })
+})

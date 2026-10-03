@@ -48,11 +48,13 @@ export async function settleBatch(
   importsApi: ImportsApi,
   batch: ApiImportBatch,
   onUpdate: (batch: ApiImportBatch) => void,
-  options: { wait?: (ms: number) => Promise<void>; isCancelled?: () => boolean } = {},
+  options: { wait?: (ms: number) => Promise<void>; isCancelled?: () => boolean; maxPolls?: number } = {},
 ): Promise<ApiImportBatch> {
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  // About 20 minutes: past the point where the server treats the step as stuck, so trying again restarts it.
+  let polls = options.maxPolls ?? 1200
   let current = batch
-  while (IMPORT_BUSY_STATUSES.includes(current.status) && !options.isCancelled?.()) {
+  while (IMPORT_BUSY_STATUSES.includes(current.status) && !options.isCancelled?.() && polls-- > 0) {
     await wait(1000)
     current = await importsApi.get(current.kind, current.id)
     onUpdate(current)

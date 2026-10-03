@@ -119,3 +119,20 @@ export async function userNames(db: Database, ids: readonly string[]): Promise<M
     .where(inArray(users.id, [...ids]))
   return new Map(rows.map((r) => [r.id, r.name]))
 }
+
+/**
+ * Parent accounts at this school that hold their role only through these guardians: their phone matches one of them
+ * and no other guardian of the school (Prompt 10: an import's undo must not leave a signed-in parent with no children).
+ * Here because users is sign-in's table (auth-boundary.test.ts).
+ */
+export async function parentAccountsOnlyThrough({ tx }: SchoolScope, guardianIds: readonly string[]): Promise<number> {
+  if (!guardianIds.length) return 0
+  const ids = sql`${sql.param([...guardianIds])}::uuid[]`
+  const { rows } = await tx.execute<{ n: number }>(sql`
+    SELECT count(DISTINCT ur.user_id)::int AS n
+      FROM user_roles ur JOIN users u ON u.id = ur.user_id
+     WHERE ur.role = 'parent'
+       AND u.phone IN (SELECT phone FROM guardians WHERE id = ANY(${ids}))
+       AND NOT EXISTS (SELECT 1 FROM guardians g WHERE g.phone = u.phone AND NOT (g.id = ANY(${ids})))`)
+  return rows[0]?.n ?? 0
+}

@@ -14,7 +14,7 @@
 // transactions of its own while the step runs (the dialog polls it). A step that fails puts the batch back where it
 // was (inspect: failed) with the reason in `problem`; it never throws to the job, so pg-boss doesn't retry a step
 // that would fail the same way.
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import {
   IMPORT_CONTENT_TYPES,
   IMPORT_KIND_DEFS,
@@ -64,8 +64,15 @@ export interface ImportDeps {
   reporter: ErrorReporter
 }
 
-/** Files up to this size are inspected and checked in the request; larger ones by the job. */
+/**
+ * CSV files up to this size are inspected and checked in the request; larger ones, and every XLSX (whose compressed
+ * size says little about the work of unpacking it), by the job.
+ */
 export const INLINE_MAX_BYTES = 64 * 1024
+
+/** Whether reading this file is small enough to do in the request. */
+export const smallFile = (batch: { sizeBytes: number; contentType: string }) =>
+  batch.contentType === IMPORT_CONTENT_TYPES.csv && batch.sizeBytes <= INLINE_MAX_BYTES
 /** Commits of up to this many rows run in the request; larger ones by the job. */
 export const INLINE_MAX_ROWS = 300
 
@@ -199,14 +206,17 @@ async function guarded(
       deps.log.error({ err: error, school_id: schoolId, batchId: batch.id, status: batch.status }, 'import step failed')
       deps.reporter.capture(error, { school_id: schoolId })
     }
-    await withSchool(deps.db, schoolId, (scope) =>
-      claimBatch(scope, batch.id, [batch.status], to, {
+    // Under the batch's lock: a run of the same step still inside its transaction finishes first, and this revert
+    // then finds the batch no longer in the busy status and leaves it alone.
+    await withSchool(deps.db, schoolId, async (scope) => {
+      await lockBatch(scope, batch.id)
+      await claimBatch(scope, batch.id, [batch.status], to, {
         problem,
         progressPhase: null,
         progressDone: null,
         progressTotal: null,
-      }),
-    )
+      })
+    })
   }
 }
 
@@ -255,7 +265,7 @@ async function validate(deps: ImportDeps, schoolId: string, batch: BatchRow, opt
       progress,
     )
     const count = (status: string) => results.filter((r) => r.status === status).length
-    await scope.tx
+    const finished = await scope.tx
       .update(importBatches)
       .set({
         status: 'validated',
@@ -269,7 +279,9 @@ async function validate(deps: ImportDeps, schoolId: string, batch: BatchRow, opt
         progressDone: null,
         progressTotal: null,
       })
-      .where(eq(importBatches.id, batch.id))
+      .where(and(eq(importBatches.id, batch.id), eq(importBatches.status, 'validating')))
+      .returning({ id: importBatches.id })
+    if (!finished.length) throw new Error('import batch left validating while its dry run ran')
   })
 }
 
@@ -308,15 +320,16 @@ async function commit(deps: ImportDeps, schoolId: string, batch: BatchRow, optio
     try {
       written = await write(rows, { today, nowMs: deps.clock.now().getTime(), onProgress: (done) => progress(done) })
     } catch (error) {
-      // A unique or foreign key the re-check didn't see (a race the series lock doesn't cover): nothing is written.
-      if (['23505', '23503', '23514'].includes(pgErrorCode(error) ?? '')) {
+      // A unique or foreign key the re-check didn't see (a race the series lock doesn't cover): nothing is written. A
+      // failed CHECK is never a race: it stays an internal error, so it is logged and not looped on as "stale".
+      if (['23505', '23503'].includes(pgErrorCode(error) ?? '')) {
         throw new StaleBatchError('Records changed since the check. Check the file again.')
       }
       throw error
     }
     const { created, records } = written
     await recordCreated(scope, batch.id, records)
-    await scope.tx
+    const finished = await scope.tx
       .update(importBatches)
       .set({
         status: 'committed',
@@ -329,14 +342,16 @@ async function commit(deps: ImportDeps, schoolId: string, batch: BatchRow, optio
         progressDone: null,
         progressTotal: null,
       })
-      .where(eq(importBatches.id, batch.id))
+      .where(and(eq(importBatches.id, batch.id), eq(importBatches.status, 'committing')))
+      .returning({ id: importBatches.id })
+    if (!finished.length) throw new Error('import batch left committing while its commit ran')
     await audit(
       scope,
       { actorId: current.committedBy, requestId: options.requestId ?? null },
       'import.commit',
       { type: 'import_batch', id: batch.id },
       null,
-      { kind, fileName: current.fileName, rows: rows.length, ...created },
+      { kind, rows: rows.length, ...created },
     )
   })
 }

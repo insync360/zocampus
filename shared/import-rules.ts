@@ -212,9 +212,9 @@ export function parseRupeesToPaise(raw: string): Check<number> {
     .replace(/^(₹|rs\.?|inr)\s*/i, '')
     .replace(/[,\s]/g, '')
     .replace(/\/-$/, '')
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return fail(`${value} is not an amount in rupees.`)
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return fail('The pay is not an amount in rupees.')
   const paise = Math.round(Number(cleaned) * 100)
-  return paise <= 100_000_000 ? ok(paise) : fail(`${value} is more than ₹10,00,000 a month. Check the amount.`)
+  return paise <= 100_000_000 ? ok(paise) : fail('The pay is more than ₹10,00,000 a month. Check the amount.')
 }
 
 // ── Classes and sections ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -311,6 +311,14 @@ export interface ImportRowResult<R> {
   /** The record already on file that this row is (status existing). */
   matchId: string | null
 }
+
+/**
+ * An admission number or employee id School OS can store and continue: letters, digits and / . _ -, at most 30
+ * characters, and no run of more than 9 digits (the series counts in plain numbers; a longer run would lose precision
+ * and hand out the same number twice).
+ */
+const seriesSafe = (value: string) =>
+  value.length <= 30 && /^[A-Za-z0-9][A-Za-z0-9/._-]*$/.test(value) && !/\d{10}/.test(value)
 
 const cellOf = (row: RawImportRow, key: string) => (row.cells[key] ?? '').trim()
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -435,7 +443,7 @@ function studentRow(row: RawImportRow, ctx: StudentImportContext): ImportRowResu
   const problem = (field: string, message: string, value = cellOf(row, field)) => errors.push({ field, message, value })
 
   const admissionRaw = cellOf(row, 'admissionNo')
-  if (admissionRaw && (admissionRaw.length > 30 || !/^[A-Za-z0-9][A-Za-z0-9/._-]*$/.test(admissionRaw))) {
+  if (admissionRaw && !seriesSafe(admissionRaw)) {
     problem(
       'admissionNo',
       `${admissionRaw} is not an admission number School OS can store (letters, digits, / . _ - only).`,
@@ -628,25 +636,48 @@ export function validateStudentRows(
 
   const byAdmission = new Map(ctx.students.map((s) => [lower(s.admissionNo), s]))
   const byApaar = new Map(ctx.students.filter((s) => s.apaarId).map((s) => [s.apaarId!, s]))
+  const byPerson = new Map(
+    ctx.students.map((s) => [`${nameKey([s.firstName, s.lastName].filter(Boolean).join(' '))}|${s.dob}`, s]),
+  )
   const rollsTaken = new Set(ctx.rolls.map((r) => `${r.sectionId}|${r.rollNo}`))
   results.forEach((r, i) => {
     const raw = cellOf(rows[i]!, 'admissionNo')
     const onFile = raw ? byAdmission.get(lower(raw)) : undefined
     if (onFile) {
-      const record = r.record
+      // Compared on what the row says (its record is null when it has other problems).
+      const cells = rows[i]!
+      const rowName = cellOf(cells, 'firstName')
+        ? [cellOf(cells, 'firstName'), cellOf(cells, 'lastName')].filter(Boolean).join(' ')
+        : cellOf(cells, 'fullName')
+      const rowDob = parseIndianDate(cellOf(cells, 'dob'), ctx.today)
       const same =
-        record &&
-        nameKey([record.firstName, record.lastName].filter(Boolean).join(' ')) ===
-          nameKey([onFile.firstName, onFile.lastName].filter(Boolean).join(' ')) &&
-        record.dob === onFile.dob
+        nameKey(rowName) === nameKey([onFile.firstName, onFile.lastName].filter(Boolean).join(' ')) &&
+        rowDob.ok &&
+        rowDob.value === onFile.dob
       if (same && !r.errors.length) {
         r.status = 'existing'
         r.matchId = onFile.id
         r.notes.push(`Already on School OS; this row will be left as it is.`)
         return
       }
-      const who = [onFile.firstName, onFile.lastName].filter(Boolean).join(' ')
-      r.errors.push({ field: 'admissionNo', message: `Admission no ${raw} already belongs to ${who}.`, value: raw })
+      // The row's own student with another problem: that problem is enough.
+      if (!same) {
+        const who = [onFile.firstName, onFile.lastName].filter(Boolean).join(' ')
+        r.errors.push({ field: 'admissionNo', message: `Admission no ${raw} already belongs to ${who}.`, value: raw })
+      }
+    } else if (!raw && r.record && !r.errors.length) {
+      // No admission number: the same name and date of birth on file is the same student (a sheet imported twice).
+      const record = r.record
+      const name = [record.firstName, record.lastName].filter(Boolean).join(' ')
+      const twin = byPerson.get(`${nameKey(name)}|${record.dob}`)
+      if (twin) {
+        r.status = 'existing'
+        r.matchId = twin.id
+        r.notes.push(
+          `${name}, born ${record.dob}, is already on School OS (${twin.admissionNo}); this row will be left as it is.`,
+        )
+        return
+      }
     }
     if (r.record?.apaarId) {
       const holder = byApaar.get(r.record.apaarId)
@@ -674,7 +705,15 @@ export function validateStudentRows(
 
 export interface StaffImportContext {
   today: string
-  staff: readonly { id: string; employeeId: string; name: string; phone: string | null; email: string | null }[]
+  staff: readonly {
+    id: string
+    employeeId: string
+    name: string
+    phone: string | null
+    email: string | null
+    /** ISO; matches a row without an employee id (with the name). */
+    joiningDate?: string
+  }[]
 }
 
 export interface StaffImportRecord {
@@ -742,7 +781,7 @@ function staffRow(
   }
 
   const employeeId = cellOf(row, 'employeeId') || null
-  if (employeeId && (employeeId.length > 30 || !/^[A-Za-z0-9][A-Za-z0-9/._-]*$/.test(employeeId))) {
+  if (employeeId && !seriesSafe(employeeId)) {
     problem('employeeId', `${employeeId} is not an employee id School OS can store (letters, digits, / . _ - only).`)
   }
   const name = collapse(cellOf(row, 'name'))
@@ -855,6 +894,18 @@ export function validateStaffRows(
         message: `Employee id ${raw} already belongs to ${onFile.name}.`,
         value: raw,
       })
+    } else if (!raw && r.record && !r.errors.length) {
+      // No employee id: the same name and joining date on file is the same person (a sheet imported twice).
+      const record = r.record
+      const twin = ctx.staff.find(
+        (s) => s.joiningDate === record.joiningDate && nameKey(s.name) === nameKey(record.name),
+      )
+      if (twin) {
+        r.status = 'existing'
+        r.matchId = twin.id
+        r.notes.push(`${twin.name} (${twin.employeeId}) is already on School OS; this row will be left as it is.`)
+        return
+      }
     }
     const record = r.record
     if (!record) return
@@ -885,7 +936,8 @@ export function validateStaffRows(
  * opened in Excel or Sheets (CSV injection), so it gets a leading apostrophe; then it is quoted if it needs to be.
  */
 export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  // Also behind leading spaces, and the full-width signs some spreadsheets treat as formula starts.
+  const safe = /^\s*[=+\-@＝＋－＠]|^[\t\r]/.test(value) ? `'${value}` : value
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 

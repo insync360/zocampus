@@ -30,7 +30,7 @@ import {
   type ImportKind,
   type ImportStatus,
 } from '@shared/imports'
-import { checkMapping, normalizeHeader, reportCsv } from '@shared/import-rules'
+import { checkMapping, reportCsv } from '@shared/import-rules'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import { signedIn } from '../auth/middleware'
@@ -49,13 +49,14 @@ import {
   findBatch,
   forgetCreated,
   insertBatch,
+  isStuckBatch,
   listBatches,
   lockBatch,
   pageOfRows,
   toApiBatch,
   type BatchRow,
 } from '../imports/batches'
-import { INLINE_MAX_BYTES, INLINE_MAX_ROWS, KINDS, runImportBatch, type ImportDeps } from '../imports/steps'
+import { INLINE_MAX_ROWS, smallFile, KINDS, runImportBatch, type ImportDeps } from '../imports/steps'
 import { batchRecords, deleteRecords, lockRecords, undoBlockers } from '../imports/undo'
 import { importFileKey, UPLOAD_LINK_SECONDS } from '../storage/files'
 import { readSchool } from './students'
@@ -100,16 +101,21 @@ function mapsPay(batch: BatchRow): boolean {
 /** The batch as this caller may see it: a pay column's sample is hidden from roles without salaries. */
 function shown(kind: ImportKind, principal: Principal, batch: ApiImportBatch): ApiImportBatch {
   if (kind !== 'staff' || canSeeField(principal, 'salaries') || !batch.columns) return batch
-  const payNames = new Set(
-    IMPORT_KIND_DEFS.staff.fields.find((f) => f.key === 'basicPay')!.aliases.map(normalizeHeader),
+  // Only columns matched to a field other than pay show their first value: a pay column may be under any header ("CTC",
+  // "Gross"), so anything unmatched is hidden too.
+  const visible = new Set(
+    Object.entries(batch.mapping ?? {})
+      .filter(([field, index]) => field !== 'basicPay' && typeof index === 'number')
+      .map(([, index]) => index),
   )
-  const payColumn = batch.mapping?.basicPay
-  return {
-    ...batch,
-    columns: batch.columns.map((col) =>
-      col.index === payColumn || payNames.has(normalizeHeader(col.header)) ? { ...col, sample: '' } : col,
-    ),
-  }
+  return { ...batch, columns: batch.columns.map((col) => (visible.has(col.index) ? col : { ...col, sample: '' })) }
+}
+
+/** A pay problem as a role without salaries may see it: no amount, in the value or the wording. */
+function payProblem<T extends { field: string; value: string; message: string }>(error: T, hidePay: boolean): T {
+  return hidePay && error.field === 'basicPay'
+    ? { ...error, value: '', message: 'The pay in this row can’t be used. Someone who may see pay can check it.' }
+    : error
 }
 
 async function loadBatch(scope: SchoolScope, kind: ImportKind, id: string): Promise<BatchRow> {
@@ -147,9 +153,11 @@ export function importRoutes() {
       const { jobs } = c.var.deps
       const { inline } = await withSchoolFor(c, async (scope) => {
         const batch = await loadBatch(scope, kind, id)
-        if (!from.includes(batch.status)) throw new AppError('conflict', busyMessage(batch.status))
+        // The same step again, when it is stuck (its job died for good): it can be started over.
+        const restart = batch.status === to && (await isStuckBatch(scope, id))
+        if (!from.includes(batch.status) && !restart) throw new AppError('conflict', busyMessage(batch.status))
         const set = prepare(batch)
-        const claimed = await claimBatch(scope, id, from, to, set)
+        const claimed = await claimBatch(scope, id, from, to, set, { orStuck: restart })
         if (!claimed) throw new AppError('conflict', 'This import changed just now. Reload and try again.')
         // Small work, or no job queue running (development before the migrate step, or an outage): in the request.
         const inline = small(claimed) || !jobs.isRunning()
@@ -166,7 +174,10 @@ export function importRoutes() {
       checkFields(kind, principal)
       const batches = await readSchool(c, async (scope) => {
         const rows = await listBatches(scope, kind, 10)
-        return Promise.all(rows.map((b) => apiBatch(scope, b)))
+        // The undo check (a scan of every reference to the batch's records) only for the latest committed batch: the
+        // one the dialog offers to undo. GET /imports/:kind/:id has it for any batch.
+        const latest = rows.find((b) => b.status === 'committed')
+        return Promise.all(rows.map((b) => (b === latest ? apiBatch(scope, b) : toApiBatch(b))))
       })
       return c.json(batches.map((b) => shown(kind, principal, b)))
     })
@@ -191,8 +202,8 @@ export function importRoutes() {
           expiresInSeconds: UPLOAD_LINK_SECONDS,
         })
         await audit(scope, auditContextOf(c), 'import.create', { type: 'import_batch', id }, null, {
+          // Not the file's name: it can name a person ("Rahul Sharma TC.xlsx"). The batch id finds it.
           kind,
-          fileName: input.fileName,
           sizeBytes: input.sizeBytes,
         })
         const ticket = {
@@ -230,14 +241,7 @@ export function importRoutes() {
           throw new AppError('bad_request', 'The uploaded file does not match what was described.')
         }
       }
-      return startStep(
-        c,
-        id,
-        ['uploading'],
-        'inspecting',
-        () => ({ problem: null }),
-        (b) => b.sizeBytes <= INLINE_MAX_BYTES,
-      )
+      return startStep(c, id, ['uploading'], 'inspecting', () => ({ problem: null }), smallFile)
     })
 
     r.post(
@@ -268,7 +272,7 @@ export function importRoutes() {
             if (problems.length) throw new AppError('bad_request', problems.join(' '), { details: problems })
             return { mapping: full, problem: null }
           },
-          (batch) => batch.sizeBytes <= INLINE_MAX_BYTES,
+          smallFile,
         )
       },
     )
@@ -282,7 +286,9 @@ export function importRoutes() {
         await loadBatch(scope, kind, id)
         return pageOfRows(scope, id, { errorsOnly: query.filter === 'errors', page: query.page, limit: query.limit })
       })
-      return c.json(hideFields(principal, { ...page, page: query.page, limit: query.limit }, PAY_FIELDS))
+      const hidePay = kind === 'staff' && !canSeeField(principal, 'salaries')
+      const items = page.items.map((row) => ({ ...row, errors: row.errors.map((e) => payProblem(e, hidePay)) }))
+      return c.json(hideFields(principal, { ...page, items, page: query.page, limit: query.limit }, PAY_FIELDS))
     })
 
     r.get(`${base}/:id/report`, gate(), validate('param', byId), async (c) => {
@@ -296,7 +302,7 @@ export function importRoutes() {
       const hidePay = kind === 'staff' && !canSeeField(principal, 'salaries')
       const visible = rows.map((row) => ({
         rowNo: row.rowNo,
-        errors: row.errors.map((e) => (hidePay && e.field === 'basicPay' ? { ...e, value: '' } : e)),
+        errors: row.errors.map((e) => payProblem(e, hidePay)),
       }))
       const columns = (batch.columns ?? []) as { index: number; header: string }[]
       const labelOf = (field: string) => {
@@ -358,7 +364,6 @@ export function importRoutes() {
           .where(eq(importBatches.id, id))
         await audit(scope, auditContextOf(c), 'import.undo', { type: 'import_batch', id }, null, {
           kind,
-          fileName: batch.fileName,
           ...deleted,
         })
         const after = shown(kind, principal, toApiBatch((await findBatch(scope, id))!))

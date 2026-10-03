@@ -20,6 +20,7 @@
 // reference the check didn't foresee makes the delete fail (23503) and the whole undo roll back.
 import { sql, type SQL } from 'drizzle-orm'
 import type { SchoolScope } from '../db/school-scope'
+import { parentAccountsOnlyThrough } from '../auth/users'
 import { createdRecords } from './batches'
 
 /** Tables a commit may create rows in, with the reason their being edited blocks an undo. */
@@ -157,6 +158,29 @@ export async function undoBlockers(scope: SchoolScope, batchId: string, records:
       reasons.push(
         (EDIT_REASONS[table] ?? ((k: number) => `${k} records in ${table} have been changed since the import.`))(n),
       )
+  }
+
+  // Links (no id of their own) edited after the commit: relation or primary flag.
+  if (records.links.length) {
+    const { rows } = await tx.execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM student_guardians r
+           JOIN unnest(${uuids(records.links.map((l) => l.studentId))}, ${uuids(records.links.map((l) => l.guardianId))})
+                AS mine(student_id, guardian_id) ON mine.student_id = r.student_id AND mine.guardian_id = r.guardian_id
+           WHERE r.updated_at > (SELECT committed_at FROM import_batches WHERE id = ${batchId})`,
+    )
+    const n = rows[0]?.n ?? 0
+    if (n)
+      reasons.push(
+        `${n} ${n === 1 ? 'parent’s relation has' : 'parents’ relations have'} been changed since the import.`,
+      )
+  }
+
+  // Parents who signed in through a guardian from this batch (no foreign key: sign-in links by phone).
+  const parents = await parentAccountsOnlyThrough(scope, records.ids.get('guardians') ?? [])
+  if (parents) {
+    reasons.push(
+      `${parents} ${parents === 1 ? 'parent has' : 'parents have'} signed in to School OS with a number from this import.`,
+    )
   }
 
   for (const fk of await foreignKeysInto(scope, tables)) {

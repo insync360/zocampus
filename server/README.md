@@ -694,14 +694,18 @@ Mobile") → **dry run** (`validate`: apply the mapping, check every row, match 
   the admin (students, staff) and the accountant (staff). A student import also needs `guardian_phones` (its rows and
   report show guardians' numbers). Pay (`basicPay` → `salaries`) is hidden from roles without the flag (rows, report,
   the column's sample), and they can't map or commit a pay column (403). Every write is idempotent (`Idempotency-Key`)
-  and audited: `import.create`, `import.commit` (counts per table), `import.undo` (rows deleted per table).
+  and audited: `import.create`, `import.commit` (counts per table), `import.undo` (rows deleted per table); never the
+  file's name, which can name a person. A role without `salaries` sees no pay at all: pay problems lose their value and
+  wording, and only columns matched to a non-pay field show their first value.
 - **Steps** move the batch `uploading → inspecting → mapped → validating → validated → committing → committed → undone`
   (`failed`: the file can't be read). A route claims a step with a conditional UPDATE; small work runs in the request
-  (files ≤ 64 KB, commits ≤ 300 rows: 200), larger work on the `import-batch` pg-boss queue (202; the job is enqueued in
+  (CSV files ≤ 64 KB, commits ≤ 300 rows: 200; an XLSX is always read by the job, since its compressed size says little
+  about the work), larger work on the `import-batch` pg-boss queue (202; the job is enqueued in
   the claim's transaction, its payload the batch id only), and the app polls `GET .../:id` (with `progress` while the job
   runs). With no job queue running, the work runs in the request. A step that fails puts the batch back (dry run →
   `mapped`, commit → `validated`, unreadable file → `failed`) with the reason in `problem`; it never throws to pg-boss,
-  so a step that would fail the same way isn't retried. Every step runs under `pg_advisory_xact_lock` on the batch.
+  so a step that would fail the same way isn't retried. A step with no sign of life for 15 minutes (its job died for
+  good) counts as stuck, and the request that starts that step starts it again. Every step runs under `pg_advisory_xact_lock` on the batch.
 - **Rules** (shared, unit-tested): Indian dates (`05/06/2012`, `5-6-12`, `05.06.2012`, `5 Jun 2012`, `June 5, 2012`,
   ISO, Excel serials; month-first dates are explained, not guessed), mobiles (any Indian format → E.164; numbers Excel
   shortened to `9.84502E+09` are explained), gender words, rupees to paise, class and section in one column or two
@@ -709,7 +713,10 @@ Mobile") → **dry run** (`validate`: apply the mapping, check every row, match 
   file (admission number, APAAR ID, roll number in a section, the same name and date of birth; staff: employee id,
   mobile, email) flag every row involved. Against the school's records: the same admission number for the same student
   (name and date of birth) is `existing` and left alone, any other clash an error; a guardian with the same name and
-  number already on file is linked, not created again, and siblings in the file share one guardian. Blank admission
+  number already on file is linked, not created again, and siblings in the file share one guardian. A row with no
+  admission number that matches a student on file by name and date of birth (staff: no employee id, same name and
+  joining date) is `existing` too, so a sheet imported twice adds its people once. Numbers with a run of more than 9
+  digits are refused (the series counts in plain numbers). Blank admission
   numbers, employee ids and roll numbers take the next in the school's series at commit.
 - **The commit checks again.** In its own transaction, under the `people.students` / `people.staff` series lock, it
   re-runs the rules over the stored rows against the records as they are then; if a row the dry run passed no longer
@@ -722,14 +729,16 @@ Mobile") → **dry run** (`validate`: apply the mapping, check every row, match 
   tables is found from `pg_constraint`, so a later module's tables (attendance, fee entries, marks) are covered without a
   code change. Today that means an office note, health record or document; a move to another section (a new
   enrolment); a guardian also linked to a student from elsewhere (a later import); a class teacher, a reporting line, a
-  document or an invite for imported staff. Or (2) one of them was edited after the commit (`updated_at >
+  document or an invite for imported staff; a parent who has signed in with an imported guardian's number (sign-in links
+  by phone, so this is checked by name in `src/auth/users.ts`). Or (2) one of them was edited after the commit,
+  links included (0009 gives `student_guardians` an `updated_at`) (`updated_at >
 committed_at`, compared in SQL, to the microsecond). The undo locks the records (`FOR UPDATE`) before checking,
   deletes children first, clears the batch's records and marks it `undone`; an undone batch can be checked and
   committed again. The foreign keys are the last guard.
 - **Reading files** (`src/imports/csv.ts`, `xlsx.ts`), **no new dependency**: CSV per RFC 4180 (quotes, line breaks in
   quotes, `,` `;` or tab, UTF-8, UTF-16 with a BOM, Windows-1252), one pass. XLSX: the ZIP's central directory read by
   hand and each part inflated with Node's `zlib.inflateRawSync` with `maxOutputLength` equal to the size it declares
-  (≤ 32 MB a part, 64 MB in all), so a zip bomb (a part that inflates past what it says, or past the budget) is refused
+  (≤ 16 MB a part, 24 MB in all, and at most 20,000 `<row>` elements scanned, blank ones included), so a zip bomb (a part that inflates past what it says, or past the budget) is refused
   as damaged; encrypted parts, ZIP64, more than 2,000 parts, old `.xls` files and any `<!DOCTYPE` or `<!ENTITY` are
   refused. The XML is scanned with `indexOf` inside bounded slices (linear whatever the markup; tested on hostile
   input), reading only the workbook, its relationships, the first visible sheet and the shared strings; formulas are
@@ -739,7 +748,7 @@ committed_at`, compared in SQL, to the microsecond). The undo locks the records 
 **Migration 0009** (`0009_imports.sql`; 0008 is the parallel Prompt 8 branch's) adds `import_batches` (kind, status,
 file, mapping, counts, progress, problem, who and when for each step; `kind` already allows `opening_balances` and
 `marks`, and `params` holds a kind's own options), `import_rows` (each row's verdict, replaced by every dry run) and
-`import_records` (what a commit created, by table). School tables with forced RLS, `school_id`-leading keys, composite
+`import_records` (what a commit created, by table), and an `updated_at` (with its trigger) on `student_guardians`. School tables with forced RLS, `school_id`-leading keys, composite
 foreign keys to their batch, covered by the leak suite (fixture rows for both schools). `app_user` may delete rows (dry
 runs replace them, an undo clears the records, the seed's `--reset` deletes a school's); no route deletes a batch.
 **Run `npm run db:migrate`** after pulling: it applies 0009 and creates the `import-batch` queue (until then the app

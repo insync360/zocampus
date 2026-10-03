@@ -54,6 +54,10 @@ const PREVIEW: Record<ImportKind, { headers: string[]; name: (c: Record<string, 
 
 const listKey = (kind: ImportKind) => (kind === 'students' ? peopleKeys.students : peopleKeys.staffList)
 
+/** What to say when a step's answer isn't the one hoped for: still running (polling gave up), or its problem. */
+const stepProblem = (batch: ApiImportBatch, fallback: string) =>
+  IMPORT_BUSY_STATUSES.includes(batch.status) ? 'This is taking longer than usual. Try again in a few minutes.' : (batch.problem ?? fallback)
+
 /**
  * Import from Excel for a signed-in school (Prompt 10): the same three steps and look as the demo's dialog, on the API.
  * Upload sends the file to storage and the server reads it; Match columns starts from the server's guess; Preview shows
@@ -117,7 +121,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
       const read = await settle(await importsApi.uploaded(kind, ticket.batch.id))
       setBatch(read)
       setMapping(read.mapping ?? {})
-      if (read.status === 'failed') setError(read.problem ?? 'The file couldn’t be read.')
+      if (read.status !== 'mapped') setError(stepProblem(read, 'The file couldn’t be read.'))
     } catch (e) {
       setError(actionErrorMessage(e))
       setFileName(null)
@@ -146,7 +150,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
       const checked = await settle(await importsApi.validate(kind, batch.id, full))
       setBatch(checked)
       if (checked.status !== 'validated') {
-        setError(checked.problem ?? 'The rows couldn’t be checked. Try again.')
+        setError(stepProblem(checked, 'The rows couldn’t be checked. Try again.'))
         return
       }
       setErrorsOnly(false)
@@ -191,7 +195,7 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
       const done = await settle(await importsApi.commit(kind, batch.id))
       setBatch(done)
       if (done.status !== 'committed') {
-        setError(done.problem ?? 'The import didn’t finish. Try again.')
+        setError(stepProblem(done, 'The import didn’t finish. Try again.'))
         return
       }
       await queryClient.invalidateQueries({ queryKey: listKey(kind) })
@@ -219,7 +223,9 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
     }
   }
 
-  const busy = Boolean(working) || (batch ? IMPORT_BUSY_STATUSES.includes(batch.status) : false)
+  // Busy while this dialog is waiting on a step. A step still running on the server after polling gave up doesn't
+  // lock the dialog: it can be closed, or the step tried again (the server restarts a step that is stuck).
+  const busy = Boolean(working)
   const progress = batch?.progress && batch.progress.total ? ` · ${Math.round((batch.progress.done / batch.progress.total) * 100)}%` : ''
   const counts = batch?.counts
   const required = requiredFields(kind)
@@ -338,12 +344,12 @@ export function ServerImportDialog({ kind, open, onOpenChange }: { kind: ImportK
             {last && (
               <p className="text-xs text-ink3">
                 Last import: {last.fileName} · {formatNumber(last.created?.[kind] ?? 0)} {def.noun.many}.{' '}
-                {last.undo?.allowed ? (
+                {!last.undo ? null : last.undo.allowed ? (
                   <button type="button" className="rounded-sm font-semibold text-role hover:underline" onClick={() => setConfirmUndo(true)}>
                     Undo it
                   </button>
                 ) : (
-                  <span>It can’t be undone: {last.undo?.reasons.join(' ')}</span>
+                  <span>It can’t be undone: {last.undo.reasons.join(' ')}</span>
                 )}
               </p>
             )}

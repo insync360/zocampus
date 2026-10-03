@@ -98,7 +98,14 @@ CREATE TABLE import_records (
 -- Which import created a record (a later profile badge, and support).
 CREATE INDEX import_records_entity_idx ON import_records (school_id, entity_table, entity_id);
 
--- ── 4. updated_at, isolation, grants ─────────────────────────────────────────────────────────────────────────────────
+-- ── 4. Links between students and guardians get an updated_at ───────────────────────────────────────────────────
+-- An undo must not throw away an edit made after the import, and a link's relation or primary flag can be edited
+-- (PATCH /guardians/:id). Expand-only: existing rows take the time of this migration.
+ALTER TABLE student_guardians ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+CREATE TRIGGER student_guardians_updated_at BEFORE UPDATE ON student_guardians
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- ── 5. updated_at, isolation, grants ─────────────────────────────────────────────────────────────────────────────────
 
 CREATE TRIGGER import_batches_updated_at BEFORE UPDATE ON import_batches
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
