@@ -1,0 +1,18 @@
+# Check out every text file with LF line endings on every OS. Shell scripts, user data and workflow
+# files break with CRLF, and tests compare file contents (core.autocrlf=true on Windows would rewrite them).
+* text=auto eol=lf
+
+# Binary files: never touch.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.xlsx binary
+*.pdf binary
+*.zip binary
+*.tgz binary
