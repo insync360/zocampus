@@ -282,6 +282,8 @@ bash scripts/deploy/migrate-remote.sh "release/server-$(git rev-parse HEAD).tgz"
 
 `--as master` reads the secret ARN from `/school-os/<env>/infra/db_master_secret_arn` and the password from Secrets Manager, passes it to `migrate.js` in its environment only (never printed or written), and signs in over the same verified TLS. 0002 grants `rds_iam` to the three roles (so from then on they can sign in only with IAM tokens) and makes the master user a member of `migrator`. Run it from the commit that is about to be deployed (or any later one); the deploy's own Migrate step then finds the database up to date.
 
+**After 0002 the master's password no longer works.** RDS honours nested `rds_iam` membership, and the master is now a member of `migrator`, which is a member of `rds_iam`: from the moment 0002 commits, RDS accepts only IAM tokens for the master. The first run is unaffected because the whole migrate step (the SQL migrations, then pg-boss's install) runs on its one connection, opened before 0002. Any later run that needs the master uses `--as master-iam` (an IAM token for the master, minted with the operator's credentials). The Secrets Manager password stays as a record, not a way in. (Staging's first run, on 3 Oct 2026, hit this: an earlier build opened a second connection for pg-boss, which was refused with 28P01/28000 after the SQL migrations had applied. Finish it with `--as master-iam`.)
+
 ### Switching an environment to IAM sign-in (the change that added all this)
 
 The change is safe in any order: Parameter Store keeps the old `DATABASE_URL` for one release cycle (the old build still boots with it; the new build ignores it with a warning), and the new `DB_*` parameters mean nothing to the old build. What has to come first is the database: **IAM authentication must be on and the roles must exist** before the new build can sign in. Terraform can only modify RDS while the instance is running (staging: 09:00–21:00 IST).
@@ -301,6 +303,28 @@ The change is safe in any order: Parameter Store keeps the old `DATABASE_URL` fo
 4. Promote the IAM build to production (it must be staging's verified build). Its Migrate step finds the database up to date.
 5. Check `/api/health/ready` on production. Do not roll back to a release from before this change (`release.sh compatible` refuses it). Note that the automatic rollback after a failed rollout (`recover-rollout.sh`) goes back to the previous release unconditionally, which for this first IAM promotion is a pre-IAM build: it boots (the kept `DATABASE_URL`) but can't sign in, so fix forward rather than relying on it.
 6. One release later, remove `DATABASE_URL` (the TODO in `infra/modules/params/main.tf`).
+
+## Seeding staging
+
+Staging's database starts with no schools (`GET /api/v1/auth/school` → 404 `school_not_found` while `DEFAULT_SCHOOL=aarambh`). An operator loads the demo school, **Aarambh Public School**, and the five demo staff sign-ins (Priya, Meera, Ramesh, Shalini, Mary) with `scripts/ops/seed-remote.sh`, from their own machine:
+
+```sh
+# Needs what the first migration needs: bash (Git Bash on Windows), Node 22, the AWS CLI v2, the Session Manager plugin.
+export AWS_PROFILE=zocampus && aws sso login
+npm ci && npm run server:build
+bash scripts/deploy/package-server.sh "$(git rev-parse HEAD)" release      # release/server-<sha>.tgz
+# While staging is up (09:00-21:00 IST), with the migrations applied (the deploy did that):
+bash scripts/ops/seed-remote.sh "release/server-$(git rev-parse HEAD).tgz" staging
+# Check: GET https://<staging domain>/api/v1/auth/school -> 200 with Aarambh
+```
+
+- **What runs.** The release's own `dist/seed.js --demo-school-only` (the seed CLI, bundled by `server/scripts/build.mjs` with `server/db/seed/aarambh.json` embedded, as the migrations are), through the same SSM tunnel, verified TLS and allowlisted node environment as the migrate step (`scripts/deploy/lib/tunnel.sh`, shared with `migrate-remote.sh`). It loads the `schools` row as `platform_app` (`withPlatform`) and everything else as `app_user` (`withSchool`, through RLS), exactly as the API would.
+- **Sign-in.** `app_user` and `platform_app` are both `rds_iam` (migration 0002), so each gets its own IAM token, minted by the script with `aws rds generate-db-auth-token` and the operator's credentials, in a file node reads per connection (re-minted every `TOKEN_REFRESH_SECONDS`). node gets no `AWS_*` variables and a throwaway `HOME`.
+- **Who can run it.** The operator's SSO role (AdministratorAccess) may `rds-db:connect` as any database user. **The deploy role cannot and must not**: it may sign in only as `migrator` (`infra/modules/github-oidc`), and seeding is never part of a deploy. The script refuses to run in GitHub Actions. The app servers' role may sign in only as `app_user`.
+- **The demo password.** Read from the SecureString `/school-os/staging/ops/DEMO_STAFF_PASSWORD` (outside `/app/`, so the API never has it; `create_demo_password` in Terraform) with `--with-decryption` and the operator's credentials, with the Windows CLI's carriage returns removed. It reaches node only in its environment: never printed, never on a command line. Sign in on staging as one of the five staff with their email from `server/db/seed/aarambh.json` and that password (read it with `aws ssm get-parameter --with-decryption`).
+- **Re-running is safe**: every row is an upsert on a stable id (only `updated_at` moves; one `seed.load` audit entry is added). Rotating the password (`demo_password_version`) needs a re-run. `--reset` (staging only) deletes Aarambh's rows and reloads them in one transaction; the `schools` row and the audit log stay.
+- **Production.** Refused unless `--production-demo-school` is given; then it loads Aarambh (the permanent demo tenant, PLAT-8) with `APP_ENV=production` and **never** demo sign-ins: the script doesn't read `/ops/` there, and `seed.js` refuses a `DEMO_STAFF_PASSWORD` in production anyway. `--reset` is refused there. Any other environment name is refused, and so are `ASG_NAME`, `DB_TUNNEL_DOCUMENT` and `PARAM_ROOT` (the group, tunnel and parameters always follow the environment name the guards checked). Production applies and seeds need the user's approval.
+- Exit codes: 0 seeded, 1 failure (a `28P01`/`28000` in the log means the sign-in was rejected: check `rds-db:connect` for both users), 2 bad usage or a refused environment, 3 no app server running (staging is off 21:00–09:00 IST).
 
 ## Time limits
 

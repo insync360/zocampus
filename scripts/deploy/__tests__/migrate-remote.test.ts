@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
@@ -28,6 +28,11 @@ const MASTER_PASSWORD = 'Sup3r-secret-master-pw'
 const IAM_TOKEN = `${DB_HOST}:5432/?Action=connect&DBUser=migrator&X-Amz-Signature=fake`
 
 const FAKE_AWS = `#!/usr/bin/env bash
+# FAKE_CRLF: answer like the Windows AWS CLI (aws.exe under Git Bash), which ends every output line with CRLF.
+# (bash builtins, not sed: MSYS sed drops carriage returns.)
+if [[ -n "\${FAKE_CRLF:-}" ]]; then
+  exec > >(while IFS= read -r line || [[ -n "$line" ]]; do printf '%s\\r\\n' "$line"; done)
+fi
 echo "aws $*" >>"$FAKE_LOG"
 echo "msys: MSYS_NO_PATHCONV=\${MSYS_NO_PATHCONV:-} MSYS2_ARG_CONV_EXCL=\${MSYS2_ARG_CONV_EXCL:-}" >>"$FAKE_LOG"
 case "$1 $2" in
@@ -156,9 +161,10 @@ function run(
   { dir, bin }: { dir: string; bin: string },
   args: string[],
   env: Record<string, string> = {},
+  { cwd = dir, script = join(DEPLOY_DIR, 'migrate-remote.sh') }: { cwd?: string; script?: string } = {},
 ): { status: number | null; stdout: string; stderr: string; log: string; out?: Record<string, unknown> } {
-  const result = spawnSync(BASH, ['-c', PREPEND_FAKES, join(DEPLOY_DIR, 'migrate-remote.sh'), ...args], {
-    cwd: dir,
+  const result = spawnSync(BASH, ['-c', PREPEND_FAKES, script, ...args], {
+    cwd,
     encoding: 'utf8',
     timeout: 60_000,
     env: {
@@ -392,6 +398,63 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('migrate.js failed (exit 1)')
     expect(await portIsClosed(Number(result.out!.DB_TUNNEL_PORT))).toBe(true)
+  }, 90_000)
+
+  // Regression (staging bootstrap, 3 Oct 2026): aws.exe's CRLF output put a \r into DB_HOST and DB_NAME.
+  it('copes with CRLF output from the Windows AWS CLI: every captured value is clean', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { FAKE_CRLF: '1' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.out).toMatchObject({
+      DB_HOST,
+      DB_PORT: '5432',
+      DB_NAME: 'school_os',
+      MIGRATION_DB_USER: 'migrator',
+      tokenFirst: IAM_TOKEN, // the token file holds no \r
+      password: 'token-file',
+    })
+    expect(JSON.stringify(result.out)).not.toContain('\\r')
+    // The instance id and the SSM session id came through clean too.
+    expect(result.log).toMatch(/--target i-0abc123 --document-name/)
+    expect(result.log).toMatch(/terminate-session --region ap-south-1 --session-id gha-test-0abc123def$/m)
+    expect(result.log).not.toContain('\r')
+
+    const master = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master'], { FAKE_CRLF: '1' })
+    expect(master.status, master.stderr).toBe(0)
+    expect(master.out).toMatchObject({ MIGRATION_DB_USER: 'school_os_admin', password: 'master' })
+  }, 90_000)
+
+  it('--as master-iam signs the master in with an IAM token (its password stops working once 0002 commits)', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master-iam'], { FAKE_CRLF: '1' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.log).toContain(
+      `aws rds generate-db-auth-token --region ap-south-1 --hostname ${DB_HOST} --port 5432 --username school_os_admin`,
+    )
+    expect(result.out).toMatchObject({
+      MIGRATION_DB_AUTH: 'password',
+      MIGRATION_DB_USER: 'school_os_admin',
+      password: 'token-file',
+      passwordInEnv: false,
+      awsVariables: [],
+    })
+    expect(result.stdout + result.stderr).not.toContain(MASTER_PASSWORD)
+  }, 90_000)
+
+  // Regression: the deploy workflow runs it as `bash scripts/deploy/migrate-remote.sh` from the repo root, so the
+  // shared lib must be found from a relative, forward-slash path too (not only the absolute ones above).
+  it('finds its shared lib when invoked by a relative path from the repo root (as the deploy workflow does)', () => {
+    const ctx = setup()
+    const result = run(
+      ctx,
+      // Relative too: GNU tar reads "C:/..." as a remote host.
+      [relative(join(DEPLOY_DIR, '..', '..'), join(ctx.dir, `server-${SHA}.tgz`)).replace(/\\/g, '/'), 'test'],
+      {},
+      {
+        cwd: join(DEPLOY_DIR, '..', '..'),
+        script: 'scripts/deploy/migrate-remote.sh',
+      },
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.out).toMatchObject({ MIGRATION_DB_USER: 'migrator', password: 'token-file' })
   }, 90_000)
 
   it('rejects bad usage', () => {

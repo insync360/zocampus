@@ -51,7 +51,8 @@ async function main() {
     )
 
     // pg-boss's schema, queues and schedules, as migrator, so the app's database user needs no DDL rights.
-    await installJobs({ admin: pool, connection })
+    // On the migrate pool's own connection (one sign-in for the whole step).
+    await installJobs({ admin: pool })
     log.info({ queues: Object.values(JOB_SCHEDULES).map((j) => j.name) }, 'job queue schema and queues are up to date')
 
     // Only when NODE_ENV says development or test explicitly (the local .env and CI do); never by default.
