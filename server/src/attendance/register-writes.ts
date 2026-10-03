@@ -32,13 +32,20 @@ export interface AttendanceActor {
   name: string
 }
 
-export async function attendanceActor({ tx }: SchoolScope, userId: string): Promise<AttendanceActor> {
+/**
+ * The actor for a write: their staff record here when they have one (its name), else `accountName`, the name on their
+ * account (the route reads it through the sign-in module; identity tables stay with src/auth).
+ */
+export async function attendanceActor(
+  { tx }: SchoolScope,
+  userId: string,
+  accountName: string,
+): Promise<AttendanceActor> {
   const { rows } = await tx.execute<{ id: string; name: string }>(
     sql`SELECT id, name FROM staff WHERE user_id = ${userId} ORDER BY id LIMIT 1`,
   )
   if (rows[0]) return { userId, staffId: rows[0].id, name: rows[0].name }
-  const { rows: people } = await tx.execute<{ name: string }>(sql`SELECT name FROM users WHERE id = ${userId}`)
-  return { userId, staffId: null, name: people[0]?.name?.trim() || 'School staff' }
+  return { userId, staffId: null, name: accountName.trim() || 'School staff' }
 }
 
 /** A register's date must have come, fall in its section's academic year, and name a period of the bell schedule. */

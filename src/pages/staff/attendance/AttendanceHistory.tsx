@@ -36,6 +36,8 @@ import {
 } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import { LoadGate } from '@/data/LoadGate'
+import { useAttendanceHistoryLoader } from '@/data/attendance/loaders'
 
 const TABS = ['classes', 'mine'] as const
 type Tab = (typeof TABS)[number]
@@ -43,7 +45,17 @@ type Tab = (typeof TABS)[number]
 /** /staff/attendance: the teacher's class registers and own check-ins. Other staff roles keep the placeholder. */
 export default function AttendanceHistory() {
   const role = useSession((s) => s.currentRole)
-  return role === 'teacher' ? <TeacherAttendance /> : <PlaceholderPage />
+  return role === 'teacher' ? <LoadedTeacherAttendance /> : <PlaceholderPage />
+}
+
+/** Prompt 13: in an API session the last 30 school days of registers load first. */
+function LoadedTeacherAttendance() {
+  const loader = useAttendanceHistoryLoader()
+  return (
+    <LoadGate loader={loader}>
+      <TeacherAttendance />
+    </LoadGate>
+  )
 }
 
 function TeacherAttendance() {

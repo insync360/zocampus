@@ -86,3 +86,36 @@ follows the same steps, so screens barely change and demos still run offline. Th
 - Teacher remarks (`studentRemarks`) and certificates are still on the mock store.
 - Uploads from the browser to S3 need CORS on the bucket for the app's origin (infrastructure).
 - Remove `src/data/people/bridge.ts` once no screen reads people-keyed data from the mock.
+
+## Attendance (Prompt 13): offline writes and cross-module selectors
+
+The second module to move (`src/data/attendance/*`, `src/store/attendanceCache.ts`), and the first with a write that
+must survive a dropped connection. What later modules can reuse:
+
+- **The offline queue** (`src/data/attendance/queue.ts`): a write that gets no answer (offline, a network error, a 5xx,
+  `idempotency_in_progress`, 401/429) is saved in IndexedDB with the `Idempotency-Key` it was first sent with, and
+  resent with that key on `online`, on every app open, when the signed-in person changes, and every 30 s while anything
+  waits (`offline.ts`, installed from `main.tsx`). Only the person who saved an entry sends it (filtered by user and
+  school, and the flush stops if the session changes mid-way). A final answer (a 409 "someone else did it", a 4xx)
+  drops the entry and tells the user. The server side is a durable key on the record (`submission_key`), so a resend
+  after the 24-hour key store has forgotten the key still finds the first write.
+- **Pending records in selectors:** a queued submission shows through the same selectors with `pending: true`
+  (`getPeriodRegister`), and `getPendingSubmission` lets a screen say "Saved on this phone, will send when online".
+- **"Can the cache answer?"** Register selectors first ask whether the cache knows the answer (the day was loaded, or
+  the register was opened here). If not, the demo school falls back to the mock (the console still marks on the mock
+  until Prompt 14), and any other school gets the cache's honest nothing.
+- **Fields from a module still on the mock** (student leave, until Prompt 14) merge in for the demo school only; the
+  server keeps a named seam (`server/src/attendance/leave.ts`) for the module to fill.
+- **Actions named for what they do** when the API's call shape differs from the store's: the screen called
+  `saveAttendance` plus `recordAttendanceCorrection` for a correction; the API takes one call with a reason, so the
+  actions are `submitAttendance` and `correctAttendance` (the mock side runs the old store actions).
+
+Known gaps after Prompt 13:
+
+- A teacher marks her class-teacher sections (and reads and corrects registers she submitted elsewhere) until Prompt 12
+  widens her scope to the sections she teaches, so in an API session Priya's P7 9-B and P8 8-A show "Class not found".
+- `/staff/attendance` → My classes lists her sections' registers plus the ones she submitted; the mock also listed the
+  other teachers' registers in 9-B and 8-A.
+- The history's registers carry the time they were marked; the mock's history had none ("—").
+- My attendance (staff check-ins), the console's attendance and the parent's calendar are still on the mock
+  (Prompt 14). Absent alerts to parents are Prompt 15's push, so the toast's "Parents notified" is still the mock's copy.

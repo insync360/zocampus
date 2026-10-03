@@ -21,6 +21,7 @@ import { Hono } from 'hono'
 import { can, type Action, type PermissionRecord } from '@shared/permissions'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
+import { findUserById } from '../auth/users'
 import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor, type ListScope } from '../http/permission'
@@ -84,6 +85,11 @@ async function checkRegister(c: Context<AppEnv>, scope: SchoolScope, action: Act
   }
   await authorize(c, action, await registerRecord(c, action, ref))
   return ref
+}
+
+/** The name on the signed-in person's account (for someone with no staff record here). */
+async function accountNameOf(c: Context<AppEnv>): Promise<string> {
+  return (await findUserById(c.var.deps.db, auditContextOf(c).actorId))?.name ?? ''
 }
 
 async function registerFilter(c: Context<AppEnv>, scope: ListScope): Promise<RegisterFilter> {
@@ -158,9 +164,10 @@ export function attendanceRoutes() {
       const { clock } = c.var.deps
       const key = c.var.idempotencyClaim?.key
       if (!key) throw new AppError('idempotency_key_required', 'Send an Idempotency-Key with every submission.')
+      const accountName = await accountNameOf(c)
       const { register, created } = await withSchoolFor(c, async (scope) => {
         const section = await checkSection(c, scope, 'attendance.edit', input.sectionId)
-        const actor = await attendanceActor(scope, auditContextOf(c).actorId)
+        const actor = await attendanceActor(scope, auditContextOf(c).actorId, accountName)
         const result = await submitRegister(scope, clock, actor, section, input, key)
         if (result.created) {
           await audit(
@@ -189,9 +196,10 @@ export function attendanceRoutes() {
       const { id } = c.req.valid('param')
       const input = c.req.valid('json')
       const { clock } = c.var.deps
+      const accountName = await accountNameOf(c)
       const register = await withSchoolFor(c, async (scope) => {
         const ref = await checkRegister(c, scope, 'attendance.edit', id)
-        const actor = await attendanceActor(scope, auditContextOf(c).actorId)
+        const actor = await attendanceActor(scope, auditContextOf(c).actorId, accountName)
         const result = await correctRegister(scope, clock, actor, ref, input)
         await audit(
           scope,

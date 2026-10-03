@@ -1,9 +1,10 @@
 // The app's one TanStack Query client (Prompt 9). Loaders use it to fetch; mutations invalidate its queries so the
-// screens refresh. When the person, role or school changes (sign-in, sign-out, a role switch), the query cache and the
-// people cache are cleared, so nobody sees the previous session's records.
+// screens refresh. When the person, role or school changes (sign-in, sign-out, a role switch), the query cache, the
+// people cache and the attendance cache are cleared, so nobody sees the previous session's records.
 import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { usePeopleCache } from '@/store/peopleCache'
+import { useAttendanceCache } from '@/store/attendanceCache'
 import { useSession } from '@/store/session'
 
 /** Retry a failed load once, but never a refusal (4xx): asking again gets the same answer. */
@@ -44,5 +45,6 @@ export function clearCachesOnSessionChange(): void {
     void queryClient.cancelQueries()
     queryClient.clear()
     usePeopleCache.getState().reset()
+    useAttendanceCache.getState().reset()
   })
 }
