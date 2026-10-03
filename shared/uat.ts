@@ -10,6 +10,7 @@
 // "Live: real messages and real payments"), and Handover → UAT is an allowed back-step precisely because nothing
 // irreversible has happened yet.
 import type { LifecycleState } from './lifecycle'
+import type { DeliveryStatus } from './messaging'
 
 export const TEST_MODES = ['uat', 'handover', 'training'] as const
 export type TestMode = (typeof TEST_MODES)[number]
@@ -49,12 +50,17 @@ export const MESSAGE_PURPOSES = [
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 
-/** What happened to a message (message_log.status). */
+/**
+ * What happened to a message (message_log.status). suppressed_staging (Prompt 21): on staging (APP_ENV=staging), a
+ * real SMS, WhatsApp or email adapter delivers only to the deployment's OUTBOUND_ALLOWLIST; anyone else is suppressed,
+ * whatever the school's state (the demo school is live on staging, and staging must never reach a real person).
+ */
 export const MESSAGE_STATUSES = [
   'delivered',
   'suppressed_uat',
   'suppressed_channel_off',
   'suppressed_cap',
+  'suppressed_staging',
   'failed',
 ] as const
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
@@ -64,6 +70,7 @@ export const MESSAGE_STATUS_LABEL: Record<MessageStatus, string> = {
   suppressed_uat: 'Suppressed (UAT)',
   suppressed_channel_off: 'Suppressed (channel off)',
   suppressed_cap: 'Suppressed (monthly cap)',
+  suppressed_staging: 'Suppressed (staging)',
   failed: 'Failed',
 }
 
@@ -107,9 +114,9 @@ export function routeMessage(
 }
 
 /**
- * Whether one more paid message fits the school's monthly cap (paise). A cap of 0 means no paid messaging (Settings:
- * "SMS and WhatsApp stop at this cost in a month"). Until usage is tracked (Prompt 22, messaging costs), spent is 0,
- * so only a zero cap stops sends.
+ * Whether the school's monthly cap (paise) still has room: a cap of 0 means no paid messaging (Settings: "SMS and
+ * WhatsApp stop at this cost in a month"). spent is the month's billed amount from message_log (Prompt 21); the
+ * gateway also checks each message's own billed estimate (shared/messaging.ts capAllowsSend).
  */
 export function capAllows(capPaise: number, spentThisMonthPaise: number): boolean {
   return capPaise > 0 && spentThisMonthPaise < capPaise
@@ -167,6 +174,13 @@ export interface MessageLogEntry {
   /** The school's test mode when it was sent (null: not in test mode). */
   testMode: TestMode | null
   batchId: string | null
+  /** Prompt 21: the template used, the provider that took it, and what the provider reported since. */
+  templateKey: string | null
+  provider: string | null
+  deliveryStatus: DeliveryStatus | null
+  /** The provider's cost and what the school is billed (cost plus markup; 0 for codes, invites and free channels). */
+  providerCostPaise: number
+  billedPaise: number
 }
 
 export interface MessageLogPage {

@@ -1,12 +1,21 @@
-// Builds the outbound messaging for a process (createRuntime, and the unit-test app): the one gateway, over the log
-// transport for every channel (the SMS, WhatsApp and email adapters arrive in Prompt 21) except push when
-// PUSH_DELIVERY=webpush (Prompt 15: web push with the server's VAPID keys), and the dev outbox outside production.
+// Builds the outbound messaging for a process (createRuntime, and the unit-test app): the one gateway, with a transport
+// per channel:
+//   push      web push when PUSH_DELIVERY=webpush (Prompt 15), else the logging stub;
+//   email     Amazon SES when wired (Prompt 21: production, EMAIL_PROVIDER=ses, EMAIL_PROVIDER_APPROVED=true), else the
+//             logging stub;
+//   sms       a DLT provider's adapter when wired (none is built: no provider is chosen yet), else the logging stub;
+//   whatsapp  likewise;
+// the dev outbox outside production, staging's OUTBOUND_ALLOWLIST, and the delivery callback verifiers
+// (routes/messaging-callbacks.ts): the log stub's outside production, and each wired provider's.
 import type { Config } from '../config'
 import type { Database } from '../db/pool'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import { MessageGateway } from './gateway'
+import { messagingKeys } from './mask'
 import { DevOutbox } from './outbox'
+import { LogCallbackVerifier, type CallbackVerifier } from './providers'
+import { SesEmailTransport } from './ses'
 import { LogTransport, WebPushTransport, type Transport } from './transports'
 
 export interface Messaging {
@@ -15,18 +24,45 @@ export interface Messaging {
   outbox: DevOutbox | undefined
   /** The VAPID public key browsers subscribe with (GET /api/v1/push/config), or null when push isn't configured. */
   pushPublicKey: string | null
+  /** Delivery callback verifiers by provider name (POST /api/webhooks/messaging/:provider). */
+  callbacks: ReadonlyMap<string, CallbackVerifier>
 }
 
 export function createMessaging(config: Config, log: Logger, clock: Clock, db: Database): Messaging {
   const outbox = config.nodeEnv === 'production' ? undefined : new DevOutbox()
   const transport = new LogTransport(log, outbox, () => clock.now(), config.auth.logCodes)
+  const keys = messagingKeys(config.auth.secret)
   const { delivery, vapid } = config.push
-  const channelTransports: { push?: Transport } =
-    delivery === 'webpush' && vapid && config.nodeEnv !== 'test' ? { push: new WebPushTransport(vapid) } : {}
+  const channelTransports: Partial<Record<'push' | 'email' | 'sms' | 'whatsapp', Transport>> = {}
+  if (delivery === 'webpush' && vapid && config.nodeEnv !== 'test') channelTransports.push = new WebPushTransport(vapid)
+  // Never outside production: toMessagingConfig leaves email unset there, and this checks again.
+  if (config.messaging.email && config.nodeEnv === 'production') {
+    channelTransports.email = new SesEmailTransport({ settings: config.messaging.email, now: () => clock.now() })
+  }
+  // SMS and WhatsApp: no adapter is built yet (messaging-config.ts BUILT_*_PROVIDERS is empty, so config.messaging.sms
+  // and .whatsapp are always unset). An approved provider's adapter is constructed here, as SmsTransport(provider).
+  const callbacks = new Map<string, CallbackVerifier>()
+  if (config.nodeEnv !== 'production') callbacks.set('log', new LogCallbackVerifier(keys.logCallback))
+  const outboundAllowlist = config.messaging.outboundAllowlist
+  if (outboundAllowlist && (channelTransports.email || channelTransports.sms || channelTransports.whatsapp)) {
+    log.info(
+      { phones: outboundAllowlist.phones.length, emails: outboundAllowlist.emails.length },
+      'staging: real SMS, WhatsApp and email go only to OUTBOUND_ALLOWLIST',
+    )
+  }
   return {
-    gateway: new MessageGateway({ db, transport, channelTransports, log, now: () => clock.now() }),
+    gateway: new MessageGateway({
+      db,
+      transport,
+      channelTransports,
+      log,
+      now: () => clock.now(),
+      recipientKey: keys.recipient,
+      outboundAllowlist,
+    }),
     outbox,
     pushPublicKey: vapid?.publicKey ?? null,
+    callbacks,
   }
 }
 

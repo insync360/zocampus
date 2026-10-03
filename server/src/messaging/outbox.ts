@@ -14,6 +14,8 @@ export interface OutboxEntry {
   title?: string
   tag?: string
   schoolName?: string
+  /** The platform template it went as (Prompt 21), by key. */
+  template?: string
   at: string
 }
 

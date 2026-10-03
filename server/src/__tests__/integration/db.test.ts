@@ -77,6 +77,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'otp_challenges',
       'platform_audit',
       'platform_enrolments',
+      'platform_message_templates',
       'platform_sessions',
       'platform_users',
       'push_subscriptions',

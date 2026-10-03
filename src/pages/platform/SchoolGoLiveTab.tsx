@@ -19,6 +19,7 @@ const STATUS_VARIANT: Record<MessageStatus, 'good' | 'warn' | 'bad'> = {
   suppressed_uat: 'warn',
   suppressed_channel_off: 'warn',
   suppressed_cap: 'warn',
+  suppressed_staging: 'warn',
   failed: 'bad',
 }
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
