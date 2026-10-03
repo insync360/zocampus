@@ -146,9 +146,11 @@ export class WebPushTransport implements Transport {
         typeof body === 'string' && body ? `${body.length}-byte answer` : undefined,
       ].filter((x): x is string => typeof x === 'string')
       const message = `web push failed${detail.length ? ` (${detail.join(', ')})` : ''}`
-      if (typeof status === 'number' && status >= 400 && status < 500 && status !== 429) {
-        throw new DeliveryRefusedError(message)
-      }
+      // Transient: 408, 429, 5xx, and a network failure (it carries a system error code such as ECONNRESET). Anything
+      // else, including an error before any request (e.g. web-push rejecting a key), would fail the same way again.
+      const networkCode = typeof (error as { code?: unknown }).code === 'string'
+      const transient = typeof status === 'number' ? status === 408 || status === 429 || status >= 500 : networkCode
+      if (!transient) throw new DeliveryRefusedError(message)
       throw new Error(message)
     }
   }

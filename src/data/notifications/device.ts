@@ -87,6 +87,8 @@ export async function enableDevicePush(
     subscription ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
     const json = subscription.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) return 'failed'
+    // A reload of the same tab skips the re-send; if the server dropped this device meanwhile (the 10-device cap, a
+    // training reset, the same browser taken over), it is sent again at the next sign-in.
     if (onlyIfChanged && lastSynced() === json.endpoint) return 'enabled'
     await api.subscribe({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
     rememberSynced(json.endpoint)

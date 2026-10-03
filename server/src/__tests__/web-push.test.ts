@@ -91,11 +91,20 @@ describe('WebPushTransport', () => {
     expect((error as Error).message).toBe('web push failed (403, 7-byte answer)')
   })
 
-  it.each([429, 500, 503])('a %i is transient (worth retrying)', async (statusCode) => {
+  it.each([408, 429, 500, 503])('a %i is transient (worth retrying)', async (statusCode) => {
     const { send } = recording(() => Promise.reject(Object.assign(new Error('x'), { statusCode })))
     const error = await new WebPushTransport(VAPID, send).transmit(push()).catch((e: unknown) => e)
     expect(error).not.toBeInstanceOf(DeliveryRefusedError)
     expect(error).not.toBeInstanceOf(DeliveryGoneError)
+  })
+
+  it('a network failure is transient; a failure before any request is not', async () => {
+    const network = recording(() => Promise.reject(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })))
+    const a = await new WebPushTransport(VAPID, network.send).transmit(push()).catch((e: unknown) => e)
+    expect(a).not.toBeInstanceOf(DeliveryRefusedError)
+    const local = recording(() => Promise.reject(new Error('Vapid private key should be 32 bytes long')))
+    const b = await new WebPushTransport(VAPID, local.send).transmit(push()).catch((e: unknown) => e)
+    expect(b).toBeInstanceOf(DeliveryRefusedError)
   })
 
   it('refuses anything but a push with its subscription', async () => {
