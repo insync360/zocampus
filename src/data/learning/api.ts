@@ -20,10 +20,29 @@ import { api, type ApiClient } from '@/lib/api'
 
 const enc = encodeURIComponent
 
+/** Every page of a homework list (newest first), as one list. */
+async function allPages(fetchPage: (cursor?: string) => Promise<HomeworkList>): Promise<HomeworkList> {
+  const first = await fetchPage()
+  const homework = [...first.homework]
+  const refs = { sections: [...first.refs.sections], subjects: [...first.refs.subjects], teachers: [...first.refs.teachers] }
+  let cursor = first.nextCursor
+  while (cursor) {
+    const page = await fetchPage(cursor)
+    homework.push(...page.homework)
+    refs.sections.push(...page.refs.sections)
+    refs.subjects.push(...page.refs.subjects)
+    refs.teachers.push(...page.refs.teachers)
+    cursor = page.nextCursor
+  }
+  return { homework, refs, nextCursor: null }
+}
+
 export function createLearningApi(client: ApiClient = api) {
   return {
-    sectionHomework: (sectionId: string) => client.get<HomeworkList>('/v1/homework', { query: { sectionId } }),
-    childHomework: (studentId: string) => client.get<HomeworkList>(`/v1/homework/child/${enc(studentId)}`),
+    sectionHomework: (sectionId: string) =>
+      allPages((cursor) => client.get<HomeworkList>('/v1/homework', { query: cursor ? { sectionId, cursor } : { sectionId } })),
+    childHomework: (studentId: string) =>
+      allPages((cursor) => client.get<HomeworkList>(`/v1/homework/child/${enc(studentId)}`, cursor ? { query: { cursor } } : undefined)),
     requestAttachment: (body: { fileName: string; contentType: HomeworkAttachmentType; sizeBytes: number }, idempotencyKey?: string) =>
       client.post<HomeworkUploadTicket>('/v1/homework/attachments', body, { idempotencyKey }),
     postHomework: (body: HomeworkCreateBody, idempotencyKey?: string) => client.post<ApiHomework>('/v1/homework', body, { idempotencyKey }),

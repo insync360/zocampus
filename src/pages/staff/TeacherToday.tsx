@@ -28,6 +28,7 @@ import {
   sections,
   subjectShort,
   learningToday,
+  isStaleSyllabus,
   TODAY_ISO,
   type TimetableSlot,
 } from '@/mock'
@@ -120,7 +121,8 @@ export default function TeacherToday() {
   }
   for (const plan of plans) {
     const days = plan.lastUpdated ? daysSince(plan.lastUpdated) : 99
-    if (days >= 5) {
+    // The same "not updated this week" rule as the dashboard and the principal (Prompt 24).
+    if (isStaleSyllabus(plan)) {
       reminders.push({
         id: `syl-${plan.id}`,
         status: 'warn',

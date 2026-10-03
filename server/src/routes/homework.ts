@@ -24,6 +24,7 @@ import { signedIn } from '../auth/middleware'
 import { principalOf } from '../auth/principal'
 import { findUserById } from '../auth/users'
 import type { SchoolScope } from '../db/school-scope'
+import { decodeCursor } from '../http/cursor'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
@@ -53,6 +54,7 @@ import {
 import {
   byId,
   byStudent,
+  childHomeworkQuery,
   createHomeworkBody,
   doneBody,
   homeworkAttachmentRequest,
@@ -123,26 +125,37 @@ export function homeworkRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/homework', permission('academics.view'), validate('query', homeworkListQuery), async (c) => {
-    const { sectionId, subjectId } = c.req.valid('query')
+    const { sectionId, subjectId, limit, cursor } = c.req.valid('query')
+    const page = { limit, ...(cursor ? { cursor: decodeCursor(cursor) } : {}) }
     const body = await withSchoolFor(c, async (scope): Promise<HomeworkList> => {
       await authorize(c, 'academics.view', await readRecord(c, scope, sectionId, subjectId))
-      const homework = await sectionHomework(scope, sectionId, subjectId)
-      return { homework, refs: await refsFor(scope, homework) }
+      const { homework, nextCursor } = await sectionHomework(scope, sectionId, subjectId, page)
+      return { homework, refs: await refsFor(scope, homework), nextCursor }
     })
     return c.json(body)
   })
 
-  r.get('/homework/child/:studentId', permission('academics.view'), validate('param', byStudent), async (c) => {
-    const { studentId } = c.req.valid('param')
-    const body = await withSchoolFor(c, async (scope): Promise<HomeworkList> => {
-      // Own children only for a parent: 403 for anyone else's child, whether or not the id exists.
-      await authorize(c, 'academics.view', { studentId })
-      const sectionId = await studentSection(scope, studentId)
-      const homework = sectionId ? await childHomework(scope, studentId, sectionId) : []
-      return { homework, refs: await refsFor(scope, homework) }
-    })
-    return c.json(body)
-  })
+  r.get(
+    '/homework/child/:studentId',
+    permission('academics.view'),
+    validate('param', byStudent),
+    validate('query', childHomeworkQuery),
+    async (c) => {
+      const { studentId } = c.req.valid('param')
+      const { limit, cursor } = c.req.valid('query')
+      const page = { limit, ...(cursor ? { cursor: decodeCursor(cursor) } : {}) }
+      const body = await withSchoolFor(c, async (scope): Promise<HomeworkList> => {
+        // Own children only for a parent: 403 for anyone else's child, whether or not the id exists.
+        await authorize(c, 'academics.view', { studentId })
+        const sectionId = await studentSection(scope, studentId)
+        const { homework, nextCursor } = sectionId
+          ? await childHomework(scope, studentId, sectionId, page)
+          : { homework: [], nextCursor: null }
+        return { homework, refs: await refsFor(scope, homework), nextCursor }
+      })
+      return c.json(body)
+    },
+  )
 
   r.post(
     '/homework/attachments',

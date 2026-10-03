@@ -106,7 +106,10 @@ export function spreadDates(start: ISODate, end: ISODate, n: number): { targetSt
 export function replanChapters<C extends ChapterDates>(chapters: readonly C[], today: ISODate): C[] {
   const open = chapters.filter((c) => c.progressPct < 100)
   const lastEnd = chapters.reduce((m, c) => (c.targetEnd > m ? c.targetEnd : m), today)
-  const ranges = spreadDates(today, lastEnd, open.length)
+  // A plan that hasn't reached its first open chapter yet (next term's) isn't pulled forward.
+  const firstOpen = open.reduce((m, c) => (c.targetStart < m ? c.targetStart : m), lastEnd)
+  const start = firstOpen > today ? firstOpen : today
+  const ranges = spreadDates(start, lastEnd, open.length)
   let i = 0
   return chapters.map((c) => (c.progressPct >= 100 ? c : { ...c, ...ranges[i++]! }))
 }
@@ -161,7 +164,12 @@ export interface ApiHomework {
 export interface HomeworkList {
   homework: ApiHomework[]
   refs: LearningRefs
+  /** Pass back as ?cursor= for the next (older) page; null on the last page. */
+  nextCursor: string | null
 }
+
+/** Page size of the homework lists (default and maximum). */
+export const MAX_HOMEWORK_PAGE = 500
 
 export interface HomeworkAttachmentInput {
   uploadId: string

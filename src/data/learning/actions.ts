@@ -12,6 +12,7 @@ import {
   MAX_HOMEWORK_ATTACHMENT_BYTES,
   type ChapterEditBody,
   type HomeworkAttachmentType,
+  type HomeworkCreateBody,
   type NudgeResult,
 } from '@shared/learning'
 import { newIdempotencyKey } from '@/lib/api'
@@ -97,6 +98,12 @@ function mockActions(): LearningActions {
   }
 }
 
+/**
+ * The file each post (by its idempotency key) uploaded: a retry of the same post reuses the upload, so it sends the same
+ * body under the same key and gets the stored answer instead of a "key reused" error (and leaves no orphaned file).
+ */
+const uploadsByPost = new Map<string, { file: File; attachment: NonNullable<HomeworkCreateBody['attachment']> }>()
+
 export function apiActions(api: LearningApi = learningApi, client: QueryClient = appQueryClient): LearningActions {
   const cache = () => useLearningCache.getState()
   const refreshPlans = () => client.invalidateQueries({ queryKey: learningKeys.plans })
@@ -109,14 +116,20 @@ export function apiActions(api: LearningApi = learningApi, client: QueryClient =
   return {
     async addHomework(input, options = {}) {
       const generation = cache().generation
+      const postKey = options.idempotencyKey ?? newIdempotencyKey()
       let attachment
       if (input.file) {
         const problem = homeworkFileProblem(input.file)
         if (problem) throw new Error(problem === 'type' ? 'Attach a PDF, JPG or PNG file.' : 'The file must be 10 MB or smaller.')
-        const description = { fileName: input.file.name, contentType: homeworkFileType(input.file)!, sizeBytes: input.file.size }
-        const ticket = await api.requestAttachment(description)
-        await putHomeworkFile(ticket, input.file)
-        attachment = { ...description, uploadId: ticket.uploadId }
+        const uploaded = uploadsByPost.get(postKey)
+        if (uploaded?.file === input.file) attachment = uploaded.attachment
+        else {
+          const description = { fileName: input.file.name, contentType: homeworkFileType(input.file)!, sizeBytes: input.file.size }
+          const ticket = await api.requestAttachment(description)
+          await putHomeworkFile(ticket, input.file)
+          attachment = { ...description, uploadId: ticket.uploadId }
+          uploadsByPost.set(postKey, { file: input.file, attachment })
+        }
       }
       const created = await api.postHomework(
         {
@@ -127,8 +140,9 @@ export function apiActions(api: LearningApi = learningApi, client: QueryClient =
           dueDate: input.dueDate,
           ...(attachment ? { attachment } : {}),
         },
-        options.idempotencyKey ?? newIdempotencyKey(),
+        postKey,
       )
+      uploadsByPost.delete(postKey)
       // The ids it was posted with are the app's (the API answers with its own).
       const entry = {
         ...homeworkFrom(created, idMapFor({ sections: [], subjects: [], teachers: [] })),
@@ -159,7 +173,13 @@ export function apiActions(api: LearningApi = learningApi, client: QueryClient =
       const key = `${studentId}:${homeworkId}`
       if (cache().seenSent.includes(key)) return
       cache().markSeenSent(key)
-      await api.markSeen(homeworkId, requireApiId(studentId))
+      try {
+        await api.markSeen(homeworkId, requireApiId(studentId))
+      } catch (error) {
+        // Not counted: let the next opening try again.
+        useLearningCache.setState((s) => ({ seenSent: s.seenSent.filter((k) => k !== key) }))
+        throw error
+      }
     },
 
     async updateChapter(planId, chapter, progressPct, note, options = {}) {

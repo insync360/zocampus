@@ -1331,7 +1331,13 @@ day, who teaches a class-subject, homework, plans, attachments, the pushes), `sr
   10 September 2026, which its data was seeded around; new homework there is stamped that day at the time now, never
   before 1:10 PM, so it sorts first as in the mock. Due dates can't be in the past.
 - **"Seen by N of M":** M is the class (active students enrolled in the section this year); N the class's students at
-  least one of whose parents opened it. A family counts once however many parents open it, however often.
+  least one of whose parents opened it. A student counts once however many of their parents open it, however often
+  (siblings in one class count as two students, as the mock's "N of 40" counts the class's students).
+- **Pages:** both homework lists are keyset pages (`limit` ≤ 500, `cursor` = the previous page's `nextCursor`, newest
+  first); the app loads every page.
+- **Writes follow the timetable:** progress updates need her to teach the class-subject now; the plan's named teacher
+  keeps read access. Recalculate refuses a plan whose last target date has passed (409), and doesn't pull a plan that
+  hasn't started yet forward. A nudge is once per plan per real IST day (the demo too).
 - **Pushes:** the bell items are written in the post's (or nudge's) transaction; the `homework-push` and
   `syllabus-nudge-push` jobs push them through Prompt 15's sender (purposes `homework`, `syllabus_nudge` in
   `message_log`), or the request does after its commit when the queue isn't running.

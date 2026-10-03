@@ -289,7 +289,7 @@ describe('db:seed', () => {
     }
     await expect(loadSchool(app(), platform(), broken, { now: NOW, reset: true })).rejects.toThrow(/phone/)
     expect(await tableCounts(schoolId)).toEqual(before)
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 
   it('reset deletes only that school, keeps its audit log, and the seed restores it', async () => {
     const schoolId = schoolIdFor('aarambh')
@@ -308,7 +308,7 @@ describe('db:seed', () => {
     const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 })
 
 describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () => {
@@ -458,7 +458,7 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
       (e: unknown) => e,
     )
     expect(refused).toBeInstanceOf(Error)
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 
   it('every school table is either reset or kept on purpose (a new table fails here until it is placed)', async () => {
     const tables = await schoolTables(db.pool, db.schema)
@@ -502,7 +502,7 @@ describe('the permission table (Prompt 6)', () => {
     expect(await teacherFeeDues(schoolId)).toBe(true)
     await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(await teacherFeeDues(schoolId)).toBe(false)
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 })
 
 describe('the timetable (Prompt 12)', () => {
@@ -547,7 +547,7 @@ describe('the timetable (Prompt 12)', () => {
     expect((await lessonAt(schoolId))?.room).toBe('Hall')
     await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect((await lessonAt(schoolId))?.room).toBe('Room 204')
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 })
 
 describe('demo sign-ins (Prompt 5)', () => {

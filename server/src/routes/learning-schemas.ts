@@ -8,6 +8,7 @@ import {
   MAX_CHAPTERS,
   MAX_HOMEWORK_ATTACHMENT_BYTES,
   MAX_HOMEWORK_DESCRIPTION,
+  MAX_HOMEWORK_PAGE,
   MAX_HOMEWORK_TITLE,
 } from '@shared/learning'
 
@@ -18,7 +19,13 @@ export const byId = z.strictObject({ id: z.uuid() })
 export const byChapter = z.strictObject({ id: z.uuid(), chapterId: z.uuid() })
 export const byStudent = z.strictObject({ studentId: z.uuid() })
 
-export const homeworkListQuery = z.strictObject({ sectionId: z.uuid(), subjectId: z.uuid().optional() })
+/** Pages of a homework list (default and maximum 500, newest first; `cursor` is the previous page's nextCursor). */
+const paging = {
+  limit: z.coerce.number().int().min(1).max(MAX_HOMEWORK_PAGE).default(MAX_HOMEWORK_PAGE),
+  cursor: z.string().max(200).optional(),
+}
+export const homeworkListQuery = z.strictObject({ sectionId: z.uuid(), subjectId: z.uuid().optional(), ...paging })
+export const childHomeworkQuery = z.strictObject(paging)
 
 const fileName = z
   .string()

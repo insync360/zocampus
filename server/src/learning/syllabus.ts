@@ -254,6 +254,10 @@ export async function recalculatePlan(
   }))
   const open = asDates.filter((c) => c.progressPct < 100)
   if (!open.length) throw new AppError('conflict', 'Every chapter is complete: there is nothing to spread.')
+  const lastEnd = asDates.reduce((m, c) => (c.targetEnd > m ? c.targetEnd : m), '')
+  if (lastEnd <= today) {
+    throw new AppError('conflict', 'The last target date has passed. Move the last chapter later first.')
+  }
   const replanned = replanChapters(asDates, today)
   let moved = 0
   for (const c of replanned) {

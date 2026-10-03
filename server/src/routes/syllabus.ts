@@ -80,9 +80,10 @@ async function planRecord(
 ): Promise<PermissionRecord> {
   const principal = await principalOf(c)
   if (principal.scope === 'school') return { sectionId: plan.section_id }
+  // Writes follow the timetable (who teaches it now); reading also allows the plan's named teacher.
   if (
     principal.staffId &&
-    (plan.teacher_id === principal.staffId ||
+    ((use === 'read' && plan.teacher_id === principal.staffId) ||
       (await teachesClassSubject(scope, principal.staffId, plan.section_id, plan.subject_id)))
   ) {
     return { staffId: principal.staffId }
@@ -274,7 +275,8 @@ export function syllabusRoutes() {
           row,
           labelOf(plan),
           { sectionId: row.section_id, subjectId: row.subject_id },
-          day.today,
+          // Once a day by the real IST date (the demo school's fixed day would allow one nudge per plan, ever).
+          clock.todayIST(),
           clock.now(),
         )
         await audit(scope, ctx, 'syllabus_plan.nudge', { type: 'syllabus_plan', id }, null, {

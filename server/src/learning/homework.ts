@@ -9,6 +9,7 @@ import { homeworkLink, type ApiHomework, type HomeworkCreateBody } from '@shared
 import { pushLanguageOf } from '@shared/notifications'
 import { parentAccountsByPhone } from '../auth/push-recipients'
 import type { SchoolScope } from '../db/school-scope'
+import { encodeCursor } from '../http/cursor'
 import { uuidv7 } from '../lib/uuid'
 import { istLocal, postedAtFor, type SchoolDay } from './common'
 
@@ -30,6 +31,24 @@ export type HomeworkRow = {
 
 const COLUMNS = sql`h.id, h.section_id, h.subject_id, h.teacher_id, h.title, h.description, h.due_on::text AS due_on,
   h.posted_on::text AS posted_on, h.posted_at, h.attachment_name, h.attachment_key, h.attachment_type, h.attachment_size`
+
+/** A page of a homework list: newest first, keyset on (posted_at, id). */
+export interface HomeworkPage {
+  limit: number
+  cursor?: { time: string; id: string }
+}
+
+type PageKey = { page_time: string }
+/** posted_at as Postgres's exact text (microseconds), so a page resumes exactly (http/cursor.ts). */
+const PAGE_KEY = sql`to_char(h.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS page_time`
+const after = (page: HomeworkPage) =>
+  page.cursor ? sql`AND (h.posted_at, h.id) < (${page.cursor.time}::timestamptz, ${page.cursor.id}::uuid)` : sql``
+
+function cut<T extends PageKey & { id: string }>(rows: T[], limit: number) {
+  const items = rows.slice(0, limit)
+  const last = items[items.length - 1]
+  return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.page_time, last.id) : null }
+}
 
 export function toApiHomework(row: HomeworkRow): ApiHomework {
   return {
@@ -75,9 +94,10 @@ export async function classSize({ tx }: SchoolScope, sectionId: string): Promise
 export async function sectionHomework(
   scope: SchoolScope,
   sectionId: string,
-  subjectId?: string,
-): Promise<ApiHomework[]> {
-  const { rows } = await scope.tx.execute<HomeworkRow & { seen: number; done_ids: string[] | null }>(sql`
+  subjectId: string | undefined,
+  page: HomeworkPage,
+): Promise<{ homework: ApiHomework[]; nextCursor: string | null }> {
+  const { rows } = await scope.tx.execute<HomeworkRow & PageKey & { seen: number; done_ids: string[] | null }>(sql`
     WITH class AS (
       SELECT DISTINCT e.student_id
         FROM enrolments e
@@ -85,17 +105,21 @@ export async function sectionHomework(
         JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id AND s.status = 'active'
        WHERE e.section_id = ${sectionId} AND e.status = 'active'
     )
-    SELECT ${COLUMNS},
+    SELECT ${COLUMNS}, ${PAGE_KEY},
            (SELECT count(DISTINCT r.student_id)::int FROM homework_reads r
              WHERE r.homework_id = h.id AND r.student_id IN (SELECT student_id FROM class)) AS seen,
            (SELECT array_agg(d.student_id ORDER BY d.student_id) FROM homework_done d
              WHERE d.homework_id = h.id AND d.student_id IN (SELECT student_id FROM class)) AS done_ids
       FROM homework h
-     WHERE h.section_id = ${sectionId} ${subjectId ? sql`AND h.subject_id = ${subjectId}` : sql``}
+     WHERE h.section_id = ${sectionId} ${subjectId ? sql`AND h.subject_id = ${subjectId}` : sql``} ${after(page)}
      ORDER BY h.posted_at DESC, h.id DESC
-     LIMIT 500`)
+     LIMIT ${page.limit + 1}`)
   const total = await classSize(scope, sectionId)
-  return rows.map((r) => ({ ...toApiHomework(r), seen: r.seen, total, doneStudentIds: r.done_ids ?? [] }))
+  const { items, nextCursor } = cut(rows, page.limit)
+  return {
+    homework: items.map((r) => ({ ...toApiHomework(r), seen: r.seen, total, doneStudentIds: r.done_ids ?? [] })),
+    nextCursor,
+  }
 }
 
 /** The student's section this year (active enrolment), or null. */
@@ -110,15 +134,21 @@ export async function studentSection({ tx }: SchoolScope, studentId: string): Pr
 }
 
 /** A child's homework (their section's), newest first, each with whether the child's parents ticked it done. */
-export async function childHomework(scope: SchoolScope, studentId: string, sectionId: string): Promise<ApiHomework[]> {
-  const { rows } = await scope.tx.execute<HomeworkRow & { done: boolean }>(sql`
-    SELECT ${COLUMNS},
+export async function childHomework(
+  scope: SchoolScope,
+  studentId: string,
+  sectionId: string,
+  page: HomeworkPage,
+): Promise<{ homework: ApiHomework[]; nextCursor: string | null }> {
+  const { rows } = await scope.tx.execute<HomeworkRow & PageKey & { done: boolean }>(sql`
+    SELECT ${COLUMNS}, ${PAGE_KEY},
            EXISTS (SELECT 1 FROM homework_done d WHERE d.homework_id = h.id AND d.student_id = ${studentId}) AS done
       FROM homework h
-     WHERE h.section_id = ${sectionId}
+     WHERE h.section_id = ${sectionId} ${after(page)}
      ORDER BY h.posted_at DESC, h.id DESC
-     LIMIT 500`)
-  return rows.map((r) => ({ ...toApiHomework(r), done: r.done }))
+     LIMIT ${page.limit + 1}`)
+  const { items, nextCursor } = cut(rows, page.limit)
+  return { homework: items.map((r) => ({ ...toApiHomework(r), done: r.done })), nextCursor }
 }
 
 /** The guardian records of this student behind the caller's phone (a parent's account is found by phone). */

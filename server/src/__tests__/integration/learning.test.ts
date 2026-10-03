@@ -527,6 +527,16 @@ describe('syllabus plans', () => {
 
   it('Recalculate expected spreads the unfinished chapters from today; refused when everything is done', async () => {
     const admin = await p.as('admin')
+    const third = (await plans(admin)).plans.find((x) => x.id === planId)!.chapters[2]!.id
+    // A chapter that hasn't started stays where it is; one that is under way (and late) is spread from today.
+    const untouched = await admin.post<SyllabusPlanResult>(`/api/v1/syllabus/plans/${planId}/recalculate`, {}, key())
+    expect(untouched.body.plan.chapters[2]).toMatchObject({ targetStart: '2026-12-10', targetEnd: '2026-12-10' })
+    await admin.request(
+      'PATCH',
+      `/api/v1/syllabus/plans/${planId}/chapters/${third}`,
+      { targetStart: '2026-09-20' },
+      key(),
+    )
     const before = (await plans(admin)).plans.find((x) => x.id === planId)!
     const r = await admin.post<SyllabusPlanResult>(`/api/v1/syllabus/plans/${planId}/recalculate`, {}, key())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
@@ -537,7 +547,8 @@ describe('syllabus plans', () => {
       before.chapters.filter((c) => c.progressPct === 100).map((c) => c.targetEnd),
     )
     const [entry] = await rows<{ after: Record<string, unknown> }>(
-      `SELECT after FROM audit_log WHERE school_id = $1 AND entity_id = $2 AND action = 'syllabus_plan.recalculate'`,
+      `SELECT after FROM audit_log WHERE school_id = $1 AND entity_id = $2 AND action = 'syllabus_plan.recalculate'
+        ORDER BY occurred_at DESC, id DESC LIMIT 1`,
       [p.h.a.id, planId],
     )
     expect(entry!.after).toMatchObject({ chaptersMoved: 1 })
@@ -578,6 +589,69 @@ describe('syllabus plans', () => {
       [p.h.a.id, planId],
     )
     expect(audited).toHaveLength(2)
+  })
+})
+
+describe('review follow-ups', () => {
+  it('pages the lists newest first with a cursor, and every page together is the whole list', async () => {
+    const teacher = await p.as('teacher')
+    const whole = await classList(teacher, p.sections.own)
+    expect(whole.length).toBeGreaterThan(3)
+    const seen: string[] = []
+    let cursor: string | null = null
+    do {
+      const q: string = `sectionId=${p.sections.own}&limit=2${cursor ? `&cursor=${cursor}` : ''}`
+      const r = await teacher.get<HomeworkList>(`/api/v1/homework?${q}`)
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+      expect(r.body.homework.length).toBeLessThanOrEqual(2)
+      seen.push(...r.body.homework.map((h) => h.id))
+      cursor = r.body.nextCursor
+    } while (cursor)
+    expect(seen).toEqual(whole.map((h) => h.id))
+    const child = await (await p.asParent()).get<HomeworkList>(`/api/v1/homework/child/${roster.own[0]}?limit=1`)
+    expect(child.body.homework).toHaveLength(1)
+    expect(child.body.nextCursor).toEqual(expect.any(String))
+    expect((await teacher.get(`/api/v1/homework?sectionId=${p.sections.own}&cursor=nonsense`)).status).toBe(400)
+  })
+
+  it('progress follows the timetable: a plan’s named teacher who no longer teaches it can read but not update it', async () => {
+    const admin = await p.as('admin')
+    // 2-A English is the other teacher's by the timetable; the plan names the teacher.
+    const r = await admin.post<SyllabusPlanResult>(
+      '/api/v1/syllabus/plans',
+      {
+        sectionId: p.sections.other,
+        subjectId: subjects.eng,
+        teacherId: p.staffIds.teacher,
+        chapters: [{ title: 'Prose', targetStart: '2026-09-01', targetEnd: '2026-12-31' }],
+      },
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    const teacher = await p.as('teacher')
+    expect((await teacher.get(`/api/v1/syllabus/plans/${r.body.plan.id}`)).status).toBe(200)
+    const update = await teacher.post(
+      `/api/v1/syllabus/plans/${r.body.plan.id}/chapters/${r.body.plan.chapters[0]!.id}/progress`,
+      { progressPct: 10 },
+      key(),
+    )
+    expect(update.status).toBe(403)
+  })
+
+  it('Recalculate refuses a plan whose last target date has passed', async () => {
+    const admin = await p.as('admin')
+    const r = await admin.post<SyllabusPlanResult>(
+      '/api/v1/syllabus/plans',
+      {
+        sectionId: p.sections.other,
+        subjectId: subjects.mat,
+        teacherId: p.staffIds.teacher,
+        chapters: [{ title: 'Old', targetStart: '2026-08-01', targetEnd: '2026-09-15' }],
+      },
+      key(),
+    )
+    expect(r.status).toBe(201)
+    expect((await admin.post(`/api/v1/syllabus/plans/${r.body.plan.id}/recalculate`, {}, key())).status).toBe(409)
   })
 })
 

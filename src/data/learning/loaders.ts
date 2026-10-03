@@ -61,7 +61,17 @@ function ingestList(list: HomeworkList, sectionIds: string[] | null) {
 /** A section's homework, every subject (Teacher Class; the teacher's student profiles). */
 export async function loadSectionHomework(sectionAppId: string, api: LearningApi = learningApi): Promise<number> {
   const cache = learningLoadCache()
-  const list = await api.sectionHomework(requireApiId(sectionAppId))
+  let list: HomeworkList
+  try {
+    list = await api.sectionHomework(requireApiId(sectionAppId))
+  } catch (error) {
+    // A role that may not read this class's homework (a student profile outside her classes) sees none.
+    if (error instanceof ApiError && error.status === 403) {
+      cache().ingestHomework([], [sectionAppId], [])
+      return 0
+    }
+    throw error
+  }
   const { entries, m } = ingestList(list, null)
   cache().ingestHomework(entries, [sectionAppId], m.ids)
   return entries.length
@@ -81,10 +91,12 @@ export async function loadChildHomework(childAppId: string, sectionAppId: string
 }
 
 /** The plans in the caller's scope, with the server's day. A role that may not read them (the accountant) gets none. */
-export async function loadPlans(api: LearningApi = learningApi): Promise<number> {
+export async function loadPlans(api: LearningApi = learningApi, signal?: AbortSignal): Promise<number> {
   const cache = learningLoadCache()
   try {
     const list = await api.plans()
+    // Cancelled (a write's refresh replaced this fetch): its figures may be older than the write's, so drop them.
+    if (signal?.aborted) return list.plans.length
     const m = idMapFor(list.refs)
     const normalized = list.plans.map((p) => planFrom(p, m))
     cache().ingestPlans(
@@ -123,7 +135,7 @@ export function useSyllabusPlansLoader(enabled = true): Loader {
   const source = useDataSource()
   const role = useSession((s) => s.currentRole)
   const on = source === 'api' && enabled && role !== 'parent'
-  const plans = useQuery({ queryKey: learningKeys.plans, queryFn: () => loadPlans(), enabled: on })
+  const plans = useQuery({ queryKey: learningKeys.plans, queryFn: ({ signal }) => loadPlans(learningApi, signal), enabled: on })
   return on ? fromQuery(plans) : READY
 }
 
