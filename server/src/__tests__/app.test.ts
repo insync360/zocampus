@@ -85,8 +85,12 @@ describe('request id', () => {
 
   it('replaces an incoming id that could inject into logs', async () => {
     const { app } = setup()
-    const res = await app.request('/api/health', { headers: { 'x-request-id': 'bad id with "quotes" {}' } })
-    expect(res.headers.get('x-request-id')).not.toContain('bad')
+    const injected = 'bad id with "quotes" {}'
+    const res = await app.request('/api/health', { headers: { 'x-request-id': injected } })
+    // A fresh UUID replaces it. (Not `not.toContain('bad')`: a random hex UUID can contain "bad".)
+    const id = res.headers.get('x-request-id')
+    expect(id).not.toBe(injected)
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   })
 })
 
