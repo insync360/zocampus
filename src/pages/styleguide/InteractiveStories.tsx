@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Download, MessageSquare, Plus, SearchX, Send, Users } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
-import { formatDateLong, formatNumber, formatTime, pct } from '@/lib/format'
-import { fullName, getRoute, getStudent, sampleStudentRows, sectionLabel, styleguideSamples, TODAY, type SampleStudentRow } from '@/mock'
+import { formatDateLong, formatNumber, pct } from '@/lib/format'
+import { sampleStudentRows, styleguideSamples, TODAY, type SampleStudentRow } from '@/mock'
 import {
   Avatar,
   ConfirmDialog,
@@ -31,20 +31,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { styleguideSamplePeople } from './samples'
 import { Code, Section, Story } from './Story'
 
-const rahulStudent = getStudent('stu-rahul')!
-const rahulRoute = getRoute(rahulStudent.routeId!)!
-const rahul = {
-  name: fullName(rahulStudent),
-  className: sectionLabel(rahulStudent.sectionId),
-  roll: rahulStudent.rollNo,
-  transport: {
-    route: rahulRoute.name,
-    area: rahulRoute.area,
-    pickupTime: formatTime(rahulRoute.stops.find((s) => s.name === rahulStudent.stopName)!.time),
-  },
-}
 const classOptions = [...new Set(sampleStudentRows.map((r) => r.className))].map((c) => ({ value: c, label: c }))
 
 function attendanceStatus(rate: number): { variant: StatusKey; label: string } {
@@ -68,6 +57,7 @@ function Field({ label, id, children }: { label: string; id: string; children: R
 }
 
 export function TabsSection() {
+  const { rahul } = styleguideSamplePeople()
   const [tab, setTab] = useTabParam('overview')
   const [range, setRange] = useState('today')
   return (
@@ -106,6 +96,7 @@ export function TabsSection() {
 }
 
 export function SidePanelSection() {
+  const { rahul } = styleguideSamplePeople()
   const [open, setOpen] = useState<'default' | 'wide' | null>(null)
   const close = () => setOpen(null)
   return (

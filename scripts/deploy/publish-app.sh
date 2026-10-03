@@ -9,8 +9,12 @@
 #       no-cache, which switches users to the new app. If the rollout fails first, the old app stays live.
 #   bash scripts/deploy/publish-app.sh prune    <build dir> <app bucket> [<previous build dir>]
 #       After the CloudFront invalidation. Deletes objects that neither this build nor the previous one has, so a
-#       tab that loaded the previous app can still lazy-load its chunks.
+#       tab that loaded the previous app can still lazy-load its chunks. It fails safe: see the prune case below.
 set -euo pipefail
+lib_dir="${BASH_SOURCE[0]//\\//}"
+lib_dir="$(dirname "$lib_dir")/lib"
+# shellcheck source-path=SCRIPTDIR source=lib/aws.sh
+source "$lib_dir/aws.sh"
 
 phase="${1:-}"
 dir="${2:-}"
@@ -48,19 +52,51 @@ case "$phase" in
     ;;
 
   prune)
-    keep="$(mktemp)"
-    trap 'rm -f "$keep"' EXIT
-    {
-      list_files "$dir"
-      if [[ -n "$keep_dir" && -d "$keep_dir" ]]; then list_files "$keep_dir"; fi
-    } | sort -u >"$keep"
-    aws s3api list-objects-v2 --bucket "$bucket" --query 'Contents[].[Key]' --output text |
-      while read -r key; do
-        [[ -z "$key" || "$key" == "None" ]] && continue
-        if ! grep -qxF "$key" "$keep"; then
-          aws s3 rm "s3://$bucket/$key" --only-show-errors
-          echo "Deleted $key"
-        fi
-      done
+    # Fails safe. The bucket listing comes from aws_out (no carriage returns: under Git Bash aws.exe ends every line
+    # with CRLF, and a key ending in \r matched nothing in the keep-list, so the old loop "deleted" sw.js, the
+    # manifest and the icons of the live build). A key named in the keep-list is never deleted, nor is index.html
+    # (the keep-list is an associative array, compared exactly: no grep that could misread a key such as "-x.js");
+    # a key holding a control character is refused (exit 1 at the end); a previous build dir that was given must
+    # exist; and unless every file of this build (which assets and activate just uploaded) is in the listing, the
+    # listing can't be matched against the build and nothing is deleted.
+    if [[ -n "$keep_dir" && ! -d "$keep_dir" ]]; then
+      echo "::error::previous build dir '$keep_dir' does not exist: nothing deleted" >&2
+      exit 1
+    fi
+    declare -A keep=() listed=()
+    build_files="$(list_files "$dir")"
+    while IFS= read -r f; do [[ -n "$f" ]] && keep["$f"]=1; done <<<"$build_files"
+    if [[ -n "$keep_dir" ]]; then
+      prev_files="$(list_files "$keep_dir")"
+      while IFS= read -r f; do [[ -n "$f" ]] && keep["$f"]=1; done <<<"$prev_files"
+    fi
+    keys="$(aws_out s3api list-objects-v2 --bucket "$bucket" --query 'Contents[].[Key]' --output text)"
+    while IFS= read -r key; do [[ -n "$key" ]] && listed["$key"]=1; done <<<"$keys"
+    missing=0
+    while IFS= read -r f; do
+      if [[ -n "$f" && -z "${listed[$f]:-}" ]]; then
+        echo "::error::the listing of s3://$bucket lacks $f, which this build just uploaded" >&2
+        missing=1
+      fi
+    done <<<"$build_files"
+    if ((missing)) || [[ -z "${listed[index.html]:-}" ]]; then
+      echo "::error::the bucket listing doesn't match this build: nothing deleted" >&2
+      exit 1
+    fi
+    refused=0
+    while IFS= read -r key; do
+      [[ -z "$key" || "$key" == "None" ]] && continue
+      if has_control_char "$key"; then
+        echo "::error::refusing to delete a key with a control character: $(printf '%q' "$key")" >&2
+        refused=1
+        continue
+      fi
+      if [[ "$key" == "index.html" || -n "${keep[$key]:-}" ]]; then
+        continue
+      fi
+      aws s3 rm "s3://$bucket/$key" --only-show-errors
+      echo "Deleted $key"
+    done <<<"$keys"
+    exit "$refused"
     ;;
 esac

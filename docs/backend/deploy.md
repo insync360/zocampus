@@ -44,9 +44,11 @@ never appears in the workflows: every AWS value comes from GitHub environment va
       - The settings are `MinHealthyPercentage` 100 and `MaxHealthyPercentage` 200 in both environments. Replacements must pass the load balancer's health check before the old instances terminate, so capacity never drops. Staging's group has max size 2 to make room for its one replacement.
       - If the group has no instances, there is nothing to refresh. This happens to staging outside 09:00–21:00 IST, and the next scale-out boots the new build anyway.
    8. **Switch the app**: upload every unhashed file (`sw.js`, the manifest, icons) and then `index.html` last, all with `no-cache`. This happens only after the servers rolled, so users never get a new app talking to the old API, and a failed rollout leaves the old app live.
-   9. Invalidate `/index.html` and `/` in CloudFront and wait for it.
-   10. Delete app-bucket files that neither this build nor the previous one has. Keeping the previous build's files lets a tab that loaded it a moment ago still lazy-load its chunks; they go at the next deploy.
-   11. Keep the last 10 releases in the deploy bucket (see below) and delete older archives.
+   9. Invalidate `/index.html` and `/` in CloudFront and wait for it (`scripts/deploy/invalidate-app.sh`). An empty invalidation id fails the step at once with a clear message rather than leaving the wait to hang.
+   10. Delete app-bucket files that neither this build nor the previous one has (`publish-app.sh prune`). Keeping the previous build's files lets a tab that loaded it a moment ago still lazy-load its chunks; they go at the next deploy. It never deletes `index.html` or a file either build has, and it deletes nothing if the bucket listing lacks any file of this build, or if the previous build's archive can't be checked (only a 404 means there is nothing to keep). See "Running the deploy scripts from Windows".
+   11. Keep the last 10 releases in the deploy bucket (see below) and delete older archives (`release.sh prune`).
+
+       Steps 10 and 11 are `continue-on-error`: the new build is already live, and a prune that refuses (a stray key, a listing it can't match) must not skip the smoke test and the verified mark, which would block promotion. A failed prune shows in its log and in the job Summary.
    12. **Smoke test** through CloudFront, with retries (`scripts/deploy/smoke.sh`).
        - `https://<domain>/` must return the app's `index.html`.
        - `https://<domain>/api/health` must return 2xx JSON whose **`release` equals the deployed sha**. Neither the placeholder (`"release":"placeholder"`) nor a server still on the old build ever passes.
@@ -131,7 +133,7 @@ Until Prompt 3 adds the Hono app and this endpoint, create both GitHub environme
 
 **Instances read `server/current` only at boot.** A deploy changes it and then replaces every instance with an instance refresh; nothing on a running instance polls it.
 
-**Retention:** after each deploy, the workflow keeps the archives of the 10 most recent distinct shas in `server/history`, plus the current one, and deletes the rest. `server/history` keeps its last 500 lines. The deploy bucket's lifecycle never expires current objects; it only cleans up superseded versions after 30 days.
+**Retention:** after each deploy, the workflow keeps the archives of the 10 most recent distinct shas in `server/history`, plus the current and verified ones, and deletes the rest. `release.sh prune` fails safe: it deletes only `server/server-<sha>.tgz` and `app/app-<sha>.tgz` for a full sha it isn't keeping (it skips anything else), never the current or verified release. It stops before deleting anything if `server/current` or `server/verified` isn't a sha, the history can't be read (a missing history with `server/current` set counts too), a history line has no full sha in its second field, or the history lacks the current sha (every deploy, rollback and revert appends it); and it prunes nothing under a prefix whose listing lacks the current release's archive. `server/history` keeps its last 500 lines. The deploy bucket's lifecycle never expires current objects; it only cleans up superseded versions after 30 days.
 
 **Apply Terraform before the first deploy of the Prompt 5 server (sign-in; important).** From Prompt 5 the server
 refuses to start with `NODE_ENV=production` unless Parameter Store has `AUTH_SECRET`, `APP_ENV` (`staging` or
@@ -144,6 +146,32 @@ is set and applied. A deploy without them fails `/api/health` and the instance r
 server that finds enrolled authenticator secrets sealed under an `AUTH_SECRET` it hasn't loaded answers `/api/health`
 with 503 (`auth_key_missing`) until the old secret is back in `AUTH_SECRET_PREVIOUS`: rotate by moving the old value
 there first, then bumping `auth_secret_version` (`server/README.md`, "Sign-in").
+
+### Running the deploy scripts from Windows (Git Bash)
+
+The workflow runs these steps on Linux runners, but an operator can run them from Git Bash with the Windows AWS CLI (as for staging's deploy on 3 Oct 2026). Two things differ there, and the scripts handle both:
+
+- **aws.exe ends every line of text output with CRLF.** A key read from `aws s3api list-objects-v2 --output text` then ends in `\r`, matches nothing in a keep-list, and is "deleted" (on 3 Oct both prunes printed that they had pruned `sw.js`, the manifest, `logo.svg` and the current release archives; the keys with `\r` didn't exist, so no real file was lost). Every aws output that feeds a comparison or a delete goes through `aws_out` (`scripts/deploy/lib/aws.sh`, shared with `lib/tunnel.sh`), which drops the carriage returns. Both prunes also refuse any key that still holds a control character (they report it and exit 1 after the rest), never delete what the keep-list names, and delete nothing when the listing doesn't contain what was just published (every file of this build, or the current release's archive).
+- **Git Bash rewrites arguments that look like POSIX paths** before they reach aws.exe, so `'/index.html' '/'` would become `C:/Program Files/Git/...` paths and the invalidation's follow-up wait would run on an empty id. `invalidate-app.sh` sets `MSYS_NO_PATHCONV=1` for the call and fails at once if the id is empty or malformed.
+
+```sh
+# From the repo root, in Git Bash, with the environment's credentials (AWS_PROFILE=zocampus, aws sso login):
+# previous = the sha that was in server/current before this deploy pointed it at the new release. Unpack its app
+# build, so the prune keeps its files and open tabs can still lazy-load their chunks. Stop if the fetch fails: an
+# empty prev-dist would let the prune delete the previous build's chunks.
+previous=<sha of the release being replaced>
+rm -rf prev-dist && mkdir prev-dist
+(set -o pipefail; aws s3 cp "s3://<deploy bucket>/app/app-$previous.tgz" - --no-progress | tar -xz -C prev-dist) &&
+  test -f prev-dist/index.html || echo "STOP: the previous build didn't unpack; don't run the prune"
+bash scripts/deploy/publish-app.sh activate dist <app bucket>
+bash scripts/deploy/invalidate-app.sh <CloudFront distribution id>
+bash scripts/deploy/publish-app.sh prune dist <app bucket> prev-dist
+bash scripts/deploy/release.sh prune <deploy bucket> 10
+```
+
+`invalidate-app.sh` turns path conversion off for its one call only. `publish-app.sh` hands aws.exe the build dir you give it, which an absolute POSIX-style path (`/c/...`) would need converted, so don't export `MSYS_NO_PATHCONV=1` for the whole shell. (`lib/tunnel.sh` does export it, for scripts that pass aws no local paths.)
+
+The fake-CLI tests in `scripts/deploy/__tests__/prune.test.ts` feed CRLF output to both prunes and the invalidation.
 
 ## Configuring GitHub (one-off, by the repository owner)
 
@@ -262,7 +290,7 @@ Rules:
 - Rollbacks never run migrations backwards.
 - The runner needs Node 22 (the step sets it up) and the AWS Session Manager plugin, which the workflow installs pinned (1.2.835.0) and checks against a recorded sha256.
 - **Rollbacks never go to a build from before IAM sign-in**: `release.sh compatible` refuses any release whose archive lacks `certs/rds-global-bundle.pem` (it would have no way to sign in to the database).
-- On Git Bash, the script turns off MSYS path conversion (`MSYS_NO_PATHCONV=1`), which would otherwise turn `/school-os/...` parameter names into Windows paths. The other deploy scripts pass no `/`-prefixed names and run only on Linux runners.
+- On Git Bash, the script turns off MSYS path conversion (`MSYS_NO_PATHCONV=1`), which would otherwise turn `/school-os/...` parameter names into Windows paths. The other deploy scripts that can run from Windows are covered in "Running the deploy scripts from Windows" above.
 
 **Why this path, and its trade-off.** The app servers hold no migration rights at all: their role can sign in only as `app_user` (always under row-level security) and can't read the master password, so a compromised app server can't run DDL. The alternatives were a `migrator` login on the instance role, used by a one-shot systemd unit before the API starts (simplest, but then every app server could run DDL as the owner of every table, at any time), or SSM Run Command on an instance with credentials passed in for the run (the token or temporary keys would then sit on the instance and in the command's history). With the tunnel, the migration rights sit with the deploy role only: it may sign in as `migrator`, start sessions with the database-only document on this environment's app servers (never a shell: `ssm:SessionDocumentAccessCheck`, and no `ssm:SendCommand`), and read the three `DB_*` parameters. A stolen deploy-role session could therefore change the schema; that role could already ship arbitrary server code, it is trusted only by jobs in the GitHub environment (`main` only, production behind reviewers), and the tunnel only works while an app server runs.
 

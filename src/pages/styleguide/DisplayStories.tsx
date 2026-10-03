@@ -1,7 +1,7 @@
 import { BookOpen, CalendarCheck, Download, MessageSquare, Plus, Receipt, Sparkles, Trash2 } from 'lucide-react'
 import { MODULE_KEYS, type ModuleKey, type StatusKey } from '@/lib/design'
 import { formatDate, formatDateLong, formatINR, formatINRShort, formatNumber, parseISODate, pct } from '@/lib/format'
-import { fullName, getFeeAccount, getGuardiansOf, getSection, getStaff, getStudent, schoolStats, sectionLabel, styleguideSamples, TODAY } from '@/mock'
+import { getSection, schoolStats, styleguideSamples, TODAY } from '@/mock'
 import {
   AlertRow,
   Avatar,
@@ -19,23 +19,9 @@ import {
   type MoneyTone,
 } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { sampleStaffName, sampleStudentName, styleguideSamplePeople } from './samples'
 import { Code, Section, Story } from './Story'
 
-const rahulStudent = getStudent('stu-rahul')!
-const rahulAccount = getFeeAccount('stu-rahul')!
-const rahul = {
-  name: fullName(rahulStudent),
-  className: sectionLabel(rahulStudent.sectionId),
-  roll: rahulStudent.rollNo,
-  attendance: rahulStudent.attendancePct / 100,
-}
-const rahulFees = {
-  due: rahulAccount.due,
-  dueDate: rahulAccount.instalments.find((i) => i.status !== 'paid')?.dueDate ?? rahulAccount.instalments[0].dueDate,
-  annual: rahulAccount.annualFee,
-}
-const principal = getStaff('stf-meera')!
-const guardianNames = getGuardiansOf('stu-rahul').map((g) => g.name)
 const { fees, staffAttendance, academicProgress } = schoolStats
 
 const TILES: { module: ModuleKey; label: string; value: string; sub: string }[] = [
@@ -52,6 +38,7 @@ const TILES: { module: ModuleKey; label: string; value: string; sub: string }[] 
 ]
 
 export function ButtonsSection() {
+  const { rahulFees } = styleguideSamplePeople()
   return (
     <Section id="buttons" title="Buttons" description="shadcn Button. The primary button follows the role accent (switch it at the top). Buttons name the action; the toast repeats it.">
       <Story title="Variants">
@@ -106,6 +93,7 @@ export function ButtonsSection() {
 }
 
 export function StatTileSection() {
+  const { rahul } = styleguideSamplePeople()
   return (
     <Section id="stat-tile" title="StatTile" description="Solid module background with a big value for headline numbers. StatTileLight is tinted with a coloured value, for dense grids.">
       <Story title="StatTile · every module">
@@ -134,6 +122,7 @@ export function StatTileSection() {
 }
 
 export function StatusPillSection() {
+  const { rahulFees } = styleguideSamplePeople()
   const variants: StatusKey[] = ['good', 'warn', 'bad', 'neutral']
   return (
     <Section id="status-pill" title="StatusPill" description="Dot + label. Status colours (good, attention, action) appear only in pills and dots.">
@@ -184,7 +173,8 @@ export function ModuleChipSection() {
 }
 
 export function AlertRowSection() {
-  const classTeacher = getStaff(getSection('sec-10a')!.classTeacherId)!
+  const { rahul, rahulFees } = styleguideSamplePeople()
+  const classTeacher = { name: sampleStaffName(getSection('sec-10a')?.classTeacherId) }
   return (
     <Section id="alert-row" title="AlertRow" description="Status dot, text, optional right-side action. The whole row is clickable for drill-down (Enter works too).">
       <Story title="Principal alerts" className="p-2">
@@ -221,6 +211,7 @@ export function AlertRowSection() {
 }
 
 export function PageHeaderSection() {
+  const { rahul, guardianNames } = styleguideSamplePeople()
   return (
     <Section id="page-header" title="PageHeader" description="Title, subtitle, optional back link and module chip, actions on the right (primary last).">
       <Story title="Default">
@@ -262,6 +253,7 @@ export function PageHeaderSection() {
 }
 
 export function MoneyTextSection() {
+  const { rahulFees } = styleguideSamplePeople()
   const tones: MoneyTone[] = ['default', 'muted', 'fin', 'good', 'warn', 'bad']
   return (
     <Section id="money-text" title="MoneyText" description="formatINR with an optional short form (full amount on hover) and colour.">
@@ -302,11 +294,12 @@ export function MoneyTextSection() {
 }
 
 export function AvatarSection() {
+  const { rahul, principal, guardianNames } = styleguideSamplePeople()
   const people = [
-    ...['stf-meera', 'stf-priya', 'stf-ravi', 'stf-anitha'].map((id) => getStaff(id)!.name),
+    ...['stf-meera', 'stf-priya', 'stf-ravi', 'stf-anitha'].map(sampleStaffName),
     ...guardianNames,
     rahul.name,
-    fullName(getStudent('stu-ananya')!),
+    sampleStudentName('stu-ananya'),
   ]
   return (
     <Section id="avatar" title="Avatar" description="Initials with a colour derived from the name, so the same person always looks the same.">

@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { MODULE_KEYS } from '@shared/modules'
 import type { SchoolStatus } from '@shared/platform'
 import { useSession } from '@/store'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
 import { api } from './api'
 
 interface SchoolStatusState {
@@ -75,4 +76,34 @@ export function useSchoolStatus(): SchoolStatus | null {
   }, [source, userId])
   // Another person's (or no server session): never show the previous one's school.
   return source === 'server' && userId && owner === userId ? status : null
+}
+
+/**
+ * A signed-in session at a real (non-demo) school (Prompt 8): screens backed only by the demo school's mock data must
+ * not show its numbers there. The demo school (is_demo) and the dev switcher keep the mock. Until the status loads, the
+ * session's school address decides (the demo school is aarambh).
+ */
+export function useIsRealSchool(): boolean {
+  const source = useSession((s) => s.source)
+  const subdomain = useSession((s) => s.school?.subdomain)
+  const status = useSchoolStatus()
+  if (source !== 'server') return false
+  // Nothing known yet (no status, no school in the session): keep the default view rather than guess.
+  if (!status && !subdomain) return false
+  return !(status?.isDemo ?? subdomain === DEMO_SCHOOL)
+}
+
+/** The school's name for the shell: the server's in a signed-in session (fresh from /school once loaded), else null. */
+export function useServerSchoolName(): string | null {
+  const source = useSession((s) => s.source)
+  const sessionName = useSession((s) => s.school?.name)
+  const status = useSchoolStatus()
+  if (source !== 'server') return null
+  return status?.name ?? sessionName ?? null
+}
+
+/** After the school's profile is saved: its name everywhere the shell reads it, without waiting for /school. */
+export function applySchoolName(name: string): void {
+  useSchoolStatusStore.setState((s) => (s.status ? { status: { ...s.status, name } } : s))
+  useSession.setState((s) => (s.school ? { school: { ...s.school, name } } : s))
 }

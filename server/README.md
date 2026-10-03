@@ -235,7 +235,9 @@ over the rest of the event (`beforeSend`).
   in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions. **0005_permissions** adds the permission tables and
   `audit_log.entity_key` (see "Permissions and the audit log"). **0006_platform** adds the platform's columns on
   `schools`, `platform_audit.school_id/before/after/reason`, `transition_school`, the read-only policies and the v1.1
-  module rule (see "The platform console and the school lifecycle").
+  module rule (see "The platform console and the school lifecycle"). **0008_onboarding** adds the platform's
+  per-school settings columns, `holidays`, `message_templates`, `number_series`, `school_setup_steps`, platform-made
+  invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -314,7 +316,7 @@ which only `withSchool` creates. In the database, row-level security does the re
   so we rely on DDL going only through reviewed migrations, which are themselves recorded in `schema_migrations`.
 - **Views and `SECURITY DEFINER`:** both run with their owner's rights and so skip RLS. Views must be created
   `WITH (security_invoker = true)`; materialized views must never be readable by `app_user` or `platform_app`; a
-  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite: `school_by_subdomain(text)`, `schools_for_phone(text)`, `write_default_permissions`, and Prompt 7's `transition_school` and `school_activity`, see
+  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite: `school_by_subdomain(text)`, `schools_for_phone(text)`, `write_default_permissions`, Prompt 7's `transition_school` and `school_activity`, and Prompt 8's `create_school`, `invite_school_admin` and `platform_user_enabled`, see
   "Sign-in")
   and set its own `search_path`. The leak suite fails on anything else, in the app schema and the jobs schema.
 - Sections belong to an academic year (`sections.academic_year_id`; next year's 10-A is a new row), and an enrolment
@@ -819,6 +821,71 @@ refuses with 409 `module_unavailable`.
 from `sessions` as counts and times only. The console reads names and roles of a school's accounts through
 `src/auth/platform-directory.ts` (the identity tables stay sign-in's). `platform_audit` now has a `school_id`, so the
 leak suite lists it in `NOT_SCHOOL_TABLES`: `app_user` never reads it and may only add entries with `school_id` NULL.
+
+## Onboarding and school settings (Prompt 8; PRD PLAT-4, PLAT-5, CORE-7)
+
+**Onboarding** (Platform → Schools → Onboard school; `src/platform/onboarding.ts`) is one `withPlatform` transaction:
+
+1. `create_school(id, platform user, request id, school, seed)` (migration 0008, `SECURITY DEFINER`, `EXECUTE` for
+   `platform_app` only, an enabled **owner**; on the leak suite's allowlist) inserts the `schools` row **always in
+   Draft and never as the demo school**, then the seed `shared/onboarding.ts buildOnboardingSeed` builds: academic
+   year 2026-27 (1 April to 31 March, current), classes and sections from a template (`CLASS_TEMPLATES`: Nursery–10 ×
+   2, 1–10 × 2, 1–12 × 3, Nursery–12 × 2), the board's subjects with the state's language (and senior subjects for
+   11–12), the state's holidays (Karnataka's full 2026-27 list; other states the fixed-date national days plus their
+   own state day; `shared/onboarding-catalog.ts`), the six EN/HI/KN message templates (`shared/message-templates.ts`,
+   which the demo school's Communication → Templates also reads), the receipt / TC / invoice number series (counters
+   at 1 for 2026-27), and the default permission table (`write_default_permissions`). The grading scheme follows the
+   board (`schools.grading_scheme`: CBSE's 8-point scale, ICSE-style A–F or the state board's A+–D; the bands are in
+   `shared/onboarding-catalog.ts GRADING_SCHEMES`). One `platform_audit` row per step (`school.created`,
+   `school.seeded.*`).
+   _Why a function:_ `platform_app` has no write grant on school tables (the leak suite's mutation check fails on any
+   `platform_app` write policy), `app_user` can't create schools, and one transaction can't span the two pools.
+2. With `startSetup` (the wizard's default), Draft → Setup through `transition_school` with the console's own checks,
+   because nobody signs in to a Draft school. A school left in Draft gets no invite: the owner moves it to Setup and
+   invites the admin from School detail → Settings.
+3. The first admin is invited (`src/auth/platform-invites.ts`, `invite_school_admin`, owner only): the admin's staff
+   record and an `admin` invite with `staff_invites.created_by_platform` (a CHECK allows exactly one inviter, and a
+   platform invite hands out only `admin`; a RESTRICTIVE policy stops `app_user` writing one; a trigger lets an
+   invite, any invite, only be accepted or revoked, once each: its inviter, roles, token, address and expiry never
+   change). The token, its hash and the address HMAC are made exactly as for a school's own
+   invites, and the link goes out through the `OtpSender` after the commit (the log on staging with
+   `AUTH_LOG_CODES=true`, the dev outbox locally). Accepting is the normal `/api/v1/auth/invites/accept`; for a
+   platform invite it checks the sender is still an enabled owner through `platform_user_enabled(id)` (`SECURITY
+DEFINER`, `app_user` only, a boolean). `invite_school_admin` locks the school row, refuses Draft, suspended and
+   offboarded schools, refuses once the school has an enabled admin (the platform invites only the first; then the
+   school invites its own people), and only updates a staff record an earlier platform invite made.
+
+Idempotent: the wizard makes the school id when it opens, so a retried Create finds that school (`create_school`
+returns false, nothing is written again, no second invite); the `Idempotency-Key` replays on top of that. A taken
+subdomain is `409 subdomain_taken` (the database's `UNIQUE` is the real guard). `platform_app` keeps 0002's `INSERT`
+on `schools` for `db:seed` (which creates the demo school live); a source scan in `onboarding.test.ts` fails if
+anything in `server/src` outside the seed inserts into `schools`.
+
+**Per-school settings** (platform side, `src/platform/school-settings.ts`) are `schools` columns that only
+`platform_app` may change and the school reads: `brand_accent` (the design system's role accents only),
+`logo_key` (unused until Prompt 9's FileStore: the console shows a disabled "Upload logo"), `grading_scheme`,
+`number_formats` (`{YY}`, `{YYYY}`, `{FY}`, one `{SEQn}`; `numberFormatProblem`), `languages` (en always, hi, kn),
+`messaging_channels` (sms, whatsapp), `messaging_cap_paise`, `messaging_markup_pct` (default 20) and
+`uat_whitelist` (E.164 mobiles and emails, 50 each). A save writes one `school.settings_changed` row with the
+changed keys before and after (the whitelist as counts). Owners edit; support reads.
+
+**The school's own setup** (`src/settings/setup.ts`): `school_setup_steps` holds one row per completed step of
+/admin/setup (profile, year, classes, staff, students, fees, messages) with what it saved. Steps go in order (409
+before the earlier ones are done), so the wizard opens at the school's real progress after a reload; RESTRICTIVE
+policies let only the school's admin or principal write them (`app_may_manage_permissions()`). Settings → School
+profile reads and saves the `schools` row and `settings.profile`. Both audited (`setup.step_completed`,
+`settings.profile_changed`). Fixed actions `settings.school.view` / `settings.school.edit`: admin and principal.
+
+| Endpoint                                      | Permission             | What                                                                        |
+| --------------------------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `GET /api/platform/subdomain-availability`    | `platform`             | `?name=` → `{ subdomain, available, problem }` (format, reserved, taken)    |
+| `POST /api/platform/schools`                  | `platform` (owner)     | onboard; 201, or 200 `created: false` on a retry; idempotent                |
+| `POST /api/platform/schools/:id/admin-invite` | `platform` (owner)     | `{ name, channel, email?, phone? }`; 409 once the school has an admin       |
+| `GET /api/platform/schools/:id/settings`      | `platform`             | the settings and the first admin's invite (pending, accepted or expired)    |
+| `PUT /api/platform/schools/:id/settings`      | `platform` (owner)     | partial settings; validated; audited; idempotent                            |
+| `GET /api/v1/setup`                           | `settings.school.view` | progress, and what the school was seeded with (classes, subjects, channels) |
+| `PUT /api/v1/setup/steps/:step`               | `settings.school.edit` | `{ data }` (checked per step); idempotent                                   |
+| `GET`, `PUT /api/v1/settings/profile`         | `settings.school.*`    | the school profile                                                          |
 
 ## Seed: the demo school
 

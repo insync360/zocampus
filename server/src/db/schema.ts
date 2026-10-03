@@ -4,6 +4,7 @@ import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'driz
 import { authSchema } from './auth-schema'
 import { coreSchema } from './core-schema'
 import { importsSchema } from './imports-schema'
+import { onboardingSchema } from './onboarding-schema'
 import { peopleSchema } from './people-schema'
 import { permissionsSchema } from './permissions-schema'
 
@@ -47,6 +48,7 @@ export const schema = {
   ...coreSchema,
   ...authSchema,
   ...permissionsSchema,
+  ...onboardingSchema,
   ...peopleSchema,
   ...importsSchema,
 }

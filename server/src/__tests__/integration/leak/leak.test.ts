@@ -10,6 +10,7 @@ import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAuthFixture } from './auth-fixture'
 import { loadImportFixture } from './import-fixture'
+import { loadOnboardingFixture } from './onboarding-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -33,10 +34,14 @@ const KNOWN_SCHOOL_TABLES = [
   'enrolments',
   'field_permissions',
   'guardians',
+  'holidays',
   'import_batches',
   'import_records',
   'import_rows',
+  'message_templates',
+  'number_series',
   'role_permissions',
+  'school_setup_steps',
   'sections',
   'staff',
   'staff_documents',
@@ -63,6 +68,8 @@ beforeAll(async () => {
   const authB = await loadAuthFixture(app, b.schoolId, 'leak-b')
   await loadImportFixture(app, a.schoolId, authA.userId)
   await loadImportFixture(app, b.schoolId, authB.userId)
+  await loadOnboardingFixture(db.pool, a.schoolId)
+  await loadOnboardingFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

@@ -104,7 +104,9 @@ export const staffInvites = pgTable('staff_invites', {
   channel: text('channel', { enum: ['phone', 'email'] }).notNull(),
   sentToHash: text('sent_to_hash').notNull(),
   tokenHash: bytea('token_hash').notNull(),
-  createdBy: uuid('created_by').notNull(),
+  /** A school user, or (onboarding, migration 0008) NULL and createdByPlatform the platform user. */
+  createdBy: uuid('created_by'),
+  createdByPlatform: uuid('created_by_platform'),
   createdAt: timestamptz('created_at').notNull(),
   expiresAt: timestamptz('expires_at').notNull(),
   acceptedAt: timestamptz('accepted_at'),

@@ -21,9 +21,13 @@ export default function AcceptInvite() {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [totp, setTotp] = useState<'verify' | 'setup'>()
+  // No token at all (the address lost its #token, e.g. a reload after it was read): the link is incomplete, which is
+  // not the same as the server saying it expired or was used.
+  const [missing, setMissing] = useState(false)
 
   useEffect(() => {
     if (!token.current) {
+      setMissing(true)
       setInvite(null)
       return
     }
@@ -57,7 +61,7 @@ export default function AcceptInvite() {
     return (
       <AuthLayout title={t('invite.title')}>
         <p role="alert" className="text-sm font-medium text-bad">
-          {t('invite.invalid')}
+          {missing ? t('invite.incomplete') : t('invite.invalid')}
         </p>
       </AuthLayout>
     )

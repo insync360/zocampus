@@ -25,17 +25,10 @@ native_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else pri
 # A warning, in GitHub's annotation format when running there.
 warn() { if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then echo "::warning::$*"; else echo "warning: $*" >&2; fi; }
 
-# The Windows AWS CLI (aws.exe under Git Bash) ends every line of text output with CRLF, and $(...) keeps the
-# carriage returns inside multi-line output: a host name, a token or a password would carry one. Every captured value
-# goes through aws_out, which drops them and keeps the CLI's exit status.
-aws_out() {
-  local out
-  out="$(
-    set -o pipefail
-    aws "$@" | tr -d '\015'
-  )" || return $?
-  printf '%s' "$out"
-}
+# aws_out (captures aws output without the Windows CLI's carriage returns) lives in lib/aws.sh, shared with the
+# release and app-publishing scripts.
+# shellcheck source=aws.sh
+source "$(dirname "${BASH_SOURCE[0]//\\//}")/aws.sh"
 
 # aws, node 22, tar and the Session Manager plugin, or exit 1.
 require_tools() {

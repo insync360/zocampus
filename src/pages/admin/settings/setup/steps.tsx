@@ -9,8 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SCHOOL_LANGUAGE_LABEL, SETUP_STEPS } from '@shared/onboarding'
+import { ApiError } from '@/lib/api'
+import { setupApi, type ServerSetup } from '@/lib/setupApi'
+import { DEFAULT_SETUP_DRAFT } from '@/mock/data/settings'
 import { SchoolProfileForm } from '../ProfileSection'
 import { Field, Panel } from '../shared'
+import { ServerImportDialog } from '../../imports/ServerImportDialog'
 
 export const SETUP_STEP_LABELS = [
   'School profile',
@@ -22,17 +27,39 @@ export const SETUP_STEP_LABELS = [
   'Messages and languages',
 ]
 
+/** A signed-in session's setup on the API (Prompt 8); undefined for the dev switcher (the mock store). */
+export type ServerSetupReady = Extract<ServerSetup, { status: 'ready' }>
+
 interface StepProps {
-  complete: (detail?: string) => void
+  /** Marks the step done (and, signed in, saves `data` to the API first) and moves on. */
+  complete: (detail?: string, data?: Record<string, unknown>) => void
   back?: ReactNode
+  server?: ServerSetupReady
 }
 
-/** One wizard step. Finishing it marks it done in the store (setupStepsDone) and moves on. */
-export function StepBody({ step, onNext, onBack }: { step: number; onNext: () => void; onBack?: () => void }) {
+/**
+ * One wizard step. Finishing it marks it done and moves on: in the store (setupStepsDone) for the dev switcher, or
+ * saved to the API for a signed-in session, so the wizard opens at the school's real progress after a reload.
+ */
+export function StepBody({ step, onNext, onBack, server }: { step: number; onNext: () => void; onBack?: () => void; server?: ServerSetupReady }) {
   const completeStep = useDataStore((s) => s.completeSetupStep)
-  const complete = (detail?: string) => {
-    completeStep(step, SETUP_STEP_LABELS[step - 1], detail)
-    onNext()
+  const [saving, setSaving] = useState(false)
+  const complete = (detail?: string, data: Record<string, unknown> = {}) => {
+    if (!server) {
+      completeStep(step, SETUP_STEP_LABELS[step - 1], detail)
+      onNext()
+      return
+    }
+    if (saving) return
+    setSaving(true)
+    server
+      .complete(SETUP_STEPS[step - 1]!, data)
+      .then(() => {
+        toast.success('Step saved', { description: SETUP_STEP_LABELS[step - 1] })
+        onNext()
+      })
+      .catch((e: unknown) => toast.error('Step not saved', { description: e instanceof ApiError ? e.message : 'Try again.' }))
+      .finally(() => setSaving(false))
   }
   const back = onBack && (
     <Button type="button" variant="outline" onClick={onBack}>
@@ -43,17 +70,17 @@ export function StepBody({ step, onNext, onBack }: { step: number; onNext: () =>
     case 1:
       return <SchoolProfileForm submitLabel="Save and continue" onSaved={() => complete()} leading={back} />
     case 2:
-      return <YearStep complete={complete} back={back} />
+      return <YearStep complete={complete} back={back} server={server} />
     case 3:
-      return <ClassesStep complete={complete} back={back} />
+      return server ? <ServerClassesStep complete={complete} back={back} server={server} /> : <ClassesStep complete={complete} back={back} />
     case 4:
-      return <ImportStep kind="staff" complete={complete} back={back} />
+      return server ? <ServerImportStep kind="staff" complete={complete} back={back} server={server} /> : <ImportStep kind="staff" complete={complete} back={back} />
     case 5:
-      return <ImportStep kind="students" complete={complete} back={back} />
+      return server ? <ServerImportStep kind="students" complete={complete} back={back} server={server} /> : <ImportStep kind="students" complete={complete} back={back} />
     case 6:
-      return <FeeStep complete={complete} back={back} />
+      return <FeeStep complete={complete} back={back} server={server} />
     default:
-      return <MessagesStep complete={complete} back={back} />
+      return <MessagesStep complete={complete} back={back} server={server} />
   }
 }
 
@@ -68,10 +95,13 @@ function Footer({ back, note, children }: { back?: ReactNode; note?: ReactNode; 
 }
 
 // ── 2 Academic year and terms ──
-function YearStep({ complete, back }: StepProps) {
-  const draft = useDataStore((s) => s.setupDraft)
+function YearStep({ complete, back, server }: StepProps) {
+  const storeDraft = useDataStore((s) => s.setupDraft)
   const year = useDataStore((s) => s.schoolProfile.academicYear)
   const update = useDataStore((s) => s.updateSetupDraft)
+  // Signed in: what the school saved before, else the April–March year with two halves.
+  const saved = server?.progress.steps.year?.data as { yearStart?: string; yearEnd?: string; terms?: SetupTerm[] } | undefined
+  const draft = server ? { yearStart: saved?.yearStart ?? DEFAULT_SETUP_DRAFT.yearStart, yearEnd: saved?.yearEnd ?? DEFAULT_SETUP_DRAFT.yearEnd, terms: saved?.terms ?? DEFAULT_SETUP_DRAFT.terms } : storeDraft
   const [start, setStart] = useState(draft.yearStart)
   const [end, setEnd] = useState(draft.yearEnd)
   const [terms, setTerms] = useState<SetupTerm[]>(draft.terms)
@@ -139,8 +169,8 @@ function YearStep({ complete, back }: StepProps) {
           onClick={() => {
             setTouched(true)
             if (errors.length) return
-            update({ yearStart: start, yearEnd: end, terms })
-            complete(`${terms.length} terms`)
+            if (!server) update({ yearStart: start, yearEnd: end, terms })
+            complete(`${terms.length} terms`, { yearStart: start, yearEnd: end, terms })
           }}
         >
           Save and continue
@@ -316,7 +346,7 @@ function ImportStep({ kind, complete, back }: StepProps & { kind: 'staff' | 'stu
 }
 
 // ── 6 Fee structure ──
-function FeeStep({ complete, back }: StepProps) {
+function FeeStep({ complete, back, server }: StepProps) {
   const navigate = useNavigate()
   const feesOn = useSession((s) => s.activeModules.fin !== false)
   const feeSetup = useDataStore((s) => s.feeSetup)
@@ -334,12 +364,28 @@ function FeeStep({ complete, back }: StepProps) {
         <Footer back={back}>
           <Button
             onClick={() => {
-              update({ feeSkipped: true })
-              complete('Skipped (Fees is off)')
+              if (!server) update({ feeSkipped: true })
+              complete('Skipped (Fees is off)', { skipped: true })
             }}
           >
             Skip this step
           </Button>
+        </Footer>
+      </>
+    )
+  }
+
+  if (server) {
+    return (
+      <>
+        <Panel title={`Fee structure, ${school.academicYear}`} description="Fee heads, instalments and route fees are set up in Fees → Fee structure. You can do that after setup; collections start once it is in place.">
+          <Button variant="outline" size="sm" onClick={() => navigate('/admin/fees?tab=structure')}>
+            Open Fees → Fee structure
+            <ArrowRight />
+          </Button>
+        </Panel>
+        <Footer back={back}>
+          <Button onClick={() => complete('Set up in Fees', { skipped: true })}>Continue</Button>
         </Footer>
       </>
     )
@@ -402,17 +448,24 @@ const CHANNELS = [
   { id: 'whatsapp', label: 'WhatsApp', note: 'Through the WhatsApp Business API.' },
 ]
 
-function MessagesStep({ complete, back }: StepProps) {
+function MessagesStep({ complete, back, server }: StepProps) {
   const navigate = useNavigate()
-  const draft = useDataStore((s) => s.setupDraft)
-  const profileLanguages = useDataStore((s) => s.schoolProfile.languages)
+  const storeDraft = useDataStore((s) => s.setupDraft)
+  const storeLanguages = useDataStore((s) => s.schoolProfile.languages)
   const update = useDataStore((s) => s.updateSetupDraft)
   const updateProfile = useDataStore((s) => s.updateSchoolProfile)
+  // Signed in: what the school saved before; paid channels only where the School OS team switched them on.
+  const saved = server?.progress.steps.messages?.data as { channels?: string[]; languages?: string[]; parentLanguage?: string } | undefined
+  const enabled = (id: string) => !server || id === 'app' || (server.progress.structure.channels as string[]).includes(id)
+  const draft = server ? { channels: (saved?.channels ?? ['app']).filter(enabled), parentLanguage: saved?.parentLanguage ?? 'English' } : storeDraft
+  const profileLanguages = server ? (saved?.languages ?? server.progress.structure.languages.map((l) => SCHOOL_LANGUAGE_LABEL[l])) : storeLanguages
   const [channels, setChannels] = useState(draft.channels.includes('app') ? draft.channels : ['app', ...draft.channels])
   const [languages, setLanguages] = useState(profileLanguages)
   const [parentLanguage, setParentLanguage] = useState(draft.parentLanguage)
   const [touched, setTouched] = useState(false)
-  const error = !languages.length ? 'Choose at least one language.' : !languages.includes(parentLanguage) ? "Choose the parents' language from the languages offered." : ''
+  // Signed in, messages go out only in the languages the School OS team switched on.
+  const appLanguage = (l: string) => !server || server.progress.structure.languages.some((k) => SCHOOL_LANGUAGE_LABEL[k] === l)
+  const error = !languages.length ? 'Choose at least one language.' : !languages.includes(parentLanguage) ? "Choose the parents' language from the languages offered." : !appLanguage(parentLanguage) ? "Messages can't go out in that language for this school yet." : ''
 
   return (
     <>
@@ -425,12 +478,12 @@ function MessagesStep({ complete, back }: StepProps) {
                   <Checkbox
                     className="mt-0.5"
                     checked={channels.includes(c.id)}
-                    disabled={c.locked}
+                    disabled={c.locked || !enabled(c.id)}
                     onCheckedChange={(v) => setChannels((x) => (v === true ? [...x, c.id] : x.filter((y) => y !== c.id)))}
                   />
                   <span>
                     <span className="block text-sm font-semibold text-ink">{c.label}</span>
-                    <span className="block text-xs text-ink2">{c.note}</span>
+                    <span className="block text-xs text-ink2">{enabled(c.id) ? c.note : 'Not switched on for the school yet. Ask the School OS team.'}</span>
                   </span>
                 </label>
               </li>
@@ -459,7 +512,7 @@ function MessagesStep({ complete, back }: StepProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(languages.length ? languages : LANGUAGE_OPTIONS).map((l) => (
+                {(server ? languages.filter(appLanguage) : languages.length ? languages : LANGUAGE_OPTIONS).map((l) => (
                   <SelectItem key={l} value={l}>
                     {l}
                   </SelectItem>
@@ -474,14 +527,163 @@ function MessagesStep({ complete, back }: StepProps) {
           onClick={() => {
             setTouched(true)
             if (error) return
+            const detail = `${channels.length} channels · ${languages.length} languages`
+            if (server) {
+              // The languages offered are the profile's: save them there too, then the step.
+              setupApi
+                .saveProfile({ languages })
+                .then(() => {
+                  updateProfile({ languages })
+                  complete(detail, { channels, languages, parentLanguage })
+                })
+                .catch((e: unknown) => toast.error('Step not saved', { description: e instanceof ApiError ? e.message : 'Try again.' }))
+              return
+            }
             if (JSON.stringify(languages) !== JSON.stringify(profileLanguages)) updateProfile({ languages })
             update({ channels, parentLanguage })
-            complete(`${channels.length} channels · ${languages.length} languages`)
+            complete(detail)
           }}
         >
           Save and continue
         </Button>
       </Footer>
+    </>
+  )
+}
+
+// ── Signed in (Prompt 8): steps 3–5 on the school's real data ──
+
+/** Classes and sections as onboarding seeded them; subjects per class are saved with the step. */
+function ServerClassesStep({ complete, back, server }: StepProps & { server: ServerSetupReady }) {
+  const { classes, subjects: all } = server.progress.structure
+  const saved = (server.progress.steps.classes?.data as { classSubjects?: Record<string, string[]> } | undefined)?.classSubjects
+  const [subjects, setSubjects] = useState<Record<string, string[]>>(saved ?? {})
+  const [touched, setTouched] = useState(false)
+  const missing = classes.filter((c) => !subjects[c.name]?.length).map((c) => c.name)
+  const sections = classes.reduce((n, c) => n + c.sections.length, 0)
+
+  return (
+    <>
+      <Panel title="Quick add the school's subjects" description={`Adds the ${all.length} subjects the school was set up with to every class. Remove any a class doesn't take.`}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!all.length}
+          onClick={() => {
+            setSubjects(Object.fromEntries(classes.map((c) => [c.name, [...all]])))
+            toast.success('Subjects added', { description: `${all.length} subjects in ${classes.length} classes` })
+          }}
+        >
+          <Plus />
+          Add to every class
+        </Button>
+      </Panel>
+      <Panel className="mt-4" title={`${classes.length} classes · ${sections} sections`}>
+        {classes.length ? (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs text-ink3">
+                <th className="py-1.5 font-semibold">Class</th>
+                <th className="py-1.5 font-semibold">Sections</th>
+                <th className="py-1.5 font-semibold">Subjects</th>
+              </tr>
+            </thead>
+            <tbody>
+              {classes.map((c) => {
+                const list = subjects[c.name] ?? []
+                return (
+                  <tr key={c.name} className="border-b border-line align-top last:border-0">
+                    <td className="py-2 pr-3 font-semibold whitespace-nowrap text-ink">Class {c.name}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap text-ink2">{c.sections.join(', ') || '—'}</td>
+                    <td className="py-2">
+                      {list.length ? (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {list.map((subj) => (
+                            <li key={subj} className="flex items-center gap-1 rounded-full bg-paper2 py-0.5 pr-1 pl-2.5 text-xs text-ink ring-1 ring-line">
+                              {subj}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${subj} from Class ${c.name}`}
+                                className="flex size-4 cursor-pointer items-center justify-center rounded-full text-ink3 hover:bg-line hover:text-ink"
+                                onClick={() => setSubjects((s) => ({ ...s, [c.name]: list.filter((x) => x !== subj) }))}
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-xs font-semibold text-bad">No subjects yet: add them above</span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <p className="text-sm text-ink2">No classes yet. The School OS team sets them up during onboarding.</p>
+        )}
+      </Panel>
+      <Footer back={back} note={touched && missing.length ? `Add subjects for Class ${missing.join(', ')}.` : undefined}>
+        <Button
+          onClick={() => {
+            setTouched(true)
+            if (missing.length) return
+            complete(`${classes.length} classes, ${sections} sections`, { classSubjects: subjects })
+          }}
+        >
+          Save and continue
+        </Button>
+      </Footer>
+    </>
+  )
+}
+
+/** Staff and students on the API: the counts as they are, and Import from Excel (the import tool, Prompt 10). */
+function ServerImportStep({ kind, complete, back, server }: StepProps & { kind: 'staff' | 'students'; server: ServerSetupReady }) {
+  const navigate = useNavigate()
+  const [importOpen, setImportOpen] = useState(false)
+  const count = kind === 'staff' ? server.progress.structure.staff : server.progress.structure.students
+  const noun = kind === 'staff' ? (count === 1 ? 'person' : 'people') : count === 1 ? 'student' : 'students'
+  return (
+    <>
+      <Panel
+        title={kind === 'staff' ? 'Staff records' : 'Student records'}
+        description={kind === 'staff' ? 'Names, roles, subjects, joining dates and salary structures.' : 'Students, parents, classes, admission numbers and APAAR IDs.'}
+      >
+        <div className="flex items-center gap-3 rounded-control border border-line bg-paper2 p-3">
+          <FileSpreadsheet className="size-8 shrink-0 text-fin" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink">
+              {formatNumber(count)} {noun} on School OS
+            </p>
+            <p className="text-xs text-ink2">Import a spreadsheet, or add people one by one from the list.</p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            <Upload />
+            Import from Excel
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => navigate(kind === 'staff' ? '/admin/staff' : '/admin/students')}>
+            Open the {kind === 'staff' ? 'staff' : 'student'} list
+            <ArrowRight />
+          </Button>
+        </div>
+      </Panel>
+      <Footer back={back}>
+        <Button onClick={() => complete(`${formatNumber(count)} ${kind}`, { count })}>Continue</Button>
+      </Footer>
+      <ServerImportDialog
+        kind={kind}
+        open={importOpen}
+        onOpenChange={(open) => {
+          setImportOpen(open)
+          // The counts above, after an import (or an undo).
+          if (!open) server.reload()
+        }}
+      />
     </>
   )
 }

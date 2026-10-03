@@ -29,6 +29,8 @@ export const ERROR_STATUS = {
   transition_not_allowed: 409,
   transition_blocked: 409,
   module_unavailable: 409,
+  // Onboarding (Prompt 8): another school already has that address.
+  subdomain_taken: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
