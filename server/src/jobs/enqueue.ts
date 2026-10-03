@@ -23,8 +23,13 @@ export function idsOnly<S extends Record<string, IdField>>(shape: S) {
 
 export type QueueRegistry = Record<string, ReturnType<typeof idsOnly>>
 
-/** The school queues this build uses: queue name → payload. Modules add theirs here (none yet). */
-export const SCHOOL_QUEUES = {} satisfies QueueRegistry
+/** The school queues this build uses: queue name → payload. Modules add theirs here. */
+export const SCHOOL_QUEUES = {
+  // Data imports (Prompt 10): the next step of a batch (inspect, dry run or commit, from the batch's status).
+  'import-batch': idsOnly({ batchId: z.uuid() }),
+} satisfies QueueRegistry
+export type SchoolQueue = keyof typeof SCHOOL_QUEUES
+export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>
 
 /** What a school job carries: its payload plus the school it belongs to. */
 export const schoolJob = <P extends ReturnType<typeof idsOnly>>(payload: P) =>

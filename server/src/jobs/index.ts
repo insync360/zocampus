@@ -11,6 +11,7 @@ import type { IdempotencyStore } from '../http/idempotency'
 import type { RateLimitStore } from '../http/rate-limit'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
+import { createEnqueue, schoolJob, SCHOOL_QUEUES, type SchoolEnqueue, type SchoolQueue } from './enqueue'
 
 export const QUEUE_DEFAULTS = {
   retryLimit: 5,
@@ -61,6 +62,18 @@ export function recurringJobs({ clock, stores, authCleanup }: JobDeps): Recurrin
   ]
 }
 
+/**
+ * A worker for a school queue (src/jobs/enqueue.ts): it gets the job's ids and its school, already checked against the
+ * queue's payload schema. Throwing makes pg-boss retry the job (QUEUE_DEFAULTS).
+ */
+export interface SchoolWorker {
+  queue: SchoolQueue
+  handle(job: { schoolId: string } & Record<string, string | string[]>): Promise<Record<string, unknown> | void>
+}
+
+/** Queues without a schedule, worked on demand: every school queue. The migrate step creates them. */
+export const ON_DEMAND_QUEUES: readonly string[] = Object.keys(SCHOOL_QUEUES)
+
 export interface Jobs {
   /** Starts pg-boss and the workers. Throws if the database is down or the migrate step hasn't run. */
   start(): Promise<void>
@@ -71,6 +84,8 @@ export interface Jobs {
   isRunning(): boolean
   /** The running pg-boss instance, for tests and tooling. */
   boss(): PgBoss | undefined
+  /** Puts a school job on its queue in the scope's transaction (src/jobs/enqueue.ts). */
+  enqueue: SchoolEnqueue
 }
 
 /** A URL (tests, local) or a connection from dbConnection() (RDS IAM tokens and verified TLS on AWS). */
@@ -90,6 +105,8 @@ export interface JobsDatabase {
 export interface JobsOptions extends JobsTarget {
   log: Logger
   jobs: RecurringJob[]
+  /** Workers for school queues (on demand, no schedule). */
+  workers?: SchoolWorker[]
   /** pg-boss's schema; "pgboss" by default, a throwaway one in integration tests. */
   schema?: string
   /** How long stop() waits for an in-flight start before giving up on it. */
@@ -122,8 +139,11 @@ export async function migrateJobs({
   createSchema = true,
   connectionTimeoutMs = MIGRATE_CONNECT_TIMEOUT_MS,
   db,
+  queues = ON_DEMAND_QUEUES,
   ...target
 }: JobsTarget & {
+  /** Queues worked on demand (no schedule): created and kept up to date like the scheduled ones. */
+  queues?: readonly string[]
   /** Run on this connection instead of opening a pool (no new sign-ins). */
   db?: JobsDatabase
   jobs: readonly JobSchedule[]
@@ -152,6 +172,10 @@ export async function migrateJobs({
       await boss.updateQueue(job.name, QUEUE_DEFAULTS)
       await boss.schedule(job.name, job.cron, null, { tz: 'Asia/Kolkata' })
     }
+    for (const name of queues) {
+      await boss.createQueue(name, QUEUE_DEFAULTS)
+      await boss.updateQueue(name, QUEUE_DEFAULTS)
+    }
     // Wait (bounded) for those background builds, so an upgrade's indexes exist before the app runs on it.
     const deadline = Date.now() + bamTimeoutMs
     for (;;) {
@@ -171,6 +195,7 @@ export async function migrateJobs({
 export function createJobs({
   log,
   jobs,
+  workers = [],
   schema = DEFAULT_JOBS_SCHEMA,
   startWaitMs = 3_000,
   ...target
@@ -208,7 +233,9 @@ export function createJobs({
     // The queues are created by migrateJobs(); work() doesn't check, so a queue missing (a new job, migrate not run
     // yet) fails the start here, and /api/health/ready shows jobs: fail until the migrate step has run.
     const missing = []
-    for (const job of jobs) if (!(await boss.getQueue(job.name))) missing.push(job.name)
+    for (const name of [...jobs.map((j) => j.name), ...workers.map((w) => w.queue)]) {
+      if (!(await boss.getQueue(name))) missing.push(name)
+    }
     if (missing.length) throw new Error(`job queues missing (run the migrate step): ${missing.join(', ')}`)
     for (const job of jobs) {
       await boss.work(job.name, async ([item]) => {
@@ -226,14 +253,43 @@ export function createJobs({
         }
       })
     }
+    for (const worker of workers) {
+      const payload = schoolJob(SCHOOL_QUEUES[worker.queue])
+      await boss.work(worker.queue, async ([item]) => {
+        const started = performance.now()
+        // Ids only, and the school the job was enqueued for (enqueue() put it there from the scope).
+        const data = payload.parse(item?.data) as { schoolId: string } & Record<string, string | string[]>
+        try {
+          const result = await worker.handle(data)
+          jobLog.info(
+            {
+              job: worker.queue,
+              jobId: item?.id,
+              school_id: data.schoolId,
+              durationMs: Math.round(performance.now() - started),
+              result,
+            },
+            'job done',
+          )
+          return result
+        } catch (error) {
+          jobLog.error(
+            { err: error, job: worker.queue, jobId: item?.id, school_id: data.schoolId },
+            'job failed; pg-boss will retry',
+          )
+          throw error
+        }
+      })
+    }
     if (stopping) throw new Error('job queue start abandoned: shutting down')
     running = true
-    jobLog.info({ queues: jobs.map((j) => j.name) }, 'job queue started')
+    jobLog.info({ queues: [...jobs.map((j) => j.name), ...workers.map((w) => w.queue)] }, 'job queue started')
   }
 
   return {
     boss: () => boss,
     isRunning: () => running,
+    enqueue: createEnqueue(SCHOOL_QUEUES, () => boss),
     start() {
       starting ??= startOnce().finally(() => {
         starting = undefined

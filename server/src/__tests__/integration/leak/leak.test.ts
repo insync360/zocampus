@@ -9,6 +9,7 @@ import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/sc
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAuthFixture } from './auth-fixture'
+import { loadImportFixture } from './import-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -32,6 +33,9 @@ const KNOWN_SCHOOL_TABLES = [
   'enrolments',
   'field_permissions',
   'guardians',
+  'import_batches',
+  'import_records',
+  'import_rows',
   'role_permissions',
   'sections',
   'staff',
@@ -55,8 +59,10 @@ beforeAll(async () => {
   const platform = createPlatformDatabase(db.platformPool)
   const a = await loadSchool(app, platform, syntheticSchool({ key: 'leak-a', name: 'Leak School A', students: 6 }))
   const b = await loadSchool(app, platform, syntheticSchool({ key: 'leak-b', name: 'Leak School B', students: 6 }))
-  await loadAuthFixture(app, a.schoolId, 'leak-a')
-  await loadAuthFixture(app, b.schoolId, 'leak-b')
+  const authA = await loadAuthFixture(app, a.schoolId, 'leak-a')
+  const authB = await loadAuthFixture(app, b.schoolId, 'leak-b')
+  await loadImportFixture(app, a.schoolId, authA.userId)
+  await loadImportFixture(app, b.schoolId, authB.userId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

@@ -8,6 +8,7 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Clock } from '../lib/clock'
 import {
+  FileTooLargeError,
   isSafeKey,
   safeFileName,
   type FileStore,
@@ -142,6 +143,13 @@ export class LocalFileStore implements FileStore {
     } catch {
       return null
     }
+  }
+
+  async getBytes(key: string, maxBytes: number): Promise<Uint8Array | null> {
+    const stored = await this.head(key)
+    if (!stored) return null
+    if (stored.sizeBytes > maxBytes) throw new FileTooLargeError('The stored file is larger than allowed')
+    return (await this.read(key))?.data ?? null
   }
 
   async head(key: string): Promise<StoredFile | null> {

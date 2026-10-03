@@ -13,6 +13,7 @@ import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
 import type { FileStore } from '../storage/files'
+import type { SchoolEnqueue } from '../jobs/enqueue'
 import type { ClaimRef, IdempotencyStore } from './idempotency'
 import type { RateLimitStore } from './rate-limit'
 
@@ -34,7 +35,8 @@ export interface AppDeps {
     idempotency: IdempotencyStore
     rateLimit: RateLimitStore
   }
-  jobs: { isRunning(): boolean }
+  /** The job queue: whether it runs (readiness), and putting a school job on a queue (src/jobs/enqueue.ts). */
+  jobs: { isRunning(): boolean; enqueue: SchoolEnqueue }
   /** The migrations this build ships with; /api/health/ready checks they are all applied. */
   migrations: Migration[]
   reporter: ErrorReporter

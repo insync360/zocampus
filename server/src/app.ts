@@ -20,6 +20,7 @@ import { auditRoutes } from './routes/audit'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { healthRoutes } from './routes/health'
+import { importRoutes } from './routes/imports'
 import { peopleRoutes } from './routes/people'
 import { staffRoutes } from './routes/staff'
 import { studentFileRoutes } from './routes/student-file'
@@ -88,6 +89,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', studentRoutes())
   v1.route('/', studentFileRoutes())
   v1.route('/', staffRoutes())
+  // Prompt 10: data imports (students + guardians, staff).
+  v1.route('/', importRoutes())
   v1.route('/', schoolRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
