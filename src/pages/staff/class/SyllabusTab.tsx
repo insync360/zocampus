@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { Check, StickyNote } from 'lucide-react'
 import { formatDayMonth, parseISODate } from '@/lib/format'
 import { useT } from '@/i18n'
-import { getSyllabus, getSyllabusProgress, sectionLabel, subjectShort, TODAY_ISO, type Chapter } from '@/mock'
-import { useDataStore } from '@/store'
+import { getSyllabus, sectionLabel, subjectShort, type Chapter } from '@/mock'
+import { newIdempotencyKey } from '@/lib/api'
+import { useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { DataTable, EmptyState, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { CHAPTER_STATUS, isOverdue, statusFor, targetRange } from './syllabus'
+import { CHAPTER_STATUS, isOverdue, targetRange } from './syllabus'
 import { SyllabusProgressCard } from './SyllabusProgressCard'
 import { UpdateProgressPanel } from './UpdateProgressPanel'
 
@@ -16,7 +18,10 @@ import { UpdateProgressPanel } from './UpdateProgressPanel'
 export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subjectId: string }) {
   const navigate = useNavigate()
   const t = useT('teacher')
-  const updateChapter = useDataStore((s) => s.updateChapter)
+  const { updateChapter } = useLearningActions()
+  const [saving, setSaving] = useState(false)
+  // One idempotency key per opening of the panel (a retried save is the same write).
+  const [saveKey, setSaveKey] = useState(newIdempotencyKey)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
   // Each opening gets fresh form state, while closing keeps its slide-out animation.
@@ -42,33 +47,38 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
   const count = (s: Chapter['status']) => chapters.filter((c) => c.status === s).length
   const overdue = chapters.filter(isOverdue).length
 
-  /** Actual progress after a write (the store updates synchronously). */
-  const actualNow = () => {
-    const p = getSyllabus(sectionId, subjectId)
-    return p ? getSyllabusProgress(p).actualPct : 0
-  }
-
   function openPanel(c: Chapter) {
+    setSaveKey(newIdempotencyKey())
     setEditingId(c.id)
     setOpenCount((n) => n + 1)
     setPanelOpen(true)
   }
 
-  function save(ch: Chapter, progressPct: number, note: string) {
-    const status = statusFor(progressPct)
-    updateChapter(plan!.id, ch.id, {
-      progressPct,
-      status,
-      actualEnd: status === 'completed' ? (ch.actualEnd ?? TODAY_ISO) : undefined,
-      note: note.trim() || undefined,
-    })
-    setPanelOpen(false)
-    toast.success(t('syl.saved'), { description: t('syl.savedDesc', { title: ch.title, pct: progressPct, now: actualNow() }) })
+  async function save(ch: Chapter, progressPct: number, note: string) {
+    if (saving) return
+    setSaving(true)
+    try {
+      const now = await updateChapter(plan!.id, ch, progressPct, note, { idempotencyKey: saveKey })
+      setPanelOpen(false)
+      toast.success(t('syl.saved'), { description: t('syl.savedDesc', { title: ch.title, pct: progressPct, now }) })
+    } catch (error) {
+      toast.error(t('syl.saveFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function markCompleted(ch: Chapter) {
-    updateChapter(plan!.id, ch.id, { progressPct: 100, status: 'completed', actualEnd: TODAY_ISO })
-    toast.success(t('syl.markedCompleted'), { description: t('syl.markedCompletedDesc', { title: ch.title, now: actualNow() }) })
+  async function markCompleted(ch: Chapter) {
+    if (saving) return
+    setSaving(true)
+    try {
+      const now = await updateChapter(plan!.id, ch, 100, ch.note ?? '')
+      toast.success(t('syl.markedCompleted'), { description: t('syl.markedCompletedDesc', { title: ch.title, now }) })
+    } catch (error) {
+      toast.error(t('syl.saveFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   const columns: Column<Chapter>[] = [
@@ -162,6 +172,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
             size="sm"
             variant="outline"
             className="h-auto min-h-8 px-2.5 py-1 text-left text-xs whitespace-normal"
+            disabled={saving}
             onClick={(e) => {
               e.stopPropagation()
               markCompleted(c)
@@ -210,6 +221,7 @@ export function SyllabusTab({ sectionId, subjectId }: { sectionId: string; subje
         open={panelOpen && Boolean(editing)}
         onOpenChange={setPanelOpen}
         onSave={save}
+        saving={saving}
       />
     </>
   )

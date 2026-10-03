@@ -17,6 +17,11 @@ import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import { LoadGate } from '@/data/LoadGate'
+import { combineLoaders } from '@/data/loader'
+import { useMyTimetableLoader } from '@/data/timetable/loaders'
+import { useSectionHomeworkLoader, useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { learningAppIdOf } from '@/data/learning/read'
 import { SyllabusTab } from './SyllabusTab'
 import { ClassHomeworkTab } from './ClassHomeworkTab'
 import { PostHomeworkPanel } from './PostHomeworkPanel'
@@ -31,7 +36,17 @@ const labelOf = (c: ClassSubject) => `${sectionLabel(c.sectionId)} ${subjectShor
 /** /staff/class?section=&subject=&tab=syllabus|homework&compose=1: syllabus progress and homework for one class-subject. */
 export default function TeacherClass() {
   const role = useSession((s) => s.currentRole)
-  return role === 'teacher' ? <ClassPage /> : <PlaceholderPage />
+  return role === 'teacher' ? <ClassPageGate /> : <PlaceholderPage />
+}
+
+/** Prompt 24: the teacher's week (her class-subjects) and her syllabus plans from the API before the page shows. */
+function ClassPageGate() {
+  const loader = combineLoaders(useMyTimetableLoader(), useSyllabusPlansLoader())
+  return (
+    <LoadGate loader={loader}>
+      <ClassPage />
+    </LoadGate>
+  )
 }
 
 function ClassPage() {
@@ -44,12 +59,14 @@ function ClassPage() {
   const teacherId = user?.id ?? ''
 
   const options = getTeacherClassSubjects(teacherId)
-  const sectionParam = params.get('section')
-  const subjectParam = params.get('subject')
+  // A notification's link (a nudge) names the API's ids; the page's own links use the app's.
+  const sectionParam = params.get('section') && learningAppIdOf(params.get('section')!)
+  const subjectParam = params.get('subject') && learningAppIdOf(params.get('subject')!)
   const current = options.find((o) => o.sectionId === sectionParam && (!subjectParam || o.subjectId === subjectParam)) ?? options[0]
   const rawTab = params.get('tab') ?? ''
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? (rawTab as Tab) : 'syllabus'
   const composing = params.get('compose') === '1'
+  const homeworkLoader = useSectionHomeworkLoader(current?.sectionId)
 
   /** Several params can change in one URL update. */
   const update = (mutate: (p: URLSearchParams) => void) =>
@@ -145,7 +162,9 @@ function ClassPage() {
           <SyllabusTab key={k} sectionId={current.sectionId} subjectId={current.subjectId} />
         </TabsContent>
         <TabsContent value="homework">
-          <ClassHomeworkTab key={k} sectionId={current.sectionId} subjectId={current.subjectId} homework={homework} onPost={openCompose} />
+          <LoadGate loader={homeworkLoader}>
+            <ClassHomeworkTab key={k} sectionId={current.sectionId} subjectId={current.subjectId} homework={homework} onPost={openCompose} />
+          </LoadGate>
         </TabsContent>
       </Tabs>
 

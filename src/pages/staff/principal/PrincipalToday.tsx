@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { useNavigate } from 'react-router-dom'
@@ -39,6 +40,8 @@ export default function PrincipalTodayPage() {
 
 function PrincipalToday() {
   useLiveData()
+  // Prompt 24: the syllabus plans behind the behind / stale alerts, without holding up the page.
+  useSyllabusPlansLoader()
   const t = useT('principal')
   const tc = useT('common')
   const navigate = useNavigate()

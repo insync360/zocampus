@@ -2,8 +2,27 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { getSchoolSyllabus, schoolSections, sectionLabel, staff, subjects, subjectShort, TEACHING, TERMS } from '@/mock'
-import { useDataStore } from '@/store'
+import {
+  getSchoolSyllabus,
+  getSectionSubjects,
+  getSubject,
+  getSubjectTeacher,
+  getTeachersForSubject,
+  getTimetableSections,
+  schoolSections,
+  sectionLabel,
+  staff,
+  subjects,
+  subjectShort,
+  TEACHING,
+  TERMS,
+  type Subject,
+} from '@/mock'
+import { newIdempotencyKey } from '@/lib/api'
+import { useDataSource } from '@/data/source'
+import { useAdminTimetableLoader } from '@/data/timetable/loaders'
+import { useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,7 +47,12 @@ const parseChapters = (text: string) =>
 
 /** Create plan: class + subject + teacher → term dates → chapters (one per line) → spread dates → preview → create. */
 export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (planId: string) => void }) {
-  const addSyllabusPlan = useDataStore((s) => s.addSyllabusPlan)
+  const { addSyllabusPlan } = useLearningActions()
+  // Prompt 24: in an API session the classes, subjects and teachers come from the school's timetable (the API's).
+  const fromApi = useDataSource() === 'api'
+  useAdminTimetableLoader()
+  const [creating, setCreating] = useState(false)
+  const [createKey, setCreateKey] = useState(newIdempotencyKey)
   const [step, setStep] = useState(0)
   const [sectionId, setSectionId] = useState('')
   const [subjectId, setSubjectId] = useState('')
@@ -42,6 +66,7 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
 
   useEffect(() => {
     if (!open) return
+    setCreateKey(newIdempotencyKey())
     setStep(0)
     setSectionId('')
     setSubjectId('')
@@ -56,8 +81,17 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
 
   const label = sectionId && subjectId ? `${sectionLabel(sectionId)} ${subjectShort(subjectId)}` : ''
   const existing = sectionId && subjectId ? getSchoolSyllabus().find((r) => r.sectionId === sectionId && r.subjectId === subjectId) : undefined
-  const teachers = staff.filter((s) => s.type === 'teaching' && s.subjectIds.includes(subjectId))
-  const fromTimetable = TEACHING[sectionId]?.[subjectId]
+  const sectionOptions = fromApi ? getTimetableSections() : SECTIONS
+  const subjectOptions: Subject[] = fromApi
+    ? sectionId
+      ? getSectionSubjects(sectionId)
+          .map((x) => getSubject(x.subjectId))
+          .filter((x): x is Subject => Boolean(x) && x!.id !== 'sub-lib' && x!.id !== 'sub-pe')
+      : []
+    : PLAN_SUBJECTS
+  const teachers = fromApi ? getTeachersForSubject(subjectId) : staff.filter((s) => s.type === 'teaching' && s.subjectIds.includes(subjectId))
+  const teacherFor = (sec: string, sub: string) => (fromApi ? getSubjectTeacher(sec, sub) : TEACHING[sec]?.[sub])
+  const fromTimetable = teacherFor(sectionId, subjectId)
   const titles = parseChapters(text)
   const dates = spread ? spreadDates(start, end, titles.length) : titles.map(() => ({ targetStart: start, targetEnd: end }))
   const termDays = start && end ? daysBetween(start, end) + 1 : 0
@@ -81,11 +115,11 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
 
   function pickSection(v: string) {
     setSectionId(v)
-    setTeacherId(TEACHING[v]?.[subjectId] ?? '')
+    setTeacherId(teacherFor(v, subjectId) ?? '')
   }
   function pickSubject(v: string) {
     setSubjectId(v)
-    setTeacherId(TEACHING[sectionId]?.[v] ?? '')
+    setTeacherId(teacherFor(sectionId, v) ?? '')
   }
   function pickTerm(name: string) {
     const t = TERMS.find((x) => x.name === name)
@@ -102,16 +136,27 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
     setStep((s) => s + 1)
   }
 
-  function create() {
-    const plan = addSyllabusPlan({
-      sectionId,
-      subjectId,
-      teacherId,
-      chapters: titles.map((title, i) => ({ id: '', title, ...dates[i], progressPct: 0, status: 'not_started' as const })),
-    })
-    onOpenChange(false)
-    toast.success('Plan created', { description: `${label} · ${titles.length} ${titles.length === 1 ? 'chapter' : 'chapters'} · ${teacherName(teacherId)}` })
-    onCreated(plan.id)
+  async function create() {
+    if (creating) return
+    setCreating(true)
+    try {
+      const plan = await addSyllabusPlan(
+        {
+          sectionId,
+          subjectId,
+          teacherId,
+          chapters: titles.map((title, i) => ({ id: '', title, ...dates[i], progressPct: 0, status: 'not_started' as const })),
+        },
+        { idempotencyKey: createKey },
+      )
+      onOpenChange(false)
+      toast.success('Plan created', { description: `${label} · ${titles.length} ${titles.length === 1 ? 'chapter' : 'chapters'} · ${teacherName(teacherId)}` })
+      onCreated(plan.id)
+    } catch (error) {
+      toast.error("The plan wasn't created", { description: actionErrorMessage(error) })
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (
@@ -132,7 +177,9 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
               Back
             </Button>
           )}
-          {step < STEPS.length - 1 ? <Button onClick={next}>Next</Button> : <Button onClick={create}>Create plan</Button>}
+          {step < STEPS.length - 1 ? <Button onClick={next}>Next</Button> : <Button onClick={() => void create()} disabled={creating}>
+              Create plan
+            </Button>}
         </>
       }
     >
@@ -146,7 +193,7 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
                 <SelectValue placeholder="Choose a class" />
               </SelectTrigger>
               <SelectContent className="max-h-72">
-                {SECTIONS.map((s) => (
+                {sectionOptions.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.className}-{s.sectionName}
                   </SelectItem>
@@ -160,7 +207,7 @@ export function CreatePlanPanel({ open, onOpenChange, onCreated }: { open: boole
                 <SelectValue placeholder="Choose a subject" />
               </SelectTrigger>
               <SelectContent>
-                {PLAN_SUBJECTS.map((s) => (
+                {subjectOptions.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.name}
                   </SelectItem>

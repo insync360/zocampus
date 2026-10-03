@@ -27,6 +27,7 @@ import {
   getRoute,
   getSection,
   getStaff,
+  getStudent,
   getStudentLeaves,
   getSubject,
   getTodayAttendance,
@@ -42,6 +43,7 @@ import { Avatar, EmptyState, PageHeader, StatTileLight, StatusDot, StatusPill } 
 import { Button } from '@/components/ui/button'
 import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
 import { LoadGate } from '@/data/LoadGate'
+import { useChildHomeworkLoader } from '@/data/learning/loaders'
 import { combineLoaders } from '@/data/loader'
 import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
 import { useCommsActions } from '@/data/comms/actions'
@@ -84,13 +86,14 @@ interface FeedItem {
 export default function ParentHomePage() {
   // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API. Prompt 17: the
   // child's fee account (the fees tile and the pay button) from the ledger. Prompt 22: the latest circular and the
-  // week strip's events.
+  // week strip's events. Prompt 24: the latest homework.
   const childId = useSelectedChildId()
   const loader = combineLoaders(
     useChildAttendanceLoader(childId),
     useChildFeeAccountLoader(childId),
     useInboxLoader(),
     useCalendarLoader(),
+    useChildHomeworkLoader(childId, childId ? getStudent(childId)?.sectionId : undefined),
   )
   return (
     <LoadGate loader={loader}>

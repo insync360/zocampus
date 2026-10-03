@@ -34,6 +34,10 @@ export const SCHOOL_QUEUES = {
   // gateway (src/circulars/send.ts); and "Resend to failed", one batch of SMS.
   'circular-send': idsOnly({ circularId: z.uuid() }),
   'circular-resend': idsOnly({ circularId: z.uuid(), batchId: z.uuid() }),
+  // Homework and syllabus (Prompt 24): push new homework's bell items to the class's parents, and a nudge to the
+  // teacher (src/learning/notify.ts).
+  'homework-push': idsOnly({ homeworkId: z.uuid() }),
+  'syllabus-nudge-push': idsOnly({ planId: z.uuid() }),
   // Messages (Prompt 23): push a new message's bell items to the other side's devices (src/threads/notify.ts).
   'message-push': idsOnly({ messageId: z.uuid() }),
 } satisfies QueueRegistry

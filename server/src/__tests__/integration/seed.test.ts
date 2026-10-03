@@ -289,7 +289,7 @@ describe('db:seed', () => {
     }
     await expect(loadSchool(app(), platform(), broken, { now: NOW, reset: true })).rejects.toThrow(/phone/)
     expect(await tableCounts(schoolId)).toEqual(before)
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 
   it('reset deletes only that school, keeps its audit log, and the seed restores it', async () => {
     const schoolId = schoolIdFor('aarambh')
@@ -458,7 +458,7 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
       (e: unknown) => e,
     )
     expect(refused).toBeInstanceOf(Error)
-  })
+  }, 30_000) // a reset and reload of the whole demo school (Prompt 24 added homework and plans)
 
   it('every school table is either reset or kept on purpose (a new table fails here until it is placed)', async () => {
     const tables = await schoolTables(db.pool, db.schema)

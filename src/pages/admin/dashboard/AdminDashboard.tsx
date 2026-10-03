@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { ChevronDown, IdCard, Megaphone, ReceiptIndianRupee, UserPlus, type LucideIcon } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDateLong, formatINR, formatINRShort, formatNumber, formatTime, pct } from '@/lib/format'
@@ -81,6 +82,8 @@ export default function AdminDashboardPage() {
 function AdminDashboard() {
   // Prompt 22: the recent circulars from the API (a role that can't read them sees none).
   useRecentCircularsLoader()
+  // Prompt 24: the school's syllabus plans (the widget and the behind / stale alerts), without holding up the page.
+  useSyllabusPlansLoader()
   const data = useLiveData()
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)

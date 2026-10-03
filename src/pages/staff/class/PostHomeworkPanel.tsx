@@ -1,9 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { FileImage, Paperclip, X } from 'lucide-react'
 import { formatDate, formatRelativeDay, parseISODate, relativeDay } from '@/lib/format'
 import { useT } from '@/i18n'
-import { DEMO_HOMEWORK_ATTACHMENT, getSubject, sectionLabel, subjectShort, TODAY_ISO, TOMORROW_ISO, type Homework } from '@/mock'
-import { useDataStore } from '@/store'
+import { addDaysISO, HOMEWORK_ATTACHMENT_TYPES } from '@shared/learning'
+import { DEMO_HOMEWORK_ATTACHMENT, getSubject, learningToday, sectionLabel, subjectShort, type Homework } from '@/mock'
+import { newIdempotencyKey } from '@/lib/api'
+import { useDataSource } from '@/data/source'
+import { homeworkFileProblem, useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,43 +30,84 @@ interface PostHomeworkPanelProps {
 export function PostHomeworkPanel({ open, onOpenChange, sectionId, subjectIds, defaultSubjectId, teacherId, onPosted }: PostHomeworkPanelProps) {
   const t = useT('teacher')
   const c = useT('common')
-  const addHomework = useDataStore((s) => s.addHomework)
+  const { addHomework } = useLearningActions()
+  const fromApi = useDataSource() === 'api'
+  // The school's day: the demo's fixed day, or the server's date for a real school (Prompt 24).
+  const today = learningToday()
+  const tomorrow = addDaysISO(today, 1)
   const [subjectId, setSubjectId] = useState(defaultSubjectId)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [dueDate, setDueDate] = useState(TOMORROW_ISO)
+  const [dueDate, setDueDate] = useState(tomorrow)
   const [attachment, setAttachment] = useState<string | null>(null)
+  // An API session uploads a real file (PDF, JPG or PNG up to 10 MB); the mock keeps the demo chip.
+  const [file, setFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState<string | undefined>()
+  const fileInput = useRef<HTMLInputElement>(null)
   const [tried, setTried] = useState(false)
+  const [posting, setPosting] = useState(false)
+  // One idempotency key per draft: a retried post is the same write; a successful post starts a new draft.
+  const [postKey, setPostKey] = useState(newIdempotencyKey)
 
   const titleError = tried && !title.trim() ? t('hw.errTitle') : undefined
-  const dueError = !dueDate ? t('hw.errDue') : dueDate < TODAY_ISO ? t('hw.errPast') : undefined
+  const dueError = !dueDate ? t('hw.errDue') : dueDate < today ? t('hw.errPast') : undefined
   // Compare the relative day, never its (translated) text.
-  const rel = dueDate ? relativeDay(dueDate, TODAY_ISO) : null
+  const rel = dueDate ? relativeDay(dueDate, today) : null
   const dueHint = dueDate
-    ? `${formatDate(parseISODate(dueDate))}${rel === 'today' || rel === 'tomorrow' ? ` · ${formatRelativeDay(dueDate, TODAY_ISO)}` : ''}`
+    ? `${formatDate(parseISODate(dueDate))}${rel === 'today' || rel === 'tomorrow' ? ` · ${formatRelativeDay(dueDate, today)}` : ''}`
     : undefined
 
-  function post() {
-    setTried(true)
-    if (!title.trim() || dueError) return
-    const hw = addHomework({
-      sectionId,
-      subjectId,
-      teacherId,
-      title: title.trim(),
-      description: description.trim(),
-      dueDate,
-      ...(attachment ? { attachmentName: attachment } : {}),
-    })
-    toast.success(t('hw.postedToast'), {
-      description: t('hw.postedDesc', { class: `${sectionLabel(sectionId)} ${subjectShort(subjectId)}`, due: formatRelativeDay(dueDate, TODAY_ISO) }),
-    })
-    setTitle('')
-    setDescription('')
-    setDueDate(TOMORROW_ISO)
+  function pickFile(picked: File | undefined) {
+    if (!picked) return
+    const problem = homeworkFileProblem(picked)
+    if (problem) {
+      setFileError(problem === 'size' ? t('hw.fileSize') : t('hw.fileType'))
+      return
+    }
+    setFileError(undefined)
+    setFile(picked)
+    setAttachment(picked.name)
+  }
+
+  function removeAttachment() {
     setAttachment(null)
-    setTried(false)
-    onPosted(hw)
+    setFile(null)
+    setFileError(undefined)
+  }
+
+  async function post() {
+    setTried(true)
+    if (!title.trim() || dueError || posting) return
+    setPosting(true)
+    try {
+      const hw = await addHomework(
+        {
+          sectionId,
+          subjectId,
+          teacherId,
+          title: title.trim(),
+          description: description.trim(),
+          dueDate,
+          ...(attachment ? { attachmentName: attachment } : {}),
+          ...(file ? { file } : {}),
+        },
+        { idempotencyKey: postKey },
+      )
+      toast.success(t('hw.postedToast'), {
+        description: t('hw.postedDesc', { class: `${sectionLabel(sectionId)} ${subjectShort(subjectId)}`, due: formatRelativeDay(dueDate, today) }),
+      })
+      setTitle('')
+      setDescription('')
+      setDueDate(tomorrow)
+      removeAttachment()
+      setTried(false)
+      setPostKey(newIdempotencyKey())
+      onPosted(hw)
+    } catch (error) {
+      toast.error(t('hw.postFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setPosting(false)
+    }
   }
 
   return (
@@ -76,7 +121,9 @@ export function PostHomeworkPanel({ open, onOpenChange, sectionId, subjectIds, d
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={post}>{t('hw.post')}</Button>
+          <Button onClick={post} disabled={posting}>
+            {t('hw.post')}
+          </Button>
         </>
       }
     >
@@ -115,7 +162,7 @@ export function PostHomeworkPanel({ open, onOpenChange, sectionId, subjectIds, d
           <Input
             id="hw-due"
             type="date"
-            min={TODAY_ISO}
+            min={today}
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
             className="w-48"
@@ -137,18 +184,36 @@ export function PostHomeworkPanel({ open, onOpenChange, sectionId, subjectIds, d
                 <span className="block truncate text-sm font-semibold text-ink" title={attachment}>
                   {attachment}
                 </span>
-                <span className="block text-xs text-ink3">{t('hw.imageAttached')}</span>
+                <span className="block text-xs text-ink3">{file ? t('hw.fileAttached') : t('hw.imageAttached')}</span>
               </span>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('hw.remove', { name: attachment })} onClick={() => setAttachment(null)}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('hw.remove', { name: attachment })} onClick={removeAttachment}>
                 <X />
               </Button>
             </div>
           ) : (
-            <Button type="button" variant="outline" className="self-start" onClick={() => setAttachment(DEMO_HOMEWORK_ATTACHMENT)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="self-start"
+              onClick={() => (fromApi ? fileInput.current?.click() : setAttachment(DEMO_HOMEWORK_ATTACHMENT))}
+            >
               <Paperclip />
               {t('hw.attach')}
             </Button>
           )}
+          {fromApi && (
+            <input
+              ref={fileInput}
+              type="file"
+              className="hidden"
+              accept={HOMEWORK_ATTACHMENT_TYPES.join(',')}
+              onChange={(e) => {
+                pickFile(e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+          )}
+          {fileError && <p className="text-xs font-medium text-bad">{fileError}</p>}
         </div>
       </div>
     </SidePanel>

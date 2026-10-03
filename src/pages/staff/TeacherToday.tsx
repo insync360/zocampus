@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookOpen, CalendarCheck, LogOut, MapPin, NotebookPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -26,6 +27,8 @@ import {
   sectionLabel,
   sections,
   subjectShort,
+  learningToday,
+  isStaleSyllabus,
   TODAY_ISO,
   type TimetableSlot,
 } from '@/mock'
@@ -40,7 +43,7 @@ import { Button } from '@/components/ui/button'
 
 const greetingKey = (time: string): Key<'teacher'> =>
   time < '12:00' ? 'today.greeting.morning' : time < '17:00' ? 'today.greeting.afternoon' : 'today.greeting.evening'
-const daysSince = (iso: string) => Math.round((parseISODate(TODAY_ISO).getTime() - parseISODate(iso).getTime()) / 86_400_000)
+const daysSince = (iso: string) => Math.round((parseISODate(learningToday()).getTime() - parseISODate(iso).getTime()) / 86_400_000)
 
 const markUrl = (p: TimetableSlot) => `/staff/attendance/mark/${p.sectionId}?period=${p.period}`
 const classUrl = (sectionId: string, subjectId: string, tab: 'syllabus' | 'homework', compose = false) =>
@@ -63,6 +66,8 @@ export default function TeacherToday() {
   const user = useSession((s) => s.currentUser)
   const { checkIn, checkOut } = useAttendanceOfficeActions()
   const [checking, setChecking] = useState(false)
+  // Prompt 24: her syllabus plans (the syllabus tile and the stale-progress reminder), without holding up the page.
+  useSyllabusPlansLoader()
   // Prompt 23: the teacher's threads from the API (the waiting messages), without holding up the page. A message's
   // notification opens the panel (?messages=open).
   useThreadsLoader()
@@ -133,7 +138,8 @@ export default function TeacherToday() {
   }
   for (const plan of plans) {
     const days = plan.lastUpdated ? daysSince(plan.lastUpdated) : 99
-    if (days >= 5) {
+    // The same "not updated this week" rule as the dashboard and the principal (Prompt 24).
+    if (isStaleSyllabus(plan)) {
       reminders.push({
         id: `syl-${plan.id}`,
         status: 'warn',

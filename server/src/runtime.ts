@@ -23,6 +23,7 @@ import { runAbsentAlert } from './notifications/absent-alert'
 import { pushMessage } from './threads/notify'
 import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
+import { pushHomework, pushNudges } from './learning/notify'
 
 export interface RuntimeOptions {
   config: Config
@@ -135,6 +136,19 @@ export function createRuntime({
       {
         queue: 'circular-send',
         handle: async ({ schoolId, circularId }) => runCircularJob(circularJobDeps(), schoolId, circularId as string),
+      },
+      // Homework and syllabus (Prompt 24): new homework's pushes to the class's parents, and a nudge's to the teacher.
+      {
+        queue: 'homework-push',
+        handle: async ({ schoolId, homeworkId }) => {
+          await pushHomework({ db, clock, gateway: messaging.gateway }, schoolId, homeworkId as string)
+        },
+      },
+      {
+        queue: 'syllabus-nudge-push',
+        handle: async ({ schoolId, planId }) => {
+          await pushNudges({ db, clock, gateway: messaging.gateway }, schoolId, planId as string)
+        },
       },
       {
         queue: 'circular-resend',

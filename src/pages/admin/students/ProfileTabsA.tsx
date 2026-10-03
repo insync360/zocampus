@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSectionHomeworkLoader } from '@/data/learning/loaders'
 import { Link } from 'react-router-dom'
 import { Pencil, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -13,6 +14,7 @@ import {
   getFeeAccount,
   getGuardiansOf,
   getHomework,
+  isHomeworkDone,
   getLatestExamPct,
   getStaff,
   getStudent,
@@ -45,14 +47,16 @@ const LANGUAGE_LABEL: Record<Guardian['language'], string> = { en: 'English', hi
 
 // ── Overview ──────────────────────────────────────────────────────────────────
 export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTab: (tab: string) => void }) {
-  const data = useLiveData()
+  useLiveData()
+  // Prompt 24: the section's homework with the parents' Done ticks from the API (not a gate).
+  useSectionHomeworkLoader(student.sectionId)
   const month = getDailyAttendance(student.id, THIS_MONTH)
   const exam = getLatestExamPct(student.id)
   const account = getFeeAccount(student.id)
   const nextDue = account?.instalments.find((i) => i.status !== 'paid')
   const remarks = getStudentTimeline(student.id)
   const homework = getHomework(student.sectionId).slice(0, 5)
-  const done = homework.filter((h) => data.homeworkDone.includes(`${student.id}:${h.id}`)).length
+  const done = homework.filter((h) => isHomeworkDone(student.id, h.id)).length
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,7 +87,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
           {homework.length ? (
             <ul className="divide-y divide-line">
               {homework.map((h) => {
-                const isDone = data.homeworkDone.includes(`${student.id}:${h.id}`)
+                const isDone = isHomeworkDone(student.id, h.id)
                 return (
                   <li key={h.id} className="flex items-center gap-3 px-5 py-3">
                     <span className="min-w-0 flex-1">

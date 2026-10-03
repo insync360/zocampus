@@ -242,6 +242,12 @@ const hi: Translation<typeof en> = {
   'hw.descPlaceholder': 'छात्रों को क्या करना है? पेज, प्रश्न या सामग्री बताएँ।',
   'hw.imageAttached': 'चित्र · जुड़ा हुआ',
   'hw.remove': '{name} हटाएँ',
+  'hw.postFailed': 'गृहकार्य पोस्ट नहीं हुआ',
+  'hw.fileAttached': 'फ़ाइल · जुड़ी हुई',
+  'hw.fileType': 'PDF, JPG या PNG फ़ाइल जोड़ें।',
+  'hw.fileSize': 'फ़ाइल 10 MB या उससे छोटी होनी चाहिए।',
+  'hw.openFailed': 'फ़ाइल नहीं खुल सकी',
+  'syl.saveFailed': 'प्रगति सहेजी नहीं गई',
   'hw.attach': 'फ़ाइल जोड़ें',
 
   'mark.tapHint': 'स्थिति बदलने के लिए छात्र पर टैप करें: उपस्थित → अनुपस्थित → देर से। आधे दिन या छुट्टी के लिए दबाकर रखें।',
