@@ -31,7 +31,12 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, local.auth_params, local.file_params, local.push_params, var.extra_app_params)
+  }, local.auth_params, local.file_params, local.push_params, local.platform_params, var.extra_app_params)
+
+  # The platform console's role (Prompt 7; server/src/config.ts DB_PLATFORM_USER): without it the API has no
+  # platform_app pool and every /api/platform/* route answers 503 "not configured". It also needs rds-db:connect for
+  # platform_app on the instance role (compute module's db_connect_arns).
+  platform_params = var.platform_db_user == null ? {} : { DB_PLATFORM_USER = var.platform_db_user }
 
   # Documents (Prompt 9; server/src/config.ts): the API stores them in the files bucket (FILES_BUCKET, AWS_REGION) and
   # hands the browser presigned links. Written only with file_store_s3, a plan-time bool (it decides a for_each key).
@@ -54,8 +59,9 @@ locals {
     {
       SCHOOL_RESOLUTION = var.school_resolution
       APP_BASE_URL      = var.app_base_url
-      # The app's own origin, for the API's CORS/CSRF Origin check (CloudFront doesn't pass the viewer Host on).
-      APP_ORIGINS          = var.app_base_url
+      # The app's origins, for the API's CORS/CSRF Origin check: app_origins (the app, https://*.<domain> for the school
+      # subdomains, the *.cloudfront.net name), else just APP_BASE_URL.
+      APP_ORIGINS          = join(",", coalesce(var.app_origins, [var.app_base_url]))
       TRUST_FORWARDED_HOST = var.trust_forwarded_host ? "true" : "false"
       AUTH_LOG_CODES       = var.auth_log_codes ? "true" : "false"
     },

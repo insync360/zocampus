@@ -25,9 +25,9 @@ export const QUERY_TEAM: Record<QueryCategory, { staffId?: string; label: string
 }
 
 /** The families behind the fixture PTM slots other parents took (ptmTakenSlots), from the teacher's own class. */
-function buildTakenBy(): Record<string, { guardianName: string; studentName: string }> {
+function buildTakenBy(): Record<string, { guardianName: string; studentName: string; studentId: string; guardianId: string }> {
   const rng = createRng(1212)
-  const out: Record<string, { guardianName: string; studentName: string }> = {}
+  const out: Record<string, { guardianName: string; studentName: string; studentId: string; guardianId: string }> = {}
   for (const [staffId, times] of Object.entries(ptmTakenSlots)) {
     const sectionId = sections.find((s) => s.classTeacherId === staffId)?.id
     const pool = students.filter((s) => s.sectionId === sectionId && s.id !== 'stu-rahul' && s.id !== 'stu-ananya')
@@ -37,7 +37,8 @@ function buildTakenBy(): Record<string, { guardianName: string; studentName: str
       while (used.has(s.id) && used.size < pool.length) s = rng.pick(pool)
       used.add(s.id)
       const g = guardians.find((x) => x.id === s.guardianIds[0])
-      out[`${staffId}|${time}`] = { guardianName: g?.name ?? 'Parent', studentName: `${s.firstName} ${s.lastName}` }
+      // The ids too: the demo seed books these slots for the same families (server/db/seed/aarambh.json).
+      out[`${staffId}|${time}`] = { guardianName: g?.name ?? 'Parent', studentName: `${s.firstName} ${s.lastName}`, studentId: s.id, guardianId: s.guardianIds[0] }
     }
   }
   return out

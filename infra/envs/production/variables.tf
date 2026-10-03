@@ -181,7 +181,7 @@ variable "attach_domain" {
 
 # --- email
 variable "ses_domain_name" {
-  description = "SES sending domain. null until there is a domain. Staging should use a subdomain (e.g. staging.<domain>)."
+  description = "Per-environment SES identity. Leave null: the account-wide zocampus.in identity lives in infra/envs/shared-dns (a second one here would collide with it)."
   type        = string
   default     = null
 }

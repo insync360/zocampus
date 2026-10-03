@@ -154,6 +154,25 @@ describe('CORS', () => {
     const res = await app.request('/api/health', { headers: { origin: 'https://evil.example' } })
     expect(res.headers.get('access-control-allow-origin')).toBeNull()
   })
+
+  it('never gives a school subdomain credentialed CORS through an https://*.<domain> entry (schools stay isolated)', async () => {
+    const { app } = setup({
+      config: testConfig({ appOrigins: ['https://staging.zocampus.in', 'https://*.staging.zocampus.in'] }),
+    })
+    const allowOrigin = async (origin: string) =>
+      (await app.request('/api/health', { headers: { origin } })).headers.get('access-control-allow-origin')
+    expect(await allowOrigin('https://staging.zocampus.in')).toBe('https://staging.zocampus.in')
+    for (const origin of [
+      'https://aarambh.staging.zocampus.in',
+      'https://pilot-one.staging.zocampus.in',
+      'https://evil-staging.zocampus.in',
+      'https://aarambh.staging.zocampus.in.attacker.com',
+      'http://aarambh.staging.zocampus.in',
+      'https://a.b.staging.zocampus.in',
+    ]) {
+      expect(await allowOrigin(origin), origin).toBeNull()
+    }
+  })
 })
 
 describe('typed errors', () => {

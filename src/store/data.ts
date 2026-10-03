@@ -4,6 +4,7 @@ import { useAttendanceCache } from './attendanceCache'
 import { useAttendanceOfficeCache } from './attendanceOfficeCache'
 import { useCommsCache } from './commsCache'
 import { useLearningCache } from './learningCache'
+import { useThreadsCache } from './threadsCache'
 import { useTimetableCache } from './timetableCache'
 import { useFeesCache } from './feesCache'
 import type {
@@ -291,6 +292,8 @@ interface DataActions {
   toggleHomeworkDone: (studentId: string, homeworkId: string) => void
   /** Adds a parent's message to a thread. */
   sendMessage: (threadId: string, text: string, authorId: string) => ChatMessage | undefined
+  /** Prompt 23: the teacher's reply in a thread (Teacher Today's waiting messages). */
+  replyToThread: (threadId: string, text: string, staffId: string) => ChatMessage | undefined
   /** Books a PTM slot once per student and event. Returns false if already booked or the slot is taken. */
   bookPtmSlot: (booking: Omit<PtmBooking, 'bookedAt'>) => boolean
   raiseQuery: (q: { studentId: string; guardianId: string; category: QueryCategory; text: string; author: string }) => ParentQuery
@@ -736,6 +739,14 @@ export const useDataStore = create<DataState>()((set, get) => ({
     const body = text.trim()
     if (!body) return undefined
     const message: ChatMessage = { id: newId('msg'), from: 'parent', authorId, text: body, at: `${TODAY_ISO}T${NOW_TIME}` }
+    set((s) => ({ messageThreads: s.messageThreads.map((t) => (t.id === threadId ? { ...t, messages: [...t.messages, message] } : t)) }))
+    return message
+  },
+
+  replyToThread: (threadId, text, staffId) => {
+    const body = text.trim()
+    if (!body) return undefined
+    const message: ChatMessage = { id: newId('msg'), from: 'staff', authorId: staffId, text: body, at: `${TODAY_ISO}T${NOW_TIME}` }
     set((s) => ({ messageThreads: s.messageThreads.map((t) => (t.id === threadId ? { ...t, messages: [...t.messages, message] } : t)) }))
     return message
   },
@@ -1508,6 +1519,8 @@ export function useLiveData() {
   useCommsCache()
   // Prompt 24: homework and syllabus from the API.
   useLearningCache()
+  // Prompt 23: messages, queries and PTMs from the API.
+  useThreadsCache()
   // Prompt 16: fee setup (Fees → Structure) from the API.
   useFeesCache()
   return useDataStore()

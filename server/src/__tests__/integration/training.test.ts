@@ -352,6 +352,11 @@ describe('resetting a sandbox', () => {
     // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
     const RESET = [
       'ledger_entries', // fees (0017): the ledger, under its documented bypass (a sandbox), then what it refers to
+      'fee_receipt_cancellations', // the counter (0019): what the ledger names, before the accounts
+      'fee_receipts',
+      'bank_deposits',
+      'day_closings',
+      'fee_payments',
       'fee_accounts',
       'student_routes',
       'instalments',
@@ -369,6 +374,12 @@ describe('resetting a sandbox', () => {
       'homework',
       'syllabus_chapters', // syllabus plans name the staff the reset deletes (Prompt 24)
       'syllabus_plans',
+      'thread_messages', // messages, queries and PTM bookings name the people the reset deletes (Prompt 23)
+      'message_threads',
+      'query_messages',
+      'parent_queries',
+      'ptm_bookings',
+      'ptm_setups',
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',

@@ -365,6 +365,8 @@ export interface ChatMessage {
   text: string
   /** ISO date-time */
   at: string
+  /** The author's name, as the API sends it (Prompt 23); the mock looks it up from authorId. */
+  authorName?: string
 }
 
 /** A parent's conversation with a child's class teacher. */
@@ -374,6 +376,12 @@ export interface MessageThread {
   staffId: string
   guardianId: string
   messages: ChatMessage[]
+  /** From the API (Prompt 23): names to show when the person isn't loaded on this screen, and the caller's unread count. */
+  studentName?: string
+  studentFirstName?: string
+  classLabel?: string
+  staffName?: string
+  unread?: number
 }
 
 export interface PtmBooking {
@@ -931,6 +939,11 @@ export interface DayClosing {
   slipNo: string
   /** Payments locked by this closing (set for closings made in the app). */
   paymentIds?: string[]
+  /** API closings (Prompt 17): who closed it, by name, and what was deposited against it so far. */
+  closedByName?: string
+  id?: string
+  deposited?: number
+  toDeposit?: number
 }
 
 /**

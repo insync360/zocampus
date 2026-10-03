@@ -7,6 +7,8 @@ import { FEE_FREQUENCIES, FEE_HEAD_CATEGORIES } from '@shared/fee-ledger'
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/, 'must be HH:mm')
 const key = z.string().min(1).max(80)
+/** An IST wall-clock time, "YYYY-MM-DDTHH:mm". */
+const istLocal = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
 const yearLabel = z.string().regex(/^\d{4}-\d{2}$/)
 /** Whole rupees or rupees and paise, positive. */
 const rupees = z
@@ -368,6 +370,70 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // Messages, queries and PTMs (Prompt 23). Times are IST, "YYYY-MM-DDTHH:mm". A thread is a child and a teacher; its
+  // messages name their author (a guardian or a staff key). A query keeps its number (Q-1021 → 1021) and the team it is
+  // with. A PTM is one of the calendar events (eventKey) with its times, teachers, classes and the slots other families
+  // booked before the school was on School OS.
+  messageThreads: z
+    .array(
+      z.object({
+        key,
+        studentKey: key,
+        staffKey: key,
+        guardianKey: key,
+        messages: z
+          .array(
+            z.object({
+              key,
+              sender: z.enum(['parent', 'staff']),
+              authorKey: key,
+              text: z.string().min(1).max(2000),
+              at: istLocal,
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .default([]),
+  parentQueries: z
+    .array(
+      z.object({
+        number: z.number().int().min(1),
+        studentKey: key,
+        guardianKey: key,
+        category: z.enum(['Fees', 'Transport', 'Academics', 'Other']),
+        status: z.enum(['open', 'in_progress', 'resolved']),
+        assigneeKey: key.optional(),
+        raisedAt: istLocal,
+        updatedAt: istLocal,
+        messages: z
+          .array(
+            z.object({
+              key,
+              sender: z.enum(['parent', 'school']),
+              author: z.string().min(1).max(200),
+              text: z.string().min(1).max(2000),
+              at: istLocal,
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .default([]),
+  ptms: z
+    .array(
+      z.object({
+        eventKey: key,
+        start: hhmm,
+        end: hhmm,
+        slotMinutes: z.union([z.literal(10), z.literal(15), z.literal(20)]),
+        teacherKeys: z.array(key).min(1),
+        sectionKeys: z.array(key).min(1),
+        invitedAt: istLocal.optional(),
+        bookings: z.array(z.object({ staffKey: key, time: hhmm, studentKey: key, guardianKey: key })),
+      }),
+    )
+    .default([]),
   // Fees (Prompt 16). Optional, so older files still load; a school without them has no fee setup. Amounts in rupees.
   fees: z
     .object({
@@ -418,6 +484,14 @@ export const seedDataSchema = z.object({
        * Payments made before School OS (the demo's history), loaded as ledger entries of type imported_payment:
        * never as receipts, which only the counter numbers (Prompt 17).
        */
+      /**
+       * The receipt series the school's records left off at (Prompt 17): the counter's next receipt in that financial
+       * year is `lastNumber + 1` (the demo's mock numbered its payments AY26-0001 to AY26-0335, so its counter goes on
+       * from AY26-0336). Optional: a school without it starts its series at 1.
+       */
+      receiptSeries: z
+        .object({ financialYear: yearLabel, lastNumber: z.number().int().min(0).max(9_999_999) })
+        .optional(),
       priorPayments: z.array(
         z.object({
           key,

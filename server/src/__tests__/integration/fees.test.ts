@@ -705,7 +705,7 @@ describe('the ledger is append-only', () => {
 })
 
 describe('accounts: who may read them, and school B', () => {
-  it('a role with finance.view but not fee_dues sees no account; a teacher or parent gets 403', async () => {
+  it('a role with finance.view but not fee_dues sees no account; a teacher gets 403, a parent 404 for a child not theirs', async () => {
     const admin = await p.as('admin')
     expect((await admin.get(`/api/v1/fees/accounts/${studentsA.asha}`)).status).toBe(200)
     await p.h.db.pool.query(
@@ -721,7 +721,14 @@ describe('accounts: who may read them, and school B', () => {
       )
     }
     expect((await (await p.as('teacher')).get(`/api/v1/fees/accounts/${studentsA.asha}`)).status).toBe(403)
-    expect((await (await p.asParent()).get(`/api/v1/fees/accounts/${studentsA.asha}`)).status).toBe(403)
+    // Since Prompt 17 a parent reads their own children's accounts; anyone else's is "not found".
+    const [notTheirs] = await q<{ id: string }>(
+      `SELECT s.id FROM students s WHERE s.school_id = $1 AND NOT EXISTS (
+         SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+          WHERE sg.student_id = s.id AND g.phone = $2) ORDER BY s.id LIMIT 1`,
+      [p.h.a.id, p.h.phoneA],
+    )
+    expect((await (await p.asParent()).get(`/api/v1/fees/accounts/${notTheirs!.id}`)).status).toBe(404)
   })
 
   it('school B’s admin never reaches school A’s structures, routes or accounts', async () => {

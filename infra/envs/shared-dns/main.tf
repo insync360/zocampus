@@ -4,8 +4,9 @@
 # down can never delete the zone; a re-created zone gets new nameservers, which would mean changing them at GoDaddy
 # again and waiting for the delegation to propagate.
 #
-# The environments add their own records to this zone later (ACM validation, <school>.<domain>, CloudFront aliases,
-# SES). They find it by name: data "aws_route53_zone" { name = "zocampus.in", private_zone = false }.
+# The environments write their own records to this zone (ACM validation and the CloudFront aliases, through
+# modules/edge with dns_zone_name). They find it by name: data "aws_route53_zone" { name = "zocampus.in",
+# private_zone = false }. The account-wide records (SES, apex SPF) are written here, below.
 
 resource "aws_route53_zone" "main" {
   name    = var.domain_name
@@ -28,4 +29,36 @@ resource "aws_route53_record" "caa" {
     "0 issue \"amazon.com\"",
     "0 issue \"amazontrust.com\"",
   ]
+}
+
+# ---------------------------------------------------------------------------
+# Email: the SES identity for zocampus.in (Mumbai), with Easy DKIM, the custom MAIL FROM mail.zocampus.in, and DMARC.
+# SES identities belong to the account and region, not to an environment, so the one identity serves staging and
+# production and lives here with the zone. Staging never reaches real people anyway: the API sends only to
+# OUTBOUND_ALLOWLIST there (docs/backend/email.md). Production access (out of the SES sandbox) is the owner's request.
+# ---------------------------------------------------------------------------
+
+module "email" {
+  source = "../../modules/email"
+
+  domain_name        = var.domain_name
+  write_dns_records  = true
+  route53_zone_id    = aws_route53_zone.main.zone_id
+  dmarc_policy       = var.dmarc_policy
+  dmarc_report_email = var.dmarc_report_email
+}
+
+# SPF for the apex. Nothing sends as @zocampus.in from the apex's own envelope (SES uses mail.zocampus.in), so the
+# apex allows no sender at all. If a mailbox provider (Google Workspace, Zoho) or a helpdesk is added, replace it with
+# that provider's include, and add the provider's DKIM. Only one SPF record may exist per name, and Route 53 holds one
+# TXT record set per name: any other apex TXT (a site verification) must be added to this resource's records, not as
+# a second aws_route53_record.
+resource "aws_route53_record" "apex_spf" {
+  count = var.apex_spf == null ? 0 : 1
+
+  zone_id = aws_route53_zone.main.zone_id
+  name    = var.domain_name
+  type    = "TXT"
+  ttl     = 3600
+  records = [var.apex_spf]
 }

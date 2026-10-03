@@ -38,6 +38,8 @@ export const SCHOOL_QUEUES = {
   // teacher (src/learning/notify.ts).
   'homework-push': idsOnly({ homeworkId: z.uuid() }),
   'syllabus-nudge-push': idsOnly({ planId: z.uuid() }),
+  // Messages (Prompt 23): push a new message's bell items to the other side's devices (src/threads/notify.ts).
+  'message-push': idsOnly({ messageId: z.uuid() }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookOpen, CalendarCheck, LogOut, MapPin, NotebookPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EVENT_STYLE, type StatusKey } from '@/lib/design'
@@ -35,6 +35,8 @@ import {
 import { useLiveData, useSession } from '@/store'
 import { attendanceToday } from '@/data/attendance/today'
 import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
+import { useThreadsLoader } from '@/data/threads/loaders'
+import { WaitingMessagesPanel } from './WaitingMessagesPanel'
 import { actionErrorMessage } from '@/data/people/actions'
 import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -66,6 +68,21 @@ export default function TeacherToday() {
   const [checking, setChecking] = useState(false)
   // Prompt 24: her syllabus plans (the syllabus tile and the stale-progress reminder), without holding up the page.
   useSyllabusPlansLoader()
+  // Prompt 23: the teacher's threads from the API (the waiting messages), without holding up the page. A message's
+  // notification opens the panel (?messages=open).
+  useThreadsLoader()
+  const [params, setParams] = useSearchParams()
+  const messagesOpen = params.get('messages') === 'open'
+  const setMessagesOpen = (open: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (open) next.set('messages', 'open')
+        else next.delete('messages')
+        return next
+      },
+      { replace: !open },
+    )
   if (!user) return null
 
   const teacherId = user.id
@@ -138,8 +155,13 @@ export default function TeacherToday() {
       id: 'messages',
       status: 'neutral',
       title: t('today.rem.messages', { count: waiting.length }),
-      meta: waiting.map((th) => `${getStudent(th.studentId)?.firstName} (${sectionLabel(getStudent(th.studentId)?.sectionId ?? '')})`).join(', '),
-      onClick: () => navigate('/staff/students'),
+      meta: waiting
+        .map((th) => {
+          const s = getStudent(th.studentId)
+          return `${s?.firstName ?? th.studentFirstName ?? ''} (${s ? sectionLabel(s.sectionId) : (th.classLabel ?? '')})`
+        })
+        .join(', '),
+      onClick: () => setMessagesOpen(true),
     })
   }
   for (const leave of data.leaveRequests.filter((l) => l.staffId === teacherId && l.status === 'approved' && l.from >= TODAY_ISO)) {
@@ -389,6 +411,7 @@ export default function TeacherToday() {
           )}
         </SectionCard>
       </div>
+      <WaitingMessagesPanel staffId={teacherId} open={messagesOpen} onOpenChange={setMessagesOpen} />
     </div>
   )
 }

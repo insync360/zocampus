@@ -16,14 +16,17 @@ import type { ModuleKey } from './modules'
  * The notification kinds the server writes, as their shell locale key (src/locales/<lang>/shell.ts). notice.messagingCap
  * (Prompt 21, COM-4): the school's admins, once a month, when SMS and WhatsApp reach 80% of the monthly cap (in-app
  * only, never pushed). notice.circular (Prompt 22, COM-1): a circular for the person (its title is data, shown as
- * written), in the bell and pushed to their devices. notice.homework (Prompt 24, COM-8): new homework for the person's
- * child's class (its title and subject are data). notice.syllabusNudge (Prompt 24): the principal or the office asks a
- * teacher to update a class-subject's syllabus progress.
+ * written), in the bell and pushed to their devices. notice.message (Prompt 23, COM-6): a new message in a parent ↔
+ * teacher thread, for the other side, in the bell and pushed. It names who wrote, never what they wrote.
+ * notice.homework (Prompt 24, COM-8): new homework for the person's child's class (its title and subject are data).
+ * notice.syllabusNudge (Prompt 24): the principal or the office asks a teacher to update a class-subject's syllabus
+ * progress.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
   'notice.messagingCap',
   'notice.circular',
+  'notice.message',
   'notice.homework',
   'notice.syllabusNudge',
 ] as const
@@ -177,6 +180,12 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Syllabus update', body: 'Please update syllabus progress for {class}' },
     hi: { title: 'पाठ्यक्रम अपडेट', body: 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें' },
     kn: { title: 'ಪಠ್ಯಕ್ರಮ ನವೀಕರಣ', body: 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}' },
+  },
+  // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
+  'notice.message': {
+    en: { title: 'New message', body: 'New message from {name}' },
+    hi: { title: 'नया संदेश', body: '{name} का नया संदेश' },
+    kn: { title: 'ಹೊಸ ಸಂದೇಶ', body: 'ಹೊಸ ಸಂದೇಶ: {name}' },
   },
 }
 

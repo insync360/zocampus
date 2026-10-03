@@ -1,5 +1,4 @@
--- 0021: homework and syllabus plans (Prompt 24; PRD COM-8). Renumber at merge (written after 0018; 0019 and 0020 run
--- in parallel lanes).
+-- 0021: homework and syllabus plans (Prompt 24; PRD COM-8).
 -- Forward-only: never edit this file once merged; add a new numbered migration instead.
 --
 -- 1. homework: one row per homework a teacher posts for a class-subject: its text, due date, the school's day it was
@@ -17,10 +16,10 @@
 --    exactly when progress is 100) and the teacher's latest note.
 -- 6. notifications.title_key gains 'notice.homework' (the parents' bell item and push for new homework) and
 --    'notice.syllabusNudge' (a nudge to a teacher); message_log.purpose gains 'homework' and 'syllabus_nudge'
---    (shared/uat.ts MESSAGE_PURPOSES).
--- 7. reset_training_sandbox: 0018's function, plus the sandbox's homework (its reads and ticks first) and syllabus plans
---    (chapters first). IT STARTS FROM 0018's VERSION: if 0019 or 0020 replaced the function too, merge their additions
---    in when renumbering this file.
+--    (shared/uat.ts MESSAGE_PURPOSES). Both keep every earlier value, 0020's 'notice.message' and 'message' included.
+-- 7. reset_training_sandbox: 0020's function (0019's counter tables under the ledger purge, 0020's threads, queries,
+--    PTMs and PTM calendar events), plus the sandbox's homework (its reads and ticks first) and syllabus plans (chapters
+--    first).
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys, an index for each foreign key,
 -- forced RLS through enable_school_isolation (with 0006's read-only-school policies), explicit grants. app_user gets
@@ -172,19 +171,19 @@ GRANT SELECT ON homework, homework_reads, homework_done, syllabus_plans, syllabu
 
 ALTER TABLE notifications DROP CONSTRAINT notifications_title_key_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_title_key_check
-  CHECK (title_key IN ('notice.absent', 'notice.messagingCap', 'notice.circular', 'notice.homework',
+  CHECK (title_key IN ('notice.absent', 'notice.messagingCap', 'notice.circular', 'notice.message', 'notice.homework',
                        'notice.syllabusNudge')) NOT VALID;
 ALTER TABLE notifications VALIDATE CONSTRAINT notifications_title_key_check;
 
 ALTER TABLE message_log DROP CONSTRAINT message_log_purpose_check;
 ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check CHECK (
   purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'substitution', 'absent_alert', 'circular',
-              'homework', 'syllabus_nudge')
+              'message', 'homework', 'syllabus_nudge')
 ) NOT VALID;
 ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
 -- ── 7. The training sandbox's reset deletes homework and syllabus plans too ─────────────────────────────────────────
--- 0018's function, with the homework (reads and ticks first) and the plans (chapters first) emptied before the
+-- 0020's function, with the homework (reads and ticks first) and the plans (chapters first) emptied before the
 -- students, guardians and staff they name (marked 0021 below); everything else is unchanged. CREATE OR REPLACE keeps
 -- the owner and the grants; the search_path setting is set again below.
 
@@ -200,6 +199,7 @@ DECLARE
   v_deleted jsonb := '{}'::jsonb;
   v_counts jsonb;
   n int;
+  v_ptm_events uuid[];
 BEGIN
   IF p_platform_user_id IS NULL OR p_now IS NULL OR NOT EXISTS (
     SELECT 1 FROM platform_users u WHERE u.id = p_platform_user_id AND u.disabled_at IS NULL AND u.role = 'owner'
@@ -243,11 +243,40 @@ BEGIN
   DELETE FROM syllabus_plans WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('syllabus_plans', n);
 
+  -- 0020: messages, queries and PTM bookings name the students, guardians and staff deleted below (children first).
+  DELETE FROM thread_messages WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('thread_messages', n);
+  DELETE FROM message_threads WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('message_threads', n);
+  DELETE FROM query_messages WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('query_messages', n);
+  DELETE FROM parent_queries WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('parent_queries', n);
+  DELETE FROM ptm_bookings WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_bookings', n);
+  -- A PTM's calendar event goes with its setup (a PTM with no setup would show on the calendar but take no booking).
+  SELECT array_agg(p.event_id) INTO v_ptm_events FROM ptm_setups p WHERE p.school_id = p_school_id;
+  DELETE FROM ptm_setups WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_setups', n);
+  DELETE FROM calendar_events WHERE school_id = p_school_id AND id = ANY(coalesce(v_ptm_events, '{}'::uuid[]));
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_calendar_events', n);
+
   -- Fees (0017) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
   -- documented bypass (this is a training sandbox, whose fee data is not real money), then what it refers to.
   PERFORM set_config('app.ledger_purge', p_school_id::text, true);
   DELETE FROM ledger_entries WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ledger_entries', n);
+  -- The counter's records (0019), under the same purge: what the ledger names, before the accounts they name.
+  DELETE FROM fee_receipt_cancellations WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_receipt_cancellations', n);
+  DELETE FROM fee_receipts WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_receipts', n);
+  DELETE FROM bank_deposits WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('bank_deposits', n);
+  DELETE FROM day_closings WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('day_closings', n);
+  DELETE FROM fee_payments WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_payments', n);
   DELETE FROM fee_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_accounts', n);
   DELETE FROM student_routes WHERE school_id = p_school_id;

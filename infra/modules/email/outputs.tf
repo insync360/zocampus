@@ -10,20 +10,30 @@ output "dns_records" {
     ],
     [
       {
-        name  = "mail.${var.domain_name}"
+        name  = local.mail_from
         type  = "MX"
         value = "10 feedback-smtp.${data.aws_region.current.region}.amazonses.com"
       },
       {
-        name  = "mail.${var.domain_name}"
+        name  = local.mail_from
         type  = "TXT"
-        value = "v=spf1 include:amazonses.com ~all"
+        value = "v=spf1 include:amazonses.com -all"
       },
       {
         name  = "_dmarc.${var.domain_name}"
         type  = "TXT"
-        value = var.dmarc_report_email == null ? "v=DMARC1; p=none" : "v=DMARC1; p=none; rua=mailto:${var.dmarc_report_email}"
+        value = local.dmarc
       },
     ]
   )
+}
+
+output "identity" {
+  description = "The SES identity (the domain), or null."
+  value       = var.domain_name == null ? null : aws_sesv2_email_identity.domain[0].email_identity
+}
+
+output "identity_arn" {
+  description = "For the instance role's ses:SendEmail grant (docs/backend/email.md)."
+  value       = var.domain_name == null ? null : aws_sesv2_email_identity.domain[0].arn
 }

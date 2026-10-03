@@ -37,6 +37,17 @@ variable "app_db_user" {
   }
 }
 
+variable "platform_db_user" {
+  description = "Database role for /api/platform/* (cross-school, no BYPASSRLS; migration 0002), signed in to with IAM tokens. null = no platform console on this environment."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.platform_db_user == null || var.platform_db_user == "platform_app"
+    error_message = "The platform console signs in as platform_app (never migrator or the master user)."
+  }
+}
+
 variable "db_master_secret_arn" {
   description = "Secrets Manager ARN of the RDS master password."
   type        = string
@@ -130,6 +141,27 @@ variable "default_school" {
 variable "app_base_url" {
   description = "https://... where the app is (APP_BASE_URL, and APP_ORIGINS for the API's Origin check). Required: always written."
   type        = string
+}
+
+variable "app_origins" {
+  description = "Origins the app is served from (APP_ORIGINS): exact https origins, plus https://*.<domain> for the school subdomains (the server matches it as exactly one DNS label). null = just app_base_url."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition = var.app_origins == null ? true : alltrue([
+      for o in var.app_origins : can(regex("^https://([*][.])?[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", o))
+    ])
+    error_message = "app_origins must be https origins (no path or port), each optionally starting with *. for one subdomain label."
+  }
+
+  validation {
+    # A wildcard over a domain where other people own the subdomains would trust their sites (the server refuses these too).
+    condition = var.app_origins == null ? true : alltrue([
+      for o in var.app_origins : !startswith(o, "https://*.") || length(regexall("[.](cloudfront[.]net|amazonaws[.]com|co[.]in)$", o)) == 0
+    ])
+    error_message = "app_origins: no wildcard over a shared domain such as cloudfront.net or amazonaws.com."
+  }
 }
 
 variable "auth_log_codes" {

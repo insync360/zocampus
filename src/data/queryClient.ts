@@ -9,6 +9,7 @@ import { useAttendanceOfficeCache } from '@/store/attendanceOfficeCache'
 import { useTimetableCache } from '@/store/timetableCache'
 import { useCommsCache } from '@/store/commsCache'
 import { useLearningCache } from '@/store/learningCache'
+import { useThreadsCache } from '@/store/threadsCache'
 import { useFeesCache } from '@/store/feesCache'
 import { useSession } from '@/store/session'
 
@@ -55,6 +56,7 @@ export function clearCachesOnSessionChange(): void {
     useTimetableCache.getState().reset()
     useCommsCache.getState().reset()
     useLearningCache.getState().reset()
+    useThreadsCache.getState().reset()
     useFeesCache.getState().reset()
   })
 }

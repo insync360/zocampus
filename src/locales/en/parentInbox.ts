@@ -56,6 +56,7 @@ export default {
   'messages.placeholderFallback': 'Message the teacher',
   'messages.closed': 'Messaging opens at {time} on the next school day.',
   'messages.sent': 'Message sent',
+  'messages.notSent': 'Message not sent',
   'messages.sentTo': 'To {name}',
 
   // Calendar
@@ -81,6 +82,7 @@ export default {
   'ptm.bookedToastDesc': '{time} with {name} · {date}',
   'ptm.takenToast': 'That slot is no longer free',
   'ptm.takenToastDesc': 'Pick another time.',
+  'ptm.bookFailed': 'Slot not booked',
   'ptm.bookAt': 'Book {time}',
   'ptm.pick': 'Pick a slot',
   'ptm.once': 'A slot can be booked once per PTM. To change it, message the class teacher.',
@@ -124,9 +126,11 @@ export default {
   'queries.replyPlaceholder': 'Add a reply',
   'queries.resolvedNote': 'This query is resolved. Raise a new query if you need more help.',
   'queries.replySent': 'Reply sent',
+  'queries.replyFailed': 'Reply not sent',
   'queries.error.category': 'Choose a category.',
   'queries.error.text': 'Describe your query in a sentence or two.',
   'queries.raised': 'Query raised',
+  'queries.raiseFailed': 'Query not raised',
   'queries.raisedDesc': '{id} · the school will reply here',
   'queries.panelDescription': 'The right team at school will reply here.',
   'queries.submit': 'Raise query',

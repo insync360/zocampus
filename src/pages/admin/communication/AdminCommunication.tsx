@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { getScheduledCirculars, getSentCirculars } from '@/mock'
+import { getQueryTickets, getScheduledCirculars, getSentCirculars } from '@/mock'
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useConsoleCommsLoader } from '@/data/comms/loaders'
+import { combineLoaders } from '@/data/loader'
+import { useConsoleThreadsLoader } from '@/data/threads/loaders'
 import { attendanceToday } from '@/data/attendance/today'
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { AdminOnly } from '../academics/academicsUi'
@@ -30,9 +32,9 @@ export default function AdminCommunication() {
   )
 }
 
-/** Prompt 22: the circulars, templates, sections and calendar from the API in a real session. */
+/** Prompt 22: the circulars, templates, sections and calendar from the API in a real session; Prompt 23: PTMs and queries. */
 function ConsoleCommunication() {
-  const loader = useConsoleCommsLoader()
+  const loader = combineLoaders(useConsoleCommsLoader(), useConsoleThreadsLoader())
   return (
     <LoadGate loader={loader}>
       <CommunicationPage />
@@ -41,13 +43,13 @@ function ConsoleCommunication() {
 }
 
 function CommunicationPage() {
-  const data = useLiveData()
+  useLiveData()
   const [params, setParams] = useSearchParams()
   const [rawTab, setTab] = useTabParam<Tab>('compose')
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? rawTab : 'compose'
   const [seed, setSeed] = useState<ComposeSeed>()
 
-  const openQueries = data.queries.filter((q) => q.status !== 'resolved').length
+  const openQueries = getQueryTickets().filter((t) => t.query.status !== 'resolved').length
   const thisMonth = getSentCirculars().filter((a) => a.sentAt.startsWith(attendanceToday().slice(0, 7))).length
   const scheduledCount = getScheduledCirculars().length
 

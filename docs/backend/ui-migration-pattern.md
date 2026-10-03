@@ -194,9 +194,36 @@ parents again" and "Sync from device" are still the mock's (a real school's sync
   custom list's numbers) and the attachment is uploaded to its signed link first. Compose's live count and cost come from
   `POST /circulars/estimate` (`useCircularEstimate`); the Route audience is hidden in an API session (no route data).
 
-Known gaps after Prompt 22: PTM invites (`PtmTab`) and the exam cell's results notice (`CreateExamPanel`) still post
-through the mock store, so in an API session they don't reach the API's inboxes (Prompts 23 and 25); PTMs set up in the
-console aren't on the API's calendar; HR's holiday edits stay on the mock.
+Known gaps after Prompt 22: the exam cell's results notice (`CreateExamPanel`) still posts through the mock store, so in
+an API session it doesn't reach the API's inboxes (Prompt 25); HR's holiday edits stay on the mock. (PTM invites and the
+console's PTMs moved to the API in Prompt 23.)
+## Messages, queries and PTM booking (Prompt 23)
+
+`src/data/threads/*` and `src/store/threadsCache.ts`:
+
+- **Selectors keep their names** and read the threads cache in an API session: `getThreadsForGuardian`,
+  `canMessageNow` (the server's answer, by the school's clock), `getWaitingMessages`, `getQueriesFor`,
+  `getQueryTickets` / `getQueryAssignee` (the server's age and pill), `getPtmSetups`, `getPtmSlots`, `getPtmBooking`,
+  `getPtmGrid`. New: `getStaffThreads` (the teacher's panel) and `getPtmPlanningOptions` (Create PTM's classes and
+  teachers). `QueryTicket` now carries names (`studentName`, `classLabel`, `guardianName`, `assigneeName`), so the
+  console doesn't need the people loaded. The demo school falls back to the mock until each loads; any other school
+  never does.
+- **Ids:** threads, queries and bookings name their people by the API's natural keys (admission number, employee id),
+  so the demo bridge keeps the mock's ids; a thread nobody has written in yet has the app id `new:<child>:<teacher>`, a
+  query the app id `Q-<number>`, and the demo's seeded PTM the calendar's mock id (`ev-ptm`).
+- **Loaders:** `useParentThreadsLoader` (the Inbox: threads, queries, the children's PTMs), `useThreadsLoader` (Teacher
+  Today without holding it up, and the Students list), `useConsoleThreadsLoader` (Communication: queries, PTMs, staff
+  and sections). Threads and queries refresh every minute.
+- **Actions** (`useThreadActions`): `sendMessage`, `replyToThread` (new: the teacher's answer, from Today's waiting
+  messages panel, which `?messages=open` opens, as the notification does), `markThreadRead`, `bookPtmSlot` (false for a
+  409: the slot was taken or the child has one), `raiseQuery`, `replyToQuery`, `replyToQueryAsSchool` (the server names
+  the author), `setQueryStatus`, `assignQuery`, `createPtm`, and `sendPtmInvites` (the PTM tab's circulars and
+  `markPtmInvited` in one call). `Composer` takes an async `onSend` and keeps the text when it fails.
+
+Known gaps after Prompt 23: a school reply to a query doesn't notify the parent yet (only messages do); a thread's list
+returns the latest 100 messages; the principal and the office don't read parent ↔ teacher threads (by design: only the
+parties do).
+
 ## Fees setup (Prompt 16)
 
 The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data/fees/*`, `src/store/feesCache.ts`):
@@ -225,7 +252,7 @@ The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data
   for `finance.edit` with the `fee_dues` field rule, once fee accounts exist. "Generate fee accounts", "Add head" and the
   instalment plan's Edit need `finance.edit` too (the plan and generation in an API session only).
 
-Known gaps after Prompt 16: `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
+Known gaps after Prompt 16 (some closed by Prompt 17, below): `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
 Prompts 17–20; route stops are the mock's, for the demo only; a real school's routes, riders and concession rules
 have no editor yet (transport is v1.1; rules are Prompt 18); a head can't be removed from the tab.
 
@@ -262,3 +289,29 @@ Known gaps after Prompt 24: "seen" is sent when the detail pane shows a homework
 the first one selected by default; Create plan in an API session offers a class's subjects from its timetable plan and
 the timetable's teachers (pick the class first); seeded homework names a file without one (the mock preview opens);
 Ask AI's syllabus answers (`src/mock/copilot.ts`) still use the mock's week start.
+
+## The fee counter (Prompt 17)
+
+Counter, Day-end, the receipt dialog, `/print/receipt/:id` and the parent's fee tiles on the API
+(`src/data/fees/counter-*.ts`, the fees cache's `accounts`, `receipts`, `dayEnd` and `closings`):
+
+- **Loaders:** `useCounterLoader(studentAppId)` (the students list for search and API ids, today's counter, the chosen
+  student's account), `useDayEndLoader()` (today plus past closings), `useReceiptLoader(id)` (the print page),
+  `useChildFeeAccountLoader(childId)` (parent Home and Fees). `useCounterDayStatus()` keeps the page header's "Counter
+  open / Day closed" current without holding the page.
+- **Selectors keep their names** and read the cache in an API session: `getFeeAccount`, `getPayments` (receipts and the
+  payments made before School OS, which have no receipt number), `getCollections` (the server's day: cancelled receipts
+  included, marked `cancelled`), `getDayClosing`, `getDayClosings` (frozen totals, `deposited`). New: `getPaymentById`
+  (the print page). The demo school falls back to the mock until each has loaded; any other school sees only the API's.
+- **The counter's day is the server's** (`feesToday()`): in an API session, for the demo school too, money records carry
+  the server's IST date (the UI's fixed 10 September is never sent).
+- **A receipt carries what it says** (`Payment.party`, `lines`, `balanceAfter`, `collectedByName`, `bank`, `cancelled`):
+  the dialog and print page need no student lookup (`receiptParty`).
+- **Actions** (`useCounterActions`): `collectAtCounter` (one Idempotency-Key per opening of the form), `closeDay`, and,
+  in an API session only, `cancelReceipt` (Finance approve; "Cancel receipt" in the dialog with a reason) and
+  `recordDeposit` ("Record bank deposit" on the deposit slip).
+
+Known gaps after Prompt 17: `student.feeStatus` (the counter search's pills, lists) is still the mock's; the parent's
+"Pay now" (`PayFeesDialog`) still pays into the mock store until Prompt 19; the parent's due-date pills still count from
+the mock's fixed day; Defaulters, Reports, the dashboard's fee tiles, the cheque register and the admin student profile's
+fee tab stay on the mock until Prompt 20; cheque clearance and bounces have no screen yet.

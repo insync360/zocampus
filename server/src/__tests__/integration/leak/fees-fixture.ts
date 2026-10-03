@@ -1,11 +1,14 @@
 // Rows in the fee tables (Prompt 16: fee_structures, fee_heads, instalments, route_fees, student_routes,
-// one_time_heads, concession_rules, fee_accounts, ledger_entries) for a leak-suite school, written as the API writes
-// them: inside withSchool, as app_user, through the fee repositories.
+// one_time_heads, concession_rules, fee_accounts, ledger_entries; Prompt 17: fee_payments, fee_receipts,
+// fee_receipt_cancellations, day_closings, bank_deposits, and a receipt series in number_series) for a leak-suite
+// school, written as the API writes them: inside withSchool, as app_user, through the fee repositories.
 import { sql } from 'drizzle-orm'
 import { concessionRules, oneTimeHeads, routeFees, studentRoutes } from '../../../db/fees-schema'
 import type { Database } from '../../../db/pool'
 import { withSchool } from '../../../db/school-scope'
 import { generateAccounts } from '../../../fees/accounts'
+import { cancelReceipt, collectPayment } from '../../../fees/counter'
+import { closeDay, recordDeposit } from '../../../fees/day-end'
 import { feeYear, writeStructureVersion } from '../../../fees/setup'
 import { uuidv7 } from '../../../lib/uuid'
 
@@ -74,5 +77,27 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       createdByName: 'Leak Fixture',
     })
     await generateAccounts(scope, { year, effectiveOn: '2026-06-01', actor })
+  })
+  // The counter: two receipts (one cancelled), the day closed and its cash deposited.
+  const now = new Date('2026-10-02T05:00:00.000Z')
+  await withSchool(app, schoolId, async (scope) => {
+    const actor = { userId: null, name: 'Leak Fixture' }
+    const { rows } = await scope.tx.execute<{ student_id: string }>(
+      sql`SELECT student_id FROM fee_accounts ORDER BY student_id LIMIT 1`,
+    )
+    const studentId = rows[0]!.student_id
+    const pay = (amountPaise: number) =>
+      collectPayment(scope, { studentId, amountPaise, mode: 'cash', actor, idempotencyKey: uuidv7(), now })
+    await pay(100_000)
+    const { receipt } = await pay(50_000)
+    await cancelReceipt(scope, { receiptId: receipt.id, reason: 'Leak fixture cancellation', actor, now })
+    const day = await closeDay(scope, { actor, now })
+    await recordDeposit(scope, day.closing!.id, {
+      depositedOn: '2026-10-02',
+      amountPaise: 100_000,
+      reference: 'LEAK-1',
+      actor,
+      now,
+    })
   })
 }

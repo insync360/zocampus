@@ -4,7 +4,8 @@ import { useT, type Key } from '@/i18n'
 import type { StatusKey } from '@/lib/design'
 import { formatDateTime } from '@/lib/format'
 import { getGuardian, getQueriesFor, getStudent, TODAY_ISO, type ParentQuery, type QueryCategory, type QueryStatus, type Student } from '@/mock'
-import { useDataStore } from '@/store'
+import { useThreadActions } from '@/data/threads/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { DataTable, EmptyState, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -30,7 +31,8 @@ const STATUS: Record<QueryStatus, { variant: StatusKey; labelKey: Key<'common'> 
 export function QueriesTab({ guardianId, children, defaultChildId }: { guardianId: string; children: Student[]; defaultChildId: string }) {
   const t = useT('parentInbox')
   const c = useT('common')
-  const replyToQuery = useDataStore((s) => s.replyToQuery)
+  // Prompt 23: the API in a real session, the store in a dev-switcher session.
+  const { replyToQuery } = useThreadActions()
   const [raiseOpen, setRaiseOpen] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const queries = getQueriesFor(guardianId)
@@ -106,9 +108,15 @@ export function QueriesTab({ guardianId, children, defaultChildId }: { guardianI
                 placeholder={t('queries.replyPlaceholder')}
                 disabled={open.status === 'resolved'}
                 disabledReason={t('queries.resolvedNote')}
-                onSend={(text) => {
-                  replyToQuery(open.id, text, author)
-                  toast.success(t('queries.replySent'), { description: open.id })
+                onSend={async (text) => {
+                  try {
+                    await replyToQuery(open.id, text, author)
+                    toast.success(t('queries.replySent'), { description: open.id })
+                    return true
+                  } catch (error) {
+                    toast.error(t('queries.replyFailed'), { description: actionErrorMessage(error) })
+                    return false
+                  }
                 }}
               />
             </div>
@@ -141,8 +149,9 @@ interface RaiseQueryPanelProps {
 function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, defaultChildId, onRaised }: RaiseQueryPanelProps) {
   const t = useT('parentInbox')
   const c = useT('common')
-  const raiseQuery = useDataStore((s) => s.raiseQuery)
+  const { raiseQuery } = useThreadActions()
   const [studentId, setStudentId] = useState(defaultChildId)
+  const [saving, setSaving] = useState(false)
   const [category, setCategory] = useState<QueryCategory | ''>('')
   const [text, setText] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -160,13 +169,20 @@ function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, def
     text: text.trim().length >= 10 ? '' : t('queries.error.text'),
   }
 
-  function submit() {
+  async function submit() {
     setSubmitted(true)
-    if (errors.category || errors.text || !category) return
-    const q = raiseQuery({ studentId, guardianId, category, text, author })
-    onOpenChange(false)
-    toast.success(t('queries.raised'), { description: t('queries.raisedDesc', { id: q.id }) })
-    onRaised(q.id)
+    if (errors.category || errors.text || !category || saving) return
+    setSaving(true)
+    try {
+      const q = await raiseQuery({ studentId, guardianId, category, text, author })
+      onOpenChange(false)
+      toast.success(t('queries.raised'), { description: t('queries.raisedDesc', { id: q.id }) })
+      onRaised(q.id)
+    } catch (error) {
+      toast.error(t('queries.raiseFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -180,7 +196,9 @@ function RaiseQueryPanel({ open, onOpenChange, guardianId, author, children, def
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={submit}>{t('queries.submit')}</Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {t('queries.submit')}
+          </Button>
         </>
       }
     >

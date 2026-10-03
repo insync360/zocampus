@@ -11,6 +11,7 @@ import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadCircularsFixture } from './circulars-fixture'
+import { loadThreadsFixture } from './threads-fixture'
 import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
@@ -44,10 +45,15 @@ const KNOWN_SCHOOL_TABLES = [
   'circular_recipients',
   'circulars',
   'classes',
+  'bank_deposits',
   'concession_rules',
+  'day_closings',
   'enrolments',
   'fee_accounts',
   'fee_heads',
+  'fee_payments',
+  'fee_receipt_cancellations',
+  'fee_receipts',
   'fee_structures',
   'field_permissions',
   'guardians',
@@ -92,6 +98,13 @@ const KNOWN_SCHOOL_TABLES = [
   'timetable_slots',
   'user_roles',
   'messaging_spend_holds',
+  // Prompt 23: messages, queries and PTM booking.
+  'message_threads',
+  'thread_messages',
+  'parent_queries',
+  'query_messages',
+  'ptm_setups',
+  'ptm_bookings',
 ]
 
 let db: TestDatabase
@@ -123,6 +136,8 @@ beforeAll(async () => {
   await loadCircularsFixture(db.pool, b.schoolId)
   await loadLearningFixture(db.pool, a.schoolId)
   await loadLearningFixture(db.pool, b.schoolId)
+  await loadThreadsFixture(db.pool, a.schoolId)
+  await loadThreadsFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

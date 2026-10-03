@@ -67,6 +67,8 @@ const kn: Translation<typeof en> = {
   // Prompt 24: new homework for the parent's child, and a nudge to a teacher (PUSH_TEXT has the same bodies).
   'notice.homework': '{subject}: {title}',
   'notice.syllabusNudge': 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}',
+  // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
+  'notice.message': 'ಹೊಸ ಸಂದೇಶ: {name}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

@@ -37,4 +37,17 @@ export interface Payment {
   /** Cheque / DD number, UPI transaction id or card approval code. */
   reference?: string
   remarks?: string
+  // Receipts from the API (Prompt 17): what the receipt itself says, so the dialog and print page need nothing else.
+  /** The cashier's name as the receipt records it. */
+  collectedByName?: string
+  /** Cheques and DDs. */
+  bank?: string
+  /** Still owed right after it (absent without the fee_dues field rule). */
+  balanceAfter?: number
+  /** What it paid, as issued: "Term 3", "Term 3 (part)". */
+  lines?: { label: string; amount: number }[]
+  /** The student as the receipt names them. */
+  party?: { name: string; admissionNo: string; classLabel: string | null; rollNo: number | null; parent: string | null }
+  /** A cancelled receipt: it stays visible, its number is never used again. */
+  cancelled?: { reason: string; byName: string; at: string }
 }

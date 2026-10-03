@@ -16,7 +16,8 @@ import {
   type ConcessionLine,
   type LedgerLine,
 } from '@shared/fee-ledger'
-import type { ApiFeeAccount, GenerateAccountsResult } from '@shared/fee-setup'
+import type { ApiAccountPayment, ApiFeeAccount, GenerateAccountsResult } from '@shared/fee-setup'
+import type { PaymentMode } from '@shared/types/fees'
 import { concessionRules, feeAccounts, ledgerEntries } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
@@ -266,6 +267,25 @@ export const ledgerLine = (e: typeof ledgerEntries.$inferSelect): LedgerLine => 
   ruleId: e.concessionRuleId,
 })
 
+/** An account's plan, ledger and reading (what is paid and due, oldest dues first) as of a day. */
+export async function accountReading(
+  scope: SchoolScope,
+  account: Pick<typeof feeAccounts.$inferSelect, 'id' | 'structureId'>,
+  yearId: string,
+  today: string,
+) {
+  const { tx } = scope
+  const { rows } = await tx.execute<{ class_id: string; class_name: string; version: number }>(sql`
+    SELECT f.class_id, c.name AS class_name, f.version
+      FROM fee_structures f JOIN classes c ON c.id = f.class_id WHERE f.id = ${account.structureId}`)
+  const info = rows[0]!
+  const structure = await structureById(scope, account.structureId, info.class_id, yearId)
+  const plan = structure.instalments.map((p) => ({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate }))
+  const entries = await accountLedger(scope, account.id)
+  const reading = allocateLedger(plan, entries.map(ledgerLine), today)
+  return { info, structure, plan, entries, reading }
+}
+
 /** A student's account for a year, read from its ledger; null when they have none. */
 export async function readAccount(
   scope: SchoolScope,
@@ -279,14 +299,7 @@ export async function readAccount(
     .from(feeAccounts)
     .where(and(eq(feeAccounts.studentId, studentId), eq(feeAccounts.academicYearId, year.id)))
   if (!account) return null
-  const { rows } = await tx.execute<{ class_id: string; class_name: string; version: number }>(sql`
-    SELECT f.class_id, c.name AS class_name, f.version
-      FROM fee_structures f JOIN classes c ON c.id = f.class_id WHERE f.id = ${account.structureId}`)
-  const info = rows[0]!
-  const structure = await structureById(scope, account.structureId, info.class_id, year.id)
-  const plan = structure.instalments.map((p) => ({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate }))
-  const entries = await accountLedger(scope, account.id)
-  const reading = allocateLedger(plan, entries.map(ledgerLine), today)
+  const { info, structure, plan, entries, reading } = await accountReading(scope, account, year.id, today)
   const ruleIds = reading.concessions.flatMap((c) => (c.ruleId ? [c.ruleId] : []))
   const rules = ruleIds.length
     ? await tx
@@ -295,6 +308,7 @@ export async function readAccount(
         .where(inArray(concessionRules.id, ruleIds))
     : []
   const seqOf = new Map(plan.map((p) => [p.id, p.seq]))
+  const { payments, receiptOfInstalment } = await accountPayments(scope, account.id, entries)
   return {
     id: account.id,
     studentId,
@@ -311,7 +325,10 @@ export async function readAccount(
     paidPaise: reading.paidPaise,
     advancePaise: reading.advancePaise,
     balancePaise: reading.balancePaise,
-    instalments: reading.instalments.map(({ id: _id, ...i }) => i),
+    instalments: reading.instalments.map(({ id, ...i }) => ({
+      ...i,
+      receiptNo: receiptOfInstalment.get(id ?? '') ?? null,
+    })),
     ledger: entries.map((e) => ({
       id: e.id,
       type: e.entryType,
@@ -325,11 +342,98 @@ export async function readAccount(
       createdAt: e.createdAt.toISOString(),
       createdByName: e.createdByName,
     })),
+    payments,
   }
 }
 
+/**
+ * An account's payments, newest first: its School OS receipts (cancelled ones included, marked) and the payments made
+ * before School OS (imported entries not reversed). Also the latest live receipt that paid towards each due, by
+ * instalment id ('' for the brought-forward balance), from the payment entries' instalments.
+ */
+async function accountPayments(
+  { tx }: SchoolScope,
+  accountId: string,
+  entries: readonly (typeof ledgerEntries.$inferSelect)[],
+): Promise<{ payments: ApiAccountPayment[]; receiptOfInstalment: Map<string, string> }> {
+  const { rows } = await tx.execute<{
+    receipt_id: string
+    receipt_no: string
+    payment_id: string
+    issued_on: string
+    collected_at: Date | string
+    amount_paise: string
+    mode: PaymentMode
+    head: string
+    collected_by_name: string
+    reference: string | null
+    remarks: string | null
+    cancelled: boolean
+  }>(sql`
+    SELECT r.id AS receipt_id, r.receipt_no, p.id AS payment_id, r.issued_on::text AS issued_on, p.collected_at,
+           p.amount_paise, p.mode, r.head, p.collected_by_name, p.reference, p.remarks,
+           EXISTS (SELECT 1 FROM fee_receipt_cancellations x WHERE x.receipt_id = r.id) AS cancelled
+      FROM fee_payments p JOIN fee_receipts r ON r.payment_id = p.id
+     WHERE p.account_id = ${accountId}`)
+  const reversed = new Set(entries.flatMap((e) => (e.reversesEntryId ? [e.reversesEntryId] : [])))
+  const receiptOfPayment = new Map(rows.filter((r) => !r.cancelled).map((r) => [r.payment_id, r.receipt_no]))
+  const receiptOfInstalment = new Map<string, string>()
+  // Entries come oldest first: the last live one wins.
+  for (const e of entries) {
+    if (e.entryType !== 'payment' || !e.paymentId || reversed.has(e.id)) continue
+    const no = receiptOfPayment.get(e.paymentId)
+    if (no) receiptOfInstalment.set(e.instalmentId ?? '', no)
+  }
+  const payments: ApiAccountPayment[] = [
+    ...rows.map((r): ApiAccountPayment => ({
+      id: r.receipt_id,
+      kind: 'receipt',
+      receiptNo: r.receipt_no,
+      date: r.issued_on,
+      time: istTimeOf(new Date(r.collected_at)),
+      amountPaise: Number(r.amount_paise),
+      mode: r.mode,
+      head: r.head,
+      status: r.cancelled ? 'cancelled' : 'issued',
+      collectedByName: r.collected_by_name,
+      reference: r.reference,
+      remarks: r.remarks,
+    })),
+    ...entries
+      .filter((e) => e.entryType === 'imported_payment' && !reversed.has(e.id))
+      .map((e): ApiAccountPayment => ({
+        id: e.id,
+        kind: 'imported',
+        receiptNo: null,
+        date: e.effectiveOn,
+        time: null,
+        amountPaise: -e.amountPaise,
+        mode: e.paymentMode,
+        head: e.description,
+        status: 'issued',
+        collectedByName: null,
+        reference: null,
+        remarks: null,
+      })),
+  ]
+  payments.sort(
+    (a, b) => `${b.date}${b.time ?? ''}`.localeCompare(`${a.date}${a.time ?? ''}`) || b.id.localeCompare(a.id),
+  )
+  return { payments, receiptOfInstalment }
+}
+
+/** "11:05": the time of an instant in India. */
+export function istTimeOf(instant: Date): string {
+  return new Date(instant.getTime() + 330 * 60_000).toISOString().slice(11, 16)
+}
+
 /** A structure version by id (an account's, which may no longer be the latest). */
-async function structureById(scope: SchoolScope, id: string, classId: string, yearId: string): Promise<StructureRow> {
+export async function structureById(
+  scope: SchoolScope,
+  id: string,
+  classId: string,
+  yearId: string,
+): Promise<StructureRow> {
   const latest = (await latestStructures(scope, yearId, classId)).get(classId)
   if (latest?.id === id) return latest
   const { tx } = scope

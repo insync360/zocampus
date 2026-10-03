@@ -24,11 +24,15 @@ import { attendanceOfficeRoutes } from './routes/attendance-office'
 import { auditRoutes } from './routes/audit'
 import { calendarRoutes } from './routes/calendar'
 import { circularRoutes } from './routes/circulars'
+import { ptmRoutes } from './routes/ptm'
+import { queryRoutes } from './routes/queries'
+import { threadRoutes } from './routes/threads'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
 import { homeworkRoutes } from './routes/homework'
 import { syllabusRoutes } from './routes/syllabus'
+import { feeCounterRoutes } from './routes/fees-counter'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
@@ -128,11 +132,15 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 22: circulars, message templates and the school calendar (shared/circulars.ts).
   v1.route('/', circularRoutes())
   v1.route('/', calendarRoutes())
+  v1.route('/', threadRoutes())
+  v1.route('/', queryRoutes())
+  v1.route('/', ptmRoutes())
   // Prompt 16: fee setup, fee accounts and the ledger (shared/fee-setup.ts).
   v1.route('/', feeRoutes())
   // Prompt 24: homework and syllabus plans (shared/learning.ts).
   v1.route('/', homeworkRoutes())
   v1.route('/', syllabusRoutes())
+  v1.route('/', feeCounterRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

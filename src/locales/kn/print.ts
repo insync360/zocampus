@@ -35,6 +35,7 @@ const kn: Translation<typeof en> = {
   'receipt.paidToDate': 'ಇಲ್ಲಿಯವರೆಗೆ ಪಾವತಿ',
   'receipt.balance': 'ಬಾಕಿ ಮೊತ್ತ',
   'receipt.cut': 'ಇಲ್ಲಿ ಕತ್ತರಿಸಿ',
+  'receipt.cancelled': 'ರದ್ದಾಗಿದೆ · ಈ ರಸೀದಿ ಮಾನ್ಯವಲ್ಲ',
 
   'payslip.doc': '{month} ವೇತನ ಚೀಟಿ',
   'payslip.employee': 'ಸಿಬ್ಬಂದಿ',

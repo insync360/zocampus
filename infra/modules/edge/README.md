@@ -43,9 +43,19 @@ The VPC origin uses `origin_protocol_policy = "http-only"`. Viewers get HTTPS to
 
 ## Switching on a custom domain
 
-1. Set `domain_name = "<domain>"` in the environment's tfvars and apply. This creates an ACM certificate for `<domain>` and `*.<domain>` in us-east-1, as CloudFront requires.
-2. At the DNS host, add the `acm_validation_records` output as CNAMEs, plus `<domain>` / `*.<domain>` → `cloudfront_domain_name`.
-3. Set `attach_domain = true` and apply. Terraform waits for the certificate to be issued, then attaches the aliases (SNI, TLS 1.2_2021).
+With the shared Route 53 zone (`dns_zone_name`; staging since 3 Oct 2026), it takes one apply:
+
+1. Set `domain_name = "<domain>"`, `attach_domain = true` and `dns_zone_name = "zocampus.in"`. The domain must be the zone itself or a name under it; a validation refuses anything else.
+2. Apply. Terraform does these in order:
+   - creates the ACM certificate for `<domain>` and `*.<domain>` in us-east-1, as CloudFront requires;
+   - writes its validation CNAME into the zone (one record, because the apex and the wildcard share it);
+   - waits for the certificate to be issued;
+   - attaches both names to the distribution (SNI, `TLSv1.2_2021`, an in-place update);
+   - writes A and AAAA alias records for both names.
+
+Without `dns_zone_name`, publish the `acm_validation_records` output and the aliases at the DNS host by hand, then set `attach_domain = true`. The alias records are written only once the names are on the distribution, so a name never points at a distribution that would refuse it. The `*.cloudfront.net` name keeps working.
+
+Test: `terraform -chdir=infra/modules/edge init -backend=false && terraform -chdir=infra/modules/edge test` (plan only, no AWS calls).
 
 | Input                           | Default          | Notes                                                     |
 | ------------------------------- | ---------------- | --------------------------------------------------------- |
@@ -54,5 +64,6 @@ The VPC origin uses `origin_protocol_policy = "http-only"`. Viewers get HTTPS to
 | `price_class`                   | `PriceClass_200` |                                                           |
 | `noindex`                       | `false`          | `true` in staging                                         |
 | `domain_name` / `attach_domain` | `null` / `false` |                                                           |
+| `dns_zone_name`                 | `null`           | the shared zone to write validation and alias records in  |
 
-Outputs: `cloudfront_domain_name`, `cloudfront_distribution_id`, `cloudfront_distribution_arn`, `vpc_origin_id`, `alb_arn`, `alb_arn_suffix`, `alb_dns_name`, `target_group_arn`, `target_group_arn_suffix`, `acm_validation_records`.
+Outputs: `cloudfront_domain_name`, `cloudfront_hosted_zone_id`, `aliases`, `cloudfront_distribution_id`, `cloudfront_distribution_arn`, `vpc_origin_id`, `alb_arn`, `alb_arn_suffix`, `alb_dns_name`, `target_group_arn`, `target_group_arn_suffix`, `acm_validation_records`.

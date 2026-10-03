@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react'
 import { Plus, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatNumber, formatTime, parseISODate } from '@/lib/format'
-import { getAudienceReach, getHoliday, getPtmGrid, getPtmSetups, getStaff, PTM, sectionLabel, sections, TEACHING, TODAY_ISO } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
-import { ConfirmDialog, SidePanel, StatusPill, toast } from '@/components/app'
+import { getAudienceReach, getHoliday, getPtmGrid, getPtmPlanningOptions, getPtmSetups, getStaff, PTM, sectionLabel, TODAY_ISO } from '@/mock'
+import { useLiveData } from '@/store'
+import { useDataSource } from '@/data/source'
+import { useThreadActions } from '@/data/threads/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { attendanceToday } from '@/data/attendance/today'
+import { ConfirmDialog, EmptyState, SidePanel, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -12,43 +16,51 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Field } from '../students/studentsUi'
 import { addDaysISO, sectionsText } from '../academics/academicsUi'
 
-const CLASS_TEACHERS = sections.map((s) => s.classTeacherId)
-/** Class teachers first, then everyone else who teaches the sample classes. */
-const TEACHER_OPTIONS = [...new Set([...CLASS_TEACHERS, ...Object.values(TEACHING).flatMap((m) => Object.values(m))])]
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 
 /** PTM: a teachers × slots grid (booked by which family, or free), Create PTM and Send invites. */
 export function PtmTab() {
   useLiveData()
-  const sendCircular = useDataStore((s) => s.sendCircular)
-  const markPtmInvited = useDataStore((s) => s.markPtmInvited)
+  // Prompt 23: PTMs, bookings and invites on the API in a real session; the store in a dev-switcher session.
+  const source = useDataSource()
+  const { sendPtmInvites } = useThreadActions()
   const setups = getPtmSetups()
   const [eventId, setEventId] = useState(PTM.eventId)
   const [createOpen, setCreateOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
-  const grid = getPtmGrid(eventId) ?? getPtmGrid(PTM.eventId)
-  if (!grid) return null
+  const [sending, setSending] = useState(false)
+  const grid = getPtmGrid(eventId) ?? getPtmGrid(PTM.eventId) ?? (setups[0] ? getPtmGrid(setups[0].eventId) : undefined)
+  if (!grid) {
+    return (
+      <>
+        <EmptyState
+          module="com"
+          title="No PTM set up yet"
+          description="Create a PTM to give each teacher bookable slots, then send invites to the parents."
+          action={{ label: 'Create PTM', onClick: () => setCreateOpen(true) }}
+        />
+        <CreatePtmPanel open={createOpen} onOpenChange={setCreateOpen} onCreated={setEventId} />
+      </>
+    )
+  }
   const { setup } = grid
 
   const audiences = setup.fixture ? ['All parents'] : setup.sectionIds.map((id) => `Class ${sectionLabel(id)} parents`)
-  const inviteTotal = audiences.reduce((n, a) => n + getAudienceReach(a).recipients, 0)
+  // The mock estimates who an audience reaches; the API counts it when the invites go.
+  const inviteTotal = source === 'mock' ? audiences.reduce((n, a) => n + getAudienceReach(a).recipients, 0) : undefined
   const when = `${formatDate(parseISODate(setup.date))}, ${formatTime(setup.start)} to ${formatTime(setup.end)}`
 
-  function sendInvites() {
-    for (const audience of audiences) {
-      const label = audience.match(/^Class (.+) parents$/)?.[1]
-      const reach = getAudienceReach(audience)
-      sendCircular({
-        title: `Parent-teacher meeting: ${formatDate(parseISODate(setup.date))}`,
-        body: `Dear parent, the parent-teacher meeting${label ? ` for Class ${label}` : ''} is on ${when}. Book a ${setup.slotMinutes}-minute slot with the class teacher from Inbox → Calendar in the app.`,
-        audience,
-        channels: ['push', 'whatsapp'],
-        sentBy: 'Office',
-        reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms },
-      })
+  async function sendInvites() {
+    if (sending) return
+    setSending(true)
+    try {
+      const sent = await sendPtmInvites(setup.eventId, { resend: Boolean(setup.invitedAt) })
+      toast.success('Invites sent', { description: `${formatNumber(sent.recipients)} parents · ${sent.audiences.join(', ')}` })
+    } catch (error) {
+      toast.error('Invites not sent', { description: actionErrorMessage(error) })
+    } finally {
+      setSending(false)
     }
-    markPtmInvited(setup.eventId)
-    toast.success('Invites sent', { description: `${formatNumber(inviteTotal)} parents · ${audiences.join(', ')}` })
   }
 
   return (
@@ -72,7 +84,7 @@ export function PtmTab() {
           ))}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setInviteOpen(true)}>
+          <Button variant="outline" disabled={sending} onClick={() => setInviteOpen(true)}>
             <Send />
             {setup.invitedAt ? 'Send invites again' : 'Send invites'}
           </Button>
@@ -123,7 +135,7 @@ export function PtmTab() {
               <tr key={r.staffId}>
                 <th scope="row" className="sticky left-0 z-10 bg-paper px-3 py-1 text-left align-middle">
                   <span className="block font-semibold text-ink">{r.name}</span>
-                  <span className="block text-xs font-normal text-ink3">{r.classLabel ? `Class teacher, ${r.classLabel}` : (getStaff(r.staffId)?.designation ?? '')}</span>
+                  <span className="block text-xs font-normal text-ink3">{r.classLabel ? `Class teacher, ${r.classLabel}` : (r.designation ?? getStaff(r.staffId)?.designation ?? '')}</span>
                 </th>
                 {r.slots.map((s) => (
                   <td key={s.time} className="p-0 align-top">
@@ -155,39 +167,44 @@ export function PtmTab() {
         open={inviteOpen}
         onOpenChange={setInviteOpen}
         title="Send PTM invites?"
-        description={`A circular to ${audiences.join(', ')} (${formatNumber(inviteTotal)} parents) in the app and on WhatsApp: the meeting on ${when} and how to book a slot.`}
+        description={`A circular to ${audiences.join(', ')}${inviteTotal === undefined ? '' : ` (${formatNumber(inviteTotal)} parents)`} in the app and on WhatsApp: the meeting on ${when} and how to book a slot.`}
         confirmLabel="Send invites"
-        onConfirm={sendInvites}
+        onConfirm={() => void sendInvites()}
       />
     </div>
   )
 }
 
 function CreatePtmPanel({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (eventId: string) => void }) {
-  const createPtm = useDataStore((s) => s.createPtm)
-  const [date, setDate] = useState(addDaysISO(TODAY_ISO, 16))
+  const { createPtm } = useThreadActions()
+  // The school's classes and teachers (the API's in a real session) and its today (the demo's fixed day, or the real date).
+  const options = getPtmPlanningOptions()
+  const today = attendanceToday()
+  const [date, setDate] = useState(addDaysISO(today, 16))
   const [start, setStart] = useState('09:00')
   const [end, setEnd] = useState('12:30')
   const [slot, setSlot] = useState('15')
-  const [teacherIds, setTeacherIds] = useState<string[]>(CLASS_TEACHERS)
-  const [sectionIds, setSectionIds] = useState<string[]>(sections.map((s) => s.id))
+  const [teacherIds, setTeacherIds] = useState<string[]>(options.classTeacherIds)
+  const [sectionIds, setSectionIds] = useState<string[]>(options.sections.map((s) => s.id))
   const [tried, setTried] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    setDate(addDaysISO(TODAY_ISO, 16))
+    const fresh = getPtmPlanningOptions()
+    setDate(addDaysISO(attendanceToday(), 16))
     setStart('09:00')
     setEnd('12:30')
     setSlot('15')
-    setTeacherIds(CLASS_TEACHERS)
-    setSectionIds(sections.map((s) => s.id))
+    setTeacherIds(fresh.classTeacherIds)
+    setSectionIds(fresh.sections.map((s) => s.id))
     setTried(false)
   }, [open])
 
   const slots = start && end ? Math.floor((minutes(end) - minutes(start)) / Number(slot)) : 0
   const closed = date ? (parseISODate(date).getDay() === 0 ? 'Sunday' : getHoliday(date)) : undefined
   const errors = {
-    date: !date ? 'Choose the date.' : date <= TODAY_ISO ? 'Pick a date after today.' : closed ? `School is closed that day (${closed}).` : '',
+    date: !date ? 'Choose the date.' : date <= today ? 'Pick a date after today.' : closed ? `School is closed that day (${closed}).` : '',
     time: slots < 1 ? 'The end time must leave room for at least one slot.' : '',
     teachers: teacherIds.length ? '' : 'Choose at least one teacher.',
     classes: sectionIds.length ? '' : 'Choose at least one class.',
@@ -195,17 +212,24 @@ function CreatePtmPanel({ open, onOpenChange, onCreated }: { open: boolean; onOp
   const e = (k: keyof typeof errors) => (tried ? errors[k] : '')
   const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id))
 
-  function create() {
+  async function create() {
     setTried(true)
-    if (Object.values(errors).some(Boolean)) return
-    const ordered = sections.map((s) => s.id).filter((id) => sectionIds.includes(id))
-    const p = createPtm(
-      { date, start, end, slotMinutes: Number(slot), teacherIds: TEACHER_OPTIONS.filter((id) => teacherIds.includes(id)), sectionIds: ordered },
-      ordered.length === sections.length ? 'All parents' : `Parents of ${sectionsText(ordered)}`,
-    )
-    onOpenChange(false)
-    toast.success('PTM created', { description: `${formatDate(parseISODate(date))} · ${slots} slots per teacher · on parents' calendars` })
-    onCreated(p.eventId)
+    if (Object.values(errors).some(Boolean) || saving) return
+    const ordered = options.sections.map((s) => s.id).filter((id) => sectionIds.includes(id))
+    setSaving(true)
+    try {
+      const p = await createPtm(
+        { date, start, end, slotMinutes: Number(slot), teacherIds: options.teachers.map((t) => t.id).filter((id) => teacherIds.includes(id)), sectionIds: ordered },
+        ordered.length === options.sections.length ? 'All parents' : `Parents of ${sectionsText(ordered)}`,
+      )
+      onOpenChange(false)
+      toast.success('PTM created', { description: `${formatDate(parseISODate(date))} · ${slots} slots per teacher · on parents' calendars` })
+      onCreated(p.eventId)
+    } catch (error) {
+      toast.error('PTM not created', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -220,14 +244,16 @@ function CreatePtmPanel({ open, onOpenChange, onCreated }: { open: boolean; onOp
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={create}>Create PTM</Button>
+          <Button onClick={() => void create()} disabled={saving}>
+            Create PTM
+          </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Field label="Date" htmlFor="ptm-date" error={e('date')} className="col-span-2">
-            <Input id="ptm-date" type="date" min={addDaysISO(TODAY_ISO, 1)} max="2027-03-31" value={date} onChange={(ev) => setDate(ev.target.value)} />
+            <Input id="ptm-date" type="date" min={addDaysISO(today, 1)} max="2027-03-31" value={date} onChange={(ev) => setDate(ev.target.value)} />
           </Field>
           <Field label="Slot length" htmlFor="ptm-slot" className="col-span-2">
             <Select value={slot} onValueChange={setSlot}>
@@ -254,10 +280,10 @@ function CreatePtmPanel({ open, onOpenChange, onCreated }: { open: boolean; onOp
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-ink2">Classes</legend>
           <div className="grid grid-cols-4 gap-2">
-            {sections.map((s) => (
+            {options.sections.map((s) => (
               <label key={s.id} className="flex cursor-pointer items-center gap-2.5 rounded-control px-3 py-2.5 ring-1 ring-line ring-inset">
                 <Checkbox checked={sectionIds.includes(s.id)} onCheckedChange={(v) => setSectionIds((l) => toggle(l, s.id, v === true))} />
-                <span className="text-sm font-semibold text-ink">{sectionLabel(s.id)}</span>
+                <span className="text-sm font-semibold text-ink">{s.label}</span>
               </label>
             ))}
           </div>
@@ -267,18 +293,15 @@ function CreatePtmPanel({ open, onOpenChange, onCreated }: { open: boolean; onOp
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-ink2">Teachers</legend>
           <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto">
-            {TEACHER_OPTIONS.map((id) => {
-              const own = sections.find((s) => s.classTeacherId === id)
-              return (
-                <label key={id} className="flex cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 ring-1 ring-line ring-inset">
-                  <Checkbox checked={teacherIds.includes(id)} onCheckedChange={(v) => setTeacherIds((l) => toggle(l, id, v === true))} />
-                  <span className="min-w-0 text-sm leading-tight">
-                    <span className="block truncate font-semibold text-ink">{getStaff(id)?.name ?? id}</span>
-                    <span className="block truncate text-xs text-ink3">{own ? `Class teacher, ${sectionLabel(own.id)}` : getStaff(id)?.designation}</span>
-                  </span>
-                </label>
-              )
-            })}
+            {options.teachers.map(({ id, name, detail }) => (
+              <label key={id} className="flex cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 ring-1 ring-line ring-inset">
+                <Checkbox checked={teacherIds.includes(id)} onCheckedChange={(v) => setTeacherIds((l) => toggle(l, id, v === true))} />
+                <span className="min-w-0 text-sm leading-tight">
+                  <span className="block truncate font-semibold text-ink">{name}</span>
+                  <span className="block truncate text-xs text-ink3">{detail}</span>
+                </span>
+              </label>
+            ))}
           </div>
           {e('teachers') && <p className="mt-1.5 text-xs font-medium text-bad">{e('teachers')}</p>}
         </fieldset>

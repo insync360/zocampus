@@ -243,8 +243,9 @@ over the rest of the event (`beforeSend`).
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
   **0012_timetable** adds the timetable tables (see "Timetable and substitutions"). **0015_attendance_office** adds
   head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0017_fees** adds
-  fee setup, fee accounts and the append-only ledger (see "Fees"). **0021_homework** adds homework, its reads and Done ticks, and
-  syllabus plans and chapters (see "Homework and syllabus").
+  fee setup, fee accounts and the append-only ledger (see "Fees"). **0020_threads** adds messages, parent queries and
+  PTM setups and bookings (see "Messages, queries and PTM booking"). **0021_homework** adds homework, its reads and
+  Done ticks, and syllabus plans and chapters (see "Homework and syllabus").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -964,8 +965,8 @@ entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_ac
   never loses a ledger row (a reset of such a school fails and rolls back whole). DDL (dropping a trigger) stays
   possible for the owner, `migrator`, as for `audit_log`: migrations are reviewed.
 - **Writers lock the accounts they add to** (`lockAccounts`: advisory locks per account in id order, one statement; `app_user` has no
-  UPDATE on `fee_accounts`, so no row locks): the opening-balance import and its undo now, and the counter, concessions
-  and refunds (Prompts 17–18) must too, so a check made on an account still holds when the entries go in.
+  UPDATE on `fee_accounts`, so no row locks): the opening-balance import and its undo, the counter and receipt
+  cancellations (Prompt 17), and concessions and refunds (Prompt 18) must too, so a check made on an account still holds when the entries go in.
 - **Opening balances** are an import kind on Prompt 10's tooling (`opening_balances`: `finance.edit` plus the
   `fee_dues` field rule; see "Data imports"): admission number (required), student name (checked when given), the
   amount (₹; a minus sign, brackets or "Cr" for an advance held), as of (default today), a note. One live opening balance
@@ -988,6 +989,76 @@ entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_ac
   15 Sep; Ananya: ₹45,000 after the ₹3,000 sibling discount. `scripts/seed/fee-figures.ts` (run by the export test)
   checks that the rules give all 160 accounts exactly the mock's figures; `seed.test.ts` checks the database's. A
   re-seed adds only what is missing (a structure, rule or route fee the school changed stays).
+
+## Fees: the counter, gapless receipts and day-end (Prompt 17; PRD FEE-2, FEE-3, FEE-4, FEE-5)
+
+Collecting fees at the counter, receipts numbered without gaps, cancelling a receipt, closing the day and matching bank
+deposits. The contract is `shared/fee-counter.ts` (with `dayTotals`, the one sum of a day the app and the API share);
+the money rules `shared/fee-ledger.ts` (`allocatePayment`); routes `src/routes/fees-counter.ts`; queries
+`src/fees/counter.ts` and `src/fees/day-end.ts`.
+
+| Endpoint                                | Permission                              | What                                                                                                                |
+| --------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `POST /fees/counter/collect`            | `finance.edit`, whole school            | `{ studentId, amountPaise, mode, reference?, bank?, remarks? }` → `ApiReceipt` (201); audited `fee_payment.collect` |
+| `GET /fees/receipts/:id`                | `finance.view` (a parent: own children) | `ApiReceipt`; `balanceAfterPaise` needs the `fee_dues` field rule; someone else's is 404                            |
+| `POST /fees/receipts/:id/cancel`        | `finance.approve`, whole school         | `{ reason }` (5–500 characters) → the receipt, cancelled; 409 when it already is; audited `fee_receipt.cancel`      |
+| `GET /fees/day-end?date=`               | `finance.view`, whole school            | `ApiDayEnd`: the day's receipts (cancelled ones marked), totals by mode, expected cash; frozen once closed          |
+| `POST /fees/day-end/close`              | `finance.edit`, whole school            | closes today's counter → `ApiDayEnd`; 409 when already closed; audited `day.close`                                  |
+| `GET /fees/day-closings?before=&limit=` | `finance.view`, whole school            | `ApiClosingsPage`: closings newest first with their bank deposits                                                   |
+| `POST /fees/day-closings/:id/deposits`  | `finance.edit`, whole school            | `{ depositedOn, amountPaise, reference, note? }` → the closing (201); audited `bank_deposit.record`                 |
+
+By default the accountant collects, closes and records deposits (Finance view, edit, approve) and may cancel; the
+principal (view, approve) may cancel but not collect; the admin (view) sees the counter and day-end only. Since this
+prompt `GET /fees/accounts/:studentId` is also open to a parent for their own children (with `payments`, and each
+instalment's `receiptNo`), so the parent portal shows what the counter collected.
+
+- **Collecting is one transaction** (`collectPayment`): a replayed `Idempotency-Key` finds its first payment (the key is
+  also kept on `fee_payments`, unique per school, so a retry after the 24-hour key store has forgotten it still finds
+  the payment and takes no money twice); the counter day's advisory lock, shared (closing takes it exclusively), then
+  "is today closed?" (409 `counter_closed`); the student's account this year, locked with `lockAccounts`, read with
+  `allocateLedger`; the amount split over the oldest dues first (`allocatePayment`: a brought-forward balance, then the
+  instalments by due date; "(part)" when it doesn't finish one); **more than the account owes is refused** (an advance
+  would be a credit, which Prompt 18 brings); then the receipt number, last; then the payment, its receipt and one
+  `payment` ledger entry per due it paid. The day is always the server's IST date: money records never take a date
+  from the browser (the demo school included).
+- **Gapless receipt numbers.** The series is `number_series` (migration 0008: one row per school, kind and financial
+  year, the next number to give; this prompt uses it rather than a second counter table). The counter inserts the
+  financial year's row if missing (`ON CONFLICT DO NOTHING`, opening it at 1), takes it `FOR UPDATE`, and moves it one
+  step, inside the payment's transaction, so the row stays locked until commit: two collections never get one number,
+  and a collection that fails after taking a number (any error, anywhere before commit) rolls the increment back. The
+  financial year is the payment day's April–March year (31 March is `AY26-…`, 1 April opens `AY27-0001`); the format is
+  `schools.number_formats.receipt` (`AY{YY}-{SEQ4}`). Tested with 20 collections at once, six of them failing inside
+  their transaction (three over-payments, three rolled back after taking a number): the rest are consecutive.
+- **Who may change a series:** `app_user` has `UPDATE (next_value)` only, and a trigger (`ENABLE ALWAYS`, every role)
+  lets a row move exactly one step forward and nothing else change: no rewind (a number reissued), no skip. A series
+  `app_user` opens starts at 1, unless the school is the demo, a sandbox or a draft school (a restrictive RLS policy):
+  the demo's seed continues the mock's series (`fees.receiptSeries` in the seed file: the mock's last receipt was
+  AY26-0335, so the counter's first is AY26-0336). Series rows are never deleted, by resets either.
+- **Cancelling a receipt** (`cancelReceipt`, Finance approve and a reason): a `fee_receipt_cancellations` row and, in the
+  same transaction under the account's lock, one `reversal` entry per payment entry (the reason on each). The balance is
+  back where it was (the sum of the ledger), the receipt stays, shown as cancelled (in the dialog, the day's list and
+  the print page), and its number is spent. Money that came later moves to the older due it now finds open (credits
+  always go to the oldest dues first). A receipt is cancelled once (a unique key; a second is 409).
+- **Day-end** (`closeDay`): the receipts issued today that aren't cancelled, by mode (`dayTotals`): expected cash,
+  cheques and DDs to deposit, digital. Closing writes a `day_closings` row with those totals frozen; its existence locks
+  the counter for the day. The deposit slip is the closing's (`DS-YYMMDD`). A cheque or DD is "received" (pending
+  clearance) until its day closes, then "in clearing" (it went to the bank); recording clearance or a bounce is later
+  work (a bounce cancels the receipt, with its reason). A cancellation after the day closed doesn't change the frozen
+  totals.
+- **Bank deposits** (`recordDeposit`) are matched to a closing: dated from the closing's day to today, and never more in
+  all than the closing had to deposit (cash plus cheques and DDs); serialised per closing.
+- **Append-only, like the ledger.** No state is ever updated: cancelled, closed and deposited are rows of their own, so
+  `fee_payments`, `fee_receipts`, `fee_receipt_cancellations`, `day_closings` and `bank_deposits` refuse UPDATE and
+  TRUNCATE (statement-level triggers) and DELETE (0017's row guard, with the same purge bypass for the demo, a sandbox or
+  a draft school), all `ENABLE ALWAYS`; `app_user` has SELECT, INSERT and DELETE (for the resets) only.
+- **Migration 0019** (`0019_counter.sql`; 0018 is the circulars branch's) adds the five tables (forced RLS,
+  `school_id`-leading indexes for every foreign key, leak-suite fixture rows), the ledger's `payment` type and
+  `payment_id` (a composite key to the payment of the same account), the counter's grant, trigger and policies on
+  `number_series`, and replaces `reset_training_sandbox` (0017's, plus the counter's tables). The seed's `--reset`, the
+  demo reset and the sandbox reset delete the counter's records after the ledger and before the accounts.
+- **In the app** (`src/data/fees/counter-*.ts`): the Counter, Day-end, the receipt dialog (with "Cancel receipt" for
+  Finance approve), the print page and the parent's Home and Fees read the API in an API session; see
+  `docs/backend/ui-migration-pattern.md`.
 
 ## Timetable and substitutions (Prompt 12; PRD ATT-7)
 
@@ -1347,6 +1418,65 @@ day, who teaches a class-subject, homework, plans, attachments, the pushes), `sr
   no Done ticks (the mock starts with none), Priya's three Maths plans with their chapters (10-A: 61% against 75%) and
   the six tracked class-subjects, so the dashboard shows 3 behind and 4 teachers not updated this week. A re-seed
   inserts only (the school's own posts, reads, ticks and progress stay); `--reset` loads them again.
+
+## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
+
+Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:
+`src/threads/` (context and the school's clock, threads, notifications, queries, PTMs), `src/routes/threads.ts`,
+`queries.ts`, `ptm.ts` (schemas in `threads-schemas.ts`), migration 0020.
+
+| Endpoint (`/api/v1`)          | Who                              | What                                                                                                          |
+| ----------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET /threads`                | `communication.view`             | the caller's threads (a parent's children's, plus an empty one per child's class teacher; a teacher's own)    |
+| `POST /threads/messages`      | `communication.edit` (parents)   | 201 a parent writes to a child's class teacher or a teacher of the child's section (starts the thread)        |
+| `POST /threads/:id/messages`  | `communication.edit`             | 201 either side writes in a thread they are a party to                                                        |
+| `POST /threads/:id/read`      | `communication.view`             | the caller's side opened it (its unread count goes to 0; not audited, like read receipts elsewhere)           |
+| `GET /queries`                | `communication.view`             | a parent's children's queries, or every query for the admin and principal, with the pills                     |
+| `POST /queries`               | `communication.edit` (parents)   | 201 a query about the parent's own child, numbered Q-1001 upwards per school                                  |
+| `POST /queries/:id/messages`  | `communication.edit` (parents)   | 201 the parent adds to their own query (409 once resolved)                                                    |
+| `POST /queries/:id/replies`   | `communication.queries.manage`   | 201 the school replies under the team's name; an open query moves to in progress                              |
+| `PATCH /queries/:id`          | `communication.queries.manage`   | status and/or assignee (resolving stamps `resolved_at`, reopening clears it)                                  |
+| `GET /ptm`                    | `communication.calendar.edit`    | every PTM: teachers × slots, each booking with the family                                                     |
+| `GET /ptm/family`             | `communication.view`             | a parent's children's PTMs: the times other families took (never whose) and their own bookings                |
+| `POST /ptm`                   | `communication.calendar.edit`    | 201 a PTM: a `calendar_events` row (type `ptm`) and its setup                                                 |
+| `POST /ptm/:eventId/invites`  | `communication.circulars.manage` | "Send invites": one circular to all parents (a whole-school PTM) or one per class, through the gateway        |
+| `POST /ptm/:eventId/bookings` | `communication.edit` (parents)   | 201 a slot for the parent's own child with one of its teachers at that PTM; 409 `slot_taken`/`already_booked` |
+
+- **Who reads a thread.** The child's guardians (a parent sees every thread of their own children) and the teacher in it;
+  nobody else, the school's admins and principal included unless they are that teacher. Every query filters by the
+  session's children or staff record; another family's or teacher's thread is the same 404 as a missing one. A parent
+  writes only to a child's class teacher or a subject teacher of the child's section (the timetable's subject teachers).
+- **Unread state is per side,** as the prompt asks: one count for the family (any guardian opening the thread reads it
+  for both) and one for the teacher. A write's response carries only the message it wrote (the client adds it to the
+  conversation), so the response kept for idempotent replays holds no second copy of the conversation; the list returns
+  each thread's latest 50 messages (a teacher's newest 100 threads).
+- **Invites** go once: a second "Send invites" is a 409 unless the body says `{ "resend": true }` (the console's "Send
+  invites again"), so a double click or a second admin never texts every family twice; 10 an hour per person.
+- **Messaging hours,** on the server: Monday to Saturday, not a holiday (the one holiday list), 9 AM up to 5 PM IST, for
+  both sides (409 `messaging_closed`). **The demo school runs on the mock's clock** (`DEMO_NOW`: Thursday 10 September
+  2026, 1:10 PM IST): its messaging hours, new messages' and queries' times and the queries' ages use it, so the demo
+  behaves at any hour as the mock did; every other school uses the real clock.
+- **Notifications.** A message writes a bell item (`notice.message`, dedupe `message:<id>`, "New message from {name}")
+  for each person on the other side (the teacher's account; every account of the child's guardians, each in their
+  language) in the message's transaction, and enqueues `message-push` (`{ messageId }`), which pushes them through
+  Prompt 15's sender and the gateway (`message_log` purpose `message`). Without a running queue the request pushes after
+  its commit. The push and the bell name who wrote, never what they wrote.
+- **Personal data.** Message and query texts are never logged; their audit entries (`thread.message_sent`,
+  `query.raised`, `query.parent_message`, `query.replied`) hold ids, the side, the category and the length only. The
+  console's query list carries the guardian's phone only under the `guardian_phones` field rule; parents never get it.
+- **Query numbers** are taken under a per-school advisory lock held to the end of the raising transaction (two parents at
+  once get consecutive numbers; a rolled-back raise uses none), backed by `UNIQUE (school_id, number)`. Replies go out
+  under the team's name (Accounts office, Transport desk, Office; an academic query under the assigned teacher's).
+- **PTMs** are calendar events (Prompt 22's `calendar_events`, type `ptm`) with a `ptm_setups` row: times, slot length
+  (10, 15 or 20 minutes), teachers and classes. A new one must be after today, on a school day.
+  `UNIQUE (school_id, ptm_id, staff_id, slot_time)` and `UNIQUE (school_id, ptm_id, student_id)` hold one family per
+  slot and one booking per child; the booking inserts with `ON CONFLICT DO NOTHING`, so of two parents booking the same
+  slot at once the second waits for the first, inserts nothing and gets 409 `slot_taken` ("That slot was just taken by
+  another family. Pick another time.").
+- **Seed:** the demo's four threads (two waiting on Priya), Q-1021 (Transport, resolved) and Q-1024 (Fees, in
+  progress), and the 12 Sep PTM with the slots other families took (booked before School OS: `booked_by` null, so the
+  console doesn't call them "in the app"); 10:30 is free with Priya. The series continues at Q-1025. Real schools get
+  none of it.
 
 ## Seed: the demo school
 
