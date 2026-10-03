@@ -139,12 +139,12 @@ async function batchEntries({ tx }: SchoolScope, entryIds: readonly string[]): P
   }))
 }
 
-/** Why the batch can't be undone (empty when it can). */
-export async function openingUndoBlockers(
-  scope: SchoolScope,
-  batchId: string,
-  entryIds: readonly string[],
-): Promise<string[]> {
+/**
+ * Why the batch can't be undone (empty when it can). "Since the import" is by entry_no, the order entries went in
+ * (assigned at insert), not by timestamps: a writer whose transaction began before the commit but waited for the
+ * account lock still counts as after it.
+ */
+export async function openingUndoBlockers(scope: SchoolScope, entryIds: readonly string[]): Promise<string[]> {
   const { tx } = scope
   const entries = await batchEntries(scope, entryIds)
   const reasons: string[] = []
@@ -159,7 +159,7 @@ export async function openingUndoBlockers(
       SELECT count(DISTINCT e.account_id)::int AS n FROM ledger_entries e
        WHERE e.account_id = ANY(${sql.param(accounts)}::uuid[])
          AND NOT (e.id = ANY(${sql.param([...entryIds])}::uuid[]))
-         AND e.created_at > (SELECT committed_at FROM import_batches WHERE id = ${batchId})`)
+         AND e.entry_no > (SELECT max(b.entry_no) FROM ledger_entries b WHERE b.id = ANY(${sql.param([...entryIds])}::uuid[]))`)
     const n = rows[0]?.n ?? 0
     if (n) {
       reasons.push(
@@ -189,7 +189,7 @@ export async function undoOpeningBalances(
   const first = await batchEntries(scope, input.entryIds)
   const accounts = [...new Set(first.map((e) => e.accountId))]
   await lockAccounts(scope, accounts)
-  const reasons = await openingUndoBlockers(scope, input.batchId, input.entryIds)
+  const reasons = await openingUndoBlockers(scope, input.entryIds)
   if (reasons.length) {
     throw new AppError('conflict', `This import can’t be undone: ${reasons.join(' ')}`, { details: { reasons } })
   }
@@ -207,6 +207,7 @@ export async function undoOpeningBalances(
         description: `Reversal: ${e.description}`.slice(0, 200),
         reversesEntryId: e.id,
         reversedAmountPaise: e.amountPaise,
+        reversedEntryType: 'opening_balance' as const,
         reason: UNDO_REASON,
         importBatchId: input.batchId,
         createdBy: actor.userId,

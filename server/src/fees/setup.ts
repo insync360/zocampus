@@ -5,6 +5,7 @@
 // the change applied. Accounts name the version they were generated from and their charges are already in the ledger,
 // so an edit only ever affects accounts generated afterwards ("changes apply to new accounts only").
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { MAX_AMOUNT_PAISE, rupeesOfPaise } from '@shared/fee-ledger'
 import type {
   ApiClassFees,
   ApiFeeHead,
@@ -260,6 +261,10 @@ export interface NewStructureVersion {
 /** Checks a structure's heads and plan beyond what the request schema can: names, categories, dates in order. */
 export function checkStructure(heads: readonly ApiFeeHead[], plan: readonly ApiInstalmentPlan[], year?: FeeYear) {
   if (!heads.length) throw new AppError('bad_request', 'A structure needs at least one fee head.')
+  // One instalment can carry the whole year (annual heads go with the first): keep the year within one amount's limit.
+  if (heads.reduce((s, h) => s + h.amountPaise, 0) > MAX_AMOUNT_PAISE) {
+    throw new AppError('bad_request', 'A class’s fees add up to more than ₹1 crore a year. Check the amounts.')
+  }
   const names = new Set<string>()
   for (const h of heads) {
     const key = h.name.trim().toLowerCase()
@@ -357,9 +362,12 @@ export async function writeStructureVersion(
   return { before, after }
 }
 
-/** The heads as the audit log records them (amounts in paise, by name). */
+/**
+ * The heads as the audit log records them, by name: "₹40,000 termly" (rupees, as the office reads them; the audit
+ * masker would turn a long run of paise digits into "[number]").
+ */
 export function headsForAudit(heads: readonly ApiFeeHead[]): Record<string, string> {
-  return Object.fromEntries(heads.map((h) => [h.name, `${h.amountPaise} paise ${h.frequency}`]))
+  return Object.fromEntries(heads.map((h) => [h.name, `${rupeesOfPaise(h.amountPaise)} ${h.frequency}`]))
 }
 
 /** Changes a route's annual fee (accounts already generated keep theirs). */

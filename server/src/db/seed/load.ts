@@ -665,6 +665,19 @@ export async function loadSchool(
 const SEED_CHUNK = 500
 
 // Children before parents, so every foreign key is satisfied as rows go.
+/** The fee tables, children first: deleted under the purge (migration 0016's guard is on each). */
+const FEE_TABLES = [
+  ledgerEntries,
+  feeAccounts,
+  studentRoutes,
+  instalments,
+  feeHeads,
+  feeStructures,
+  routeFees,
+  oneTimeHeads,
+  concessionRules,
+] as const
+
 const RESET_ORDER = [
   // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
   // wholesale under the ledger's one documented bypass (migration 0016: app.ledger_purge for this school, which must be
@@ -736,10 +749,10 @@ async function deleteSchoolRows(tx: SchoolTx, schoolId: string): Promise<Record<
     // The fee ledger is append-only; its trigger lets this transaction delete this school's rows only while the
     // purge is asked for, and only if the school's fee data isn't real money (demo, training, draft). Any other school
     // with ledger entries can't be reset: the delete fails and the whole reset rolls back.
-    const purge = table === ledgerEntries
-    if (purge) await tx.execute(sql`SELECT set_config('app.ledger_purge', ${schoolId}, true)`)
+    if (table === FEE_TABLES[0]) await tx.execute(sql`SELECT set_config('app.ledger_purge', ${schoolId}, true)`)
     const result = await tx.delete(table)
-    if (purge) await tx.execute(sql`SELECT set_config('app.ledger_purge', '', true)`)
+    if (table === FEE_TABLES[FEE_TABLES.length - 1])
+      await tx.execute(sql`SELECT set_config('app.ledger_purge', '', true)`)
     deleted[tableName(table)] = result.rowCount ?? 0
   }
   return deleted

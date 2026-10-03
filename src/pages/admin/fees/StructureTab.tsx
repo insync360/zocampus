@@ -19,6 +19,7 @@ import { useDataSource } from '@/data/source'
 import { LoadGate } from '@/data/LoadGate'
 import { useFeeSetupLoader } from '@/data/fees/loaders'
 import { useFeeActions } from '@/data/fees/actions'
+import { useFeesCache } from '@/store/feesCache'
 import { actionErrorMessage } from '@/data/people/actions'
 import { ServerImportDialog } from '../imports/ServerImportDialog'
 import { ConfirmDialog, DataTable, MoneyText, SectionCard, StatusPill, toast, type Column } from '@/components/app'
@@ -66,7 +67,9 @@ function StructureTabView() {
   const { updateFeeHead, setFeeHeads, updateRouteFee } = useFeeActions()
   const canEdit = useCan('finance.edit')
   const seesDues = useServerFieldRule('fee_dues')
-  const canImport = useDataSource() === 'api' && canEdit && seesDues === true
+  // Opening balances go on this year's fee accounts, so the import is offered once accounts have been generated.
+  const accountsMade = useFeesCache((st) => st.setup?.accounts.generated ?? 0)
+  const canImport = useDataSource() === 'api' && canEdit && seesDues === true && accountsMade > 0
   const classes = getFeeSetupClasses()
   const [picked, setClassName] = useState<string | null>(null)
   const className = picked && classes.includes(picked) ? picked : classes.includes('10') ? '10' : (classes[0] ?? '10')

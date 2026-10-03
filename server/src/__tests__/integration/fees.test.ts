@@ -529,10 +529,16 @@ describe('the ledger is append-only', () => {
       `UPDATE ledger_entries SET description = 'x' WHERE false`,
       `DELETE FROM ledger_entries WHERE id = '${entry.id}'`,
       `TRUNCATE ledger_entries CASCADE`,
+      // The other fee tables are financial records too.
+      `DELETE FROM fee_heads WHERE school_id = '${p.h.a.id}'`,
+      `DELETE FROM fee_structures WHERE false OR school_id = '${p.h.a.id}'`,
+      `TRUNCATE fee_heads CASCADE`,
+      `TRUNCATE concession_rules CASCADE`,
       `SET LOCAL ROLE migrator; DELETE FROM ledger_entries WHERE id = '${entry.id}'`,
       `SET LOCAL session_replication_role = replica; DELETE FROM ledger_entries WHERE id = '${entry.id}'`,
       // The purge flag alone is not enough: school A is live, its ledger is real money.
       `SELECT set_config('app.ledger_purge', '${p.h.a.id}', true); DELETE FROM ledger_entries WHERE id = '${entry.id}'`,
+      `SELECT set_config('app.ledger_purge', '${p.h.a.id}', true); DELETE FROM fee_accounts WHERE id = '${entry.account_id}'`,
     ]) {
       const client = await p.h.db.pool.connect()
       try {
@@ -581,8 +587,8 @@ describe('the ledger is append-only', () => {
         .execute(sql`INSERT INTO fee_accounts (id, school_id, student_id, academic_year_id, structure_id, created_by_name)
                                  VALUES (${accountId}, ${draft}, ${student}, ${year}, ${after.id}, 'Test')`)
       await scope.tx
-        .execute(sql`INSERT INTO ledger_entries (id, school_id, account_id, entry_type, amount_paise, instalment_id, effective_on, description, created_by_name)
-                                 VALUES (${uuidv7()}, ${draft}, ${accountId}, 'charge', 100, ${after.instalments[0]!.id}, '2026-06-01', 'Term 1 fee', 'Test')`)
+        .execute(sql`INSERT INTO ledger_entries (id, school_id, account_id, entry_type, amount_paise, instalment_id, structure_id, effective_on, description, created_by_name)
+                                 VALUES (${uuidv7()}, ${draft}, ${accountId}, 'charge', 100, ${after.instalments[0]!.id}, ${after.id}, '2026-06-01', 'Term 1 fee', 'Test')`)
     })
     // Without the purge: refused.
     const refused = await withSchool(p.h.appDb, draft, ({ tx }) => tx.execute(sql`DELETE FROM ledger_entries`)).catch(
@@ -598,9 +604,16 @@ describe('the ledger is append-only', () => {
     // With it, for this school: the whole ledger goes (the seed's --reset and the demo reset do exactly this).
     const deleted = await withSchool(p.h.appDb, draft, async ({ tx }) => {
       await tx.execute(sql`SELECT set_config('app.ledger_purge', ${draft}, true)`)
-      return (await tx.execute(sql`DELETE FROM ledger_entries`)).rowCount
+      const n = (await tx.execute(sql`DELETE FROM ledger_entries`)).rowCount
+      // The rest of its fee records go the same way (the seed's reset order, children first).
+      await tx.execute(sql`DELETE FROM fee_accounts`)
+      await tx.execute(sql`DELETE FROM instalments`)
+      await tx.execute(sql`DELETE FROM fee_heads`)
+      await tx.execute(sql`DELETE FROM fee_structures`)
+      return n
     })
     expect(deleted).toBe(1)
+    expect(await q(`SELECT count(*)::int AS n FROM fee_structures WHERE school_id = $1`, [draft])).toEqual([{ n: 0 }])
   })
 
   it('a reversal names the entry it cancels: the same account, the exact opposite amount, a reason, once', async () => {
@@ -613,12 +626,20 @@ describe('the ledger is append-only', () => {
     )[0]!.id
     const amount = Number(entry.amount_paise)
     const reverse = (over: Record<string, unknown>) => {
-      const v = { account: entry.account_id, amount: -amount, reversed: amount, reason: 'Charged twice', ...over }
+      const v = {
+        account: entry.account_id,
+        target: entry.id,
+        amount: -amount,
+        reversed: amount,
+        type: 'charge',
+        reason: 'Charged twice',
+        ...over,
+      }
       return withSchool(p.h.appDb, p.h.a.id, ({ tx }) =>
         tx.execute(sql`INSERT INTO ledger_entries (id, school_id, account_id, entry_type, amount_paise, effective_on, description,
-                                                   reverses_entry_id, reversed_amount_paise, reason, created_by_name)
+                                                   reverses_entry_id, reversed_amount_paise, reversed_entry_type, reason, created_by_name)
                        VALUES (${uuidv7()}, ${p.h.a.id}, ${v.account}, 'reversal', ${v.amount}, '2026-10-02', 'Reversal',
-                               ${entry.id}, ${v.reversed}, ${v.reason}, 'Test')`),
+                               ${v.target}, ${v.reversed}, ${v.type}, ${v.reason}, 'Test')`),
       ).then(
         () => 'ok',
         (e: { cause?: { code?: string } }) => e.cause?.code,
@@ -628,14 +649,40 @@ describe('the ledger is append-only', () => {
     expect(await reverse({ amount: -amount + 1, reversed: amount - 1 })).toBe('23503') // not the entry's amount
     expect(await reverse({ amount: -amount + 1 })).toBe('23514') // not the opposite
     expect(await reverse({ reason: null })).toBe('23514') // no reason
+    expect(await reverse({ type: 'concession' })).toBe('23503') // not the entry's type
+    expect(await reverse({ type: null })).toBe('23514') // the type is required
     expect(await reverse({})).toBe('ok')
     expect(await reverse({})).toBe('23505') // reversed once only
+    // A reversal is never reversed: the database refuses it, so an account can't be left unreadable.
+    const [rev] = await q<{ id: string }>(`SELECT id FROM ledger_entries WHERE reverses_entry_id = $1`, [entry.id])
+    expect(await reverse({ target: rev!.id, amount: amount, reversed: -amount, type: 'reversal' })).toBe('23514')
     const a = await account(
       await p.as('accountant'),
       (await q<{ student_id: string }>(`SELECT student_id FROM fee_accounts WHERE id = $1`, [entry.account_id]))[0]!
         .student_id,
     )
     expect(a.balancePaise).toBe(await ledgerSum(entry.account_id))
+  })
+
+  it('a charge’s instalment must be of its account’s structure', async () => {
+    const entry = await someEntry(p.h.a.id)
+    const [own] = await q<{ structure_id: string }>(`SELECT structure_id FROM fee_accounts WHERE id = $1`, [
+      entry.account_id,
+    ])
+    const [foreign] = await q<{ id: string; structure_id: string }>(
+      `SELECT id, structure_id FROM instalments WHERE school_id = $1 AND structure_id <> $2 LIMIT 1`,
+      [p.h.a.id, own!.structure_id],
+    )
+    const charge = (structureId: string) =>
+      withSchool(p.h.appDb, p.h.a.id, ({ tx }) =>
+        tx.execute(sql`INSERT INTO ledger_entries (id, school_id, account_id, entry_type, amount_paise, instalment_id, structure_id, effective_on, description, created_by_name)
+                       VALUES (${uuidv7()}, ${p.h.a.id}, ${entry.account_id}, 'charge', 100, ${foreign!.id}, ${structureId}, '2026-10-02', 'x', 'Test')`),
+      ).then(
+        () => 'ok',
+        (e: { cause?: { code?: string } }) => e.cause?.code,
+      )
+    expect(await charge(own!.structure_id)).toBe('23503') // the instalment is another structure's
+    expect(await charge(foreign!.structure_id)).toBe('23503') // and that structure isn't the account's
   })
 
   it('CHECKs keep each type of entry what it is', async () => {

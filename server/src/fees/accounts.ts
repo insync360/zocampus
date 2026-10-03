@@ -10,6 +10,7 @@ import {
   accountHeads,
   allocateLedger,
   instalmentLines,
+  MAX_AMOUNT_PAISE,
   percentConcession,
   siblingDiscountees,
   type ConcessionLine,
@@ -18,6 +19,7 @@ import {
 import type { ApiFeeAccount, GenerateAccountsResult } from '@shared/fee-setup'
 import { concessionRules, feeAccounts, ledgerEntries } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
+import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { lockSeries } from '../people/common'
 import { latestRule, latestStructures, type FeeActor, type FeeYear, type StructureRow } from './setup'
@@ -134,6 +136,13 @@ export async function generateAccounts(
     }
     const route = routeOf.get(s.studentId) ?? null
     const heads = accountHeads(structure.heads, route?.amountPaise ?? null)
+    // With the route's fee in, one instalment can carry the year: keep it within one amount's limit.
+    if (heads.reduce((sum, h) => sum + h.amountPaise, 0) > MAX_AMOUNT_PAISE) {
+      throw new AppError(
+        'bad_request',
+        `Class ${s.className}'s fees with transport add up to more than ₹1 crore a year.`,
+      )
+    }
     const concessions: ConcessionLine[] = []
     if (sibling && discounted.has(s.studentId)) {
       const amount = percentConcession(
@@ -201,6 +210,7 @@ function accountEntries(
         entryType: 'charge',
         amountPaise: line.chargePaise,
         instalmentId: inst.id,
+        structureId: structure.id,
         description: `${inst.name} fee (${names})`.slice(0, 200),
       })
     }
@@ -212,6 +222,7 @@ function accountEntries(
         entryType: 'concession',
         amountPaise: -c.amountPaise,
         instalmentId: inst.id,
+        structureId: structure.id,
         concessionRuleId: c.ruleId,
         description: `${c.name} (${inst.name})`.slice(0, 200),
       })
@@ -228,9 +239,12 @@ function accountEntries(
  * can't take row locks there.
  */
 export async function lockAccounts({ tx, schoolId }: SchoolScope, accountIds: readonly string[]): Promise<void> {
-  for (const id of [...new Set(accountIds)].sort()) {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fees.account:${schoolId}`}), hashtext(${id}))`)
-  }
+  const ids = [...new Set(accountIds)].sort()
+  if (!ids.length) return
+  // One statement for the lot, in id order.
+  await tx.execute(sql`
+    SELECT pg_advisory_xact_lock(hashtext(${`fees.account:${schoolId}`}), hashtext(a.id::text))
+      FROM unnest(${sql.param(ids)}::uuid[]) AS a(id) ORDER BY a.id`)
 }
 
 /** Charges, concessions and every other entry of an account, oldest first, as the money rules read them. */

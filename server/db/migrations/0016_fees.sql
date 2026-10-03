@@ -30,12 +30,15 @@
 --    UPDATE and TRUNCATE, and a row-level trigger rejects DELETE, all ENABLE ALWAYS (session_replication_role =
 --    replica doesn't skip them). app_user has no UPDATE grant at all.
 --
---    THE ONE BYPASS, documented: a DELETE of a row is allowed only when BOTH hold:
+--    The other fee tables are financial records too: the same row-level DELETE guard (and a TRUNCATE refusal) is on
+--    all of them, so a structure version, a head or an account an entry relies on can't be deleted either.
+--
+--    THE ONE BYPASS, documented: a DELETE of a row (the ledger or any fee table) is allowed only when BOTH hold:
 --      (a) the transaction has set app.ledger_purge to that row's school id (set_config(..., true): transaction-local),
 --      (b) that school is the demo school (is_demo), a training sandbox (is_training) or a draft school that has
 --          never started setup (lifecycle_state = 'draft'): schools whose fee data is not real money.
 --    The demo reset and the seed's --reset (src/db/seed/load.ts deleteSchoolRows) and reset_training_sandbox below
---    set it right before deleting a school's ledger wholesale and clear it straight after; a source scan keeps the
+--    set it right before deleting a school's fee data wholesale (the ledger first) and clear it straight after; a source scan keeps the
 --    setting to those places. Any role can set a custom setting, so (a) only stops accidents; (b) is the guarantee:
 --    a school in setup, UAT, handover, live, suspended or offboarded can never lose a ledger row, whoever asks. DDL
 --    (dropping or disabling a trigger) remains possible for the owner, migrator, as for audit_log: we rely on DDL
@@ -101,6 +104,8 @@ CREATE TABLE instalments (
   due_date date NOT NULL,
   UNIQUE (school_id, id),
   CONSTRAINT instalments_seq UNIQUE (school_id, structure_id, seq),
+  -- A ledger entry's instalment must be of its account's structure (the ledger's key below).
+  UNIQUE (school_id, structure_id, id),
   FOREIGN KEY (school_id, structure_id) REFERENCES fee_structures (school_id, id)
 );
 
@@ -210,6 +215,8 @@ CREATE TABLE fee_accounts (
   UNIQUE (school_id, id),
   -- One account per student per year. Leads with school_id; also the index for the student foreign key.
   CONSTRAINT fee_accounts_one_per_year UNIQUE (school_id, student_id, academic_year_id),
+  -- A ledger entry for an instalment names the account's structure (the ledger's key below).
+  UNIQUE (school_id, id, structure_id),
   FOREIGN KEY (school_id, student_id) REFERENCES students (school_id, id),
   FOREIGN KEY (school_id, academic_year_id, structure_id) REFERENCES fee_structures (school_id, academic_year_id, id),
   FOREIGN KEY (school_id, academic_year_id, route_fee_id) REFERENCES route_fees (school_id, academic_year_id, id),
@@ -225,12 +232,18 @@ CREATE INDEX fee_accounts_rule_idx ON fee_accounts (school_id, sibling_rule_id);
 CREATE TABLE ledger_entries (
   id uuid PRIMARY KEY,
   school_id uuid NOT NULL REFERENCES schools (id),
+  -- The order entries went in (assigned at insert, not at the transaction's start): "since the import" means a
+  -- higher entry_no, whatever the clocks say. GENERATED ALWAYS: an insert that names it is refused unless it says
+  -- OVERRIDING SYSTEM VALUE, which no code does (a guard against mistakes, not against a compromised app_user).
+  entry_no bigint GENERATED ALWAYS AS IDENTITY,
   account_id uuid NOT NULL,
   entry_type text NOT NULL
     CHECK (entry_type IN ('charge', 'concession', 'opening_balance', 'imported_payment', 'reversal')),
   -- Signed: positive is owed, negative is paid, conceded or credited.
   amount_paise bigint NOT NULL CHECK (amount_paise <> 0 AND amount_paise BETWEEN -1000000000 AND 1000000000),
   instalment_id uuid,
+  -- Charges and concessions: the account's structure, which the instalment must belong to.
+  structure_id uuid,
   concession_rule_id uuid,
   -- The day it counts from: when a charge was raised, a payment made, a balance struck.
   effective_on date NOT NULL,
@@ -241,6 +254,8 @@ CREATE TABLE ledger_entries (
   -- Reversals: the entry cancelled, its amount (to tie the two together), and why.
   reverses_entry_id uuid,
   reversed_amount_paise bigint,
+  -- The cancelled entry's type: never a reversal (a reversal is never reversed).
+  reversed_entry_type text CHECK (reversed_entry_type IN ('charge', 'concession', 'opening_balance', 'imported_payment')),
   reason text CHECK (reason IS NULL OR (btrim(reason) <> '' AND length(reason) <= 500)),
   -- Written by an import (opening balances): the batch.
   import_batch_id uuid,
@@ -249,15 +264,17 @@ CREATE TABLE ledger_entries (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
   -- The target of a reversal's key: an entry of the same account, with its amount.
-  CONSTRAINT ledger_entries_reversal_target UNIQUE (school_id, account_id, id, amount_paise),
+  CONSTRAINT ledger_entries_reversal_target UNIQUE (school_id, account_id, id, amount_paise, entry_type),
   -- An entry is reversed at most once.
   CONSTRAINT ledger_entries_reversed_once UNIQUE (school_id, reverses_entry_id),
   FOREIGN KEY (school_id, account_id) REFERENCES fee_accounts (school_id, id),
-  FOREIGN KEY (school_id, instalment_id) REFERENCES instalments (school_id, id),
+  FOREIGN KEY (school_id, account_id, structure_id) REFERENCES fee_accounts (school_id, id, structure_id),
+  FOREIGN KEY (school_id, structure_id, instalment_id) REFERENCES instalments (school_id, structure_id, id),
   FOREIGN KEY (school_id, concession_rule_id) REFERENCES concession_rules (school_id, id),
   FOREIGN KEY (school_id, import_batch_id) REFERENCES import_batches (school_id, id),
-  FOREIGN KEY (school_id, account_id, reverses_entry_id, reversed_amount_paise)
-    REFERENCES ledger_entries (school_id, account_id, id, amount_paise),
+  FOREIGN KEY (school_id, account_id, reverses_entry_id, reversed_amount_paise, reversed_entry_type)
+    REFERENCES ledger_entries (school_id, account_id, id, amount_paise, entry_type),
+  CHECK ((instalment_id IS NULL) = (structure_id IS NULL)),
   -- What each type of entry is.
   CHECK (entry_type <> 'charge' OR (amount_paise > 0 AND instalment_id IS NOT NULL)),
   CHECK (entry_type <> 'concession' OR (amount_paise < 0 AND instalment_id IS NOT NULL AND concession_rule_id IS NOT NULL)),
@@ -266,19 +283,24 @@ CREATE TABLE ledger_entries (
   CHECK ((entry_type = 'reversal') = (reverses_entry_id IS NOT NULL)),
   CHECK (
     entry_type <> 'reversal'
-    OR (reversed_amount_paise IS NOT NULL AND amount_paise = -reversed_amount_paise AND reason IS NOT NULL)
+    OR (reversed_amount_paise IS NOT NULL AND reversed_entry_type IS NOT NULL AND amount_paise = -reversed_amount_paise
+        AND reason IS NOT NULL)
   ),
   CHECK (reversed_amount_paise IS NULL OR entry_type = 'reversal'),
+  CHECK (reversed_entry_type IS NULL OR entry_type = 'reversal'),
   CHECK (concession_rule_id IS NULL OR entry_type = 'concession'),
   CHECK (payment_mode IS NULL OR entry_type = 'imported_payment'),
   CHECK (import_batch_id IS NULL OR entry_type IN ('opening_balance', 'reversal'))
 );
 -- An account's ledger in order (every balance read), and the account foreign key.
 CREATE INDEX ledger_entries_account_idx ON ledger_entries (school_id, account_id, created_at);
-CREATE INDEX ledger_entries_instalment_idx ON ledger_entries (school_id, instalment_id);
+CREATE INDEX ledger_entries_instalment_idx ON ledger_entries (school_id, structure_id, instalment_id);
+CREATE INDEX ledger_entries_entry_no_idx ON ledger_entries (school_id, account_id, entry_no);
+CREATE INDEX ledger_entries_structure_idx ON ledger_entries (school_id, account_id, structure_id);
 CREATE INDEX ledger_entries_rule_idx ON ledger_entries (school_id, concession_rule_id);
 CREATE INDEX ledger_entries_batch_idx ON ledger_entries (school_id, import_batch_id);
-CREATE INDEX ledger_entries_reverses_idx ON ledger_entries (school_id, account_id, reverses_entry_id, reversed_amount_paise);
+CREATE INDEX ledger_entries_reverses_idx
+  ON ledger_entries (school_id, account_id, reverses_entry_id, reversed_amount_paise, reversed_entry_type);
 -- The school's entries by day (reports, Prompt 20).
 CREATE INDEX ledger_entries_effective_idx ON ledger_entries (school_id, effective_on);
 -- An account's opening balances (the import allows one that isn't reversed per student).
@@ -300,9 +322,10 @@ CREATE TRIGGER ledger_entries_no_update BEFORE UPDATE ON ledger_entries
 CREATE TRIGGER ledger_entries_no_truncate BEFORE TRUNCATE ON ledger_entries
   FOR EACH STATEMENT EXECUTE FUNCTION ledger_entries_append_only();
 
--- DELETE: refused unless the transaction asked for its school's ledger to be purged and the school's fee data isn't
--- real money (the bypass in the header). Row-level, so it sees each row's school.
-CREATE FUNCTION ledger_entries_guard_delete() RETURNS trigger
+-- DELETE: refused unless the transaction asked for its school's fee data to be purged and that data isn't real money
+-- (the bypass in the header). Row-level, so it sees each row's school. The same guard is on every fee table (below):
+-- structures, heads, instalments, routes, riders, one-time heads, rules and accounts are financial records too.
+CREATE FUNCTION fee_records_guard_delete() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -311,8 +334,8 @@ BEGIN
        SELECT 1 FROM schools s
         WHERE s.id = OLD.school_id AND (s.is_demo OR s.is_training OR s.lifecycle_state = 'draft')
      ) THEN
-    RAISE EXCEPTION 'ledger_entries is append-only: DELETE is not allowed'
-      USING ERRCODE = 'restrict_violation', HINT = 'Record a reversal entry instead.';
+    RAISE EXCEPTION '% is a financial record: DELETE is not allowed', TG_TABLE_NAME
+      USING ERRCODE = 'restrict_violation', HINT = 'Record a new version or a reversal entry instead.';
   END IF;
   RETURN OLD;
 END
@@ -320,17 +343,37 @@ $$;
 DO $$
 BEGIN
   EXECUTE format(
-    'ALTER FUNCTION ledger_entries_guard_delete() SET search_path = pg_catalog, %I, pg_temp', current_schema()
+    'ALTER FUNCTION fee_records_guard_delete() SET search_path = pg_catalog, %I, pg_temp', current_schema()
   );
 END
 $$;
-CREATE TRIGGER ledger_entries_no_delete BEFORE DELETE ON ledger_entries
-  FOR EACH ROW EXECUTE FUNCTION ledger_entries_guard_delete();
 ALTER TABLE ledger_entries ENABLE ALWAYS TRIGGER ledger_entries_no_update;
 ALTER TABLE ledger_entries ENABLE ALWAYS TRIGGER ledger_entries_no_truncate;
-ALTER TABLE ledger_entries ENABLE ALWAYS TRIGGER ledger_entries_no_delete;
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'ledger_entries', 'fee_accounts', 'student_routes', 'instalments', 'fee_heads', 'fee_structures', 'route_fees',
+    'one_time_heads', 'concession_rules'
+  ] LOOP
+    EXECUTE format(
+      'CREATE TRIGGER %I BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION fee_records_guard_delete()', t || '_no_delete', t
+    );
+    EXECUTE format('ALTER TABLE %I ENABLE ALWAYS TRIGGER %I', t, t || '_no_delete');
+    -- TRUNCATE skips row triggers: refused outright on every other fee table too.
+    IF t <> 'ledger_entries' THEN
+      EXECUTE format(
+        'CREATE TRIGGER %I BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION ledger_entries_append_only()',
+        t || '_no_truncate', t
+      );
+      EXECUTE format('ALTER TABLE %I ENABLE ALWAYS TRIGGER %I', t, t || '_no_truncate');
+    END IF;
+  END LOOP;
+END
+$$;
 REVOKE ALL ON FUNCTION ledger_entries_append_only() FROM PUBLIC;
-REVOKE ALL ON FUNCTION ledger_entries_guard_delete() FROM PUBLIC;
+REVOKE ALL ON FUNCTION fee_records_guard_delete() FROM PUBLIC;
 
 -- ── updated_at, isolation, grants ───────────────────────────────────────────────────────────────────────────────────
 
@@ -405,7 +448,6 @@ BEGIN
   PERFORM set_config('app.ledger_purge', p_school_id::text, true);
   DELETE FROM ledger_entries WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ledger_entries', n);
-  PERFORM set_config('app.ledger_purge', '', true);
   DELETE FROM fee_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_accounts', n);
   DELETE FROM student_routes WHERE school_id = p_school_id;
@@ -422,6 +464,7 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('one_time_heads', n);
   DELETE FROM concession_rules WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('concession_rules', n);
+  PERFORM set_config('app.ledger_purge', '', true);
 
   -- Import history goes with the people it created (0010): a batch whose records are deleted here must never be
   -- undone afterwards, so the batch itself goes too.

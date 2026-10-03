@@ -141,7 +141,7 @@ async function apiBatch(scope: SchoolScope, batch: BatchRow): Promise<ApiImportB
   const records = await batchRecords(scope, batch.id)
   const reasons =
     batch.kind === 'opening_balances'
-      ? await openingUndoBlockers(scope, batch.id, records.ids.get('ledger_entries') ?? [])
+      ? await openingUndoBlockers(scope, records.ids.get('ledger_entries') ?? [])
       : await undoBlockers(scope, batch.id, records)
   return toApiBatch(batch, { allowed: reasons.length === 0, reasons })
 }

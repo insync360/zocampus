@@ -4,10 +4,9 @@
 // Each row is one student's balance from before School OS: what they owed (positive) or had paid in advance
 // (negative: a minus sign, brackets or "Cr"). The commit writes it as one ledger entry of type opening_balance on the
 // student's fee account for the current year. Never a receipt: nothing was collected.
-import { formatINR, formatINRPaise } from './format'
 import { parseIndianDate, type Check, type ImportRowResult, type RawImportRow } from './import-rules'
 import type { ImportRowProblem } from './imports'
-import { MAX_AMOUNT_PAISE } from './fee-ledger'
+import { MAX_AMOUNT_PAISE, rupeesOfPaise } from './fee-ledger'
 
 export interface OpeningBalanceContext {
   /** Today in IST (ISO): a balance can't be as of a later day. */
@@ -40,11 +39,6 @@ const fail = <T>(message: string): Check<T> => ({ ok: false, message })
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim()
 const nameKey = (text: string) => collapse(text).toLowerCase()
 
-/** ₹4,500 or ₹4,500.50, and "-₹2,000" for an advance. */
-export function rupeesOfPaise(paise: number): string {
-  return paise % 100 === 0 ? formatINR(paise / 100) : formatINRPaise(paise / 100)
-}
-
 /**
  * An amount in rupees as schools write it ("₹4,500", "1,20,000.50", "Rs. 300", "4500 Dr") → paise. An advance is
  * negative: "-2000", "(2,000)" or "2000 Cr". Zero and more than ₹1 crore are refused.
@@ -52,21 +46,31 @@ export function rupeesOfPaise(paise: number): string {
 export function parseSignedRupeesToPaise(raw: string): Check<number> {
   let value = raw.trim()
   if (!value) return fail('The amount is missing.')
-  let negative = false
+  // Each way of marking an advance counts once: two of them ("(2,000) Cr", "-2000 Cr") is a question, never a flip
+  // back to money owed.
+  let marks = 0
+  let owed = false
   const bracketed = /^\((.*)\)$/.exec(value)
   if (bracketed) {
-    negative = true
+    marks++
     value = bracketed[1]!.trim()
   }
   const suffix = /\s*(cr|dr)\.?$/i.exec(value)
   if (suffix) {
-    if (suffix[1]!.toLowerCase() === 'cr') negative = !negative
+    if (suffix[1]!.toLowerCase() === 'cr') marks++
+    else owed = true
     value = value.slice(0, suffix.index).trim()
   }
   if (value.startsWith('-')) {
-    negative = !negative
+    marks++
     value = value.slice(1).trim()
   }
+  if (marks > 1 || (marks && owed)) {
+    return fail(
+      `${raw.trim()} is marked as an advance more than once (or as both). Write an advance as -2000 or 2000 Cr.`,
+    )
+  }
+  const negative = marks === 1
   const cleaned = value
     .replace(/^(₹|rs\.?|inr)\s*/i, '')
     .replace(/[,\s]/g, '')
@@ -155,7 +159,10 @@ export function validateOpeningBalanceRows(
     if (r.errors.length || !r.record) return
     const onFile = ctx.students.find((s) => s.id === r.record!.studentId)?.opening
     if (!onFile) return
-    if (onFile.amountPaise === r.record.amountPaise) {
+    // The same balance: the same amount, as of the same day (a row without a date matches on the amount alone, so an
+    // undated file uploaded again on a later day is still "existing").
+    const dated = Boolean((rows[results.indexOf(r)]!.cells.asOf ?? '').trim())
+    if (onFile.amountPaise === r.record.amountPaise && (!dated || onFile.asOf === r.record.asOf)) {
       r.status = 'existing'
       r.matchId = r.record.studentId
       r.notes.push(
@@ -165,7 +172,7 @@ export function validateOpeningBalanceRows(
     }
     r.errors.push({
       field: 'amount',
-      message: `${r.record.studentName} already has an opening balance of ${rupeesOfPaise(onFile.amountPaise)} (as of ${onFile.asOf}). Undo that import first, then import again.`,
+      message: `${r.record.studentName} already has an opening balance of ${rupeesOfPaise(onFile.amountPaise)} as of ${onFile.asOf}. Undo that import first, then import again.`,
       value: '',
     })
   })

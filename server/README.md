@@ -938,21 +938,27 @@ entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_ac
   `session_replication_role = replica` doesn't skip them); `app_user` has no UPDATE grant. Types: `charge`,
   `concession`, `opening_balance` (imported, below), `imported_payment` (a payment made before School OS, loaded with a
   school's records; **never a receipt**: receipts are Prompt 17's gapless series), and `reversal`, which names the entry
-  it cancels: a composite foreign key ties it to the same account and the exact amount, a CHECK makes it the opposite
-  sign with a reason, and a unique key lets an entry be reversed once. **There is no balance column anywhere**: a
+  it cancels: a composite foreign key ties it to the same account, the exact amount and the entry's type (never a
+  reversal: a reversal is never reversed), a CHECK makes it the opposite sign with a reason, and a unique key lets an
+  entry be reversed once. A charge's or concession's instalment must belong to its account's structure (a composite
+  key through `structure_id`). `entry_no` (an identity, assigned at insert) is the order entries went in. **There is no balance column anywhere**: a
   balance is the sum of the account's entries. `allocateLedger` reads an account back: reversals cancel their entry;
   credits (payments, advances) go to the oldest dues first (an opening balance is the oldest); it checks its own figures
   against the sum of the ledger before answering (a property test runs it over generated ledgers).
-- **The one bypass of append-only, and the resets.** A DELETE of a ledger row is allowed only when the transaction has
+- **Every fee table is a financial record.** The ledger's row-level DELETE guard is on all nine fee tables (structures,
+  heads, instalments, routes, riders, one-time heads, rules, accounts), and TRUNCATE is refused on each. So in a live
+  school nothing here is ever deleted: a later "change route" (transport) or "remove a one-time head" needs end-dated or
+  versioned rows, not DELETE.
+- **The one bypass of append-only, and the resets.** A DELETE of a ledger (or other fee) row is allowed only when the transaction has
   set `app.ledger_purge` to that row's school and the school is the demo school, a training sandbox or a draft school
   that hasn't started setup (fee data that isn't real money). The seed's `--reset` and the platform's demo reset
-  (`deleteSchoolRows` in `src/db/seed/load.ts`) set it for the ledger table alone, transaction-locally, and clear it;
+  (`deleteSchoolRows` in `src/db/seed/load.ts`) set it for the fee tables alone (from the ledger to the rules, in that order), transaction-locally, and clear it;
   `reset_training_sandbox` does the same inside the database (0016 replaces 0015's version). A source scan
   (`school-setting.test.ts`) keeps the setting to the seed's reset. Any role can set a custom setting, so the flag only
   stops accidents; the school check is the guarantee: a school in setup, UAT, handover, live, suspended or offboarded
   never loses a ledger row (a reset of such a school fails and rolls back whole). DDL (dropping a trigger) stays
   possible for the owner, `migrator`, as for `audit_log`: migrations are reviewed.
-- **Writers lock the accounts they add to** (`lockAccounts`: advisory locks per account in id order; `app_user` has no
+- **Writers lock the accounts they add to** (`lockAccounts`: advisory locks per account in id order, one statement; `app_user` has no
   UPDATE on `fee_accounts`, so no row locks): the opening-balance import and its undo now, and the counter, concessions
   and refunds (Prompts 17–18) must too, so a check made on an account still holds when the entries go in.
 - **Opening balances** are an import kind on Prompt 10's tooling (`opening_balances`: `finance.edit` plus the
@@ -962,7 +968,8 @@ entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_ac
   a fee account this year (generate accounts first). The commit writes one `opening_balance` entry per row on the
   student's account, tagged with the batch. **Undo writes reversals, never deletes** ("Opening balance import undone"),
   and only while nothing depends on the batch: no other entry on any of its accounts since the commit (a payment, a
-  concession, a charge) and none of its entries already reversed. An undone batch can be checked and committed again.
+  concession, a charge: any entry with a higher `entry_no` than the batch's, so a writer whose transaction began before the
+  commit still counts) and none of its entries already reversed. "Existing" needs the same amount and the same date. An undone batch can be checked and committed again.
 - **Migration 0016** (`0016_fees.sql`; numbered at merge) adds `fee_structures`, `fee_heads`, `instalments`,
   `route_fees`, `student_routes`, `one_time_heads`, `concession_rules`, `fee_accounts` and `ledger_entries`, school
   tables with forced RLS, `school_id`-leading indexes for every foreign key, grants limited to what the code does (only

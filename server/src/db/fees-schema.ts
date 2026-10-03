@@ -131,10 +131,14 @@ export const feeAccounts = pgTable('fee_accounts', {
 export const ledgerEntries = pgTable('ledger_entries', {
   id: uuid('id').primaryKey(),
   schoolId: uuid('school_id').notNull(),
+  /** The order entries went in (the database's identity, assigned at insert). Never set by code. */
+  entryNo: bigint('entry_no', { mode: 'number' }),
   accountId: uuid('account_id').notNull(),
   entryType: text('entry_type', { enum: LEDGER_ENTRY_TYPES }).notNull(),
   amountPaise: paise('amount_paise').notNull(),
   instalmentId: uuid('instalment_id'),
+  /** Charges and concessions: the account's structure (the instalment must be of it). */
+  structureId: uuid('structure_id'),
   concessionRuleId: uuid('concession_rule_id'),
   effectiveOn: date('effective_on').notNull(),
   description: text('description').notNull(),
@@ -142,6 +146,9 @@ export const ledgerEntries = pgTable('ledger_entries', {
   paymentMode: text('payment_mode', { enum: PAYMENT_MODES }),
   reversesEntryId: uuid('reverses_entry_id'),
   reversedAmountPaise: paise('reversed_amount_paise'),
+  reversedEntryType: text('reversed_entry_type', {
+    enum: ['charge', 'concession', 'opening_balance', 'imported_payment'],
+  }),
   reason: text('reason'),
   importBatchId: uuid('import_batch_id'),
   createdBy: uuid('created_by'),

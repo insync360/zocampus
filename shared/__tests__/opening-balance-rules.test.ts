@@ -39,6 +39,12 @@ describe('parseSignedRupeesToPaise', () => {
     expect(parseSignedRupeesToPaise('2000 Cr')).toEqual({ ok: true, value: -200_000 })
   })
 
+  it('an advance marked twice (or as both) is a question, never money owed', () => {
+    for (const raw of ['(2,000) Cr', '-2000 Cr', '(-2000)', '-2000 Dr', '(2000) Dr']) {
+      expect(parseSignedRupeesToPaise(raw).ok, raw).toBe(false)
+    }
+  })
+
   it('refuses what is not an amount, zero, and more than ₹1 crore', () => {
     expect(parseSignedRupeesToPaise('four thousand').ok).toBe(false)
     expect(parseSignedRupeesToPaise('12.345').ok).toBe(false)
@@ -131,8 +137,18 @@ describe('validateOpeningBalanceRows', () => {
       { ...ctx, students: ctx.students },
     )
     expect(rows[0]).toMatchObject({ status: 'error' }) // duplicate in the file wins: both rows flagged
-    const [same] = validateOpeningBalanceRows([row(2, { admissionNo: 'APS-2018-1010', amount: '4,500' })], ctx)
+    const [same] = validateOpeningBalanceRows(
+      [row(2, { admissionNo: 'APS-2018-1010', amount: '4,500', asOf: '31/03/2026' })],
+      ctx,
+    )
     expect(same).toMatchObject({ status: 'existing', matchId: 's-done' })
+    const [otherDay] = validateOpeningBalanceRows(
+      [row(2, { admissionNo: 'APS-2018-1010', amount: '4,500', asOf: '01/04/2026' })],
+      ctx,
+    )
+    expect(otherDay!.status).toBe('error') // the same amount as of another day is not the same balance
+    const [undated] = validateOpeningBalanceRows([row(2, { admissionNo: 'APS-2018-1010', amount: '4,500' })], ctx)
+    expect(undated!.status).toBe('existing') // no date in the file: the amount decides
     const [other] = validateOpeningBalanceRows([row(2, { admissionNo: 'APS-2018-1010', amount: '5000' })], ctx)
     expect(other!.status).toBe('error')
     expect(other!.errors[0]!.message).toContain('₹4,500')

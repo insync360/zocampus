@@ -11,6 +11,7 @@
 // The ledger (ledger_entries) is append-only: a mistake is undone by a reversal entry that cancels the entry it names.
 // A balance is never stored; it is the sum of the account's entries, and allocateLedger checks its own figures against
 // that sum before answering.
+import { formatINR, formatINRPaise } from './format'
 import type { FeeStatus } from './types/fees'
 
 export const FEE_FREQUENCIES = ['termly', 'annual', 'monthly', 'one_time'] as const
@@ -37,6 +38,11 @@ export const MAX_AMOUNT_PAISE = 1_000_000_000
 
 /** The instalment plan rounds its parts to ₹100. */
 export const PLAN_ROUNDING_PAISE = 10_000
+
+/** Paise as the office reads them: ₹4,500, or ₹4,500.50 when there are paise; "-₹2,000" for a credit. */
+export function rupeesOfPaise(paise: number): string {
+  return paise % 100 === 0 ? formatINR(paise / 100) : formatINRPaise(paise / 100)
+}
 
 export class FeeRuleError extends Error {
   override name = 'FeeRuleError'

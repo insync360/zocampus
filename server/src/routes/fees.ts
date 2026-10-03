@@ -200,7 +200,7 @@ export function feeRoutes() {
         await audit(scope, ctx, 'fee_accounts.generate', { type: 'fee_accounts', key: year.label }, null, {
           ...result,
           classId: classId ?? null,
-          accounts: accountIds.length,
+          made: accountIds.length,
         })
         await completeIdempotentIn(c, scope.tx, 200, result)
         return result
