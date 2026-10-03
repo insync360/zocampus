@@ -16,6 +16,7 @@ import type { Clock } from './lib/clock'
 import type { Logger } from './lib/logger'
 import { type ErrorReporter, noopReporter } from './lib/sentry'
 import { createFileStore } from './storage'
+import { runImportBatch } from './imports/steps'
 
 export interface RuntimeOptions {
   config: Config
@@ -72,6 +73,7 @@ export function createRuntime({
     : undefined
   const platformDb = platformPool ? createPlatformDatabase(platformPool) : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
+  const files = createFileStore(config, clock)
   const jobs = createJobs({
     connection: dbConnection(config.database),
     log,
@@ -86,6 +88,15 @@ export function createRuntime({
         return deleteExpiredAuth(db, now, platformDb)
       },
     }),
+    // Data imports (Prompt 10): a large file's inspect, dry run or commit (src/imports/steps.ts).
+    workers: [
+      {
+        queue: 'import-batch',
+        handle: async ({ schoolId, batchId }) => {
+          await runImportBatch({ db, files, clock, log, reporter }, schoolId, batchId as string, { progress: true })
+        },
+      },
+    ],
     schema: jobsSchema,
   })
   const messaging = createMessaging(config, log, clock, db)
@@ -104,7 +115,7 @@ export function createRuntime({
     reporter,
     auth: createAuthDeps(config, messaging, auth),
     messaging,
-    files: createFileStore(config, clock),
+    files,
   }
   return {
     deps,

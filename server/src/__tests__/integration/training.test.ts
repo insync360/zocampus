@@ -9,7 +9,8 @@ import { seedSchoolUsers } from '../../db/seed/users'
 import type { SandboxCreated, SandboxReset } from '../../platform/training'
 import { pgCode, schoolTables } from './leak/leak-checks'
 import { createAuthHarness, type Harness } from './auth-harness'
-import { idem, platformPeople, setWhitelist, type PlatformPeople } from './platform-harness'
+import { idem, platformPeople, setWhitelist, staffSignIn, type PlatformPeople } from './platform-harness'
+import { loadImportFixture } from './leak/import-fixture'
 
 let h: Harness
 let p: PlatformPeople
@@ -254,11 +255,24 @@ describe('resetting a sandbox', () => {
       [{ name: 'Trainee', email: 'trainee@school.in', roles: ['admin'], staffId: st.id }],
       { hasher: h.runtime.deps.auth.hasher },
     )
+    // A trainee admin who imported students (Prompt 10): a committed batch whose records the reset deletes.
+    const importer = await staffSignIn(
+      h,
+      { id: SANDBOX_ID, subdomain: 'auth-a-training' },
+      (await one(`SELECT employee_id FROM staff WHERE school_id = $1 AND designation = 'Accountant'`, [SANDBOX_ID]))[0]
+        .employee_id,
+      ['admin'],
+    )
+    const { batchId } = await loadImportFixture(h.appDb, SANDBOX_ID, importer.userId)
     const before = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
     const r = await p.owner.post<SandboxReset>(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body.deleted).toMatchObject({ students: before.length, guardians: before.length * 2 })
     expect(r.body.loaded.students).toBe(before.length)
+    expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
+    // That batch can never be undone afterwards: it is gone with the records it created.
+    const undo = await importer.browser.post(`/api/v1/imports/students/${batchId}/undo`, {}, idem())
+    expect(undo.status, JSON.stringify(undo.body)).toBe(404)
     // The trainee's own documents stay; only never-signed-in staff's go.
     expect((await one('SELECT count(*)::int AS n FROM staff_documents WHERE staff_id = $1', [st.id]))[0].n).toBe(1)
     const after = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
@@ -269,7 +283,7 @@ describe('resetting a sandbox', () => {
     expect(
       (await one(`SELECT count(*)::int AS n FROM user_roles WHERE school_id = $1 AND role = 'admin'`, [SANDBOX_ID]))[0]
         .n,
-    ).toBe(1)
+    ).toBe(2)
     expect(
       await one(`SELECT action FROM platform_audit WHERE school_id = $1 AND action = 'school.training_sandbox_reset'`, [
         SANDBOX_ID,
@@ -304,6 +318,9 @@ describe('resetting a sandbox', () => {
   it('every school table is either reset or deliberately kept by reset_training_sandbox', async () => {
     // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
     const RESET = [
+      'import_records', // import history goes with the people it created
+      'import_rows',
+      'import_batches',
       'student_notes',
       'student_health',
       'student_documents',

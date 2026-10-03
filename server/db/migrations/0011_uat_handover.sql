@@ -534,7 +534,7 @@ $$;
 -- fake ones. Kept: the structure (years, classes, sections, subjects, bell periods, holidays, templates, number
 -- series), the permission table, the logs (audit_log, message_log), and trainees who have signed in (staff rows
 -- linked to an account, their accepted invites and every user_roles row), so a reset doesn't lock trainees out.
--- Deleted: students and their file rows, guardians, enrolments, staff who never signed in and their document rows,
+-- Deleted: import history (batches, rows, records), students and their file rows, guardians, enrolments, staff who never signed in and their document rows,
 -- pending or revoked invites, and setup progress. Uploaded files themselves are not deleted (the bucket lifecycle
 -- rule, an infrastructure follow-up, expires unreferenced keys). An offboarded sandbox is never reset (TS003). Errors: 42501 no enabled owner; 23503 no such school; TS003 not a sandbox.
 -- training.test.ts checks every school table is either reset or deliberately kept.
@@ -565,6 +565,14 @@ BEGIN
     RAISE EXCEPTION 'reset_training_sandbox: not a training sandbox' USING ERRCODE = 'TS003';
   END IF;
 
+  -- Import history goes with the people it created (0010): a batch whose records are deleted here must never be
+  -- undone afterwards, so the batch itself goes too.
+  DELETE FROM import_records WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_records', n);
+  DELETE FROM import_rows WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_rows', n);
+  DELETE FROM import_batches WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_batches', n);
   DELETE FROM student_notes WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('student_notes', n);
   DELETE FROM student_health WHERE school_id = p_school_id;

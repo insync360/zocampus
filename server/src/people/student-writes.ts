@@ -37,10 +37,8 @@ export interface NewStudentInput {
   }[]
 }
 
-/** The next admission number: "<letters>-<this year's start>-<0001>", letters from the school's existing numbers. */
-async function nextAdmissionNo(scope: SchoolScope, startYear: string): Promise<string> {
-  const { rows } = await scope.tx.execute<{ admission_no: string }>(sql`SELECT admission_no FROM students`)
-  const numbers = rows.map((r) => r.admission_no)
+/** The series new admission numbers take: "<letters>-<year>-", letters from the school's existing numbers. */
+export function admissionPrefix(numbers: readonly string[], startYear: string): string {
   // "APS-2019-1004" → "APS": the school's own letters (the most common), whatever the year in the middle.
   const counts = new Map<string, number>()
   for (const n of numbers) {
@@ -48,7 +46,14 @@ async function nextAdmissionNo(scope: SchoolScope, startYear: string): Promise<s
     if (letters) counts.set(letters, (counts.get(letters) ?? 0) + 1)
   }
   const letters = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? 'ADM'
-  return nextInSeries(numbers, `${letters}-${startYear}-`, 4)
+  return `${letters}-${startYear}-`
+}
+
+/** The next admission number: "<letters>-<this year's start>-<0001>", letters from the school's existing numbers. */
+async function nextAdmissionNo(scope: SchoolScope, startYear: string): Promise<string> {
+  const { rows } = await scope.tx.execute<{ admission_no: string }>(sql`SELECT admission_no FROM students`)
+  const numbers = rows.map((r) => r.admission_no)
+  return nextInSeries(numbers, admissionPrefix(numbers, startYear), 4)
 }
 
 /** The next free roll number in a section (this year's active enrolments). */

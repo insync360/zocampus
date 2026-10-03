@@ -6,6 +6,7 @@ import { createPlatformDatabase } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAuthFixture } from './auth-fixture'
+import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { createTestSchema, type TestDatabase } from '../test-db'
 import { crossSchoolLeaks, noSchoolLeaks, policyGaps, type LeakContext } from './leak-checks'
@@ -19,8 +20,10 @@ beforeAll(async () => {
   const platform = createPlatformDatabase(db.platformPool)
   const a = await loadSchool(app, platform, syntheticSchool({ key: 'mut-a', name: 'Mutation School A', students: 4 }))
   const b = await loadSchool(app, platform, syntheticSchool({ key: 'mut-b', name: 'Mutation School B', students: 4 }))
-  await loadAuthFixture(app, a.schoolId, 'mut-a')
-  await loadAuthFixture(app, b.schoolId, 'mut-b')
+  const authA = await loadAuthFixture(app, a.schoolId, 'mut-a')
+  const authB = await loadAuthFixture(app, b.schoolId, 'mut-b')
+  await loadImportFixture(app, a.schoolId, authA.userId)
+  await loadImportFixture(app, b.schoolId, authB.userId)
   await loadOnboardingFixture(db.pool, a.schoolId)
   await loadOnboardingFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }

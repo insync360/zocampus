@@ -12,6 +12,7 @@ import { SignatureV4 } from '@smithy/signature-v4'
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers'
 import type { Clock } from '../lib/clock'
 import {
+  FileTooLargeError,
   isSafeKey,
   safeFileName,
   type FileStore,
@@ -131,5 +132,50 @@ export class S3FileStore implements FileStore {
       sizeBytes: Number(response.headers.get('content-length') ?? 0),
       contentType: response.headers.get('content-type'),
     }
+  }
+
+  /** A signed GET by the server itself (imports read the uploaded sheet), refusing a body over maxBytes. */
+  async getBytes(key: string, maxBytes: number): Promise<Uint8Array | null> {
+    const signed = await this.signer.sign(this.request('GET', key, {}), { signingDate: this.options.clock.now() })
+    const headers = Object.fromEntries(Object.entries(signed.headers).filter(([name]) => name !== 'host'))
+    const response = await (this.options.fetch ?? fetch)(`https://${this.hostname}/${key}`, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(30_000),
+    })
+    if (response.status === 404 || response.status === 403) {
+      await response.body?.cancel().catch(() => undefined)
+      return null
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      throw new Error(`S3 GET answered ${response.status}`)
+    }
+    if (Number(response.headers.get('content-length') ?? 0) > maxBytes) {
+      await response.body?.cancel().catch(() => undefined)
+      throw new FileTooLargeError('The stored file is larger than allowed')
+    }
+    // Read with a running count: never hold more than maxBytes, whatever the length header said.
+    const chunks: Uint8Array[] = []
+    let total = 0
+    const reader = response.body?.getReader()
+    if (!reader) return new Uint8Array(0)
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined)
+        throw new FileTooLargeError('The stored file is larger than allowed')
+      }
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(total)
+    let at = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, at)
+      at += chunk.byteLength
+    }
+    return bytes
   }
 }

@@ -43,7 +43,16 @@ export interface FileStore {
   }): Promise<PresignedDownload>
   /** The file's size and type, or null when nothing is stored under the key. */
   head(key: string): Promise<StoredFile | null>
+  /**
+   * The file's bytes, for the server's own use (imports read an uploaded sheet), or null when nothing is stored there.
+   * Refuses (FileTooLargeError) a file over maxBytes without reading more than that.
+   */
+  getBytes(key: string, maxBytes: number): Promise<Uint8Array | null>
   close?(): Promise<void>
+}
+
+export class FileTooLargeError extends Error {
+  override name = 'FileTooLargeError'
 }
 
 /** How long signed links last. */
@@ -80,4 +89,9 @@ export function documentKey(
 export function isSafeKey(key: string): boolean {
   const parts = key.split('/')
   return parts.length > 1 && parts.every((p) => /^[A-Za-z0-9._-]{1,120}$/.test(p) && p !== '.' && p !== '..')
+}
+
+/** Where an import's uploaded sheet lives: schools/<school>/imports/<batch>/<file name>. One file per batch. */
+export function importFileKey(schoolId: string, batchId: string, fileName: string): string {
+  return `schools/${schoolId}/imports/${batchId}/${safeFileName(fileName)}`
 }

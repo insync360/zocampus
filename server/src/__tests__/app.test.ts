@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { AppError } from '../lib/errors'
 import { validate } from '../http/validate'
-import { buildTestApp, testConfig } from './helpers'
+import { buildTestApp, noQueue, testConfig } from './helpers'
 import { fastestMsAsync } from './timing'
 
 let cleanup: (() => Promise<void>)[] = []
@@ -37,7 +37,7 @@ describe('GET /api/version', () => {
 
 describe('GET /api/health/ready', () => {
   it('is 503 naming the failed checks when the database is unreachable and jobs are down', async () => {
-    const { app } = setup({ jobs: { isRunning: () => false } })
+    const { app } = setup({ jobs: { isRunning: () => false, enqueue: noQueue } })
     const res = await app.request('/api/health/ready')
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({

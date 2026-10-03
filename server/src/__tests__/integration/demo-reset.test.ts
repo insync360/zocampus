@@ -10,6 +10,7 @@ import { loadSchool, schoolIdFor } from '../../db/seed/load'
 import { seedSchoolUsers } from '../../db/seed/users'
 import type { DemoResetResult } from '../../platform/demo-reset'
 import { settlingSends, type Harness } from './auth-harness'
+import { loadImportFixture } from './leak/import-fixture'
 import { createTestRuntime, createTestSchema } from './test-db'
 import { idem, platformPeople, type PlatformPeople } from './platform-harness'
 
@@ -79,9 +80,13 @@ describe('reset the demo school', () => {
          FROM academic_years WHERE school_id = $1 AND is_current`,
       [DEMO],
     )
+    // A committed import batch (Prompt 10): its history goes with the reload.
+    await loadImportFixture(h.appDb, DEMO, p.ownerId)
     const r = await reset(DEMO)
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body.counts).toMatchObject({ students: 160, guardians: 299, staff: 36 })
+    expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
+    expect(await count('import_batches', DEMO)).toBe(0)
     expect(r.body.deleted).toMatchObject({ students: 160, holidays: 1 })
     expect(r.body.relinkedPeople).toBe(6)
     const { rows } = await h.db.pool.query(

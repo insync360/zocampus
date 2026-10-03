@@ -11,6 +11,7 @@ import { readAarambh, TEST_SCHOOL_B } from '../../db/seed/demo'
 import { loadSchool, RESET_KEEPS, RESET_TABLES, resetSchool, schoolIdFor } from '../../db/seed/load'
 import { schoolTables } from './leak/leak-checks'
 import { loadOnboardingFixture } from './leak/onboarding-fixture'
+import { loadImportFixture } from './leak/import-fixture'
 import { seedId } from '../../db/seed/ids'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
@@ -192,11 +193,28 @@ describe('db:seed', () => {
 describe('reset covers every school table (found missing in Prompt 11)', () => {
   it('a reset succeeds for a school with onboarding rows (holidays, templates, number series, setup steps)', async () => {
     const { schoolId } = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW })
-    // What onboarding (create_school) and the school's own setup wizard leave behind, as the superuser.
+    // What onboarding (create_school) and the school's own setup wizard leave behind, as the superuser, and a
+    // committed import batch (Prompt 10).
     await loadOnboardingFixture(db.pool, schoolId)
+    await loadImportFixture(app(), schoolId, '0192f000-0000-7000-8000-0000000000ee')
     const reset = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW, reset: true })
-    expect(reset.deleted).toMatchObject({ holidays: 2, message_templates: 1, school_setup_steps: 2 })
-    for (const table of ['holidays', 'message_templates', 'school_setup_steps']) {
+    expect(reset.deleted).toMatchObject({
+      holidays: 2,
+      message_templates: 1,
+      school_setup_steps: 2,
+      import_batches: 1,
+      import_rows: 1,
+      import_records: 1,
+    })
+    // Import history goes with the people it created: no batch is left that an undo could act on.
+    for (const table of [
+      'holidays',
+      'message_templates',
+      'school_setup_steps',
+      'import_batches',
+      'import_rows',
+      'import_records',
+    ]) {
       const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [schoolId])
       expect(rows[0].n, table).toBe(0)
     }

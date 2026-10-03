@@ -665,6 +665,105 @@ key answers 403, read as "not uploaded"), and adds the bucket CORS rule: `PUT`, 
 max age 3000 s. See `docs/backend/deploy.md`. Staging's bucket deletes every file 30 days after upload
 (`files_expire_after_days`), documents included.
 
+## Data imports (Prompt 10; PRD CORE-4)
+
+The onboarding team loads a school's existing data from a spreadsheet. Kinds now: **students with their guardians** (one
+sheet) and **staff**. The contract is `shared/imports.ts` (kinds, fields, header aliases, the template, API types), the
+rules `shared/import-rules.ts` (pure, unit-tested), the server `src/imports/*` and `src/routes/imports.ts`, the app
+`src/pages/admin/imports/ServerImportDialog.tsx` (the Students list's Import dialog in an API session, and the Staff
+list's new Import button; a dev-switcher session keeps the demo's sample-file dialog unchanged).
+
+**Flow.** Download the template → upload a CSV or XLSX (a signed PUT to the file store, like documents: S3 on staging,
+local files in development; key `schools/<school>/imports/<batch>/<file>`) → **inspect** (read the header row, propose a
+column per field: `matchColumns`, by normalised header names and aliases such as "Adm No", "Std", "Div", "DOB", "Parent
+Mobile") → **dry run** (`validate`: apply the mapping, check every row, match the school's records, find duplicates) →
+**report** (per-row problems with the row number and the file's own column name, `GET .../report` as CSV) →
+**commit** (one transaction, one `import_batches` row) → **undo**.
+
+| Endpoint (under `/api/v1`, per kind) | What                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /imports/:kind`                 | the kind's 10 latest batches, newest first, with `undo` for committed ones                                                                            |
+| `POST /imports/:kind`                | `{ fileName, contentType, sizeBytes }` (CSV or XLSX, ≤ 5 MB) → 201 `{ batch, upload }` (a 15-minute signed PUT)                                       |
+| `GET /imports/:kind/:id`             | the batch: `status`, `columns`, `mapping`, `counts`, `progress`, `problem`, `created`, `undo`                                                         |
+| `POST /imports/:kind/:id/uploaded`   | the file is up (checked with `head`: size and type as described) → inspect                                                                            |
+| `POST /imports/:kind/:id/validate`   | `{ mapping }` (field → column index or null) → the dry run; 400 with `details` when the mapping misses a required field or uses a column twice        |
+| `GET /imports/:kind/:id/rows`        | `?filter=all` or `errors`, `page`, `limit` (≤ 500): each row's `status` (`new`, `existing`, `error`), `cells` (what the file said), `errors`, `notes` |
+| `GET /imports/:kind/:id/report`      | `{ fileName, csv }`: Row, Column, Value, Problem; a cell starting with `= + - @` gets a leading apostrophe (CSV injection)                            |
+| `POST /imports/:kind/:id/commit`     | writes the rows that were new in the dry run and still are                                                                                            |
+| `POST /imports/:kind/:id/undo`       | deletes what the commit created, if nothing depends on it (409 with `details.reasons` otherwise)                                                      |
+
+- **Who:** `students.edit` for students, `hr.edit` for staff, whole-school roles only (`scope: 'school-only'`); by default
+  the admin (students, staff) and the accountant (staff). A student import also needs `guardian_phones` (its rows and
+  report show guardians' numbers). Pay (`basicPay` → `salaries`) is hidden from roles without the flag (rows, report,
+  the column's sample), and they can't map or commit a pay column (403). Every write is idempotent (`Idempotency-Key`)
+  and audited: `import.create`, `import.commit` (counts per table), `import.undo` (rows deleted per table); never the
+  file's name, which can name a person. A role without `salaries` sees no pay at all: pay problems lose their value and
+  wording, and only columns matched to a non-pay field show their first value.
+- **Steps** move the batch `uploading → inspecting → mapped → validating → validated → committing → committed → undone`
+  (`failed`: the file can't be read). A route claims a step with a conditional UPDATE; small work runs in the request
+  (CSV files ≤ 64 KB, commits ≤ 300 rows: 200; an XLSX is always read by the job, since its compressed size says little
+  about the work), larger work on the `import-batch` pg-boss queue (202; the job is enqueued in
+  the claim's transaction, its payload the batch id only), and the app polls `GET .../:id` (with `progress` while the job
+  runs). With no job queue running, the work runs in the request. A step that fails puts the batch back (dry run →
+  `mapped`, commit → `validated`, unreadable file → `failed`) with the reason in `problem`; it never throws to pg-boss,
+  so a step that would fail the same way isn't retried. A step with no sign of life for 15 minutes (its job died for
+  good) counts as stuck, and the request that starts that step starts it again. Every step runs under `pg_advisory_xact_lock` on the batch.
+- **Rules** (shared, unit-tested): Indian dates (`05/06/2012`, `5-6-12`, `05.06.2012`, `5 Jun 2012`, `June 5, 2012`,
+  ISO, Excel serials; month-first dates are explained, not guessed), mobiles (any Indian format → E.164; numbers Excel
+  shortened to `9.84502E+09` are explained), gender words, rupees to paise, class and section in one column or two
+  (`10-A`, `X-A`, `Class 10 - A`, `10th A`, `LKG A`) matched against **this year's** sections. Duplicates inside the
+  file (admission number, APAAR ID, roll number in a section, the same name and date of birth; staff: employee id,
+  mobile, email) flag every row involved. Against the school's records: the same admission number for the same student
+  (name and date of birth) is `existing` and left alone, any other clash an error; a guardian with the same name and
+  number already on file is linked, not created again, and siblings in the file share one guardian. A student row
+  matching a student on file by name and date of birth under another admission number, or none, is an error naming
+  that student (the same child imported twice or renumbered, or a namesake: the person importing decides); a staff row
+  without an employee id matching someone by name and joining date is `existing`. So a sheet imported twice never adds
+  its people again. Numbers with a run of more than 15 digits are refused (the series counts in plain numbers). Blank admission
+  numbers, employee ids and roll numbers take the next in the school's series at commit.
+- **The commit checks again.** In its own transaction, under the `people.students` / `people.staff` series lock, it
+  re-runs the rules over the stored rows against the records as they are then; if a row the dry run passed no longer
+  passes (someone added a student with that admission number meanwhile), nothing is written and the batch goes back to
+  `mapped` ("Records changed since the check … Check the file again."). Rows the dry run flagged are never written,
+  even if they would pass now. Unique and foreign keys stay the last guard (same message).
+- **Undo, and what "depends on the batch" means** (`src/imports/undo.ts`). `import_records` lists every row the commit
+  created (`entity_table`, `entity_id`, and for `student_guardians` the guardian in `related_id`). The undo is refused
+  while (1) any row anywhere refers to one of them, other than the batch's own rows: every foreign key into those
+  tables is found from `pg_constraint`, so a later module's tables (attendance, fee entries, marks) are covered without a
+  code change. Today that means an office note, health record or document; a move to another section (a new
+  enrolment); a guardian also linked to a student from elsewhere (a later import); a class teacher, a reporting line, a
+  document or an invite for imported staff; a parent who has signed in with an imported guardian's number (sign-in links
+  by phone, so this is checked by name in `src/auth/users.ts`). Or (2) one of them was edited after the commit,
+  links included (0010 gives `student_guardians` an `updated_at`) (`updated_at >
+committed_at`, compared in SQL, to the microsecond). The undo locks the records (`FOR UPDATE`) before checking,
+  deletes children first, clears the batch's records and marks it `undone`; an undone batch can be checked and
+  committed again. The foreign keys are the last guard.
+- **Reading files** (`src/imports/csv.ts`, `xlsx.ts`), **no new dependency**: CSV per RFC 4180 (quotes, line breaks in
+  quotes, `,` `;` or tab, UTF-8, UTF-16 with a BOM, Windows-1252), one pass. XLSX: the ZIP's central directory read by
+  hand and each part inflated with Node's `zlib.inflateRawSync` with `maxOutputLength` equal to the size it declares
+  (≤ 16 MB a part, 24 MB in all, and at most 20,000 `<row>` elements scanned, blank ones included), so a zip bomb (a part that inflates past what it says, or past the budget) is refused
+  as damaged; encrypted parts, ZIP64, more than 2,000 parts, old `.xls` files and any `<!DOCTYPE` or `<!ENTITY` are
+  refused. The XML is scanned with `indexOf` inside bounded slices (linear whatever the markup; tested on hostile
+  input), reading only the workbook, its relationships, the first visible sheet and the shared strings; formulas are
+  never evaluated (a cell's stored value is used). Limits for both: 5 MB, 5,000 data rows, 60 columns, 500 characters
+  a cell.
+
+**Migration 0010** (`0010_imports.sql`, after 0008_onboarding and 0009_platform_enrolment) adds `import_batches` (kind, status,
+file, mapping, counts, progress, problem, who and when for each step; `kind` already allows `opening_balances` and
+`marks`, and `params` holds a kind's own options), `import_rows` (each row's verdict, replaced by every dry run) and
+`import_records` (what a commit created, by table), and an `updated_at` (with its trigger) on `student_guardians`. School tables with forced RLS, `school_id`-leading keys, composite
+foreign keys to their batch, covered by the leak suite (fixture rows for both schools). `app_user` may delete rows (dry
+runs replace them, an undo clears the records, the seed's `--reset` deletes a school's); no route deletes a batch.
+**Run `npm run db:migrate`** after pulling: it applies 0010 and creates the `import-batch` queue (until then the app
+works imports in the request).
+
+**Later kinds** (opening balances in Prompt 16, last year's marks in Prompt 25) add a kind definition in
+`shared/imports.ts`, rules in `shared/import-rules.ts`, a `KINDS` entry (`check` and `write`) in `src/imports/steps.ts`
+and their tables in `UNDOABLE_TABLES`; no change to the import tables.
+
+**Trying it locally:** `docs/backend/import-samples/README.md` (ports, sign-in, and sample sheets with deliberate
+errors).
+
 ## The platform console and the school lifecycle (Prompt 7; PRD PLAT-2, PLAT-3, PLAT-8, PLAT-9)
 
 **The state machine** is `shared/lifecycle.ts`: Draft → Setup → UAT → Handover → Live, Live ⇄ Suspended, and any
@@ -864,6 +963,9 @@ included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, sched
 | `idempotency-cleanup` | hourly, :00 | deletes expired idempotency keys                                                          |
 | `rate-limit-cleanup`  | hourly, :30 | deletes ended rate-limit windows                                                          |
 | `auth-cleanup`        | hourly, :45 | deletes sessions, codes and lockouts a day after they ended (platform sessions: Prompt 7) |
+
+School queues (worked on demand, no schedule; enqueued only through `enqueue()` with an ids-only payload, and created by
+the migrate step like the scheduled ones): `import-batch` (Prompt 10: a large import's inspect, dry run or commit).
 
 Keep pg-boss's `persistQueueStats` off in the app: its `queue_stats` table is partitioned by day, and the running
 instance creates and drops those partitions, which `app_user` can't (no DDL). Turning it on needs that upkeep moved

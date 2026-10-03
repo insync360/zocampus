@@ -79,7 +79,8 @@ follows the same steps, so screens barely change and demos still run offline. Th
 - A teacher's scope is her class-teacher sections until the timetable's subject assignments arrive (Prompt 12), so
   `/staff/students` in an API session shows 10-A for Priya where the mock showed 10-A, 9-B and 8-A.
 - Add student offers the sections set up on the server (the demo has four); fee accounts for new students arrive with
-  Fees (Prompts 16–20). Import from Excel in an API session waits for data import (Prompt 10).
+  Fees (Prompts 16–20). Import from Excel works in an API session since Prompt 10 (`ServerImportDialog`, students and
+  staff); imported students get no fee account until Fees moves.
 - A new staff member's salary structure (allowances), subjects and sections live in the session only until payroll and
   the timetable move.
 - Teacher remarks (`studentRemarks`) and certificates are still on the mock store.
