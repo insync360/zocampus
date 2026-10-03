@@ -357,7 +357,7 @@ export async function readAccount(
     lateFeePaise: reading.lateFeePaise,
     refundedPaise: reading.refundedPaise,
     balancePaise: reading.balancePaise,
-    instalments: reading.instalments.map(({ id, paidFrom, ...i }) => ({
+    instalments: reading.instalments.map(({ id: _id, paidFrom, ...i }) => ({
       ...i,
       receiptNo:
         // The latest receipt among the payments that paid it, as the ledger reads (oldest dues first).
