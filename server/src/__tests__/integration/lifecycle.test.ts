@@ -158,13 +158,15 @@ describe('transition_school', { timeout: 30_000 }, () => {
     expect(await stateOf(id)).toBe('draft')
   })
 
-  it('never suspends or offboards the demo school (a permanent tenant)', async () => {
+  it('never offboards the demo school (a permanent tenant); suspending it is reversible and allowed', async () => {
     const id = await school('lc-permanent', 'live')
     await db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [id])
     try {
-      expect(pgCode(await call(db.platformPool, id, 'live', 'suspended', platformUser, 'x'))).toBe('LC004')
       expect(pgCode(await call(db.platformPool, id, 'live', 'offboarded', platformUser, 'x'))).toBe('LC004')
       expect(await stateOf(id)).toBe('live')
+      expect(await call(db.platformPool, id, 'live', 'suspended', platformUser, 'x')).not.toBeInstanceOf(Error)
+      expect(pgCode(await call(db.platformPool, id, 'suspended', 'offboarded', platformUser, 'x'))).toBe('LC004')
+      expect(await call(db.platformPool, id, 'suspended', 'live')).not.toBeInstanceOf(Error)
     } finally {
       await db.pool.query('UPDATE schools SET is_demo = false WHERE id = $1', [id])
     }

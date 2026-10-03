@@ -600,7 +600,7 @@ UAT can go back and fix it; once Live it can only be suspended or offboarded. Ch
 Draft → Setup needs the plan and monthly price; Setup → UAT and UAT → Handover need an enabled school admin and
 active students; Handover → Live needs the admin's handover sign-off (`handoverSignedAt`), which nothing records until
 Prompt 11, so the console shows that reason. Suspend needs a reason; Offboard a reason and the subdomain typed again. The demo school is a permanent tenant
-(PLAT-8): it can never be suspended or offboarded (`LC004`). Only the `owner` role moves schools; `support` reads the
+(PLAT-8): it can never be offboarded (`LC004`); suspending it is reversible and allowed (the demo of read-only mode). Only the `owner` role moves schools; `support` reads the
 console but gets 403 (the function checks the role too), and a disabled team member's open sessions stop at once.
 
 **One way to move a school:** `transition_school(school, expected state, new state, platform user, reason, request

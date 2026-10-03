@@ -275,14 +275,17 @@ describe('who may change what', () => {
     )
   })
 
-  it('the demo school can never be suspended or offboarded', async () => {
+  it('the demo school can never be offboarded', async () => {
     await h.db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [h.c.id])
     try {
-      const r = await transition(h.c.id, { to: 'suspended', reason: 'x' })
+      const r = await transition(h.c.id, { to: 'offboarded', reason: 'x', confirm: 'auth-c' })
       expect(r.status).toBe(409)
       expect(r.body.error).toMatchObject({ code: 'transition_blocked' })
       const detail = await owner.get<PlatformSchoolDetail>(`/api/platform/schools/${h.c.id}`)
-      expect(detail.body.transitions.every((t) => !t.allowed)).toBe(true)
+      expect(detail.body.transitions.map((t) => [t.to, t.allowed])).toEqual([
+        ['suspended', true],
+        ['offboarded', false],
+      ])
     } finally {
       await h.db.pool.query('UPDATE schools SET is_demo = false WHERE id = $1', [h.c.id])
     }

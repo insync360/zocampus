@@ -134,10 +134,10 @@ describe('the checks on each transition', () => {
 })
 
 describe('the demo school (PLAT-8: a permanent tenant)', () => {
-  it('can never be suspended or offboarded', () => {
+  it('can never be offboarded (suspending it is reversible, so allowed)', () => {
     const demo = { ...READY, isDemo: true }
-    const reason = "The demo school is permanent: it can't be suspended or offboarded."
-    expect(checkTransition('live', 'suspended', demo)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
+    const reason = "The demo school is permanent: it can't be offboarded."
+    expect(checkTransition('live', 'suspended', demo)).toEqual({ ok: true })
     for (const from of ['draft', 'setup', 'uat', 'handover', 'live', 'suspended'] as const) {
       expect(checkTransition(from, 'offboarded', demo)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
     }

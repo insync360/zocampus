@@ -94,7 +94,7 @@ REVOKE ALL ON FUNCTION lifecycle_transition_allowed(text, text) FROM PUBLIC;
 --   LC001  the school is no longer in p_from (someone moved it meanwhile)     → 409 conflict
 --   LC002  the state machine doesn't allow p_from → p_to                       → 409 transition_not_allowed
 --   LC003  suspending or offboarding without a reason                           → 400 validation_failed
---   LC004  suspending or offboarding the demo school (a permanent tenant)       → 409 transition_blocked
+--   LC004  offboarding the demo school (a permanent tenant; suspending it is reversible) → 409 transition_blocked
 --   42501  no enabled platform owner (support may not move schools);  23503  no such school
 CREATE FUNCTION transition_school(
   p_school_id uuid, p_from text, p_to text, p_platform_user_id uuid, p_reason text, p_request_id text,
@@ -126,7 +126,7 @@ BEGIN
   IF NOT lifecycle_transition_allowed(v_current, p_to) THEN
     RAISE EXCEPTION 'transition_school: % → % is not allowed', v_current, p_to USING ERRCODE = 'LC002';
   END IF;
-  IF v_demo AND p_to IN ('suspended', 'offboarded') THEN
+  IF v_demo AND p_to = 'offboarded' THEN
     RAISE EXCEPTION 'transition_school: the demo school is permanent' USING ERRCODE = 'LC004';
   END IF;
   IF p_to IN ('suspended', 'offboarded') AND v_reason IS NULL THEN
