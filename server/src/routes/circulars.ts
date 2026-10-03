@@ -33,7 +33,14 @@ import { findUserById } from '../auth/users'
 import { attachmentLink, requestAttachmentUpload } from '../circulars/attachments'
 import { estimateReach } from '../circulars/estimate'
 import { cancelScheduled, createCircular, sendScheduledNow, type NextStep } from '../circulars/create'
-import { dispatchCircular, dispatchResend, resendCircular, type CircularDeps } from '../circulars/send'
+import {
+  dispatchCircular,
+  dispatchResend,
+  resendCircular,
+  settleDispatch,
+  settleResend,
+  type CircularDeps,
+} from '../circulars/send'
 import {
   failedRecipients,
   getCircular,
@@ -98,6 +105,8 @@ async function dispatchIfInline(c: Context<AppEnv>, next: NextStep, circularId: 
     await dispatchCircular(circularDeps(c), session.schoolId, circularId)
   } catch (error) {
     c.var.log.error({ err: error, circularId }, 'circular dispatch failed (the circular is in the app)')
+    // Nothing will retry it: settle it, so whoever it didn't reach counts as failed and can be resent to.
+    await settleDispatch(circularDeps(c), session.schoolId, circularId).catch(() => undefined)
   }
 }
 
@@ -173,7 +182,7 @@ export function circularRoutes() {
             ...(row.template_key ? { template: row.template_key } : {}),
           },
         )
-        const circular = (await getCircular(scope, row.id))!
+        const circular = (await getCircular(scope, row.id, c.var.deps.clock.now()))!
         await completeIdempotentIn(c, scope.tx, 201, circular)
         return { body: circular, next: created.next }
       })
@@ -184,7 +193,7 @@ export function circularRoutes() {
 
   r.get('/circulars', permission('communication.view', SCHOOL_ONLY), validate('query', listQuery), async (c) => {
     const { limit } = c.req.valid('query')
-    return c.json(await withSchoolFor(c, (scope) => listCirculars(scope, { limit })))
+    return c.json(await withSchoolFor(c, (scope) => listCirculars(scope, { limit, now: c.var.deps.clock.now() })))
   })
 
   r.get('/circulars/inbox', permission('communication.view'), validate('query', listQuery), async (c) => {
@@ -200,7 +209,7 @@ export function circularRoutes() {
 
   r.get('/circulars/:id', permission('communication.view', SCHOOL_ONLY), validate('param', byId), async (c) => {
     const { id } = c.req.valid('param')
-    const circular = await withSchoolFor(c, (scope) => getCircular(scope, id))
+    const circular = await withSchoolFor(c, (scope) => getCircular(scope, id, c.var.deps.clock.now()))
     if (!circular) throw new AppError('not_found', 'No such circular.')
     return c.json(circular)
   })
@@ -237,7 +246,7 @@ export function circularRoutes() {
           { status: 'scheduled' },
           { status: 'sent', ...auditCircular(sent.row), recipients: sent.recipients },
         )
-        const circular = (await getCircular(scope, id))!
+        const circular = (await getCircular(scope, id, c.var.deps.clock.now()))!
         await completeIdempotentIn(c, scope.tx, 200, circular)
         return { body: circular, next: sent.next }
       })
@@ -284,7 +293,8 @@ export function circularRoutes() {
         if (!row) throw new AppError('not_found', 'No such circular.')
         if (row.status !== 'sent') throw new AppError('conflict', 'Only a sent circular can be resent.')
         // Not while messages are still on their way (they'd count as failed and be texted twice).
-        if (!isSettled(row)) throw new AppError('conflict', 'It is still being sent. Try again in a minute.')
+        if (!isSettled(row, c.var.deps.clock.now()))
+          throw new AppError('conflict', 'It is still being sent. Try again in a minute.')
         if (row.batch_ids.length >= MAX_SENDS)
           throw new AppError('conflict', 'It has been resent as often as it can be.')
         const failed = await failedRecipients(scope, id)
@@ -312,6 +322,8 @@ export function circularRoutes() {
           await dispatchResend(circularDeps(c), signedIn(c).schoolId, id, batchId)
         } catch (error) {
           c.var.log.error({ err: error, circularId: id }, 'circular resend dispatch failed')
+          // Nothing will retry it: settle it, so a later resend may try again.
+          await settleResend(circularDeps(c), signedIn(c).schoolId, id, batchId).catch(() => undefined)
         }
       }
       return c.json(body)

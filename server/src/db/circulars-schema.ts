@@ -56,6 +56,7 @@ export const circularRecipients = pgTable('circular_recipients', {
   resendBatch: uuid('resend_batch'),
   resendDispatchedAt: timestamptz('resend_dispatched_at'),
   paidDispatchedAt: timestamptz('paid_dispatched_at'),
+  paidHandedAt: timestamptz('paid_handed_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 

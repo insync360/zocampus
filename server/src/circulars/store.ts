@@ -144,15 +144,29 @@ async function recipientFacts(scope: SchoolScope, circularIds: readonly string[]
   return rows
 }
 
-/** Every message, and the latest resend's, has been handed to the gateway. */
-export function isSettled(row: Pick<CircularRow, 'dispatch_settled_at' | 'resent_at' | 'resend_settled_at'>): boolean {
-  if (!row.dispatch_settled_at) return false
-  if (!row.resent_at) return true
-  return row.resend_settled_at !== null && new Date(row.resend_settled_at) >= new Date(row.resent_at)
+/**
+ * A send (or resend) still unsettled this long after it started has stopped for good (its job gave up or its process
+ * died): its unsent recipients are then failed, and "Resend to failed" may reach them. Longer than a job's expiry.
+ */
+export const SETTLE_STALE_MS = 60 * 60 * 1000
+
+/** Every message, and the latest resend's, has been handed to the gateway (or that stopped long ago for good). */
+export function isSettled(
+  row: Pick<CircularRow, 'dispatch_settled_at' | 'dispatched_at' | 'sent_at' | 'resent_at' | 'resend_settled_at'>,
+  now: Date,
+): boolean {
+  const stale = (at: string | Date | null) => at !== null && now.getTime() - new Date(at).getTime() > SETTLE_STALE_MS
+  const sent = row.dispatch_settled_at !== null || stale(row.dispatched_at ?? row.sent_at)
+  const resent = row.resent_at === null || row.resend_settled_at !== null || stale(row.resent_at)
+  return sent && resent
 }
 
 /** Figures for some sent circulars, by id. */
-async function statsFor(scope: SchoolScope, rows: readonly CircularRow[]): Promise<Map<string, CircularStats>> {
+async function statsFor(
+  scope: SchoolScope,
+  rows: readonly CircularRow[],
+  now: Date,
+): Promise<Map<string, CircularStats>> {
   const sent = rows.filter((r) => r.status === 'sent')
   const facts = await recipientFacts(
     scope,
@@ -186,7 +200,7 @@ async function statsFor(scope: SchoolScope, rows: readonly CircularRow[]): Promi
       whatsapp: b?.whatsapp ?? 0,
       sms: b?.sms ?? 0,
       billedPaise: Number(b?.billed ?? 0),
-      settled: isSettled(row),
+      settled: isSettled(row, now),
     })
   }
   return stats
@@ -222,7 +236,10 @@ function toCircular(row: CircularRow, stats: CircularStats | null, expected: num
 }
 
 /** Every circular of the school that isn't cancelled: scheduled ones first (soonest first), then sent, newest first. */
-export async function listCirculars(scope: SchoolScope, { limit }: { limit: number }): Promise<ApiCircular[]> {
+export async function listCirculars(
+  scope: SchoolScope,
+  { limit, now }: { limit: number; now: Date },
+): Promise<ApiCircular[]> {
   const { rows } = await scope.tx.execute<CircularRow>(sql`
     SELECT ${CIRCULAR_COLUMNS}
       FROM circulars c
@@ -230,16 +247,16 @@ export async function listCirculars(scope: SchoolScope, { limit }: { limit: numb
      WHERE c.status <> 'cancelled'
      ORDER BY (c.status = 'scheduled') DESC, c.scheduled_for ASC NULLS LAST, c.sent_at DESC NULLS LAST, c.id DESC
      LIMIT ${limit}`)
-  const stats = await statsFor(scope, rows)
+  const stats = await statsFor(scope, rows, now)
   const out: ApiCircular[] = []
   for (const r of rows) out.push(toCircular(r, stats.get(r.id) ?? null, await expectedFor(scope, r)))
   return out
 }
 
-export async function getCircular(scope: SchoolScope, id: string): Promise<ApiCircular | null> {
+export async function getCircular(scope: SchoolScope, id: string, now: Date): Promise<ApiCircular | null> {
   const row = await getCircularRow(scope, id)
   if (!row) return null
-  const stats = await statsFor(scope, [row])
+  const stats = await statsFor(scope, [row], now)
   return toCircular(row, stats.get(row.id) ?? null, await expectedFor(scope, row))
 }
 

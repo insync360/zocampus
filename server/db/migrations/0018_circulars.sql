@@ -118,8 +118,10 @@ CREATE TABLE circular_recipients (
   resent_at timestamptz,
   resend_batch uuid,
   resend_dispatched_at timestamptz,
-  -- Its first paid message was handed to the gateway (claimed once per recipient).
+  -- Its first paid message was claimed for a batch (once per recipient), and that batch came back from the gateway.
+  -- A circular settles only when no claimed batch is still with the gateway (another run may be sending it).
   paid_dispatched_at timestamptz,
+  paid_handed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
   FOREIGN KEY (school_id, circular_id) REFERENCES circulars (school_id, id),
@@ -183,7 +185,8 @@ GRANT SELECT, INSERT, DELETE ON circulars, circular_recipients, calendar_events 
 GRANT UPDATE (status, sent_at, dispatched_at, dispatch_settled_at, resent_at, resend_settled_at, batch_ids)
   ON circulars TO app_user;
 -- A recipient is opened (read_at), or resent to (its batch and claim, and the number it went to).
-GRANT UPDATE (read_at, resent_at, resend_batch, resend_dispatched_at, paid_dispatched_at, recipient_hash, channel)
+GRANT UPDATE (read_at, resent_at, resend_batch, resend_dispatched_at, paid_dispatched_at, paid_handed_at, recipient_hash,
+               channel)
   ON circular_recipients TO app_user;
 GRANT SELECT ON circulars, circular_recipients, calendar_events TO platform_app;
 

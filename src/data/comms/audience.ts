@@ -41,11 +41,19 @@ export function useCircularEstimate(
   const query = useQuery({
     queryKey: ['comms', 'estimate', audience, [...channels].sort(), settledTitle],
     queryFn: () => commsApi.estimate({ audience: audience!, channels, ...(settledTitle ? { title: settledTitle } : {}) }),
-    placeholderData: (previous) => previous,
+    // While only the title changes, keep showing the figures; another audience or channels start blank.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && JSON.stringify(previousQuery.queryKey.slice(0, 4)) === JSON.stringify(['comms', 'estimate', audience, [...channels].sort()])
+        ? previous
+        : undefined,
     enabled,
     // The figures follow the audience as it is now; a few seconds is fresh enough while composing.
     staleTime: 10_000,
     retry: false,
   })
-  return { reach: enabled ? (query.data ?? null) : null, error: enabled ? query.error : null, loading: enabled && query.isPending }
+  return {
+    reach: enabled ? (query.data ?? null) : null,
+    error: enabled ? query.error : null,
+    loading: enabled && (query.isPending || query.isPlaceholderData),
+  }
 }

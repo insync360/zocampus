@@ -232,6 +232,12 @@ export async function dispatchCircular(
     let sent: { delivered: number; billedPaise: number }
     try {
       sent = await dispatchInBatches(deps, schoolId, outbound, started.batchId)
+      // Back from the gateway (its message_log rows are written): this batch no longer holds the circular unsettled.
+      await withSchool(deps.db, schoolId, ({ tx }) =>
+        tx.execute(sql`
+          UPDATE circular_recipients SET paid_handed_at = ${deps.clock.now().toISOString()}::timestamptz
+           WHERE id = ANY(${sql.param(batch.map((b) => b.id))}::uuid[])`),
+      )
     } catch (error) {
       // The gateway throws only before it sends (the school's policy, its spend lock): give the batch back, so the
       // job's retry sends it.
@@ -265,12 +271,45 @@ export async function dispatchCircular(
       )
     }
   }
+  // Settled only when no batch is still with the gateway: an overlapping run (a retried job while this one was slow,
+  // "Send now" beside the scheduled job) may still be sending one, and settles when it is done.
   await withSchool(deps.db, schoolId, ({ tx }) =>
     tx.execute(sql`
       UPDATE circulars SET dispatch_settled_at = ${deps.clock.now().toISOString()}::timestamptz
-       WHERE id = ${circularId} AND dispatch_settled_at IS NULL`),
+       WHERE id = ${circularId} AND dispatch_settled_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM circular_recipients r
+                          WHERE r.circular_id = ${circularId} AND r.paid_dispatched_at IS NOT NULL
+                            AND r.paid_handed_at IS NULL)`),
   )
   return { messages, delivered, billedPaise: billed, pushed }
+}
+
+/**
+ * Settles a circular whose dispatch failed with nothing left to retry it (the request's own dispatch, without a job
+ * queue): whoever it didn't reach counts as failed, and "Resend to failed" can reach them.
+ */
+export async function settleDispatch(deps: CircularDeps, schoolId: string, circularId: string): Promise<void> {
+  const at = deps.clock.now().toISOString()
+  await withSchool(deps.db, schoolId, ({ tx }) =>
+    tx.execute(sql`
+      UPDATE circulars SET dispatched_at = coalesce(dispatched_at, ${at}::timestamptz),
+                           dispatch_settled_at = ${at}::timestamptz
+       WHERE id = ${circularId} AND status = 'sent' AND dispatch_settled_at IS NULL`),
+  )
+}
+
+/** Settles a resend that failed with nothing left to retry it, so another may be asked for. */
+export async function settleResend(
+  deps: CircularDeps,
+  schoolId: string,
+  circularId: string,
+  batchId: string,
+): Promise<void> {
+  await withSchool(deps.db, schoolId, ({ tx }) =>
+    tx.execute(sql`
+      UPDATE circulars SET resend_settled_at = ${deps.clock.now().toISOString()}::timestamptz
+       WHERE id = ${circularId} AND batch_ids[array_length(batch_ids, 1)] = ${batchId}::uuid`),
+  )
 }
 
 /**
@@ -295,7 +334,8 @@ export async function resendCircular(
        WHERE id = ${r.id}`)
   }
   await scope.tx.execute(sql`
-    UPDATE circulars SET resent_at = ${at}::timestamptz, batch_ids = array_append(batch_ids, ${batchId}::uuid)
+    UPDATE circulars SET resent_at = ${at}::timestamptz, resend_settled_at = NULL,
+                         batch_ids = array_append(batch_ids, ${batchId}::uuid)
      WHERE id = ${circularId}`)
   return { batchId, resent: reachable.length, unreachable: failed.length - reachable.length }
 }
@@ -341,13 +381,21 @@ export async function dispatchResend(
     }
   })
   if (!claimed) return { messages: 0, delivered: 0, billedPaise: 0 }
-  const paid = await dispatchInBatches(deps, schoolId, claimed.messages, batchId)
+  let paid: { delivered: number; billedPaise: number }
+  try {
+    paid = await dispatchInBatches(deps, schoolId, claimed.messages, batchId)
+  } catch (error) {
+    // The gateway throws only before it sends: give the claims back, so the job's retry sends them.
+    await withSchool(deps.db, schoolId, ({ tx }) =>
+      tx.execute(sql`
+        UPDATE circular_recipients SET resend_dispatched_at = NULL
+         WHERE circular_id = ${circularId} AND resend_batch = ${batchId}::uuid
+           AND resend_dispatched_at = ${now.toISOString()}::timestamptz`),
+    )
+    throw error
+  }
   // This resend is settled: another may be asked for.
-  await withSchool(deps.db, schoolId, ({ tx }) =>
-    tx.execute(sql`
-      UPDATE circulars SET resend_settled_at = ${deps.clock.now().toISOString()}::timestamptz
-       WHERE id = ${circularId} AND batch_ids[array_length(batch_ids, 1)] = ${batchId}::uuid`),
-  )
+  await settleResend(deps, schoolId, circularId, batchId)
   return { messages: claimed.messages.length, ...paid }
 }
 

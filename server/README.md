@@ -1178,7 +1178,9 @@ module_unavailable`): transport isn't on the API yet.
   (`paid_dispatched_at`; a batch the gateway refuses before sending is given back, so the job's retry sends it), then
   pushes the bell items through Prompt 15's sender and marks the circular settled (`dispatch_settled_at`). "Resend to
   failed" waits (409) until the send and any earlier resend have settled, so nobody whose message is on its way is
-  texted again. Without a running queue the request dispatches after its commit; scheduling then refuses with 503 (it
+  texted again. A circular settles only when no claimed batch is still with the gateway (`paid_handed_at`; an
+  overlapping run settles it when done); a send or resend that failed with nothing left to retry it is settled at once,
+  and one stopped for good (no retry left) counts as settled an hour on. Without a running queue the request dispatches after its commit; scheduling then refuses with 503 (it
   would never fire). The demo school's scheduled circulars wait for "Send now" (its clock is the mock's). A scheduled
   circular whose audience no longer exists at its time is cancelled (logged), not retried.
 - **Figures.** Read: the person opened it in the app (a staff member also by opening its bell item). Delivered: read,

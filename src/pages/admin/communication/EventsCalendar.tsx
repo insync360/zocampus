@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import { CalendarPlus, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EVENT_STYLE, type EventTypeKey } from '@/lib/design'
-import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
+import { formatDate, formatINRPaise, formatMonthYear, parseISODate } from '@/lib/format'
 import { getCalendarEvents, getCircularClasses, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
 import { useCommsActions } from '@/data/comms/actions'
 import { useCircularEstimate } from '@/data/comms/audience'
 import { eventNoticeAudience } from '@shared/circulars'
-import { formatINRPaise } from '@/lib/format'
 import { actionErrorMessage } from '@/data/people/actions'
 import { ConfirmDialog, EmptyState, SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -228,7 +227,9 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
 
   const staffOnly = audience === 'All staff'
   // Prompt 22: the notice's billed estimate (WhatsApp), shown before it goes.
-  const estimate = useCircularEstimate(open && notify && !staffOnly ? eventNoticeAudience(audience) : null, ['push', 'whatsapp'], title)
+  // The notice's own title, as the server words it (its length sets an SMS's segments).
+  const noticeTitle = title.trim() && from ? `${title.trim()}: ${whenText(from, to && to !== from ? to : undefined)}`.slice(0, 120) : ''
+  const estimate = useCircularEstimate(open && notify && !staffOnly ? eventNoticeAudience(audience) : null, ['push', 'whatsapp'], noticeTitle)
   const noticeCost = estimate.reach ? (estimate.reach.estimatedPaise > 0 ? ` About ${formatINRPaise(estimate.reach.estimatedPaise / 100)} for WhatsApp.` : ' Free: the app only.') : ''
   const errors = {
     title: title.trim() ? '' : 'Add a title.',

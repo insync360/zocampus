@@ -728,6 +728,38 @@ describe('review fixes: sending twice, channels the school has, partial dispatch
     await setMessaging([], 0)
   })
 
+  it('does not settle while another run still has a batch at the gateway; a send stopped for good settles after an hour', async () => {
+    await setMessaging(['sms'], 1_000_000)
+    const { row } = await written('Overlap', ['push', 'sms'])
+    // Another run claimed one recipient's message and is still sending it.
+    await pool().query(
+      `UPDATE circular_recipients SET paid_dispatched_at = now()
+        WHERE id = (SELECT id FROM circular_recipients WHERE circular_id = $1 AND channel <> 'app' ORDER BY id LIMIT 1)`,
+      [row.id],
+    )
+    const result = await dispatchCircular(circularDepsOf(), p.h.a.id, row.id)
+    expect(result).toMatchObject({ messages: 3 })
+    expect((await stats(row.id)).settled).toBe(false)
+    expect((await (await p.as('admin')).post(`/api/v1/circulars/${row.id}/resend`, {}, key())).status).toBe(409)
+    // That run comes back: the next run settles.
+    await pool().query(`UPDATE circular_recipients SET paid_handed_at = now() WHERE circular_id = $1`, [row.id])
+    await dispatchCircular(circularDepsOf(), p.h.a.id, row.id)
+    expect((await stats(row.id)).settled).toBe(true)
+
+    // A send whose run died and was never retried is taken as stopped an hour on.
+    const stuck = (await written('Stuck', ['push', 'sms'])).row
+    await pool().query(`UPDATE circulars SET dispatched_at = $2 WHERE id = $1`, [stuck.id, p.h.runtime.clock.now()])
+    expect((await stats(stuck.id)).settled).toBe(false)
+    const now = p.h.runtime.clock.now()
+    p.h.runtime.clock.set(new Date(now.getTime() + 2 * 3600_000))
+    try {
+      expect((await stats(stuck.id)).settled).toBe(true)
+    } finally {
+      p.h.runtime.clock.set(now)
+    }
+    await setMessaging([], 0)
+  })
+
   it('a school with WhatsApp off sends its WhatsApp parents the SMS fallback', async () => {
     await setMessaging(['sms'], 1_000_000)
     const reach = await (

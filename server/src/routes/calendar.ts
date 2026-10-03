@@ -16,7 +16,7 @@ import { signedIn } from '../auth/middleware'
 import { findUserById } from '../auth/users'
 import { addCalendarEntry, listCalendar } from '../circulars/calendar'
 import { createCircular, type NextStep } from '../circulars/create'
-import { dispatchCircular } from '../circulars/send'
+import { dispatchCircular, settleDispatch } from '../circulars/send'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
@@ -87,9 +87,10 @@ export function calendarRoutes() {
         return { body: result, circular: sent }
       })
       if (circular?.next === 'inline') {
-        await dispatchCircular(circularDeps(c), session.schoolId, circular.id).catch((error: unknown) =>
-          c.var.log.error({ err: error, circularId: circular.id }, 'event notice dispatch failed'),
-        )
+        await dispatchCircular(circularDeps(c), session.schoolId, circular.id).catch(async (error: unknown) => {
+          c.var.log.error({ err: error, circularId: circular.id }, 'event notice dispatch failed')
+          await settleDispatch(circularDeps(c), session.schoolId, circular.id).catch(() => undefined)
+        })
       }
       return c.json(body, 201)
     },
