@@ -33,6 +33,7 @@ import { useServerSetup } from '@/lib/setupApi'
 import { FeeCollectionCard } from './FeeCollectionCard'
 import { NewSchoolBody, SetupBanner } from './SchoolStart'
 import { AdmissionsFunnel, FLUSH_TABLE, HeaderLink, RecentCirculars } from './Widgets'
+import { useRecentCircularsLoader } from '@/data/comms/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
 
@@ -78,6 +79,8 @@ export default function AdminDashboardPage() {
 }
 
 function AdminDashboard() {
+  // Prompt 22: the recent circulars from the API (a role that can't read them sees none).
+  useRecentCircularsLoader()
   const data = useLiveData()
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)

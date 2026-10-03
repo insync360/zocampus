@@ -8,6 +8,7 @@
 // Runs with tsx and the app's @/ alias through scripts/seed/tsconfig.json. Only the static fixtures are read (the
 // data files, not @/mock's index, which pulls in the zustand store).
 import { readFileSync, writeFileSync } from 'node:fs'
+import { format, resolveConfig } from 'prettier'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   academicYears,
@@ -37,6 +38,11 @@ import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendance
 import type { AttendanceStatus } from '@/mock/types'
 import { timetableSlots } from '@/mock/data/timetable'
 import { initialSubjectTeachers } from '@/mock/data/timetableConsole'
+import { announcements } from '@/mock/data/comms'
+import { COMM_TEMPLATES } from '@/mock/data/communication'
+import { HOLIDAYS } from '@/mock/data/hr'
+import { calendarEvents } from '@/mock/data/school'
+import type { Announcement, Student } from '@/mock/types'
 
 export const OUTPUT = fileURLToPath(new URL('../../server/db/seed/aarambh.json', import.meta.url))
 
@@ -136,6 +142,115 @@ export function buildCorrections() {
     }
   })
 }
+
+// ── Communication (Prompt 22) ───────────────────────────────────────────────────────────────────────────────────────
+
+/** A stable 0–1 number for a string (FNV-1a), so who has read a seeded circular is the same on every export. */
+function unitHash(text: string) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0) / 4294967296
+}
+
+/** The circular's audience as the API stores it, from the mock's audience text. */
+export function audienceOf(text: string): { kind: string; value?: string } {
+  if (text === 'All parents') return { kind: 'all_parents' }
+  if (text === 'All staff') return { kind: 'all_staff' }
+  const range = /^Classes (\d+)[–-](\d+) parents$/.exec(text)
+  if (range) return { kind: 'class_range', value: `${range[1]}-${range[2]}` }
+  const section = /^Class (\d+)-([A-Z]) parents$/.exec(text)
+  if (section) return { kind: 'section', value: `${section[1]}-${section[2]}` }
+  const cls = /^Class (\d+) parents$/.exec(text)
+  if (cls) return { kind: 'class', value: cls[1] }
+  const route = routes.find((r) => text === `${r.name} parents`)
+  if (route) return { kind: 'route', value: route.id }
+  throw new Error(`export-mock: an audience the API can't store: ${text}`)
+}
+
+/** Whether a circular reached this student's parents (the mock's isForStudent, on the static fixtures). */
+function reaches(a: Announcement, s: Student): boolean {
+  const { kind, value } = audienceOf(a.audience)
+  const section = sections.find((x) => x.id === s.sectionId)
+  if (!section) return false
+  switch (kind) {
+    case 'all_parents':
+      return true
+    case 'class':
+      return section.className === value
+    case 'section':
+      return `${section.className}-${section.sectionName}` === value
+    case 'class_range': {
+      const [from, to] = value!.split('-').map(Number)
+      return Number(section.className) >= from! && Number(section.className) <= to!
+    }
+    case 'route':
+      return s.routeId === value
+    default:
+      return false
+  }
+}
+
+/** The demo parent's own read state comes from the fixture; everyone else's is dealt out at the circular's read rate. */
+const DEMO_PARENT = 'gdn-suresh'
+
+export function buildCirculars() {
+  const guardianOf = new Map(guardians.map((g) => [g.id, g]))
+  return announcements.map((a) => {
+    const rate = a.delivered ? a.read / a.delivered : 0
+    const read = (who: string) => (who === DEMO_PARENT ? !a.unread : unitHash(`${a.id}|${who}`) < rate)
+    const { kind, value } = audienceOf(a.audience)
+    let recipients: { guardianKey?: string; staffKey?: string; studentKeys: string[]; channel: string; read: boolean }[]
+    if (kind === 'all_staff') {
+      recipients = staff.map((st) => ({
+        staffKey: st.id,
+        studentKeys: [],
+        channel: a.channels.includes('whatsapp') ? 'whatsapp' : 'app',
+        read: read(st.id),
+      }))
+    } else {
+      // One copy per guardian, listing every child of theirs it reached.
+      const children = new Map<string, string[]>()
+      for (const s of students) {
+        if (!reaches(a, s)) continue
+        for (const g of s.guardianIds) children.set(g, [...(children.get(g) ?? []), s.id])
+      }
+      recipients = [...children.entries()].map(([g, kids]) => {
+        const hasWhatsApp = guardianOf.get(g)?.hasWhatsApp ?? false
+        const channel =
+          a.channels.includes('whatsapp') && hasWhatsApp ? 'whatsapp' : a.channels.includes('sms') ? 'sms' : 'app'
+        return { guardianKey: g, studentKeys: kids, channel, read: read(g) }
+      })
+    }
+    // The rest of the school (the mock's whole-school figures), counted but not listed: all delivered.
+    const extraRecipients = Math.max(0, a.delivered - recipients.length)
+    const extraRead = Math.min(extraRecipients, Math.max(0, a.read - recipients.filter((r) => r.read).length))
+    return {
+      key: a.id,
+      title: a.title,
+      body: a.body,
+      audienceKind: kind,
+      ...(value ? { audienceValue: value } : {}),
+      audienceLabel: a.audience,
+      channels: a.channels,
+      sentAt: a.sentAt,
+      sentBy: a.sentBy,
+      ...(a.attachmentName ? { attachmentName: a.attachmentName } : {}),
+      ...(a.templateId ? { templateKey: a.templateId, templateVars: a.templateVars ?? {} } : {}),
+      recipients: recipients.map(
+        (r) =>
+          `${r.guardianKey ? `g:${r.guardianKey}` : `s:${r.staffKey}`}|${r.studentKeys.join(',')}|${r.channel}|${r.read ? 1 : 0}`,
+      ),
+      extraRecipients,
+      extraDelivered: extraRecipients,
+      extraRead,
+    }
+  })
+}
+
+const HOLIDAY_KIND = { National: 'national', State: 'state', Festival: 'festival', School: 'school' } as const
 
 /** "cr-sibling" → "sibling": the server's rule keys (the sibling rule must be keyed "sibling"). */
 const ruleKey = (id: string) => id.replace(/^cr-/, '')
@@ -368,6 +483,34 @@ export function buildAarambh() {
         teacherKey,
       })),
     ),
+    // Communication (Prompt 22): the six templates, HR's holiday list (the calendar's holidays are the same days, so
+    // they are not repeated as events), the calendar's other events, and the twelve circulars with their read state.
+    messageTemplates: COMM_TEMPLATES.map((t) => ({
+      key: t.id,
+      name: t.name,
+      use: t.use,
+      title: t.title,
+      variables: t.variables,
+      bodies: t.bodies,
+    })),
+    holidays: HOLIDAYS.map((h) => ({
+      key: h.id,
+      date: h.date,
+      ...(h.endDate ? { endDate: h.endDate } : {}),
+      name: h.name,
+      kind: HOLIDAY_KIND[h.kind],
+    })),
+    calendarEvents: calendarEvents
+      .filter((e) => e.type !== 'holiday')
+      .map((e) => ({
+        key: e.id,
+        title: e.title,
+        date: e.date,
+        ...(e.endDate ? { endDate: e.endDate } : {}),
+        type: e.type,
+        audience: 'Whole school',
+      })),
+    circulars: buildCirculars(),
     fees: buildFees(),
   }
 }
@@ -376,8 +519,9 @@ export function render(): string {
   return `${JSON.stringify(buildAarambh(), null, 2)}\n`
 }
 
-function main() {
-  const output = render()
+async function main() {
+  // As Prettier writes JSON (format:check covers the file): short lists such as a circular's channels stay on one line.
+  const output = await format(render(), { ...(await resolveConfig(OUTPUT)), parser: 'json' })
   const data = buildAarambh()
   const summary = `${data.students.length} students, ${data.guardians.length} guardians, ${data.staff.length} staff`
   if (process.argv.includes('--check')) {
@@ -399,4 +543,4 @@ function main() {
 }
 
 // Only when run as the tool (scripts/seed/fee-figures.ts imports buildAarambh).
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

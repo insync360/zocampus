@@ -1,23 +1,29 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Eye, FileText, Paperclip } from 'lucide-react'
 import { LANGUAGE_NAME, useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatDayMonth, parseISODate } from '@/lib/format'
-import { getCircularTranslation, getInboxFor, TODAY_ISO, type Announcement, type Student } from '@/mock'
-import { useDataStore } from '@/store'
-import { AttachmentPreview, EmptyState, MasterDetail, MasterListItem } from '@/components/app'
+import { circularHasFile, getCircularTranslation, getInboxFor, TODAY_ISO, type Announcement, type Student } from '@/mock'
+import { useCommsActions } from '@/data/comms/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { openFetchedLink } from '@/data/openLink'
+import { AttachmentPreview, EmptyState, MasterDetail, MasterListItem, toast } from '@/components/app'
 
 type TranslateLang = 'hi' | 'kn'
 const TRANSLATE_LANGS: TranslateLang[] = ['hi', 'kn']
 const firstLine = (body: string) => body.split(/(?<=[.!?।])\s+/)[0]
+/** Circulars opened from a link this session (marked read once, not on every render). */
+const readOnArrival = new Set<string>()
 // Link-style button, like the other text links in the parent portal (the global focus-visible outline applies).
 const LINK = 'cursor-pointer rounded-sm text-sm font-semibold text-role hover:underline'
 
-/** Circulars for the selected child's parents, newest first. Opening one marks it read. */
+/** Circulars for the selected child's parents, newest first. Opening one marks it read. ?id= opens one (the bell). */
 export function CircularsTab({ child }: { child: Student }) {
   const t = useT('parentInbox')
-  const markAnnouncementRead = useDataStore((s) => s.markAnnouncementRead)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { markAnnouncementRead, attachmentLink } = useCommsActions()
+  const [params] = useSearchParams()
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('id'))
   const [previewOpen, setPreviewOpen] = useState(false)
   // Which template translation the open circular shows; null = the body as the school wrote it.
   const [translated, setTranslated] = useState<TranslateLang | null>(null)
@@ -26,11 +32,28 @@ export function CircularsTab({ child }: { child: Student }) {
   const unread = items.filter((a) => a.unread).length
   const selected = items.find((a) => a.id === selectedId)
 
+  function markRead(a: Announcement) {
+    // Prompt 22: an API session records the read on the server (the school's read figure, the bell); a failure only
+    // means it stays unread (and may be tried again).
+    markAnnouncementRead(a.id).catch((error: unknown) => {
+      readOnArrival.delete(a.id)
+      toast.error(actionErrorMessage(error))
+    })
+  }
+
   function open(a: Announcement) {
     setSelectedId(a.id)
     setTranslated(null)
-    if (a.unread) markAnnouncementRead(a.id)
+    if (a.unread) markRead(a)
   }
+
+  // Opened from the bell (?id=): it counts as opened once it is on screen.
+  const linked = items.find((a) => a.id === selectedId && a.unread)
+  useEffect(() => {
+    if (!linked || readOnArrival.has(linked.id)) return
+    readOnArrival.add(linked.id)
+    markRead(linked)
+  })
 
   const channelLabel = (ch: Announcement['channels'][number]) => (ch === 'push' ? t('circulars.channel.app') : ch === 'whatsapp' ? 'WhatsApp' : 'SMS')
 
@@ -154,6 +177,11 @@ export function CircularsTab({ child }: { child: Student }) {
           fileName={selected.attachmentName}
           title={selected.title}
           subtitle={t('circulars.fromName', { name: selected.sentBy })}
+          onDownload={
+            circularHasFile(selected.id)
+              ? () => openFetchedLink(() => attachmentLink(selected.id), (error) => toast.error(actionErrorMessage(error)))
+              : undefined
+          }
         />
       )}
     </>

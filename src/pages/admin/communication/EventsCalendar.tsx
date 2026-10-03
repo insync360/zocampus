@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react'
 import { CalendarPlus, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EVENT_STYLE, type EventTypeKey } from '@/lib/design'
-import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { getAudienceReach, getCalendarEvents, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
+import { formatDate, formatINRPaise, formatMonthYear, parseISODate } from '@/lib/format'
+import { getCalendarEvents, getCircularClasses, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
+import { useCommsActions } from '@/data/comms/actions'
+import { useCircularEstimate } from '@/data/comms/audience'
+import { eventNoticeAudience } from '@shared/circulars'
+import { actionErrorMessage } from '@/data/people/actions'
 import { ConfirmDialog, EmptyState, SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,13 +16,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Field } from '../students/studentsUi'
 import { addDaysISO } from '../academics/academicsUi'
-import { CLASS_NAMES } from './commsUi'
 
 const FIRST_MONTH = '2026-06'
 const LAST_MONTH = '2027-03'
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const TYPES = Object.keys(EVENT_STYLE) as EventTypeKey[]
-const AUDIENCES = ['Whole school', 'All parents', 'All staff', ...CLASS_NAMES.map((c) => `Class ${c} parents`)]
+/** Who an event is for: the whole school, parents, staff, or one class (the school's classes). */
+const audiencesOf = (classes: string[]) => ['Whole school', 'All parents', 'All staff', ...classes.map((c) => `Class ${c} parents`)]
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 function shiftMonth(month: string, n: number) {
@@ -199,8 +203,9 @@ export function EventsCalendar() {
 }
 
 function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: (date: string) => void }) {
-  const addCalendarEvents = useDataStore((s) => s.addCalendarEvents)
-  const sendCircular = useDataStore((s) => s.sendCircular)
+  const { addCalendarEvent } = useCommsActions()
+  const audiences = audiencesOf(getCircularClasses())
+  const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState('')
   const [type, setType] = useState<EventTypeKey>('event')
   const [from, setFrom] = useState(addDaysISO(TODAY_ISO, 1))
@@ -221,6 +226,11 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
   }, [open])
 
   const staffOnly = audience === 'All staff'
+  // Prompt 22: the notice's billed estimate (WhatsApp), shown before it goes.
+  // The notice's own title, as the server words it (its length sets an SMS's segments).
+  const noticeTitle = title.trim() && from ? `${title.trim()}: ${whenText(from, to && to !== from ? to : undefined)}`.slice(0, 120) : ''
+  const estimate = useCircularEstimate(open && notify && !staffOnly ? eventNoticeAudience(audience) : null, ['push', 'whatsapp'], noticeTitle)
+  const noticeCost = estimate.reach ? (estimate.reach.estimatedPaise > 0 ? ` About ${formatINRPaise(estimate.reach.estimatedPaise / 100)} for WhatsApp.` : ' Free: the app only.') : ''
   const errors = {
     title: title.trim() ? '' : 'Add a title.',
     from: from ? '' : 'Choose the date.',
@@ -228,28 +238,24 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
   }
   const e = (k: keyof typeof errors) => (tried ? errors[k] : '')
 
-  function save() {
+  async function save() {
     setTried(true)
     if (Object.values(errors).some(Boolean)) return
     const endDate = to && to !== from ? to : undefined
-    addCalendarEvents([{ title: title.trim(), date: from, endDate, type }], audience)
     const when = whenText(from, endDate)
     const parents = audience === 'Whole school' ? 'All parents' : audience
-    const willNotify = notify && !staffOnly
-    if (willNotify) {
-      const reach = getAudienceReach(parents)
-      sendCircular({
-        title: `${title.trim()}: ${when}`,
-        body: `${title.trim()} is on ${when}. You'll find it on the school calendar in the app.`,
-        audience: parents,
-        channels: ['push', 'whatsapp'],
-        sentBy: 'Office',
-        reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms },
-      })
+    setSaving(true)
+    try {
+      // One call: the event (a holiday joins the school's holiday list) and, when asked, the circular to its parents.
+      const { notified } = await addCalendarEvent({ title: title.trim(), date: from, endDate, type }, audience, notify && !staffOnly)
+      onOpenChange(false)
+      toast.success('Event added', { description: notified ? `${when} · ${parents} notified` : when })
+      onAdded(from)
+    } catch (error) {
+      toast.error("Couldn't add the event", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
     }
-    onOpenChange(false)
-    toast.success('Event added', { description: willNotify ? `${when} · ${parents} notified` : when })
-    onAdded(from)
   }
 
   return (
@@ -263,7 +269,9 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>Add event</Button>
+          <Button onClick={() => void save()} disabled={saving}>
+            Add event
+          </Button>
         </>
       }
     >
@@ -298,7 +306,7 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-72">
-              {AUDIENCES.map((a) => (
+              {audiences.map((a) => (
                 <SelectItem key={a} value={a}>
                   {a}
                 </SelectItem>
@@ -309,7 +317,7 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
         <div className="col-span-2 flex items-start justify-between gap-4 rounded-card bg-paper2 px-4 py-3.5">
           <label htmlFor="ev-notify">
             <span className="block text-sm font-semibold text-ink">Notify parents</span>
-            <span className="block text-sm text-ink3">{staffOnly ? 'Staff events are not sent to parents.' : 'Sends a circular in the app and on WhatsApp.'}</span>
+            <span className="block text-sm text-ink3">{staffOnly ? 'Staff events are not sent to parents.' : `Sends a circular in the app and on WhatsApp.${noticeCost}`}</span>
           </label>
           <Switch id="ev-notify" checked={notify && !staffOnly} disabled={staffOnly} onCheckedChange={setNotify} />
         </div>

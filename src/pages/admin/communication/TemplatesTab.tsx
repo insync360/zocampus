@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Pencil, Send } from 'lucide-react'
 import { getTemplates, type MessageTemplate, type TemplateLang } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData } from '@/store'
+import { useCommsActions } from '@/data/comms/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { SidePanel, Tabs, TabsContent, TabsList, TabsTrigger, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -64,7 +66,8 @@ export function TemplatesTab({ onUse }: { onUse: (templateId: string) => void })
 }
 
 function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemplate; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const saveTemplate = useDataStore((s) => s.saveTemplate)
+  const { saveTemplate } = useCommsActions()
+  const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState(template.title)
   const [bodies, setBodies] = useState(template.bodies)
   const [lang, setLang] = useState<TemplateLang>('en')
@@ -81,16 +84,23 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
   ) as Record<TemplateLang, string>
   const titleError = title.trim() ? '' : 'Add a title.'
 
-  function save() {
+  async function save() {
     setTried(true)
     const first = LANGS.find((l) => problems[l.id])
     if (titleError || first) {
       if (first) setLang(first.id)
       return
     }
-    saveTemplate(template.id, { title: title.trim(), bodies: { en: bodies.en.trim(), hi: bodies.hi.trim(), kn: bodies.kn.trim() } })
-    onOpenChange(false)
-    toast.success('Template saved', { description: template.name })
+    setSaving(true)
+    try {
+      await saveTemplate(template.id, { title: title.trim(), bodies: { en: bodies.en.trim(), hi: bodies.hi.trim(), kn: bodies.kn.trim() } })
+      onOpenChange(false)
+      toast.success('Template saved', { description: template.name })
+    } catch (error) {
+      toast.error("Couldn't save the template", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -105,7 +115,9 @@ function TemplatePanel({ template, open, onOpenChange }: { template: MessageTemp
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>Save template</Button>
+          <Button onClick={() => void save()} disabled={saving}>
+            Save template
+          </Button>
         </>
       }
     >

@@ -17,6 +17,7 @@ import { attendanceCorrections, attendanceMarks, attendanceRegisters } from '../
 import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../attendance-office-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
+import { calendarEvents, circularRecipients, circulars } from '../circulars-schema'
 import {
   concessionRules,
   feeAccounts,
@@ -629,6 +630,116 @@ export async function loadSchool(
         .onConflictDoNothing()
     }
 
+    // Communication (Prompt 22). Loaded only where missing, so a re-seed keeps the school's own edits (a template's
+    // wording, HR's holidays, read receipts) the way the permission table is kept.
+    if (data.messageTemplates.length) {
+      await tx
+        .insert(messageTemplates)
+        .values(
+          data.messageTemplates.map((m) => ({
+            id: id('template', m.key),
+            schoolId,
+            key: m.key,
+            name: m.name,
+            useNote: m.use || null,
+            title: m.title,
+            variables: m.variables,
+            bodies: m.bodies,
+          })),
+        )
+        .onConflictDoNothing()
+    }
+    if (data.holidays.length) {
+      await tx
+        .insert(holidays)
+        .values(
+          data.holidays.map((h) => ({
+            id: id('holiday', h.key),
+            schoolId,
+            academicYearId: currentYearId,
+            startsOn: h.date,
+            endsOn: h.endDate ?? h.date,
+            name: h.name,
+            kind: h.kind,
+          })),
+        )
+        .onConflictDoNothing()
+    }
+    if (data.calendarEvents.length) {
+      await tx
+        .insert(calendarEvents)
+        .values(
+          data.calendarEvents.map((e) => ({
+            id: id('calendar-event', e.key),
+            schoolId,
+            title: e.title,
+            eventType: e.type,
+            startsOn: e.date,
+            endsOn: e.endDate ?? e.date,
+            audience: e.audience,
+            createdBy: null,
+          })),
+        )
+        .onConflictDoNothing()
+    }
+    if (data.circulars.length) {
+      const { rows: templateRows } = await tx.execute<{ id: string; key: string }>(
+        sql`SELECT id, key FROM message_templates`,
+      )
+      const templateOf = new Map(templateRows.map((t) => [t.key, t.id]))
+      const at = (local: string) => new Date(`${local}:00+05:30`)
+      await tx
+        .insert(circulars)
+        .values(
+          data.circulars.map((c) => ({
+            id: id('circular', c.key),
+            schoolId,
+            title: c.title,
+            body: c.body,
+            audienceKind: c.audienceKind,
+            audienceValue: c.audienceValue ?? null,
+            audienceLabel: c.audienceLabel,
+            channels: c.channels,
+            templateId: c.templateKey ? (templateOf.get(c.templateKey) ?? null) : null,
+            templateVars: c.templateKey ? c.templateVars : {},
+            attachmentName: c.attachmentName ?? null,
+            status: 'sent' as const,
+            sentAt: at(c.sentAt),
+            // Seeded history: nothing is left to hand to the gateway.
+            dispatchedAt: at(c.sentAt),
+            dispatchSettledAt: at(c.sentAt),
+            batchIds: [],
+            createdBy: null,
+            sentByName: c.sentBy,
+            extraRecipients: c.extraRecipients,
+            extraDelivered: c.extraDelivered,
+            extraRead: c.extraRead,
+          })),
+        )
+        .onConflictDoNothing()
+      const recipients = data.circulars.flatMap((c) =>
+        c.recipients.map((r) => ({
+          id: id('circular-recipient', `${c.key}:${r.guardianKey ?? r.staffKey}`),
+          schoolId,
+          circularId: id('circular', c.key),
+          kind: r.staffKey ? ('staff' as const) : ('parent' as const),
+          guardianId: r.guardianKey ? id('guardian', r.guardianKey) : null,
+          staffId: r.staffKey ? id('staff', r.staffKey) : null,
+          studentIds: r.studentKeys.map((k) => id('student', k)),
+          channel: r.channel,
+          // Delivered before the school was on School OS (seed/data.ts): no message_log rows of their own.
+          deliveredAt: at(c.sentAt),
+          readAt: r.read ? at(c.sentAt) : null,
+        })),
+      )
+      for (let i = 0; i < recipients.length; i += SEED_CHUNK) {
+        await tx
+          .insert(circularRecipients)
+          .values(recipients.slice(i, i + SEED_CHUNK))
+          .onConflictDoNothing()
+      }
+    }
+
     // Fees (Prompt 16): structures, routes, rules, every enrolled student's account (through the API's own
     // generation) and the payments made before School OS.
     if (data.fees) {
@@ -696,6 +807,10 @@ const RESET_ORDER = [
   // next sign-in.
   notifications,
   pushSubscriptions,
+  // Circulars (Prompt 22): recipients name guardians, staff and their circular; circulars name templates.
+  circularRecipients,
+  circulars,
+  calendarEvents,
   // Imports first (their rows refer to their batch; nothing refers to them).
   importRecords,
   importRows,

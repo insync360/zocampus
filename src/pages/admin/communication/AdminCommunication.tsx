@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { TODAY_ISO } from '@/mock'
+import { getScheduledCirculars, getSentCirculars } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useConsoleCommsLoader } from '@/data/comms/loaders'
+import { attendanceToday } from '@/data/attendance/today'
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { AdminOnly } from '../academics/academicsUi'
 import { markFresh } from './commsUi'
@@ -22,8 +25,18 @@ type Tab = (typeof TABS)[number]
 export default function AdminCommunication() {
   return (
     <AdminOnly>
-      <CommunicationPage />
+      <ConsoleCommunication />
     </AdminOnly>
+  )
+}
+
+/** Prompt 22: the circulars, templates, sections and calendar from the API in a real session. */
+function ConsoleCommunication() {
+  const loader = useConsoleCommsLoader()
+  return (
+    <LoadGate loader={loader}>
+      <CommunicationPage />
+    </LoadGate>
   )
 }
 
@@ -35,7 +48,8 @@ function CommunicationPage() {
   const [seed, setSeed] = useState<ComposeSeed>()
 
   const openQueries = data.queries.filter((q) => q.status !== 'resolved').length
-  const thisMonth = data.announcements.filter((a) => a.sentAt.startsWith(TODAY_ISO.slice(0, 7))).length
+  const thisMonth = getSentCirculars().filter((a) => a.sentAt.startsWith(attendanceToday().slice(0, 7))).length
+  const scheduledCount = getScheduledCirculars().length
 
   function showSent(id: string) {
     markFresh(id)
@@ -52,12 +66,12 @@ function CommunicationPage() {
       <PageHeader
         title="Communication"
         module="com"
-        subtitle={`${thisMonth} circulars this month · ${data.scheduledCirculars.length} scheduled · ${openQueries} open parent ${openQueries === 1 ? 'query' : 'queries'}`}
+        subtitle={`${thisMonth} circulars this month · ${scheduledCount} scheduled · ${openQueries} open parent ${openQueries === 1 ? 'query' : 'queries'}`}
       />
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList>
           <TabsTrigger value="compose">Compose</TabsTrigger>
-          <TabsTrigger value="sent" count={data.scheduledCirculars.length || undefined}>
+          <TabsTrigger value="sent" count={scheduledCount || undefined}>
             Sent
           </TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>

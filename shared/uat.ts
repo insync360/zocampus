@@ -38,7 +38,7 @@ export type MessageChannel = (typeof MESSAGE_CHANNELS)[number]
 /**
  * What a message is for (message_log.purpose; migrations 0011, 0012 and 0014 mirror the list). substitution: Timetable
  * → Substitutions, "Notify teachers" (Prompt 12). absent_alert: a parent's push that their child was marked absent
- * (Prompt 15, ATT-8).
+ * (Prompt 15, ATT-8). circular: a school circular's WhatsApp or SMS and its push (Prompt 22, COM-1; migration 0018).
  */
 export const MESSAGE_PURPOSES = [
   'sign_in_code',
@@ -47,6 +47,7 @@ export const MESSAGE_PURPOSES = [
   'test_message',
   'substitution',
   'absent_alert',
+  'circular',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

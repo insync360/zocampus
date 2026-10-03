@@ -77,6 +77,9 @@ export default {
   // Send circular panel
   'circular.title': 'Send circular',
   'circular.description': 'Goes out in the app and on WhatsApp straight away.',
+  // Prompt 22: what the WhatsApp messages bill the school (the app is free).
+  'circular.cost': 'WhatsApp: about {cost}. The app is free.',
+  'circular.costFree': 'Free: it goes in the app only.',
   'circular.to': 'To',
   'circular.titleLabel': 'Title',
   'circular.titlePlaceholder': 'e.g. School closed on Monday for Ganesh Chaturthi',

@@ -362,6 +362,8 @@ describe('resetting a sandbox', () => {
       'concession_rules',
       'notifications', // Prompt 15: about the people reset; devices subscribe again at the next sign-in
       'push_subscriptions',
+      'circular_recipients', // circulars name the guardians and staff the reset deletes (Prompt 22)
+      'circulars',
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',
@@ -395,6 +397,7 @@ describe('resetting a sandbox', () => {
       'timetable_settings', // the builder's school day stays with the structure
       'holidays',
       'message_templates',
+      'calendar_events', // the school calendar stays with the structure, like its holidays (Prompt 22)
       'number_series',
       'role_permissions', // the permission table
       'field_permissions',

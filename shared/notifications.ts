@@ -15,9 +15,10 @@ import type { ModuleKey } from './modules'
 /**
  * The notification kinds the server writes, as their shell locale key (src/locales/<lang>/shell.ts). notice.messagingCap
  * (Prompt 21, COM-4): the school's admins, once a month, when SMS and WhatsApp reach 80% of the monthly cap (in-app
- * only, never pushed).
+ * only, never pushed). notice.circular (Prompt 22, COM-1): a circular for the person (its title is data, shown as
+ * written), in the bell and pushed to their devices.
  */
-export const NOTIFICATION_KEYS = ['notice.absent', 'notice.messagingCap'] as const
+export const NOTIFICATION_KEYS = ['notice.absent', 'notice.messagingCap', 'notice.circular'] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
 export function isNotificationKey(value: string): value is NotificationKey {
@@ -82,6 +83,13 @@ export function isAppPath(path: string): boolean {
 /** Where the messaging cap warning opens: the console's settings, where the cap and the month's spend are shown. */
 export const MESSAGING_CAP_LINK = '/admin/settings?section=integrations'
 
+/** Where a circular's bell item opens: the parent's inbox on it, or a staff member's own notices. */
+export function circularLink(circularId: string, forParent: boolean): string {
+  return forParent
+    ? `/parent/inbox?tab=circulars&id=${encodeURIComponent(circularId)}`
+    : `/staff?circular=${encodeURIComponent(circularId)}`
+}
+
 /** Where an absent alert opens: the parent's attendance, on that child. */
 export function absentAlertLink(studentId: string): string {
   return `/parent/attendance?child=${encodeURIComponent(studentId)}`
@@ -144,6 +152,12 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Messaging cap', body: 'SMS and WhatsApp have used {percent}% of this month’s cap ({cap})' },
     hi: { title: 'संदेश सीमा', body: 'SMS और WhatsApp ने इस महीने की सीमा ({cap}) का {percent}% उपयोग कर लिया है' },
     kn: { title: 'ಸಂದೇಶ ಮಿತಿ', body: 'SMS ಮತ್ತು WhatsApp ಈ ತಿಂಗಳ ಮಿತಿಯ ಶೇ. {percent} ಬಳಸಿವೆ (ಮಿತಿ: {cap})' },
+  },
+  // The circular's title is data: it stays as the school wrote it, in every language.
+  'notice.circular': {
+    en: { title: 'New circular', body: '{title}' },
+    hi: { title: 'नया परिपत्र', body: '{title}' },
+    kn: { title: 'ಹೊಸ ಸುತ್ತೋಲೆ', body: '{title}' },
   },
 }
 

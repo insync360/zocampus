@@ -20,6 +20,8 @@ import { runImportBatch } from './imports/steps'
 import { registerAbsenceSource } from './attendance/absences'
 import type { AbsenceSource } from './notifications/absence-source'
 import { runAbsentAlert } from './notifications/absent-alert'
+import { runCircularJob } from './circulars/create'
+import { dispatchResend } from './circulars/send'
 
 export interface RuntimeOptions {
   config: Config
@@ -85,6 +87,17 @@ export function createRuntime({
   const files = createFileStore(config, clock)
   // Built before the jobs: the absent-alert worker pushes through the gateway.
   const messaging = createMessaging(config, log, clock, db)
+  // The circular jobs enqueue too (a scheduled circular that woke early puts itself back), so they read `jobs` late.
+  const circularJobDeps = () => ({
+    db,
+    clock,
+    log,
+    gateway: messaging.gateway,
+    config,
+    recipientKey: messaging.recipientKey,
+    files,
+    enqueue: jobs.enqueue,
+  })
   const jobs = createJobs({
     connection: dbConnection(config.database),
     log,
@@ -116,6 +129,16 @@ export function createRuntime({
             schoolId,
             registerId as string,
           ),
+      },
+      // Circulars (Prompt 22): a scheduled circular at its time, a sent one's paid messages and pushes, and a resend.
+      {
+        queue: 'circular-send',
+        handle: async ({ schoolId, circularId }) => runCircularJob(circularJobDeps(), schoolId, circularId as string),
+      },
+      {
+        queue: 'circular-resend',
+        handle: async ({ schoolId, circularId, batchId }) =>
+          dispatchResend(circularJobDeps(), schoolId, circularId as string, batchId as string),
       },
     ],
     schema: jobsSchema,

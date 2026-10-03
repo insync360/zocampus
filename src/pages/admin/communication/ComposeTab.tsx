@@ -7,6 +7,9 @@ import {
   COMPOSE_VARIABLES,
   fullName,
   getAudienceReach,
+  getCircularClasses,
+  getCircularSections,
+  getCircularStats,
   getFeeAccount,
   getTemplates,
   isForStudent,
@@ -14,14 +17,23 @@ import {
   NOW_TIME,
   routes,
   school,
-  schoolSections,
   sectionLabel,
   TODAY_ISO,
   type Announcement,
+  type AudienceReach,
   type Channel,
   type TemplateLang,
 } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData, useSession } from '@/store'
+import type { CircularAudience } from '@shared/circulars'
+import { useCommsActions } from '@/data/comms/actions'
+import { useCircularEstimate, useSchoolChannels } from '@/data/comms/audience'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { attendanceToday } from '@/data/attendance/today'
+import { istLocal } from '@/data/notifications/normalize'
+import { newIdempotencyKey } from '@/lib/api'
 import { ConfirmDialog, SectionCard, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,7 +42,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '../students/studentsUi'
 import { addDaysISO } from '../academics/academicsUi'
-import { CLASS_NAMES, GENERIC_VALUES, LANGS, renderVars } from './commsUi'
+import { GENERIC_VALUES, LANGS, renderVars } from './commsUi'
 
 type Kind = 'all_parents' | 'all_staff' | 'class' | 'section' | 'route' | 'custom'
 const KINDS: { id: Kind; label: string }[] = [
@@ -41,7 +53,6 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: 'route', label: 'Route…' },
   { id: 'custom', label: 'Custom list' },
 ]
-const SECTION_OPTIONS = [...schoolSections].sort((a, b) => (Number(b.className) || 0) - (Number(a.className) || 0) || a.sectionName.localeCompare(b.sectionName))
 const FILE_TYPES = /\.(pdf|jpe?g|png)$/i
 const MAX_BYTES = 10 * 1024 * 1024
 const UNIT = { parents: 'parents', staff: 'staff', numbers: 'numbers' } as const
@@ -58,6 +69,29 @@ const LAST_MONTH = (() => {
 /** What a template's non-student variables are worth when the circular is sent; dates are reformatted per language. */
 const SENT_VARS: Record<string, string> = { date: TODAY_ISO, month: LAST_MONTH }
 
+/**
+ * The exact audience the API sends to (Prompt 22): the class or section by name, the custom list's numbers. Null when
+ * nothing is chosen yet.
+ */
+function audienceSpec(kind: Kind, value: string, numbers: string[]): CircularAudience | null {
+  switch (kind) {
+    case 'all_parents':
+      return { kind: 'all_parents' }
+    case 'all_staff':
+      return { kind: 'all_staff' }
+    case 'class':
+      return value ? { kind: 'class', className: value } : null
+    case 'section': {
+      const s = getCircularSections().find((x) => x.id === value)
+      return s ? { kind: 'section', className: s.className, sectionName: s.sectionName } : null
+    }
+    case 'route':
+      return value ? { kind: 'route', routeId: value } : null
+    case 'custom':
+      return numbers.length ? { kind: 'custom', phones: numbers } : null
+  }
+}
+
 /** "98450 12345" or "+91 9845012345" → "9845012345"; anything that isn't an Indian mobile → null. */
 function phoneOf(raw: string) {
   const d = raw.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
@@ -73,8 +107,10 @@ function audienceOf(kind: Kind, value: string, numbers: number) {
       return 'All staff'
     case 'class':
       return value ? `Class ${value} parents` : ''
-    case 'section':
-      return value ? `Class ${sectionLabel(value)} parents` : ''
+    case 'section': {
+      const s = getCircularSections().find((x) => x.id === value)
+      return s ? `Class ${s.className}-${s.sectionName} parents` : value ? `Class ${sectionLabel(value)} parents` : ''
+    }
     case 'route': {
       const r = routes.find((x) => x.id === value)
       return r ? `${r.name} parents` : ''
@@ -94,23 +130,48 @@ export interface ComposeSeed {
 /** Compose: form (60%) and a live preview in English, Hindi and Kannada (40%). Send now or schedule. */
 export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; focusTitle?: boolean; onSent: (id: string) => void }) {
   const data = useLiveData()
-  const sendCircular = useDataStore((s) => s.sendCircular)
-  const scheduleCircular = useDataStore((s) => s.scheduleCircular)
+  const { sendCircular, scheduleCircular } = useCommsActions()
+  const source = useDataSource()
+  const subdomain = useSession((s) => s.school?.subdomain)
+  // A real school's figures and preview come from the API; the mock's families stay with the mock and the demo school.
+  const fromApi = source === 'api'
+  const mockFamilies = !fromApi || subdomain === DEMO_SCHOOL
+  const today = attendanceToday()
+  /** Now, as "YYYY-MM-DDTHH:mm" in India: the demo's fixed clock, or the real time for a real school. */
+  const nowLocal = today === TODAY_ISO ? `${TODAY_ISO}T${NOW_TIME}` : istLocal(new Date().toISOString())
   const templates = getTemplates()
+  const classNames = getCircularClasses()
+  const sectionOptions = getCircularSections()
+  const kinds = KINDS.filter((k) => !fromApi || k.id !== 'route')
+  const [saving, setSaving] = useState(false)
+  // One idempotency key per circular written: a retried click never sends it twice.
+  const writeKey = useRef(newIdempotencyKey())
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [templateId, setTemplateId] = useState('')
-  const [file, setFile] = useState<{ name: string; size: number } | null>(null)
+  const [file, setFile] = useState<{ name: string; size: number; file: File } | null>(null)
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
   const [kind, setKind] = useState<Kind>('all_parents')
   const [value, setValue] = useState('')
   const [numbersText, setNumbersText] = useState('')
-  const [whatsapp, setWhatsapp] = useState(true)
-  const [sms, setSms] = useState(true)
+  // Prompt 22: in an API session the paid switches start from the school's channels (off until they load), so nothing
+  // shows as on, or "billed", for a school that has WhatsApp or SMS switched off.
+  const { channels: schoolChannels, failed: channelsFailed } = useSchoolChannels()
+  const [whatsapp, setWhatsapp] = useState(!fromApi)
+  const [sms, setSms] = useState(!fromApi)
+  const channelsFromSchool = useRef(false)
+  useEffect(() => {
+    if (!schoolChannels || channelsFromSchool.current) return
+    channelsFromSchool.current = true
+    setWhatsapp(schoolChannels.whatsapp)
+    setSms(schoolChannels.sms)
+  }, [schoolChannels])
+  // If the check fails, the switches stay usable: the server sends only on channels the school has anyway.
+  const channelOff = (ch: 'whatsapp' | 'sms') => fromApi && !channelsFailed && (!schoolChannels || !schoolChannels[ch])
   const [lang, setLang] = useState<TemplateLang>('en')
   const [scheduling, setScheduling] = useState(false)
-  const [schedDate, setSchedDate] = useState(addDaysISO(TODAY_ISO, 1))
+  const [schedDate, setSchedDate] = useState(addDaysISO(today, 1))
   const [schedTime, setSchedTime] = useState('08:00')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [tried, setTried] = useState(false)
@@ -137,20 +198,46 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   const numbers = [...new Set(lines.map(phoneOf).filter((x): x is string => Boolean(x)))]
   const badNumbers = lines.filter((l) => !phoneOf(l)).length
   const audience = audienceOf(kind, value, numbers.length)
-  const reach = audience ? getAudienceReach(audience) : undefined
+  const channels: Channel[] = ['push', ...(whatsapp ? (['whatsapp'] as const) : []), ...(sms ? (['sms'] as const) : [])]
+  // Prompt 22: in an API session, who the audience reaches now and what its paid messages would bill (the gateway's own
+  // plan: the school's channels, its cap, and each message's quote plus the markup).
+  const spec = audienceSpec(kind, value, numbers)
+  const estimate = useCircularEstimate(fromApi ? spec : null, channels, title)
+  const reach: AudienceReach | undefined = fromApi
+    ? estimate.reach
+      ? { recipients: estimate.reach.recipients, whatsapp: estimate.reach.whatsapp, sms: estimate.reach.sms, unit: estimate.reach.unit }
+      : undefined
+    : audience
+      ? getAudienceReach(audience)
+      : undefined
   const waCount = whatsapp && reach ? reach.whatsapp : 0
   const smsCount = sms && reach ? reach.sms : 0
-  const channels: Channel[] = ['push', ...(whatsapp ? (['whatsapp'] as const) : []), ...(sms ? (['sms'] as const) : [])]
+  const perMessage = (ch: 'whatsapp' | 'sms') => (fromApi ? (estimate.reach?.perMessagePaise[ch] ?? null) : null)
+  // The API's billed estimate per channel (each message's own quote plus the markup), or the mock's rates.
+  const priceOf = (ch: 'whatsapp' | 'sms', n: number) => (fromApi ? (estimate.reach?.estimatedByChannel[ch] ?? 0) / 100 : n * MESSAGE_RATES[ch])
   const costParts = [
-    waCount ? `${rupees(waCount * MESSAGE_RATES.whatsapp)} for ${formatNumber(waCount)} WhatsApp ${waCount === 1 ? 'message' : 'messages'}` : '',
-    smsCount ? `${rupees(smsCount * MESSAGE_RATES.sms)} for ${formatNumber(smsCount)} SMS` : '',
+    waCount ? `${rupees(priceOf('whatsapp', waCount))} for ${formatNumber(waCount)} WhatsApp ${waCount === 1 ? 'message' : 'messages'}` : '',
+    smsCount ? `${rupees(priceOf('sms', smsCount))} for ${formatNumber(smsCount)} SMS` : '',
   ].filter(Boolean)
+  /** "₹0.15 a message", or why a paid channel won't go (API sessions say what the school is billed). */
+  const channelHint = (ch: 'whatsapp' | 'sms') => {
+    if (!fromApi) return `${formatINRPaise(MESSAGE_RATES[ch])} a message`
+    if (!schoolChannels) return channelsFailed ? 'Couldn’t check the school’s channels' : 'Checking the school’s channels…'
+    if (!schoolChannels[ch]) return 'Not switched on for this school'
+    if (!estimate.reach) return 'Billed per message'
+    const paise = perMessage(ch)
+    return paise === null ? 'Not switched on for this school' : `About ${formatINRPaise(paise / 100)} a message`
+  }
+  const estimateError = fromApi && estimate.error ? actionErrorMessage(estimate.error) : ''
+  // The channels it will really go on: in an API session only the paid ones with messages going (the school has them
+  // on and someone in the audience gets one); the mock lists what was chosen.
+  const usedChannels: Channel[] = fromApi ? ['push', ...(waCount > 0 ? (['whatsapp'] as const) : []), ...(smsCount > 0 ? (['sms'] as const) : [])] : channels
   const costLine = costParts.length ? `≈ ${costParts.join(' + ')}` : 'Push notifications in the app are free'
   const audienceLabel = audience === 'All parents' ? 'Whole school' : /^Custom list/.test(audience) ? 'Custom list' : audience.replace(/ parents$/, '')
   const reachLine = reach && audience ? `${audienceLabel} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]}` : ''
 
   // Preview with a real family from the audience (Rahul when he's in it).
-  const candidates = audience && kind !== 'all_staff' && kind !== 'custom' ? data.students.filter((s) => isForStudent({ audience } as Announcement, s)) : []
+  const candidates = mockFamilies && audience && kind !== 'all_staff' && kind !== 'custom' ? data.students.filter((s) => isForStudent({ audience } as Announcement, s)) : []
   const sample = candidates.find((s) => s.id === 'stu-rahul') ?? candidates[0]
   const due = sample ? getFeeAccount(sample.id)?.instalments.find((i) => i.status !== 'paid') : undefined
   const values: Record<string, string> = sample
@@ -159,7 +246,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
         class: sectionLabel(sample.sectionId),
         due_amount: formatINR(due ? instalmentRemaining(due) : 0),
         due_date: due ? formatDayMonth(parseISODate(due.dueDate)) : 'no dues',
-        date: formatDate(parseISODate(TODAY_ISO)),
+        date: formatDate(parseISODate(today)),
         month: LAST_MONTH,
         receipt_no: 'AY26-0306',
       }
@@ -174,7 +261,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     title: !title.trim() ? 'Add a title.' : title.trim().length > 120 ? 'Keep the title under 120 characters.' : '',
     body: body.trim() ? '' : 'Write the message.',
     audience: audience ? '' : kind === 'custom' ? 'Add at least one mobile number.' : 'Choose who it goes to.',
-    schedule: `${schedDate}T${schedTime}` <= `${TODAY_ISO}T${NOW_TIME}` ? 'Pick a time later than now.' : '',
+    schedule: `${schedDate}T${schedTime}` <= nowLocal ? 'Pick a time later than now.' : '',
   }
   const e = (k: keyof typeof errors) => (tried ? errors[k] : '')
 
@@ -196,7 +283,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     if (!FILE_TYPES.test(f.name)) return setFileError(`${f.name} isn't a PDF, JPG or PNG. Attach one of those.`)
     if (f.size > MAX_BYTES) return setFileError(`${f.name} is ${fileSize(f.size)}. Attach a file up to 10 MB.`)
     setFileError('')
-    setFile({ name: f.name, size: f.size })
+    setFile({ name: f.name, size: f.size, file: f })
   }
 
   function applyTemplate(id: string) {
@@ -217,6 +304,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     setScheduling(false)
     setTried(false)
     setLang('en')
+    writeKey.current = newIdempotencyKey()
   }
 
   /** The in-app circular: variables filled with the class where the audience gives one, otherwise "your child". */
@@ -234,31 +322,50 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     setConfirmOpen(true)
   }
 
-  function send() {
+  /** What both buttons send: the text, the audience (exactly, for the API), the channels, the file and the template. */
+  const input = () => ({
+    title: title.trim(),
+    body: appBody(),
+    audience,
+    ...(spec ? { audienceSpec: spec } : {}),
+    channels,
+    attachmentName: file?.name,
+    file: file?.file,
+    sentBy: 'Office',
+    ...templateLink(),
+    reach: { recipients: reach?.recipients ?? 0, whatsapp: reach?.whatsapp ?? 0, sms: reach?.sms ?? 0 },
+  })
+
+  async function send() {
     if (!reach) return
-    const a = sendCircular({ title: title.trim(), body: appBody(), audience, channels, attachmentName: file?.name, sentBy: 'Office', ...templateLink(), reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms } })
-    toast.success('Circular sent', { description: `${audience} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]}` })
-    reset()
-    onSent(a.id)
+    setSaving(true)
+    try {
+      const a = await sendCircular(input(), { idempotencyKey: writeKey.current })
+      const recipients = getCircularStats(a.id)?.recipients ?? reach.recipients
+      toast.success('Circular sent', { description: `${audience} · ${formatNumber(recipients)} ${UNIT[reach.unit]}` })
+      reset()
+      onSent(a.id)
+    } catch (error) {
+      toast.error("Couldn't send the circular", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function schedule() {
+  async function schedule() {
     setTried(true)
     if (errors.title || errors.body || errors.audience || errors.schedule || !reach) return
-    const c = scheduleCircular({
-      title: title.trim(),
-      body: appBody(),
-      audience,
-      channels,
-      attachmentName: file?.name,
-      sentBy: 'Office',
-      ...templateLink(),
-      scheduledFor: `${schedDate}T${schedTime}`,
-      reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms },
-    })
-    toast.success('Circular scheduled', { description: `${audience} · ${formatDate(parseISODate(schedDate))}, ${formatTime(schedTime)}` })
-    reset()
-    onSent(c.id)
+    setSaving(true)
+    try {
+      const c = await scheduleCircular({ ...input(), scheduledFor: `${schedDate}T${schedTime}` }, { idempotencyKey: writeKey.current })
+      toast.success('Circular scheduled', { description: `${audience} · ${formatDate(parseISODate(schedDate))}, ${formatTime(schedTime)}` })
+      reset()
+      onSent(c.id)
+    } catch (error) {
+      toast.error("Couldn't schedule the circular", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -372,7 +479,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-2 text-sm font-medium text-ink2">Audience</legend>
             <div role="radiogroup" aria-label="Audience" className="flex flex-wrap gap-2">
-              {KINDS.map((k) => (
+              {kinds.map((k) => (
                 <button
                   key={k.id}
                   type="button"
@@ -397,7 +504,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
                   <SelectValue placeholder="Choose a class" />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
-                  {CLASS_NAMES.map((c) => (
+                  {classNames.map((c) => (
                     <SelectItem key={c} value={c}>
                       Class {c}
                     </SelectItem>
@@ -411,7 +518,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
                   <SelectValue placeholder="Choose a section" />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
-                  {SECTION_OPTIONS.map((s) => (
+                  {sectionOptions.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.className}-{s.sectionName}
                     </SelectItem>
@@ -445,12 +552,16 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
                   <span className="font-semibold text-ink">{reachLine}</span>
                   {reach.unit !== 'staff' && (
                     <span className="text-ink3">
-                      · {formatNumber(reach.whatsapp)} on WhatsApp · {formatNumber(reach.sms)} without WhatsApp
+                      {fromApi
+                        ? `· ${formatNumber(reach.whatsapp)} on WhatsApp · ${formatNumber(reach.sms)} by SMS`
+                        : `· ${formatNumber(reach.whatsapp)} on WhatsApp · ${formatNumber(reach.sms)} without WhatsApp`}
                     </span>
                   )}
                 </>
+              ) : estimateError ? (
+                <span className="text-bad">{estimateError}</span>
               ) : (
-                <span className="text-ink3">Choose who it goes to</span>
+                <span className="text-ink3">{fromApi && spec ? 'Counting who it reaches…' : 'Choose who it goes to'}</span>
               )}
             </p>
             {e('audience') && <p className="text-xs font-medium text-bad">{e('audience')}</p>}
@@ -460,12 +571,13 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
             <legend className="mb-2 text-sm font-medium text-ink2">Channels</legend>
             <div className="divide-y divide-line rounded-card ring-1 ring-line ring-inset">
               <ChannelRow id="ch-push" label="Push notification" hint="Always on · free" checked disabled />
-              <ChannelRow id="ch-whatsapp" label="WhatsApp" hint={`${formatINRPaise(MESSAGE_RATES.whatsapp)} a message`} checked={whatsapp} onChange={setWhatsapp} />
+              <ChannelRow id="ch-whatsapp" label="WhatsApp" hint={channelHint('whatsapp')} checked={whatsapp} disabled={channelOff('whatsapp')} onChange={setWhatsapp} />
               <ChannelRow
                 id="ch-sms"
                 label="SMS fallback"
-                hint={reach?.unit === 'staff' ? 'Every staff member is on WhatsApp' : `For parents without WhatsApp · ${formatINRPaise(MESSAGE_RATES.sms)} a message`}
+                hint={reach?.unit === 'staff' ? 'Every staff member is on WhatsApp' : `For parents without WhatsApp · ${channelHint('sms')}`}
                 checked={sms}
+                disabled={channelOff('sms')}
                 onChange={setSms}
               />
             </div>
@@ -479,12 +591,12 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
           {scheduling ? (
             <>
               {e('schedule') && <p className="mr-auto text-xs font-medium text-bad">{e('schedule')}</p>}
-              <Input type="date" aria-label="Send on" className="w-40" min={TODAY_ISO} value={schedDate} onChange={(ev) => setSchedDate(ev.target.value)} />
+              <Input type="date" aria-label="Send on" className="w-40" min={today} value={schedDate} onChange={(ev) => setSchedDate(ev.target.value)} />
               <Input type="time" aria-label="Send at" className="w-32" value={schedTime} onChange={(ev) => setSchedTime(ev.target.value)} />
               <Button variant="outline" onClick={() => setScheduling(false)}>
                 Cancel
               </Button>
-              <Button onClick={schedule}>
+              <Button onClick={() => void schedule()} disabled={saving}>
                 <CalendarClock />
                 Schedule
               </Button>
@@ -495,7 +607,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
                 <CalendarClock />
                 Schedule
               </Button>
-              <Button onClick={openSend}>
+              <Button onClick={openSend} disabled={saving}>
                 <Send />
                 Send now
               </Button>
@@ -561,11 +673,11 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
         title={`Send "${title.trim()}" now?`}
         description={
           reach
-            ? `${audience} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]} · ${channels.map((c) => (c === 'push' ? 'app' : c === 'whatsapp' ? 'WhatsApp' : 'SMS fallback')).join(', ')} · ${costLine}`
+            ? `${audience} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]} · ${usedChannels.map((c) => (c === 'push' ? 'app' : c === 'whatsapp' ? 'WhatsApp' : 'SMS fallback')).join(', ')} · ${costLine}`
             : ''
         }
         confirmLabel="Send now"
-        onConfirm={send}
+        onConfirm={() => void send()}
       />
     </div>
   )
