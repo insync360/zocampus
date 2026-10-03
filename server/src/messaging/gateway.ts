@@ -198,6 +198,7 @@ const LOG_CHUNK = 500
 
 /** How often the log of a dispatch that already sent is tried before it is given up (and logged). */
 const SETTLE_ATTEMPTS = 3
+const SETTLE_BACKOFF_MS = 500
 
 /** How long a dispatch waits for another's spend lock (only ever held for a few short statements). */
 const SPEND_LOCK_TIMEOUT = '5s'
@@ -297,19 +298,24 @@ export class MessageGateway {
       const spentBefore = await paidSpendThisMonth(s, now)
       const planned = this.plan(messages, policies, school, spentBefore, resolve)
       const estimate = planned.reduce((n, p) => n + (p.status === 'send' ? (p.estimatePaise ?? 0) : 0), 0)
-      const sends = planned.filter((p) => p.status === 'send' && p.message.channel !== 'push').length
+      // Sequential hand-overs, plus pushes PUSH_CONCURRENCY at a time: the longest the dispatch can take.
+      const toSend = planned.filter((p) => p.status === 'send')
+      const pushCount = toSend.filter((p) => p.message.channel === 'push').length
+      const sends = toSend.length - pushCount + Math.ceil(pushCount / PUSH_CONCURRENCY)
       return { plan: planned, holdId: await holdSpend(s, estimate, now, sends) }
     })
     // 2: the sends, outside any transaction.
     const { result, outcomes } = await this.handOver(plan, policies, school.markupPct)
     // 3: a short transaction logs what happened, releases the hold, and warns at 80%. The messages already went, so a
     // failure here is retried, then logged, never thrown: a caller must not send them again. The hold then stays
-    // until it expires (the cap errs towards stopping).
+    // until it expires (the cap errs towards stopping). The rows' ids are fixed before the first try, so a retry after a
+    // commit whose answer was lost writes (and bills) nothing twice.
+    const ids = outcomes.map(() => uuidv7(now.getTime()))
     for (let attempt = 1; ; attempt++) {
       try {
         await withSchool(this.deps.db, school.schoolId, async (s) => {
           await this.lockSpend(s)
-          await this.record(s, school, outcomes, batchId, true, now)
+          await this.record(s, school, outcomes, batchId, true, now, ids)
           if (holdId) await releaseHold(s, holdId)
           const spent = await paidSpendThisMonth(s, now)
           if (capWarningDue(school.capPaise, spent)) {
@@ -318,7 +324,10 @@ export class MessageGateway {
         })
         break
       } catch (error) {
-        if (attempt < SETTLE_ATTEMPTS) continue
+        if (attempt < SETTLE_ATTEMPTS) {
+          await new Promise((resolve) => setTimeout(resolve, SETTLE_BACKOFF_MS * attempt))
+          continue
+        }
         this.deps.log.error(
           {
             err: { name: (error as Error)?.name, message: (error as Error)?.message },
@@ -600,15 +609,17 @@ export class MessageGateway {
     batchId: string | null,
     primary: boolean,
     at: Date,
+    /** Fixed row ids (a retried write); new ones otherwise. */
+    ids?: readonly string[],
   ): Promise<void> {
     if (!outcomes.length) return
     const key = this.deps.recipientKey
     for (let i = 0; i < outcomes.length; i += LOG_CHUNK) {
-      const rows = outcomes.slice(i, i + LOG_CHUNK).map(({ message, status, template, receipt, ...bill }) => {
+      const rows = outcomes.slice(i, i + LOG_CHUNK).map(({ message, status, template, receipt, ...bill }, j) => {
         const delivered = status === 'delivered'
         const cost = delivered && primary ? paiseOr(receipt?.costPaise, 0) : 0
         const { provider, id } = delivered ? cleanReceipt(receipt) : { provider: null, id: null }
-        return sql`(${uuidv7(at.getTime())}::uuid, ${schoolId}::uuid, ${at.toISOString()}::timestamptz,
+        return sql`(${ids?.[i + j] ?? uuidv7(at.getTime())}::uuid, ${schoolId}::uuid, ${at.toISOString()}::timestamptz,
                  ${message.channel}, ${message.purpose},
                  ${message.channel === 'push' ? maskPushAddress(message.to) : maskAddress(message.to)},
                  ${status}, ${policy.testMode}, ${batchId}::uuid, ${template?.id ?? null}::uuid,
@@ -619,7 +630,8 @@ export class MessageGateway {
         INSERT INTO message_log (id, school_id, created_at, channel, purpose, recipient_masked, status, test_mode,
                                  batch_id, template_id, recipient_hash, provider, provider_message_id,
                                  provider_cost_paise, markup_pct, billed_paise)
-        VALUES ${sql.join(rows, sql`, `)}`)
+        VALUES ${sql.join(rows, sql`, `)}
+        ON CONFLICT (id) DO NOTHING`)
     }
   }
 }
