@@ -28,6 +28,11 @@ import { useDataStore, useLiveData } from '@/store'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { openFetchedLink } from '@/data/openLink'
+import { newIdempotencyKey } from '@/lib/api'
+import { LoadGate } from '@/data/LoadGate'
+import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
+import { useStaffYearLoader, yearStartOf } from '@/data/attendance/office-loaders'
+import { attendanceToday } from '@/data/attendance/today'
 import { AttachmentPreview, DataTable, EmptyState, SectionCard, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -282,7 +287,6 @@ const DOT: Record<AttendanceStatus, { label: string; dot: string }> = {
 }
 const STATUS_OPTIONS: AttendanceStatus[] = ['present', 'late', 'halfday', 'leave', 'absent']
 const FIRST_MONTH = HISTORY_DAYS[0].slice(0, 7)
-const THIS_MONTH = TODAY_ISO.slice(0, 7)
 const shiftMonth = (month: string, n: number) => {
   const [y, m] = month.split('-').map(Number)
   const d = new Date(y, m - 1 + n, 1)
@@ -291,7 +295,19 @@ const shiftMonth = (month: string, n: number) => {
 const shortTime = (t: string) => formatTime(t).replace(' AM', 'a').replace(' PM', 'p')
 
 export function AttendanceTab({ member }: { member: Staff }) {
+  // Prompt 14: the person's days this academic year from the API (a signed-in session).
+  const loader = useStaffYearLoader(member.id)
+  return (
+    <LoadGate loader={loader}>
+      <StaffAttendanceDays member={member} />
+    </LoadGate>
+  )
+}
+
+function StaffAttendanceDays({ member }: { member: Staff }) {
   useLiveData()
+  const THIS_DAY = attendanceToday()
+  const THIS_MONTH = THIS_DAY.slice(0, 7)
   const [month, setMonth] = useState(THIS_MONTH)
   const [entryOn, setEntryOn] = useState<string | null>(null)
   const profile = getStaffProfile(member.id)
@@ -340,7 +356,7 @@ export function AttendanceTab({ member }: { member: Staff }) {
               const d = parseISODate(iso)
               const label = rec
                 ? [day(iso), DOT[rec.status].label, rec.checkIn && `in ${formatTime(rec.checkIn)}`, rec.checkOut && `out ${formatTime(rec.checkOut)}`, rec.manual && 'manual entry'].filter(Boolean).join(' · ')
-                : `${day(iso)}${iso > TODAY_ISO ? ', upcoming' : d.getDay() === 0 ? ', Sunday' : ', no record'}`
+                : `${day(iso)}${iso > THIS_DAY ? ', upcoming' : d.getDay() === 0 ? ', Sunday' : ', no record'}`
               return (
                 <div
                   key={iso}
@@ -351,7 +367,7 @@ export function AttendanceTab({ member }: { member: Staff }) {
                     d.getDay() === 0 && 'bg-paper2/70',
                     rec ? 'font-semibold text-ink' : 'text-ink3/70',
                     rec?.status === 'late' && 'bg-warn/[0.08]',
-                    iso === TODAY_ISO && 'ring-2 ring-role ring-inset',
+                    iso === THIS_DAY && 'ring-2 ring-role ring-inset',
                   )}
                 >
                   {i + 1}
@@ -388,7 +404,7 @@ export function AttendanceTab({ member }: { member: Staff }) {
             <StatusPill>Leave {tally('leave')}</StatusPill>
             <StatusPill variant="bad">Absent {tally('absent')}</StatusPill>
           </div>
-          <Button className="mt-4 w-full" variant="outline" onClick={() => setEntryOn(TODAY_ISO)}>
+          <Button className="mt-4 w-full" variant="outline" onClick={() => setEntryOn(THIS_DAY)}>
             <Plus />
             Manual entry
           </Button>
@@ -414,7 +430,7 @@ export function AttendanceTab({ member }: { member: Staff }) {
               compact
               title="No manual entries"
               description="When the device misses a check-in, add it with Manual entry. The reason is kept."
-              action={{ label: 'Manual entry', onClick: () => setEntryOn(TODAY_ISO) }}
+              action={{ label: 'Manual entry', onClick: () => setEntryOn(THIS_DAY) }}
             />
           )}
         </SectionCard>
@@ -427,9 +443,15 @@ export function AttendanceTab({ member }: { member: Staff }) {
 
 /** Manual staff attendance entry (also used by the console's Attendance → Staff tab). */
 export function ManualEntryPanel({ member, date, onClose }: { member: Staff; date: string | null; onClose: () => void }) {
-  const record = useDataStore((s) => s.recordStaffAttendance)
+  const { recordStaffAttendance } = useAttendanceOfficeActions()
+  const source = useDataSource()
   const by = useStaffName()
-  const [on, setOn] = useState(TODAY_ISO)
+  const today = attendanceToday()
+  // The earliest day an entry may be for: the demo's history, or (signed in) the academic year.
+  const firstDay = source === 'api' ? yearStartOf(today) : HISTORY_DAYS[0]
+  const [on, setOn] = useState(today)
+  const [saving, setSaving] = useState(false)
+  const [key, setKey] = useState(newIdempotencyKey)
   const [status, setStatus] = useState<AttendanceStatus>('present')
   const [checkIn, setCheckIn] = useState('08:00')
   const [checkOut, setCheckOut] = useState('')
@@ -443,23 +465,31 @@ export function ManualEntryPanel({ member, date, onClose }: { member: Staff; dat
     setCheckOut('')
     setReason('')
     setSubmitted(false)
+    setKey(newIdempotencyKey())
   }, [date])
 
   const needsTimes = status === 'present' || status === 'late' || status === 'halfday'
   const current = getStaffAttendanceDays(member.id, on.slice(0, 7)).find((r) => r.date === on)
   const errors = {
-    on: on < HISTORY_DAYS[0] || on > TODAY_ISO ? `Choose a day from ${day(HISTORY_DAYS[0])} to today.` : parseISODate(on).getDay() === 0 ? 'Sunday is not a working day.' : '',
+    on: on < firstDay || on > today ? `Choose a day from ${day(firstDay)} to today.` : parseISODate(on).getDay() === 0 ? 'Sunday is not a working day.' : '',
     checkIn: needsTimes && !checkIn ? 'Enter the check-in time.' : '',
     checkOut: needsTimes && checkOut && checkOut <= checkIn ? 'Check-out must be after check-in.' : '',
     reason: reason.trim() ? '' : 'Give a reason. It stays on the record.',
   }
 
-  function save() {
+  async function save() {
     setSubmitted(true)
-    if (Object.values(errors).some(Boolean)) return
-    record({ staffId: member.id, date: on, status, checkIn: needsTimes ? checkIn : undefined, checkOut: needsTimes && checkOut ? checkOut : undefined, reason: reason.trim(), by })
-    onClose()
-    toast.success('Attendance entry saved', { description: `${member.name} · ${day(on)} · ${DOT[status].label}` })
+    if (Object.values(errors).some(Boolean) || saving) return
+    setSaving(true)
+    try {
+      await recordStaffAttendance({ staffId: member.id, date: on, status, checkIn: needsTimes ? checkIn : undefined, checkOut: needsTimes && checkOut ? checkOut : undefined, reason: reason.trim(), by, key })
+      onClose()
+      toast.success('Attendance entry saved', { description: `${member.name} · ${day(on)} · ${DOT[status].label}` })
+    } catch (error) {
+      toast.error("Attendance entry wasn't saved", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -473,7 +503,9 @@ export function ManualEntryPanel({ member, date, onClose }: { member: Staff; dat
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save}>Save entry</Button>
+          <Button disabled={saving} onClick={() => void save()}>
+            Save entry
+          </Button>
         </>
       }
     >
@@ -484,7 +516,7 @@ export function ManualEntryPanel({ member, date, onClose }: { member: Staff; dat
           error={submitted ? errors.on : ''}
           hint={current ? `Device record: ${DOT[current.status].label}${current.checkIn ? `, in ${formatTime(current.checkIn)}` : ''}` : 'No device record for this day.'}
         >
-          <Input id="sa-date" type="date" min={HISTORY_DAYS[0]} max={TODAY_ISO} value={on} onChange={(e) => e.target.value && setOn(e.target.value)} />
+          <Input id="sa-date" type="date" min={firstDay} max={today} value={on} onChange={(e) => e.target.value && setOn(e.target.value)} />
         </Field>
         <Field label="Status" htmlFor="sa-status">
           <Select value={status} onValueChange={(v) => setStatus(v as AttendanceStatus)}>

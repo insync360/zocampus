@@ -41,6 +41,10 @@ import { useT, type Key } from '@/i18n'
 import { Avatar, EmptyState, PageHeader, StatTileLight, StatusDot, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
+import { LoadGate } from '@/data/LoadGate'
+import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
+import { useSelectedChildId } from '@/data/attendance/selected-child'
+import { attendanceToday } from '@/data/attendance/today'
 import { BusPanel } from './BusPanel'
 
 const ATTENDANCE_TEXT: Record<AttendanceStatus, [Key<'parentCore'>, StatusKey]> = {
@@ -73,7 +77,17 @@ interface FeedItem {
 }
 
 /** /parent: the selected child's day. Everything follows the child switcher in the sidebar. */
-export default function ParentHome() {
+export default function ParentHomePage() {
+  // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API.
+  const loader = useChildAttendanceLoader(useSelectedChildId())
+  return (
+    <LoadGate loader={loader}>
+      <ParentHome />
+    </LoadGate>
+  )
+}
+
+function ParentHome() {
   useLiveData()
   const t = useT('parentCore')
   const c = useT('common')
@@ -116,7 +130,8 @@ export default function ParentHome() {
   const attendance = getTodayAttendance(child.id)
   if (attendance) {
     const [textKey, status] = ATTENDANCE_TEXT[attendance.status]
-    const leaveApplied = getStudentLeaves(child.id).some((l) => l.status !== 'rejected' && l.from <= TODAY_ISO && TODAY_ISO <= l.to)
+    const day = attendanceToday()
+    const leaveApplied = getStudentLeaves(child.id).some((l) => l.status !== 'rejected' && l.from <= day && day <= l.to)
     feed.push({
       id: 'attendance',
       module: 'att',
@@ -358,7 +373,7 @@ export default function ParentHome() {
       </div>
 
       {busOn && <BusPanel open={busOpen} onOpenChange={setBusOpen} student={child} />}
-      <ApplyLeavePanel open={leaveOpen} onOpenChange={setLeaveOpen} student={child} defaultFrom={TODAY_ISO} defaultTo={TODAY_ISO} />
+      <ApplyLeavePanel open={leaveOpen} onOpenChange={setLeaveOpen} student={child} defaultFrom={attendanceToday()} defaultTo={attendanceToday()} />
     </>
   )
 }

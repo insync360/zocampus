@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { LoadGate } from '@/data/LoadGate'
+import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { Check, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatNumber, formatTime, parseISODate } from '@/lib/format'
@@ -85,7 +87,17 @@ function useTodayStatus(): Record<string, { label: string; variant: StatusKey }>
 }
 
 /** /staff/people (?tab=students|staff, ?filter=below75|absent|fees): students and staff across the school, read-mostly. */
-export default function PrincipalPeople() {
+export default function PrincipalPeoplePage() {
+  // Prompt 14: today's registers and head counts from the API, so the principal and the console agree.
+  const loader = useOverviewLoader()
+  return (
+    <LoadGate loader={loader}>
+      <PrincipalPeople />
+    </LoadGate>
+  )
+}
+
+function PrincipalPeople() {
   const role = useSession((s) => s.currentRole)
   return role === 'principal' ? <PeoplePage /> : <PlaceholderPage />
 }

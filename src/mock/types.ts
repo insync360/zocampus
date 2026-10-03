@@ -172,6 +172,8 @@ export interface StudentLeaveRequest {
   appliedOn: ISODate
   /** Guardian id */
   appliedBy: string
+  /** The applicant's name as recorded (API requests, Prompt 14). */
+  appliedByName?: string
 }
 
 /** A class teacher's remarks for one student in one monthly report. */

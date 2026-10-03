@@ -31,6 +31,8 @@ export default {
   'today.checkIn': 'Check in',
   'today.notCheckedIn': "You haven't checked in yet",
   'today.checkInHint': 'Check in when you reach school.',
+  'today.checkInFailed': "You weren't checked in",
+  'today.checkOutFailed': "You weren't checked out",
   'today.checkedIn': 'Checked in',
   'today.checkedInAt': 'Checked in {time}',
   'today.insideSchool': 'Inside school',

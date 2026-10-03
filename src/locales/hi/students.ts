@@ -104,6 +104,7 @@ const hi: Translation<typeof en> = {
   'requests.waiting': 'कक्षा शिक्षक की प्रतीक्षा',
   'requests.rejected': 'छुट्टी अस्वीकार की गई',
   'requests.rejectedDesc': '{range} · {name} के अभिभावक इसे अपने ऐप में देखेंगे',
+  'requests.decideFailed': 'फ़ैसला सहेजा नहीं गया',
   'requests.approved': 'छुट्टी स्वीकृत की गई',
   'requests.approvedDesc': '{range} · अभिभावकों के कैलेंडर पर स्वीकृत छुट्टी के रूप में दिखेगी',
 }

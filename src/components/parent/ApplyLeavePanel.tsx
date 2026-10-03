@@ -1,7 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { formatDate, parseISODate } from '@/lib/format'
-import { getSection, getStaff, TODAY_ISO, type Student } from '@/mock'
-import { useDataStore, useSession } from '@/store'
+import { getSection, getStaff, type Student } from '@/mock'
+import { useSession } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
+import { attendanceToday } from '@/data/attendance/today'
 import { useT, type Key } from '@/i18n'
 import { SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -44,10 +48,13 @@ interface ApplyLeavePanelProps {
 }
 
 /** A parent applies leave for a child. Used on Parent Home (absent today) and the Attendance page. */
-export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TODAY_ISO, defaultTo }: ApplyLeavePanelProps) {
+export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = attendanceToday(), defaultTo }: ApplyLeavePanelProps) {
   const t = useT('parentCore')
   const c = useT('common')
-  const applyStudentLeave = useDataStore((s) => s.applyStudentLeave)
+  const { applyStudentLeave } = useAttendanceOfficeActions()
+  const [saving, setSaving] = useState(false)
+  // One key per opening of the panel: a resend of the same request is made once.
+  const [key, setKey] = useState(newIdempotencyKey)
   const user = useSession((s) => s.currentUser)
   const [from, setFrom] = useState(defaultFrom)
   const [to, setTo] = useState(defaultTo ?? defaultFrom)
@@ -63,6 +70,7 @@ export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TOD
     setReason('')
     setNote('')
     setSubmitted(false)
+    setKey(newIdempotencyKey())
   }, [open, defaultFrom, defaultTo])
 
   const teacher = getStaff(getSection(student.sectionId)?.classTeacherId ?? '')
@@ -72,12 +80,19 @@ export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TOD
   }
   const days = schoolDays(from, to)
 
-  function submit() {
+  async function submit() {
     setSubmitted(true)
-    if (errors.reason || errors.to) return
-    applyStudentLeave({ studentId: student.id, from, to, reason, note: note.trim() || undefined, appliedBy: user?.id ?? '' })
-    onOpenChange(false)
-    toast.success(t('leave.toast'), { description: t('leave.toastWaiting', { name: teacher?.name ?? t('leave.theClassTeacher') }) })
+    if (errors.reason || errors.to || saving) return
+    setSaving(true)
+    try {
+      await applyStudentLeave({ studentId: student.id, from, to, reason, note: note.trim() || undefined, appliedBy: user?.id ?? '', key })
+      onOpenChange(false)
+      toast.success(t('leave.toast'), { description: t('leave.toastWaiting', { name: teacher?.name ?? t('leave.theClassTeacher') }) })
+    } catch (error) {
+      toast.error(t('leave.failed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -91,7 +106,9 @@ export function ApplyLeavePanel({ open, onOpenChange, student, defaultFrom = TOD
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={submit}>{t('leave.submit')}</Button>
+          <Button disabled={saving} onClick={() => void submit()}>
+            {t('leave.submit')}
+          </Button>
         </>
       }
     >

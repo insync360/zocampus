@@ -7,6 +7,12 @@ import { DataTable, EmptyState, FilterBar, StatusPill, type Column, type FilterD
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+/** The student's name: the people cache's, else as the API recorded it with the correction. */
+const studentName = (r: CorrectionRow) => {
+  const s = r.studentId ? getStudent(r.studentId) : undefined
+  return s ? fullName(s) : (r.studentName ?? '')
+}
+
 const STATUS: Record<AttendanceStatus, { label: string; variant: StatusKey }> = {
   present: { label: 'Present', variant: 'good' },
   absent: { label: 'Absent', variant: 'bad' },
@@ -31,10 +37,10 @@ export function CorrectionsTab() {
   ]
   const q = typeof filters.q === 'string' ? filters.q.trim().toLowerCase() : ''
   const filtered = rows.filter((r) => {
-    const s = r.studentId ? getStudent(r.studentId) : undefined
+    const name = studentName(r)
     return (
       (!filters.section || r.sectionId === filters.section) &&
-      (!q || (s && fullName(s).toLowerCase().includes(q))) &&
+      (!q || (name && name.toLowerCase().includes(q))) &&
       (!from || r.date >= from) &&
       (!to || r.date <= to)
     )
@@ -45,13 +51,13 @@ export function CorrectionsTab() {
     {
       id: 'student',
       header: 'Student',
-      accessor: (r) => (r.studentId ? fullName(getStudent(r.studentId) ?? { firstName: '', lastName: '' }) : ''),
+      accessor: (r) => studentName(r),
       sortable: true,
       cell: (r) => {
-        const s = r.studentId ? getStudent(r.studentId) : undefined
+        const name = studentName(r)
         return (
           <span className="block leading-tight">
-            <span className="block font-semibold text-ink">{s ? fullName(s) : `Register · ${r.changes} ${r.changes === 1 ? 'change' : 'changes'}`}</span>
+            <span className="block font-semibold text-ink">{name ? name : `Register · ${r.changes} ${r.changes === 1 ? 'change' : 'changes'}`}</span>
             <span className="block text-xs text-ink3">
               {sectionLabel(r.sectionId)} · {r.period ? `Period ${r.period}` : 'Morning register'}
             </span>

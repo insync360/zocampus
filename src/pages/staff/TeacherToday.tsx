@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BookOpen, CalendarCheck, LogOut, MapPin, NotebookPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -29,8 +29,10 @@ import {
   TODAY_ISO,
   type TimetableSlot,
 } from '@/mock'
-import { useDataStore, useLiveData, useSession } from '@/store'
+import { useLiveData, useSession } from '@/store'
 import { attendanceToday } from '@/data/attendance/today'
+import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
@@ -57,9 +59,29 @@ export default function TeacherToday() {
   const t = useT('teacher')
   const c = useT('common')
   const user = useSession((s) => s.currentUser)
+  const { checkIn, checkOut } = useAttendanceOfficeActions()
+  const [checking, setChecking] = useState(false)
   if (!user) return null
 
   const teacherId = user.id
+  // Prompt 14: check-in and out go to the API in a signed-in session (the server's clock sets the time).
+  async function check(way: 'in' | 'out') {
+    if (checking) return
+    setChecking(true)
+    try {
+      if (way === 'in') {
+        await checkIn(teacherId)
+        toast.success(t('today.checkedIn'), { description: t('today.checkedInToast', { time: formatTime(getStaffToday(teacherId)?.checkIn ?? NOW_TIME) }) })
+      } else {
+        await checkOut(teacherId)
+        toast.success(t('today.checkedOut'), { description: t('today.checkedOutToast', { time: formatTime(getStaffToday(teacherId)?.checkOut ?? NOW_TIME) }) })
+      }
+    } catch (error) {
+      toast.error(t(way === 'in' ? 'today.checkInFailed' : 'today.checkOutFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setChecking(false)
+    }
+  }
   const teacher = getStaff(teacherId)
   const firstName = user.name.split(' ')[0]
   // Today's date for registers: the demo's fixed day, or the server's date for a real school (Prompt 13).
@@ -142,13 +164,7 @@ export default function TeacherToday() {
             <>
               <p className="text-sm font-semibold text-ink">{t('today.notCheckedIn')}</p>
               <p className="text-xs text-ink3">{t('today.checkInHint')}</p>
-              <Button
-                className="mt-3 w-full"
-                onClick={() => {
-                  useDataStore.getState().checkIn(teacherId)
-                  toast.success(t('today.checkedIn'), { description: t('today.checkedInToast', { time: formatTime(NOW_TIME) }) })
-                }}
-              >
+              <Button className="mt-3 w-full" disabled={checking} onClick={() => void check('in')}>
                 <MapPin />
                 {t('today.checkIn')}
               </Button>
@@ -160,14 +176,7 @@ export default function TeacherToday() {
                 {t('today.checkedInAt', { time: formatTime(record.checkIn) })}
               </p>
               <p className="pl-6 text-xs text-ink3">{t('today.insideSchool')}</p>
-              <Button
-                variant="outline"
-                className="mt-3 w-full"
-                onClick={() => {
-                  useDataStore.getState().checkOut(teacherId)
-                  toast.success(t('today.checkedOut'), { description: t('today.checkedOutToast', { time: formatTime(NOW_TIME) }) })
-                }}
-              >
+              <Button variant="outline" className="mt-3 w-full" disabled={checking} onClick={() => void check('out')}>
                 <LogOut />
                 {t('today.checkOut')}
               </Button>

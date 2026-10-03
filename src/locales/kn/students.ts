@@ -104,6 +104,7 @@ const kn: Translation<typeof en> = {
   'requests.waiting': 'ತರಗತಿ ಶಿಕ್ಷಕರಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ',
   'requests.rejected': 'ರಜೆ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
   'requests.rejectedDesc': '{range} · {name} ಅವರ ಪೋಷಕರು ಇದನ್ನು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ನೋಡುತ್ತಾರೆ',
+  'requests.decideFailed': 'ನಿರ್ಧಾರ ಉಳಿಸಲಾಗಿಲ್ಲ',
   'requests.approved': 'ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ',
   'requests.approvedDesc': '{range} · ಪೋಷಕರ ಕ್ಯಾಲೆಂಡರ್‌ನಲ್ಲಿ ಅನುಮೋದಿತ ರಜೆಯಾಗಿ ಕಾಣಿಸುತ್ತದೆ',
 }

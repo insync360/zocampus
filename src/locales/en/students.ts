@@ -110,6 +110,7 @@ export default {
   'requests.waiting': 'Waiting for class teacher',
   'requests.rejected': 'Leave rejected',
   'requests.rejectedDesc': "{range} · {name}'s parents see this in their app",
+  'requests.decideFailed': "The decision wasn't saved",
   'requests.approved': 'Leave approved',
   'requests.approvedDesc': "{range} · shows as approved leave on the parents' calendar",
 } satisfies Dict

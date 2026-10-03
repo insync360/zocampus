@@ -2,8 +2,10 @@ import { useParams } from 'react-router-dom'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { fullName, getSection, getStaff, sectionLabel } from '@/mock'
+import { fullName, getSchoolRegisters, getSection, getStaff, sectionLabel } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useSectionMonthLoader } from '@/data/attendance/office-loaders'
 import { buildRegisterGrid, CELL, isSunday, LEGEND } from '@/pages/admin/attendance/registerGrid'
 import { DocumentTitle, NothingToPrint, PrintFooter, PrintPage, SchoolHeader, SignatureLine } from './printUi'
 
@@ -11,7 +13,18 @@ import { DocumentTitle, NothingToPrint, PrintFooter, PrintPage, SchoolHeader, Si
  * /print/register/:sectionId/:month — the monthly attendance register, landscape: students × days with the same codes
  * as the console (each day's latest register, holidays as H). An official register, so the wording stays English.
  */
-export default function PrintRegister() {
+export default function PrintRegisterPage() {
+  const { sectionId = '', month = '' } = useParams()
+  // Prompt 14: the register from the API (Today places the section's id after a reload).
+  const loader = useSectionMonthLoader(sectionId, /^\d{4}-\d{2}$/.test(month) ? month : '', true)
+  return (
+    <LoadGate loader={loader}>
+      <PrintRegister />
+    </LoadGate>
+  )
+}
+
+function PrintRegister() {
   useLiveData()
   const { sectionId = '', month = '' } = useParams()
   const t = useT('print')
@@ -23,7 +36,7 @@ export default function PrintRegister() {
 
   const label = sectionLabel(sectionId)
   const cell = 'border border-ink/25 px-1 py-0.5 text-center'
-  const classTeacher = section ? getStaff(section.classTeacherId)?.name : undefined
+  const classTeacher = getSchoolRegisters().find((r) => r.sectionId === sectionId)?.classTeacher || (section ? getStaff(section.classTeacherId)?.name : undefined)
 
   return (
     <PrintPage size="a4-landscape" docTitle={`Attendance register · ${label} · ${formatMonthYear(month)}`} title={`Attendance register · ${label} · ${formatMonthYear(month)}`}>

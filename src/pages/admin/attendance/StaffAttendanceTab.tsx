@@ -11,7 +11,6 @@ import {
   getStaffToday,
   NOW_TIME,
   schoolStats,
-  TODAY_ISO,
   type Staff,
   type StaffAttendance,
 } from '@/mock'
@@ -19,6 +18,10 @@ import { useLiveData } from '@/store'
 import { Avatar, DataTable, EmptyState, FilterBar, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { ManualEntryPanel } from '../staff/StaffTabsA'
+import { LoadGate } from '@/data/LoadGate'
+import { useStaffTodayLoader } from '@/data/attendance/office-loaders'
+import { attendanceToday } from '@/data/attendance/today'
+import { useIsRealSchool } from '@/lib/schoolStatus'
 
 type TodayState = 'present' | 'late' | 'leave' | 'absent' | 'none'
 const STATE: Record<TodayState, { label: string; variant: StatusKey }> = {
@@ -38,7 +41,19 @@ interface Row {
 
 /** Today's staff check-ins: time, source (biometric device, app or manual), late marks; sync and manual entry. */
 export function StaffAttendanceTab() {
+  // Prompt 14: the staff list and today's check-ins from the API (a signed-in session).
+  const loader = useStaffTodayLoader()
+  return (
+    <LoadGate loader={loader}>
+      <StaffToday />
+    </LoadGate>
+  )
+}
+
+function StaffToday() {
   useLiveData()
+  const today = attendanceToday()
+  const realSchool = useIsRealSchool()
   const [filters, setFilters] = useState<FilterValues>({})
   const [entryFor, setEntryFor] = useState<Staff | null>(null)
   const [syncing, setSyncing] = useState(false)
@@ -47,10 +62,11 @@ export function StaffAttendanceTab() {
 
   const rows: Row[] = getAllStaff().map((s) => {
     const record = getStaffToday(s.id)
-    const manual = getStaffAttendanceEntries(s.id).some((e) => e.date === TODAY_ISO)
+    const manual = getStaffAttendanceEntries(s.id).some((e) => e.date === today)
     const state: TodayState = record ? (record.status === 'halfday' ? 'present' : record.status === 'holiday' ? 'none' : record.status) : 'none'
     const device = getStaffProfile(s.id)?.attendanceSource.replace('Biometric device', 'Device') ?? 'Device'
-    const source = manual ? 'Manual' : !record?.checkIn ? '—' : APP_CHECKIN_STAFF.includes(s.id) ? 'App' : `Biometric · ${device}`
+    const byApp = record?.source ? record.source === 'app' : APP_CHECKIN_STAFF.includes(s.id)
+    const source = manual ? 'Manual' : !record?.checkIn ? '—' : byApp ? 'App' : `Biometric · ${device}`
     return { staff: s, record, state, source }
   })
   const q = typeof filters.q === 'string' ? filters.q.trim().toLowerCase() : ''
@@ -60,6 +76,11 @@ export function StaffAttendanceTab() {
   const deviceRecords = schoolStats.staffAttendance.present - APP_CHECKIN_STAFF.length
 
   function sync() {
+    // A real school has no device on School OS yet: say so rather than show the demo's numbers.
+    if (realSchool) {
+      toast.info('No device connected', { description: 'Check-ins from a biometric device appear here once one is set up for the school.' })
+      return
+    }
     setSyncing(true)
     timer.current = window.setTimeout(() => {
       setSyncing(false)
@@ -123,7 +144,7 @@ export function StaffAttendanceTab() {
         <StatusPill variant="bad">Absent {tally('absent')}</StatusPill>
         {tally('none') > 0 && <StatusPill>Not checked in {tally('none')}</StatusPill>}
         <span className="text-sm text-ink3">
-          of {rows.length} on School OS · school-wide {schoolStats.staffAttendance.present} of {schoolStats.staffAttendance.total} present
+          of {rows.length} on School OS{realSchool ? '' : ` · school-wide ${schoolStats.staffAttendance.present} of ${schoolStats.staffAttendance.total} present`}
         </span>
       </div>
       <DataTable
@@ -159,7 +180,7 @@ export function StaffAttendanceTab() {
           />
         }
       />
-      {entryFor && <ManualEntryPanel member={entryFor} date={TODAY_ISO} onClose={() => setEntryFor(null)} />}
+      {entryFor && <ManualEntryPanel member={entryFor} date={today} onClose={() => setEntryFor(null)} />}
     </div>
   )
 }

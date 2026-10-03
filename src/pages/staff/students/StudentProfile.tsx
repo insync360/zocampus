@@ -22,7 +22,6 @@ import {
   getStudentRemarks,
   sectionLabel,
   subjectShort,
-  TODAY_ISO,
   type AttendanceRecord,
   type FeeStatus,
   type Guardian,
@@ -32,6 +31,10 @@ import {
   type StudentRemark,
 } from '@/mock'
 import { useDataStore, type AppRole } from '@/store'
+import { attendanceToday } from '@/data/attendance/today'
+import { newIdempotencyKey } from '@/lib/api'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { Avatar, EmptyState, ModuleChip, MoneyText, SectionCard, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { DAY_META, kindOf, leaveCovering, type DayKind } from '@/pages/parent/AttendanceCalendar'
@@ -44,7 +47,6 @@ const TABS = ['overview', 'remarks', 'requests'] as const
 type Tab = (typeof TABS)[number]
 const RELATION = { father: 'relation.father', mother: 'relation.mother', guardian: 'relation.guardian' } as const
 const RELATION_LOWER = { father: 'relationLower.father', mother: 'relationLower.mother', guardian: 'relationLower.guardian' } as const
-const MONTH = TODAY_ISO.slice(0, 7)
 const FEE_VARIANT: Record<FeeStatus, StatusKey> = { paid: 'good', due: 'warn', overdue: 'bad' }
 /** Monday-first weekday numbers (0 = Sunday) for the mini calendar header. */
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
@@ -157,6 +159,7 @@ function GuardianCard({ guardian: g }: { guardian: Guardian }) {
 function Overview({ student, role }: { student: Student; role: AppRole | null }) {
   const t = useT('students')
   const c = useT('common')
+  const MONTH = attendanceToday().slice(0, 7)
   const month = getMonthAttendance(student.id, MONTH)
   const monthVariant = attendanceVariant(month.pct)
   const latest = getLatestExamMarks(student.id)
@@ -268,6 +271,8 @@ function MiniMonth({ studentId, records }: { studentId: string; records: Attenda
   const c = useT('common')
   const byDate = new Map(records.map((r) => [r.date, r]))
   const leaves = getStudentLeaves(studentId)
+  const TODAY_ISO = attendanceToday()
+  const MONTH = TODAY_ISO.slice(0, 7)
   const [y, m] = MONTH.split('-').map(Number)
   const daysIn = new Date(y, m, 0).getDate()
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
@@ -419,7 +424,26 @@ function Requests({ student, leaves, readOnly }: { student: Student; leaves: Stu
   const t = useT('students')
   const c = useT('common')
   const navigate = useNavigate()
-  const setStatus = useDataStore((s) => s.setStudentLeaveStatus)
+  const { setStudentLeaveStatus } = useAttendanceOfficeActions()
+  const [deciding, setDeciding] = useState<string | null>(null)
+  // One key per request decided here: a resend of the same decision is made once.
+  const [keys] = useState(() => new Map<string, string>())
+  const keyOf = (id: string) => keys.get(id) ?? (keys.set(id, newIdempotencyKey()), keys.get(id)!)
+
+  async function decide(id: string, status: 'approved' | 'rejected', range: string) {
+    if (deciding) return
+    setDeciding(id)
+    try {
+      await setStudentLeaveStatus(id, status, keyOf(id))
+      if (status === 'rejected') toast.info(t('requests.rejected'), { description: t('requests.rejectedDesc', { range, name: student.firstName }) })
+      else toast.success(t('requests.approved'), { description: t('requests.approvedDesc', { range }) })
+    } catch (error) {
+      toast.error(t('requests.decideFailed'), { description: actionErrorMessage(error) })
+      keys.delete(id)
+    } finally {
+      setDeciding(null)
+    }
+  }
 
   if (!leaves.length) {
     return (
@@ -437,9 +461,9 @@ function Requests({ student, leaves, readOnly }: { student: Student; leaves: Stu
     <ul className="flex flex-col gap-3" aria-label={t('requests.aria')}>
       {leaves.map((l) => {
         const range = dateRange(l.from, l.to)
-        const by = getGuardian(l.appliedBy)
+        const by = l.appliedBy ? getGuardian(l.appliedBy) : undefined
         const status = REQUEST_STATUS[l.status]
-        const who = by ? t('requests.who', { name: by.name, relation: t(RELATION_LOWER[by.relation]) }) : t('requests.aParent')
+        const who = by ? t('requests.who', { name: by.name, relation: t(RELATION_LOWER[by.relation]) }) : (l.appliedByName ?? t('requests.aParent'))
         return (
           <li key={l.id} className="rounded-card border border-line p-4" data-leave-id={l.id}>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -457,24 +481,11 @@ function Requests({ student, leaves, readOnly }: { student: Student; leaves: Stu
                 <StatusPill>{t('requests.waiting')}</StatusPill>
               ) : l.status === 'pending' ? (
                 <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setStatus(l.id, 'rejected')
-                      toast.info(t('requests.rejected'), { description: t('requests.rejectedDesc', { range, name: student.firstName }) })
-                    }}
-                  >
+                  <Button size="sm" variant="outline" disabled={deciding !== null} onClick={() => void decide(l.id, 'rejected', range)}>
                     <X />
                     {c('reject')}
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setStatus(l.id, 'approved')
-                      toast.success(t('requests.approved'), { description: t('requests.approvedDesc', { range }) })
-                    }}
-                  >
+                  <Button size="sm" disabled={deciding !== null} onClick={() => void decide(l.id, 'approved', range)}>
                     <Check />
                     {c('approve')}
                   </Button>

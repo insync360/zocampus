@@ -219,6 +219,7 @@ export default {
   'leave.errReason': 'Choose a reason.',
   'leave.errTo': 'The last day must be on or after the first day.',
   'leave.toast': 'Leave requested',
+  'leave.failed': "Leave request wasn't sent",
   'leave.toastWaiting': 'Waiting for {name} to approve.',
   'leave.theClassTeacher': 'the class teacher',
   'leave.for': 'For {name}',

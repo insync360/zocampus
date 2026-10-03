@@ -33,6 +33,8 @@ import { useServerSetup } from '@/lib/setupApi'
 import { FeeCollectionCard } from './FeeCollectionCard'
 import { NewSchoolBody, SetupBanner } from './SchoolStart'
 import { AdmissionsFunnel, FLUSH_TABLE, HeaderLink, RecentCirculars } from './Widgets'
+import { LoadGate } from '@/data/LoadGate'
+import { useOverviewLoader } from '@/data/attendance/office-loaders'
 
 /** Where each "Needs attention" alert lands in the console, with its filter. */
 const ALERT_ROUTE: Record<AttentionKind, string> = {
@@ -64,7 +66,18 @@ function registerStatus(r: SchoolRegisterRow): { variant: StatusKey; label: stri
 const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'warn' : 'neutral')
 
 /** /admin for the admin and the accountant: today across the whole school. */
-export default function AdminDashboard() {
+export default function AdminDashboardPage() {
+  // Prompt 14: today's registers and head counts from the API, the same source as /admin/attendance, so the "sections
+  // marked" count is the registers' (a role that can't read them sees none).
+  const loader = useOverviewLoader()
+  return (
+    <LoadGate loader={loader}>
+      <AdminDashboard />
+    </LoadGate>
+  )
+}
+
+function AdminDashboard() {
   const data = useLiveData()
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)

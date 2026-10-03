@@ -10,8 +10,11 @@ import {
   getDailyAttendance,
   getStudentLeaves,
   sectionLabel,
-  TODAY_ISO,
 } from '@/mock'
+import { LoadGate } from '@/data/LoadGate'
+import { useChildAttendanceLoader, yearStartOf } from '@/data/attendance/office-loaders'
+import { useSelectedChildId } from '@/data/attendance/selected-child'
+import { attendanceToday } from '@/data/attendance/today'
 import { useLiveData, useSession } from '@/store'
 import { useT, type Key } from '@/i18n'
 import { EmptyState, PageHeader, SectionCard, StatTileLight, StatusPill } from '@/components/app'
@@ -28,9 +31,6 @@ import {
   type DayKind,
 } from './AttendanceCalendar'
 
-/** The academic year starts in April; the calendar can't go past the current month. */
-const FIRST_MONTH = '2026-04'
-const CURRENT_MONTH = TODAY_ISO.slice(0, 7)
 
 function band(pct: number): { variant: StatusKey; key: Key<'parentCore'> } {
   if (pct >= 90) return { variant: 'good', key: 'att.band.good' }
@@ -39,8 +39,22 @@ function band(pct: number): { variant: StatusKey; key: Key<'parentCore'> } {
 }
 
 /** /parent/attendance: month calendar (60%) and summary (40%) for the selected child. */
-export default function ParentAttendance() {
+export default function ParentAttendancePage() {
+  // Prompt 14: the child's days this academic year and their leave requests from the API.
+  const loader = useChildAttendanceLoader(useSelectedChildId())
+  return (
+    <LoadGate loader={loader}>
+      <ParentAttendance />
+    </LoadGate>
+  )
+}
+
+function ParentAttendance() {
   useLiveData()
+  const TODAY_ISO = attendanceToday()
+  // The academic year starts in April; the calendar can't go past the current month.
+  const FIRST_MONTH = yearStartOf(TODAY_ISO).slice(0, 7)
+  const CURRENT_MONTH = TODAY_ISO.slice(0, 7)
   const t = useT('parentCore')
   const c = useT('common')
   const dayLabel = useDayLabel()

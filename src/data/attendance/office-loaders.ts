@@ -17,7 +17,7 @@ import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
 import { bridgeFor } from '@/data/people/bridge'
 import { loadRoster, loadStaff, peopleKeys, StaleLoadError } from '@/data/people/loaders'
 import { apiIdOf, cachedScopedSectionIds } from '@/data/people/read'
-import { attendanceKeys, loadRegistersOn } from './loaders'
+import { attendanceKeys, loadOpenRegister, loadRegistersOn } from './loaders'
 import { officeApi, type OfficeApi } from './office-api'
 import { correctionRowsFrom, dayFrom, leaveFrom, monthFrom, overviewFrom, staffDayFrom } from './office-normalize'
 import { attendanceToday } from './today'
@@ -301,4 +301,15 @@ export function useMyStaffDaysLoader(staffId: string | undefined): Loader {
   const from = yearStartOf(to)
   const days = useApiQuery(officeKeys.myStaffDays(from, to), () => loadMyStaffDays(staffId!, from, to), Boolean(staffId))
   return source === 'api' && staffId ? fromQuery(days) : READY
+}
+
+/**
+ * The console's register panel: the register to mark or correct (roster, marks, the morning's and approved leave),
+ * opened with the office's own scope, once Today has placed the section's API id.
+ */
+export function useOpenRegisterLoader(sectionId: string, period: number | undefined, enabled = true): Loader {
+  const source = useDataSource()
+  const date = attendanceToday()
+  const open = useApiQuery(attendanceKeys.open(sectionId, date, period), () => loadOpenRegister(sectionId, date, period), enabled && Boolean(sectionId))
+  return source === 'api' && enabled ? fromQuery(open) : READY
 }

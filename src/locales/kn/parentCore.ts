@@ -209,6 +209,7 @@ const kn: Translation<typeof en> = {
   'leave.errReason': 'ಕಾರಣ ಆಯ್ಕೆಮಾಡಿ.',
   'leave.errTo': 'ಕೊನೆಯ ದಿನ ಮೊದಲ ದಿನದಂದು ಅಥವಾ ನಂತರ ಇರಬೇಕು.',
   'leave.toast': 'ರಜೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಲಾಗಿದೆ',
+  'leave.failed': 'ರಜೆ ವಿನಂತಿ ಕಳುಹಿಸಲಾಗಿಲ್ಲ',
   'leave.toastWaiting': '{name} ಅನುಮೋದಿಸಬೇಕಿದೆ.',
   'leave.theClassTeacher': 'ತರಗತಿ ಶಿಕ್ಷಕರು',
   'leave.for': '{name} ಅವರಿಗಾಗಿ',
