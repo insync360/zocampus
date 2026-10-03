@@ -20,7 +20,6 @@ import {
 } from '@shared/onboarding'
 import { CLASS_TEMPLATES, GRADING_SCHEME_KEYS } from '@shared/onboarding-catalog'
 import { MODULE_KEYS } from '@shared/modules'
-import { enabledAdmins } from '../auth/platform-directory'
 import { prepareAdminInvite } from '../auth/platform-invites'
 import { withPlatform, type PlatformDatabase } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
@@ -28,7 +27,13 @@ import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
-import { onboardSchool, requireOwner, subdomainAvailability } from '../platform/onboarding'
+import {
+  existingSchool,
+  onboardSchool,
+  requireOwner,
+  RetryConflict,
+  subdomainAvailability,
+} from '../platform/onboarding'
 import { schoolSettingsView, updateSchoolSettings } from '../platform/school-settings'
 
 function platformDb(c: Context<AppEnv>): PlatformDatabase {
@@ -104,13 +109,17 @@ export function platformOnboardingRoutes() {
   })
 
   r.post('/schools', permission('platform'), idempotent(), validate('json', onboardBody), async (c) => {
+    const request = c.req.valid('json')
     const result = await withPlatform(platformDb(c), (tx) =>
-      onboardSchool(tx, c.var.deps, {
-        request: c.req.valid('json'),
-        platformUserId: platformUser(c),
-        requestId: c.var.requestId,
-      }),
-    )
+      onboardSchool(tx, c.var.deps, { request, platformUserId: platformUser(c), requestId: c.var.requestId }),
+    ).catch(async (error: unknown) => {
+      if (!(error instanceof RetryConflict)) throw error
+      // Another request with this school id won the race: answer as its retry (no second invite).
+      return {
+        response: await withPlatform(platformDb(c), (tx) => existingSchool(tx, request.schoolId)),
+        invite: null,
+      }
+    })
     // Committed: now the link may go out.
     await result.invite?.deliver()
     c.var.deps.auth.schools.forget(result.response.subdomain)
@@ -131,13 +140,7 @@ export function platformOnboardingRoutes() {
       const { id } = c.req.valid('param')
       const invite = await withPlatform(platformDb(c), async (tx) => {
         await requireOwner(tx, platformUser(c), 'invite a school’s admin')
-        // The platform invites only the first admin; after that the school invites its own people.
-        if ((await enabledAdmins(tx, id)) > 0) {
-          throw new AppError(
-            'conflict',
-            'The school already has an admin. They invite more people from Settings → Users.',
-          )
-        }
+        // Only the first admin, and only once the school is in Setup: invite_school_admin refuses otherwise (409).
         return prepareAdminInvite(tx, c.var.deps, {
           schoolId: id,
           platformUserId: platformUser(c),

@@ -10,6 +10,7 @@
 // the audit helper masks the phone and email).
 import { and, asc, eq, sql } from 'drizzle-orm'
 import {
+  SCHOOL_LANGUAGE_LABEL,
   SETUP_STEPS,
   setupDone,
   type MessagingChannel,
@@ -93,7 +94,11 @@ export async function setupProgress(scope: SchoolScope): Promise<SetupProgress> 
 }
 
 /** The step's data, checked beyond its shape against the school (dates inside the year, channels the school has). */
-function checkStepData(step: SetupStep, data: Record<string, unknown>, school: { channels: string[] }) {
+function checkStepData(
+  step: SetupStep,
+  data: Record<string, unknown>,
+  school: { channels: string[]; languages: string[] },
+) {
   if (step === 'year') {
     const { yearStart, yearEnd, terms } = data as {
       yearStart: string
@@ -108,6 +113,15 @@ function checkStepData(step: SetupStep, data: Record<string, unknown>, school: {
     })
   }
   if (step === 'messages') {
+    // Messages go out in the languages the School OS team switched on (the template languages).
+    const offered = school.languages.map((l) => SCHOOL_LANGUAGE_LABEL[l as SchoolLanguage]).filter(Boolean)
+    const parentLanguage = data.parentLanguage as string
+    if (!offered.includes(parentLanguage)) {
+      throw invalid('data.parentLanguage', `Messages can go out in ${offered.join(', ')} for this school.`)
+    }
+    if (!(data.languages as string[]).includes(parentLanguage)) {
+      throw invalid('data.parentLanguage', "Choose the parents' language from the languages offered.")
+    }
     const channels = (data.channels as string[]).filter((c) => c !== 'app')
     const off = channels.filter((c) => !school.channels.includes(c))
     if (off.length) {

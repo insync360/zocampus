@@ -21,7 +21,7 @@
 --    role, made by the platform user (staff_invites.created_by_platform; created_by stays for school users), revoking
 --    the school's earlier pending platform invites. The token and address hashes are made by the API (src/auth/**),
 --    exactly as for a school's own invites, so accepting works the same way.
--- 5. platform_user_enabled(id): SECURITY DEFINER, app_user only: whether a platform user is still enabled, so a
+-- 5. platform_user_enabled(id): SECURITY DEFINER, app_user only: whether a platform user is still an enabled owner, so a
 --    platform-made invite stops working once its sender is disabled (as a school inviter's does). A boolean only.
 -- 6. platform_app keeps 0002's INSERT on schools for the seed (db:seed creates the demo school live); the API creates
 --    schools only through create_school (a source scan in onboarding.test.ts checks nothing else inserts schools).
@@ -178,15 +178,25 @@ CREATE INDEX staff_invites_created_by_platform_idx ON staff_invites (created_by_
 CREATE POLICY staff_invites_app_not_platform ON staff_invites AS RESTRICTIVE FOR INSERT TO app_user
   WITH CHECK (created_by_platform IS NULL);
 
--- Who sent an invite never changes (accepting or revoking it only sets the accepted / revoked columns).
+-- An invite never changes after it is made, except being accepted or revoked, once each: who sent it, to whom, its
+-- roles, token, address and expiry are fixed (so a revoked or expired link can't be revived or re-pointed by a write
+-- that bypassed the API's checks). A new link is a new invite.
 CREATE FUNCTION staff_invites_inviter_fixed() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF NEW.created_by IS DISTINCT FROM OLD.created_by OR NEW.created_by_platform IS DISTINCT FROM OLD.created_by_platform
-     OR NEW.roles IS DISTINCT FROM OLD.roles THEN
-    RAISE EXCEPTION 'staff_invites: the inviter and the roles of an invite never change'
+  -- (Moving a row to another school is refused by row-level security and the composite foreign keys.)
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.staff_id IS DISTINCT FROM OLD.staff_id OR NEW.roles IS DISTINCT FROM OLD.roles
+     OR NEW.channel IS DISTINCT FROM OLD.channel OR NEW.sent_to_hash IS DISTINCT FROM OLD.sent_to_hash
+     OR NEW.token_hash IS DISTINCT FROM OLD.token_hash OR NEW.created_by IS DISTINCT FROM OLD.created_by
+     OR NEW.created_by_platform IS DISTINCT FROM OLD.created_by_platform
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+     OR (OLD.accepted_at IS NOT NULL AND (NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
+                                          OR NEW.accepted_user_id IS DISTINCT FROM OLD.accepted_user_id))
+     OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at) THEN
+    RAISE EXCEPTION 'staff_invites: an invite only ever gets accepted or revoked'
       USING ERRCODE = 'restrict_violation';
   END IF;
   RETURN NEW;
@@ -318,8 +328,11 @@ $$;
 
 -- ── 5. invite_school_admin ──────────────────────────────────────────────────────────────────────────────────────────
 -- Creates (or, while nobody has accepted, updates) the admin's staff record p_staff_id and an admin invite made by the
--- platform user, revoking the school's earlier pending platform invites. Errors: 42501 no enabled owner; 23503 no such
--- school; OB002 the school is offboarded; OB003 that staff record already belongs to someone (they have signed up).
+-- platform user, revoking the school's earlier pending platform invites. Only a school's FIRST admin: refused once the
+-- school has an enabled admin. Serialised per school by a row lock on schools (taken first, so two invites at once
+-- can't both make a staff record). Errors: 42501 no enabled owner; 23503 no such school; OB002 the school is in Draft
+-- (nobody can sign in yet), suspended or offboarded; OB003 that staff record already belongs to someone, or isn't one
+-- the platform made; OB004 the school already has an admin.
 CREATE FUNCTION invite_school_admin(
   p_school_id uuid, p_platform_user_id uuid, p_request_id text, p_staff_id uuid, p_name text, p_channel text,
   p_phone text, p_email text, p_invite_id uuid, p_sent_to_hash text, p_token_hash bytea, p_now timestamptz,
@@ -339,19 +352,29 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'invite_school_admin: an enabled platform owner is required' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT s.lifecycle_state INTO v_state FROM schools s WHERE s.id = p_school_id FOR SHARE;
+  SELECT s.lifecycle_state INTO v_state FROM schools s WHERE s.id = p_school_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'invite_school_admin: no such school' USING ERRCODE = 'foreign_key_violation';
   END IF;
-  IF v_state IN ('offboarded', 'suspended') THEN
+  IF v_state IN ('draft', 'offboarded', 'suspended') THEN
     RAISE EXCEPTION 'invite_school_admin: the school is %', v_state USING ERRCODE = 'OB002';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM user_roles ur JOIN users u ON u.id = ur.user_id
+     WHERE ur.school_id = p_school_id AND ur.role = 'admin' AND u.disabled_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'invite_school_admin: the school already has an admin' USING ERRCODE = 'OB004';
   END IF;
 
   SELECT st.user_id, true INTO v_user, v_found FROM staff st
    WHERE st.school_id = p_school_id AND st.id = p_staff_id FOR UPDATE;
   IF coalesce(v_found, false) THEN
-    IF v_user IS NOT NULL THEN
-      RAISE EXCEPTION 'invite_school_admin: that staff record already belongs to someone' USING ERRCODE = 'OB003';
+    -- Only a record a platform invite made, and nobody has claimed (never another of the school's staff).
+    IF v_user IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM staff_invites i
+       WHERE i.school_id = p_school_id AND i.staff_id = p_staff_id AND i.created_by_platform IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'invite_school_admin: that staff record is not the platform''s to change' USING ERRCODE = 'OB003';
     END IF;
     UPDATE staff st SET name = p_name, phone = p_phone, email = p_email
      WHERE st.school_id = p_school_id AND st.id = p_staff_id;
@@ -389,10 +412,12 @@ END
 $$;
 
 -- ── 6. platform_user_enabled ────────────────────────────────────────────────────────────────────────────────────────
+-- True while the platform user is an enabled owner (the role that may invite), so demoting or disabling the sender
+-- stops their pending invites, like a school inviter who loses the role.
 CREATE FUNCTION platform_user_enabled(p_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 AS $$
-  SELECT EXISTS (SELECT 1 FROM platform_users u WHERE u.id = p_id AND u.disabled_at IS NULL)
+  SELECT EXISTS (SELECT 1 FROM platform_users u WHERE u.id = p_id AND u.disabled_at IS NULL AND u.role = 'owner')
 $$;
 
 DO $$

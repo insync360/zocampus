@@ -80,6 +80,26 @@ export function checkOnboarding(request: OnboardSchoolRequest) {
   return { subdomain, gstin, contactPhone, contactEmail }
 }
 
+/** A concurrent request with the same school id committed first: the route answers it as a retry. */
+export class RetryConflict extends Error {
+  override name = 'RetryConflict'
+}
+
+function constraintOf(error: unknown): string | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const constraint = (current as { constraint?: unknown }).constraint
+    if (typeof constraint === 'string') return constraint
+    current = (current as { cause?: unknown }).cause
+  }
+  return undefined
+}
+
+/** The school a finished request made, read in a fresh transaction (after a RetryConflict). */
+export function existingSchool(tx: PlatformTx, schoolId: string): Promise<OnboardSchoolResponse> {
+  return existing(tx, schoolId)
+}
+
 export interface Onboarded {
   response: OnboardSchoolResponse
   invite: PreparedInvite | null
@@ -147,8 +167,12 @@ export async function onboardSchool(
     created = rows[0]!.created
   } catch (error) {
     const code = pgCodeOf(error)
-    if (code === '23505')
+    const constraint = constraintOf(error)
+    if (code === '23505' && constraint === 'schools_subdomain_key') {
       throw new AppError('subdomain_taken', TAKEN, { details: [{ path: 'subdomain', message: TAKEN }] })
+    }
+    // A concurrent retry with the same id made the school first: answer as a retry does.
+    if (code === '23505' && constraint === 'schools_pkey') throw new RetryConflict()
     if (code === 'OB001') throw new AppError('conflict', 'That school id belongs to another school. Start again.')
     if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can onboard a school.')
     throw error
@@ -156,6 +180,9 @@ export async function onboardSchool(
 
   if (!created) return { response: await existing(tx, request.schoolId), invite: null }
 
+  // Nobody signs in to a Draft school, so the invite goes out only with the move to Setup; a school left in Draft
+  // gets its invite from Settings once it is moved.
+  let invite: PreparedInvite | null = null
   let lifecycleState: 'draft' | 'setup' = 'draft'
   if (request.startSetup) {
     await transitionSchool(tx, {
@@ -166,13 +193,13 @@ export async function onboardSchool(
       now,
     })
     lifecycleState = 'setup'
+    invite = await prepareAdminInvite(tx, deps, {
+      schoolId: request.schoolId,
+      platformUserId,
+      requestId,
+      ...request.admin,
+    })
   }
-  const invite = await prepareAdminInvite(tx, deps, {
-    schoolId: request.schoolId,
-    platformUserId,
-    requestId,
-    ...request.admin,
-  })
   return {
     response: {
       schoolId: request.schoolId,
@@ -187,7 +214,7 @@ export async function onboardSchool(
         templates: seed.templates.length,
         numberSeries: seed.numberSeries.length,
       },
-      invite: { channel: invite.channel, expiresAt: invite.expiresAt },
+      invite: invite && { channel: invite.channel, expiresAt: invite.expiresAt },
     },
     invite,
   }

@@ -51,7 +51,7 @@ const stepParam = z.strictObject({ step: z.enum(SETUP_STEPS) })
 const stepBody = z.strictObject({ data: z.record(z.string(), z.unknown()) })
 
 const profileBody = z.strictObject({
-  name: z.string().trim().min(1, 'Enter the school name.').max(80).optional(),
+  name: z.string().trim().min(1, 'Enter the school name.').max(200).optional(),
   board: z.enum(['CBSE', 'ICSE', 'State board']).optional(),
   academicYear: z
     .string()

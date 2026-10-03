@@ -131,13 +131,13 @@ export function normaliseUpdate(update: PlatformSchoolSettingsUpdate): PlatformS
     const phones: string[] = []
     update.uatWhitelist.phones.forEach((p, i) => {
       const phone = normalizePhone(p)
-      if (!phone) throw invalid(`uatWhitelist.phones.${i}`, `${p.slice(0, 20)} isn’t a mobile number.`)
+      if (!phone) throw invalid(`uatWhitelist.phones.${i}`, `Number ${i + 1} isn’t a 10-digit mobile number.`)
       if (!phones.includes(phone)) phones.push(phone)
     })
     const emails: string[] = []
     update.uatWhitelist.emails.forEach((e, i) => {
       const email = normalizeEmail(e)
-      if (!email) throw invalid(`uatWhitelist.emails.${i}`, `${e.slice(0, 40)} isn’t an email address.`)
+      if (!email) throw invalid(`uatWhitelist.emails.${i}`, `Email ${i + 1} isn’t an email address.`)
       if (!emails.includes(email)) emails.push(email)
     })
     if (phones.length > MAX_WHITELIST_ENTRIES || emails.length > MAX_WHITELIST_ENTRIES) {

@@ -462,7 +462,9 @@ function MessagesStep({ complete, back, server }: StepProps) {
   const [languages, setLanguages] = useState(profileLanguages)
   const [parentLanguage, setParentLanguage] = useState(draft.parentLanguage)
   const [touched, setTouched] = useState(false)
-  const error = !languages.length ? 'Choose at least one language.' : !languages.includes(parentLanguage) ? "Choose the parents' language from the languages offered." : ''
+  // Signed in, messages go out only in the languages the School OS team switched on.
+  const appLanguage = (l: string) => !server || server.progress.structure.languages.some((k) => SCHOOL_LANGUAGE_LABEL[k] === l)
+  const error = !languages.length ? 'Choose at least one language.' : !languages.includes(parentLanguage) ? "Choose the parents' language from the languages offered." : !appLanguage(parentLanguage) ? "Messages can't go out in that language for this school yet." : ''
 
   return (
     <>
@@ -509,7 +511,7 @@ function MessagesStep({ complete, back, server }: StepProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(languages.length ? languages : LANGUAGE_OPTIONS).map((l) => (
+                {(server ? languages.filter(appLanguage) : languages.length ? languages : LANGUAGE_OPTIONS).map((l) => (
                   <SelectItem key={l} value={l}>
                     {l}
                   </SelectItem>

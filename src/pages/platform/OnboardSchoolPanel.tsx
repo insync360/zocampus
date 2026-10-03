@@ -142,8 +142,8 @@ function validate(step: number, f: Form): Errors {
   }
   if (step === 2) {
     const price = Number(f.priceRupees)
-    if (!f.priceRupees.trim() || !Number.isFinite(price) || price < 1 || price > 1_000_000) e.priceRupees = 'Enter a monthly price from ₹1 to ₹10,00,000.'
-    else if (Math.round(price * 100) !== price * 100) e.priceRupees = 'Use rupees and paise only (two decimals at most).'
+    if (!/^\d+(\.\d{1,2})?$/.test(f.priceRupees.trim())) e.priceRupees = 'Enter rupees, with at most two decimals (paise).'
+    else if (price < 1 || price > 1_000_000) e.priceRupees = 'Enter a monthly price from ₹1 to ₹10,00,000.'
     const discount = Number(f.discountPct)
     if (f.plan === 'annual' && (!Number.isInteger(discount) || discount < 0 || discount > MAX_ANNUAL_DISCOUNT_PCT)) e.discountPct = `Enter a whole percentage from 0 to ${MAX_ANNUAL_DISCOUNT_PCT}.`
   }
@@ -184,9 +184,9 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
   const [form, setForm] = useState<Form>(EMPTY)
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
-  // One school id and one idempotency key per opening: a retried Create finds the same school.
-  const [schoolId, setSchoolId] = useState(() => crypto.randomUUID())
-  const [writeKey, setWriteKey] = useState(() => newIdempotencyKey())
+  // One school id and one idempotency key per opening (made when it opens): a retried Create finds the same school.
+  const [schoolId, setSchoolId] = useState('')
+  const [writeKey, setWriteKey] = useState('')
   const [availability, setAvailability] = useState<SubdomainAvailability | 'checking' | null>(null)
 
   useEffect(() => {
@@ -195,7 +195,7 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
     setForm(EMPTY)
     setErrors({})
     setAvailability(null)
-    setSchoolId(crypto.randomUUID())
+    setSchoolId(newIdempotencyKey())
     setWriteKey(newIdempotencyKey())
   }, [open])
 
@@ -263,11 +263,20 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
     }
     setBusy(true)
     try {
-      const r = await platformApi.onboard(requestOf(form, schoolId), writeKey)
+      const body = requestOf(form, schoolId)
+      const r = await platformApi.onboard(body, writeKey).catch((e: unknown) => {
+        // The form changed after an attempt whose answer was lost: a new key, same school id (a retry finds it).
+        if (!(e instanceof ApiError && e.code === 'idempotency_key_reused')) throw e
+        const fresh = newIdempotencyKey()
+        setWriteKey(fresh)
+        return platformApi.onboard(body, fresh)
+      })
       toast.success(r.created ? 'School onboarded' : 'School already onboarded', {
         description: r.invite
           ? `${form.name.trim()} · invite sent to ${form.adminName.trim()} by ${form.adminChannel === 'email' ? 'email' : 'SMS'}`
-          : form.name.trim(),
+          : r.lifecycleState === 'draft'
+            ? `${form.name.trim()} is in Draft. Move it to Setup, then invite the admin from Settings.`
+            : `${form.name.trim()} · if the admin's invite didn't arrive, send a new one from Settings.`,
       })
       onOpenChange(false)
       navigate(`/platform/schools/${r.schoolId}`)
@@ -579,7 +588,7 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
             <Checkbox className="mt-0.5" checked={form.startSetup} onCheckedChange={(v) => set('startSetup', v === true)} />
             <span>
               <span className="block font-semibold text-ink">Start setup now</span>
-              <span className="block text-xs text-ink2">Moves the school from Draft to Setup, so the admin can sign in with the invite.</span>
+              <span className="block text-xs text-ink2">Moves the school from Draft to Setup and sends the admin's invite. Left in Draft, invite the admin from Settings after moving it.</span>
             </span>
           </label>
         </div>

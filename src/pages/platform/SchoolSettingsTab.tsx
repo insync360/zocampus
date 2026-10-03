@@ -79,14 +79,15 @@ function validate(d: Draft): Errors {
     const problem = numberFormatProblem(d.formats[kind])
     if (problem) e[`numberFormats.${kind}`] = problem
   }
-  const cap = Number(d.capRupees)
-  if (!d.capRupees.trim() || !Number.isFinite(cap) || cap < 0) e.messagingCapPaise = 'Enter the cap in rupees (0 for none).'
+  if (!/^\d+(\.\d{1,2})?$/.test(d.capRupees.trim()) || Number(d.capRupees) > 100_000_000) {
+    e.messagingCapPaise = 'Enter the cap in rupees, up to ₹10,00,00,000 (0 for none).'
+  }
   const markup = Number(d.markupPct)
   if (!Number.isInteger(markup) || markup < 0 || markup > 100) e.markupPct = 'Enter a whole percentage from 0 to 100.'
-  const badPhone = lines(d.phones).find((p) => !/^(?:\+?91)?[6-9]\d{9}$/.test(p.replace(/[\s()-]/g, '')))
-  if (badPhone) e.uatWhitelist_phones = `${badPhone} isn’t a 10-digit mobile number.`
-  const badEmail = lines(d.emails).find((m) => !EMAIL_RE.test(m))
-  if (badEmail) e.uatWhitelist_emails = `${badEmail} isn’t an email address.`
+  const badPhone = lines(d.phones).findIndex((p) => !/^(?:\+?91)?[6-9]\d{9}$/.test(p.replace(/[\s()-]/g, '')))
+  if (badPhone >= 0) e.uatWhitelist_phones = `Number ${badPhone + 1} isn’t a 10-digit mobile number.`
+  const badEmail = lines(d.emails).findIndex((m) => !EMAIL_RE.test(m))
+  if (badEmail >= 0) e.uatWhitelist_emails = `Email ${badEmail + 1} isn’t an email address.`
   return e
 }
 
@@ -105,11 +106,14 @@ export function SchoolSettingsTab({
   schoolId,
   canEdit,
   hasAdmin,
+  inDraft,
   onInvited,
 }: {
   schoolId: string
   canEdit: boolean
   hasAdmin: boolean
+  /** Nobody signs in to a Draft school, so its admin is invited once it is in Setup. */
+  inDraft: boolean
   onInvited: () => void
 }) {
   const [view, setView] = useState<PlatformSchoolSettingsView | null>(null)
@@ -147,15 +151,20 @@ export function SchoolSettingsTab({
     if (Object.keys(e).length) return
     setSaving(true)
     try {
+      // Only what changed, so two people editing different parts don't undo each other.
+      const was = draftOf(view!.settings)
+      const changed = (k: keyof Draft) => JSON.stringify(draft[k]) !== JSON.stringify(was[k])
       const next = await platformApi.saveSettings(schoolId, {
-        branding: { accent: draft.accent },
-        gradingScheme: draft.gradingScheme,
-        numberFormats: draft.formats,
-        languages: SCHOOL_LANGUAGES.filter((l) => draft.languages.includes(l)),
-        channels: MESSAGING_CHANNELS.filter((c) => draft.channels.includes(c)),
-        messagingCapPaise: rupeesToPaise(Number(draft.capRupees)),
-        markupPct: Number(draft.markupPct),
-        uatWhitelist: { phones: lines(draft.phones), emails: lines(draft.emails) },
+        ...(changed('accent') && { branding: { accent: draft.accent } }),
+        ...(changed('gradingScheme') && { gradingScheme: draft.gradingScheme }),
+        ...(changed('formats') && { numberFormats: draft.formats }),
+        ...(changed('languages') && { languages: SCHOOL_LANGUAGES.filter((l) => draft.languages.includes(l)) }),
+        ...(changed('channels') && { channels: MESSAGING_CHANNELS.filter((c) => draft.channels.includes(c)) }),
+        ...(changed('capRupees') && { messagingCapPaise: rupeesToPaise(Number(draft.capRupees)) }),
+        ...(changed('markupPct') && { markupPct: Number(draft.markupPct) }),
+        ...((changed('phones') || changed('emails')) && {
+          uatWhitelist: { phones: lines(draft.phones), emails: lines(draft.emails) },
+        }),
       })
       setView(next)
       setDraft(draftOf(next.settings))
@@ -180,7 +189,7 @@ export function SchoolSettingsTab({
         title="First admin"
         aside={invite ? `${invite.status === 'accepted' ? 'Signed up' : invite.status === 'pending' ? 'Invite pending' : 'Invite expired'}` : 'Not invited yet'}
         action={
-          canEdit && !hasAdmin ? (
+          canEdit && !hasAdmin && !inDraft ? (
             <Button size="sm" variant="outline" onClick={() => setInviting(true)}>
               <Send />
               {invite ? 'Send a new invite' : 'Invite admin'}
@@ -192,7 +201,7 @@ export function SchoolSettingsTab({
           {invite
             ? `${invite.name} · by ${invite.channel === 'email' ? 'email' : 'SMS'} · sent ${formatInstant(invite.sentAt)}${invite.status === 'pending' ? ` · expires ${formatInstant(invite.expiresAt)}` : ''}`
             : 'Invite the person who will run School OS at the school. They set a password from the link.'}
-          {invite?.status === 'pending' && ' The link works once the school is in Setup.'}
+          {inDraft && !hasAdmin && ' Move the school to Setup to invite its admin: nobody can sign in to a Draft school.'}
         </p>
       </SectionCard>
 

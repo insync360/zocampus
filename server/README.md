@@ -670,16 +670,19 @@ leak suite lists it in `NOT_SCHOOL_TABLES`: `app_user` never reads it and may on
    _Why a function:_ `platform_app` has no write grant on school tables (the leak suite's mutation check fails on any
    `platform_app` write policy), `app_user` can't create schools, and one transaction can't span the two pools.
 2. With `startSetup` (the wizard's default), Draft → Setup through `transition_school` with the console's own checks,
-   because nobody signs in to a Draft school.
+   because nobody signs in to a Draft school. A school left in Draft gets no invite: the owner moves it to Setup and
+   invites the admin from School detail → Settings.
 3. The first admin is invited (`src/auth/platform-invites.ts`, `invite_school_admin`, owner only): the admin's staff
    record and an `admin` invite with `staff_invites.created_by_platform` (a CHECK allows exactly one inviter, and a
-   platform invite hands out only `admin`; a RESTRICTIVE policy stops `app_user` writing one; a trigger keeps an
-   invite's inviter and roles fixed). The token, its hash and the address HMAC are made exactly as for a school's own
+   platform invite hands out only `admin`; a RESTRICTIVE policy stops `app_user` writing one; a trigger lets an
+   invite, any invite, only be accepted or revoked, once each: its inviter, roles, token, address and expiry never
+   change). The token, its hash and the address HMAC are made exactly as for a school's own
    invites, and the link goes out through the `OtpSender` after the commit (the log on staging with
    `AUTH_LOG_CODES=true`, the dev outbox locally). Accepting is the normal `/api/v1/auth/invites/accept`; for a
-   platform invite it checks the sender is still enabled through `platform_user_enabled(id)` (`SECURITY DEFINER`,
-   `app_user` only, a boolean). The platform invites only a school's first admin: once the school has an admin,
-   `POST /schools/:id/admin-invite` is 409 and the school invites its own people.
+   platform invite it checks the sender is still an enabled owner through `platform_user_enabled(id)` (`SECURITY
+DEFINER`, `app_user` only, a boolean). `invite_school_admin` locks the school row, refuses Draft, suspended and
+   offboarded schools, refuses once the school has an enabled admin (the platform invites only the first; then the
+   school invites its own people), and only updates a staff record an earlier platform invite made.
 
 Idempotent: the wizard makes the school id when it opens, so a retried Create finds that school (`create_school`
 returns false, nothing is written again, no second invite); the `Idempotency-Key` replays on top of that. A taken

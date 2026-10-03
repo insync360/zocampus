@@ -163,8 +163,10 @@ describe('POST /api/platform/schools (CBSE, Karnataka, Nursery–10 × 2)', () =
       lifecycleState: 'draft',
       created: true,
       seeded: { classes: 13, sections: 26, subjects: 10, holidays: 11, templates: 6, numberSeries: 3 },
-      invite: { channel: 'email' },
+      // Left in Draft: nobody can sign in yet, so no invite goes out.
+      invite: null,
     })
+    expect(await count('staff_invites', pilot.schoolId)).toBe(0)
     const { rows } = await h.db.pool.query(
       `SELECT lifecycle_state, is_demo, board, state, gstin, plan, monthly_price_paise, grading_scheme, settings
          FROM schools WHERE id = $1`,
@@ -242,11 +244,48 @@ describe('POST /api/platform/schools (CBSE, Karnataka, Nursery–10 × 2)', () =
     expect(await count('field_permissions', pilot.schoolId)).toBe(24)
   })
 
-  it('invites the first admin by email (the link goes to the outbox; on staging, the log)', async () => {
+  it('invites the first admin by email once the school is in Setup (the link goes to the outbox; on staging, the log)', async () => {
+    const invite = (body: unknown) =>
+      owner.request<{ error?: { code: string } }>(
+        'POST',
+        `/api/platform/schools/${pilot.schoolId}/admin-invite`,
+        body,
+        {
+          headers: { 'idempotency-key': key() },
+        },
+      )
+    const admin = { name: 'Anil Kumar', channel: 'email', email: 'anil@pilotone.in' }
+    // In Draft the link couldn't work: refused.
+    const early = await invite(admin)
+    expect(early.status).toBe(409)
+    expect(lastLink(h, 'anil@pilotone.in')).toBeUndefined()
+    const moved = await owner.request(
+      'POST',
+      `/api/platform/schools/${pilot.schoolId}/transitions`,
+      { to: 'setup' },
+      {
+        headers: { 'idempotency-key': key() },
+      },
+    )
+    expect(moved.status).toBe(200)
+    // Support can't invite; an owner can, and a second invite replaces the first (one staff record, reused).
+    const bySupport = await support.request('POST', `/api/platform/schools/${pilot.schoolId}/admin-invite`, admin, {
+      headers: { 'idempotency-key': key() },
+    })
+    expect(bySupport.status).toBe(403)
+    expect((await invite({ ...admin, email: 'anil.k@pilotone.in' })).status).toBe(201)
+    h.runtime.clock.advance(1000) // the second invite is the newer one
+    expect((await invite(admin)).status).toBe(201)
+    const { rows: all } = await h.db.pool.query(
+      `SELECT revoked_at IS NOT NULL AS revoked FROM staff_invites WHERE school_id = $1 ORDER BY created_at, id`,
+      [pilot.schoolId],
+    )
+    expect(all.map((r) => r.revoked)).toEqual([true, false])
+    expect(await count('staff', pilot.schoolId)).toBe(1)
     const { rows } = await h.db.pool.query(
       `SELECT i.roles, i.channel, i.created_by, i.created_by_platform, st.name, st.email, st.employee_id
          FROM staff_invites i JOIN staff st ON st.school_id = i.school_id AND st.id = i.staff_id
-        WHERE i.school_id = $1`,
+        WHERE i.school_id = $1 AND i.revoked_at IS NULL`,
       [pilot.schoolId],
     )
     expect(rows).toEqual([
@@ -279,6 +318,8 @@ describe('POST /api/platform/schools (CBSE, Karnataka, Nursery–10 × 2)', () =
         'school.seeded.templates',
         'school.seeded.permissions',
         'school.seeded.number_series',
+        'school.lifecycle_changed',
+        'school.admin_invited',
         'school.admin_invited',
       ].sort(),
     )
@@ -291,10 +332,10 @@ describe('POST /api/platform/schools (CBSE, Karnataka, Nursery–10 × 2)', () =
   it('a retry with the same school id changes nothing and sends no second invite', async () => {
     const again = await onboard(pilot)
     expect(again.status).toBe(200)
-    expect(again.body).toMatchObject({ created: false, lifecycleState: 'draft', invite: null })
+    expect(again.body).toMatchObject({ created: false, lifecycleState: 'setup', invite: null })
     expect(again.body.seeded).toEqual(res.body.seeded)
     expect(await count('classes', pilot.schoolId)).toBe(13)
-    expect(await count('staff_invites', pilot.schoolId)).toBe(1)
+    expect(await count('staff_invites', pilot.schoolId)).toBe(2)
     // The same Idempotency-Key replays the stored response.
     const k = key()
     const first = await onboard(
@@ -434,25 +475,15 @@ describe('who may onboard, and validation', () => {
 describe('the invited admin signs in and sets the school up', () => {
   let admin: Browser
 
-  it('the link does not work while the school is in Draft', async () => {
-    const token = pilotToken
-    admin = new Browser(h.app, 'pilot-one')
-    await admin.open()
-    const early = await admin.post('/api/v1/auth/invites/accept', { token, password: 'pilot one password' })
-    expect(early.status).toBe(403)
-    expect((early.body as { error: { code: string } }).error.code).toBe('school_unavailable')
+  it('the replaced invite link no longer works', async () => {
+    const replaced = lastLink(h, 'anil.k@pilotone.in')!.split('#token=')[1]!
+    const b = new Browser(h.app, 'pilot-one')
+    await b.open()
+    const res = await b.post('/api/v1/auth/invites/accept', { token: replaced, password: 'pilot one password' })
+    expect(res.status).toBe(401)
   })
 
-  it('after Draft → Setup the admin accepts, sets a password and is signed in as admin', async () => {
-    const moved = await owner.request(
-      'POST',
-      `/api/platform/schools/${pilot.schoolId}/transitions`,
-      { to: 'setup' },
-      {
-        headers: { 'idempotency-key': key() },
-      },
-    )
-    expect(moved.status).toBe(200)
+  it('the admin accepts the invite (the school is in Setup), sets a password and is signed in as admin', async () => {
     const token = pilotToken
     admin = new Browser(h.app, 'pilot-one')
     await admin.open()
@@ -553,6 +584,9 @@ describe('the invited admin signs in and sets the school up', () => {
     expect((await put('fees', { skipped: true })).status).toBe(200)
     const sms = await put('messages', { channels: ['app', 'sms'], languages: ['English'], parentLanguage: 'English' })
     expect(sms.status).toBe(400)
+    // Messages go out only in the languages the platform switched on (English only here).
+    const hindi = await put('messages', { channels: ['app'], languages: ['English', 'Hindi'], parentLanguage: 'Hindi' })
+    expect(hindi.status).toBe(400)
     const app = await put('messages', { channels: ['app'], languages: ['English'], parentLanguage: 'English' })
     expect(app.status).toBe(200)
     expect((await admin.get<SetupProgress>('/api/v1/setup')).body.done).toBe(7)
@@ -794,7 +828,10 @@ describe('the SECURITY DEFINER functions (what each lets a role reach)', () => {
     ).rejects.toMatchObject({ code: '42501' })
   })
 
-  it('platform_user_enabled tells app_user a boolean only; platform_app may not call it', async () => {
+  it('platform_user_enabled tells app_user a boolean only (an enabled owner); platform_app may not call it', async () => {
+    const { rows: sup } = await h.db.pool.query("SELECT id FROM platform_users WHERE role = 'support'")
+    const demoted = await h.db.appPool.query('SELECT platform_user_enabled($1) AS on', [sup[0].id])
+    expect(demoted.rows[0].on).toBe(false)
     const r = await h.db.appPool.query(
       'SELECT platform_user_enabled($1) AS on, platform_user_enabled(gen_random_uuid()) AS off',
       [ownerId],
@@ -828,6 +865,17 @@ describe('the SECURITY DEFINER functions (what each lets a role reach)', () => {
     await expect(
       h.db.pool.query("UPDATE staff_invites SET roles = '{teacher}' WHERE school_id = $1", [pilot.schoolId]),
     ).rejects.toMatchObject({ code: '23001' })
+    // A revoked (or used) link can't be revived or re-pointed, by anyone.
+    for (const change of [
+      'revoked_at = NULL',
+      "expires_at = expires_at + interval '1 day'",
+      "token_hash = decode(repeat('cd', 32), 'hex')",
+      'accepted_at = NULL, accepted_user_id = NULL',
+    ]) {
+      await expect(
+        h.db.pool.query(`UPDATE staff_invites SET ${change} WHERE school_id = $1`, [pilot.schoolId]),
+      ).rejects.toMatchObject({ code: '23001' })
+    }
   })
 })
 

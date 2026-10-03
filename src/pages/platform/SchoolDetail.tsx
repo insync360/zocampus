@@ -286,7 +286,7 @@ export default function SchoolDetail() {
         </TabsContent>
 
         <TabsContent value="settings" className="mt-6">
-          <SchoolSettingsTab schoolId={school.id} canEdit={canMove} hasAdmin={data.facts.adminUsers > 0} onInvited={() => void load()} />
+          <SchoolSettingsTab schoolId={school.id} canEdit={canMove} hasAdmin={data.facts.adminUsers > 0} inDraft={school.lifecycleState === 'draft'} onInvited={() => void load()} />
         </TabsContent>
       </Tabs>
 

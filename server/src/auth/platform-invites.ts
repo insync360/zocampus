@@ -36,6 +36,12 @@ export interface PreparedInvite {
   deliver: () => Promise<void>
 }
 
+/** a***@school.in: enough to tell addresses apart in a log, not to read one. */
+function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@')
+  return `${local.slice(0, 1)}***@${domain}`
+}
+
 const invalid = (path: string, message: string) =>
   new AppError('validation_failed', message, { details: [{ path, message, code: 'custom' }] })
 
@@ -67,6 +73,8 @@ export async function prepareAdminInvite(
   const contact = adminContact(input)
   const to = input.channel === 'email' ? contact.email! : contact.phone!
   const now = deps.clock.now()
+  // Serialise invites per school before looking for the pending record (invite_school_admin locks the same row).
+  await tx.execute(sql`SELECT 1 FROM schools WHERE id = ${input.schoolId} FOR UPDATE`)
   const { rows: pending } = await tx.execute<{ staff_id: string }>(sql`
     SELECT i.staff_id FROM staff_invites i
       JOIN staff st ON st.school_id = i.school_id AND st.id = i.staff_id
@@ -86,9 +94,14 @@ export async function prepareAdminInvite(
       )`)
   } catch (error) {
     const code = pgCodeOf(error)
-    if (code === 'OB002') throw new AppError('conflict', 'This school is suspended or offboarded: no invites.')
+    if (code === 'OB002') {
+      throw new AppError('conflict', 'Invites go out once the school is in Setup (not Draft, suspended or offboarded).')
+    }
     if (code === 'OB003')
       throw new AppError('conflict', 'The admin has already signed up. They can reset their password.')
+    if (code === 'OB004') {
+      throw new AppError('conflict', 'The school already has an admin. They invite more people from Settings → Users.')
+    }
     if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can invite a school’s admin.')
     if (code === '23503') throw new AppError('not_found', 'There is no such school.')
     throw error
@@ -113,7 +126,11 @@ export async function prepareAdminInvite(
         })
         .catch((error: unknown) =>
           deps.log.error(
-            { err: error, recipient: maskPhone(to), school_id: input.schoolId },
+            {
+              err: error,
+              recipient: input.channel === 'email' ? maskEmail(to) : maskPhone(to),
+              school_id: input.schoolId,
+            },
             'sending an invite failed',
           ),
         ),
