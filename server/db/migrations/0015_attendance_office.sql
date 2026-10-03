@@ -1,6 +1,6 @@
 -- 0015: attendance for the office and the parents, student leave and staff check-ins (Prompt 14; PRD ATT-4, ATT-5,
 -- ATT-6). Forward-only: never edit this file once merged; add a new numbered migration instead. (Numbered by the main
--- session at merge: 0014 belongs to a branch built at the same time.)
+-- session at merge.)
 --
 -- 1. section_headcounts: a section still on paper (no students on School OS) records the day's morning head count
 --    instead of a register: present of total, who recorded it and when. One per section and date (a re-count replaces
@@ -21,7 +21,7 @@
 -- forced RLS through enable_school_isolation, explicit grants. app_user gets DELETE only for the seed's --reset, which
 -- deletes a school's rows as app_user (through RLS); no route deletes these rows.
 --
--- 5. reset_training_sandbox (as 0013 left it) also deletes the sandbox's head counts, leave requests and staff
+-- 5. reset_training_sandbox (as 0014 left it) also deletes the sandbox's head counts, leave requests and staff
 --    attendance, which refer to the sections, students, guardians and staff it deletes.
 SET LOCAL ROLE migrator;
 
@@ -149,8 +149,8 @@ GRANT UPDATE (status, check_in, check_out, source, reason, recorded_by, recorded
 GRANT SELECT ON section_headcounts, student_leave_requests, staff_attendance TO platform_app;
 
 -- ── 6. The training sandbox's reset deletes these too ───────────────────────────────────────────────────────────────
--- As in 0013 (the timetable and attendance included), with the head counts, leave requests and staff attendance
--- emptied before the sections, students, guardians and staff they refer to. CREATE OR REPLACE keeps the owner and the
+-- As in 0014 (the timetable, attendance, notifications and push subscriptions included), with the head counts, leave
+-- requests and staff attendance emptied before the sections, students, guardians and staff they refer to. CREATE OR REPLACE keeps the owner and the
 -- grants; the search_path setting is set again below (a replaced function loses its SET clauses).
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
@@ -184,6 +184,12 @@ BEGIN
               AND b.status IN ('uploading', 'inspecting', 'validating', 'committing')) THEN
     RAISE EXCEPTION 'reset_training_sandbox: an import is running' USING ERRCODE = 'TS005';
   END IF;
+
+  -- 0014: the bell's items are about the people deleted below, and the devices subscribe again at the next sign-in.
+  DELETE FROM notifications WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('notifications', n);
+  DELETE FROM push_subscriptions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('push_subscriptions', n);
 
   -- Import history goes with the people it created (0010): a batch whose records are deleted here must never be
   -- undone afterwards, so the batch itself goes too.

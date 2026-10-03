@@ -112,6 +112,8 @@ export function attendanceLeaveRoutes() {
           { status: before.status },
           { status: after.status, studentId: after.student.id, from: after.from, to: after.to },
         )
+        // TODO(Prompt 21): tell the parent about the decision (a message through src/messaging/). Prompt 14 notifies
+        // nobody: the parent sees the status on their calendar.
         await completeIdempotentIn(c, scope.tx, 200, after)
         return after
       })

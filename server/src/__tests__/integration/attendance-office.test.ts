@@ -57,9 +57,12 @@ beforeAll(async () => {
     `INSERT INTO sections (id, school_id, academic_year_id, class_id, name) VALUES ($1, $2, $3, $4, 'A')`,
     [paperSection, p.h.a.id, rows[0]!.year, classId],
   )
+  // The job queue, so a register's absent alert (Prompt 15) is queued as in the running app.
+  await p.h.runtime.jobs.start()
 }, 120_000)
 
 afterAll(async () => {
+  await p?.h.runtime.jobs.stop()
   await p?.close()
 }, 30_000)
 
@@ -156,6 +159,13 @@ describe("the console's Today (ATT-4)", () => {
     expect(await auditFor(register.id)).toEqual([
       expect.objectContaining({ action: 'attendance.submit', actor_id: who[0]!.id }),
     ])
+    // The same path as the teacher's: the absent alert (Prompt 15) is queued with the office's register.
+    const { rows: jobs } = await p.h.db.pool.query<{ data: { registerId?: string } }>(
+      `SELECT data FROM ${p.h.db.jobsSchema}.job WHERE name = 'absent-alert'`,
+    )
+    expect(jobs.map((j) => JSON.stringify(j.data))).toEqual(
+      expect.arrayContaining([expect.stringContaining(register.id)]),
+    )
     // A period register alone doesn't mark a section's day.
     await submit(admin, p.sections.other, TODAY, 1, [])
     // 3-A is on paper: a head count.
