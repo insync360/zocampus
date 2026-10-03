@@ -71,13 +71,18 @@ export async function listStaffDays(
   return rows.map(toDay)
 }
 
-/** A staff member of this school (any status but left), or null. */
+/**
+ * A staff member of this school who was on the staff on `date` (someone who has left counts up to their last working
+ * day, so the office can still record their final days), or null.
+ */
 export async function staffMember(
   { tx }: SchoolScope,
   staffId: string,
+  date: string,
 ): Promise<{ id: string; name: string; status: string } | null> {
   const { rows } = await tx.execute<{ id: string; name: string; status: string }>(
-    sql`SELECT id, name, status FROM staff WHERE id = ${staffId} AND status <> 'left'`,
+    sql`SELECT id, name, status FROM staff
+         WHERE id = ${staffId} AND (status <> 'left' OR last_working_day >= ${date}::date)`,
   )
   return rows[0] ?? null
 }

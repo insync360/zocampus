@@ -16,7 +16,7 @@ import { DocumentTitle, NothingToPrint, PrintFooter, PrintPage, SchoolHeader, Si
 export default function PrintRegisterPage() {
   const { sectionId = '', month = '' } = useParams()
   // Prompt 14: the register from the API (Today places the section's id after a reload).
-  const loader = useSectionMonthLoader(sectionId, /^\d{4}-\d{2}$/.test(month) ? month : '', true)
+  const loader = useSectionMonthLoader(sectionId, /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '', true)
   return (
     <LoadGate loader={loader}>
       <PrintRegister />
@@ -28,7 +28,7 @@ function PrintRegister() {
   useLiveData()
   const { sectionId = '', month = '' } = useParams()
   const t = useT('print')
-  const valid = /^\d{4}-\d{2}$/.test(month)
+  const valid = /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
   const section = getSection(sectionId)
   const { roster, days, grid, daily, schoolDay } = buildRegisterGrid(sectionId, valid ? month : '')
 

@@ -424,6 +424,11 @@ describe('student leave (ATT-5): the parent applies, the class teacher decides',
     await teacher.post(`/api/v1/attendance/leave/${withNote.body.id}/decision`, { decision: 'approved' }, key())
     const own = await teacher.get<ApiOpenRegister>(`${REGISTERS}/open?sectionId=${p.sections.own}&date=2026-09-29`)
     expect(own.body.leave).toEqual([{ studentId: child(), reason: 'Sick', note: 'Fever since Sunday' }])
+    // The principal reads registers but doesn't mark them: she sees the leave, not the family's note.
+    const principal = await p.as('principal')
+    const read = await principal.get<ApiOpenRegister>(`${REGISTERS}/open?sectionId=${p.sections.own}&date=2026-09-29`)
+    expect(read.status, JSON.stringify(read.body)).toBe(200)
+    expect(read.body.leave).toEqual([{ studentId: child(), reason: 'Sick', note: null }])
     // A declined request doesn't.
     const declined = await parent.post<ApiLeaveRequest>(
       '/api/v1/attendance/leave',
@@ -524,6 +529,26 @@ describe('staff check-in and out (ATT-6)', () => {
         })
       ).status,
     ).toBe(400)
+  })
+
+  it('the office records a leaver’s days up to the last working day, not after', async () => {
+    const leaver = uuidv7()
+    await p.h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, joining_date, status, last_working_day)
+       VALUES ($1, $2, 'T-099', 'Left Teacher', 'teaching', '2020-06-01', 'left', '2026-09-30')`,
+      [leaver, p.h.a.id],
+    )
+    const admin = await p.as('admin')
+    const before = await put(admin, `/api/v1/attendance/staff-days/${leaver}/2026-09-30`, {
+      status: 'absent',
+      reason: 'Last day, on leave',
+    })
+    expect(before.status, JSON.stringify(before.body)).toBe(200)
+    const after = await put(admin, `/api/v1/attendance/staff-days/${leaver}/${TODAY}`, {
+      status: 'absent',
+      reason: 'x',
+    })
+    expect(after.status).toBe(404)
   })
 
   it('reads: the office the whole staff; each person their own days', async () => {

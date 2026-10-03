@@ -217,6 +217,9 @@ describe("the console's Today", () => {
     expect(getTodayAbsentees()).toEqual([{ student: getStudent('stu-rahul'), period: 6 }])
     // A screen without the student's days (the principal's People) still knows who is absent today.
     expect(getTodayAttendance('stu-rahul')).toMatchObject({ status: 'absent', period: 6 })
+    // Anyone else in a marked section is present; a section not marked says nothing.
+    expect(getTodayAttendance('stu-10a-22')).toMatchObject({ status: 'present' })
+    expect(getTodayAttendance('stu-ananya')).toBeUndefined()
     // A paper section's class size comes from its last head count.
     expect(getSectionStrength('sec-9c')).toBe(38)
     // The register screens can open the sections by their API ids.

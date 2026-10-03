@@ -202,7 +202,7 @@ export function attendanceRoutes() {
         const withMorning = period === null || (await mayMark(c, scope, slot))
         // The family's own words (the leave note) go only to someone who may mark it, like the morning's marks; a
         // teacher reading another teacher's period sees that the student is on leave, and why, not the note.
-        const leave: ApprovedLeaveSource = withMorning
+        const leave: ApprovedLeaveSource = (await mayMark(c, scope, slot))
           ? approvedLeave
           : async (s, ids, d) => (await approvedLeave(s, ids, d)).map((l) => ({ ...l, note: null }))
         return openRegister(scope, section, query.date, period, leave, withMorning)

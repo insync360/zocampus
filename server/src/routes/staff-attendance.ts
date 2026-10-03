@@ -95,7 +95,7 @@ export function staffAttendanceRoutes() {
       const day = await withSchoolFor(c, async (scope) => {
         await checkDay(c, scope, date)
         // Someone who has left the school doesn't check in.
-        if (!(await staffMember(scope, staffId))) throw new AppError('forbidden', 'Only current staff check in.')
+        if (!(await staffMember(scope, staffId, date))) throw new AppError('forbidden', 'Only current staff check in.')
         const { before, after } =
           action === 'check_in'
             ? await checkIn(scope, clock, staffId, date)
@@ -132,7 +132,7 @@ export function staffAttendanceRoutes() {
       if (date > clock.todayIST()) throw new AppError('bad_request', "A day that hasn't come can't be recorded.")
       const name = (await findUserById(c.var.deps.db, ctx.actorId))?.name?.trim() || 'School office'
       const day = await withSchoolFor(c, async (scope) => {
-        const member = await staffMember(scope, staffId)
+        const member = await staffMember(scope, staffId, date)
         if (!member) throw new AppError('not_found', 'No such staff member.')
         const { before, after } = await recordStaffDay(scope, clock, staffId, date, input, {
           userId: ctx.actorId,

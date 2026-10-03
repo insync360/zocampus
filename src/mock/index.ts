@@ -579,8 +579,14 @@ export function getTodayAttendance(studentId: string): AttendanceRecord | undefi
   // A screen that loaded today's overview but not the student's days (the principal's People): the overview's
   // absentees say who is absent today, in the same daily view.
   if (api() && !daysKnown(studentId)) {
-    const absent = cachedOverview(today)?.absentees.find((a) => a.studentId === studentId)
+    const overview = cachedOverview(today)
+    const absent = overview?.absentees.find((a) => a.studentId === studentId)
     if (absent) return { id: `day-${studentId}-${today}`, studentId, date: today, status: 'absent', ...(absent.period ? { period: absent.period } : {}) }
+    // Not absent in a section whose morning register is in: present (late or a half day show once the days load).
+    const sectionId = getStudent(studentId)?.sectionId
+    const day = overview?.sections.find((s) => s.sectionId === sectionId)?.morning
+    if (overview && day) return { id: `day-${studentId}-${today}`, studentId, date: today, status: 'present', markedAt: day.markedAt }
+    if (overview || !demoFallback()) return undefined
   }
   return getDailyRecord(studentId, today)
 }
