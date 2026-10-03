@@ -52,6 +52,15 @@ export class DeliveryGoneError extends Error {
   override name = 'DeliveryGoneError'
 }
 
+/**
+ * The channel refused the message for good (a 4xx other than 404/410/429: a bad request, a payload too large, a key
+ * mismatch after a VAPID rotation): trying again won't help, so the sender doesn't. Any other error counts as
+ * transient (a timeout, a network error, 429, a 5xx) and may be retried.
+ */
+export class DeliveryRefusedError extends Error {
+  override name = 'DeliveryRefusedError'
+}
+
 export class LogTransport implements Transport {
   constructor(
     private readonly log: Logger,
@@ -136,7 +145,11 @@ export class WebPushTransport implements Transport {
         typeof status === 'number' ? String(status) : (error as { code?: unknown }).code,
         typeof body === 'string' && body ? `${body.length}-byte answer` : undefined,
       ].filter((x): x is string => typeof x === 'string')
-      throw new Error(`web push failed${detail.length ? ` (${detail.join(', ')})` : ''}`)
+      const message = `web push failed${detail.length ? ` (${detail.join(', ')})` : ''}`
+      if (typeof status === 'number' && status >= 400 && status < 500 && status !== 429) {
+        throw new DeliveryRefusedError(message)
+      }
+      throw new Error(message)
     }
   }
 }

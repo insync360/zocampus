@@ -9,8 +9,11 @@
 //   2. renders each item in its person's language (shared/notifications.ts renderPush) and dispatches one push per
 //      item per device: title, one sentence and the app path, nothing else;
 //   3. deletes the subscriptions the push service said are gone (SendResult.gone: 404 or 410), and releases the items
-//      a delivery failed for otherwise (a push service error or timeout), then throws PushRetryError so the job is
-//      retried and only those items are pushed again. If the dispatch itself fails, every claim is released.
+//      a delivery failed for transiently (a timeout, network error, 429 or 5xx), then throws PushRetryError so the job
+//      is retried and only those items are pushed again. A push the service refused for good (another 4xx, e.g. a 403
+//      after a VAPID key rotation) is logged as failed and not retried. If the dispatch itself fails, every claim is
+//      released. A crash between the claim and the dispatch loses that run's pushes (the items stay in the bell):
+//      chosen over the risk of pushing twice.
 // A retried item may reach a device that already has it; the push carries the item's id as its tag, so the device
 // shows it once.
 import { sql } from 'drizzle-orm'
@@ -108,7 +111,13 @@ export async function pushNotifications(
     }
   }
 
-  let result: { delivered: number; suppressed: number; failed: number; gone: string[]; failures: { tag?: string }[] }
+  let result: {
+    delivered: number
+    suppressed: number
+    failed: number
+    gone: string[]
+    failures: { tag?: string; transient: boolean }[]
+  }
   try {
     result = messages.length
       ? await deps.gateway.dispatch(messages, { scope: { schools: [schoolId] } })
@@ -118,7 +127,15 @@ export async function pushNotifications(
     throw error
   }
 
-  const retry = [...new Set(result.failures.map((f) => f.tag).filter((t): t is string => Boolean(t)))]
+  // Only transient failures are tried again; a push service refusing for good (a 4xx) would refuse every retry too.
+  const retry = [
+    ...new Set(
+      result.failures
+        .filter((f) => f.transient)
+        .map((f) => f.tag)
+        .filter((t): t is string => Boolean(t)),
+    ),
+  ]
   const removed = await withSchool(deps.db, schoolId, async ({ tx }) => {
     if (!result.gone.length) return 0
     const deleted = await tx.execute(

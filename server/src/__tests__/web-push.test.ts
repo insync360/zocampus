@@ -3,7 +3,13 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config'
 import { toPushConfig } from '../messaging/push-config'
-import { DeliveryGoneError, WebPushTransport, type Transmission, type WebPushSend } from '../messaging/transports'
+import {
+  DeliveryGoneError,
+  DeliveryRefusedError,
+  WebPushTransport,
+  type Transmission,
+  type WebPushSend,
+} from '../messaging/transports'
 
 const VAPID = {
   publicKey: `B${'A'.repeat(86)}`,
@@ -75,13 +81,21 @@ describe('WebPushTransport', () => {
     expect((error as Error).message).toBe('web push failed (500)')
   })
 
-  it('a 403 (a VAPID key mismatch after a rotation) is a failure to retry, not a dead subscription', async () => {
+  it('a 403 (a VAPID key mismatch after a rotation) is refused for good, not a dead subscription', async () => {
     const { send } = recording(() =>
       Promise.reject(Object.assign(new Error('Received unexpected response'), { statusCode: 403, body: 'bad jwt' })),
     )
     const error = await new WebPushTransport(VAPID, send).transmit(push()).catch((e: unknown) => e)
     expect(error).not.toBeInstanceOf(DeliveryGoneError)
+    expect(error).toBeInstanceOf(DeliveryRefusedError)
     expect((error as Error).message).toBe('web push failed (403, 7-byte answer)')
+  })
+
+  it.each([429, 500, 503])('a %i is transient (worth retrying)', async (statusCode) => {
+    const { send } = recording(() => Promise.reject(Object.assign(new Error('x'), { statusCode })))
+    const error = await new WebPushTransport(VAPID, send).transmit(push()).catch((e: unknown) => e)
+    expect(error).not.toBeInstanceOf(DeliveryRefusedError)
+    expect(error).not.toBeInstanceOf(DeliveryGoneError)
   })
 
   it('refuses anything but a push with its subscription', async () => {

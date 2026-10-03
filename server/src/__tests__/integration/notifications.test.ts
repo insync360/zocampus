@@ -12,7 +12,7 @@ import { withSchool } from '../../db/school-scope'
 import { loadSchool } from '../../db/seed/load'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { MessageGateway } from '../../messaging/gateway'
-import { DeliveryGoneError, type Transmission, type Transport } from '../../messaging/transports'
+import { DeliveryGoneError, DeliveryRefusedError, type Transmission, type Transport } from '../../messaging/transports'
 import { MemoryAbsenceSource } from '../../notifications/absence-source'
 import { enqueueAbsentAlert, runAbsentAlert } from '../../notifications/absent-alert'
 import { pushNotifications, PushRetryError } from '../../notifications/push'
@@ -550,6 +550,28 @@ describe('the absent alert', () => {
     expect(pending.rows).toEqual([{ pushed_at: null }])
     expect(await runAbsentAlert(pushDeps(), d.id, registerId)).toMatchObject({ notified: 0, items: 1, delivered: 1 })
     expect(pushOutbox()).toHaveLength(1)
+  })
+
+  it('a push the service refuses for good (e.g. 403) is logged as failed and not retried', async () => {
+    const fam = await family(d.id, 9)
+    const parent = await signInParent('push-d', fam.guardians[0]!.phone)
+    await parent.post('/api/v1/push/subscriptions', device(), idem())
+    const registerId = uuidv7()
+    absences.set(d.id, registerId, { date: '2026-09-10', studentIds: [fam.studentId] })
+    const refusing = new MessageGateway({
+      db: h.appDb,
+      transport: { transmit: async () => undefined },
+      channelTransports: {
+        push: { transmit: async () => Promise.reject(new DeliveryRefusedError('web push failed (403)')) },
+      },
+      log: h.runtime.deps.log,
+      now: () => h.runtime.clock.now(),
+    })
+    expect(await runAbsentAlert(pushDeps(refusing), d.id, registerId)).toMatchObject({ failed: 1, removed: 0 })
+    expect((await h.db.pool.query('SELECT pushed_at IS NOT NULL AS done FROM notifications')).rows).toEqual([
+      { done: true },
+    ])
+    expect((await pushLog(d.id)).map((r) => r.status)).toEqual(['failed'])
   })
 
   it('two runs at once push each item once', async () => {

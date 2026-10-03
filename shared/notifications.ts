@@ -93,7 +93,9 @@ export const PUSH_SERVICE_HOSTS: readonly (string | RegExp)[] = [
   'fcm.googleapis.com', // Chrome, Edge on Android, Samsung Internet, Opera
   'updates.push.services.mozilla.com', // Firefox
   'web.push.apple.com', // Safari, iOS 16.4+ home-screen apps
-  /^wns2-[a-z0-9]+\.notify\.windows\.com$/, // Edge on Windows
+  // Edge on Windows: WNS endpoints are issued on wns2-<region> hosts today; older forms (db5p.notify..., bn3p...)
+  // are refused, and would need adding here and in migration 0014's CHECK if Edge ever issues them again.
+  /^wns2-[a-z0-9-]+\.notify\.windows\.com$/,
 ]
 
 export function isPushEndpoint(endpoint: string): boolean {

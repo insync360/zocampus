@@ -50,7 +50,7 @@ import { withSchool } from '../db/school-scope'
 import type { Logger } from '../lib/logger'
 import { uuidv7 } from '../lib/uuid'
 import { maskAddress, maskForLog, maskPushAddress } from './mask'
-import { DeliveryGoneError, type PushTarget, type Transport } from './transports'
+import { DeliveryGoneError, DeliveryRefusedError, type PushTarget, type Transport } from './transports'
 
 export interface OutboundMessage {
   channel: MessageChannel
@@ -96,8 +96,11 @@ export interface SendResult {
   testModes: Record<string, TestMode | null>
   /** Addresses the channel says no longer exist (dead push subscriptions, by id): the sender deletes them. */
   gone: string[]
-  /** Every other failed delivery (address and push tag), so a sender can try those again later. */
-  failures: { to: string; tag: string | undefined }[]
+  /**
+   * Every other failed delivery (address and push tag). `transient`: worth trying again later (a timeout, network
+   * error, 429 or 5xx); false when the channel refused it for good (DeliveryRefusedError).
+   */
+  failures: { to: string; tag: string | undefined; transient: boolean }[]
 }
 
 interface SchoolPolicy {
@@ -299,7 +302,8 @@ export class MessageGateway {
     } catch (error) {
       const gone = error instanceof DeliveryGoneError
       if (gone) result.gone.push(message.to)
-      else result.failures.push({ to: message.to, tag: message.tag })
+      else
+        result.failures.push({ to: message.to, tag: message.tag, transient: !(error instanceof DeliveryRefusedError) })
       this.deps.log[gone ? 'info' : 'error'](
         { err: error, channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
         'outbound message failed',

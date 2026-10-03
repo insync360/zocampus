@@ -924,10 +924,12 @@ Contract: `shared/notifications.ts`. Code: `src/notifications/` (queries, the pu
   Endpoints must be one of the browsers' push service hosts over https (`isPushEndpoint`, exact hosts; the DB CHECK
   mirrors it): the server POSTs to them, so nothing else is accepted.
 - **Delivery.** The sender claims items (`pushed_at` set in one `UPDATE ... RETURNING`, so concurrent runs never push
-  an item twice), the gateway sends pushes 8 at a time, and an item whose push failed for any reason but a dead
-  subscription is released and the job throws `PushRetryError`, so pg-boss retries just those items (a device that
-  already had it shows it once: same tag). A VAPID key rotation makes the push services answer 403 until the device
-  re-subscribes, which the app does on its next load for every device that already allowed notifications.
+  an item twice), the gateway sends pushes 8 at a time, and an item whose push failed transiently (a timeout, network
+  error, 429 or 5xx) is released and the job throws `PushRetryError`, so pg-boss retries just those items (a device
+  that already had it shows it once: same tag). A push the service refuses for good (another 4xx, e.g. 403 after a
+  VAPID key rotation) is logged as failed and not retried; the app re-subscribes devices that already allowed
+  notifications when their subscription changes (on load). A crash between the claim and the dispatch loses that run's
+  pushes (the items stay in the bell), chosen over pushing twice.
 
 **Absent alerts** (`src/notifications/absent-alert.ts`). The job `absent-alert` (`{ schoolId, registerId }`) reads the
 register's date and absent students through the `AbsenceSource` seam (`src/notifications/absence-source.ts`), finds

@@ -35,7 +35,8 @@ export function PushPrompt() {
     if (source !== 'server' || !userId || !granted || (syncedThisLoad && !pending)) return
     syncedThisLoad = true
     usePushPrompt.getState().clear()
-    void enableDevicePush({ ask: false })
+    // After a sign-in always (a new session); on a reload only if the browser's subscription changed (a rotated key).
+    void enableDevicePush({ ask: false, onlyIfChanged: !pending })
   }, [pending, source, userId, granted])
 
   useEffect(() => {
@@ -52,6 +53,8 @@ export function PushPrompt() {
   if (!visible || source !== 'server') return null
 
   async function allow() {
+    // This click subscribes; the granted-permission sync above must not do it a second time.
+    syncedThisLoad = true
     setBusy(true)
     const result = await enableDevicePush()
     setBusy(false)

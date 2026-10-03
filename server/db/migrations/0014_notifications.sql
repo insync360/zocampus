@@ -32,7 +32,7 @@ CREATE TABLE push_subscriptions (
   session_id uuid NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
   -- shared/notifications.ts isPushEndpoint: one of the browsers' push services, https, no user info or port.
   endpoint text NOT NULL CHECK (
-    endpoint ~* '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|wns2-[a-z0-9]+\.notify\.windows\.com)/[!-~]*$'
+    endpoint ~* '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|wns2-[a-z0-9-]+\.notify\.windows\.com)/[!-~]*$'
     AND length(endpoint) <= 1024
   ),
   -- base64url, unpadded: the browser's P-256 key (65 bytes) and auth secret (16 bytes).
@@ -103,7 +103,8 @@ CREATE POLICY notifications_own_update ON notifications AS RESTRICTIVE FOR UPDAT
 -- ── 3. message_log: the absent alert ────────────────────────────────────────────────────────────────────────────────
 
 ALTER TABLE message_log DROP CONSTRAINT message_log_purpose_check;
--- NOT VALID, then VALIDATE: the brief ACCESS EXCLUSIVE lock doesn't cover the scan of existing rows.
+-- NOT VALID, then VALIDATE. In one migration transaction the ACCESS EXCLUSIVE lock still lasts through the scan;
+-- message_log is young and small, so that is brief. A large table would validate in a later migration.
 ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check
   CHECK (purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'absent_alert')) NOT VALID;
 ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;

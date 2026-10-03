@@ -55,7 +55,14 @@ export type EnableResult = 'enabled' | 'blocked' | 'dismissed' | 'unavailable' |
  * `ask: false` it never prompts: it only re-subscribes a device that already has permission.
  */
 export async function enableDevicePush(
-  { ask = true }: { ask?: boolean } = {},
+  {
+    ask = true,
+    onlyIfChanged = false,
+  }: {
+    ask?: boolean
+    /** Skip telling the server when this tab already did for the same subscription (a reload of the same session). */
+    onlyIfChanged?: boolean
+  } = {},
   api: NotificationsApi = notificationsApi,
 ): Promise<EnableResult> {
   if (!pushSupported()) return 'unavailable'
@@ -80,10 +87,32 @@ export async function enableDevicePush(
     subscription ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
     const json = subscription.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) return 'failed'
+    if (onlyIfChanged && lastSynced() === json.endpoint) return 'enabled'
     await api.subscribe({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
+    rememberSynced(json.endpoint)
     return 'enabled'
   } catch {
     return 'failed'
+  }
+}
+
+// The subscription this tab last sent to the server in this session (cleared at sign-out), so reloads don't re-send it.
+const SYNCED = 'school-os-push-synced'
+
+function lastSynced(): string | null {
+  try {
+    return sessionStorage.getItem(SYNCED)
+  } catch {
+    return null
+  }
+}
+
+function rememberSynced(endpoint: string | null): void {
+  try {
+    if (endpoint) sessionStorage.setItem(SYNCED, endpoint)
+    else sessionStorage.removeItem(SYNCED)
+  } catch {
+    // Private mode: the next load just sends it again.
   }
 }
 
@@ -96,6 +125,7 @@ function sameKey(subscription: PushSubscription, key: Uint8Array): boolean {
 
 /** Stops pushes to this device: tells the server, then drops the browser's subscription. Never throws. */
 export async function disableDevicePush(api: NotificationsApi = notificationsApi): Promise<void> {
+  rememberSynced(null)
   try {
     const subscription = await (await registration())?.pushManager.getSubscription()
     if (!subscription) return

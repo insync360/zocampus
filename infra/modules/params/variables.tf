@@ -198,17 +198,17 @@ variable "vapid_subject" {
 }
 
 variable "vapid_private_key" {
-  description = "The VAPID private key (base64url, 32 bytes) matching vapid_public_key. Pass it only as TF_VAR_vapid_private_key on the apply that creates the parameter or bumps vapid_key_version: ephemeral, so it never enters a plan or state. Other applies don't need it (the write-only value is sent only when the version changes)."
+  description = "The VAPID private key (base64url, 32 bytes) matching vapid_public_key. With push on, pass it as TF_VAR_vapid_private_key on every plan and apply (the provider needs a value for the parameter, though it writes it only on create and when vapid_key_version changes): ephemeral, so it never enters a plan or state."
   type        = string
   default     = null
   sensitive   = true
   ephemeral   = true
 
   validation {
-    # Only its shape: applies that don't write it (version unchanged) leave it unset. Creating the parameter without
-    # it fails loudly in the provider (a SecureString needs a value).
-    condition     = var.vapid_private_key == null || can(regex("^[A-Za-z0-9_-]{42,44}$", var.vapid_private_key))
-    error_message = "vapid_private_key must be a base64url P-256 private key (43 characters)."
+    # Required whenever push is on: aws_ssm_parameter needs one of value / value_wo on every plan, and failing here
+    # says why (the provider's own error wouldn't).
+    condition     = var.vapid_public_key == null || (var.vapid_private_key != null && can(regex("^[A-Za-z0-9_-]{42,44}$", var.vapid_private_key)))
+    error_message = "With vapid_public_key set, pass the matching private key as TF_VAR_vapid_private_key (base64url, 43 characters)."
   }
 }
 
