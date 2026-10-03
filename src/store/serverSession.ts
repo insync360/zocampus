@@ -2,6 +2,7 @@
 // fetch client (TanStack Query arrives in Prompt 9). Signing out ends the server session too.
 import type { MeResponse } from '@shared/auth'
 import { api, ApiError } from '@/lib/api'
+import { authApi } from '@/lib/authApi'
 import { ROLE_PROFILES, useSession } from './session'
 
 /**
@@ -26,7 +27,7 @@ export async function refreshServerSession(): Promise<MeResponse | null> {
 /** Signs out here and, for a real session, on the server. */
 export async function signOutEverywhere(): Promise<void> {
   if (useSession.getState().source === 'server') {
-    await api.post('/v1/auth/sign-out').catch(() => undefined)
+    await authApi.signOut().catch(() => undefined)
   }
   useSession.getState().signOut()
 }

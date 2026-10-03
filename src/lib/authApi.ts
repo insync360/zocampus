@@ -15,13 +15,13 @@ export function currentDevice(): Device {
 }
 
 /** Writes need the CSRF cookie, which any API GET sets: get it first if it's missing, and retry once if refused. */
-async function write<T>(path: string, body?: unknown): Promise<T> {
-  if (!readCsrfCookie()) await api.get('/v1/auth/school').catch(() => undefined)
+async function write<T>(path: string, body?: unknown, primer = '/v1/auth/school'): Promise<T> {
+  if (!readCsrfCookie()) await api.get(primer).catch(() => undefined)
   try {
     return await api.post<T>(path, body)
   } catch (error) {
     if (error instanceof ApiError && error.code === 'csrf_failed') {
-      await api.get('/v1/auth/school').catch(() => undefined)
+      await api.get(primer).catch(() => undefined)
       return api.post<T>(path, body)
     }
     throw error
@@ -49,14 +49,13 @@ export const authApi = {
   acceptInvite: (token: string, password: string) =>
     write<SignInResult>('/v1/auth/invites/accept', { token, password, remember: false, device: currentDevice() }),
   switchRole: (role: SchoolRole) => write<SignInResult>('/v1/auth/switch-role', { role }),
+  signOut: () => write<{ status: 'signed_out' }>('/v1/auth/sign-out'),
 
   platformMe: () => api.get<PlatformMeResponse>('/platform/me'),
-  platformSignIn: async (email: string, password: string) => {
-    if (!readCsrfCookie()) await api.get('/platform/me').catch(() => undefined)
-    return api.post<{ status: 'totp_required' }>('/platform/auth/sign-in', { email, password })
-  },
-  platformTotp: (code: string) => api.post<{ status: 'signed_in' }>('/platform/auth/totp', { code }),
-  platformSignOut: () => api.post<{ status: 'signed_out' }>('/platform/auth/sign-out'),
+  platformSignIn: (email: string, password: string) =>
+    write<{ status: 'totp_required' }>('/platform/auth/sign-in', { email, password }, '/platform/me'),
+  platformTotp: (code: string) => write<{ status: 'signed_in' }>('/platform/auth/totp', { code }, '/platform/me'),
+  platformSignOut: () => write<{ status: 'signed_out' }>('/platform/auth/sign-out', undefined, '/platform/me'),
 }
 
 /**

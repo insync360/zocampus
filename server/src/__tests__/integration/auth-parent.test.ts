@@ -1,6 +1,7 @@
 // Parents: phone + code, end to end against Postgres (AUTH-1, AUTH-2, AUTH-6), plus CSRF and the cross-school rules.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { MeResponse } from '@shared/auth'
+import { deleteExpiredAuth } from '../../auth/cleanup'
 import type { RateLimitStore } from '../../http/rate-limit'
 import { TEST_NOW } from '../helpers'
 import { auditActions, Browser, createAuthHarness, DAY_MS, lastCode, type Harness } from './auth-harness'
@@ -272,6 +273,73 @@ describe('parent sign-in with a code', () => {
   })
 })
 
+describe('in parallel', () => {
+  it('ten wrong codes at once get no more than five tries, and then the number is locked', async () => {
+    const browser = new Browser(h.app, 'auth-a')
+    await browser.open()
+    await browser.post('/api/v1/auth/otp/request', { phone: h.phoneA })
+    const right = lastCode(h, h.phoneA)!
+    const wrong = right === '000000' ? '111111' : '000000'
+    const replies = await Promise.all(
+      Array.from({ length: 10 }, () => browser.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code: wrong })),
+    )
+    const codes = replies.map((r) => (r.body as { error: { code: string } }).error.code)
+    expect(codes.filter((c) => c === 'invalid_code').length).toBeLessThanOrEqual(5)
+    expect(codes.filter((c) => c === 'account_locked').length).toBeGreaterThanOrEqual(5)
+    const { rows } = await h.db.pool.query('SELECT max(attempts)::int AS n FROM otp_challenges')
+    expect(rows[0].n).toBeLessThanOrEqual(5)
+    expect((await browser.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code: right })).body).toMatchObject({
+      error: { code: 'account_locked' },
+    })
+  })
+
+  it('the same right code sent twice at once signs in once', async () => {
+    const one = new Browser(h.app, 'auth-a')
+    const two = new Browser(h.app, 'auth-a')
+    await one.open()
+    await two.open()
+    await one.post('/api/v1/auth/otp/request', { phone: h.phoneA })
+    const code = lastCode(h, h.phoneA)!
+    const replies = await Promise.all([
+      one.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code }),
+      two.post('/api/v1/auth/otp/verify', { phone: h.phoneA, code }),
+    ])
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 401])
+  })
+})
+
+describe('with school addresses (production)', () => {
+  it('the root address holds no school session, and even one school goes through the ticket', async () => {
+    const auth = h.runtime.deps.config.auth
+    const browser = new Browser(h.app, 'auth-a')
+    await signInParent(browser, h.phoneA)
+    auth.schoolBaseDomain = 'schoolos.test'
+    try {
+      const atRoot = new Browser(h.app)
+      for (const [k, v] of browser.cookies) atRoot.cookies.set(k, v)
+      expect((await atRoot.get('/api/v1/me', { headers: { host: 'schoolos.test' }, school: null })).status).toBe(401)
+      expect((await atRoot.get('/api/v1/me', { headers: { host: 'auth-a.schoolos.test' }, school: null })).status).toBe(
+        200,
+      )
+      expect((await atRoot.get('/api/v1/me', { headers: { host: 'auth-b.schoolos.test' }, school: null })).status).toBe(
+        401,
+      )
+      const root = new Browser(h.app)
+      await root.get('/api/v1/auth/school', { headers: { host: 'schoolos.test' } })
+      await root.post('/api/v1/auth/otp/request', { phone: h.phoneB }, { headers: { host: 'schoolos.test' } })
+      const r = await root.post(
+        '/api/v1/auth/otp/verify',
+        { phone: h.phoneB, code: lastCode(h, h.phoneB) },
+        { headers: { host: 'schoolos.test' } },
+      )
+      expect(r.body).toMatchObject({ status: 'choose_school', schools: [{ subdomain: 'auth-b' }] })
+      expect(root.cookies.has('sos_session')).toBe(false)
+    } finally {
+      auth.schoolBaseDomain = undefined
+    }
+  })
+})
+
 describe('across schools', () => {
   it("a parent of school A gets nothing at school B's address", async () => {
     // Asking B for a code with A's number: the usual answer, but nothing is sent.
@@ -343,5 +411,32 @@ describe('across schools', () => {
       `SELECT realm, actor_type, action FROM platform_audit WHERE action = 'auth.sign_in_failed'`,
     )
     expect(rows).toContainEqual({ realm: 'school', actor_type: 'system', action: 'auth.sign_in_failed' })
+  })
+})
+
+describe('cleanup', () => {
+  it('the hourly job deletes sessions, codes and lockouts a day after they ended, and nothing live', async () => {
+    const browser = new Browser(h.app, 'auth-a')
+    await signInParent(browser, h.phoneA)
+    const count = async () =>
+      (
+        await h.db.pool.query(
+          `SELECT (SELECT count(*) FROM sessions)::int AS s, (SELECT count(*) FROM otp_challenges)::int AS o`,
+        )
+      ).rows[0]
+    const now = h.runtime.clock.now()
+    const live = await count()
+    expect(await deleteExpiredAuth(h.runtime.deps.db, now)).toMatchObject({ sessions: expect.any(Number) })
+    // Everything from this test is still live (or ended less than a day ago).
+    const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM sessions WHERE expires_at > $1', [now])
+    expect(rows[0].n).toBeGreaterThan(0)
+    expect((await count()).s).toBeGreaterThan(0)
+    expect(live.o).toBeGreaterThan(0)
+    // A year and a day later, this session and its code are gone.
+    const later = new Date(now.getTime() + 367 * DAY_MS)
+    await deleteExpiredAuth(h.runtime.deps.db, later)
+    const after = await h.db.pool.query('SELECT count(*)::int AS n FROM sessions WHERE created_at >= $1', [now])
+    expect(after.rows[0].n).toBe(0)
+    expect((await browser.get('/api/v1/me')).status).toBe(401)
   })
 })

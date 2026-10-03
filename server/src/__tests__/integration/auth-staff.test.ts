@@ -156,6 +156,78 @@ describe('staff sign-in with a password', () => {
   })
 })
 
+describe('sessions that stop being entitled', () => {
+  it('ten wrong passwords at once get no more than five tries', async () => {
+    const browser = new Browser(h.app, 'auth-a')
+    await browser.open()
+    const replies = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        browser.post('/api/v1/auth/password/sign-in', { identifier: officeEmail, password: 'wrong password!' }),
+      ),
+    )
+    const codes = replies.map((r) => (r.body as { error: { code: string } }).error.code)
+    expect(codes.filter((c) => c === 'invalid_credentials').length).toBeLessThanOrEqual(5)
+    expect((await signIn(browser, officeEmail)).body).toMatchObject({ error: { code: 'account_locked' } })
+  })
+
+  it('the email and the phone of one account share its 5 tries', async () => {
+    const { rows } = await h.db.pool.query('SELECT phone FROM users WHERE email = $1', [officeEmail])
+    const browser = new Browser(h.app, 'auth-a')
+    for (let i = 0; i < 3; i++) await signIn(browser, officeEmail, 'wrong password!')
+    for (let i = 0; i < 2; i++) await signIn(browser, rows[0].phone, 'wrong password!')
+    expect((await signIn(browser, rows[0].phone)).body).toMatchObject({ error: { code: 'account_locked' } })
+  })
+
+  it('a disabled person, or one whose role was removed, is signed out on the next request', async () => {
+    const browser = new Browser(h.app, 'auth-a')
+    await signIn(browser, principalEmail)
+    await browser.post('/api/v1/auth/switch-role', { role: 'teacher' })
+    expect((await browser.get('/api/v1/me')).status).toBe(200)
+    await h.db.pool.query(
+      `DELETE FROM user_roles WHERE role = 'teacher' AND user_id = (SELECT id FROM users WHERE email = $1)`,
+      [principalEmail],
+    )
+    expect((await browser.get('/api/v1/me')).status).toBe(401)
+    await seedSchoolUsers(h.appDb, h.a.id, [{ name: 'x', email: principalEmail, roles: ['teacher'] }], {
+      hasher: h.runtime.deps.auth.hasher,
+    })
+    const again = new Browser(h.app, 'auth-a')
+    await signIn(again, principalEmail)
+    await h.db.pool.query('UPDATE users SET disabled_at = now() WHERE email = $1', [principalEmail])
+    try {
+      expect((await again.get('/api/v1/me')).status).toBe(401)
+      expect((await signIn(new Browser(h.app, 'auth-a'), principalEmail)).status).toBe(401)
+    } finally {
+      await h.db.pool.query('UPDATE users SET disabled_at = NULL WHERE email = $1', [principalEmail])
+    }
+  })
+
+  it('when the school starts requiring TOTP, admin sessions without it stop, and switching into admin is refused', async () => {
+    await seedSchoolUsers(h.appDb, h.a.id, [{ name: 'x', email: officeEmail, roles: ['teacher'] }], {
+      hasher: h.runtime.deps.auth.hasher,
+    })
+    const admin = new Browser(h.app, 'auth-a')
+    expect((await signIn(admin, officeEmail)).body).toMatchObject({ activeRole: 'admin' })
+    const teacher = new Browser(h.app, 'auth-a')
+    await signIn(teacher, officeEmail)
+    await teacher.post('/api/v1/auth/switch-role', { role: 'teacher' })
+    await withSchool(h.appDb, h.a.id, ({ tx }) =>
+      tx.execute(sql`UPDATE schools SET settings = '{"auth":{"requireTotpForAdminAndAccountant":true}}'`),
+    )
+    try {
+      expect((await admin.get('/api/v1/me')).status).toBe(401)
+      expect((await teacher.get('/api/v1/me')).status).toBe(200)
+      expect((await teacher.post('/api/v1/auth/switch-role', { role: 'admin' })).status).toBe(403)
+    } finally {
+      await withSchool(h.appDb, h.a.id, ({ tx }) => tx.execute(sql`UPDATE schools SET settings = '{}'`))
+      await h.db.pool.query(
+        `DELETE FROM user_roles WHERE role = 'teacher' AND user_id = (SELECT id FROM users WHERE email = $1)`,
+        [officeEmail],
+      )
+    }
+  })
+})
+
 describe('switching roles', () => {
   it('switches among the real roles only, with a new token each time', async () => {
     const browser = new Browser(h.app, 'auth-a')

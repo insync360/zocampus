@@ -121,8 +121,12 @@ function ParentSignIn({ t }: { t: TFunction<'auth'> }) {
     try {
       const result: SignInResult = await authApi.verifyCode(phone, code)
       if (result.status === 'choose_school') {
-        setChoices({ ticket: result.ticket, schools: result.schools })
-        setStep('pick')
+        // One school: straight to its address (the session starts there); several: the picker.
+        if (result.schools.length === 1) window.location.assign(schoolAddress(result.schools[0]!.subdomain, result.ticket))
+        else {
+          setChoices({ ticket: result.ticket, schools: result.schools })
+          setStep('pick')
+        }
       } else await finish(t, navigate)
     } catch (e) {
       setError(authErrorText(t, e))

@@ -1,15 +1,18 @@
 // Request middleware for sign-in: CSRF protection, the school session (authenticate) and the guard routes use
 // (requireSession). The platform team's equivalents are in platform.ts.
 import type { Context, MiddlewareHandler } from 'hono'
-import type { SchoolRole, SignInMethod } from '@shared/auth'
+import { sql } from 'drizzle-orm'
+import { TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInMethod } from '@shared/auth'
+import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { clearCookie, readCookie, writeCookie } from './cookies'
 import { newToken, sameHash } from './crypto'
 import { schoolOfRequest, SIGN_IN_STATES } from './school-context'
-import { createSession, findSession, touchSession, type Device, type SessionRow } from './sessions'
+import { createSession, findSession, revokeSession, touchSession, type Device, type SessionRow } from './sessions'
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const CSRF_COOKIE_MS = 365 * 24 * 3600 * 1000
 
 /**
  * CSRF protection for cookie-authenticated writes. Two layers:
@@ -27,7 +30,8 @@ export function csrfProtection(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const { auth } = c.var.deps.config
     const cookie = readCookie(c, auth, 'csrf')
-    if (!cookie) writeCookie(c, auth, 'csrf', newToken())
+    // As long-lived as the longest session, so a browser restart doesn't leave a signed-in person without one.
+    if (!cookie) writeCookie(c, auth, 'csrf', newToken(), new Date(c.var.deps.clock.now().getTime() + CSRF_COOKIE_MS))
     if (UNSAFE.has(c.req.method)) {
       const origin = c.req.header('origin')
       if (origin && !originAllowed(c, origin)) {
@@ -66,7 +70,7 @@ export function authenticate(): MiddlewareHandler<AppEnv> {
     if (token) {
       const now = clock.now()
       const row = await findSession(db, token, now)
-      if (row && (await atOwnSchool(c, row))) {
+      if (row && (await atOwnSchool(c, row)) && (await stillEntitled(c, row))) {
         if (row.state === 'mfa_pending') c.set('pendingSession', row)
         else {
           const live = await touchSession(db, row, now)
@@ -81,10 +85,31 @@ export function authenticate(): MiddlewareHandler<AppEnv> {
 async function atOwnSchool(c: Context<AppEnv>, row: SessionRow): Promise<boolean> {
   try {
     const school = await schoolOfRequest(c)
-    return !school || (school.id === row.schoolId && SIGN_IN_STATES.has(school.lifecycleState))
+    // The root address holds no school sessions once schools have addresses (production); locally it has to.
+    if (!school) return !c.var.deps.config.auth.schoolBaseDomain
+    return school.id === row.schoolId && SIGN_IN_STATES.has(school.lifecycleState)
   } catch {
     return false // an unknown school address
   }
+}
+
+/**
+ * A session keeps working only while its person still holds the role it is in, and, for admin and accountant at a
+ * school that requires an authenticator, only if this session passed one. So removing a role, or turning the
+ * school's requirement on, takes effect on the next request, not at the session's end.
+ */
+async function stillEntitled(c: Context<AppEnv>, row: SessionRow): Promise<boolean> {
+  if (row.state === 'mfa_pending') return true
+  const { held, requiresTotp } = await withSchool(c.var.deps.db, row.schoolId, async ({ tx }) => {
+    const result = await tx.execute<{ held: boolean; requires_totp: boolean }>(
+      sql`SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = ${row.userId} AND role = ${row.activeRole}) AS held,
+                 coalesce((SELECT settings -> 'auth' ->> 'requireTotpForAdminAndAccountant' FROM schools) = 'true', false)
+                   AS requires_totp`,
+    )
+    return { held: result.rows[0]!.held, requiresTotp: result.rows[0]!.requires_totp }
+  })
+  if (!held) return false
+  return !(requiresTotp && TOTP_ELIGIBLE_ROLES.includes(row.activeRole) && !row.mfaVerifiedAt)
 }
 
 function bindSession(c: Context<AppEnv>, row: SessionRow) {
@@ -128,6 +153,9 @@ export async function startSession(
   },
 ): Promise<SessionRow> {
   const { db, clock } = c.var.deps
+  // Signing in again replaces this browser's previous session rather than leaving it alive behind the new cookie.
+  const previous = c.var.session ?? c.var.pendingSession
+  if (previous) await revokeSession(db, previous.id, clock.now())
   const { token, row } = await createSession(db, { ...input, now: clock.now() })
   setSessionCookie(c, token, row)
   if (row.state === 'active') bindSession(c, row)

@@ -59,6 +59,8 @@ export class LogOtpSender implements OtpSender {
     private readonly log: Logger,
     private readonly outbox?: DevOutbox,
     private readonly now: () => Date = () => new Date(),
+    /** False in production unless AUTH_LOG_CODES=true (staging): the code and link are then left out. */
+    private readonly logCodes = true,
   ) {}
 
   async deliver(message: OutgoingMessage): Promise<void> {
@@ -68,10 +70,11 @@ export class LogOtpSender implements OtpSender {
         channel: message.channel,
         recipient: maskAddress(message.to),
         purpose: message.purpose,
-        devCode: message.code,
-        devLink: message.link,
+        ...(this.logCodes ? { devCode: message.code, devLink: message.link } : {}),
       },
-      'one-time message (log sender; no SMS or email is sent)',
+      this.logCodes
+        ? 'one-time message (log sender; no SMS or email is sent)'
+        : 'one-time message NOT delivered: no sender is configured (AUTH_LOG_CODES is off)',
     )
     this.outbox?.add(message, this.now())
   }

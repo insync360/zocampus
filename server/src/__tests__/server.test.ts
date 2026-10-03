@@ -80,7 +80,9 @@ describe('createShutdown', () => {
     release()
     expect(await slow).toEqual({ status: 200, body: { finished: true } })
     await done
-    expect(events).toEqual(['slow request answered', 'close (in flight: 0)'])
+    // The guarantee is that resources close only once nothing is in flight. When the client's own callback runs
+    // relative to that is up to its event loop (under a loaded test run it can come second), so it isn't asserted.
+    expect([...events].sort()).toEqual(['close (in flight: 0)', 'slow request answered'])
     expect(exits).toEqual([0])
     expect(logs.map((l) => l.msg)).toEqual(
       expect.arrayContaining(['shutting down: no new connections, draining requests', 'shutdown complete']),

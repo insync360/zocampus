@@ -1,5 +1,6 @@
 // Wires the real dependencies together: pool, Drizzle, stores, jobs, migrations list, error reporter. Used by
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
+import { deleteExpiredAuth } from './auth/cleanup'
 import { createAuthDeps } from './auth/deps'
 import type { Config } from './config'
 import { createDatabase, createPool } from './db/pool'
@@ -67,7 +68,7 @@ export function createRuntime({
   const jobs = createJobs({
     connectionString: config.databaseUrl,
     log,
-    jobs: recurringJobs({ clock, stores }),
+    jobs: recurringJobs({ clock, stores, authCleanup: (now) => deleteExpiredAuth(db, now) }),
     schema: jobsSchema,
   })
   const deps: AppDeps = {

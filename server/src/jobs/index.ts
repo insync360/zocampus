@@ -34,16 +34,20 @@ export interface RecurringJob extends JobSchedule {
 export const JOB_SCHEDULES = {
   idempotencyCleanup: { name: 'idempotency-cleanup', cron: '0 * * * *' }, // hourly
   rateLimitCleanup: { name: 'rate-limit-cleanup', cron: '30 * * * *' }, // hourly, offset from the one above
+  authCleanup: { name: 'auth-cleanup', cron: '45 * * * *' }, // hourly: ended sessions, codes and lockouts
 } as const satisfies Record<string, JobSchedule>
 
 export interface JobDeps {
   clock: Clock
   stores: { idempotency: IdempotencyStore; rateLimit: RateLimitStore }
+  /** Deletes ended sign-in rows (src/auth/cleanup.ts). */
+  authCleanup?: (now: Date) => Promise<Record<string, number>>
 }
 
 /** The recurring jobs this build runs. */
-export function recurringJobs({ clock, stores }: JobDeps): RecurringJob[] {
+export function recurringJobs({ clock, stores, authCleanup }: JobDeps): RecurringJob[] {
   return [
+    ...(authCleanup ? [{ ...JOB_SCHEDULES.authCleanup, run: async () => authCleanup(clock.now()) }] : []),
     {
       ...JOB_SCHEDULES.idempotencyCleanup,
       run: async () => ({ deleted: await stores.idempotency.deleteExpired(clock.now()) }),

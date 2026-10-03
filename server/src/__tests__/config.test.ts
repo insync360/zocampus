@@ -24,6 +24,7 @@ describe('loadConfig', () => {
         schoolBaseDomain: undefined,
         secureCookies: false,
         devSchoolOverride: true,
+        logCodes: true,
       },
     })
   })
@@ -104,6 +105,7 @@ describe('loadConfig in production', () => {
     TRUSTED_PROXY_HOPS: '2',
     IP_HASH_SECRET: 'p'.repeat(32),
     AUTH_SECRET: 'q'.repeat(32),
+    SCHOOL_BASE_DOMAIN: 'schoolos.in',
   }
 
   it('accepts a complete production configuration', () => {
@@ -157,8 +159,12 @@ describe('loadConfig in production', () => {
       schoolBaseDomain: 'schoolos.in',
       secureCookies: true,
       devSchoolOverride: false,
+      // Codes stay out of production logs unless staging asks for them.
+      logCodes: false,
     })
+    expect(loadConfig({ ...prod, AUTH_LOG_CODES: 'true' }).auth.logCodes).toBe(true)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: 'not a domain' })).toThrow(/SCHOOL_BASE_DOMAIN/)
+    expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: undefined })).toThrow(/SCHOOL_BASE_DOMAIN: is required/)
   })
 
   it('never echoes the secret in the error', () => {

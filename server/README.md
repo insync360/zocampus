@@ -72,7 +72,8 @@ problem (never the values). Empty values count as unset.
 | `TEST_APP_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL` | `app_user`, `platform_app` on the test db | the roles the integration tests run the app as                                                                                                                                                                                                                        |
 | `AUTH_SECRET`                                         | dev key                                   | sign-in keys (code and phone HMACs, TOTP-secret encryption) are derived from it. **Required in production, at least 32 bytes, never the dev key** (a SecureString under `/school-os/<env>/app/`; Terraform doesn't create it yet)                                     |
 | `AUTH_SECRET_PREVIOUS`                                | unset                                     | comma-separated old `AUTH_SECRET`s during a rotation, so TOTP secrets encrypted under them still decrypt                                                                                                                                                              |
-| `SCHOOL_BASE_DOMAIN`                                  | unset                                     | `<school>.<SCHOOL_BASE_DOMAIN>` picks the school before sign-in. Unset locally, where `?school=` or `X-School` does (development and tests only)                                                                                                                      |
+| `SCHOOL_BASE_DOMAIN`                                  | unset                                     | `<school>.<SCHOOL_BASE_DOMAIN>` picks the school before sign-in. **Required in production.** Unset locally, where `?school=` or `X-School` does (development and tests only)                                                                                          |
+| `AUTH_LOG_CODES`                                      | unset                                     | `true` lets the log sender write codes and invite links to the log in production (staging only, until Prompt 21's adapters). Always on in development and tests                                                                                                       |
 | `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only, development only: the local demo sign-ins (see "Sign-in")                                                                                                                                                                                             |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
@@ -359,7 +360,13 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   through `school_by_subdomain(text)`. At the root address, a parent whose number is at two schools verifies the code
   and then picks a school with a single-use 5-minute ticket (`/otp/choose-school`, at the chosen school's address).
   `schools_for_phone(text)` lists those schools; before the code is verified it only decides whether to send one.
-  Staff sign in at their school's address only. A session counts only at its own school's address.
+  Staff sign in at their school's address only. A session counts only at its own school's address; with school
+  addresses (production) the root address holds no school session, so even a single school's parent finishes at the
+  school's address with a ticket.
+- **Still entitled, every request.** A session stops working on the next request when its person is disabled, no
+  longer holds the role it is in, or is admin or accountant at a school that now requires an authenticator the session
+  didn't pass (switching into such a role is refused the same way). Signing in again ends the browser's previous
+  session.
 - **Secrets at rest.** Sessions store `sha256(token)`; the cookie holds the 32-byte token. Codes are stored as an
   HMAC-SHA256 under a key derived from `AUTH_SECRET`, single use, 5 minutes, 5 tries. Phones and sign-in names appear
   only as HMACs in challenges and lockouts. Passwords: scrypt N=2^15, r=8, p=3 (OWASP's 32 MiB setting; the parameters
@@ -373,7 +380,9 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   (`invalid_code`, `invalid_credentials`).
 - **Limits, failing closed:** codes 3 per number per 15 minutes and 10 a day; per IP (an HMAC) 20 per 15 minutes and
   100 a day; checking codes and passwords 30 per IP per 15 minutes. 5 failures in a row lock the number, sign-in name,
-  authenticator or platform account for 15 minutes (`auth_lockouts`).
+  account (its email and phone share the count), authenticator or platform account for 15 minutes (`auth_lockouts`).
+  Each check reserves its attempt under a row lock before comparing (and a code's try is claimed on the challenge
+  first), so parallel requests get no more tries than sequential ones.
 - **Audit:** every sign-in, failure, lockout, reset, role switch, sign-out, invite and authenticator set-up goes to the
   school's `audit_log`, or to `platform_audit` before a school is known and for the platform team. No phones, emails or
   codes in them.
@@ -396,8 +405,10 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   `otp_challenges` carry a `school_id`, so they are on the leak suite's `NOT_SCHOOL_TABLES` with that reason.
   `platform_users` and `platform_sessions` are reachable only by `platform_app`.
 - **Messages:** `OtpSender` (`src/auth/otp-sender.ts`). `LogOtpSender` writes the code to the log at info with the
-  phone masked ("code from the log" on staging) and, outside production, to `/api/dev/outbox`. The WhatsApp and SMS
-  adapters arrive in Prompt 21.
+  phone masked and, outside production, to `/api/dev/outbox`. In production (staging included) codes and invite links
+  are logged only with `AUTH_LOG_CODES=true` ("code from the log" on staging); otherwise nothing is delivered and the
+  log says so, because whoever reads logs could otherwise sign in as anyone. The WhatsApp and SMS adapters arrive in
+  Prompt 21.
 - **Local demo sign-ins** (`npm run db:seed` with the `.env.example` values): Priya, Meera, Ramesh (admin and
   counsellor), Shalini and Mary with their email from `server/db/seed/aarambh.json` and `DEMO_STAFF_PASSWORD`; Suresh
   with `+91 98450 22187` and the code from the log or the outbox; the platform owner `DEMO_PLATFORM_EMAIL` with
@@ -450,10 +461,11 @@ pg-boss runs inside the API process on both servers and makes sure each schedule
 (`src/jobs/index.ts`). Queues retry 5 times with exponential backoff (30 s up to 1 h), and finished jobs, failed ones
 included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, scheduled in IST:
 
-| Job                   | When        | What                             |
-| --------------------- | ----------- | -------------------------------- |
-| `idempotency-cleanup` | hourly, :00 | deletes expired idempotency keys |
-| `rate-limit-cleanup`  | hourly, :30 | deletes ended rate-limit windows |
+| Job                   | When        | What                                                                                      |
+| --------------------- | ----------- | ----------------------------------------------------------------------------------------- |
+| `idempotency-cleanup` | hourly, :00 | deletes expired idempotency keys                                                          |
+| `rate-limit-cleanup`  | hourly, :30 | deletes ended rate-limit windows                                                          |
+| `auth-cleanup`        | hourly, :45 | deletes sessions, codes and lockouts a day after they ended (platform sessions: Prompt 7) |
 
 Keep pg-boss's `persistQueueStats` off in the app: its `queue_stats` table is partitioned by day, and the running
 instance creates and drops those partitions, which `app_user` can't (no DDL). Turning it on needs that upkeep moved

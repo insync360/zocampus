@@ -1,8 +1,12 @@
 // Account lockout (AUTH-6): 5 failed attempts in a row (within 15 minutes) lock the subject for 15 minutes. A subject
 // is an HMAC of what was attacked: a phone ("phone:+91..."), a sign-in name ("login:..."), an authenticator
-// ("totp:<user id>"), a platform account. Success clears the count. Everything is in Postgres (auth_lockouts), so a
-// database the API can't reach fails the sign-in itself: lockouts fail closed by construction.
-import { eq, sql } from 'drizzle-orm'
+// ("totp:<user id>"), a platform account. Everything is in Postgres (auth_lockouts), so a database the API can't reach
+// fails the sign-in itself: lockouts fail closed by construction.
+//
+// Every check *reserves* its attempt first, counting it as a failure under a row lock, and success clears the count.
+// So requests sent in parallel can't each pass a "not locked" check before any of them records its failure: the
+// sixth of them finds the lock, however they interleave.
+import { eq } from 'drizzle-orm'
 import type { Database } from '../db/pool'
 import { authLockouts } from '../db/auth-schema'
 import { AppError } from '../lib/errors'
@@ -18,36 +22,37 @@ export function lockedError(until: Date, now: Date): AppError {
   })
 }
 
-/** Throws account_locked while the subject is locked. */
+/** Throws account_locked while the subject is locked (read only: asking for a new code). */
 export async function assertNotLocked(db: Database, subjectHash: string, now: Date): Promise<void> {
   const [row] = await db.select().from(authLockouts).where(eq(authLockouts.subjectHash, subjectHash))
   if (row?.lockedUntil && row.lockedUntil > now) throw lockedError(row.lockedUntil, now)
 }
 
-/** Records one failure. Returns true when this failure locked the subject. */
-export async function recordFailure(db: Database, subjectHash: string, now: Date): Promise<boolean> {
+/**
+ * Reserves one attempt: throws account_locked if the subject is locked; otherwise counts the attempt as a failure
+ * (cleared by clearFailures on success) and returns whether this attempt is the one that locks the subject.
+ */
+export async function reserveAttempt(db: Database, subjectHash: string, now: Date): Promise<{ locks: boolean }> {
   const windowStart = new Date(now.getTime() - FAILURE_WINDOW_MS)
-  const t = authLockouts
-  const [row] = await db
-    .insert(t)
-    .values({ subjectHash, failures: 1, lastFailureAt: now, lockedUntil: null })
-    .onConflictDoUpdate({
-      target: t.subjectHash,
-      set: {
-        // A failure long after the last one (or after a lock ended) starts a new run.
-        failures: sql`CASE WHEN ${t.lastFailureAt} <= ${windowStart} OR ${t.lockedUntil} IS NOT NULL
-                      THEN 1 ELSE ${t.failures} + 1 END`,
+  return db.transaction(async (tx) => {
+    const t = authLockouts
+    await tx.insert(t).values({ subjectHash, failures: 0, lastFailureAt: now, lockedUntil: null }).onConflictDoNothing()
+    const [row] = await tx.select().from(t).where(eq(t.subjectHash, subjectHash)).for('update')
+    if (row!.lockedUntil && row!.lockedUntil > now) throw lockedError(row!.lockedUntil, now)
+    // A failure long after the last one, or after a lock ended, starts a new run.
+    const fresh = row!.lockedUntil !== null || row!.lastFailureAt <= windowStart
+    const failures = (fresh ? 0 : row!.failures) + 1
+    const locks = failures >= MAX_FAILURES
+    await tx
+      .update(t)
+      .set({
+        failures: locks ? 0 : failures,
         lastFailureAt: now,
-        lockedUntil: null,
-      },
-    })
-    .returning({ failures: t.failures })
-  if ((row?.failures ?? 0) < MAX_FAILURES) return false
-  await db
-    .update(t)
-    .set({ lockedUntil: new Date(now.getTime() + LOCK_MS), failures: 0 })
-    .where(eq(t.subjectHash, subjectHash))
-  return true
+        lockedUntil: locks ? new Date(now.getTime() + LOCK_MS) : null,
+      })
+      .where(eq(t.subjectHash, subjectHash))
+    return { locks }
+  })
 }
 
 export async function clearFailures(db: Database, subjectHash: string): Promise<void> {

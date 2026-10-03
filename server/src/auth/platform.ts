@@ -14,7 +14,7 @@ import { auditPlatform } from './audit'
 import { clearCookie, readCookie, writeCookie } from './cookies'
 import { decryptSecret, hashToken, newToken, verifyTotp } from './crypto'
 import { limitVerify } from './limits'
-import { assertNotLocked, clearFailures, recordFailure } from './lockout'
+import { clearFailures, reserveAttempt } from './lockout'
 import { normalizeEmail } from './phone'
 import { LIFETIMES } from './sessions'
 
@@ -88,11 +88,11 @@ export async function platformSignIn(c: Context<AppEnv>, input: { email: string;
   const email = normalizeEmail(input.email) ?? input.email.trim().toLowerCase()
   const subject = auth.secrets.subjectHash(`platform:${email}`)
   const now = clock.now()
-  await assertNotLocked(appDb, subject, now)
+  const { locks } = await reserveAttempt(appDb, subject, now)
   const [user] = await withPlatform(db, (tx) => tx.select().from(platformUsers).where(eq(platformUsers.email, email)))
   const check = await auth.hasher.verify(user?.passwordHash ?? null, input.password)
   if (!user || !check.ok || user.disabledAt) {
-    const locked = await recordFailure(appDb, subject, now)
+    const locked = locks
     await auditPlatform(c, db, {
       action: 'auth.sign_in_failed',
       platformUserId: user?.id ?? null,
@@ -140,7 +140,7 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
   await limitVerify(c)
   const now = clock.now()
   const subject = auth.secrets.subjectHash(`platform-totp:${session.platformUserId}`)
-  await assertNotLocked(appDb, subject, now)
+  const { locks } = await reserveAttempt(appDb, subject, now)
   const [user] = await withPlatform(db, (tx) =>
     tx.select().from(platformUsers).where(eq(platformUsers.id, session.platformUserId)),
   )
@@ -162,7 +162,7 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
       )
     ).length === 1
   if (!accepted) {
-    const locked = await recordFailure(appDb, subject, now)
+    const locked = locks
     await auditPlatform(c, db, {
       action: 'auth.sign_in_failed',
       platformUserId: session.platformUserId,

@@ -16,6 +16,7 @@ import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { hashToken, newToken, sameHash } from './crypto'
 import { limitVerify } from './limits'
+import { clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, signedIn, startSession } from './middleware'
 import { maskPhone } from './phone'
 import { requireOpenSchool } from './school-context'
@@ -169,7 +170,12 @@ export async function acceptInvite(
 
   let user: UserRow | undefined = await existingPerson(c, address)
   const credentials = user ? await credentialsOf(db, user.id) : undefined
+  // Set only once the invite is claimed below, so a request that loses the race for the link changes nothing.
+  let newHash: string | undefined
   if (user && credentials?.passwordHash) {
+    // Someone who already has a password proves it, under the same lockout as signing in.
+    const account = auth.secrets.subjectHash(`account:${user.id}`)
+    const { locks } = await reserveAttempt(db, account, now)
     const check = await auth.hasher.verify(credentials.passwordHash, input.password)
     if (!check.ok) {
       await auditAuth(c, {
@@ -178,8 +184,10 @@ export async function acceptInvite(
         userId: user.id,
         detail: { method: 'invite', reason: 'wrong_password' },
       })
+      if (locks) await auditAuth(c, { action: 'auth.lockout', schoolId: school.id, userId: user.id })
       throw new AppError('invalid_credentials', 'That is not your current School OS password.')
     }
+    await clearFailures(db, account)
   } else {
     if (!user) {
       await db
@@ -189,7 +197,7 @@ export async function acceptInvite(
       user = await existingPerson(c, address)
       if (!user) throw new AppError('conflict', 'Could not create the account. Ask the school office.')
     }
-    await setPasswordHash(db, user.id, await auth.hasher.hash(input.password), now)
+    newHash = await auth.hasher.hash(input.password)
   }
   const person = user
 
@@ -214,6 +222,7 @@ export async function acceptInvite(
       requiresTotp: await schoolRequiresTotp(scope),
     }
   })
+  if (newHash) await setPasswordHash(db, person.id, newHash, now)
   await auditAuth(c, {
     action: 'auth.invite_accepted',
     schoolId: school.id,

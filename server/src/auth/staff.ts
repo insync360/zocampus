@@ -13,7 +13,7 @@ import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { decryptSecret, encryptSecret, newTotpSecret, totpUri, verifyTotp } from './crypto'
 import { limitCodeRequest, limitVerify } from './limits'
-import { assertNotLocked, clearFailures, recordFailure } from './lockout'
+import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, setSessionCookie, startSession } from './middleware'
 import { checkCode, newCode } from './parent'
 import { maskPhone, normalizeIdentifier } from './phone'
@@ -49,9 +49,13 @@ export async function signInWithPassword(
   await limitVerify(c)
   const id = normalizeIdentifier(input.identifier)
   const subject = auth.secrets.subjectHash(`login:${id?.value ?? input.identifier.trim().toLowerCase()}`)
-  await assertNotLocked(db, subject, clock.now())
-
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
+  // Reserved before the check (parallel guesses can't outrun the lockout): per sign-in name and, once the person is
+  // known, per account, so the email and the phone don't each get their own 5 tries.
+  const account = user ? auth.secrets.subjectHash(`account:${user.id}`) : null
+  const locks =
+    (await reserveAttempt(db, subject, clock.now())).locks ||
+    (account ? (await reserveAttempt(db, account, clock.now())).locks : false)
   const credentials = user ? await credentialsOf(db, user.id) : undefined
   // Always one scrypt: against the stored hash, or a dummy for an unknown person (same time either way).
   const check = await auth.hasher.verify(credentials?.passwordHash ?? null, input.password)
@@ -61,8 +65,7 @@ export async function signInWithPassword(
     held.map((r) => r.role),
   )
   if (!user || !check.ok || !roles.length || user.disabledAt) {
-    const now = clock.now()
-    const locked = await recordFailure(db, subject, now)
+    const locked = locks
     const reason = !user ? 'unknown' : !check.ok ? 'wrong_password' : !roles.length ? 'no_role_here' : 'disabled'
     await auditAuth(c, {
       action: 'auth.sign_in_failed',
@@ -74,6 +77,7 @@ export async function signInWithPassword(
     throw invalidCredentials()
   }
   await clearFailures(db, subject)
+  if (account) await clearFailures(db, account)
   if (check.needsRehash) await setPasswordHash(db, user.id, await auth.hasher.hash(input.password), clock.now())
 
   const enrolled = Boolean(credentials?.totpEnabledAt)
@@ -123,13 +127,13 @@ export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise
   const now = clock.now()
   await limitVerify(c)
   const subject = auth.secrets.subjectHash(`totp:${session.userId}`)
-  await assertNotLocked(db, subject, now)
+  const { locks } = await reserveAttempt(db, subject, now)
   const credentials = await credentialsOf(db, session.userId)
   if (!credentials?.totpSecret) throw new AppError('totp_setup_required', 'Set up an authenticator app first.')
   const step = verifyTotp(decryptSecret(auth.secrets, credentials.totpSecret), code, now, credentials.totpLastStep)
   const accepted = step !== null && (await acceptTotpStep(db, session.userId, step, now))
   if (!accepted) {
-    const locked = await recordFailure(db, subject, now)
+    const locked = locks
     await auditAuth(c, {
       action: 'auth.sign_in_failed',
       schoolId: session.schoolId,

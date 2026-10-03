@@ -126,7 +126,11 @@ describe('migrate', { timeout: 30_000 }, () => {
     try {
       // A migration on `blocked` that holds its migration lock until the gate opens.
       await holder.query('SELECT pg_advisory_lock($1)', [gate])
-      const slow = parseMigrations([{ filename: '0001_waits.sql', sql: `SELECT pg_advisory_xact_lock(${gate});` }])
+      // Its own lock_timeout: the migrator's 5 s would otherwise end the wait while the other schema migrates under
+      // a busy test run (every migration, 0004 included), which made this test flaky.
+      const slow = parseMigrations([
+        { filename: '0001_waits.sql', sql: `SET LOCAL lock_timeout = '55s'; SELECT pg_advisory_xact_lock(${gate});` },
+      ])
       const stuck = migrate(blocked.pool, slow, () => {})
       // Wait (by observation, not time) until it is parked on the gate, i.e. holds the migration lock.
       while (!(await waitingOnAdvisoryLock(`%pg_advisory_xact_lock(${gate})%`, 'query'))) await tick()

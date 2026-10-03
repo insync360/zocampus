@@ -26,7 +26,7 @@ export function createAuthDeps(
   return {
     secrets: new AuthSecrets(config.auth.secret, config.auth.previousSecrets),
     hasher: new PasswordHasher(options.hasher),
-    sender: options.sender ?? new LogOtpSender(log, outbox, () => clock.now()),
+    sender: options.sender ?? new LogOtpSender(log, outbox, () => clock.now(), config.auth.logCodes),
     outbox,
     schools: new SchoolDirectory(),
   }

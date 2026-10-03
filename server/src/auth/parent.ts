@@ -10,7 +10,7 @@
 //   the person see those schools (schools_for_phone), as a single-use 5-minute ticket for the school picker. Before
 //   that, schools_for_phone only decides whether to send a code.
 import { randomInt } from 'node:crypto'
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { OTP_TTL_SECONDS, type SignInResult } from '@shared/auth'
 import { otpChallenges } from '../db/auth-schema'
@@ -23,7 +23,7 @@ import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { hashToken, newToken, sameHash } from './crypto'
 import { limitCodeRequest, limitVerify } from './limits'
-import { assertNotLocked, clearFailures, recordFailure } from './lockout'
+import { assertNotLocked, clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, startSession } from './middleware'
 import { maskPhone } from './phone'
 import { assertOpen, schoolOfRequest, SIGN_IN_STATES, type SchoolInfo } from './school-context'
@@ -112,8 +112,9 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
 }
 
 /**
- * Checks a code against the newest live challenge for the subject (and school). Counts a failure against the
- * challenge (5 tries) and the subject (lockout), and audits it. Returns the consumed challenge.
+ * Checks a code against the newest live challenge for the subject (and school). The attempt is reserved against the
+ * subject (lockout) and claimed on the challenge (5 tries) *before* the comparison, both atomically, so parallel
+ * guesses can't get more tries than sequential ones. A failure is audited. Returns the consumed challenge.
  */
 export async function checkCode(
   c: Context<AppEnv>,
@@ -122,45 +123,34 @@ export async function checkCode(
   const { db, clock, auth } = c.var.deps
   const now = clock.now()
   await limitVerify(c)
-  await assertNotLocked(db, opts.subject, now)
+  const { locks } = await reserveAttempt(db, opts.subject, now)
   const t = otpChallenges
+  const live = and(
+    eq(t.subjectHash, opts.subject),
+    eq(t.purpose, opts.purpose),
+    isNull(t.consumedAt),
+    gt(t.expiresAt, now),
+    sql`${t.attempts} < ${MAX_CODE_ATTEMPTS}`,
+    opts.purpose === 'parent_sign_in'
+      ? opts.schoolId
+        ? eq(t.schoolId, opts.schoolId)
+        : isNull(t.schoolId)
+      : undefined,
+  )
+  // Claim one try on the newest live challenge (a challenge with 5 tries used is no longer live).
   const [challenge] = await db
-    .select()
-    .from(t)
-    .where(
-      and(
-        eq(t.subjectHash, opts.subject),
-        eq(t.purpose, opts.purpose),
-        isNull(t.consumedAt),
-        gt(t.expiresAt, now),
-        opts.purpose === 'parent_sign_in'
-          ? opts.schoolId
-            ? eq(t.schoolId, opts.schoolId)
-            : isNull(t.schoolId)
-          : undefined,
-      ),
-    )
-    .orderBy(desc(t.createdAt))
-    .limit(1)
+    .update(t)
+    .set({ attempts: sql`${t.attempts} + 1` })
+    .where(eq(t.id, sql`(SELECT ${t.id} FROM ${t} WHERE ${live} ORDER BY ${t.createdAt} DESC LIMIT 1 FOR UPDATE)`))
+    .returning()
   const matches = challenge !== undefined && sameHash(auth.secrets.codeHash(opts.code), challenge.codeHash)
   if (!matches) {
-    if (challenge) {
-      // One more try used; the fifth wrong one ends the code.
-      await db
-        .update(t)
-        .set({
-          attempts: sql`${t.attempts} + 1`,
-          consumedAt: sql`CASE WHEN ${t.attempts} + 1 >= ${MAX_CODE_ATTEMPTS} THEN ${now}::timestamptz ELSE NULL END`,
-        })
-        .where(and(eq(t.id, challenge.id), isNull(t.consumedAt)))
-    }
-    const locked = await recordFailure(db, opts.subject, now)
     const action = opts.purpose === 'parent_sign_in' ? 'auth.sign_in_failed' : 'auth.password_reset_failed'
     await auditAuth(c, { action, schoolId: opts.schoolId, detail: { method: 'otp', reason: 'wrong_code' } })
-    if (locked) await auditAuth(c, { action: 'auth.lockout', schoolId: opts.schoolId, detail: { method: 'otp' } })
+    if (locks) await auditAuth(c, { action: 'auth.lockout', schoolId: opts.schoolId, detail: { method: 'otp' } })
     throw invalidCode()
   }
-  // Single use, even under concurrent requests with the same code: only one UPDATE finds it unconsumed.
+  // Single use, even under concurrent requests with the same code: only one UPDATE consumes it.
   const consumed = await db
     .update(t)
     .set({ consumedAt: now })
@@ -199,7 +189,9 @@ export async function verifyParentCode(
   if (!schools.length) return notAParent(c, null)
   const name = (await guardianName(db, schools[0]!.id, input.phone)) ?? input.phone
   const user = await findOrCreateUserByPhone(db, input.phone, name, now)
-  if (schools.length === 1) {
+  // Locally (no school addresses) one school signs in here; with addresses the session must start at the school's
+  // own address, so even a single school goes through the ticket.
+  if (schools.length === 1 && !c.var.deps.config.auth.schoolBaseDomain) {
     const only = schools[0]!
     return startParentSession(c, user, { ...only, lifecycleState: 'live' }, device)
   }

@@ -15,7 +15,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SchoolRole, SignInMethod } from '@shared/auth'
 import type { Database } from '../db/pool'
-import { sessions } from '../db/auth-schema'
+import { sessions, users } from '../db/auth-schema'
 import { uuidv7 } from '../lib/uuid'
 import { hashToken, newToken } from './crypto'
 
@@ -88,20 +88,25 @@ export async function createSession(db: Database, input: NewSession): Promise<{ 
   return { token, row: row! }
 }
 
-/** The live session for a cookie token, or undefined (unknown, revoked, idle too long or past its absolute end). */
+/**
+ * The live session for a cookie token, or undefined (unknown, revoked, idle too long, past its absolute end, or its
+ * person disabled).
+ */
 export async function findSession(db: Database, token: string, now: Date): Promise<SessionRow | undefined> {
   const [row] = await db
-    .select()
+    .select({ session: sessions })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(
       and(
         eq(sessions.tokenHash, hashToken(token)),
         isNull(sessions.revokedAt),
+        isNull(users.disabledAt),
         sql`${sessions.idleExpiresAt} > ${now}`,
         sql`${sessions.expiresAt} > ${now}`,
       ),
     )
-  return row
+  return row?.session
 }
 
 /** Slides the idle expiry with use, never past the absolute end. */

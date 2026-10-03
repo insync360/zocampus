@@ -27,7 +27,7 @@ export function readCookie(c: AnyContext, auth: AuthConfig, kind: CookieKind): s
 
 /**
  * Sets a cookie. With `expiresAt` it gets a Max-Age counted on the server's (injected) clock, so a phone with a wrong
- * clock still keeps it for the right time; without, it lasts as long as the browser session (the CSRF cookie).
+ * clock still keeps it for the right time; without, it lasts as long as the browser session.
  */
 export function writeCookie(c: AnyContext, auth: AuthConfig, kind: CookieKind, value: string, expiresAt?: Date): void {
   const maxAge = expiresAt

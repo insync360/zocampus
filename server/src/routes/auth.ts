@@ -21,7 +21,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { rolesAllowedFor, SCHOOL_ROLES, type MeResponse, type SchoolContext } from '@shared/auth'
+import { rolesAllowedFor, SCHOOL_ROLES, TOTP_ELIGIBLE_ROLES, type MeResponse, type SchoolContext } from '@shared/auth'
 import { auditAuth } from '../auth/audit'
 import { acceptInvite, createInvite, previewInvite } from '../auth/invites'
 import { endSessionCookie, requireSession, setSessionCookie, signedIn } from '../auth/middleware'
@@ -30,7 +30,14 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../auth/password'
 import { normalizePhone } from '../auth/phone'
 import { schoolOfRequest } from '../auth/school-context'
 import { revokeSession, rotateSession } from '../auth/sessions'
-import { requestPasswordReset, resetPassword, setUpTotp, signInWithPassword, verifyStaffTotp } from '../auth/staff'
+import {
+  requestPasswordReset,
+  resetPassword,
+  schoolRequiresTotp,
+  setUpTotp,
+  signInWithPassword,
+  verifyStaffTotp,
+} from '../auth/staff'
 import { findUserById, rolesIn } from '../auth/users'
 import { guardians, schools, staff, studentGuardians, students } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
@@ -138,12 +145,19 @@ export function schoolAuthRoutes() {
     const { db, clock } = c.var.deps
     const session = signedIn(c)
     const { role } = c.req.valid('json')
-    const held = await withSchool(db, session.schoolId, (scope) => rolesIn(scope, session.userId))
+    const { held, requiresTotp } = await withSchool(db, session.schoolId, async (scope) => ({
+      held: await rolesIn(scope, session.userId),
+      requiresTotp: await schoolRequiresTotp(scope),
+    }))
     const allowed = rolesAllowedFor(
       session.method,
       held.map((h) => h.role),
     )
     if (!allowed.includes(role)) throw new AppError('forbidden', "You don't have that role at this school.")
+    // AUTH-4 holds on a switch too: admin and accountant need a session that passed the authenticator.
+    if (requiresTotp && TOTP_ELIGIBLE_ROLES.includes(role) && !session.mfaVerifiedAt) {
+      throw new AppError('forbidden', 'Sign in again with your authenticator code to use this role.')
+    }
     // A new token for the new privileges.
     const { token: fresh, row } = await rotateSession(db, session, clock.now(), { activeRole: role })
     setSessionCookie(c, fresh, row)

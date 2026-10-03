@@ -4,7 +4,10 @@
 //                          Required in production, where the development default is refused.
 //   AUTH_SECRET_PREVIOUS   comma-separated older secrets, kept during a rotation so TOTP secrets still decrypt.
 //   SCHOOL_BASE_DOMAIN     e.g. schoolos.in: <school>.schoolos.in picks the school. Unset locally (use ?school= or the
-//                          X-School header, which only development and tests accept).
+//                          X-School header, which only development and tests accept). Required in production.
+//   AUTH_LOG_CODES         true: the log sender writes codes and invite links to the log (development and tests
+//                          always; staging sets it, "code from the log"). Production must not: until the WhatsApp/SMS
+//                          adapters (Prompt 21), anyone who can read the logs could sign in as any parent.
 import { z } from 'zod'
 
 export const DEV_AUTH_SECRET = 'dev-only-auth-secret-not-for-production-use'
@@ -18,6 +21,8 @@ export interface AuthConfig {
   secureCookies: boolean
   /** Development and tests: ?school= and X-School pick the school, and /api/dev/outbox exists. */
   devSchoolOverride: boolean
+  /** Whether the log sender may write codes and invite links to the log. */
+  logCodes: boolean
 }
 
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -26,6 +31,7 @@ const optional = <T extends z.ZodType>(schema: T) =>
 export const authEnvSchema = z.object({
   AUTH_SECRET: optional(z.string()),
   AUTH_SECRET_PREVIOUS: optional(z.string()),
+  AUTH_LOG_CODES: optional(z.enum(['true', 'false'])),
   SCHOOL_BASE_DOMAIN: optional(
     z
       .string()
@@ -45,6 +51,9 @@ export function authConfigProblems(env: AuthEnv, nodeEnv: string): [string, stri
   if (nodeEnv === 'production') {
     if (env.AUTH_SECRET === undefined) problems.push(['AUTH_SECRET', 'is required in production'])
     else if (env.AUTH_SECRET === DEV_AUTH_SECRET) problems.push(['AUTH_SECRET', 'must not be the development key'])
+    if (env.SCHOOL_BASE_DOMAIN === undefined) {
+      problems.push(['SCHOOL_BASE_DOMAIN', 'is required in production (schools sign in at <school>.<domain>)'])
+    }
   }
   for (const old of (env.AUTH_SECRET_PREVIOUS ?? '').split(',').filter(Boolean)) {
     if (Buffer.byteLength(old.trim()) < 32) problems.push(['AUTH_SECRET_PREVIOUS', 'each must be at least 32 bytes'])
@@ -62,5 +71,6 @@ export function toAuthConfig(env: AuthEnv, nodeEnv: 'development' | 'test' | 'pr
     schoolBaseDomain: env.SCHOOL_BASE_DOMAIN,
     secureCookies: nodeEnv === 'production',
     devSchoolOverride: nodeEnv !== 'production',
+    logCodes: nodeEnv !== 'production' || env.AUTH_LOG_CODES === 'true',
   }
 }
