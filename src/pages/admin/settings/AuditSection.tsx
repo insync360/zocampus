@@ -1,14 +1,39 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, FileSpreadsheet } from 'lucide-react'
+import { ApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+import { settingsApi } from '@/lib/settingsApi'
 import { getAuditLog, TODAY_ISO, type AuditEntry } from '@/mock'
-import { DataTable, EmptyState, FilterBar, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
+import { useSession } from '@/store'
+import { DataTable, EmptyState, FilterBar, Skeleton, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { toAuditRow } from './auditRows'
 import { SectionHeading } from './shared'
+
+type Loaded = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; log: AuditEntry[]; more: boolean }
+
+/** Signed in: the school's audit log from the API (newest first). Dev switcher: the mock store's, as before. */
+function useAuditLog(): Loaded & { retry: () => void } {
+  const server = useSession((s) => s.source === 'server')
+  const [remote, setRemote] = useState<Loaded>({ status: 'loading' })
+  const load = useCallback(() => {
+    setRemote({ status: 'loading' })
+    settingsApi
+      .recentAudit()
+      .then(({ entries, more }) => setRemote({ status: 'ready', log: entries.map(toAuditRow), more }))
+      .catch((e: unknown) => setRemote({ status: 'error', message: e instanceof ApiError ? e.message : 'Could not load the audit log.' }))
+  }, [])
+  useEffect(() => {
+    if (server) load()
+  }, [server, load])
+  if (!server) return { status: 'ready', log: getAuditLog(), more: false, retry: load }
+  return { ...remote, retry: load }
+}
 
 /** Every recorded change: time, user, action, item, before → after. */
 export function AuditSection() {
-  const log = getAuditLog()
+  const loaded = useAuditLog()
+  const log = loaded.status === 'ready' ? loaded.log : []
   const [values, setValues] = useState<FilterValues>({})
   const users = [...new Set(log.map((e) => e.user))].sort()
   const areas = [...new Set(log.map((e) => e.area))].sort()
@@ -47,9 +72,32 @@ export function AuditSection() {
     },
   ]
 
+  const heading = (
+    <SectionHeading
+      title="Audit log"
+      description={`${loaded.status === 'ready' && loaded.more ? `The newest ${log.length.toLocaleString('en-IN')}` : log.length.toLocaleString('en-IN')} changes recorded, newest first. Settings, modules, permissions, users and integrations all write here.`}
+    />
+  )
+  if (loaded.status === 'loading') {
+    return (
+      <>
+        {heading}
+        <Skeleton className="h-96 w-full rounded-card" />
+      </>
+    )
+  }
+  if (loaded.status === 'error') {
+    return (
+      <>
+        {heading}
+        <EmptyState compact title="Couldn't load the audit log" description={loaded.message} action={{ label: 'Try again', onClick: loaded.retry }} />
+      </>
+    )
+  }
+
   return (
     <>
-      <SectionHeading title="Audit log" description={`${log.length} changes recorded, newest first. Settings, modules, permissions, users and integrations all write here.`} />
+      {heading}
       <DataTable
         label="Audit log"
         data={rows}

@@ -24,7 +24,8 @@ import { z } from 'zod'
 import { rolesAllowedFor, SCHOOL_ROLES, TOTP_ELIGIBLE_ROLES, type MeResponse, type SchoolContext } from '@shared/auth'
 import { auditAuth } from '../auth/audit'
 import { acceptInvite, createInvite, previewInvite } from '../auth/invites'
-import { endSessionCookie, requireSession, setSessionCookie, signedIn } from '../auth/middleware'
+import { endSessionCookie, setSessionCookie, signedIn } from '../auth/middleware'
+import { myPermissions, principalOf } from '../auth/principal'
 import { chooseSchool, requestParentCode, verifyParentCode } from '../auth/parent'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../auth/password'
 import { normalizePhone } from '../auth/phone'
@@ -42,6 +43,7 @@ import { findUserById, rolesIn } from '../auth/users'
 import { guardians, schools, staff, studentGuardians, students } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
+import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -69,26 +71,27 @@ const identifier = z.string().trim().min(3).max(254)
 export function schoolAuthRoutes() {
   const r = new Hono<AppEnv>()
 
-  r.get('/school', async (c) => {
+  r.get('/school', permission('public'), async (c) => {
     const school = await schoolOfRequest(c)
     const body: SchoolContext = { school: school ? { name: school.name, subdomain: school.subdomain } : null }
     return c.json(body)
   })
 
-  r.post('/otp/request', validate('json', z.object({ phone })), async (c) =>
+  r.post('/otp/request', permission('public'), validate('json', z.object({ phone })), async (c) =>
     c.json(await requestParentCode(c, c.req.valid('json').phone), 202),
   )
 
-  r.post('/otp/verify', validate('json', z.object({ phone, code, device })), async (c) =>
+  r.post('/otp/verify', permission('public'), validate('json', z.object({ phone, code, device })), async (c) =>
     c.json(await verifyParentCode(c, c.req.valid('json'))),
   )
 
-  r.post('/otp/choose-school', validate('json', z.object({ ticket: token, device })), async (c) =>
+  r.post('/otp/choose-school', permission('public'), validate('json', z.object({ ticket: token, device })), async (c) =>
     c.json(await chooseSchool(c, c.req.valid('json'))),
   )
 
   r.post(
     '/password/sign-in',
+    permission('public'),
     // Any length is checked (an old password may predate the rules); only absurd sizes are refused.
     validate(
       'json',
@@ -102,23 +105,26 @@ export function schoolAuthRoutes() {
     async (c) => c.json(await signInWithPassword(c, c.req.valid('json'))),
   )
 
-  r.post('/totp/setup', async (c) => c.json(await setUpTotp(c)))
+  r.post('/totp/setup', permission('public'), async (c) => c.json(await setUpTotp(c)))
 
-  r.post('/totp/verify', validate('json', z.object({ code })), async (c) =>
+  r.post('/totp/verify', permission('public'), validate('json', z.object({ code })), async (c) =>
     c.json(await verifyStaffTotp(c, c.req.valid('json').code)),
   )
 
-  r.post('/password/forgot', validate('json', z.object({ identifier })), async (c) =>
+  r.post('/password/forgot', permission('public'), validate('json', z.object({ identifier })), async (c) =>
     c.json(await requestPasswordReset(c, c.req.valid('json').identifier), 202),
   )
 
-  r.post('/password/reset', validate('json', z.object({ identifier, code, password })), async (c) =>
-    c.json(await resetPassword(c, c.req.valid('json'))),
+  r.post(
+    '/password/reset',
+    permission('public'),
+    validate('json', z.object({ identifier, code, password })),
+    async (c) => c.json(await resetPassword(c, c.req.valid('json'))),
   )
 
   r.post(
     '/invites',
-    requireSession(),
+    permission('users.invite', { scope: 'school-only' }),
     idempotent(),
     validate(
       'json',
@@ -131,47 +137,53 @@ export function schoolAuthRoutes() {
     async (c) => c.json(await createInvite(c, c.req.valid('json')), 201),
   )
 
-  r.post('/invites/preview', validate('json', z.object({ token })), async (c) =>
+  r.post('/invites/preview', permission('public'), validate('json', z.object({ token })), async (c) =>
     c.json(await previewInvite(c, c.req.valid('json').token)),
   )
 
   r.post(
     '/invites/accept',
+    permission('public'),
     validate('json', z.object({ token, password, remember: z.boolean().default(false), device })),
     async (c) => c.json(await acceptInvite(c, c.req.valid('json'))),
   )
 
-  r.post('/switch-role', requireSession(), validate('json', z.object({ role: z.enum(SCHOOL_ROLES) })), async (c) => {
-    const { db, clock } = c.var.deps
-    const session = signedIn(c)
-    const { role } = c.req.valid('json')
-    const { held, requiresTotp } = await withSchool(db, session.schoolId, async (scope) => ({
-      held: await rolesIn(scope, session.userId),
-      requiresTotp: await schoolRequiresTotp(scope),
-    }))
-    const allowed = rolesAllowedFor(
-      session.method,
-      held.map((h) => h.role),
-    )
-    if (!allowed.includes(role)) throw new AppError('forbidden', "You don't have that role at this school.")
-    // AUTH-4 holds on a switch too: admin and accountant need a session that passed the authenticator.
-    if (requiresTotp && TOTP_ELIGIBLE_ROLES.includes(role) && !session.mfaVerifiedAt) {
-      throw new AppError('forbidden', 'Sign in again with your authenticator code to use this role.')
-    }
-    // A new token for the new privileges.
-    const { token: fresh, row } = await rotateSession(db, session, clock.now(), { activeRole: role })
-    setSessionCookie(c, fresh, row)
-    c.set('session', row)
-    await auditAuth(c, {
-      action: 'auth.role_switch',
-      schoolId: row.schoolId,
-      userId: row.userId,
-      detail: { from: session.activeRole, to: role },
-    })
-    return c.json({ status: 'signed_in' as const, activeRole: role })
-  })
+  r.post(
+    '/switch-role',
+    permission('signed_in'),
+    validate('json', z.object({ role: z.enum(SCHOOL_ROLES) })),
+    async (c) => {
+      const { db, clock } = c.var.deps
+      const session = signedIn(c)
+      const { role } = c.req.valid('json')
+      const { held, requiresTotp } = await withSchool(db, session.schoolId, async (scope) => ({
+        held: await rolesIn(scope, session.userId),
+        requiresTotp: await schoolRequiresTotp(scope),
+      }))
+      const allowed = rolesAllowedFor(
+        session.method,
+        held.map((h) => h.role),
+      )
+      if (!allowed.includes(role)) throw new AppError('forbidden', "You don't have that role at this school.")
+      // AUTH-4 holds on a switch too: admin and accountant need a session that passed the authenticator.
+      if (requiresTotp && TOTP_ELIGIBLE_ROLES.includes(role) && !session.mfaVerifiedAt) {
+        throw new AppError('forbidden', 'Sign in again with your authenticator code to use this role.')
+      }
+      // A new token for the new privileges.
+      const { token: fresh, row } = await rotateSession(db, session, clock.now(), { activeRole: role })
+      setSessionCookie(c, fresh, row)
+      c.set('session', row)
+      await auditAuth(c, {
+        action: 'auth.role_switch',
+        schoolId: row.schoolId,
+        userId: row.userId,
+        detail: { from: session.activeRole, to: role },
+      })
+      return c.json({ status: 'signed_in' as const, activeRole: role })
+    },
+  )
 
-  r.post('/sign-out', async (c) => {
+  r.post('/sign-out', permission('public'), async (c) => {
     const { db, clock } = c.var.deps
     const session = c.var.session ?? c.var.pendingSession
     if (session) {
@@ -187,11 +199,12 @@ export function schoolAuthRoutes() {
 
 export function meRoutes() {
   const r = new Hono<AppEnv>()
-  r.get('/me', requireSession(), async (c) => {
+  r.get('/me', permission('signed_in'), async (c) => {
     const { db } = c.var.deps
     const session = signedIn(c)
     const user = await findUserById(db, session.userId)
     if (!user) throw new AppError('unauthorized', 'Sign in to continue.')
+    const permissions = myPermissions(await principalOf(c))
     const body = await withSchool(db, session.schoolId, async (scope) => {
       const { tx } = scope
       const [school] = await tx.select({ name: schools.name, subdomain: schools.subdomain }).from(schools)
@@ -240,6 +253,7 @@ export function meRoutes() {
           admissionNo: s.admissionNo,
           name: [s.firstName, s.lastName].filter(Boolean).join(' '),
         })),
+        permissions,
         session: {
           method: session.method,
           expiresAt: session.expiresAt.toISOString(),

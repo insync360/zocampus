@@ -390,8 +390,14 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   needs the school before there is a session).
  * - schools_for_phone(text): id, name and subdomain of the open schools where a guardian has this exact phone (the
  *   parent's school picker; shown to the person only after the code for that phone was verified).
+ * - write_default_permissions(uuid,boolean,uuid): platform_app only. Writes the default permission table of one
+ *   existing school (and, on reset, an audit entry); nothing else, and returns nothing (leak.test.ts tests it).
  */
-export const SECURITY_DEFINER_ALLOWLIST = new Set<string>(['school_by_subdomain(text)', 'schools_for_phone(text)'])
+export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
+  'school_by_subdomain(text)',
+  'schools_for_phone(text)',
+  'write_default_permissions(uuid,boolean,uuid)',
+])
 
 /**
  * Things that run with their owner's rights and so skip RLS: views without security_invoker, materialized views

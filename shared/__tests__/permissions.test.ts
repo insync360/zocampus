@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_SCOPE, SCHOOL_ROLES, type SchoolRole } from '../auth'
+import {
+  ACTIONS,
+  actionOf,
+  can,
+  canSeeField,
+  DEFAULT_FIELD_PERMISSIONS,
+  DEFAULT_PERMISSIONS,
+  FIELD_FLAGS,
+  FIELD_KEYS,
+  FIXED_ACTIONS,
+  isAction,
+  isMatrixRole,
+  MATRIX_ROLES,
+  parseAction,
+  PERMISSION_LEVELS,
+  PERMISSION_MODULES,
+  principalFor,
+  withLevel,
+  type Principal,
+} from '../permissions'
+
+const ids = { userId: 'u-1', staffId: 'stf-1', sectionIds: ['sec-10a'], childIds: ['stu-1'] }
+const principal = (role: SchoolRole, overrides: Partial<Principal> = {}): Principal => ({
+  ...principalFor(role, DEFAULT_SCOPE[role], DEFAULT_PERMISSIONS, DEFAULT_FIELD_PERMISSIONS, ids),
+  ...overrides,
+})
+
+describe('the action catalogue', () => {
+  it('has one action per module and level, plus the fixed actions, each once', () => {
+    expect(ACTIONS).toHaveLength(
+      PERMISSION_MODULES.length * PERMISSION_LEVELS.length + Object.keys(FIXED_ACTIONS).length,
+    )
+    expect(new Set(ACTIONS).size).toBe(ACTIONS.length)
+    expect(ACTIONS).toContain('students.view')
+    expect(ACTIONS).toContain('finance.approve')
+    expect(ACTIONS).toContain('settings.permissions.edit')
+  })
+
+  it('parses module actions back to module and level, and nothing else', () => {
+    expect(parseAction('students.view')).toEqual({ module: 'stu', level: 'view' })
+    expect(parseAction('hr.edit')).toEqual({ module: 'hr', level: 'edit' })
+    expect(parseAction('settings.permissions.edit')).toBeNull()
+    expect(parseAction('students.delete')).toBeNull()
+    expect(isAction('students.view')).toBe(true)
+    expect(isAction('audit.view')).toBe(true)
+    expect(isAction('students.delete')).toBe(false)
+    expect(isAction('public')).toBe(false)
+    expect(actionOf('fin', 'view')).toBe('finance.view')
+  })
+})
+
+describe('can(): the role level, every role × module × action', () => {
+  for (const role of SCHOOL_ROLES) {
+    for (const module of PERMISSION_MODULES) {
+      for (const level of PERMISSION_LEVELS) {
+        const granted = isMatrixRole(role) && (DEFAULT_PERMISSIONS[role][module] ?? []).includes(level)
+        it(`${role} ${granted ? 'may' : 'may not'} ${actionOf(module, level)}`, () => {
+          expect(can(principal(role), actionOf(module, level))).toBe(granted)
+        })
+      }
+    }
+    for (const [action, roles] of Object.entries(FIXED_ACTIONS)) {
+      const granted = (roles as readonly SchoolRole[]).includes(role)
+      it(`${role} ${granted ? 'may' : 'may not'} ${action}`, () => {
+        expect(can(principal(role), action as keyof typeof FIXED_ACTIONS)).toBe(granted)
+      })
+    }
+  }
+
+  it('reads the principal’s own matrix, not the defaults (a changed permission takes effect)', () => {
+    const counsellor = principal('counsellor', { modules: { com: ['view', 'edit', 'approve'] } })
+    expect(can(counsellor, 'communication.approve')).toBe(true)
+    expect(can(counsellor, 'students.view')).toBe(false)
+  })
+
+  it('fails closed for an unknown action', () => {
+    expect(can(principal('admin'), 'students.delete' as never)).toBe(false)
+  })
+})
+
+describe('can(): scope', () => {
+  it('whole-school roles reach any record', () => {
+    expect(can(principal('admin'), 'students.view', { sectionId: 'sec-9b' })).toBe(true)
+    expect(can(principal('principal'), 'students.view', { studentId: 'stu-99' })).toBe(true)
+  })
+
+  it('a teacher reaches her own sections only', () => {
+    const teacher = principal('teacher')
+    expect(can(teacher, 'students.view', { sectionId: 'sec-10a' })).toBe(true)
+    expect(can(teacher, 'students.view', { sectionId: 'sec-9b' })).toBe(false)
+    expect(can(teacher, 'attendance.edit', { sectionId: 'sec-9b' })).toBe(false)
+    // A record that can't be placed in a section is out of reach (fail closed).
+    expect(can(teacher, 'students.view', { studentId: 'stu-1' })).toBe(false)
+    expect(can(teacher, 'students.view', {})).toBe(false)
+  })
+
+  it('a parent reaches their own children only', () => {
+    const parent = principal('parent')
+    expect(can(parent, 'students.view', { studentId: 'stu-1' })).toBe(true)
+    expect(can(parent, 'students.view', { studentId: 'stu-2' })).toBe(false)
+    expect(can(parent, 'students.view', { sectionId: 'sec-10a' })).toBe(false)
+  })
+
+  it('self-scoped staff reach only their own staff record', () => {
+    const staff = principal('staff', { modules: { hr: ['view'] } })
+    expect(can(staff, 'hr.view', { staffId: 'stf-1' })).toBe(true)
+    expect(can(staff, 'hr.view', { staffId: 'stf-2' })).toBe(false)
+    expect(can(staff, 'hr.view', { sectionId: 'sec-10a' })).toBe(false)
+    expect(can({ ...staff, staffId: null }, 'hr.view', { staffId: 'stf-1' })).toBe(false)
+  })
+
+  it('the role level still applies inside the scope', () => {
+    expect(can(principal('teacher'), 'finance.view', { sectionId: 'sec-10a' })).toBe(false)
+  })
+})
+
+describe('can(): state', () => {
+  it('a closed record can only be viewed', () => {
+    const admin = principal('admin')
+    expect(can(admin, 'attendance.view', { state: 'closed' })).toBe(true)
+    expect(can(admin, 'attendance.edit', { state: 'closed' })).toBe(false)
+    expect(can(admin, 'attendance.approve', { state: 'closed' })).toBe(false)
+  })
+
+  it('a locked or moderated record is edited only by someone who can also approve', () => {
+    const teacher = principal('teacher') // academics: view + edit
+    const admin = principal('admin') // attendance: view + edit + approve
+    for (const state of ['locked', 'moderated'] as const) {
+      expect(can(teacher, 'academics.edit', { sectionId: 'sec-10a', state })).toBe(false)
+      expect(can(teacher, 'academics.view', { sectionId: 'sec-10a', state })).toBe(true)
+      expect(can(admin, 'attendance.edit', { state })).toBe(true)
+      expect(can(admin, 'attendance.approve', { state })).toBe(true)
+    }
+    expect(can(teacher, 'academics.edit', { sectionId: 'sec-10a', state: 'open' })).toBe(true)
+  })
+})
+
+describe('fields', () => {
+  it('follow the field flags for the role', () => {
+    expect(canSeeField(principal('teacher'), 'fee_dues')).toBe(false)
+    expect(canSeeField(principal('teacher', { fields: { fee_dues: true } }), 'fee_dues')).toBe(true)
+    expect(canSeeField(principal('accountant'), 'salaries')).toBe(true)
+    expect(canSeeField(principal('accountant', { fields: { salaries: false } }), 'salaries')).toBe(false)
+    expect(canSeeField(principal('staff'), 'salaries')).toBe(false)
+  })
+
+  it('default from the mock school: teachers don’t see fee status, the HM and principal see salaries', () => {
+    expect(DEFAULT_FIELD_PERMISSIONS.fee_dues.teacher).toBe(false)
+    expect(DEFAULT_FIELD_PERMISSIONS.salaries.admin).toBe(true)
+    expect(DEFAULT_FIELD_PERMISSIONS.salaries.principal).toBe(true)
+    expect(DEFAULT_FIELD_PERMISSIONS.salaries.accountant).toBe(true)
+    expect(DEFAULT_FIELD_PERMISSIONS.salaries.teacher).toBe(false)
+    for (const field of FIELD_KEYS)
+      expect(Object.keys(DEFAULT_FIELD_PERMISSIONS[field]).sort()).toEqual([...MATRIX_ROLES].sort())
+  })
+
+  it('the Settings switches map to field rows', () => {
+    expect(FIELD_FLAGS.teachersSeeFeeStatus).toEqual({ field: 'fee_dues', roles: ['teacher'] })
+    expect(FIELD_FLAGS.hmSeesSalaries).toEqual({ field: 'salaries', roles: ['admin', 'principal'] })
+  })
+})
+
+describe('principalFor', () => {
+  it('roles outside the table (non-teaching staff, front office) get no module access', () => {
+    for (const role of ['staff', 'front_office'] as const) {
+      const p = principal(role)
+      expect(p.modules).toEqual({})
+      expect(p.fields).toEqual({})
+    }
+  })
+
+  it('copies the role’s row, so later edits to the matrix don’t change it', () => {
+    const matrix = structuredClone(DEFAULT_PERMISSIONS)
+    const p = principalFor('teacher', 'own_sections', matrix, DEFAULT_FIELD_PERMISSIONS, ids)
+    matrix.teacher.fin = ['view']
+    expect(can(p, 'finance.view')).toBe(false)
+  })
+})
+
+describe('withLevel (the Settings table’s rule)', () => {
+  it('Edit or Approve also give View; clearing View removes all three', () => {
+    expect(withLevel([], 'edit', true)).toEqual(['view', 'edit'])
+    expect(withLevel(['view'], 'approve', true)).toEqual(['view', 'approve'])
+    expect(withLevel(['view', 'edit', 'approve'], 'view', false)).toEqual([])
+    expect(withLevel(['view', 'edit'], 'edit', false)).toEqual(['view'])
+    expect(withLevel(['view'], 'view', true)).toEqual(['view'])
+  })
+})

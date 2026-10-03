@@ -1,10 +1,13 @@
 // Sign-in events go to the audit log (AUTH-6): every sign-in, failure, lockout, reset, role switch and sign-out.
 // When the school is known, into that school's audit_log (as the school, through RLS); before a school is known (the
 // root address), into platform_audit as a school-realm entry. No phone numbers, emails or codes in the entries:
-// the actor id (when known), the method, the reason.
+// the actor id (when known and a member of the school), the method, the reason; details go through the audit
+// masker (src/audit/audit.ts).
 import type { Context } from 'hono'
+import { eq } from 'drizzle-orm'
+import { maskAuditDetail } from '../audit/audit'
 import { auditLog } from '../db/core-schema'
-import { platformAudit } from '../db/auth-schema'
+import { platformAudit, userRoles } from '../db/auth-schema'
 import { withPlatform, withSchool, type PlatformDatabase } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { uuidv7 } from '../lib/uuid'
@@ -32,23 +35,31 @@ export interface AuthEvent {
 export async function auditAuth(c: Context<AppEnv>, event: AuthEvent): Promise<void> {
   const { db, clock } = c.var.deps
   const now = clock.now()
+  const detail = event.detail ? maskAuditDetail(event.detail) : null
   const actor = event.userId
     ? { actorType: 'user' as const, actorId: event.userId }
     : { actorType: 'system' as const, actorId: null }
   if (event.schoolId) {
     const schoolId = event.schoolId
-    await withSchool(db, schoolId, ({ tx }) =>
-      tx.insert(auditLog).values({
+    await withSchool(db, schoolId, async ({ tx }) => {
+      // Only a person who belongs to this school is named in its log. A failed sign-in or reset that matched an
+      // account with no role here is a system entry: the school must not learn another school's account ids.
+      const member =
+        event.userId !== null &&
+        event.userId !== undefined &&
+        (await tx.select({ id: userRoles.id }).from(userRoles).where(eq(userRoles.userId, event.userId)).limit(1))
+          .length > 0
+      await tx.insert(auditLog).values({
         id: uuidv7(now.getTime()),
         schoolId,
-        ...actor,
+        ...(member ? actor : { actorType: 'system' as const, actorId: null }),
         action: event.action,
         entityType: 'user',
-        entityId: event.userId ?? null,
-        after: event.detail ?? null,
+        entityId: member ? (event.userId ?? null) : null,
+        after: detail,
         requestId: c.var.requestId,
-      }),
-    )
+      })
+    })
     return
   }
   await db.insert(platformAudit).values({
@@ -58,7 +69,7 @@ export async function auditAuth(c: Context<AppEnv>, event: AuthEvent): Promise<v
     action: event.action,
     entityType: 'user',
     entityId: event.userId ?? null,
-    detail: event.detail ?? null,
+    detail,
     requestId: c.var.requestId,
   })
 }
@@ -79,7 +90,7 @@ export async function auditPlatform(
       action: event.action,
       entityType: 'platform_user',
       entityId: event.platformUserId ?? null,
-      detail: event.detail ?? null,
+      detail: event.detail ? maskAuditDetail(event.detail) : null,
       requestId: c.var.requestId,
     }),
   )

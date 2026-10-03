@@ -2,7 +2,8 @@
 // build it with a fixed clock and in-memory stores, or against the test database.
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
-//   /api/v1/*                                       school API: sign-in (/auth/*, /me) and, later, the modules
+//   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
+//                                                   and the modules
 //   /api/platform/*                                 platform console API: the team's sign-in, later the console
 //   /api/dev/*                                      development and tests only: the code outbox
 //
@@ -11,13 +12,17 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { AppError } from './lib/errors'
 import { corsForOrigins, handleError, notFound, requestContext, requestLog, securityHeaders } from './http/middleware'
+import { reviewedMiddleware } from './http/route-gates'
 import type { AppDeps, AppEnv } from './http/types'
 import { authenticate, csrfProtection } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
+import { auditRoutes } from './routes/audit'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { healthRoutes } from './routes/health'
+import { peopleRoutes } from './routes/people'
 import { platformAuthRoutes } from './routes/platform-auth'
+import { settingsRoutes } from './routes/settings'
 
 export type App = Hono<AppEnv>
 
@@ -32,32 +37,41 @@ export interface CreateAppOptions {
 export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   const app = new Hono<AppEnv>()
 
-  app.use('*', requestContext(deps))
-  app.use('*', requestLog())
-  app.use('*', securityHeaders())
-  app.use('/api/*', corsForOrigins(deps.config.appOrigins))
+  // App-wide middleware is tagged as reviewed: route-permissions.test.ts reports any other .use() handler, since it
+  // could answer a request without a permission gate. (CORS answers preflights itself; they carry no data.)
+  app.use('*', reviewedMiddleware('requestContext', requestContext(deps)))
+  app.use('*', reviewedMiddleware('requestLog', requestLog()))
+  app.use('*', reviewedMiddleware('securityHeaders', securityHeaders()))
+  app.use('/api/*', reviewedMiddleware('cors', corsForOrigins(deps.config.appOrigins)))
   app.use(
     '/api/*',
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: () => {
-        throw new AppError('payload_too_large', 'The request body is too large.')
-      },
-    }),
+    reviewedMiddleware(
+      'bodyLimit',
+      bodyLimit({
+        maxSize: MAX_BODY_BYTES,
+        onError: () => {
+          throw new AppError('payload_too_large', 'The request body is too large.')
+        },
+      }),
+    ),
   )
 
   app.route('/api', healthRoutes())
 
   // Sign-in (Prompt 5). CSRF checks run on every cookie-carrying write; authenticate() finds the session (it never
   // throws) before any route, so idempotent() and the routes see userId and schoolId.
-  app.use('/api/v1/*', csrfProtection())
-  app.use('/api/platform/*', csrfProtection())
+  app.use('/api/v1/*', reviewedMiddleware('csrf', csrfProtection()))
+  app.use('/api/platform/*', reviewedMiddleware('csrf', csrfProtection()))
   const v1 = new Hono<AppEnv>()
   const platform = new Hono<AppEnv>()
-  v1.use('*', authenticate())
-  platform.use('*', authenticatePlatform())
+  v1.use('*', reviewedMiddleware('authenticate', authenticate()))
+  platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
   v1.route('/auth', schoolAuthRoutes())
   v1.route('/', meRoutes())
+  // Prompt 6: every route declares its permission (src/http/permission.ts; route-permissions.test.ts checks).
+  v1.route('/', settingsRoutes())
+  v1.route('/', auditRoutes())
+  v1.route('/', peopleRoutes())
   platform.route('/', platformAuthRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox))

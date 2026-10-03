@@ -9,6 +9,7 @@
 // fail per check; the details (which migration is pending, the database error) go to the log.
 import { Hono } from 'hono'
 import { appliedMigrations, compareMigrations } from '../db/migrator'
+import { permission } from '../http/permission'
 import type { AppDeps, AppEnv } from '../http/types'
 
 /** How long a readiness result is reused, so frequent probes can't load the database. */
@@ -61,7 +62,7 @@ export function healthRoutes(): Hono<AppEnv> {
   const routes = new Hono<AppEnv>()
   let cached: { at: number; result: Promise<Readiness> } | undefined
 
-  routes.get('/health', (c) => {
+  routes.get('/health', permission('public'), (c) => {
     const { config, clock, startedAt, auth } = c.var.deps
     // The one exception to "depends on nothing": a server missing an AUTH_SECRET key that enrolled authenticators
     // need is a broken deploy, not a passing state (src/auth/totp-keys.ts). Ids stay in the log.
@@ -75,7 +76,7 @@ export function healthRoutes(): Hono<AppEnv> {
     })
   })
 
-  routes.get('/health/ready', async (c) => {
+  routes.get('/health/ready', permission('public'), async (c) => {
     const { deps } = c.var
     const now = deps.clock.now().getTime()
     // Concurrent probes share one check; a result is reused for READY_CACHE_MS.
@@ -84,7 +85,7 @@ export function healthRoutes(): Hono<AppEnv> {
     return c.json({ status: ok ? 'ok' : 'unavailable', checks }, ok ? 200 : 503)
   })
 
-  routes.get('/version', (c) => {
+  routes.get('/version', permission('public'), (c) => {
     const { config, startedAt } = c.var.deps
     return c.json({ release: config.releaseSha, startedAt: startedAt.toISOString() })
   })

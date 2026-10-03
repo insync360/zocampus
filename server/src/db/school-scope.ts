@@ -10,6 +10,7 @@ import { sql } from 'drizzle-orm'
 import { PgTransaction } from 'drizzle-orm/pg-core'
 import type { Pool } from 'pg'
 import { createDatabase, type Database, type Transaction } from './pool'
+import type { SchoolRole } from '@shared/auth'
 import { isUuid } from '../lib/uuid'
 
 declare const schoolTxBrand: unique symbol
@@ -23,6 +24,16 @@ export type SchoolTx = Transaction & { readonly [schoolTxBrand]: true }
 export interface SchoolScope {
   readonly schoolId: string
   readonly tx: SchoolTx
+}
+
+/**
+ * Who a transaction acts for: a person in their session's active role. Postgres reads it (app_actor_id(),
+ * app_actor_role()) where a write needs more than the school: changing the school's permissions (migration 0005).
+ * There is no system actor: work without a person (a school's default permissions) runs as platform_app.
+ */
+export interface SchoolActor {
+  userId: string
+  role: SchoolRole
 }
 
 /** The platform_app database. A separate type so the app_user database can't be passed by mistake. */
@@ -39,7 +50,12 @@ export class SchoolScopeError extends Error {
  * Runs `fn` in one transaction limited to `schoolId`: committed if it resolves, rolled back if it throws.
  * `db` is the app_user database (deps.db).
  */
-export function withSchool<T>(db: Database, schoolId: string, fn: (scope: SchoolScope) => Promise<T>): Promise<T> {
+export function withSchool<T>(
+  db: Database,
+  schoolId: string,
+  fn: (scope: SchoolScope) => Promise<T>,
+  actor?: SchoolActor,
+): Promise<T> {
   // RLS would return nothing for a malformed id anyway; failing loudly here finds the bug sooner.
   if (!isUuid(schoolId)) return Promise.reject(new SchoolScopeError('withSchool needs a school id (a UUID)'))
   // Inside another transaction this would become a savepoint: the setting would leak into the outer transaction
@@ -47,8 +63,15 @@ export function withSchool<T>(db: Database, schoolId: string, fn: (scope: School
   if (db instanceof PgTransaction) {
     return Promise.reject(new SchoolScopeError('withSchool must not run inside another transaction'))
   }
+  if (actor && !isUuid(actor.userId)) {
+    return Promise.reject(new SchoolScopeError('withSchool needs the actor as a user id (a UUID)'))
+  }
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT set_config('app.school_id', ${schoolId}, true)`)
+    // Always all three, transaction-locally: an actor never carries over from an earlier transaction.
+    await tx.execute(
+      sql`SELECT set_config('app.school_id', ${schoolId}, true), set_config('app.actor_id', ${actor?.userId ?? ''}, true),
+                 set_config('app.actor_role', ${actor?.role ?? ''}, true)`,
+    )
     return fn({ schoolId, tx: tx as SchoolTx })
   })
 }

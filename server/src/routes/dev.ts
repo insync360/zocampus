@@ -5,16 +5,17 @@
 import { Hono } from 'hono'
 import type { DevOutbox } from '../auth/otp-sender'
 import { normalizeIdentifier } from '../auth/phone'
+import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 
 export function devRoutes(outbox: DevOutbox) {
   const r = new Hono<AppEnv>()
-  r.get('/outbox', (c) => {
+  r.get('/outbox', permission('public'), (c) => {
     const raw = c.req.query('to')
     const to = raw ? (normalizeIdentifier(raw)?.value ?? raw) : undefined
     return c.json({ messages: outbox.list(to) })
   })
-  r.delete('/outbox', (c) => {
+  r.delete('/outbox', permission('public'), (c) => {
     outbox.clear()
     return c.json({ cleared: true })
   })

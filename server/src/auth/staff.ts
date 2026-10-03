@@ -61,14 +61,17 @@ export async function signInWithPassword(
   const credentials = user ? await credentialsOf(db, user.id) : undefined
   // Always one scrypt: against the stored hash, or a dummy for an unknown person (same time either way).
   const check = await auth.hasher.verify(credentials?.passwordHash ?? null, input.password)
-  const held = user && check.ok ? await withSchool(db, school.id, (scope) => rolesIn(scope, user.id)) : []
+  // Membership is read whatever the password result, so a member's wrong password is logged as one (below).
+  const held = user ? await withSchool(db, school.id, (scope) => rolesIn(scope, user.id)) : []
   const roles = rolesAllowedFor(
     'password',
     held.map((r) => r.role),
   )
   if (!user || !check.ok || !roles.length || user.disabledAt) {
     const locked = locks
-    const reason = !user ? 'unknown' : !check.ok ? 'wrong_password' : !roles.length ? 'no_role_here' : 'disabled'
+    // An account with no role here is "unknown" to this school's log: saying "wrong password" would tell the school
+    // that an account exists for that email or phone elsewhere. A member's wrong password is "wrong_password".
+    const reason = !user || !roles.length ? 'unknown' : !check.ok ? 'wrong_password' : 'disabled'
     await auditAuth(c, {
       action: 'auth.sign_in_failed',
       schoolId: school.id,

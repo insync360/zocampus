@@ -231,7 +231,8 @@ over the rest of the event (`beforeSend`).
   and adds a nullable `idempotency_keys.school_id`. **0004_auth** fills it and puts the school in signed-in scopes
   (`user:<id>@<school>`, so the primary key `(scope, key)` includes it): a user who belongs to two schools gets
   separate key spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
-  in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions.
+  in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions. **0005_permissions** adds the permission tables and
+  `audit_log.entity_key` (see "Permissions and the audit log").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -437,7 +438,7 @@ same-origin`.
 - **Roles (AUTH-5):** `user_roles (school_id, user_id, role, scope)`, a school table: parent, teacher, principal,
   staff (non-teaching), admin, accountant, front_office, counsellor. A code proves only a phone, so a code session may
   use the parent role only; a password session may switch among every role the person holds there (`/switch-role`).
-  Invites (`POST /api/v1/auth/invites`; until Prompt 6's `can()`, the admin may give any staff role and the principal
+  Invites (`POST /api/v1/auth/invites`, declared `users.invite`: admin and principal; the admin may give any staff role and the principal
   teacher, staff, front office and counsellor) go by phone or email. A new invite replaces only pending ones the
   inviter could have sent, and accepting needs the inviter to still be entitled to give the roles. The account
   is found or created by the address the link was sent to, and only while the staff record still has that address.
@@ -463,6 +464,130 @@ same-origin`.
   `DEMO_PLATFORM_PASSWORD` and the TOTP secret `DEMO_PLATFORM_TOTP_SECRET` (the seed prints a new one when it's empty).
   Run `npm run server:dev` and `npm run dev`, then open `http://localhost:5173/sign-in?school=aarambh` (Vite proxies
   `/api` to the server).
+
+## Permissions and the audit log (Prompt 6; PRD AUTH-7, AUTH-8)
+
+**One check, `can(principal, action, record?)`** (`shared/permissions.ts`), used by the API on every route and by the
+app to hide controls (hiding is never the protection). It checks, in order:
+
+1. **Role:** the school's permission table, role × module → view / edit / approve (`role_permissions`), or, for the
+   fixed actions (`settings.permissions.view|edit`, `audit.view`, `users.invite`), a fixed list of roles (admin and
+   principal), so no edit to the table can lock a school out of its own settings.
+2. **Scope** (from `user_roles.scope`): `school`; `own_sections` (a teacher: this year's sections she is class teacher
+   of, until the timetable's subject assignments arrive in Prompt 12); `own_children` (a parent: active students linked
+   to a guardian with their phone); `self` (their own staff record). A record that can't be placed in the scope is
+   refused (fail closed).
+3. **State:** a `closed` record is read-only; a `locked` or `moderated` one is edited only by a role that may also
+   approve on that module.
+
+Actions are `<module>.<level>` (`students.view`, `finance.approve`, ...) over the ten modules of the Settings table,
+plus the fixed ones. The table's roles are the six columns of Settings (principal, admin, accountant, teacher,
+counsellor, parent). Non-teaching staff and front office get no columns: they reach no module through the table
+(front office will work in the admin console through its own fixed rules later; non-teaching staff only reach their
+own records).
+
+**Every route declares its permission** as its first handler: `permission('students.view')`, or explicitly
+`'public'`, `'signed_in'` or `'platform'` (`src/http/permission.ts`). `route-permissions.test.ts` reads the app's
+route table back into registrations (`src/http/route-gates.ts`) and fails unless each one's first handler is exactly
+one permission gate, so validation, idempotency or the handler never run before the check; it has self-tests for the
+ways around it (no gate, a gate after another handler, a second registration of a path, an `ALL` route, a mounted
+sub-router, a sub-app with its own `onError`, whose handlers Hono wraps). App-wide `.use()` middleware is skipped only
+when it is tagged `reviewedMiddleware(name, ...)` in `app.ts` (request context, logging, headers, CORS, body limit,
+CSRF, sign-in); any other `.use()` handler or a mounted app is reported, since it could answer without a gate.
+Endpoints are written as `(c) => ...`: one written as `(c, next)` directly followed by a second registration of the
+same path would read as one registration. A declared action needs a session (401) and the role's
+permission (403 `{ "error": { "code": "forbidden" } }`). The principal (role, scope, the role's row, field flags,
+sections, children) is loaded once per request (`src/auth/principal.ts`, kept on `c.var.principal`).
+
+**Scope can't be forgotten.** Scope and state need the record, so the route calls `authorize(c, action, record)` once
+it has it, or, for a list, `authorizeList(c, action)`, which returns what to filter by (`{ all: true }`, the
+principal's `sectionIds`, `childIds` or `staffId`), so nobody has to invent a record to pass. Both record which
+action was checked. For a principal whose scope isn't the whole school (a teacher, a parent, non-teaching staff):
+
+- **Writes** go through `withSchoolFor(c, fn, actor?)`, the request's `withSchool`: if the gate's action hasn't been
+  checked by the end of the callback, it throws, so the write rolls back (500) before anything commits.
+- **Responses:** if the route answers with any status below 400 (a 2xx, or a 3xx whose `Location` could carry data)
+  without a check of the gate's own action, the gate cancels that response and sends a fresh 500 without any header
+  the handler set, and logs it at error (and reports it), in every environment.
+
+A route with no record to check declares `permission(action, { scope: 'school-only' })`, which refuses
+non-school-scoped principals with 403 (settings, audit and staff invites do).
+
+**Field rules** (`field_permissions`: `salaries`, `fee_dues`, `guardian_phones`, `health_notes` × role): a response
+goes through `hideFields(principal, body, { basicPayPaise: 'salaries' })`, which removes those properties at any depth
+(a test checks every rule key is a real property of an allowed response, so a rename can't silently stop stripping).
+The audit log's before/after use a key rule instead (`auditFieldOf`, AUDIT_FIELDS, by the key's whole words: salary,
+pay, payroll, payslip, ctc, hra, wage, stipend → `salaries`; due, fee, balance, outstanding, arrears → `fee_dues`;
+phone, mobile, whatsapp, contact, tel → `guardian_phones`; health… → `health_notes`), and an entry whose entity type
+is pay or dues as a whole (`auditEntityFieldOf`: salary, payroll, payslip → `salaries`; fee, invoice → `fee_dues`)
+shows no before/after at all to a role without that flag.
+Defaults: the mock's two switches (teachers don't see fee status; "HM can see salaries", which covers admin and
+principal), the accountant sees pay, parents their children's dues, phones and health notes, teachers and the
+counsellor guardian phones and health notes. `/api/v1/me` returns the active role's `permissions` (scope, modules,
+field flags, fixed actions), read again on every app load, so "Teachers can see fee status" reaches Priya after a
+refresh.
+
+| Endpoint                            | Permission                  | What                                                                                                                |
+| ----------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/settings/permissions`  | `settings.permissions.view` | `{ matrix, fields }`                                                                                                |
+| `PUT /api/v1/settings/permissions`  | `settings.permissions.edit` | `{ matrix?, fields? }` sets the named cells (Edit or Approve add View); idempotent, CSRF-checked; returns the table |
+| `GET /api/v1/audit`                 | `audit.view`                | newest first; `actor`, `entity`, `action` (exact, or `prefix.*`), `from`/`to` (IST days), `limit` (≤ 200), `cursor` |
+| `GET /api/v1/sections/:id/students` | `students.view` + scope     | a section's students and guardians (`phone` only with `guardian_phones`)                                            |
+| `GET /api/v1/staff/:id`             | `hr.view` + scope           | a staff record (`basicPayPaise` only with `salaries`)                                                               |
+
+**The tables** (migration 0005) are school tables with forced RLS, covered by the leak suite. `role_permissions` has
+one row per role × module × level with `allowed` (180 per school), so a change is an UPDATE and nothing is deleted.
+Every school gets the defaults (the cells of `shared/permissions.ts`; `db.test.ts` checks the SQL copy matches)
+through `write_default_permissions(school, reset, platform user)`, a narrow `SECURITY DEFINER` function that only
+`platform_app` may call (on the leak suite's allowlist, with tests): it writes one existing school's default cells and,
+on reset, an audit entry (`permissions.reset_to_defaults`, actor `platform` with the platform user's id, or `system`
+for the seed, which has none). `platform_app` has no write grant on the tables themselves. Callers: `db:seed`
+(`seedDefaultPermissions`, in the same `withPlatform` transaction as the `schools` row), onboarding in Prompt 8
+(`writeDefaultPermissions`), and migration 0005 for schools that already existed. A re-seed keeps a school's choices;
+`--reset` restores the defaults after the reload has succeeded (so a failed reload leaves them as they were). Each
+seed run adds one `seed.load` entry, and a reset adds the `permissions.reset_to_defaults` entry too. The app's mock
+table reads the same defaults.
+
+**Who may change them, twice.** The route requires `settings.permissions.edit`. For `app_user`, Postgres checks again:
+RESTRICTIVE `INSERT` and `UPDATE` policies require `app_may_manage_permissions()`, true only when the transaction's
+actor (`app.actor_id` / `app.actor_role`, set transaction-locally by `withSchool(db, school, fn, actor)` next to
+`app.school_id`) is an enabled person (`users.disabled_at` is null) who holds admin or principal in this school
+(`user_roles`, read through RLS). There is no system actor for `app_user`. A grant alone couldn't say "only admins":
+the API is one database role for everyone. **What this defends against, plainly:** code bugs, such as a route that
+forgets its check or a write run with the wrong actor (refused with `42501`). It does not defend against a
+compromised `app_user`, which can set any actor it likes; and it ties the actor to school membership, not to a live
+session. `app_user` has no `DELETE` and may `UPDATE` only `allowed`. A source scan keeps `app.actor_*` to
+`withSchool`. The function is `SECURITY INVOKER` with a fixed `search_path`, so it isn't on the leak suite's
+`SECURITY DEFINER` allowlist.
+
+**`audit(scope, ctx, action, entity, before, after)`** (`src/audit/audit.ts`) takes the write's `SchoolScope`, so the
+entry is in the same transaction: the change and its entry commit or roll back together, and an entry that fails
+undoes the change (tested both ways). The actor is the session's person (`auditContextOf(c)`), plus the request id;
+the time is the database's. before/after keep only the keys that changed; a no-op writes nothing. **Personal data is
+never stored as written:** phone and contact fields keep the last 4 digits (`••••2187`), emails the first letter and
+domain (`s•••@gmail.com`), so an admin can tell which number changed. Health, medical, allergies, conditions,
+addresses, date of birth, blood group, disability, religion, caste, bank and account details, IFSC, PAN, Aadhaar,
+APAAR, passport, notes, remarks, comments and counselling become `[redacted]`, including everything nested under such
+a key (the key still shows it changed). Other text has phones, emails and Aadhaar masked like the logs, and any run of 10 or more digits in it becomes `[number]`. Names are kept (the log is for the school's own admins). Changes
+are compared before masking. Sign-in events' details go through the same masker, and a sign-in event about an account
+with no role at the school is a system entry without the account's id (reason `unknown`), so the log can't tell a
+school about accounts elsewhere; GET `/api/v1/audit` shows an actor's id and name only if they belong to the school.
+A member's wrong password is recorded against them as `wrong_password`. Ids (`*Id`, `*_id` keys and UUID-shaped
+values) are never masked; numbers stay numbers unless their key is personal (phone, account, Aadhaar); PAN numbers in
+text become `[pan]`. Key rules work on whole words, so `accountantId`, `counsellorId` and `conditionalRelease` are
+left alone. **Accepted weak oracle:** lockouts count per sign-in name and per account across schools, so someone at
+school A who fails five sign-ins for an email can tell, from the lockout, that an account exists for it somewhere
+(the attempts and the lockout are logged at school A as system entries, without the account's id).
+Permission changes write one entry per changed cell: `permissions.module_changed` (`entity_key` `counsellor.com`,
+levels before and after) and `permissions.field_changed` (`fee_dues.teacher`, allowed before and after).
+
+**In the app:** Settings → Roles & permissions and Settings → Audit log read and write the API for a signed-in
+session (`src/lib/settingsApi.ts`), and the mock store for a dev-switcher session; controls are disabled with
+`useCan('settings.permissions.edit')` (`src/lib/permissions.ts`), and while a save is in flight (saves run one at a
+time). The staff student profile's fee section follows `fee_dues` from `/api/v1/me`. The other screens move to the
+API in Prompt 9. The app's principal has no sections or children (`/me` doesn't send them), so a record-level
+`useCan(action, record)` for a scoped role fails closed (hides); use role-level checks to hide controls and leave
+records to the API.
 
 ## Seed: the demo school
 

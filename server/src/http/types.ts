@@ -4,6 +4,7 @@ import type { Pool } from 'pg'
 import type { AuthDeps } from '../auth/deps'
 import type { PlatformSessionRow } from '../auth/platform'
 import type { SessionRow } from '../auth/sessions'
+import type { Action, Principal } from '@shared/permissions'
 import type { Config } from '../config'
 import type { Database } from '../db/pool'
 import type { Migration } from '../db/migrator'
@@ -55,6 +56,12 @@ export interface AppVariables {
   platformUserId?: string
   /** The platform session, active or still waiting for its authenticator code. */
   platformSession?: PlatformSessionRow
+  /** Who is asking, for can(): loaded once per request by principalOf() (src/auth/principal.ts). */
+  principal?: Principal
+  /** For a role limited to its own records: the gate's action, which the route must check (src/http/permission.ts). */
+  scopeRequired?: Action
+  /** The action the route checked against a record or took a list scope for. */
+  scopeChecked?: Action
   /** Set by idempotent() for completeIdempotentIn(). */
   idempotencyClaim?: ClaimRef
 }

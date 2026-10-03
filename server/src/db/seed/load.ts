@@ -9,6 +9,8 @@ import type { Database } from '../pool'
 import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '../school-scope'
 import * as t from '../core-schema'
 import { staffInvites, userRoles } from '../auth-schema'
+import { fieldPermissions, rolePermissions } from '../permissions-schema'
+import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
 import { seedId } from './ids'
 import { seedDataSchema, type SeedData } from './data'
@@ -72,9 +74,12 @@ export async function loadSchool(
           ...(reset ? { settings: {} } : {}),
         },
       })
+    // The permission table (Prompt 6), written by platform_app as onboarding will: missing cells are added, the
+    // school's own choices kept. A reset puts the defaults back only once the reload has succeeded (below).
+    await seedDefaultPermissions(tx, schoolId)
   })
 
-  return withSchool(app, schoolId, async ({ tx }) => {
+  const loaded = await withSchool(app, schoolId, async ({ tx }) => {
     const deleted = reset ? await deleteSchoolRows(tx) : undefined
     const current = data.academicYears.find((y) => y.current) ?? data.academicYears[0]!
     const currentYearId = id('year', current.label)
@@ -329,6 +334,10 @@ export async function loadSchool(
     counts.audit_log = (counts.audit_log ?? 0) + 1
     return { schoolId, counts, ...(deleted ? { deleted } : {}) }
   })
+  // After the reload, so a failed reload leaves the permissions (and the audit log) as they were. app_user can't
+  // delete the table, so the reset above left it; this puts the defaults back and audits that it did.
+  if (reset) await withPlatform(platform, (tx) => seedDefaultPermissions(tx, schoolId, { reset: true }))
+  return loaded
 }
 
 // Children before parents, so every foreign key is satisfied as rows go.
@@ -365,7 +374,7 @@ async function deleteSchoolRows(tx: SchoolTx): Promise<Record<string, number>> {
   return deleted
 }
 
-const COUNTED = [...RESET_ORDER, t.auditLog] as const
+const COUNTED = [...RESET_ORDER, rolePermissions, fieldPermissions, t.auditLog] as const
 
 async function countRows(tx: SchoolTx): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}

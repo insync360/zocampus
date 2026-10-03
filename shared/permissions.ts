@@ -1,0 +1,272 @@
+// Permissions (Prompt 6; PRD AUTH-7): one check, can(), used by the API (every route) and by the app (hiding
+// controls; hiding is never the only protection). Pure: the caller loads the principal once per request.
+//
+//   can(principal, action, record?)
+//     1. role:  the school's permission table (role × module → view / edit / approve), or a fixed action's roles
+//     2. scope: the whole school, the teacher's own sections, a parent's own children, or a person's own record
+//     3. state: a closed record is read-only; a locked or moderated one is edited only by someone who can approve
+//
+// The table is per school (role_permissions, field_permissions); DEFAULT_* below seed it, and are the mock school's
+// table (src/mock/data/settings.ts reads them from here).
+import type { RoleScope, SchoolRole } from './auth'
+
+/** The modules of the permission table, keyed like the app's design system (src/lib/design.ts ModuleKey). */
+export const PERMISSION_MODULES = ['adm', 'stu', 'att', 'aca', 'fin', 'hr', 'com', 'ops', 'rep', 'ai'] as const
+export type PermissionModule = (typeof PERMISSION_MODULES)[number]
+
+/** The module's name in action names: `students.view`. */
+export const MODULE_ACTION_NAME = {
+  adm: 'admissions',
+  stu: 'students',
+  att: 'attendance',
+  aca: 'academics',
+  fin: 'finance',
+  hr: 'hr',
+  com: 'communication',
+  ops: 'operations',
+  rep: 'reports',
+  ai: 'ai',
+} as const satisfies Record<PermissionModule, string>
+type ModuleName = (typeof MODULE_ACTION_NAME)[PermissionModule]
+
+export const PERMISSION_LEVELS = ['view', 'edit', 'approve'] as const
+export type PermissionLevel = (typeof PERMISSION_LEVELS)[number]
+
+/** The roles that have a column in the permission table (Settings → Roles & permissions). */
+export const MATRIX_ROLES = ['principal', 'admin', 'accountant', 'teacher', 'counsellor', 'parent'] as const
+export type MatrixRole = (typeof MATRIX_ROLES)[number]
+
+export function isMatrixRole(role: string): role is MatrixRole {
+  return (MATRIX_ROLES as readonly string[]).includes(role)
+}
+
+/**
+ * Actions that are not in the table: who may run the school's settings. Fixed by role, so no change to the table can
+ * lock the school out of its own settings.
+ */
+export const FIXED_ACTIONS = {
+  'settings.permissions.view': ['admin', 'principal'],
+  'settings.permissions.edit': ['admin', 'principal'],
+  'audit.view': ['admin', 'principal'],
+  'users.invite': ['admin', 'principal'],
+} as const satisfies Record<string, readonly SchoolRole[]>
+export type FixedAction = keyof typeof FIXED_ACTIONS
+
+export type ModuleAction = `${ModuleName}.${PermissionLevel}`
+export type Action = ModuleAction | FixedAction
+
+export function actionOf(module: PermissionModule, level: PermissionLevel): ModuleAction {
+  return `${MODULE_ACTION_NAME[module]}.${level}`
+}
+
+const MODULE_BY_NAME = new Map<string, PermissionModule>(
+  PERMISSION_MODULES.map((m) => [MODULE_ACTION_NAME[m], m] as const),
+)
+
+/** Every action, once: the catalogue routes declare from. */
+export const ACTIONS: readonly Action[] = [
+  ...PERMISSION_MODULES.flatMap((m) => PERMISSION_LEVELS.map((l) => actionOf(m, l))),
+  ...(Object.keys(FIXED_ACTIONS) as FixedAction[]),
+]
+const ACTION_SET = new Set<string>(ACTIONS)
+
+export function isAction(value: string): value is Action {
+  return ACTION_SET.has(value)
+}
+
+/** `students.view` → { module: 'stu', level: 'view' }; null for fixed or unknown actions. */
+export function parseAction(action: string): { module: PermissionModule; level: PermissionLevel } | null {
+  const dot = action.indexOf('.')
+  if (dot < 0 || action.indexOf('.', dot + 1) >= 0) return null
+  const module = MODULE_BY_NAME.get(action.slice(0, dot))
+  const level = action.slice(dot + 1)
+  if (!module || !(PERMISSION_LEVELS as readonly string[]).includes(level)) return null
+  return { module, level: level as PermissionLevel }
+}
+
+export type ModuleLevels = Partial<Record<PermissionModule, PermissionLevel[]>>
+export type PermissionMatrix = Record<MatrixRole, ModuleLevels>
+
+const V: PermissionLevel[] = ['view']
+const VE: PermissionLevel[] = ['view', 'edit']
+const VA: PermissionLevel[] = ['view', 'approve']
+const VEA: PermissionLevel[] = ['view', 'edit', 'approve']
+
+/**
+ * The mock school's table, and every new school's starting point. Fee visibility for teachers is a field rule
+ * (fee_dues), not Finance: teachers see fee status only with "Teachers can see fee status".
+ */
+export const DEFAULT_PERMISSIONS: PermissionMatrix = {
+  principal: { adm: VA, stu: V, att: VA, aca: VA, fin: VA, hr: VA, com: VEA, ops: V, rep: V, ai: V },
+  admin: { adm: VEA, stu: VE, att: VEA, aca: VE, fin: V, hr: VE, com: VE, ops: VE, rep: V },
+  accountant: { stu: V, fin: VEA, hr: VE, rep: V },
+  teacher: { stu: V, att: VE, aca: VE, com: VE },
+  counsellor: { adm: VE, stu: V, com: VE },
+  parent: { stu: V, att: V, aca: V, fin: V, com: VE },
+}
+
+/** Sensitive fields that responses strip unless the role's flag is on. */
+export const FIELD_KEYS = ['salaries', 'fee_dues', 'guardian_phones', 'health_notes'] as const
+export type FieldKey = (typeof FIELD_KEYS)[number]
+export type FieldPermissions = Record<FieldKey, Record<MatrixRole, boolean>>
+
+const fieldRow = (allowed: readonly MatrixRole[]): Record<MatrixRole, boolean> =>
+  Object.fromEntries(MATRIX_ROLES.map((r) => [r, allowed.includes(r)])) as Record<MatrixRole, boolean>
+
+/**
+ * The mock's two switches (teachers don't see fee status; the HM, and with it the principal, sees salaries) plus our
+ * defaults for the rest: the accountant sees pay (payroll is theirs); parents see their own children's dues, phones
+ * and health notes; teachers and the counsellor see guardian phones and health notes (allergies, who to call).
+ */
+export const DEFAULT_FIELD_PERMISSIONS: FieldPermissions = {
+  salaries: fieldRow(['principal', 'admin', 'accountant']),
+  fee_dues: fieldRow(['principal', 'admin', 'accountant', 'parent']),
+  guardian_phones: fieldRow(['principal', 'admin', 'accountant', 'teacher', 'counsellor', 'parent']),
+  health_notes: fieldRow(['principal', 'admin', 'teacher', 'counsellor', 'parent']),
+}
+
+/** The switches in Settings → Roles & permissions → Field-level permissions, as field rows. */
+export const FIELD_FLAGS = {
+  teachersSeeFeeStatus: { field: 'fee_dues', roles: ['teacher'] },
+  hmSeesSalaries: { field: 'salaries', roles: ['admin', 'principal'] },
+} as const satisfies Record<string, { field: FieldKey; roles: readonly MatrixRole[] }>
+export type FieldFlag = keyof typeof FIELD_FLAGS
+
+/** The Settings table's rule: Edit or Approve also give View; clearing View removes all three. */
+export function withLevel(current: readonly PermissionLevel[], level: PermissionLevel, on: boolean): PermissionLevel[] {
+  const wanted = new Set<PermissionLevel>(current)
+  if (on) {
+    wanted.add(level)
+    wanted.add('view')
+  } else if (level === 'view') wanted.clear()
+  else wanted.delete(level)
+  return PERMISSION_LEVELS.filter((l) => wanted.has(l))
+}
+
+/** Levels in table order, with View added when Edit or Approve is there. */
+export function normalizeLevels(levels: readonly PermissionLevel[]): PermissionLevel[] {
+  const set = new Set(levels)
+  if (set.size) set.add('view')
+  return PERMISSION_LEVELS.filter((l) => set.has(l))
+}
+
+/** Who is asking: loaded once per request (server) or from /api/v1/me (app). */
+export interface Principal {
+  userId: string
+  role: SchoolRole
+  scope: RoleScope
+  /** The person's staff record here, if any. */
+  staffId: string | null
+  /** Teachers: their sections (this year). */
+  sectionIds: readonly string[]
+  /** Parents: their children. */
+  childIds: readonly string[]
+  /** The role's row of the school's table. */
+  modules: ModuleLevels
+  /** The role's field flags. */
+  fields: Partial<Record<FieldKey, boolean>>
+}
+
+export type RecordState = 'open' | 'locked' | 'moderated' | 'closed'
+
+/** What a record is, for the scope and state checks. Omit it to ask whether the role may do this at all. */
+export interface PermissionRecord {
+  sectionId?: string | null
+  studentId?: string | null
+  staffId?: string | null
+  state?: RecordState
+}
+
+export function principalFor(
+  role: SchoolRole,
+  scope: RoleScope,
+  matrix: PermissionMatrix,
+  fields: FieldPermissions,
+  ids: { userId: string; staffId: string | null; sectionIds: readonly string[]; childIds: readonly string[] },
+): Principal {
+  const modules: ModuleLevels = {}
+  const flags: Partial<Record<FieldKey, boolean>> = {}
+  if (isMatrixRole(role)) {
+    for (const m of PERMISSION_MODULES) {
+      const levels = matrix[role][m]
+      if (levels?.length) modules[m] = [...levels]
+    }
+    for (const f of FIELD_KEYS) flags[f] = fields[f][role]
+  }
+  return { ...ids, role, scope, modules, fields: flags }
+}
+
+export function can(principal: Principal, action: Action, record?: PermissionRecord): boolean {
+  if (Object.hasOwn(FIXED_ACTIONS, action)) {
+    return (FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)
+  }
+  const parsed = parseAction(action)
+  if (!parsed) return false
+  const levels = principal.modules[parsed.module] ?? []
+  if (!levels.includes(parsed.level)) return false
+  if (!record) return true
+  if (!inScope(principal, record)) return false
+  switch (record.state) {
+    case 'closed':
+      return parsed.level === 'view'
+    case 'locked':
+    case 'moderated':
+      return parsed.level !== 'edit' || levels.includes('approve')
+    default:
+      return true
+  }
+}
+
+function inScope(p: Principal, record: PermissionRecord): boolean {
+  switch (p.scope) {
+    case 'school':
+      return true
+    case 'own_sections':
+      if (record.sectionId) return p.sectionIds.includes(record.sectionId)
+      return Boolean(record.staffId && p.staffId && record.staffId === p.staffId)
+    case 'own_children':
+      return Boolean(record.studentId && p.childIds.includes(record.studentId))
+    case 'self':
+      return Boolean(record.staffId && p.staffId && record.staffId === p.staffId)
+    default:
+      return false
+  }
+}
+
+export function canSeeField(principal: Principal, field: FieldKey): boolean {
+  return principal.fields[field] === true
+}
+
+/** GET /api/v1/settings/permissions, and the body of PUT (every part optional on PUT). */
+export interface PermissionSettings {
+  matrix: PermissionMatrix
+  fields: FieldPermissions
+}
+
+/** The signed-in person's own permissions, in GET /api/v1/me. */
+export interface MyPermissions {
+  scope: RoleScope
+  modules: ModuleLevels
+  fields: Partial<Record<FieldKey, boolean>>
+  /** Fixed actions this role may take. */
+  actions: FixedAction[]
+}
+
+/** GET /api/v1/audit */
+export interface AuditEntryDto {
+  id: string
+  occurredAt: string
+  actor: { type: 'user' | 'platform' | 'system'; id: string | null; name: string | null }
+  action: string
+  entityType: string
+  entityId: string | null
+  entityKey: string | null
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+}
+
+export interface AuditPage {
+  entries: AuditEntryDto[]
+  /** Pass back as ?cursor= for the next (older) page; null on the last page. */
+  nextCursor: string | null
+}

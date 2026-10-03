@@ -193,6 +193,8 @@ export const auditLog = pgTable('audit_log', {
   action: text('action').notNull(),
   entityType: text('entity_type').notNull(),
   entityId: uuid('entity_id'),
+  /** Which cell of a table an entry is about, when the entity has no id of its own (migration 0005). */
+  entityKey: text('entity_key'),
   before: jsonb('before'),
   after: jsonb('after'),
   requestId: text('request_id'),

@@ -152,6 +152,42 @@ describe('db:seed', () => {
   })
 })
 
+describe('the permission table (Prompt 6)', () => {
+  const teacherFeeDues = async (schoolId: string) => {
+    const { rows } = await db.pool.query(
+      `SELECT allowed FROM field_permissions WHERE school_id = $1 AND field = 'fee_dues' AND role = 'teacher'`,
+      [schoolId],
+    )
+    return rows[0]?.allowed
+  }
+
+  it('every seeded school gets the whole default table: 6 roles × 10 modules × 3 levels, 4 fields × 6 roles', async () => {
+    for (const key of ['aarambh', 'test-school-b']) {
+      const { rows } = await db.pool.query(
+        `SELECT (SELECT count(*)::int FROM role_permissions WHERE school_id = $1) AS cells,
+                (SELECT count(*)::int FROM role_permissions WHERE school_id = $1 AND allowed) AS granted,
+                (SELECT count(*)::int FROM field_permissions WHERE school_id = $1) AS fields`,
+        [schoolIdFor(key)],
+      )
+      // granted: the mock's table has 60 ticks (principal 17, admin 18, accountant 7, teacher 7, counsellor 5, parent 6).
+      expect(rows[0]).toEqual({ cells: 180, granted: 60, fields: 24 })
+    }
+    expect(await teacherFeeDues(schoolIdFor('aarambh'))).toBe(false)
+  })
+
+  it('a re-seed keeps the school’s own choices; a reset puts the defaults back', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await db.pool.query(
+      `UPDATE field_permissions SET allowed = true WHERE school_id = $1 AND field = 'fee_dues' AND role = 'teacher'`,
+      [schoolId],
+    )
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    expect(await teacherFeeDues(schoolId)).toBe(true)
+    await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
+    expect(await teacherFeeDues(schoolId)).toBe(false)
+  })
+})
+
 describe('demo sign-ins (Prompt 5)', () => {
   it('links Priya, Meera, Ramesh, Shalini and Mary to their staff records with their roles, and Suresh as a parent', async () => {
     const { demoUsers } = await import('../../db/seed/demo-users')
