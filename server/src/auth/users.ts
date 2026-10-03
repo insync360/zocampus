@@ -1,6 +1,6 @@
 // People and their roles. users and user_credentials are platform-level (no RLS): only src/auth/** reads them (a
 // source scan, auth-boundary.test.ts, checks). Roles are school data, read and written inside withSchool.
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { DEFAULT_SCOPE, ROLE_PRIORITY, type RoleScope, type SchoolRole } from '@shared/auth'
 import type { Database } from '../db/pool'
 import { userCredentials, userRoles, users } from '../db/auth-schema'
@@ -108,4 +108,14 @@ export async function grantRoles(
 /** The first role by priority (principal before teacher before parent, ...). */
 export function landingRole(roles: readonly SchoolRole[]): SchoolRole | undefined {
   return [...roles].sort((a, b) => ROLE_PRIORITY.indexOf(a) - ROLE_PRIORITY.indexOf(b))[0]
+}
+
+/** People's display names by id (the audit log's actors). Platform-level, so only src/auth/** reads it. */
+export async function userNames(db: Database, ids: readonly string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const rows = await db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(inArray(users.id, [...ids]))
+  return new Map(rows.map((r) => [r.id, r.name]))
 }

@@ -6,6 +6,7 @@ import type { StatusKey } from '@/lib/design'
 import { formatDate, formatMonthYear, parseISODate, weekdayName } from '@/lib/format'
 import { cbseGrade } from '@/lib/grades'
 import { useT } from '@/i18n'
+import { useServerFieldRule } from '@/lib/permissions'
 import {
   canViewFees,
   fullName,
@@ -160,7 +161,9 @@ function Overview({ student, role }: { student: Student; role: AppRole | null })
   const monthVariant = attendanceVariant(month.pct)
   const latest = getLatestExamMarks(student.id)
   const homework = getHomeworkCompletion(student.id)
-  const showFees = canViewFees(role)
+  // Signed in: the school's field rule from /api/v1/me ("Teachers can see fee status"); dev switcher: the mock's.
+  const serverFeeRule = useServerFieldRule('fee_dues')
+  const showFees = serverFeeRule ?? canViewFees(role)
   const account = showFees ? getFeeAccount(student.id) : undefined
   const feeLabel = student.feeStatus === 'paid' ? t('fee.allPaid') : student.feeStatus === 'due' ? c('fee.due') : c('fee.overdue')
   const counts = t('overview.monthCounts', { days: month.days, present: month.present, absent: month.absent, late: month.late })

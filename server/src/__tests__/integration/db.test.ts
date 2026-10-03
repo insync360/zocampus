@@ -6,6 +6,7 @@ import { createDatabase, withTransaction } from '../../db/pool'
 import { readMigrationFiles } from '../../db/migration-files'
 import { appliedMigrations, migrate, parseMigrations } from '../../db/migrator'
 import { sql } from 'drizzle-orm'
+import { defaultRows } from '../../permissions/defaults'
 import { createTestSchema, TEST_DATABASE_URL, type TestDatabase } from './test-db'
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
@@ -58,6 +59,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'bell_periods',
       'classes',
       'enrolments',
+      'field_permissions',
       'guardians',
       'idempotency_keys',
       'otp_challenges',
@@ -65,6 +67,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'platform_sessions',
       'platform_users',
       'rate_limit_counters',
+      'role_permissions',
       'schema_migrations',
       'schools',
       'sections',
@@ -194,7 +197,11 @@ describe('0003_idempotency_scope on a database with existing keys', () => {
 
       // 0004 puts the school in signed-in scopes: a 'user:' key without one (none exist before sign-in) is dropped,
       // anonymous keys stay, and from then on a school_id must match the scope.
-      const next = await migrate(fresh.pool, all, () => {})
+      const next = await migrate(
+        fresh.pool,
+        all.filter((m) => m.name < '0005'),
+        () => {},
+      )
       expect(next.applied).toEqual(['0004_auth'])
       const after = await fresh.pool.query('SELECT scope FROM idempotency_keys ORDER BY scope')
       expect(after.rows).toEqual([{ scope: 'ip:abc' }])
@@ -243,4 +250,36 @@ describe('withTransaction', () => {
     const { rows } = await db.pool.query('SELECT id FROM tx_probe ORDER BY id')
     expect(rows).toEqual([{ id: 1 }])
   })
+})
+
+describe('0005_permissions on a database with schools', () => {
+  it('gives every existing school the default table, exactly as shared/permissions.ts has it', async () => {
+    const fresh = await createTestSchema({ migrated: false })
+    try {
+      const all = parseMigrations(readMigrationFiles())
+      await migrate(
+        fresh.pool,
+        all.filter((m) => m.name < '0005'),
+        () => {},
+      )
+      const school = '0192f3a4-5b6c-7d8e-9f01-23456789abce'
+      await fresh.pool.query(`INSERT INTO schools (id, name, subdomain) VALUES ($1, 'Old', 'old-school')`, [school])
+      await migrate(fresh.pool, all, () => {})
+      const { rows: roles } = await fresh.pool.query(
+        `SELECT role, module, level, allowed FROM role_permissions WHERE school_id = $1`,
+        [school],
+      )
+      const { rows: fields } = await fresh.pool.query(
+        `SELECT field, role, allowed FROM field_permissions WHERE school_id = $1`,
+        [school],
+      )
+      const expected = defaultRows(school)
+      const key = (r: Record<string, unknown>) => JSON.stringify(Object.entries(r).sort())
+      const strip = <T extends { schoolId: string }>({ schoolId: _, ...rest }: T) => rest
+      expect(roles.map(key).sort()).toEqual(expected.roles.map(strip).map(key).sort())
+      expect(fields.map(key).sort()).toEqual(expected.fields.map(strip).map(key).sort())
+    } finally {
+      await fresh.drop()
+    }
+  }, 60_000)
 })

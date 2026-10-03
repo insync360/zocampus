@@ -14,6 +14,7 @@ import type {
   SetupDraft,
   UserLogin,
 } from '../types'
+import { DEFAULT_PERMISSIONS as SHARED_DEFAULT_PERMISSIONS } from '@shared/permissions'
 import { SCHOOL_CODES } from './compliance'
 import { routes, school, schoolStats } from './school'
 import { staff } from './staff'
@@ -56,23 +57,13 @@ export const PERMISSION_ROLES: { id: PermissionRole; label: string }[] = [
 ]
 export const PERMISSION_ROLE_LABEL = Object.fromEntries(PERMISSION_ROLES.map((r) => [r.id, r.label])) as Record<PermissionRole, string>
 
-const V: PermissionLevel[] = ['view']
-const VE: PermissionLevel[] = ['view', 'edit']
-const VA: PermissionLevel[] = ['view', 'approve']
-const VEA: PermissionLevel[] = ['view', 'edit', 'approve']
-
 /**
- * Who can do what, per module. Fee visibility comes from here (canViewFees): the principal, admin, accountant and parents
- * can view Finance; teachers see fee status only with the "Teachers can see fee status" flag; non-teaching staff never do.
+ * Who can do what, per module: the server's defaults (shared/permissions.ts), so the mock school and every real
+ * school start from the same table. Fee visibility comes from here (canViewFees): the principal, admin, accountant and
+ * parents can view Finance; teachers see fee status only with the "Teachers can see fee status" flag; non-teaching
+ * staff never do.
  */
-export const DEFAULT_PERMISSIONS: PermissionMatrix = {
-  principal: { adm: VA, stu: V, att: VA, aca: VA, fin: VA, hr: VA, com: VEA, ops: V, rep: V, ai: V },
-  admin: { adm: VEA, stu: VE, att: VEA, aca: VE, fin: V, hr: VE, com: VE, ops: VE, rep: V },
-  accountant: { stu: V, fin: VEA, hr: VE, rep: V },
-  teacher: { stu: V, att: VE, aca: VE, com: VE },
-  counsellor: { adm: VE, stu: V, com: VE },
-  parent: { stu: V, att: V, aca: V, fin: V, com: VE },
-}
+export const DEFAULT_PERMISSIONS: PermissionMatrix = structuredClone(SHARED_DEFAULT_PERMISSIONS) as PermissionMatrix
 
 export const DEFAULT_FIELD_PERMISSIONS: FieldPermissions = { teachersSeeFeeStatus: false, hmSeesSalaries: true }
 export const FIELD_PERMISSION_LABEL: Record<keyof FieldPermissions, string> = {

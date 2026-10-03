@@ -1,0 +1,74 @@
+// The audit helper's pure part: before/after are cut to what changed, and personal data is never stored as written.
+import { describe, expect, it } from 'vitest'
+import { auditDiff, maskAuditValue } from '../audit/audit'
+
+describe('auditDiff', () => {
+  it('keeps only the keys that changed', () => {
+    expect(
+      auditDiff({ name: 'Asha', house: 'Blue', levels: ['view'] }, { name: 'Asha', house: 'Red', levels: ['view'] }),
+    ).toEqual({ before: { house: 'Blue' }, after: { house: 'Red' } })
+  })
+
+  it('compares arrays and nested values by content', () => {
+    expect(auditDiff({ levels: ['view', 'edit'] }, { levels: ['view', 'edit'] })).toBeNull()
+    expect(auditDiff({ levels: ['view'] }, { levels: ['view', 'edit'] })).toEqual({
+      before: { levels: ['view'] },
+      after: { levels: ['view', 'edit'] },
+    })
+  })
+
+  it('records added and removed keys, and whole creations and deletions', () => {
+    expect(auditDiff({ a: 1 }, { b: 2 })).toEqual({ before: { a: 1 }, after: { b: 2 } })
+    expect(auditDiff(null, { a: 1 })).toEqual({ before: null, after: { a: 1 } })
+    expect(auditDiff({ a: 1 }, null)).toEqual({ before: { a: 1 }, after: null })
+  })
+
+  it('is null when nothing changed', () => {
+    expect(auditDiff({ allowed: true }, { allowed: true })).toBeNull()
+    expect(auditDiff(null, null)).toBeNull()
+  })
+
+  it('masks personal data, but still records that it changed', () => {
+    const diff = auditDiff(
+      {
+        phone: '+919845022187',
+        email: 'suresh.sharma@gmail.com',
+        healthNotes: 'Asthma; inhaler in bag',
+        house: 'Blue',
+      },
+      { phone: '+919845099999', email: 'suresh@outlook.com', healthNotes: 'Asthma', house: 'Blue' },
+    )
+    expect(diff).toEqual({
+      before: { phone: '••••2187', email: 's•••@gmail.com', healthNotes: '[redacted]' },
+      after: { phone: '••••9999', email: 's•••@outlook.com', healthNotes: '[redacted]' },
+    })
+  })
+
+  it('a change hidden by the mask is still recorded (compared before masking)', () => {
+    expect(auditDiff({ guardianPhone: '+919845002187' }, { guardianPhone: '+919845112187' })).toEqual({
+      before: { guardianPhone: '••••2187' },
+      after: { guardianPhone: '••••2187' },
+    })
+  })
+})
+
+describe('maskAuditValue', () => {
+  it('masks by key, inside nested objects and arrays too', () => {
+    expect(maskAuditValue('mobile', '+91 98450 22187')).toBe('••••2187')
+    expect(maskAuditValue('address', '12 MG Road')).toBe('[redacted]')
+    expect(maskAuditValue('medicalNotes', 'x')).toBe('[redacted]')
+    expect(maskAuditValue('allergies', 'peanuts')).toBe('[redacted]')
+    expect(maskAuditValue('guardians', [{ name: 'Suresh', phone: '+919845022187' }])).toEqual([
+      { name: 'Suresh', phone: '••••2187' },
+    ])
+    expect(maskAuditValue('levels', ['view'])).toEqual(['view'])
+    expect(maskAuditValue('phone', null)).toBeNull()
+    // A personal key hides everything under it, objects and arrays included.
+    expect(maskAuditValue('address', { line1: '12 MG Road', city: 'Bengaluru' })).toBe('[redacted]')
+    expect(maskAuditValue('medical', [{ condition: 'Asthma' }])).toBe('[redacted]')
+  })
+
+  it('masks phone numbers, emails and Aadhaar numbers in free text under any key', () => {
+    expect(maskAuditValue('reason', 'Call 98450 22187 or a@b.in')).not.toMatch(/22187|a@b\.in/)
+  })
+})

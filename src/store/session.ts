@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { MeResponse, SchoolRole } from '@shared/auth'
+import type { MyPermissions } from '@shared/permissions'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { MODULE_KEYS, type AccentRole, type ModuleKey } from '@/lib/design'
 import { sections, subjects } from '@/mock/data/school'
@@ -123,6 +124,8 @@ interface SessionState {
   serverRole: SchoolRole | null
   serverRoles: SchoolRole[]
   school: { name: string; subdomain: string } | null
+  /** Server sessions: the active role's permissions from /api/v1/me (Prompt 6), read again on every load. */
+  permissions: MyPermissions | null
   currentRole: AppRole | null
   currentUser: CurrentUser | null
   /** Parents: which child the screens show. */
@@ -154,6 +157,7 @@ export const useSession = create<SessionState>()(
       serverRole: null,
       serverRoles: [],
       school: null,
+      permissions: null,
       currentRole: null,
       currentUser: null,
       selectedChildId: null,
@@ -171,6 +175,7 @@ export const useSession = create<SessionState>()(
           serverRole: null,
           serverRoles: [],
           school: null,
+          permissions: null,
           currentRole: role,
           currentUser: profile.user,
           selectedChildId: firstChild,
@@ -187,6 +192,7 @@ export const useSession = create<SessionState>()(
           serverRole: me.activeRole,
           serverRoles: me.roles.map((r) => r.role),
           school: me.school,
+          permissions: me.permissions ?? null,
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
           // Keep the child the parent was looking at across a reload.
@@ -195,7 +201,7 @@ export const useSession = create<SessionState>()(
         })
       },
       signOut: () =>
-        set({ source: null, serverRole: null, serverRoles: [], school: null, currentRole: null, currentUser: null, selectedChildId: null }),
+        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, currentRole: null, currentUser: null, selectedChildId: null }),
       selectChild: (studentId) => set({ selectedChildId: studentId }),
       setModuleActive: (module, active) => set((s) => ({ activeModules: { ...s.activeModules, [module]: active } })),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
@@ -206,11 +212,12 @@ export const useSession = create<SessionState>()(
     {
       name: 'school-os-session',
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ source, serverRole, serverRoles, school, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear }) => ({
+      partialize: ({ source, serverRole, serverRoles, school, permissions, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear }) => ({
         source,
         serverRole,
         serverRoles,
         school,
+        permissions,
         currentRole,
         currentUser,
         selectedChildId,

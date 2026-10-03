@@ -1,4 +1,5 @@
 // Sign-in types and rules shared by the app and the API (Prompt 5).
+import type { MyPermissions } from './permissions'
 
 /** Roles a person can hold in a school. One person can hold several (user_roles). */
 export const SCHOOL_ROLES = [
@@ -74,6 +75,8 @@ export interface MeResponse {
   staff: { id: string; employeeId: string; name: string; designation: string | null } | null
   /** Parents: every child linked to a guardian row with this person's phone (AUTH-2). */
   children: { id: string; admissionNo: string; name: string }[]
+  /** The active role's permissions here (Prompt 6): the app hides what can() refuses; the API enforces it. */
+  permissions: MyPermissions
   session: { method: SignInMethod; expiresAt: string; idleExpiresAt: string }
 }
 

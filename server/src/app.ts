@@ -2,7 +2,8 @@
 // build it with a fixed clock and in-memory stores, or against the test database.
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
-//   /api/v1/*                                       school API: sign-in (/auth/*, /me) and, later, the modules
+//   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
+//                                                   and the modules
 //   /api/platform/*                                 platform console API: the team's sign-in, later the console
 //   /api/dev/*                                      development and tests only: the code outbox
 //
@@ -14,10 +15,13 @@ import { corsForOrigins, handleError, notFound, requestContext, requestLog, secu
 import type { AppDeps, AppEnv } from './http/types'
 import { authenticate, csrfProtection } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
+import { auditRoutes } from './routes/audit'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { healthRoutes } from './routes/health'
+import { peopleRoutes } from './routes/people'
 import { platformAuthRoutes } from './routes/platform-auth'
+import { settingsRoutes } from './routes/settings'
 
 export type App = Hono<AppEnv>
 
@@ -58,6 +62,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   platform.use('*', authenticatePlatform())
   v1.route('/auth', schoolAuthRoutes())
   v1.route('/', meRoutes())
+  // Prompt 6: every route declares its permission (src/http/permission.ts; route-permissions.test.ts checks).
+  v1.route('/', settingsRoutes())
+  v1.route('/', auditRoutes())
+  v1.route('/', peopleRoutes())
   platform.route('/', platformAuthRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox))
