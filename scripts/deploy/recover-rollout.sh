@@ -7,6 +7,8 @@
 #      is no previous sha (the very first deploy, or a rollback);
 #   3. with auto-rollback (production) and a previous sha: start a new instance refresh, which replaces every instance
 #      with one booting the previous build, and wait for it. Skipped if step 1 failed.
+# A previous release that `release.sh compatible` refuses (a build from before RDS IAM sign-in, which can't sign in to
+# the database any more) is never reverted to: then only step 2 runs, and the step fails so someone fixes forward.
 # Exits non-zero if any step failed.
 #
 # Usage: bash scripts/deploy/recover-rollout.sh <asg> <deploy bucket> <previous sha or ""> <min healthy> <max healthy> <auto rollback: true|false>
@@ -26,6 +28,13 @@ failed=0
 if [[ -n "$previous" && ! "$previous" =~ ^[0-9a-f]{40}$ ]]; then
   echo "::error::not a full git sha: '$previous'"
   exit 2
+fi
+
+# 0. Never back to a release that can't sign in to the database (from before IAM sign-in).
+if [[ -n "$previous" ]] && ! bash "$here/release.sh" compatible "$bucket" "$previous"; then
+  echo "::error::Not reverting to $previous: it can't sign in to the database (see above). server/current stays on the failed build; only the running refresh is cancelled. Fix forward."
+  previous=""
+  failed=1
 fi
 
 # 1. Pointer first (when there is something to go back to).

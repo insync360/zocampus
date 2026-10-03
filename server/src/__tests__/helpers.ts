@@ -4,6 +4,7 @@ import { Writable } from 'node:stream'
 import { createApp, type CreateAppOptions } from '../app'
 import { createAuthDeps } from '../auth/deps'
 import { loadConfig, type Config } from '../config'
+import { dbConnection } from '../db/connection'
 import { createDatabase, createPool } from '../db/pool'
 import { readMigrationFiles } from '../db/migration-files'
 import { parseMigrations } from '../db/migrator'
@@ -50,8 +51,8 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
   const logs = captureLogs()
   const log = createLogger({ level: 'debug', release: config.releaseSha, destination: logs.destination })
   const { captured, reporter } = recordingReporter()
-  const pool = createPool({ connectionString: config.databaseUrl, log })
-  const healthPool = createPool({ connectionString: config.databaseUrl, log, max: 1, statementTimeoutMs: 2_000 })
+  const pool = createPool({ connection: dbConnection(config.database), log })
+  const healthPool = createPool({ connection: dbConnection(config.database), log, max: 1, statementTimeoutMs: 2_000 })
   const stores = { idempotency: new MemoryIdempotencyStore(), rateLimit: new MemoryRateLimitStore() }
   const deps: AppDeps = {
     config,

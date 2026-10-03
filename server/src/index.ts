@@ -27,6 +27,7 @@ async function main() {
   }
 
   const log = createLogger({ level: config.logLevel, release: config.releaseSha })
+  for (const warning of config.warnings) log.warn(warning)
   // Loads @sentry/node only when SENTRY_DSN is set.
   const reporter = await createErrorReporter({
     dsn: config.sentryDsn,

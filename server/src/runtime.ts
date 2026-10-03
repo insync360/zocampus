@@ -3,6 +3,7 @@
 import { deleteExpiredAuth } from './auth/cleanup'
 import { createAuthDeps } from './auth/deps'
 import type { Config } from './config'
+import { dbConnection, describeDb } from './db/connection'
 import { createDatabase, createPool } from './db/pool'
 import { readMigrationFiles } from './db/migration-files'
 import { parseMigrations } from './db/migrator'
@@ -43,10 +44,13 @@ export function createRuntime({
   jobsSchema,
   auth,
 }: RuntimeOptions): Runtime {
-  // app_user: every school request and job (through withSchool), plus the infrastructure stores.
-  const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
+  // app_user: every school request and job (through withSchool), plus the infrastructure stores. Each pool gets its
+  // own connection, so on AWS each has its own IAM token provider (dbConnection reads the CA bundle now: a missing
+  // file stops the server at startup).
+  log.info({ database: describeDb(config.database) }, 'database connection settings')
+  const pool = createPool({ connection: dbConnection(config.database), log, searchPath })
   const healthPool = createPool({
-    connectionString: config.databaseUrl,
+    connection: dbConnection(config.database),
     log,
     searchPath,
     max: 1,
@@ -55,9 +59,9 @@ export function createRuntime({
   })
   const db = createDatabase(pool)
   // platform_app: /api/platform/* only. A small pool; the platform console is a handful of people.
-  const platformPool = config.platformDatabaseUrl
+  const platformPool = config.platformDatabase
     ? createPool({
-        connectionString: config.platformDatabaseUrl,
+        connection: dbConnection(config.platformDatabase),
         log,
         searchPath,
         max: 3,
@@ -67,13 +71,16 @@ export function createRuntime({
   const platformDb = platformPool ? createPlatformDatabase(platformPool) : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const jobs = createJobs({
-    connectionString: config.databaseUrl,
+    connection: dbConnection(config.database),
     log,
     jobs: recurringJobs({
       clock,
       stores,
       authCleanup: async (now) => {
-        if (!platformDb) log.warn('auth-cleanup: platform sessions skipped (PLATFORM_DATABASE_URL is not set)')
+        if (!platformDb)
+          log.warn(
+            'auth-cleanup: platform sessions skipped (no platform database configured: PLATFORM_DATABASE_URL or DB_PLATFORM_USER)',
+          )
         return deleteExpiredAuth(db, now, platformDb)
       },
     }),

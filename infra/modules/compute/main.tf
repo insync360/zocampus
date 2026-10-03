@@ -97,8 +97,19 @@ data "aws_iam_policy_document" "app" {
     resources = [var.files_bucket_arn]
   }
 
-  # No access to the RDS master-password secret: migrations will run under a
-  # separate, migration-only role (Prompt 4).
+  # Sign in to Postgres as the app's own database roles with IAM tokens
+  # (app_user; platform_app once the server uses it). Never migrator: the
+  # migrate step runs from the deploy workflow through an SSM tunnel
+  # (scripts/deploy/migrate-remote.sh), so a compromised app server can't run
+  # DDL. No access to the RDS master-password secret either.
+  dynamic "statement" {
+    for_each = length(var.db_connect_arns) > 0 ? [1] : []
+    content {
+      sid       = "ConnectToDatabaseAsAppRoles"
+      actions   = ["rds-db:connect"]
+      resources = var.db_connect_arns
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "app" {

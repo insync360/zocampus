@@ -9,9 +9,25 @@ locals {
     PORT         = tostring(var.app_port)
     AWS_REGION   = var.region
     FILES_BUCKET = var.files_bucket_name
-    # No password here: the app's database password is a separate SecureString
-    # (PGPASSWORD) added when the app_user role is created (Prompt 4).
+    # The database, signed in to with RDS IAM tokens: no password exists anywhere
+    # (server/src/db/connection.ts). TLS is verified (chain and host name)
+    # against the RDS CA bundle the release ships at certs/.
+    #
+    # DATABASE_URL is the pre-IAM setting, kept unchanged for ONE release cycle
+    # so the switch works in any order: a build from before IAM sign-in still
+    # finds it at boot, and the IAM build ignores it (with a warning).
+    # TODO(remove DATABASE_URL): delete this line once every environment runs a
+    # build with IAM sign-in (server/current and every release a rollback may
+    # pick ship certs/rds-global-bundle.pem: scripts/deploy/release.sh
+    # compatible), i.e. after the first IAM release has been verified in
+    # production and the next release has followed it.
     DATABASE_URL = "postgres://${var.app_db_user}@${var.db_address}:${var.db_port}/${var.db_name}?sslmode=require"
+    DB_AUTH      = "iam"
+    DB_HOST      = var.db_address
+    DB_PORT      = tostring(var.db_port)
+    DB_NAME      = var.db_name
+    DB_USER      = var.app_db_user
+    DB_SSL_CA    = "/opt/school-os/current/certs/rds-global-bundle.pem"
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"

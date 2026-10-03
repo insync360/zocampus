@@ -8,7 +8,8 @@ The API servers: a launch template and an Auto Scaling group behind the internal
   - reading `/school-os/<env>/*` in Parameter Store;
   - **`s3:GetObject` on `server/*` in the deploy bucket**;
   - reading and writing objects in the files bucket;
-  - nothing else: **no access to the RDS master-password secret**. Migrations will run under a separate, migration-only role, decided in Prompt 4.
+  - **`rds-db:connect` for the `app_user` database user only** (`db_connect_arns`, `arn:aws:rds-db:<region>:<account>:dbuser:<DbiResourceId>/app_user`), so the API signs in to Postgres with IAM tokens; `platform_app` is added when the server uses it (Prompt 7). The variable refuses any other user, and a test checks `migrator` never appears;
+  - nothing else: **no access to the RDS master-password secret, and no migrator rights**. Migrations run from the deploy workflow through an SSM tunnel (below).
   - Within the deploy bucket, `s3:ListBucket` is granted only with the condition `s3:prefix = "server/current"`, so the boot script can ask whether that one key exists.
 - **User data:**
   - installs `nodejs22` and `amazon-cloudwatch-agent` from the AL2023 repositories;
@@ -69,6 +70,8 @@ The free S3 gateway endpoint (in `modules/network`) carries traffic to the artif
 
 AL2023 publishes security updates as new images, so roll about monthly, and at once for a critical CVE.
 
-## Migrations and the database password
+## Database sign-in and migrations
 
-The instance role has **no** access to the RDS master-password secret. Migrations will run under a separate, migration-only role, decided in Prompt 4. The app connects as `app_user`, whose password will be a SecureString under `/school-os/<env>/app/`. Prompt 4 should also switch `DATABASE_URL` from `sslmode=require` to `sslmode=verify-full` with the RDS CA bundle.
+- **The API signs in as `app_user` with RDS IAM tokens** (`DB_AUTH=iam` and the `DB_*` parameters from `modules/params`): no database password exists. Tokens are signed on the instance with the instance role's credentials and checked by RDS against `rds-db:connect`. TLS is verified (chain and host name) against the RDS CA bundle the release ships at `certs/rds-global-bundle.pem`.
+- **The app servers never run migrations and hold no migration rights.** The deploy workflow runs the release's `dist/migrate.js` on its own runner as `migrator`, through an SSM port-forwarding session that passes through one app server to the database (`scripts/deploy/migrate-remote.sh`, with the Session document from `modules/database`). The instance only relays TLS-encrypted bytes. A compromised app server therefore has `app_user`'s rights (always under row-level security), never DDL.
+- The instance role still has **no** access to the RDS master-password secret. The one migration that needs the master user (the first, which creates the roles) is run by an operator: `docs/backend/deploy.md`, "The first migration".

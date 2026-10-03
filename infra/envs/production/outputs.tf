@@ -75,3 +75,13 @@ output "acm_validation_records" {
 output "ses_dns_records" {
   value = module.email.dns_records
 }
+
+output "db_resource_id" {
+  description = "The database's DbiResourceId (rds-db:connect ARNs end in dbuser:<this>/<user>)."
+  value       = module.database.resource_id
+}
+
+output "db_tunnel_document" {
+  description = "SSM Session document that forwards to the database only (scripts/deploy/migrate-remote.sh)."
+  value       = module.database.tunnel_document_name
+}
