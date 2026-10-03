@@ -70,6 +70,8 @@ module "params" {
   db_port              = module.database.port
   db_name              = module.database.db_name
   db_master_secret_arn = module.database.master_user_secret_arn
+  # The platform console (Prompt 7) signs in as platform_app.
+  platform_db_user = "platform_app"
 
   ip_hash_secret_version = var.ip_hash_secret_version
 
@@ -153,9 +155,12 @@ module "compute" {
   app_log_group_name    = module.observability.app_log_group_name
   system_log_group_name = module.observability.system_log_group_name
   tags                  = local.tags
-  # The API signs in as app_user with IAM tokens. platform_app is added here when the server starts using it
-  # (Prompt 7); migrator never (the migrate step runs from the deploy workflow).
-  db_connect_arns = ["${module.database.dbuser_arn_prefix}/app_user"]
+  # The API signs in as app_user (school requests) and platform_app (/api/platform/*, Prompt 7) with IAM tokens;
+  # migrator never (the migrate step runs from the deploy workflow).
+  db_connect_arns = [
+    "${module.database.dbuser_arn_prefix}/app_user",
+    "${module.database.dbuser_arn_prefix}/platform_app",
+  ]
 }
 
 module "scheduler" {

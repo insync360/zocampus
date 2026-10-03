@@ -37,6 +37,17 @@ variable "app_db_user" {
   }
 }
 
+variable "platform_db_user" {
+  description = "Database role for /api/platform/* (cross-school, no BYPASSRLS; migration 0002), signed in to with IAM tokens. null = no platform console on this environment."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.platform_db_user == null || var.platform_db_user == "platform_app"
+    error_message = "The platform console signs in as platform_app (never migrator or the master user)."
+  }
+}
+
 variable "db_master_secret_arn" {
   description = "Secrets Manager ARN of the RDS master password."
   type        = string
