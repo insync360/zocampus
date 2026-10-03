@@ -1,6 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { formatDate } from '@/lib/format'
-import { countTimetableClashes, getSubstitution, getTeachersAway, getTimetable, getTimetableSections, getTimetableTeachers, TODAY_ISO } from '@/mock'
+import { countTimetableClashes, getSubstitution, getTeachersAway, getTimetable, getTimetableSections, getTimetableTeachers, getTimetableToday } from '@/mock'
 import { useLiveData } from '@/store'
 import { BestOnLarger, EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { LoadGate } from '@/data/LoadGate'
@@ -45,9 +45,10 @@ function AdminTimetableScreen() {
       { replace: true },
     )
 
-  const needCover = getTeachersAway(TODAY_ISO)
+  const today = getTimetableToday()
+  const needCover = getTeachersAway(today)
     .flatMap((a) => a.periods)
-    .filter((p) => !getSubstitution(TODAY_ISO, p.sectionId, p.period)).length
+    .filter((p) => !getSubstitution(today, p.sectionId, p.period)).length
   const onTimetable = new Set(getTimetable().map((t) => t.sectionId)).size
   const clashes = countTimetableClashes()
 

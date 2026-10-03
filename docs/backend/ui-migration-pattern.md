@@ -100,6 +100,10 @@ follows the same steps, so screens barely change and demos still run offline. Th
   the app doesn't know its API staff id; real-school staff are known in the session by their staff id.
 - Actions (`useTimetableActions`) are async and refuse to send an id the cache doesn't know, so a mock id never reaches
   the API. The builder only offers sections and teachers the API returned (the demo has its four sample sections).
+- "Today" for the timetable is `getTimetableToday()`: the demo's fixed day for the demo school, the real date in India
+  for a real school (the API refuses cover for past dates outside the demo). The console's week, Substitutions and the
+  loaders use it; Teacher Today still asks for the fixed `TODAY` (left for Prompt 13, which owns that screen), so a real
+  school's teacher sees the fixed weekday's periods until then.
 - Still on the mock: leave and staff check-ins (who is away; Prompt 14), the class plan of periods a week per subject
   (`weeklyPlanFor`, matched to a real school's subjects by code), the fixed bell schedule rows of the parent and Me
   grids, and the admin staff profile's and principal People's period counts outside a loaded timetable.

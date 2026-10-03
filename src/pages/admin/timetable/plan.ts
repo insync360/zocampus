@@ -15,10 +15,11 @@ import {
   sectionLabel,
   subjectShort,
   SUBJECT_ROOMS,
-  TODAY,
+  getTimetableToday,
   type TimetableSlot,
   type Weekday,
 } from '@/mock'
+import { parseISODate } from '@/lib/format'
 
 export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -32,7 +33,8 @@ export const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1)
 
 /** Monday of the week `offset` weeks from this one. */
 export function weekStart(offset = 0): Date {
-  const d = new Date(TODAY)
+  // The demo's fixed week, or a real school's current week.
+  const d = parseISODate(getTimetableToday())
   d.setDate(d.getDate() - ((d.getDay() || 7) - 1) + offset * 7)
   return d
 }
