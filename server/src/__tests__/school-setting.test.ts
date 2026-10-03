@@ -63,7 +63,7 @@ describe('app.actor_id and app.actor_role', () => {
   })
 })
 
-// The fee ledger's one bypass (migration 0016): app.ledger_purge lets a transaction delete a demo, training or draft
+// The fee ledger's one bypass (migration 0017): app.ledger_purge lets a transaction delete a demo, training or draft
 // school's ledger wholesale. Only the seed's reset (src/db/seed/load.ts deleteSchoolRows, which the demo reset uses)
 // sets it, transaction-locally; reset_training_sandbox sets it inside the database.
 const SETS_PURGE =

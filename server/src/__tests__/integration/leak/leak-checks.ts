@@ -444,6 +444,8 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'create_training_sandbox(uuid,uuid,uuid,text,jsonb,jsonb)',
   'reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone)',
   'schools_for_user(uuid)',
+  // Prompt 21: a provider's signed delivery callback moves one message's delivery_status forward (no school named).
+  'record_message_delivery(text,text,text,timestamp with time zone)',
 ])
 
 /**

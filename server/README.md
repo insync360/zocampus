@@ -104,14 +104,15 @@ tunnel (TLS is still verified against `DB_HOST`). `scripts/deploy/migrate-remote
 
 ## Endpoints
 
-| Endpoint                | What                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/health`       | **Liveness**, polled by the load balancer. Depends on nothing but the process. `200 {"status":"ok","release":"<RELEASE_SHA>","uptime":<seconds>}`                                                                                                                                                                                                                                                                                                                  |
-| `GET /api/health/ready` | **Readiness.** `200 {"status":"ok","checks":{"database":"ok","migrations":"ok","jobs":"ok"}}` when the database answers, every migration in this build is applied (and none was edited) and the job queue runs; otherwise `503` with `status: "unavailable"` and the failing checks as `fail`. Only ok/fail is public; details (which migration, the database error) are logged. Cached for 5 s; the checks run on their own one-connection pool with 2 s timeouts |
-| `GET /api/version`      | `{ release, startedAt }`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `/api/v1/*`             | the school API: sign-in (`/api/v1/auth/*`, `/api/v1/me`; see "Sign-in"); the modules from Prompt 9                                                                                                                                                                                                                                                                                                                                                                 |
-| `/api/platform/*`       | the platform console API: the team's sign-in (`/api/platform/auth/*`, `/api/platform/me`) and the console (Prompt 7; see "The platform console and the school lifecycle")                                                                                                                                                                                                                                                                                          |
-| `/api/dev/outbox`       | **development and tests only** (not mounted in production): the codes and invite links the log sender "sent". `GET ?to=+91...`; `DELETE` empties it                                                                                                                                                                                                                                                                                                                |
+| Endpoint                            | What                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/health`                   | **Liveness**, polled by the load balancer. Depends on nothing but the process. `200 {"status":"ok","release":"<RELEASE_SHA>","uptime":<seconds>}`                                                                                                                                                                                                                                                                                                                  |
+| `GET /api/health/ready`             | **Readiness.** `200 {"status":"ok","checks":{"database":"ok","migrations":"ok","jobs":"ok"}}` when the database answers, every migration in this build is applied (and none was edited) and the job queue runs; otherwise `503` with `status: "unavailable"` and the failing checks as `fail`. Only ok/fail is public; details (which migration, the database error) are logged. Cached for 5 s; the checks run on their own one-connection pool with 2 s timeouts |
+| `GET /api/version`                  | `{ release, startedAt }`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `/api/v1/*`                         | the school API: sign-in (`/api/v1/auth/*`, `/api/v1/me`; see "Sign-in"); the modules from Prompt 9                                                                                                                                                                                                                                                                                                                                                                 |
+| `/api/platform/*`                   | the platform console API: the team's sign-in (`/api/platform/auth/*`, `/api/platform/me`) and the console (Prompt 7; see "The platform console and the school lifecycle")                                                                                                                                                                                                                                                                                          |
+| `/api/webhooks/messaging/:provider` | messaging providers' delivery callbacks (Prompt 21; see "Messaging: costs, caps and providers"). Public; the provider's signature over the raw body is the permission                                                                                                                                                                                                                                                                                              |
+| `/api/dev/outbox`                   | **development and tests only** (not mounted in production): the codes and invite links the log sender "sent". `GET ?to=+91...`; `DELETE` empties it                                                                                                                                                                                                                                                                                                                |
 
 Anything else is a typed `404`.
 
@@ -241,7 +242,7 @@ over the rest of the event (`beforeSend`).
   per-school settings columns, `holidays`, `message_templates`, `number_series`, `school_setup_steps`, platform-made
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
   **0012_timetable** adds the timetable tables (see "Timetable and substitutions"). **0015_attendance_office** adds
-  head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0016_fees** adds
+  head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0017_fees** adds
   fee setup, fee accounts and the append-only ledger (see "Fees").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
@@ -909,7 +910,10 @@ integer paise everywhere (bigint columns with CHECKs, at most ₹1 crore an amou
 | `POST /fees/accounts/generate`        | `finance.edit`, whole school              | `{ classId? }` → `{ created, existing, siblingDiscounts, missingStructure }`; audited `fee_accounts.generate`                                             |
 | `GET /fees/accounts/:studentId?year=` | `finance.view` + `fee_dues`, whole school | `ApiFeeAccount`: heads, concessions, instalments with what is paid and due, the balance and the ledger, read from the ledger every time                   |
 
-By default the accountant edits (Finance view, edit, approve), the admin and the principal read; teachers and parents
+On the Structure tab (an API session, `finance.edit`): inline edits, "Add head", the instalment plan's Edit (a new
+version; a class with no structure yet keeps the plan until its first head is saved), "Copy from previous year",
+"Generate fee accounts" and "Import opening balances" (once accounts exist). By default the accountant edits (Finance
+view, edit, approve), the admin and the principal read; teachers and parents
 get 403 (parents' own fee screen is Prompt 20). Every write is one transaction with an `Idempotency-Key` and its audit
 entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_accounts.generate`).
 
@@ -953,7 +957,7 @@ entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_ac
   set `app.ledger_purge` to that row's school and the school is the demo school, a training sandbox or a draft school
   that hasn't started setup (fee data that isn't real money). The seed's `--reset` and the platform's demo reset
   (`deleteSchoolRows` in `src/db/seed/load.ts`) set it for the fee tables alone (from the ledger to the rules, in that order), transaction-locally, and clear it;
-  `reset_training_sandbox` does the same inside the database (0016 replaces 0015's version). A source scan
+  `reset_training_sandbox` does the same inside the database (0017 replaces 0015's version; 0016_messaging did not replace it). A source scan
   (`school-setting.test.ts`) keeps the setting to the seed's reset. Any role can set a custom setting, so the flag only
   stops accidents; the school check is the guarantee: a school in setup, UAT, handover, live, suspended or offboarded
   never loses a ledger row (a reset of such a school fails and rolls back whole). DDL (dropping a trigger) stays
@@ -970,7 +974,7 @@ entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_ac
   and only while nothing depends on the batch: no other entry on any of its accounts since the commit (a payment, a
   concession, a charge: any entry with a higher `entry_no` than the batch's, so a writer whose transaction began before the
   commit still counts) and none of its entries already reversed. "Existing" needs the same amount and the same date. An undone batch can be checked and committed again.
-- **Migration 0016** (`0016_fees.sql`; numbered at merge) adds `fee_structures`, `fee_heads`, `instalments`,
+- **Migration 0017** (`0017_fees.sql`) adds `fee_structures`, `fee_heads`, `instalments`,
   `route_fees`, `student_routes`, `one_time_heads`, `concession_rules`, `fee_accounts` and `ledger_entries`, school
   tables with forced RLS, `school_id`-leading indexes for every foreign key, grants limited to what the code does (only
   `route_fees.amount_paise` is ever updated), covered by the leak suite (`leak/fees-fixture.ts`). The seed's `--reset`,
@@ -1219,6 +1223,23 @@ register's date and the students marked `absent` (leave, late and half day don't
 `absent-alert` in its own transaction when a new register has anyone absent (a resent submission enqueues nothing), and
 `POST /attendance/registers/:id/corrections` does when a correction newly marks someone absent. If the job queue isn't
 running yet, the register is still saved and the skipped alert is logged.
+
+## Messaging: costs, caps and providers (Prompt 21; PRD COM-3, COM-4, COM-5, COM-9, AUTH-1)
+
+The one outbound gateway (`src/messaging/gateway.ts`) now prices, bills and caps paid messages, holds every live adapter
+to staging's `OUTBOUND_ALLOWLIST`, and sends SMS and WhatsApp as platform templates. Full notes:
+`docs/backend/messaging.md` (billing rule, cap, callbacks, wiring a provider) and `docs/backend/email.md` (SES, SPF,
+DKIM, DMARC).
+
+- **Adapters** (`src/messaging`): `transports.ts` (the logging stub, web push), `ses.ts` (Amazon SES over SigV4, no SDK),
+  `providers.ts` (the `SmsProvider` / `WhatsAppProvider` interfaces, their transports, callback verifiers; no vendor is
+  built). Config: `messaging-config.ts`; an adapter is wired only in production, configured and approved.
+- **Costs and caps:** `costs.ts` (the IST month's billed spend, the admins' 80% warning); rules in
+  `shared/messaging.ts` (`billedPaise`, `capAllowsSend`, `capWarningDue`, `istMonthBounds`, `nextDeliveryStatus`).
+- **Templates:** `platform_message_templates` (migration 0016), read through `templates.ts`.
+- **Callbacks:** `routes/messaging-callbacks.ts` → `record_message_delivery` (SECURITY DEFINER; moves `delivery_status`
+  forward only). Locally, the logging stub's sends can be acknowledged with a stub signature (`X-Stub-Signature`,
+  `providers.ts LogCallbackVerifier`).
 
 ## Seed: the demo school
 

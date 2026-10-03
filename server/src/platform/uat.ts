@@ -17,6 +17,7 @@ import {
   type TestMode,
 } from '@shared/uat'
 import { isLifecycleState } from '@shared/lifecycle'
+import type { DeliveryStatus } from '@shared/messaging'
 import { testModeOf } from '@shared/uat'
 import type { PlatformTx } from '../db/school-scope'
 import { decodeCursor, encodeCursor } from '../http/cursor'
@@ -73,6 +74,8 @@ export async function planTestMessage(
       purpose: 'test_message',
       text,
       schoolName: school.name,
+      // A real SMS or WhatsApp provider sends the registered template, not free text (Prompt 21).
+      template: { key: 'test_message', vars: { school: school.name } },
     })
   }
   return { schoolName: school.name, testMode, messages }
@@ -161,10 +164,17 @@ export async function listMessageLog(tx: PlatformTx, schoolId: string, q: Messag
     status: MessageStatus
     test_mode: TestMode | null
     batch_id: string | null
+    template_key: string | null
+    provider: string | null
+    delivery_status: DeliveryStatus | null
+    provider_cost_paise: string | number
+    billed_paise: string | number
   }>(sql`
     SELECT m.id, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS time, m.channel,
-           m.purpose, m.recipient_masked, m.status, m.test_mode, m.batch_id
+           m.purpose, m.recipient_masked, m.status, m.test_mode, m.batch_id, t.key AS template_key, m.provider,
+           m.delivery_status, m.provider_cost_paise, m.billed_paise
       FROM message_log m
+      LEFT JOIN platform_message_templates t ON t.id = m.template_id
      WHERE ${sql.join(page, sql` AND `)}
      ORDER BY m.created_at DESC, m.id DESC
      LIMIT ${q.limit + 1}`)
@@ -182,6 +192,11 @@ export async function listMessageLog(tx: PlatformTx, schoolId: string, q: Messag
     status: r.status,
     testMode: r.test_mode,
     batchId: r.batch_id,
+    templateKey: r.template_key,
+    provider: r.provider,
+    deliveryStatus: r.delivery_status,
+    providerCostPaise: Number(r.provider_cost_paise),
+    billedPaise: Number(r.billed_paise),
   }))
   const last = shown.at(-1)
   return { entries, counts, nextCursor: rows.length > q.limit && last ? encodeCursor(last.time, last.id) : null }

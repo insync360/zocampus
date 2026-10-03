@@ -1,22 +1,31 @@
 // The transports: what actually hands a message to a channel. ONLY the gateway (./gateway.ts) may use them; a source
 // scan (messaging-boundary.test.ts) fails if anything else imports this module, calls transmit(), implements a
-// transport, or imports a messaging vendor's SDK. Prompt 21 adds the SMS, WhatsApp and SES adapters here.
+// transport, or imports a messaging vendor's SDK. Prompt 21's adapters live beside it: the SMS and WhatsApp provider
+// adapters (./providers.ts) and Amazon SES (./ses.ts), each also a Transport and covered by the same scan.
 //
-// LogTransport (every channel by default): it writes the message to the server log with the recipient masked, and in
-// development and tests to the dev outbox. The code or link itself is logged only when allowed (AUTH_LOG_CODES on
-// staging; always outside production), because whoever reads logs could otherwise sign in as anyone. No SMS,
-// WhatsApp, email or push is ever sent from it.
+// A transport answers what it did (TransmitReceipt): the provider, the provider's message id (the key its delivery
+// callbacks use) and its cost in paise. `live` says it really sends (web push, SES, a wired provider); only a live
+// transport counts as "wired" for the sign-in code's WhatsApp → SMS choice and is held to staging's allowlist.
+// quotePaise is the cost the gateway checks against the school's cap before sending (shared/messaging.ts).
+//
+// LogTransport (every channel by default, the "logging stub"): it writes the message to the server log with the
+// recipient masked, and in development and tests to the dev outbox. The code or link itself is logged only when
+// allowed (AUTH_LOG_CODES on staging; always outside production), because whoever reads logs could otherwise sign in
+// as anyone. No SMS, WhatsApp, email or push is ever sent from it; it costs nothing, and it names each message
+// (provider "log", a random id) so the delivery callback endpoint can be exercised locally.
 //
 // WebPushTransport (Prompt 15, the push channel when PUSH_DELIVERY=webpush): encrypts the payload for the browser
 // (RFC 8291) and POSTs it to the subscription's push service with a VAPID signature (RFC 8292), through the web-push
 // library. A 404 or 410 from the push service means the subscription is dead: it throws DeliveryGoneError, which the
 // gateway reports back (SendResult.gone) so the sender deletes the subscription. The gateway picks the transport per
 // channel (messaging/index.ts wires them).
+import { randomUUID } from 'node:crypto'
 import webpush from 'web-push'
 import type { MessageChannel, MessagePurpose } from '@shared/uat'
 import type { Logger } from '../lib/logger'
 import { maskForLog } from './mask'
 import type { DevOutbox } from './outbox'
+import type { ResolvedTemplate } from './templates'
 import type { VapidKeys } from './push-config'
 
 /** A browser's push subscription (PushSubscription.toJSON()). */
@@ -41,10 +50,27 @@ export interface Transmission {
   /** Push: where and how to deliver it. */
   push?: PushTarget
   schoolName?: string
+  /** The platform template it goes as (SMS needs its DLT id, WhatsApp its approved name), resolved by the gateway. */
+  template?: ResolvedTemplate
+}
+
+/** What a transport did with a message. */
+export interface TransmitReceipt {
+  /** The provider adapter's name (message_log.provider): log, webpush, ses, or the SMS/WhatsApp provider. */
+  provider: string
+  /** The provider's id for the message, when it gives one (delivery callbacks name it). */
+  providerMessageId?: string
+  /** What the provider charges for it, in whole paise (0 when free). */
+  costPaise: number
 }
 
 export interface Transport {
-  transmit(message: Transmission): Promise<void>
+  /** Hands the message over; throws when it couldn't (DeliveryGoneError, DeliveryRefusedError, or any other error). */
+  transmit(message: Transmission): Promise<TransmitReceipt | void>
+  /** True for a transport that really sends (not a logging stub). */
+  readonly live?: boolean
+  /** The provider's cost of one message in whole paise, before sending (the cap's estimate). Default 0. */
+  quotePaise?(message: Transmission): number
 }
 
 /** The address no longer exists (a push subscription the browser dropped): stop sending to it. */
@@ -70,7 +96,9 @@ export class LogTransport implements Transport {
     private readonly logCodes: boolean,
   ) {}
 
-  async transmit(message: Transmission): Promise<void> {
+  readonly live = false
+
+  async transmit(message: Transmission): Promise<TransmitReceipt> {
     // devCode / devLink: field names the redaction layer leaves alone on purpose (this adapter exists to show them).
     this.log.info(
       {
@@ -83,9 +111,10 @@ export class LogTransport implements Transport {
         ? 'outbound message (log transport; no SMS, WhatsApp, email or push is sent)'
         : 'outbound message NOT delivered: no sender is configured (AUTH_LOG_CODES is off)',
     )
-    // The subscription's keys never reach the outbox.
-    const { push: _keys, ...entry } = message
-    this.outbox?.add(entry, this.now())
+    // The subscription's keys never reach the outbox; nor does the resolved template (the text is enough).
+    const { push: _keys, template, ...entry } = message
+    this.outbox?.add({ ...entry, ...(template ? { template: template.key } : {}) }, this.now())
+    return { provider: 'log', providerMessageId: randomUUID(), costPaise: 0 }
   }
 }
 
@@ -108,12 +137,14 @@ const PUSH_TTL_SECONDS = 24 * 60 * 60
 const PUSH_TIMEOUT_MS = 10_000
 
 export class WebPushTransport implements Transport {
+  readonly live = true
+
   constructor(
     private readonly vapid: VapidKeys,
     private readonly deliver: WebPushSend = webpush.sendNotification as unknown as WebPushSend,
   ) {}
 
-  async transmit(message: Transmission): Promise<void> {
+  async transmit(message: Transmission): Promise<TransmitReceipt> {
     if (message.channel !== 'push' || !message.push) throw new Error('web push: not a push message')
     // Only what the person sees in the app (shared/notifications.ts PushPayload): never a phone, email or code.
     const payload = JSON.stringify({
@@ -153,5 +184,6 @@ export class WebPushTransport implements Transport {
       if (!transient) throw new DeliveryRefusedError(message)
       throw new Error(message)
     }
+    return { provider: 'webpush', costPaise: 0 }
   }
 }

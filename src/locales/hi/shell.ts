@@ -61,6 +61,7 @@ const hi: Translation<typeof en> = {
   'notice.payment': '{name} से {amount} मिले',
   'notice.marksPending': '{exam}: {classes} के लिए {subject} के अंक बाकी हैं',
   'notice.absent': '{name} को {date} को अनुपस्थित दर्ज किया गया',
+  'notice.messagingCap': 'SMS और WhatsApp ने इस महीने की सीमा ({cap}) का {percent}% उपयोग कर लिया है',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

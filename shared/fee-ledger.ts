@@ -33,7 +33,7 @@ export const LEDGER_ENTRY_TYPES = ['charge', 'concession', 'opening_balance', 'i
  */
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number]
 
-/** Upper bound for any one amount: ₹1 crore (also a CHECK in migration 0016). */
+/** Upper bound for any one amount: ₹1 crore (also a CHECK in migration 0017). */
 export const MAX_AMOUNT_PAISE = 1_000_000_000
 
 /** The instalment plan rounds its parts to ₹100. */

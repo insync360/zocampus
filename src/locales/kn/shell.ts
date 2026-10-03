@@ -61,6 +61,7 @@ const kn: Translation<typeof en> = {
   'notice.payment': '{name} ಅವರಿಂದ {amount} ಸ್ವೀಕೃತ',
   'notice.marksPending': '{exam}: {classes} ಗೆ {subject} ಅಂಕಗಳು ಬಾಕಿ',
   'notice.absent': '{date} ರಂದು ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {name}',
+  'notice.messagingCap': 'SMS ಮತ್ತು WhatsApp ಈ ತಿಂಗಳ ಮಿತಿಯ ಶೇ. {percent} ಬಳಸಿವೆ (ಮಿತಿ: {cap})',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

@@ -12,8 +12,12 @@ import type { ModuleKey } from './modules'
 
 // ── Contract ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The notification kinds the server writes, as their shell locale key (src/locales/<lang>/shell.ts). */
-export const NOTIFICATION_KEYS = ['notice.absent'] as const
+/**
+ * The notification kinds the server writes, as their shell locale key (src/locales/<lang>/shell.ts). notice.messagingCap
+ * (Prompt 21, COM-4): the school's admins, once a month, when SMS and WhatsApp reach 80% of the monthly cap (in-app
+ * only, never pushed).
+ */
+export const NOTIFICATION_KEYS = ['notice.absent', 'notice.messagingCap'] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
 export function isNotificationKey(value: string): value is NotificationKey {
@@ -75,6 +79,9 @@ export function isAppPath(path: string): boolean {
   )
 }
 
+/** Where the messaging cap warning opens: the console's settings, where the cap and the month's spend are shown. */
+export const MESSAGING_CAP_LINK = '/admin/settings?section=integrations'
+
 /** Where an absent alert opens: the parent's attendance, on that child. */
 export function absentAlertLink(studentId: string): string {
   return `/parent/attendance?child=${encodeURIComponent(studentId)}`
@@ -132,6 +139,11 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Attendance alert', body: '{name} was marked absent on {date}' },
     hi: { title: 'उपस्थिति सूचना', body: '{name} को {date} को अनुपस्थित दर्ज किया गया' },
     kn: { title: 'ಹಾಜರಾತಿ ಸೂಚನೆ', body: '{date} ರಂದು ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {name}' },
+  },
+  'notice.messagingCap': {
+    en: { title: 'Messaging cap', body: 'SMS and WhatsApp have used {percent}% of this month’s cap ({cap})' },
+    hi: { title: 'संदेश सीमा', body: 'SMS और WhatsApp ने इस महीने की सीमा ({cap}) का {percent}% उपयोग कर लिया है' },
+    kn: { title: 'ಸಂದೇಶ ಮಿತಿ', body: 'SMS ಮತ್ತು WhatsApp ಈ ತಿಂಗಳ ಮಿತಿಯ ಶೇ. {percent} ಬಳಸಿವೆ (ಮಿತಿ: {cap})' },
   },
 }
 

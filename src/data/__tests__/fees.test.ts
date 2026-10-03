@@ -273,6 +273,48 @@ describe('the fee-setup actions', () => {
     await expect(apiActions(createFeesApi(api), new QueryClient()).updateRouteFee('rt-9', 1)).rejects.toThrow()
   })
 
+  it('setInstalmentPlan saves a new version with the heads unchanged; for a class with no structure it waits for the first head', async () => {
+    signInServer('accountant', 'stf-shalini')
+    await load()
+    const bodies: Record<string, FeeStructureBody> = {}
+    const { client: api } = stubClient({
+      [`PUT /v1/fees/structures/${U(10)}`]: (body) => {
+        bodies.ten = body as FeeStructureBody
+        return class10(2)
+      },
+      [`PUT /v1/fees/structures/${U(3)}`]: (body) => {
+        bodies.three = body as FeeStructureBody
+        return { ...class10(1), classId: U(3), className: '3', sortOrder: 3 }
+      },
+    })
+    const actions = apiActions(createFeesApi(api), new QueryClient())
+    const plan = [
+      { name: 'Term 1', dueDate: '2026-06-15' },
+      { name: 'Term 2', dueDate: '2026-11-15' },
+    ]
+    expect(await actions.setInstalmentPlan('10', plan)).toBe('saved')
+    expect(bodies.ten).toMatchObject({ baseVersion: 1, instalments: [{ seq: 1, ...plan[0] }, { seq: 2, ...plan[1] }] })
+    expect(bodies.ten!.heads).toHaveLength(4)
+    // Class 3 has no structure: the plan waits (shown on the tab), then goes with the first head.
+    expect(await actions.setInstalmentPlan('3', plan)).toBe('draft')
+    expect(getFeeInstalmentPlan('3')).toEqual(plan)
+    await actions.setFeeHeads('3', [{ name: 'Tuition', amount: 28_000, frequency: 'termly' }])
+    expect(bodies.three?.instalments?.map((i) => i.dueDate)).toEqual(['2026-06-15', '2026-11-15'])
+  })
+
+  it('generateFeeAccounts posts for the whole school and reloads the setup', async () => {
+    signInServer('accountant', 'stf-shalini')
+    await load()
+    const client = new QueryClient()
+    const invalidated: unknown[] = []
+    client.invalidateQueries = (async (filters?: { queryKey?: unknown }) => void invalidated.push(filters?.queryKey)) as QueryClient['invalidateQueries']
+    const result = { created: 3, existing: 1, siblingDiscounts: 0, missingStructure: ['3'] }
+    const { client: api, calls } = stubClient({ 'POST /v1/fees/accounts/generate': () => result })
+    expect(await apiActions(createFeesApi(api), client).generateFeeAccounts()).toEqual(result)
+    expect(calls).toEqual([{ method: 'POST', path: '/v1/fees/accounts/generate', body: {} }])
+    expect(invalidated).toEqual([feesKeys.all])
+  })
+
   it('the mock session runs the store actions', async () => {
     useSession.setState({ source: 'mock', currentRole: 'accountant' })
     const { feeActions } = await import('@/data/fees/actions')

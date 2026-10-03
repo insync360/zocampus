@@ -665,7 +665,7 @@ export async function loadSchool(
 const SEED_CHUNK = 500
 
 // Children before parents, so every foreign key is satisfied as rows go.
-/** The fee tables, children first: deleted under the purge (migration 0016's guard is on each). */
+/** The fee tables, children first: deleted under the purge (migration 0017's guard is on each). */
 const FEE_TABLES = [
   ledgerEntries,
   feeAccounts,
@@ -680,7 +680,7 @@ const FEE_TABLES = [
 
 const RESET_ORDER = [
   // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
-  // wholesale under the ledger's one documented bypass (migration 0016: app.ledger_purge for this school, which must be
+  // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
   // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it
   // refers to.
   ledgerEntries,
@@ -778,6 +778,7 @@ export const RESET_TABLES: readonly string[] = RESET_ORDER.map((table) => getTab
 export const RESET_KEEPS: Record<string, string> = {
   audit_log: 'append-only: the record of what happened, including the reset itself',
   message_log: 'append-only: what the message gateway did (Prompt 11)',
+  messaging_spend_holds: 'transient cap reservations of dispatches in flight (Prompt 21): each expires within the hour',
   role_permissions: 'the permission table: a reset puts the defaults back through write_default_permissions',
   field_permissions: 'the permission table: as role_permissions',
   handover_checklist: 'the platform team’s go-live checklist (Prompt 11): written only by set_handover_item',

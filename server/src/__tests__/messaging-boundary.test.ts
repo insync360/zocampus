@@ -16,7 +16,13 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
   {
     name: 'imports the transports',
     pattern: /(from\s+|import\(\s*|require\(\s*)['"][^'"]*\/transports(\.[cm]?[jt]s)?['"]/,
-    allowed: ['messaging/gateway.ts', 'messaging/index.ts'],
+    allowed: [
+      'messaging/gateway.ts',
+      'messaging/index.ts',
+      'messaging/providers.ts',
+      'messaging/ses.ts',
+      'messaging/outcome.ts', // types only: what a transport is handed
+    ],
   },
   {
     name: 'calls transmit()',
@@ -27,11 +33,12 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
   {
     name: 'implements a transport or a sender',
     pattern: /\bimplements\s+[\w\s,]*\b(Transport|OtpSender)\b/,
-    allowed: ['messaging/transports.ts', 'auth/otp-sender.ts'],
+    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts', 'auth/otp-sender.ts'],
   },
   {
     name: 'constructs a transport or the gateway',
-    pattern: /\bnew\s+(LogTransport|WebPushTransport|MessageGateway)\b/,
+    pattern:
+      /\bnew\s+(LogTransport|WebPushTransport|SesEmailTransport|SmsTransport|WhatsAppTransport|MessageGateway)\b/,
     allowed: ['messaging/index.ts'],
   },
   {
@@ -66,14 +73,14 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
         ].join('|') +
         String.raw`)(\/[^'"]*)?['"]`,
     ),
-    allowed: ['messaging/transports.ts'],
+    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts'],
   },
   {
     // A raw HTTP call to a messaging provider's API.
     name: 'calls a messaging provider’s API',
     pattern:
       /graph\.facebook\.com|api\.twilio\.com|api\.msg91\.com|control\.msg91\.com|api\.gupshup\.io|api\.sendgrid\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.resend\.com|fcm\.googleapis\.com|api\.push\.apple\.com|email\.[a-z0-9-]+\.amazonaws\.com|sns\.[a-z0-9-]+\.amazonaws\.com|api\.kaleyra\.io|api\.exotel\.com|api\.textlocal\.in/,
-    allowed: ['messaging/transports.ts'],
+    allowed: ['messaging/transports.ts', 'messaging/providers.ts', 'messaging/ses.ts'],
   },
   {
     // Only a root-address password reset may go out without naming a school (the gateway checks it too).
@@ -115,6 +122,13 @@ describe('the outbound message gateway is the only way out', () => {
     ])
     expect(bad(`const t = new LogTransport(log)`)).toHaveLength(1)
     expect(bad(`const t = new WebPushTransport(vapid)`)).toHaveLength(1)
+    // Prompt 21's adapters: built only in messaging/index.ts, imported nowhere else.
+    expect(bad(`const t = new SesEmailTransport(options)`)).toHaveLength(1)
+    expect(bad(`const t = new SmsTransport(provider)`)).toHaveLength(1)
+    expect(bad(`const t = new WhatsAppTransport(provider)`)).toHaveLength(1)
+    expect(bad(`class Gateway implements SmsProvider, Transport {}`)).toEqual([
+      'routes/circulars.ts: implements a transport or a sender',
+    ])
     expect(bad(`import webpush from 'web-push'`)).toHaveLength(1)
     expect(bad(`import { SESv2Client } from '@aws-sdk/client-sesv2'`)).toEqual([
       'routes/circulars.ts: imports a messaging vendor SDK',

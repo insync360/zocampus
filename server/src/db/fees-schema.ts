@@ -1,4 +1,4 @@
-// Drizzle definitions of the tables migration 0016 creates (Prompt 16): fee structures (versioned), their heads and
+// Drizzle definitions of the tables migration 0017 creates (Prompt 16): fee structures (versioned), their heads and
 // instalments, route fees and who rides, one-time heads, concession rules (versioned), fee accounts and the append-only
 // ledger. The migration is the source of truth (constraints, RLS, grants, the ledger's triggers); these must match its
 // columns. School tables: only reachable through withSchool. Amounts are bigint paise, read as numbers (every amount is

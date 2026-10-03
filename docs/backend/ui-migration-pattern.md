@@ -187,10 +187,16 @@ The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data
 - **Actions** (`useFeeActions`): `updateFeeHead`, `setFeeHeads(className, heads, { copiedFrom })` and `updateRouteFee`,
   async. A structure save sends the whole heads list with each head's category and the version it was edited on
   (`baseVersion`); the API answers with the new version (new accounts only), or 409 when someone saved first, which
-  reloads the setup. "Copy from previous year" is `setFeeHeads` with last year's heads and `copiedFrom`.
+  reloads the setup. "Copy from previous year" is `setFeeHeads` with last year's heads and `copiedFrom`; "Add head"
+  is `setFeeHeads` with one more head. API sessions also get `setInstalmentPlan` (a new version with the heads as they
+  are; for a class with no structure yet the plan waits in the cache and goes with its first head, so a new school can
+  set up a class from nothing) and `generateFeeAccounts` (POST /fees/accounts/generate; the toast names the classes
+  that have no structure).
 - **Permissions in the UI:** Edit and "Copy from previous year" need `finance.edit` (the accountant by default; the
   admin views). "Import opening balances" (the `opening_balances` kind of `ServerImportDialog`) shows in an API session
-  for `finance.edit` with the `fee_dues` field rule.
+  for `finance.edit` with the `fee_dues` field rule, once fee accounts exist. "Generate fee accounts", "Add head" and the
+  instalment plan's Edit need `finance.edit` too (the plan and generation in an API session only).
 
 Known gaps after Prompt 16: `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
-Prompts 17–20; generating fee accounts has no button (API only); route stops are the mock's, for the demo only.
+Prompts 17–20; route stops are the mock's, for the demo only; a real school's routes, riders and concession rules
+have no editor yet (transport is v1.1; rules are Prompt 18); a head can't be removed from the tab.

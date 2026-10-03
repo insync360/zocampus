@@ -5,6 +5,7 @@
 //   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
 //                                                   notifications and push (Prompt 15), and the modules
 //   /api/platform/*                                 platform console API: the team's sign-in and the console (Prompt 7)
+//   /api/webhooks/messaging/:provider               messaging providers' delivery callbacks, signature-checked (Prompt 21)
 //   /api/dev/*                                      development and tests only: the code outbox
 //
 // Unknown routes get a typed 404. Route modules opt in to idempotent(), rateLimit() and validate() per route.
@@ -25,6 +26,7 @@ import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
+import { messagingCallbackRoutes } from './routes/messaging-callbacks'
 import { notificationRoutes } from './routes/notifications'
 import { peopleRoutes } from './routes/people'
 import { staffRoutes } from './routes/staff'
@@ -79,6 +81,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   )
 
   app.route('/api', healthRoutes())
+  // Prompt 21: providers' delivery callbacks. No session, no cookies (so no CSRF check): the signature is the permission.
+  app.route('/api/webhooks/messaging', messagingCallbackRoutes())
 
   // Sign-in (Prompt 5). CSRF checks run on every cookie-carrying write; authenticate() finds the session (it never
   // throws) before any route, so idempotent() and the routes see userId and schoolId.

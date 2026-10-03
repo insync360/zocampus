@@ -66,6 +66,16 @@ export function cachedFeeSetupView(): FeeSetupView | null {
 /** A real school before anything loaded: nothing at all (never the demo's fees). */
 export const EMPTY_FEE_SETUP: FeeSetupView = { classes: [], plans: {}, previous: {}, previousYear: null, routeFees: [], oneTimeFees: [] }
 
+/** The plan set on the tab for a class with no structure yet (saved with its first head). */
+export function cachedDraftPlan(className: string): { name: string; dueDate: string }[] {
+  const cls = cachedClassFees(className)
+  const plan = cls ? useFeesCache.getState().draftPlans[cls.classId] : undefined
+  return (plan ?? []).map((p) => ({ name: p.name, dueDate: p.dueDate }))
+}
+
+/** Accounts generated this year (the opening-balance import needs them). */
+export const cachedAccountsGenerated = (): number => useFeesCache.getState().setup?.accounts.generated ?? 0
+
 /** A class's record in the cache, by its name ("10"). */
 export const cachedClassFees = (className: string): ApiClassFees | undefined =>
   useFeesCache.getState().setup?.classes.find((c) => c.className === className)

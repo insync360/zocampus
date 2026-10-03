@@ -1,6 +1,7 @@
 // Training sandboxes (Prompt 11; PRD PLAT-7) against Postgres: Platform → School → "Create training sandbox" makes a
 // separate tenant at <subdomain>-training with the school's settings and structure and fake people only; it is always
 // in test mode, can never go live or be billed, and "Reset" replaces its people while keeping trainees who signed in.
+import { messagingKeys } from '../../messaging/mask'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { PlatformSchoolDetail } from '@shared/platform'
 import { MessageGateway } from '../../messaging/gateway'
@@ -13,6 +14,8 @@ import { idem, platformPeople, setWhitelist, staffSignIn, type PlatformPeople } 
 import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { loadFeesFixture } from './leak/fees-fixture'
+
+const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
 
 let h: Harness
 let p: PlatformPeople
@@ -216,6 +219,7 @@ describe('a sandbox can never go live or be billed', () => {
     const sent: Transmission[] = []
     const gateway = new MessageGateway({
       db: h.appDb,
+      recipientKey: TEST_RECIPIENT_KEY,
       transport: { transmit: async (m) => void sent.push(m) },
       log: h.runtime.deps.log,
       now: () => h.runtime.clock.now(),
@@ -347,7 +351,7 @@ describe('resetting a sandbox', () => {
   it('every school table is either reset or deliberately kept by reset_training_sandbox', async () => {
     // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
     const RESET = [
-      'ledger_entries', // fees (0016): the ledger, under its documented bypass (a sandbox), then what it refers to
+      'ledger_entries', // fees (0017): the ledger, under its documented bypass (a sandbox), then what it refers to
       'fee_accounts',
       'student_routes',
       'instalments',
@@ -397,6 +401,7 @@ describe('resetting a sandbox', () => {
       'user_roles', // trainees keep their access
       'audit_log', // append-only logs
       'message_log',
+      'messaging_spend_holds', // transient cap reservations that expire on their own (Prompt 21)
       'handover_checklist', // a sandbox never has one
     ]
     const tables = await schoolTables(h.db.pool, h.db.schema)

@@ -7,7 +7,7 @@
 // answers 409; the setup is loaded again so the screen shows the newer version, and the error reaches the screen.
 import { useMemo } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
-import type { ApiFeeHead, ApiInstalmentPlan } from '@shared/fee-setup'
+import type { ApiFeeHead, ApiInstalmentPlan, GenerateAccountsResult } from '@shared/fee-setup'
 import type { FeeHeadSetting } from '@/mock/types'
 import { ApiError } from '@/lib/api'
 import { useDataStore } from '@/store/data'
@@ -27,6 +27,13 @@ export interface FeeActions {
   setFeeHeads: (className: string, heads: FeeHeadSetting[], options?: { copiedFrom?: string }) => Promise<void>
   /** A route's annual transport fee (new accounts only). */
   updateRouteFee: (routeId: string, amount: number) => Promise<void>
+  /**
+   * A class's instalment plan (API sessions). For a class with a structure it is saved as a new version; for a class
+   * with none yet it is kept until the first head is saved with it ('draft').
+   */
+  setInstalmentPlan: (className: string, plan: { name: string; dueDate: string }[]) => Promise<'saved' | 'draft'>
+  /** An account for every enrolled student without one this year (API sessions; null in a mock session). */
+  generateFeeAccounts: () => Promise<GenerateAccountsResult | null>
 }
 
 function mockActions(): FeeActions {
@@ -35,6 +42,9 @@ function mockActions(): FeeActions {
     updateFeeHead: async (className, index, patch) => store().updateFeeHead(className, index, patch),
     setFeeHeads: async (className, heads) => store().setFeeHeads(className, heads),
     updateRouteFee: async (routeId, amount) => store().updateRouteFee(routeId, amount),
+    // The mock's term dates are fixed and its accounts already exist.
+    setInstalmentPlan: async () => 'saved',
+    generateFeeAccounts: async () => null,
   }
 }
 
@@ -49,10 +59,11 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
   async function save(className: string, heads: ApiFeeHead[], copiedFrom?: string) {
     const live = loadCache()
     const cls = classOf(className)
-    // A class's first structure needs a plan: every class shares the school's term dates, so take another class's.
+    // A class's first structure needs a plan: the one set for it on the tab, else another class's (schools usually share
+    // their term dates).
     const instalments: ApiInstalmentPlan[] | undefined = cls.structure
       ? undefined
-      : live().setup?.classes.find((c) => c.structure)?.structure?.instalments
+      : (live().draftPlans[cls.classId] ?? live().setup?.classes.find((c) => c.structure)?.structure?.instalments)
     try {
       const saved = await api.saveStructure(cls.classId, {
         baseVersion: cls.structure?.version ?? null,
@@ -103,6 +114,33 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
       const saved = await api.saveRouteFee(row.id, { amountPaise: toPaise(amount) })
       live().putRoute(saved)
       await refresh()
+    },
+    setInstalmentPlan: async (className, plan) => {
+      const live = loadCache()
+      const cls = classOf(className)
+      const instalments = plan.map((p, i) => ({ seq: i + 1, name: p.name.trim(), dueDate: p.dueDate }))
+      if (!cls.structure) {
+        live().setDraftPlan(cls.classId, instalments)
+        return 'draft'
+      }
+      try {
+        const saved = await api.saveStructure(cls.classId, {
+          baseVersion: cls.structure.version,
+          heads: cls.structure.heads,
+          instalments,
+        })
+        live().putClass(saved)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) await refresh()
+        throw error
+      }
+      await refresh()
+      return 'saved'
+    },
+    generateFeeAccounts: async () => {
+      const result = await api.generateAccounts({})
+      await refresh()
+      return result
     },
   }
 }

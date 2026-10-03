@@ -160,7 +160,7 @@ export { ONCE_A_DAY_SUBJECTS, SUBJECT_ROOMS, weeklyPlanFor } from './data/timeta
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS, oneTimeFees as opsOneTimeFees, previousYearHeads as opsPreviousYearHeads } from './data/fees'
-import { cachedFeeSetupView, EMPTY_FEE_SETUP, type FeeSetupView, type RouteFeeRow } from '@/data/fees/read'
+import { cachedDraftPlan, cachedFeeSetupView, EMPTY_FEE_SETUP, type FeeSetupView, type RouteFeeRow } from '@/data/fees/read'
 import type { LineItem as FeeLineItem, OneTimeFee } from './types'
 import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
@@ -446,7 +446,7 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -2429,7 +2429,7 @@ export function getFeeSetupClasses(): string[] {
 /** A class's instalments (term and due date). Every class shares the mock's term dates. */
 export function getFeeInstalmentPlan(className: string): { name: string; dueDate: string }[] {
   const view = feeView()
-  if (view) return view.plans[className] ?? []
+  if (view) return view.plans[className]?.length ? view.plans[className]! : cachedDraftPlan(className)
   return opsFeeStructures[0]!.instalments.map((i) => ({ name: i.name, dueDate: i.dueDate }))
 }
 

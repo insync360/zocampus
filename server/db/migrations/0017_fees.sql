@@ -1,4 +1,4 @@
--- 0016: fee setup, fee accounts and the fee ledger (Prompt 16; PRD FEE-1, FEE-2, CORE-4 opening balances).
+-- 0017: fee setup, fee accounts and the fee ledger (Prompt 16; PRD FEE-1, FEE-2, CORE-4 opening balances).
 -- Forward-only: never edit this file once merged; add a new numbered migration instead. (Numbered by the main session
 -- at merge.)
 --
@@ -443,7 +443,7 @@ BEGIN
   DELETE FROM push_subscriptions WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('push_subscriptions', n);
 
-  -- Fees (0016) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
+  -- Fees (0017) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
   -- documented bypass (this is a training sandbox, whose fee data is not real money), then what it refers to.
   PERFORM set_config('app.ledger_purge', p_school_id::text, true);
   DELETE FROM ledger_entries WHERE school_id = p_school_id;

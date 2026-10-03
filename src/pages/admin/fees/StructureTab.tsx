@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Copy, Info, Pencil, Upload } from 'lucide-react'
+import { Copy, Info, Pencil, Plus, Trash2, Upload, UserPlus } from 'lucide-react'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
 import {
   getFeeInstalmentPlan,
@@ -37,12 +37,24 @@ const FREQUENCY_LABEL: Record<FeeFrequency, string> = {
 const round100 = (n: number) => Math.round(n / 100) * 100
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 7)
 
-/** Term amounts from a set of heads: termly and monthly heads split in three, annual heads billed with Term 1. */
-function termAmounts(heads: FeeHeadSetting[]): [number, number, number] {
+/** Term amounts from a set of heads: termly and monthly heads split over the terms, annual heads billed with Term 1. */
+function termAmounts(heads: FeeHeadSetting[], terms = 3): number[] {
+  const n = Math.max(1, terms)
   const spread = heads.filter((h) => h.frequency === 'termly' || h.frequency === 'monthly').reduce((s, h) => s + h.amount, 0)
-  const withTerm1 = heads.filter((h) => h.frequency === 'annual').reduce((s, h) => s + h.amount, 0)
-  const part = round100(spread / 3)
-  return [part + withTerm1, part, spread - part * 2]
+  const withTerm1 = heads.filter((h) => h.frequency === 'annual' || h.frequency === 'one_time').reduce((s, h) => s + h.amount, 0)
+  const part = round100(spread / n)
+  return Array.from({ length: n }, (_, i) => (i < n - 1 ? part : spread - part * (n - 1)) + (i === 0 ? withTerm1 : 0))
+}
+
+type PlanRow = { name: string; dueDate: string }
+
+/** What is wrong with a plan being edited (null when it can be saved). */
+function planProblem(plan: PlanRow[]): string | null {
+  if (!plan.length) return 'Add at least one term.'
+  if (plan.some((t) => !t.name.trim())) return 'Give every term a name.'
+  if (plan.some((t) => !/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate))) return 'Give every term a due date.'
+  if (plan.some((t, i) => i > 0 && t.dueDate <= plan[i - 1]!.dueDate)) return 'Terms must fall due one after another.'
+  return null
 }
 
 type HeadRow = FeeHeadSetting & { index: number }
@@ -64,7 +76,8 @@ export function StructureTab() {
 
 function StructureTabView() {
   useLiveData()
-  const { updateFeeHead, setFeeHeads, updateRouteFee } = useFeeActions()
+  const { updateFeeHead, setFeeHeads, updateRouteFee, setInstalmentPlan, generateFeeAccounts } = useFeeActions()
+  const onApi = useDataSource() === 'api'
   const canEdit = useCan('finance.edit')
   const seesDues = useServerFieldRule('fee_dues')
   // Opening balances go on this year's fee accounts, so the import is offered once accounts have been generated.
@@ -79,15 +92,19 @@ function StructureTabView() {
   const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean } | null>(null)
   const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string; tried?: boolean } | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [planDraft, setPlanDraft] = useState<{ rows: PlanRow[]; tried?: boolean } | null>(null)
+  const [generating, setGenerating] = useState(false)
 
   const setup = getFeeSetup(className)
   const heads = setup?.heads ?? []
   const rows: HeadRow[] = heads.map((h, index) => ({ ...h, index }))
+  // "Add head": a new row at the end, edited in place like the others.
+  const adding = editing !== null && editing.index === heads.length
+  if (adding) rows.push({ name: '', amount: 0, frequency: 'termly', index: heads.length })
   const total = heads.reduce((s, h) => s + h.amount, 0)
-  const withBus = termAmounts(heads)
-  const withoutBus = termAmounts(heads.filter((h) => !h.busOnly))
-  // Every class shares the term dates.
   const plan = getFeeInstalmentPlan(className)
+  const withBus = termAmounts(heads, plan.length)
+  const withoutBus = termAmounts(heads.filter((h) => !h.busOnly), plan.length)
   const previous = getPreviousYearHeads(className)
   const previousYear = getPreviousFeeYear()
 
@@ -100,13 +117,60 @@ function StructureTabView() {
     }
     setSaving(true)
     try {
-      await updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
-      toast.success('Fee head saved', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
+      if (editing.index === heads.length) {
+        await setFeeHeads(className, [...heads, { name: editing.name.trim(), amount, frequency: editing.frequency }])
+        toast.success('Fee head added', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
+      } else {
+        await updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
+        toast.success('Fee head saved', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
+      }
       setEditing(null)
     } catch (error) {
       toast.error('Fee head not saved', { description: actionErrorMessage(error) })
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function savePlan() {
+    if (!planDraft || saving) return
+    if (planProblem(planDraft.rows)) {
+      setPlanDraft({ ...planDraft, tried: true })
+      return
+    }
+    setSaving(true)
+    try {
+      const outcome = await setInstalmentPlan(className, planDraft.rows)
+      toast.success('Instalment plan saved', {
+        description: outcome === 'draft' ? `Class ${className} · add the first fee head to save the structure` : `Class ${className} · ${planDraft.rows.length} terms`,
+      })
+      setPlanDraft(null)
+    } catch (error) {
+      toast.error('Instalment plan not saved', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function generate() {
+    if (generating) return
+    setGenerating(true)
+    try {
+      const result = await generateFeeAccounts()
+      if (result) {
+        const parts = [`${result.created} new`, `${result.existing} already had one`]
+        if (result.siblingDiscounts) parts.push(`${result.siblingDiscounts} with the sibling discount`)
+        toast.success('Fee accounts generated', { description: parts.join(' · ') })
+        if (result.missingStructure.length) {
+          toast.info('Some classes have no fee structure yet', {
+            description: `No accounts for Class ${result.missingStructure.join(', ')}. Set up their heads, then generate again.`,
+          })
+        }
+      }
+    } catch (error) {
+      toast.error('Fee accounts not generated', { description: actionErrorMessage(error) })
+    } finally {
+      setGenerating(false)
     }
   }
 
@@ -357,6 +421,12 @@ function StructureTabView() {
         </p>
         {(canImport || canEdit) && (
           <div className="ml-auto flex flex-wrap gap-2">
+            {canEdit && onApi && (
+              <Button variant="outline" disabled={generating} onClick={() => void generate()}>
+                <UserPlus />
+                Generate fee accounts
+              </Button>
+            )}
             {canImport && (
               <Button variant="outline" onClick={() => setImportOpen(true)}>
                 <Upload />
@@ -391,6 +461,18 @@ function StructureTabView() {
               controls={false}
               footerRow={{ name: 'Total', amount: <MoneyText amount={total} className="font-extrabold" /> }}
             />
+            {canEdit && !adding && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                disabled={editing !== null}
+                onClick={() => setEditing({ index: heads.length, name: '', amount: '', frequency: 'termly' })}
+              >
+                <Plus />
+                Add head
+              </Button>
+            )}
           </section>
 
           <section aria-labelledby="routes-title" className="flex flex-col gap-2">
@@ -405,7 +487,68 @@ function StructureTabView() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <SectionCard title="Instalment plan" aside="3 terms">
+          <SectionCard
+            title="Instalment plan"
+            aside={`${plan.length} ${plan.length === 1 ? 'term' : 'terms'}`}
+            action={
+              canEdit && onApi && !planDraft ? (
+                <Button size="sm" variant="ghost" aria-label="Edit instalment plan" onClick={() => setPlanDraft({ rows: plan.length ? plan.map((t) => ({ ...t })) : [{ name: 'Term 1', dueDate: '' }] })}>
+                  <Pencil />
+                  Edit
+                </Button>
+              ) : undefined
+            }
+          >
+            {planDraft && (
+              <div className="flex flex-col gap-2 px-5 py-3">
+                {planDraft.rows.map((t, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      aria-label={`Term ${i + 1} name`}
+                      value={t.name}
+                      onChange={(e) => setPlanDraft({ ...planDraft, rows: planDraft.rows.map((x, j) => (j === i ? { ...x, name: e.target.value.slice(0, 40) } : x)) })}
+                      className="h-9 w-32"
+                    />
+                    <Input
+                      type="date"
+                      aria-label={`Term ${i + 1} due date`}
+                      value={t.dueDate}
+                      onChange={(e) => setPlanDraft({ ...planDraft, rows: planDraft.rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)) })}
+                      className="h-9 w-40"
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove term ${i + 1}`}
+                      disabled={planDraft.rows.length === 1}
+                      onClick={() => setPlanDraft({ ...planDraft, rows: planDraft.rows.filter((_, j) => j !== i) })}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                ))}
+                {planDraft.tried && planProblem(planDraft.rows) && <p className="text-xs font-medium text-bad">{planProblem(planDraft.rows)}</p>}
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={planDraft.rows.length >= 12}
+                    onClick={() => setPlanDraft({ ...planDraft, rows: [...planDraft.rows, { name: `Term ${planDraft.rows.length + 1}`, dueDate: '' }] })}
+                  >
+                    <Plus />
+                    Add term
+                  </Button>
+                  <span className="ml-auto inline-flex gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setPlanDraft(null)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" disabled={saving} onClick={() => void savePlan()}>
+                      Save
+                    </Button>
+                  </span>
+                </div>
+              </div>
+            )}
             <table className="w-full text-sm">
               <caption className="sr-only">Instalment plan for Class {className}</caption>
               <thead>
