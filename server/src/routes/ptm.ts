@@ -100,7 +100,10 @@ export function ptmRoutes() {
         if (!setup) throw new AppError('not_found', 'No such PTM.')
         // Once sent, they go again only when asked for (a double click or a second admin mustn't text every family twice).
         if (setup.invited_at && !resend)
-          throw new AppError('conflict', 'The invites were already sent. Send them again?')
+          throw new AppError(
+            'already_invited',
+            'The invites have gone already. Use “Send invites again” to resend them.',
+          )
         const day = formatDate(parseISODate(setup.base.date))
         const when = `${day}, ${formatTime(setup.base.start)} to ${formatTime(setup.base.end)}`
         // The whole school: one circular to all parents. Otherwise one per class, so each family reads its own.

@@ -778,6 +778,7 @@ describe('PTM (COM-7)', () => {
     // Once sent, they don't go again by accident (a double click, a second admin): only when asked for.
     const again = await admin.post(`/api/v1/ptm/${ptm.eventId}/invites`, {}, key())
     expect(again.status).toBe(409)
+    expect(again.body).toMatchObject({ error: { code: 'already_invited' } })
     const resent = await admin.post<PtmInvitesResult>(`/api/v1/ptm/${ptm.eventId}/invites`, { resend: true }, key())
     expect(resent.status, JSON.stringify(resent.body)).toBe(200)
     expect(resent.body.audiences).toEqual([expect.stringMatching(/^Class \d+-A parents$/)])
