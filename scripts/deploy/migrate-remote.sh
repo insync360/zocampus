@@ -9,13 +9,16 @@
 # against the database's real host name with the CA bundle from the archive, so the app server only relays encrypted
 # bytes: it never sees the credentials.
 #
-# Usage: bash scripts/deploy/migrate-remote.sh <server-<sha>.tgz> <environment> [--as migrator|master]
+# Usage: bash scripts/deploy/migrate-remote.sh <server-<sha>.tgz> <environment> [--as migrator|master|master-iam]
 #
 #   --as migrator (default)  sign in as the `migrator` role with an RDS IAM token that this script mints with the AWS
 #                            CLI (aws rds generate-db-auth-token; the deploy role has rds-db:connect for migrator only).
-#   --as master              the first migration only: sign in as the RDS master user with the password RDS keeps in
-#                            Secrets Manager (read with the caller's credentials; the deploy role cannot). Migration
-#                            0002 creates the roles, which needs CREATEROLE. See docs/backend/deploy.md.
+#   --as master              the first migration on a NEW database only: the RDS master user with the password RDS
+#                            keeps in Secrets Manager (read with the caller's credentials; the deploy role cannot).
+#                            Migration 0002 creates the roles, which needs CREATEROLE. See docs/backend/deploy.md.
+#   --as master-iam          the master user with an IAM token (the caller's credentials), for any later run that
+#                            needs it. Once 0002 has committed, the master is a member of migrator and so (nested)
+#                            of rds_iam, and RDS then accepts only IAM tokens for it: its password no longer works.
 #
 # Environment (all optional): AWS_REGION (ap-south-1), ASG_NAME (school-os-<env>-app), DB_TUNNEL_DOCUMENT
 # (school-os-<env>-db-tunnel), PARAM_ROOT (/school-os/<env>), LOCAL_PORT (a free port from 15432),
@@ -47,8 +50,8 @@ archive="${1:-}"
 env_name="${2:-}"
 mode=migrator
 if [[ "${3:-}" == "--as" ]]; then mode="${4:-}"; elif [[ -n "${3:-}" ]]; then mode=invalid; fi
-if [[ -z "$archive" || ! "$env_name" =~ ^[a-z][a-z0-9-]{0,30}$ || ! "$mode" =~ ^(migrator|master)$ ]]; then
-  sed -n '12,25p' "$0" >&2
+if [[ -z "$archive" || ! "$env_name" =~ ^[a-z][a-z0-9-]{0,30}$ || ! "$mode" =~ ^(migrator|master|master-iam)$ ]]; then
+  sed -n '12,29p' "$0" >&2
   exit 2
 fi
 if [[ ! -f "$archive" ]]; then
@@ -146,8 +149,20 @@ done
 revision="$(tr -d '[:space:]' <"$work/release/REVISION" 2>/dev/null || true)"
 echo "Migrating $env_name with release ${revision:-unknown} as $mode"
 
+# The Windows AWS CLI (aws.exe under Git Bash) ends every line of text output with CRLF, and $(...) keeps the
+# carriage returns inside multi-line output: a host name or a token would carry one. Every captured value goes
+# through aws_out, which drops them and keeps the CLI's exit status.
+aws_out() {
+  local out
+  out="$(
+    set -o pipefail
+    aws "$@" | tr -d '\015'
+  )" || return $?
+  printf '%s' "$out"
+}
+
 # --- Where the database is (non-secret settings the app servers use too).
-params="$(aws ssm get-parameters --region "$region" \
+params="$(aws_out ssm get-parameters --region "$region" \
   --names "$param_root/app/DB_HOST" "$param_root/app/DB_PORT" "$param_root/app/DB_NAME" \
   --query 'Parameters[].[Name,Value]' --output text)"
 db_host="" db_port="" db_name=""
@@ -165,7 +180,7 @@ fi
 
 # --- A running app server to tunnel through. InService is enough: the tunnel needs the SSM agent, not the API's
 # health (an instance whose API can't reach the database yet is exactly when a migration may be needed).
-instance="$(aws autoscaling describe-auto-scaling-groups --region "$region" --auto-scaling-group-names "$asg" \
+instance="$(aws_out autoscaling describe-auto-scaling-groups --region "$region" --auto-scaling-group-names "$asg" \
   --query "AutoScalingGroups[0].Instances[?LifecycleState=='InService'] | [0].InstanceId" --output text)"
 if [[ ! "$instance" =~ ^i-[0-9a-f]+$ ]]; then
   echo "no running app server in $asg to reach the database through (staging is off 21:00-09:00 IST, and so is its" >&2
@@ -209,7 +224,8 @@ for _ in $(seq 1 "$wait_seconds"); do
   if grep -q 'Waiting for connections' "$work/tunnel.log" && port_open "$port"; then break; fi
   sleep 1
 done
-session_id="$(sed -n 's/.*SessionId: \([A-Za-z0-9._:-]*\).*/\1/p' "$work/tunnel.log" | head -n 1)"
+# (The Windows CLI writes CRLF lines; the id must not carry the \r.)
+session_id="$(tr -d '\015' <"$work/tunnel.log" | sed -n 's/.*SessionId: \([A-Za-z0-9._:-]*\).*/\1/p' | head -n 1)"
 if ! port_open "$port"; then
   echo "the tunnel did not open within ${wait_seconds}s:" >&2
   cat "$work/tunnel.log" >&2
@@ -223,7 +239,7 @@ json_field() {
 }
 token_dir="$work/token"
 mint_token() {
-  aws rds generate-db-auth-token --region "$region" --hostname "$db_host" --port "$db_port" --username migrator
+  aws_out rds generate-db-auth-token --region "$region" --hostname "$db_host" --port "$db_port" --username "$db_user"
 }
 # Puts a token in $token_dir/token atomically (write, then rename), readable only by whoever runs node.
 write_token() {
@@ -240,14 +256,30 @@ write_token() {
   mv -f "$next" "$token_dir/token"
 }
 
+read_master_secret() {
+  local secret_arn
+  secret_arn="$(aws_out ssm get-parameter --region "$region" --name "$param_root/infra/db_master_secret_arn" \
+    --query Parameter.Value --output text)"
+  aws_out secretsmanager get-secret-value --region "$region" --secret-id "$secret_arn" \
+    --query SecretString --output text
+}
+# migrator and master-iam sign in with IAM tokens (a token file, re-minted while the migration runs); master with
+# the password.
+uses_token=false
 if [[ "$mode" == "migrator" ]]; then
   db_user=migrator
+  uses_token=true
+elif [[ "$mode" == "master-iam" ]]; then
+  db_user="$(read_master_secret | json_field username)"
+  uses_token=true
+fi
+if [[ "$uses_token" == true ]]; then
   mkdir -p "$token_dir"
   db_password="$(mint_token)"
 else
-  secret_arn="$(aws ssm get-parameter --region "$region" --name "$param_root/infra/db_master_secret_arn" \
+  secret_arn="$(aws_out ssm get-parameter --region "$region" --name "$param_root/infra/db_master_secret_arn" \
     --query Parameter.Value --output text)"
-  secret="$(aws secretsmanager get-secret-value --region "$region" --secret-id "$secret_arn" \
+  secret="$(aws_out secretsmanager get-secret-value --region "$region" --secret-id "$secret_arn" \
     --query SecretString --output text)"
   db_user="$(printf '%s' "$secret" | json_field username)"
   db_password="$(printf '%s' "$secret" | json_field password)"
@@ -261,7 +293,7 @@ fi
 # node gets an empty environment plus this allowlist: no AWS_* variables, no ACTIONS_ID_TOKEN_REQUEST_* (GitHub's
 # OIDC request credentials), no credential or config file paths, and a throwaway HOME (so ~/.aws isn't found
 # either). SYSTEMROOT/WINDIR/TEMP/TMP keep node working on Windows.
-if [[ "$mode" == "migrator" ]]; then
+if [[ "$uses_token" == true ]]; then
   write_token "$db_password"
   password_var="MIGRATION_DB_PASSWORD_FILE=$(native_path "$token_dir/token")"
   # Re-mint before the 15-minute expiry, for connections a long migration opens later.
@@ -278,7 +310,7 @@ if [[ "$mode" == "migrator" ]]; then
       if fresh="$(mint_token)" && [[ -n "$fresh" ]]; then
         write_token "$fresh"
       else
-        warn "could not re-mint the migrator token; connections opened from now on may fail once it expires"
+        warn "could not re-mint the $db_user token; connections opened from now on may fail once it expires"
       fi
     done
   ) &

@@ -79,6 +79,14 @@ export interface JobsTarget {
   connection?: DbConnection
 }
 
+/**
+ * An existing, already signed-in connection for pg-boss to run its SQL on (pg-boss's `db` option), instead of a pool
+ * it opens itself. The migrate step uses it: see installJobs in src/db/jobs-schema.ts.
+ */
+export interface JobsDatabase {
+  executeSql(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>
+}
+
 export interface JobsOptions extends JobsTarget {
   log: Logger
   jobs: RecurringJob[]
@@ -113,8 +121,11 @@ export async function migrateJobs({
   bamTimeoutMs = 10 * 60_000,
   createSchema = true,
   connectionTimeoutMs = MIGRATE_CONNECT_TIMEOUT_MS,
+  db,
   ...target
 }: JobsTarget & {
+  /** Run on this connection instead of opening a pool (no new sign-ins). */
+  db?: JobsDatabase
   jobs: readonly JobSchedule[]
   schema?: string
   bamTimeoutMs?: number
@@ -124,7 +135,7 @@ export async function migrateJobs({
   connectionTimeoutMs?: number
 }): Promise<void> {
   const boss = new PgBoss({
-    ...bossOptions(target, schema, 'school-os-migrate', connectionTimeoutMs),
+    ...(db ? { db, schema } : bossOptions(target, schema, 'school-os-migrate', connectionTimeoutMs)),
     migrate: true,
     createSchema,
     supervise: false,
