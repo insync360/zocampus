@@ -34,8 +34,11 @@ export const TEST_MODE_LABEL: Record<TestMode, string> = {
 export const MESSAGE_CHANNELS = ['sms', 'whatsapp', 'email', 'push'] as const
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number]
 
-/** What a message is for (message_log.purpose; migration 0011 mirrors the list). */
-export const MESSAGE_PURPOSES = ['sign_in_code', 'reset_code', 'invite', 'test_message'] as const
+/**
+ * What a message is for (message_log.purpose; migrations 0011 and 0014 mirror the list). absent_alert: a parent's
+ * push that their child was marked absent (Prompt 15, ATT-8).
+ */
+export const MESSAGE_PURPOSES = ['sign_in_code', 'reset_code', 'invite', 'test_message', 'absent_alert'] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 
 /** What happened to a message (message_log.status). */

@@ -300,3 +300,31 @@ variable "enable_document_store" {
   type        = bool
   default     = false
 }
+
+# ── Web push (Prompt 15; modules/params) ────────────────────────────────────────────────────────────────────────────
+
+variable "vapid_public_key" {
+  description = "The VAPID public key (base64url). Set it in terraform.tfvars to switch web push on; null leaves it off."
+  type        = string
+  default     = null
+}
+
+variable "vapid_subject" {
+  description = "VAPID contact, mailto: or https: (required with vapid_public_key)."
+  type        = string
+  default     = null
+}
+
+variable "vapid_private_key" {
+  description = "The VAPID private key: only ever TF_VAR_vapid_private_key on the operator's machine. Never in tfvars."
+  type        = string
+  default     = null
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "vapid_key_version" {
+  description = "Bump (with a new vapid_public_key) to rotate the VAPID keys."
+  type        = number
+  default     = 1
+}

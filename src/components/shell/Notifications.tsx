@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MODULES } from '@/lib/design'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatDayMonth, parseISODate } from '@/lib/format'
 import { getNotifications, TODAY_ISO, type NotificationItem } from '@/mock'
 import { useDataStore, useLiveData, useSession, type AppRole } from '@/store'
-import { useT } from '@/i18n'
+import { useLang, useT } from '@/i18n'
+import { useServerNotifications } from '@/data/notifications/hooks'
+import { istToday } from '@/data/notifications/normalize'
 import { toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,44 +25,75 @@ const DESTINATIONS: Record<NotificationItem['kind'], string[]> = {
   approval: ['/staff/people', '/admin/staff'],
   payment: ['/admin/fees'],
   task: ['/staff/class/marks'],
+  // API items (Prompt 15) carry their own link.
+  alert: [],
 }
 
-/** Bell with the five latest items for the role. Item titles are notice titles and names, so they stay as written. */
+/**
+ * Bell with the five latest items for the role. Item titles are notice titles and names, so they stay as written.
+ * In an API session (Prompt 15) the items come from the notification centre (GET /api/v1/notifications), read state
+ * included; in a mock session from the mock, as before.
+ */
 export function Notifications({ role }: { role: AppRole }) {
   useLiveData()
   const t = useT('shell')
   const m = useT('me')
+  const lang = useLang()
+  const server = useServerNotifications()
   const user = useSession((s) => s.currentUser)
   const markAnnouncementRead = useDataStore((s) => s.markAnnouncementRead)
   const navigate = useNavigate()
   // Approvals, payments and tasks aren't stored as read; remember what was seen this session.
   const [seen, setSeen] = useState<Set<string>>(new Set())
 
-  const items = getNotifications(role, user?.id).map((n) => ({ ...n, unread: n.unread && !seen.has(n.id) }))
+  const items = server ? server.items : getNotifications(role, user?.id).map((n) => ({ ...n, unread: n.unread && !seen.has(n.id) }))
   const latest = items.slice(0, 5)
-  const unread = items.filter((n) => n.unread).length
+  const unread = server ? server.unread : items.filter((n) => n.unread).length
+  // Server items are real times: "Today" is today in IST; the mock lives on its fixed day.
+  const today = server ? istToday() : TODAY_ISO
   const paths = NAV[role].flatMap((g) => g.items.map((i) => i.to))
 
   /** Leave, payment and marks titles are written by the app, so they translate; circular titles are data. */
   function titleOf(n: NotificationItem) {
     if (!n.titleKey) return n.title
-    const { leaveType, ...rest } = n.titleVars ?? {}
-    return t(n.titleKey, { ...rest, ...(leaveType ? { type: m(`leaveType.${leaveType}` as 'leaveType.CL') } : {}) })
+    const { leaveType, date, ...rest } = n.titleVars ?? {}
+    return t(n.titleKey, {
+      ...rest,
+      ...(leaveType ? { type: m(`leaveType.${leaveType}` as 'leaveType.CL') } : {}),
+      // A date value is an ISO day, written in the reader's language ("10 Sep").
+      ...(date ? { date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDayMonth(parseISODate(date), lang) : date } : {}),
+    })
   }
 
   function markRead(n: NotificationItem) {
+    if (server) {
+      if (n.unread) server.markRead(n.id).catch(() => toast.error(t('push.failed')))
+      return
+    }
     if (n.kind === 'announcement') markAnnouncementRead(n.refId)
     setSeen((prev) => new Set(prev).add(n.id))
   }
 
   function open(n: NotificationItem) {
     markRead(n)
+    // An API item's own link (checked to be an app path when it was loaded).
+    if (n.link) {
+      navigate(n.link)
+      return
+    }
     const to = DESTINATIONS[n.kind].find((p) => paths.includes(p))
     if (to) navigate(to)
     else toast.info(titleOf(n))
   }
 
   function markAll() {
+    if (server) {
+      server.markAllRead().then(
+        () => toast.success(t('markedRead')),
+        () => toast.error(t('push.failed')),
+      )
+      return
+    }
     items.filter((n) => n.unread).forEach(markRead)
     toast.success(t('markedRead'))
   }
@@ -94,7 +127,7 @@ export function Notifications({ role }: { role: AppRole }) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={cn('block text-sm leading-snug', n.unread ? 'font-semibold text-ink' : 'text-ink2')}>{titleOf(n)}</span>
-                  <span className="block text-xs text-ink3">{formatDateTime(n.at, TODAY_ISO)}</span>
+                  <span className="block text-xs text-ink3">{formatDateTime(n.at, today, lang)}</span>
                 </span>
                 {n.unread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-role" aria-label={t('unreadDot')} />}
               </DropdownMenuItem>

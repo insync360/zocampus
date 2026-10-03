@@ -3,7 +3,7 @@
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
 //   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
-//                                                   and the modules
+//                                                   notifications and push (Prompt 15), and the modules
 //   /api/platform/*                                 platform console API: the team's sign-in and the console (Prompt 7)
 //   /api/dev/*                                      development and tests only: the code outbox
 //
@@ -21,6 +21,7 @@ import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
+import { notificationRoutes } from './routes/notifications'
 import { peopleRoutes } from './routes/people'
 import { staffRoutes } from './routes/staff'
 import { studentFileRoutes } from './routes/student-file'
@@ -100,6 +101,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', setupRoutes())
   // Prompt 11: the handover sign-off.
   v1.route('/', handoverRoutes())
+  // Prompt 15: the notification centre and web push subscriptions.
+  v1.route('/', notificationRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

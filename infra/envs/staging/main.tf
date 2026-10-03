@@ -87,6 +87,12 @@ module "params" {
 
   # Documents (Prompt 9).
   file_store_s3 = var.enable_document_store
+
+  # Web push (Prompt 15): on when vapid_public_key is set in tfvars; the private key comes from TF_VAR_vapid_private_key.
+  vapid_public_key  = var.vapid_public_key
+  vapid_subject     = var.vapid_subject
+  vapid_private_key = var.vapid_private_key
+  vapid_key_version = var.vapid_key_version
 }
 
 module "edge" {

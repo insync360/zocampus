@@ -11,6 +11,7 @@ import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAuthFixture } from './auth-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
+import { loadNotificationsFixture } from './notifications-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -41,7 +42,9 @@ const KNOWN_SCHOOL_TABLES = [
   'import_rows',
   'message_log',
   'message_templates',
+  'notifications',
   'number_series',
+  'push_subscriptions',
   'role_permissions',
   'school_setup_steps',
   'sections',
@@ -72,6 +75,8 @@ beforeAll(async () => {
   await loadImportFixture(app, b.schoolId, authB.userId)
   await loadOnboardingFixture(db.pool, a.schoolId)
   await loadOnboardingFixture(db.pool, b.schoolId)
+  await loadNotificationsFixture(db.pool, a.schoolId, authA.userId)
+  await loadNotificationsFixture(db.pool, b.schoolId, authB.userId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

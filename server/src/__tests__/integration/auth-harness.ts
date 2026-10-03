@@ -7,7 +7,13 @@ import { createPlatformDatabase, withSchool, type PlatformDatabase } from '../..
 import { loadSchool } from '../../db/seed/load'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { uuidv7 } from '../../lib/uuid'
-import { createTestRuntime, createTestSchema, type TestDatabase, type TestRuntime } from './test-db'
+import {
+  createTestRuntime,
+  createTestSchema,
+  type TestDatabase,
+  type TestRuntime,
+  type TestRuntimeOptions,
+} from './test-db'
 
 export const DAY_MS = 24 * 3600 * 1000
 
@@ -50,9 +56,9 @@ export function settlingSends(app: App, runtime: TestRuntime): App {
   return app
 }
 
-export async function createAuthHarness(): Promise<Harness> {
+export async function createAuthHarness(options: TestRuntimeOptions = {}): Promise<Harness> {
   const db = await createTestSchema()
-  const runtime = createTestRuntime(db)
+  const runtime = createTestRuntime(db, options)
   const app = settlingSends(createApp(runtime.deps), runtime)
   const appDb = createDatabase(db.appPool)
   const platformDb = createPlatformDatabase(db.platformPool)

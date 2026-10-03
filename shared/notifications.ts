@@ -1,0 +1,163 @@
+// Notifications and web push (Prompt 15; PRD COM-2, ATT-8). Pure rules and contracts shared by the API and the app.
+//
+// A notification is one row per person (server table `notifications`): the bell lists them, and the same item goes out
+// as a web push to each of the person's signed-in devices, through the message gateway (channel "push"), in the
+// person's language. The bell translates the title on the client (shell locale, `titleKey` + `titleVars`), the push is
+// rendered on the server from PUSH_TEXT below; a test keeps the two texts identical.
+//
+// Push payloads carry only what the person sees in the app for that item: the title, one sentence, and an app path to
+// open. Never a phone number, an address or anything about another family.
+import { formatDayMonth, parseISODate, type FormatLang } from './format'
+import type { ModuleKey } from './modules'
+
+// ── Contract ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The notification kinds the server writes, as their shell locale key (src/locales/<lang>/shell.ts). */
+export const NOTIFICATION_KEYS = ['notice.absent'] as const
+export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
+
+export function isNotificationKey(value: string): value is NotificationKey {
+  return (NOTIFICATION_KEYS as readonly string[]).includes(value)
+}
+
+/** One item in the bell (GET /api/v1/notifications). */
+export interface NotificationEntry {
+  id: string
+  titleKey: NotificationKey
+  /** Values for the title. A `date` is an ISO date (YYYY-MM-DD), formatted by the reader in their language. */
+  titleVars: Record<string, string>
+  /** Ids the item is about (e.g. { studentId, registerId }), for screens that want more than the link. */
+  params: Record<string, string>
+  /** Where a click goes: an app path (isAppPath). */
+  link: string
+  module: ModuleKey
+  /** ISO date-time. */
+  createdAt: string
+  readAt: string | null
+}
+
+export interface NotificationPage {
+  entries: NotificationEntry[]
+  /** The person's unread count (all pages). */
+  unread: number
+  nextCursor: string | null
+}
+
+/** Page size of GET /api/v1/notifications (default and maximum). */
+export const NOTIFICATION_PAGE_DEFAULT = 20
+export const NOTIFICATION_PAGE_MAX = 50
+
+/** GET /api/v1/push/config: the VAPID public key to subscribe with, or null when this server sends no push. */
+export interface PushConfig {
+  publicKey: string | null
+}
+
+/** POST /api/v1/push/subscriptions: PushSubscription.toJSON() from the browser. */
+export interface PushSubscriptionInput {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+// ── Links ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * An app path: one leading slash, then no second slash or backslash (which a browser reads as another host), no
+ * scheme, no control characters, and short. Notifications only ever link inside the app; the service worker checks
+ * the click URL again (same origin) before opening it.
+ */
+export function isAppPath(path: string): boolean {
+  return (
+    typeof path === 'string' &&
+    path.length <= 512 &&
+    /^\/(?![/\\])/.test(path) &&
+    ![...path].some((ch) => ch === '\\' || ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f) &&
+    !/^\/[a-z][a-z0-9+.-]*:/i.test(path)
+  )
+}
+
+/** Where an absent alert opens: the parent's attendance, on that child. */
+export function absentAlertLink(studentId: string): string {
+  return `/parent/attendance?child=${encodeURIComponent(studentId)}`
+}
+
+// ── Push endpoints ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The browsers' push services. The server POSTs to a subscription's endpoint, so an endpoint anywhere else (an
+ * internal address, the instance metadata service) is refused when it is saved: no request can be steered with it.
+ * Exact hosts, or any host under a suffix that starts with a dot.
+ */
+export const PUSH_SERVICE_HOSTS: readonly string[] = [
+  'fcm.googleapis.com', // Chrome, Edge on Android, Samsung Internet, Opera
+  '.push.services.mozilla.com', // Firefox
+  '.push.apple.com', // Safari (web.push.apple.com), iOS 16.4+ home-screen apps
+  '.notify.windows.com', // Edge on Windows
+]
+
+export function isPushEndpoint(endpoint: string): boolean {
+  if (typeof endpoint !== 'string' || endpoint.length > 1024) return false
+  // https, a plain host name (no user info, no port, no IP literal brackets, no backslash), then a path. Written as a
+  // pattern rather than with URL: shared/ has no DOM or Node types, and a pattern can't be talked out of its host.
+  const match = /^https:\/\/([A-Za-z0-9.-]+)(\/[!-~]*)$/.exec(endpoint)
+  if (!match) return false
+  const host = match[1]!.toLowerCase()
+  if (host.startsWith('.') || host.endsWith('.') || host.includes('..')) return false
+  return PUSH_SERVICE_HOSTS.some((h) => (h.startsWith('.') ? host.endsWith(h) && host.length > h.length : host === h))
+}
+
+/** base64url, unpadded: the P-256 public key (65 bytes → 87 characters) and the auth secret (16 bytes → 22). */
+export const P256DH_PATTERN = /^[A-Za-z0-9_-]{86,88}$/
+export const PUSH_AUTH_PATTERN = /^[A-Za-z0-9_-]{22,24}$/
+
+// ── Languages and text ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export const PUSH_LANGUAGES = ['en', 'hi', 'kn'] as const satisfies readonly FormatLang[]
+export type PushLanguage = (typeof PUSH_LANGUAGES)[number]
+
+/** A guardian's language as stored (any two letters) → one the app has; anything else gets English. */
+export function pushLanguageOf(language: string | null | undefined): PushLanguage {
+  return (PUSH_LANGUAGES as readonly string[]).includes(language ?? '') ? (language as PushLanguage) : 'en'
+}
+
+/**
+ * The push text per kind and language. `body` is the bell's title for the same item (the shell locale's
+ * `notice.absent`, a test checks they match). Hindi and Kannada are machine-written and need a native speaker's review.
+ * Kannada: no case ending straight after a word placeholder (CLAUDE.md), so the name comes after a colon.
+ */
+export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: string; body: string }>> = {
+  'notice.absent': {
+    en: { title: 'Attendance alert', body: '{name} was marked absent on {date}' },
+    hi: { title: 'उपस्थिति सूचना', body: '{name} को {date} को अनुपस्थित दर्ज किया गया' },
+    kn: { title: 'ಹಾಜರಾತಿ ಸೂಚನೆ', body: '{date} ರಂದು ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {name}' },
+  },
+}
+
+/** Fills {placeholders}; a `date` value (YYYY-MM-DD) is written as "10 Sep" in the language. */
+export function fillNotificationText(template: string, vars: Record<string, string>, lang: PushLanguage): string {
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    const value = vars[name]
+    if (value === undefined) return whole
+    if (name === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDayMonth(parseISODate(value), lang)
+    return value
+  })
+}
+
+/** The push notification for one item, in one language. */
+export function renderPush(
+  key: NotificationKey,
+  vars: Record<string, string>,
+  lang: PushLanguage,
+): { title: string; body: string } {
+  const text = PUSH_TEXT[key][lang]
+  return { title: text.title, body: fillNotificationText(text.body, vars, lang) }
+}
+
+/** What the service worker receives (public/sw.js): shown as is, and `url` opened on a click (same origin only). */
+export interface PushPayload {
+  title: string
+  body: string
+  /** An app path (isAppPath). */
+  url: string
+  /** The notification id: a repeat of the same item replaces the one on screen instead of adding a second. */
+  tag: string
+}

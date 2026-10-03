@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { isDevMode } from '@/lib/dev'
 import { accentOf, ROLE_PROFILES, useSession, type AppRole } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildrenLoader } from '@/data/people/loaders'
+import { usePeopleCache } from '@/store/peopleCache'
 import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { findActiveItem, NAV, PORTAL_ROLES, visibleNav, type Portal } from './nav'
@@ -12,6 +13,8 @@ import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { SuspendedBanner } from './SuspendedBanner'
 import { TestModeBanner } from './TestModeBanner'
+import { PushPrompt } from './PushPrompt'
+import { InstallForAlerts } from './InstallForAlerts'
 
 /** Pages already opened this session: the loading skeleton only shows the first time. */
 const loadedPaths = new Set<string>()
@@ -38,11 +41,29 @@ function useFirstLoad(pathname: string) {
 }
 
 /**
+ * Prompt 15: a notification's link names the child it is about (/parent/attendance?child=<id>, the API's id). Once the
+ * parent's children are loaded, that child is selected, if it is one of theirs; any other id is ignored.
+ */
+function useChildFromLink(role: AppRole, childrenLoaded: boolean) {
+  const [params] = useSearchParams()
+  const linked = params.get('child')
+  useEffect(() => {
+    if (role !== 'parent' || !childrenLoaded || !linked) return
+    const { appId, childIds } = usePeopleCache.getState()
+    const id = appId[linked] ?? linked
+    const session = useSession.getState()
+    // Links come from the server's notifications, so only a real session follows them.
+    if (session.source === 'server' && childIds.includes(id) && session.selectedChildId !== id) session.selectChild(id)
+  }, [role, childrenLoaded, linked])
+}
+
+/**
  * The page. A parent's pages all show the selected child, so in an API session they wait for the parent's children
  * (Prompt 9): the skeleton while they load, the error page with "Try again" if they fail.
  */
 function PortalContent({ role }: { role: AppRole }) {
   const children = useChildrenLoader()
+  useChildFromLink(role, children.status === 'success')
   return role === 'parent' ? (
     <LoadGate loader={children}>
       <Outlet />
@@ -96,6 +117,8 @@ export default function AppShell({ portal }: { portal: Portal }) {
       <TopBar role={role} />
       <SuspendedBanner />
       <TestModeBanner />
+      <PushPrompt />
+      {role === 'parent' && <InstallForAlerts />}
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

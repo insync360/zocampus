@@ -24,6 +24,9 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 /school-os/<env>/app/AUTH_LOG_CODES      true                   (staging only: sign-in codes in the log)
 /school-os/<env>/app/APP_ORIGINS         = APP_BASE_URL (the API's Origin check)
 /school-os/<env>/app/TRUST_FORWARDED_HOST true (with the edge's X-Forwarded-Host function)
+/school-os/<env>/app/VAPID_PUBLIC_KEY    web push public key (Prompt 15; with vapid_public_key)
+/school-os/<env>/app/VAPID_SUBJECT       mailto: or https: contact for the push services (with vapid_public_key)
+/school-os/<env>/app/VAPID_PRIVATE_KEY   SecureString, the web push signing key (TF_VAR_vapid_private_key; never in plan or state)
 /school-os/<env>/ops/DEMO_STAFF_PASSWORD SecureString, staging only (create_demo_password); not in the API's environment
 /school-os/<env>/infra/db_master_secret_arn  Secrets Manager ARN of the RDS master password
 ```
@@ -50,3 +53,12 @@ domain or the CloudFront domain) `auth_log_codes`, and `trust_forwarded_host` (f
 and `auth_log_codes`, in production) makes `/ops/DEMO_STAFF_PASSWORD` (outside `/app/`, so the API never has it), which the operator passes to
 `db:seed -- --demo-school-only` to give
 the demo school's staff sign-ins; read it from Parameter Store to sign in as Priya, Meera, Ramesh, Shalini or Mary.
+
+**Web push (Prompt 15; `server/README.md`, "Notifications and web push").** Off until `vapid_public_key` is set. A
+VAPID key is a P-256 key pair, which `random_password` can't make, so the operator generates it locally
+(`npx web-push generate-vapid-keys`), sets `vapid_public_key` and `vapid_subject` in `infra/envs/<env>/terraform.tfvars`,
+and applies with the private key only in the environment: `TF_VAR_vapid_private_key=<key> terraform apply`. The
+variable is `ephemeral` and the parameter is written through `value_wo`, so the key never appears in a plan, in state,
+in tfvars or in git; with `vapid_public_key` set, a plan without it fails (a validation). Terraform writes it on create
+and when `vapid_key_version` changes: rotate by bumping the version together with a new public key (browsers subscribe
+again at their next sign-in).

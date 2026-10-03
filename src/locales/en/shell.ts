@@ -59,6 +59,8 @@ export default {
   'notice.leave': '{name} requested {type}',
   'notice.payment': '{amount} received from {name}',
   'notice.marksPending': '{exam}: {subject} marks pending for {classes}',
+  // Prompt 15: written by the server (shared/notifications.ts PUSH_TEXT has the same text for the push).
+  'notice.absent': '{name} was marked absent on {date}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',
@@ -73,6 +75,20 @@ export default {
   installApp: 'Install app',
   installHint: 'Open your browser menu and choose “Add to Home screen” to install School OS.',
   installed: 'School OS installed',
+
+  // Prompt 15: device notifications (after sign-in) and installing the app for alerts (parents).
+  'push.title': 'Get alerts on this device',
+  'push.body': 'Turn on notifications to hear about absences and school notices as they happen.',
+  'push.allow': 'Turn on notifications',
+  'push.later': 'Not now',
+  'push.enabled': 'Notifications turned on',
+  'push.blocked': 'Notifications are blocked for this site. You can allow them in your browser settings.',
+  'push.failed': 'Couldn’t turn on notifications. Try again later.',
+  'install.title': 'Install the app for alerts',
+  'install.body': 'Get absence alerts and notices on your phone, even when the app is closed.',
+  'install.button': 'Install app',
+  'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Open School OS from your home screen to get alerts.',
+  'install.dismiss': 'Dismiss',
 
   skipToContent: 'Skip to content',
 

@@ -90,15 +90,21 @@ export interface TestRuntime extends Runtime {
   captured: ReturnType<typeof recordingReporter>['captured']
 }
 
-export function createTestRuntime(
-  db: TestDatabase,
-  options: { auth?: Parameters<typeof createRuntime>[0]['auth'] } = {},
-): TestRuntime {
+export interface TestRuntimeOptions {
+  auth?: Parameters<typeof createRuntime>[0]['auth']
+  /** More environment (e.g. VAPID keys; push still only reaches the log transport in tests). */
+  env?: Record<string, string>
+  /** Prompt 15: where the absent-alert job finds a register's absences. */
+  absenceSource?: Parameters<typeof createRuntime>[0]['absenceSource']
+}
+
+export function createTestRuntime(db: TestDatabase, options: TestRuntimeOptions = {}): TestRuntime {
   const config = loadConfig({
     DATABASE_URL: TEST_APP_DATABASE_URL,
     PLATFORM_DATABASE_URL: TEST_PLATFORM_DATABASE_URL,
     NODE_ENV: 'test',
     RELEASE_SHA: 'test-sha',
+    ...options.env,
   })
   const clock = fixedClock(TEST_NOW)
   const logs = captureLogs()
@@ -113,6 +119,7 @@ export function createTestRuntime(
     jobsSchema: db.jobsSchema,
     // Fast password hashing by default: the production parameters cost ~100 ms a hash.
     auth: options.auth ?? { hasher: { params: { ln: 10, r: 8, p: 1 } } },
+    absenceSource: options.absenceSource,
   })
   return { ...runtime, clock, logs: logs.lines, captured }
 }

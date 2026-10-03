@@ -13,6 +13,12 @@
 // then writes one message_log row per message (recipient masked, no content) in the school, after the delivery
 // attempts, so the row says what really happened (delivered, suppressed or failed).
 //
+// Push (Prompt 15) is a channel like the others: a school message on it is always allowed (push is free, never paid,
+// never capped), the UAT whitelist applies to the person behind the device (their phone or email), and it is logged.
+// Its address (`to`) is the push subscription's id, and `push` carries the subscription itself for the transport. A
+// subscription the push service says is gone (404, 410) is logged as failed and returned in SendResult.gone, so the
+// sender deletes it (src/notifications/push.ts).
+//
 // The scope is explicit and checked here, not trusted:
 //   - { schools: [one] }: the usual case; the only one allowed for anything but a sign-in or reset code.
 //   - { schools: [several] }: a sign-in or reset code for a person tied to several schools (a parent at the root
@@ -43,8 +49,8 @@ import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
 import type { Logger } from '../lib/logger'
 import { uuidv7 } from '../lib/uuid'
-import { maskAddress, maskForLog } from './mask'
-import type { Transport } from './transports'
+import { maskAddress, maskForLog, maskPushAddress } from './mask'
+import { DeliveryGoneError, type PushTarget, type Transport } from './transports'
 
 export interface OutboundMessage {
   channel: MessageChannel
@@ -56,6 +62,12 @@ export interface OutboundMessage {
   code?: string
   link?: string
   text?: string
+  /** Push: the notification's title (text is its body, link the app path it opens). */
+  title?: string
+  /** Push: the notification id, so a repeat replaces the one on screen. */
+  tag?: string
+  /** Push: the subscription to deliver to (to is its id). */
+  push?: PushTarget
   schoolName?: string
 }
 
@@ -82,6 +94,8 @@ export interface SendResult {
   byStatus: Record<MessageStatus, number>
   /** Each school's test mode when the message was handled. */
   testModes: Record<string, TestMode | null>
+  /** Addresses the channel says no longer exist (dead push subscriptions, by id): the sender deletes them. */
+  gone: string[]
 }
 
 interface SchoolPolicy {
@@ -118,7 +132,17 @@ const LOG_CHUNK = 500
 export class MessageGateway {
   private readonly inFlight = new Set<Promise<unknown>>()
 
-  constructor(private readonly deps: { db: Database; transport: Transport; log: Logger; now: () => Date }) {}
+  constructor(
+    private readonly deps: {
+      db: Database
+      /** Every channel without a transport of its own. */
+      transport: Transport
+      /** A channel's own transport (push: web push when configured). */
+      channelTransports?: Partial<Record<MessageChannel, Transport>>
+      log: Logger
+      now: () => Date
+    },
+  ) {}
 
   /** Sends (or suppresses) each message and logs what happened. Never throws for a failed delivery. */
   dispatch(messages: readonly OutboundMessage[], options: SendOptions): Promise<SendResult> {
@@ -162,6 +186,7 @@ export class MessageGateway {
       failed: 0,
       byStatus: Object.fromEntries(MESSAGE_STATUSES.map((s) => [s, 0])) as Record<MessageStatus, number>,
       testModes: Object.fromEntries(policies.map((p) => [p.schoolId, p.testMode])),
+      gone: [],
     }
     const outcomes: { message: OutboundMessage; status: MessageStatus }[] = []
     // School messages name exactly one school (checked above). Without one, only system messages may go (the scope
@@ -192,7 +217,8 @@ export class MessageGateway {
         outcomes.push({ message: original, status: 'suppressed_channel_off' })
         continue
       }
-      const key = `${routed.channel}:${routed.to.toLowerCase()}`
+      // A push is one item to one device: two items (two children absent) to the same device are two pushes.
+      const key = `${routed.channel}:${routed.to.toLowerCase()}${routed.channel === 'push' ? `:${original.tag ?? ''}` : ''}`
       if (school && !isSystemMessage(original.purpose) && routedTo.has(key)) continue
       routedTo.add(key)
       const message: OutboundMessage = { ...original, channel: routed.channel, to: routed.to }
@@ -213,13 +239,17 @@ export class MessageGateway {
       let status: MessageStatus = overCap ? 'suppressed_cap' : 'suppressed_uat'
       if (deliver && !overCap) {
         try {
-          await this.deps.transport.transmit({
+          const transport = this.deps.channelTransports?.[message.channel] ?? this.deps.transport
+          await transport.transmit({
             channel: message.channel,
             to: message.to,
             purpose: message.purpose,
             code: message.code,
             link: message.link,
             text: message.text,
+            title: message.title,
+            tag: message.tag,
+            push: message.push,
             schoolName: message.schoolName,
           })
           status = 'delivered'
@@ -228,7 +258,8 @@ export class MessageGateway {
           }
         } catch (error) {
           status = 'failed'
-          this.deps.log.error(
+          if (error instanceof DeliveryGoneError) result.gone.push(message.to)
+          this.deps.log[error instanceof DeliveryGoneError ? 'info' : 'error'](
             { err: error, channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
             'outbound message failed',
           )
@@ -286,7 +317,8 @@ export class MessageGateway {
         const rows = outcomes.slice(i, i + LOG_CHUNK).map(
           ({ message, status }) =>
             sql`(${uuidv7(at.getTime())}::uuid, ${schoolId}::uuid, ${at.toISOString()}::timestamptz, ${message.channel},
-                 ${message.purpose}, ${maskAddress(message.to)}, ${status}, ${policy.testMode}, ${batchId}::uuid)`,
+                 ${message.purpose}, ${message.channel === 'push' ? maskPushAddress(message.to) : maskAddress(message.to)},
+                 ${status}, ${policy.testMode}, ${batchId}::uuid)`,
         )
         await tx.execute(sql`
           INSERT INTO message_log (id, school_id, created_at, channel, purpose, recipient_masked, status, test_mode,
