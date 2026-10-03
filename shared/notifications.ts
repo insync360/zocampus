@@ -16,9 +16,17 @@ import type { ModuleKey } from './modules'
  * The notification kinds the server writes, as their shell locale key (src/locales/<lang>/shell.ts). notice.messagingCap
  * (Prompt 21, COM-4): the school's admins, once a month, when SMS and WhatsApp reach 80% of the monthly cap (in-app
  * only, never pushed). notice.circular (Prompt 22, COM-1): a circular for the person (its title is data, shown as
- * written), in the bell and pushed to their devices.
+ * written), in the bell and pushed to their devices. notice.homework (Prompt 24, COM-8): new homework for the person's
+ * child's class (its title and subject are data). notice.syllabusNudge (Prompt 24): the principal or the office asks a
+ * teacher to update a class-subject's syllabus progress.
  */
-export const NOTIFICATION_KEYS = ['notice.absent', 'notice.messagingCap', 'notice.circular'] as const
+export const NOTIFICATION_KEYS = [
+  'notice.absent',
+  'notice.messagingCap',
+  'notice.circular',
+  'notice.homework',
+  'notice.syllabusNudge',
+] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
 export function isNotificationKey(value: string): value is NotificationKey {
@@ -158,6 +166,17 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'New circular', body: '{title}' },
     hi: { title: 'नया परिपत्र', body: '{title}' },
     kn: { title: 'ಹೊಸ ಸುತ್ತೋಲೆ', body: '{title}' },
+  },
+  // Prompt 24. The homework's title and subject are data, as the teacher wrote them.
+  'notice.homework': {
+    en: { title: 'New homework', body: '{subject}: {title}' },
+    hi: { title: 'नया गृहकार्य', body: '{subject}: {title}' },
+    kn: { title: 'ಹೊಸ ಮನೆಗೆಲಸ', body: '{subject}: {title}' },
+  },
+  'notice.syllabusNudge': {
+    en: { title: 'Syllabus update', body: 'Please update syllabus progress for {class}' },
+    hi: { title: 'पाठ्यक्रम अपडेट', body: 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें' },
+    kn: { title: 'ಪಠ್ಯಕ್ರಮ ನವೀಕರಣ', body: 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}' },
   },
 }
 

@@ -18,6 +18,7 @@ import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../att
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
 import { calendarEvents, circularRecipients, circulars } from '../circulars-schema'
+import { homework, homeworkDone, homeworkReads, syllabusChapters, syllabusPlans } from '../learning-schema'
 import {
   concessionRules,
   feeAccounts,
@@ -740,6 +741,110 @@ export async function loadSchool(
       }
     }
 
+    // Homework and syllabus (Prompt 24): the homework with who has opened it (one guardian per family: the student's
+    // first) and the Done ticks; the plans with their chapters. Inserts only: a re-seed keeps the school's own posts,
+    // reads, ticks and progress (as the timetable's week, a reset loads them again).
+    if (data.homework.length) {
+      const istAt = (local: string) => new Date(`${local}:00+05:30`)
+      await tx
+        .insert(homework)
+        .values(
+          data.homework.map((h) => ({
+            id: id('homework', h.key),
+            schoolId,
+            sectionId: sectionId(h.sectionKey),
+            subjectId: id('subject', h.subjectKey),
+            teacherId: id('staff', h.teacherKey),
+            title: h.title,
+            description: h.description,
+            dueOn: h.dueDate,
+            postedOn: h.postedAt.slice(0, 10),
+            postedAt: istAt(h.postedAt),
+            attachmentName: h.attachmentName ?? null,
+            createdBy: null,
+          })),
+        )
+        .onConflictDoNothing()
+      const firstGuardian = new Map<string, string>()
+      for (const link of data.studentGuardians) {
+        if (!firstGuardian.has(link.studentKey)) firstGuardian.set(link.studentKey, link.guardianKey)
+      }
+      const reads = data.homework.flatMap((h) =>
+        h.seenBy.flatMap((studentKey) => {
+          const guardianKey = firstGuardian.get(studentKey)
+          if (!guardianKey) throw new Error(`seed: ${studentKey} has no guardian to have seen ${h.key}`)
+          return [
+            {
+              schoolId,
+              homeworkId: id('homework', h.key),
+              studentId: id('student', studentKey),
+              guardianId: id('guardian', guardianKey),
+              readAt: istAt(h.postedAt),
+            },
+          ]
+        }),
+      )
+      for (let i = 0; i < reads.length; i += SEED_CHUNK) {
+        await tx
+          .insert(homeworkReads)
+          .values(reads.slice(i, i + SEED_CHUNK))
+          .onConflictDoNothing()
+      }
+      if (data.homeworkDone.length) {
+        const postedOf = new Map(data.homework.map((h) => [h.key, h.postedAt]))
+        await tx
+          .insert(homeworkDone)
+          .values(
+            data.homeworkDone.map((d) => ({
+              schoolId,
+              homeworkId: id('homework', d.homeworkKey),
+              studentId: id('student', d.studentKey),
+              guardianId: null,
+              doneAt: istAt(postedOf.get(d.homeworkKey) ?? '2026-04-01T00:00'),
+            })),
+          )
+          .onConflictDoNothing()
+      }
+    }
+    if (data.syllabusPlans.length) {
+      await tx
+        .insert(syllabusPlans)
+        .values(
+          data.syllabusPlans.map((p) => ({
+            id: id('syllabus-plan', p.key),
+            schoolId,
+            sectionId: sectionId(p.sectionKey),
+            subjectId: id('subject', p.subjectKey),
+            teacherId: id('staff', p.teacherKey),
+            lastUpdatedOn: p.lastUpdated ?? null,
+            trackedExpectedPct: p.tracked?.expectedPct ?? null,
+            trackedActualPct: p.tracked?.actualPct ?? null,
+            createdBy: null,
+          })),
+        )
+        .onConflictDoNothing()
+      const chapters = data.syllabusPlans.flatMap((p) =>
+        p.chapters.map((c, i) => ({
+          id: id('syllabus-chapter', c.key),
+          schoolId,
+          planId: id('syllabus-plan', p.key),
+          position: i + 1,
+          title: c.title,
+          targetStart: c.targetStart,
+          targetEnd: c.targetEnd,
+          actualEnd: c.progressPct >= 100 ? (c.actualEnd ?? c.targetEnd) : null,
+          progressPct: c.progressPct,
+          note: c.note ?? null,
+        })),
+      )
+      for (let i = 0; i < chapters.length; i += SEED_CHUNK) {
+        await tx
+          .insert(syllabusChapters)
+          .values(chapters.slice(i, i + SEED_CHUNK))
+          .onConflictDoNothing()
+      }
+    }
+
     // Fees (Prompt 16): structures, routes, rules, every enrolled student's account (through the API's own
     // generation) and the payments made before School OS.
     if (data.fees) {
@@ -811,6 +916,13 @@ const RESET_ORDER = [
   circularRecipients,
   circulars,
   calendarEvents,
+  // Homework and syllabus (Prompt 24): reads and ticks name students and guardians; homework and plans name sections,
+  // subjects and staff; chapters name their plan.
+  homeworkDone,
+  homeworkReads,
+  homework,
+  syllabusChapters,
+  syllabusPlans,
   // Imports first (their rows refer to their batch; nothing refers to them).
   importRecords,
   importRows,

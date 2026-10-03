@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Slider } from 'radix-ui'
 import { formatDate, parseISODate } from '@/lib/format'
 import { useT } from '@/i18n'
-import { TODAY_ISO, type Chapter } from '@/mock'
+import { learningToday, type Chapter } from '@/mock'
 import { SidePanel, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -16,10 +16,12 @@ interface UpdateProgressPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSave: (chapter: Chapter, progressPct: number, note: string) => void
+  /** A save is on its way (the button waits). */
+  saving?: boolean
 }
 
 /** Slider 0–100 in steps of 5; the status follows the value. */
-export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSave }: UpdateProgressPanelProps) {
+export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSave, saving = false }: UpdateProgressPanelProps) {
   const t = useT('teacher')
   const c = useT('common')
   const [value, setValue] = useState(chapter?.progressPct ?? 0)
@@ -27,7 +29,7 @@ export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSav
   if (!chapter) return null
 
   const statusNow = statusFor(value)
-  const completedOn = value >= 100 ? (chapter.actualEnd ?? TODAY_ISO) : undefined
+  const completedOn = value >= 100 ? (chapter.actualEnd ?? learningToday()) : undefined
 
   return (
     <SidePanel
@@ -40,7 +42,9 @@ export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSav
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={() => onSave(chapter, value, note)}>{c('save')}</Button>
+          <Button onClick={() => onSave(chapter, value, note)} disabled={saving}>
+            {c('save')}
+          </Button>
         </>
       }
     >

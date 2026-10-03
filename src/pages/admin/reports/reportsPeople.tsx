@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
 import {
   getExamAnalytics,
@@ -97,6 +98,8 @@ export function PayrollReport() {
 
 /** Each tracked class-subject plan against where it should be today (the dashboard's "Syllabus behind"). */
 export function SyllabusReport() {
+  // Prompt 24: the plans from the API (not a gate).
+  useSyllabusPlansLoader()
   const FILTERS: FilterDef[] = [
     { type: 'select', id: 'class', label: 'Class', options: CLASSES.map((c) => ({ value: c, label: `Class ${c}` })) },
     { type: 'toggle', id: 'behind', label: 'More than 10% behind' },

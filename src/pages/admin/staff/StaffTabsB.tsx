@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, Pencil, Plus, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -440,6 +441,7 @@ const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'w
 
 export function AppraisalTab({ member }: { member: Staff }) {
   useLiveData()
+  useSyllabusPlansLoader()
   const navigate = useNavigate()
   const [adding, setAdding] = useState(false)
   const observations = getStaffObservations(member.id)

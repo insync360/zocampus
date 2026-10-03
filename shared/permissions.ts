@@ -82,6 +82,17 @@ export const FIXED_ACTIONS = {
   'communication.circulars.manage': ['admin', 'principal'],
   'communication.templates.edit': ['admin', 'principal'],
   'communication.calendar.edit': ['admin', 'principal'],
+  // Homework and syllabus (Prompt 24, COM-8). A teacher posts homework and updates chapter progress for the
+  // class-subjects she teaches (the timetable's subject teachers and lessons; checked against the record); a parent
+  // opens homework and ticks it done for their own children; the office plans syllabi (Create plan, inline chapter
+  // edits, Recalculate expected); the office and the principal nudge a teacher. Each also needs the school's Academics
+  // level below.
+  'academics.homework.post': ['teacher'],
+  'academics.homework.seen': ['parent'],
+  'academics.homework.done': ['parent'],
+  'academics.syllabus.progress': ['teacher'],
+  'academics.syllabus.plan': ['admin'],
+  'academics.syllabus.nudge': ['admin', 'principal'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -97,6 +108,12 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'communication.circulars.manage': 'communication.edit',
   'communication.templates.edit': 'communication.edit',
   'communication.calendar.edit': 'communication.edit',
+  'academics.homework.post': 'academics.edit',
+  'academics.homework.seen': 'academics.view',
+  'academics.homework.done': 'academics.view',
+  'academics.syllabus.progress': 'academics.edit',
+  'academics.syllabus.plan': 'academics.edit',
+  'academics.syllabus.nudge': 'academics.view',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

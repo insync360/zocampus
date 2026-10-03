@@ -31,6 +31,8 @@ export default {
   'homework.doneFor': 'Done: {title}',
   'homework.hasAttachment': 'Has an attachment',
   'homework.teacher': 'Teacher',
+  'homework.doneFailed': "That wasn't saved",
+  'homework.openFailed': "The file couldn't be opened",
   'homework.markedDone': 'Marked as done',
   'homework.markedNotDone': 'Marked as not done',
   'homework.pick.title': 'Pick a task',

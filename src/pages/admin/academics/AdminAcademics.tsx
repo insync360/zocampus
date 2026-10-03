@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { formatDate, parseISODate } from '@/lib/format'
-import { getSchoolSyllabus, isStaleSyllabus, sectionLabel, subjectShort, WEEK_START_ISO, type SyllabusGapRow } from '@/mock'
+import { getSchoolSyllabus, getSyllabusPlan, isStaleSyllabus, sectionLabel, subjectShort, weekStartISO, type SyllabusGapRow } from '@/mock'
 import { useLiveData } from '@/store'
 import { DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { gapStatus } from '@/pages/staff/class/syllabus'
 import { AdminOnly, agoText, planUrl, teacherName } from './academicsUi'
 import { CreatePlanPanel } from './CreatePlanPanel'
+import { BEHIND_GAP } from '@shared/learning'
+import { LoadGate } from '@/data/LoadGate'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 
 /** The dashboard's "more than 10% behind syllabus" rule (getAttentionAlerts). */
-const isBehind = (r: SyllabusGapRow) => r.gap > 10
+const isBehind = (r: SyllabusGapRow) => r.gap > BEHIND_GAP
 const classOf = (sectionId: string) => sectionLabel(sectionId).split('-')[0]
 
 /** /admin/academics (?filter=behind|stale from the dashboard alerts): every tracked syllabus plan, with Create plan. */
@@ -19,13 +22,21 @@ export default function AdminAcademics() {
   const [params] = useSearchParams()
   return (
     <AdminOnly>
-      <AcademicsList key={params.get('filter') ?? ''} />
+      <PlansGate>
+        <AcademicsList key={params.get('filter') ?? ''} />
+      </PlansGate>
     </AdminOnly>
   )
 }
 
+/** Prompt 24: the school's plans from the API before the page shows. */
+export function PlansGate({ children }: { children: ReactNode }) {
+  const loader = useSyllabusPlansLoader()
+  return <LoadGate loader={loader}>{children}</LoadGate>
+}
+
 function AcademicsList() {
-  const data = useLiveData()
+  useLiveData()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>(() => {
@@ -45,7 +56,7 @@ function AcademicsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const chaptersOf = (id: string) => data.syllabus.find((p) => p.id === id)?.chapters.length
+  const chaptersOf = (id: string) => getSyllabusPlan(id)?.chapters.length
   const classes = [...new Set(rows.map((r) => classOf(r.sectionId)))].sort((a, b) => Number(b) - Number(a))
   const filterDefs: FilterDef[] = [
     { type: 'search', id: 'q', label: 'Search', placeholder: 'Class, subject or teacher' },
@@ -160,7 +171,7 @@ function AcademicsList() {
             filters={filterDefs}
             values={filters}
             onChange={setFilters}
-            actions={<p className="text-xs text-ink3">Behind = more than 10% behind the plan · this week = since {formatDate(parseISODate(WEEK_START_ISO))}</p>}
+            actions={<p className="text-xs text-ink3">Behind = more than 10% behind the plan · this week = since {formatDate(parseISODate(weekStartISO()))}</p>}
           />
         }
         emptyState={

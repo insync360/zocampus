@@ -364,6 +364,11 @@ describe('resetting a sandbox', () => {
       'push_subscriptions',
       'circular_recipients', // circulars name the guardians and staff the reset deletes (Prompt 22)
       'circulars',
+      'homework_done', // homework's reads and ticks name the students and guardians the reset deletes (Prompt 24)
+      'homework_reads',
+      'homework',
+      'syllabus_chapters', // syllabus plans name the staff the reset deletes (Prompt 24)
+      'syllabus_plans',
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',

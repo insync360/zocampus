@@ -36,6 +36,9 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.absent': 'absent_alert',
   // Prompt 22: a circular's bell item goes to the person's devices too.
   'notice.circular': 'circular',
+  // Prompt 24: new homework to the class's parents, and a nudge to a teacher.
+  'notice.homework': 'homework',
+  'notice.syllabusNudge': 'syllabus_nudge',
 }
 
 export type PushOutcome = {

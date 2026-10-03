@@ -3,6 +3,7 @@ import { usePeopleCache } from './peopleCache'
 import { useAttendanceCache } from './attendanceCache'
 import { useAttendanceOfficeCache } from './attendanceOfficeCache'
 import { useCommsCache } from './commsCache'
+import { useLearningCache } from './learningCache'
 import { useTimetableCache } from './timetableCache'
 import { useFeesCache } from './feesCache'
 import type {
@@ -1505,6 +1506,8 @@ export function useLiveData() {
   useTimetableCache()
   // Prompt 22: circulars, templates and the calendar from the API.
   useCommsCache()
+  // Prompt 24: homework and syllabus from the API.
+  useLearningCache()
   // Prompt 16: fee setup (Fees → Structure) from the API.
   useFeesCache()
   return useDataStore()

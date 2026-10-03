@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { useNavigate } from 'react-router-dom'
 import { BookOpen, CalendarCheck, LogOut, MapPin, NotebookPen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -26,6 +27,7 @@ import {
   sectionLabel,
   sections,
   subjectShort,
+  learningToday,
   TODAY_ISO,
   type TimetableSlot,
 } from '@/mock'
@@ -38,7 +40,7 @@ import { Button } from '@/components/ui/button'
 
 const greetingKey = (time: string): Key<'teacher'> =>
   time < '12:00' ? 'today.greeting.morning' : time < '17:00' ? 'today.greeting.afternoon' : 'today.greeting.evening'
-const daysSince = (iso: string) => Math.round((parseISODate(TODAY_ISO).getTime() - parseISODate(iso).getTime()) / 86_400_000)
+const daysSince = (iso: string) => Math.round((parseISODate(learningToday()).getTime() - parseISODate(iso).getTime()) / 86_400_000)
 
 const markUrl = (p: TimetableSlot) => `/staff/attendance/mark/${p.sectionId}?period=${p.period}`
 const classUrl = (sectionId: string, subjectId: string, tab: 'syllabus' | 'homework', compose = false) =>
@@ -61,6 +63,8 @@ export default function TeacherToday() {
   const user = useSession((s) => s.currentUser)
   const { checkIn, checkOut } = useAttendanceOfficeActions()
   const [checking, setChecking] = useState(false)
+  // Prompt 24: her syllabus plans (the syllabus tile and the stale-progress reminder), without holding up the page.
+  useSyllabusPlansLoader()
   if (!user) return null
 
   const teacherId = user.id

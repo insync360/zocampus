@@ -1,7 +1,7 @@
 import { CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { formatDate, formatDayMonth, monthName, parseISODate } from '@/lib/format'
 import { useT } from '@/i18n'
-import { getSyllabusProgress, getSyllabusTrend, sectionLabel, subjectShort, TODAY_ISO, type SyllabusPlan } from '@/mock'
+import { getSyllabusProgress, getSyllabusTrend, learningToday, sectionLabel, subjectShort, type SyllabusPlan } from '@/mock'
 import { SectionCard, StatusPill } from '@/components/app'
 import { gapStatus } from './syllabus'
 
@@ -19,7 +19,7 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
   const count = (s: string) => plan.chapters.filter((ch) => ch.status === s).length
   const updated = !plan.lastUpdated
     ? t('syl.lastUpdatedNever')
-    : plan.lastUpdated === TODAY_ISO
+    : plan.lastUpdated === learningToday()
       ? t('syl.lastUpdatedToday')
       : t('syl.lastUpdated', { date: formatDate(parseISODate(plan.lastUpdated)) })
 
@@ -27,7 +27,7 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
   const ticks = trend.filter((p) => p.date.endsWith('-01')).map((p) => p.t)
   const lastActual = trend.reduce((last, p, i) => (p.actualPct != null ? i : last), -1)
   const lastIndex = trend.length - 1
-  const todayT = parseISODate(TODAY_ISO).getTime()
+  const todayT = parseISODate(learningToday()).getTime()
 
   return (
     <SectionCard title={t('progress')} aside={`${sectionLabel(plan.sectionId)} ${subjectShort(plan.subjectId)}`}>
@@ -139,7 +139,7 @@ export function SyllabusProgressCard({ plan }: { plan: SyllabusPlan }) {
             {trend.map((p) => (
               <tr key={p.date} className="border-t border-line">
                 <td className="py-1.5 text-ink2">
-                  {p.date === TODAY_ISO ? t('syl.todayDate', { date: formatDayMonth(parseISODate(p.date)) }) : formatDayMonth(parseISODate(p.date))}
+                  {p.date === learningToday() ? t('syl.todayDate', { date: formatDayMonth(parseISODate(p.date)) }) : formatDayMonth(parseISODate(p.date))}
                 </td>
                 <td className="py-1.5 text-right font-semibold text-ink tabular-nums">{p.actualPct == null ? '—' : `${p.actualPct}%`}</td>
                 <td className="py-1.5 text-right text-ink2 tabular-nums">{p.expectedPct}%</td>
@@ -214,7 +214,7 @@ function TrendTooltip({ active, payload, label }: { active?: boolean; payload?: 
   const t = useT('teacher')
   if (!active || !payload?.length) return null
   const date = new Date(Number(label))
-  const isToday = date.getTime() === parseISODate(TODAY_ISO).getTime()
+  const isToday = date.getTime() === parseISODate(learningToday()).getTime()
   const rows = payload.filter((p) => p.value != null)
   return (
     <div className="rounded-control border border-line bg-paper px-3 py-2 text-xs shadow-md">

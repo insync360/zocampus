@@ -320,6 +320,54 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // Homework and syllabus (Prompt 24). Optional, so older files still load. Homework as the mock posted it (IST,
+  // "YYYY-MM-DDTHH:mm"), with the students whose parents have opened it (the student's first guardian is recorded as
+  // the reader), and the parents' Done ticks. Syllabus plans with their chapters in order; a plan with `tracked` has no
+  // chapter plan on School OS, only the figures the teacher last reported (the demo's other classes).
+  homework: z
+    .array(
+      z.object({
+        key,
+        sectionKey: key,
+        subjectKey: key,
+        teacherKey: key,
+        title: z.string().min(1).max(120),
+        description: z.string().max(2000),
+        dueDate: isoDate,
+        postedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+        attachmentName: z.string().min(1).max(200).optional(),
+        seenBy: z.array(key).default([]),
+      }),
+    )
+    .default([]),
+  homeworkDone: z.array(z.object({ homeworkKey: key, studentKey: key })).default([]),
+  syllabusPlans: z
+    .array(
+      z.object({
+        key,
+        sectionKey: key,
+        subjectKey: key,
+        teacherKey: key,
+        lastUpdated: isoDate.optional(),
+        tracked: z
+          .object({ expectedPct: z.number().int().min(0).max(100), actualPct: z.number().int().min(0).max(100) })
+          .optional(),
+        chapters: z
+          .array(
+            z.object({
+              key,
+              title: z.string().min(1).max(120),
+              targetStart: isoDate,
+              targetEnd: isoDate,
+              progressPct: z.number().int().min(0).max(100),
+              actualEnd: isoDate.optional(),
+              note: z.string().min(1).max(500).optional(),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .default([]),
   // Fees (Prompt 16). Optional, so older files still load; a school without them has no fee setup. Amounts in rupees.
   fees: z
     .object({

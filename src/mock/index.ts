@@ -54,6 +54,18 @@ import {
 } from '@/data/comms/read'
 import { apiIdOf as peopleApiIdOf } from '@/data/people/read'
 import {
+  cachedChildDone,
+  cachedHomeworkEntry,
+  cachedLearningToday,
+  cachedPlanMeta,
+  cachedPlans,
+  cachedSectionHomework,
+  cachedWeekStart,
+  homeworkSectionLoaded,
+  plansLoaded,
+} from '@/data/learning/read'
+import { BEHIND_GAP, isStale, syllabusProgress, weekStartOf } from '@shared/learning'
+import {
   cachedCorrections as cachedOfficeCorrections,
   cachedDailyAttendance,
   cachedDailyRecord,
@@ -353,23 +365,40 @@ export function getAttendance(studentId: string, month: string) {
     .sort((a, b) => a.date.localeCompare(b.date))
 }
 
+// ── Syllabus (Prompt 24: in an API session, the plans the API returned) ──
+/** Whether the syllabus selectors read the API's plans: once loaded, and at once for any school but the demo. */
+const learningPlans = () => api() && (plansLoaded() || !demoFallback())
+
+/**
+ * The day syllabus figures are for: the mock's fixed day, or in an API session the server's day (the IST date; the
+ * demo school's fixed day), so expected %, "behind" and "not updated this week" agree with the API everywhere.
+ */
+export function learningToday(): string {
+  if (!api()) return TODAY_ISO
+  return cachedLearningToday() || attendanceToday()
+}
+
+/** This week's Monday for the "not updated this week" rule (WEEK_START_ISO in a mock session). */
+export function weekStartISO(): string {
+  if (!api()) return WEEK_START_ISO
+  return cachedWeekStart() || weekStartOf(learningToday())
+}
+
+/** The class-subject's chapter plan (none for a class tracked only by its weekly figures). */
 export function getSyllabus(sectionId: string, subjectId: string): SyllabusPlan | undefined {
+  if (learningPlans()) return cachedPlans().find((p) => p.sectionId === sectionId && p.subjectId === subjectId && !cachedPlanMeta(p.id)?.tracked)
   return live().syllabus.find((p) => p.sectionId === sectionId && p.subjectId === subjectId)
 }
 
+/** A chapter plan by id (the console's plan page); undefined for a tracked-only row. */
+export function getSyllabusPlan(planId: string): SyllabusPlan | undefined {
+  if (learningPlans()) return cachedPlans().find((p) => p.id === planId && !cachedPlanMeta(p.id)?.tracked)
+  return live().syllabus.find((p) => p.id === planId)
+}
+
 /** Actual = average chapter progress. Expected = where the target dates say we should be today. Both 0–100. */
-export function getSyllabusProgress(plan: SyllabusPlan, todayISO: string = TODAY_ISO) {
-  const n = plan.chapters.length || 1
-  const actualPct = plan.chapters.reduce((s, c) => s + c.progressPct, 0) / n
-  const expectedPct =
-    plan.chapters.reduce((s, c) => {
-      if (c.targetEnd <= todayISO) return s + 100
-      if (c.targetStart > todayISO) return s
-      const span = new Date(c.targetEnd).getTime() - new Date(c.targetStart).getTime()
-      const done = new Date(todayISO).getTime() - new Date(c.targetStart).getTime()
-      return s + (span > 0 ? (done / span) * 100 : 100)
-    }, 0) / n
-  return { actualPct: Math.round(actualPct), expectedPct: Math.round(expectedPct) }
+export function getSyllabusProgress(plan: SyllabusPlan, todayISO: string = learningToday()) {
+  return syllabusProgress(plan.chapters, todayISO)
 }
 
 export function getFeeAccount(studentId: string) {
@@ -384,9 +413,24 @@ export function getPayments(studentId: string) {
 }
 
 export function getHomework(sectionId: string): Homework[] {
-  return live()
-    .homework.filter((h) => h.sectionId === sectionId)
-    .sort((a, b) => b.postedAt.localeCompare(a.postedAt))
+  // Prompt 24: the section's homework from the API once loaded (at once for any school but the demo).
+  const list = api() && (homeworkSectionLoaded(sectionId) || !demoFallback()) ? cachedSectionHomework(sectionId) : live().homework.filter((h) => h.sectionId === sectionId)
+  return [...list].sort((a, b) => b.postedAt.localeCompare(a.postedAt) || b.id.localeCompare(a.id))
+}
+
+/** Whether a stored file can be downloaded for this homework (API sessions; seeded homework names a file without one). */
+export const homeworkHasFile = (id: string) => Boolean(api() && cachedHomeworkEntry(id)?.hasFile)
+
+/** Whether a parent ticked this homework done for this student (the store's homeworkDone in a mock session). */
+export function isHomeworkDone(studentId: string, homeworkId: string): boolean {
+  if (api()) {
+    const childDone = cachedChildDone(studentId)
+    if (childDone) return childDone.includes(homeworkId)
+    const entry = cachedHomeworkEntry(homeworkId)
+    if (entry?.doneStudentIds) return entry.doneStudentIds.includes(peopleApiIdOf(studentId) ?? studentId)
+    if (entry || !demoFallback()) return false
+  }
+  return live().homeworkDone.includes(`${studentId}:${homeworkId}`)
 }
 
 /** Marks for one exam and subject, for every student in the section, in roll order. */
@@ -471,7 +515,7 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.homework' | 'notice.syllabusNudge'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -918,6 +962,7 @@ export function getUpcomingEvents(days = 7) {
 }
 
 export function getTeacherPlans(teacherId: string) {
+  if (learningPlans()) return cachedPlans().filter((p) => p.teacherId === teacherId && !cachedPlanMeta(p.id)?.tracked)
   return live().syllabus.filter((p) => p.teacherId === teacherId)
 }
 
@@ -1023,7 +1068,11 @@ export function getClassHomework(sectionId: string, subjectId: string): Homework
 
 /** Mock read receipts: how many of the class's families have opened a homework. New homework starts at 0. */
 export function getHomeworkSeen(hw: Homework) {
+  // Prompt 24: real reads from the API (families who opened it, of the class's students).
+  const entry = api() ? cachedHomeworkEntry(hw.id) : undefined
+  if (entry?.seen !== undefined && entry.total !== undefined) return { seen: entry.seen, total: entry.total }
   const total = getStudentsBySection(hw.sectionId).length
+  if (api() && (entry || !demoFallback())) return { seen: 0, total }
   return { seen: Math.min(homeworkSeenBy[hw.id] ?? 0, total), total }
 }
 
@@ -1040,7 +1089,7 @@ export interface SyllabusTrendPoint {
  * last target end. Expected comes from the target dates. Actual counts chapters completed by each date; today's point
  * is the live figure (it includes chapters in progress). There is no actual after today.
  */
-export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = TODAY_ISO): SyllabusTrendPoint[] {
+export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = learningToday()): SyllabusTrendPoint[] {
   const { chapters } = plan
   if (!chapters.length) return []
   const start = chapters.reduce((m, c) => (c.targetStart < m ? c.targetStart : m), chapters[0].targetStart)
@@ -1108,8 +1157,7 @@ export function getMonthAttendance(studentId: string, month: string) {
 export function getHomeworkCompletion(studentId: string) {
   const s = getStudent(studentId)
   const list = s ? getHomework(s.sectionId) : []
-  const done = live().homeworkDone
-  return { done: list.filter((h) => done.includes(`${studentId}:${h.id}`)).length, total: list.length }
+  return { done: list.filter((h) => isHomeworkDone(studentId, h.id)).length, total: list.length }
 }
 
 /** Parent leave requests still waiting for the class teacher. */
@@ -1193,7 +1241,7 @@ export function getPrincipalQueue(): PrincipalQueueItem[] {
 export const WEEK_START_ISO = addDays(TODAY_ISO, 1 - TODAY.getDay())
 
 /** A syllabus row not updated since Monday (the teachers getAttentionAlerts counts as stale). */
-export const isStaleSyllabus = (r: { lastUpdated?: string }) => !r.lastUpdated || r.lastUpdated < WEEK_START_ISO
+export const isStaleSyllabus = (r: { lastUpdated?: string }) => (api() ? isStale(r.lastUpdated, learningToday()) : !r.lastUpdated || r.lastUpdated < WEEK_START_ISO)
 
 /** Every exam, newest first (by its first paper). */
 export function getAllExams(): Exam[] {
@@ -1913,6 +1961,17 @@ export interface SyllabusGapRow {
 
 /** Tracked class-subject plans across the school with their gap to schedule, largest gap first. The sample plans are live. */
 export function getSchoolSyllabus(): SyllabusGapRow[] {
+  // Prompt 24: the API's plans with the server's figures (tracked rows included), so every screen agrees with it.
+  if (learningPlans()) {
+    return cachedPlans()
+      .map((p) => {
+        const meta = cachedPlanMeta(p.id)
+        const figures = meta ?? { ...getSyllabusProgress(p), gap: 0 }
+        const gap = meta ? meta.gap : figures.expectedPct - figures.actualPct
+        return { id: p.id, sectionId: p.sectionId, subjectId: p.subjectId, teacherId: p.teacherId, expectedPct: figures.expectedPct, actualPct: figures.actualPct, gap, lastUpdated: p.lastUpdated }
+      })
+      .sort((a, b) => b.gap - a.gap)
+  }
   const plans = live().syllabus.map((p) => {
     const { actualPct, expectedPct } = getSyllabusProgress(p)
     return { id: p.id, sectionId: p.sectionId, subjectId: p.subjectId, teacherId: p.teacherId, expectedPct, actualPct, gap: expectedPct - actualPct, lastUpdated: p.lastUpdated }
@@ -1938,10 +1997,9 @@ export interface AttentionAlert {
 export function getAttentionAlerts(): AttentionAlert[] {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   const syllabus = getSchoolSyllabus()
-  const behindRows = syllabus.filter((r) => r.gap > 10)
+  const behindRows = syllabus.filter((r) => r.gap > BEHIND_GAP)
   const behind = new Set(behindRows.map((r) => r.sectionId))
-  const weekStart = addDays(TODAY_ISO, 1 - TODAY.getDay())
-  const stale = [...new Set(syllabus.filter((r) => !r.lastUpdated || r.lastUpdated < weekStart).map((r) => r.teacherId))]
+  const stale = [...new Set(syllabus.filter(isStaleSyllabus).map((r) => r.teacherId))]
   // Registers still open drive the count; sections marked after 10:30 drop out of it and are named as "marked late".
   const registers = getSchoolRegisters()
   const unmarked = registers.filter((r) => r.present == null)

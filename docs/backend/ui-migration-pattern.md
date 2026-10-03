@@ -228,3 +228,37 @@ The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data
 Known gaps after Prompt 16: `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
 Prompts 17–20; route stops are the mock's, for the demo only; a real school's routes, riders and concession rules
 have no editor yet (transport is v1.1; rules are Prompt 18); a head can't be removed from the tab.
+
+## Homework and syllabus (Prompt 24)
+
+`src/data/learning/*` and `src/store/learningCache.ts`, on the contract in `shared/learning.ts` (whose pure rules,
+`syllabusProgress`, `isStale`, `weekStartOf`, `BEHIND_GAP`, the selectors now use too):
+
+- **Selectors keep their names** and read the learning cache in an API session: `getHomework` / `getClassHomework`
+  (a section's homework, loaded whole), `getHomeworkSeen` (real reads: families who opened it, of the class),
+  `getHomeworkCompletion`, `getSyllabus`, `getTeacherPlans`, `getSchoolSyllabus` (the API's plans with the server's
+  figures; the demo's six snapshot rows are "tracked" plans with no chapters, so `syllabusSnapshots` isn't read),
+  `getAttentionAlerts`, `isStaleSyllabus`, `getSyllabusProgress` / `getSyllabusTrend`. New: `getSyllabusPlan(id)`,
+  `isHomeworkDone(studentId, homeworkId)` (replaces reading the store's `homeworkDone`), `homeworkHasFile`,
+  `learningToday()` and `weekStartISO()` (the server's day and Monday from the plans load, so "behind" and "not updated
+  this week" agree with the API on every screen; `WEEK_START_ISO` stays the mock's constant). The demo school falls back
+  to the mock until each loads; any other school never does.
+- **Ids:** responses carry `refs` (sections, subjects, teachers); the demo bridge keeps the mock's ids (sections by class
+  and section, subjects by code, teachers by employee id). Homework and plan ids are the API's. `learningApiIdOf` maps
+  an app id back through the learning, timetable and people caches; `learningAppIdOf` maps a notification link's
+  `?section=&subject=` (API ids) for Teacher Class.
+- **Loaders:** `useSyllabusPlansLoader` (gates Teacher Class, the principal's Academics and `/admin/academics[/:planId]`;
+  runs ungated on the dashboard, Principal Today, Teacher Today, the staff profile's Appraisal and the syllabus report),
+  `useSectionHomeworkLoader` (Teacher Class's Homework tab; ungated on the student profiles), `useChildHomeworkLoader`
+  (Parent Learning → Homework, Parent Home). Teacher Class also waits for the teacher's own week (`useMyTimetableLoader`).
+- **Actions** (`useLearningActions`): `addHomework` (a real file in an API session: ticket, PUT, then the post),
+  `toggleHomeworkDone(studentId, homeworkId, done)` (optimistic, undone on failure), `markHomeworkSeen` (once per child
+  and homework a session, when the parent's detail pane shows it), `updateChapter(planId, chapter, pct, note)`,
+  `editChapter` (the console's one-field PATCH), `recalculateExpected` (the server replans on its own day),
+  `addSyllabusPlan`, `nudgeTeacher`, `homeworkAttachmentLink` (opened with `openFetchedLink`). Syllabus writes ingest the
+  plan they answer with and refresh the plans list, so the principal's and the dashboard's figures move at once.
+
+Known gaps after Prompt 24: "seen" is sent when the detail pane shows a homework, which on a phone's list view includes
+the first one selected by default; Create plan in an API session offers a class's subjects from its timetable plan and
+the timetable's teachers (pick the class first); seeded homework names a file without one (the mock preview opens);
+Ask AI's syllabus answers (`src/mock/copilot.ts`) still use the mock's week start.

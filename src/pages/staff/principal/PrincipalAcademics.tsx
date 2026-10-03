@@ -15,8 +15,8 @@ import {
   isStaleSyllabus,
   sectionLabel,
   subjectShort,
-  TODAY_ISO,
-  WEEK_START_ISO,
+  learningToday,
+  weekStartISO,
   type Chapter,
   type ChapterStatus,
   type Exam,
@@ -27,6 +27,11 @@ import { useT, type Key, type TFunction } from '@/i18n'
 import { DataTable, EmptyState, PageHeader, SectionCard, SidePanel, StatusDot, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import { BEHIND_GAP } from '@shared/learning'
+import { LoadGate } from '@/data/LoadGate'
+import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { CHAPTER_STATUS, gapStatus, isOverdue, targetRange } from '../class/syllabus'
 import { gradeVariant, round1 } from '../marks/grading'
 import { FilterChips } from './FilterChips'
@@ -44,17 +49,27 @@ const CHAPTER_LABEL: Record<ChapterStatus, Key<'principal'>> = {
 }
 
 const teacherName = (id: string) => getStaff(id)?.name ?? id
-const daysSince = (iso: string) => Math.round((parseISODate(TODAY_ISO).getTime() - parseISODate(iso).getTime()) / 86_400_000)
+const daysSince = (iso: string) => Math.round((parseISODate(learningToday()).getTime() - parseISODate(iso).getTime()) / 86_400_000)
 const agoText = (iso: string, t: TFunction<'principal'>) => {
   const d = daysSince(iso)
   return d === 0 ? t('ago.today') : d === 1 ? t('ago.yesterday') : t('ago.days', { count: d })
 }
-const isBehind = (r: SyllabusGapRow) => r.gap > 10
+const isBehind = (r: SyllabusGapRow) => r.gap > BEHIND_GAP
 
 /** /staff/academics (?tab=syllabus|exams, ?filter=behind|stale): the principal's view of syllabus progress and exams. */
 export default function PrincipalAcademics() {
   const role = useSession((s) => s.currentRole)
-  return role === 'principal' ? <AcademicsPage /> : <PlaceholderPage />
+  return role === 'principal' ? <AcademicsGate /> : <PlaceholderPage />
+}
+
+/** Prompt 24: the school's syllabus plans from the API before the page shows. */
+function AcademicsGate() {
+  const loader = useSyllabusPlansLoader()
+  return (
+    <LoadGate loader={loader}>
+      <AcademicsPage />
+    </LoadGate>
+  )
 }
 
 function AcademicsPage() {
@@ -170,7 +185,7 @@ function SyllabusTab() {
                 { value: 'stale', label: t('aca.filter.stale'), count: rows.filter(isStaleSyllabus).length },
               ]}
             />
-            <p className="text-xs text-ink3">{t('aca.filterNote', { date: formatDate(parseISODate(WEEK_START_ISO)) })}</p>
+            <p className="text-xs text-ink3">{t('aca.filterNote', { date: formatDate(parseISODate(weekStartISO())) })}</p>
           </div>
         }
         emptyState={
@@ -196,6 +211,22 @@ function SyllabusPanel({ row, open, onOpenChange }: { row: SyllabusGapRow; open:
   const variant = gapStatus(row.actualPct, row.expectedPct).variant
   const gap = gapLabel(row.actualPct, row.expectedPct, t)
   const label = `${sectionLabel(row.sectionId)} ${subjectShort(row.subjectId)}`
+  const { nudgeTeacher } = useLearningActions()
+  const [nudging, setNudging] = useState(false)
+  async function nudge() {
+    if (nudging) return
+    setNudging(true)
+    try {
+      const result = await nudgeTeacher(row.id)
+      if (result && !result.notified) {
+        toast.info(result.reason === 'no_account' ? t('aca.nudgeNoAccount', { teacher }) : t('aca.nudgeAlready', { teacher, label }))
+      } else toast.success(t('aca.nudged'), { description: t('aca.nudgedDesc', { teacher, label, gap }) })
+    } catch (error) {
+      toast.error(t('aca.nudgeFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setNudging(false)
+    }
+  }
 
   return (
     <SidePanel
@@ -213,7 +244,7 @@ function SyllabusPanel({ row, open, onOpenChange }: { row: SyllabusGapRow; open:
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {tc('close')}
           </Button>
-          <Button onClick={() => toast.success(t('aca.nudged'), { description: t('aca.nudgedDesc', { teacher, label, gap }) })}>
+          <Button onClick={() => void nudge()} disabled={nudging}>
             <Bell />
             {t('aca.nudge')}
           </Button>

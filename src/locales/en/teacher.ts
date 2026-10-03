@@ -235,6 +235,12 @@ export default {
   'hw.descPlaceholder': 'What should students do? Mention pages, questions or materials.',
   'hw.imageAttached': 'Image · attached',
   'hw.remove': 'Remove {name}',
+  'hw.postFailed': "Homework wasn't posted",
+  'hw.fileAttached': 'File · attached',
+  'hw.fileType': 'Attach a PDF, JPG or PNG file.',
+  'hw.fileSize': 'The file must be 10 MB or smaller.',
+  'hw.openFailed': "The file couldn't be opened",
+  'syl.saveFailed': "Progress wasn't saved",
   'hw.attach': 'Attach file',
 
   // Marking on a phone (Prompt 34)

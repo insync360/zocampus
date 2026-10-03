@@ -64,6 +64,9 @@ const hi: Translation<typeof en> = {
   'notice.messagingCap': 'SMS और WhatsApp ने इस महीने की सीमा ({cap}) का {percent}% उपयोग कर लिया है',
   // Prompt 22: a circular's bell item. Its title is data, shown as written (PUSH_TEXT has the same body).
   'notice.circular': '{title}',
+  // Prompt 24: new homework for the parent's child, and a nudge to a teacher (PUSH_TEXT has the same bodies).
+  'notice.homework': '{subject}: {title}',
+  'notice.syllabusNudge': 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

@@ -13,6 +13,7 @@ import { loadAuthFixture } from './auth-fixture'
 import { loadCircularsFixture } from './circulars-fixture'
 import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
+import { loadLearningFixture } from './learning-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
@@ -52,6 +53,9 @@ const KNOWN_SCHOOL_TABLES = [
   'guardians',
   'handover_checklist',
   'holidays',
+  'homework',
+  'homework_done',
+  'homework_reads',
   'import_batches',
   'import_records',
   'import_rows',
@@ -82,6 +86,8 @@ const KNOWN_SCHOOL_TABLES = [
   'subject_teachers',
   'subjects',
   'substitutions',
+  'syllabus_chapters',
+  'syllabus_plans',
   'timetable_settings',
   'timetable_slots',
   'user_roles',
@@ -115,6 +121,8 @@ beforeAll(async () => {
   await loadMessagingFixture(db.pool, b.schoolId)
   await loadCircularsFixture(db.pool, a.schoolId)
   await loadCircularsFixture(db.pool, b.schoolId)
+  await loadLearningFixture(db.pool, a.schoolId)
+  await loadLearningFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 
