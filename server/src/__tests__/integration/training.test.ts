@@ -337,6 +337,9 @@ describe('resetting a sandbox', () => {
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',
+      'attendance_corrections', // attendance goes with the students it marks (Prompt 13)
+      'attendance_marks',
+      'attendance_registers',
       'student_notes',
       'student_health',
       'student_documents',

@@ -175,6 +175,10 @@ export function idempotent({
         )
       }
       const { status, body, contentType } = existing.response
+      // The stored answer is this same person's (the scope is per person), produced by a run that did its scope
+      // check: replaying it shows them nothing new. Without this, the permission gate would refuse every replay for a
+      // role limited to its own records (a teacher's queued attendance resent from a phone), since nothing ran.
+      if (c.var.scopeRequired) c.set('scopeChecked', c.var.scopeRequired)
       const headers: Record<string, string> = { 'idempotent-replayed': 'true' }
       if (contentType) headers['content-type'] = contentType
       c.res = new Response(status === 204 || status === 304 ? null : body, { status, headers })

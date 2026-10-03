@@ -8,6 +8,7 @@ import { createDatabase } from '../../../db/pool'
 import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
+import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
@@ -28,6 +29,9 @@ import {
 // works (a broken query that found nothing would otherwise pass everything).
 const KNOWN_SCHOOL_TABLES = [
   'academic_years',
+  'attendance_corrections',
+  'attendance_marks',
+  'attendance_registers',
   'audit_log',
   'bell_periods',
   'classes',
@@ -70,6 +74,8 @@ beforeAll(async () => {
   const authB = await loadAuthFixture(app, b.schoolId, 'leak-b')
   await loadImportFixture(app, a.schoolId, authA.userId)
   await loadImportFixture(app, b.schoolId, authB.userId)
+  await loadAttendanceFixture(app, a.schoolId, authA.userId)
+  await loadAttendanceFixture(app, b.schoolId, authB.userId)
   await loadOnboardingFixture(db.pool, a.schoolId)
   await loadOnboardingFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }

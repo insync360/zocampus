@@ -12,6 +12,7 @@ import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
+import { attendanceCorrections, attendanceMarks, attendanceRegisters } from '../attendance-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
@@ -415,6 +416,62 @@ export async function loadSchool(
         })
     }
 
+    // Attendance registers (Prompt 13): who marked each and when; a student not listed in `marks` was present.
+    if (data.attendanceRegisters.length) {
+      const nameOf = new Map(data.staff.map((s) => [s.key, s.name]))
+      const sectionStudents = new Map<string, string[]>()
+      for (const s of data.students)
+        sectionStudents.set(s.sectionKey, [...(sectionStudents.get(s.sectionKey) ?? []), s.key])
+      const registers = data.attendanceRegisters.map((r) => ({
+        id: id('attendance-register', `${r.sectionKey}:${r.date}:${r.period ?? 'day'}`),
+        source: r,
+      }))
+      for (let i = 0; i < registers.length; i += SEED_CHUNK) {
+        await tx
+          .insert(attendanceRegisters)
+          .values(
+            registers.slice(i, i + SEED_CHUNK).map(({ id: registerId, source: r }) => ({
+              id: registerId,
+              schoolId,
+              sectionId: sectionId(r.sectionKey),
+              registerDate: r.date,
+              period: r.period ?? null,
+              submittedBy: null,
+              submittedByStaffId: id('staff', r.markedByKey),
+              submittedByName: nameOf.get(r.markedByKey) ?? 'Class teacher',
+              submittedAt: new Date(`${r.date}T${r.markedAt}:00+05:30`),
+              submissionKey: null,
+            })),
+          )
+          // A register is never updated (app_user has no UPDATE on it): a re-seed keeps the registers it finds, and a
+          // slot someone has since marked through the API keeps that register.
+          .onConflictDoNothing()
+      }
+      const { rows: present } = await tx.execute<{ id: string }>(
+        sql`SELECT id FROM attendance_registers WHERE id = ANY(${sql.param(registers.map((r) => r.id))}::uuid[])`,
+      )
+      const seeded = new Set(present.map((r) => r.id))
+      const marks = registers
+        .filter((r) => seeded.has(r.id))
+        .flatMap(({ id: registerId, source: r }) =>
+          (sectionStudents.get(r.sectionKey) ?? []).map((studentKey) => ({
+            schoolId,
+            registerId,
+            studentId: id('student', studentKey),
+            status: r.marks[studentKey] ?? ('present' as const),
+          })),
+        )
+      for (let i = 0; i < marks.length; i += SEED_CHUNK * 4) {
+        await tx
+          .insert(attendanceMarks)
+          .values(marks.slice(i, i + SEED_CHUNK * 4))
+          .onConflictDoUpdate({
+            target: [attendanceMarks.schoolId, attendanceMarks.registerId, attendanceMarks.studentId],
+            set: incoming(attendanceMarks, ['status']),
+          })
+      }
+    }
+
     const counts = await countRows(tx)
     // Append-only: every load leaves its own entry.
     await tx.insert(t.auditLog).values({
@@ -436,12 +493,19 @@ export async function loadSchool(
   return loaded
 }
 
+/** Rows per insert statement for the larger seed tables (well under Postgres's 65,535 parameters). */
+const SEED_CHUNK = 500
+
 // Children before parents, so every foreign key is satisfied as rows go.
 const RESET_ORDER = [
   // Imports first (their rows refer to their batch; nothing refers to them).
   importRecords,
   importRows,
   importBatches,
+  // Attendance (Prompt 13): corrections and marks refer to their register; registers to sections, students and staff.
+  attendanceCorrections,
+  attendanceMarks,
+  attendanceRegisters,
   // Sign-in (Prompt 5): who is who in the school. The people (users) are platform-level and stay; the seed's demo
   // users are linked again after a reset.
   staffInvites,

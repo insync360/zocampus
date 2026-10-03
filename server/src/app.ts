@@ -16,6 +16,7 @@ import { reviewedMiddleware } from './http/route-gates'
 import type { AppDeps, AppEnv } from './http/types'
 import { authenticate, csrfProtection } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
+import { attendanceRoutes } from './routes/attendance'
 import { auditRoutes } from './routes/audit'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
@@ -100,6 +101,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', setupRoutes())
   // Prompt 11: the handover sign-off.
   v1.route('/', handoverRoutes())
+  // Prompt 13: student attendance registers (shared/attendance.ts).
+  v1.route('/', attendanceRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.
