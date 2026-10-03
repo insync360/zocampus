@@ -264,15 +264,19 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
     setBusy(true)
     try {
       const body = requestOf(form, schoolId)
+      let retried = false
       const r = await platformApi.onboard(body, writeKey).catch((e: unknown) => {
         // The form changed after an attempt whose answer was lost: a new key, same school id (a retry finds it).
         if (!(e instanceof ApiError && e.code === 'idempotency_key_reused')) throw e
         const fresh = newIdempotencyKey()
         setWriteKey(fresh)
+        retried = true
         return platformApi.onboard(body, fresh)
       })
       toast.success(r.created ? 'School onboarded' : 'School already onboarded', {
-        description: r.invite
+        description: !r.created && retried
+          ? `${form.name.trim()} was created by the earlier attempt; changes made since weren't applied. Edit them on its page.`
+          : r.invite
           ? `${form.name.trim()} · invite sent to ${form.adminName.trim()} by ${form.adminChannel === 'email' ? 'email' : 'SMS'}`
           : r.lifecycleState === 'draft'
             ? `${form.name.trim()} is in Draft. Move it to Setup, then invite the admin from Settings.`
@@ -281,7 +285,12 @@ export function OnboardSchoolPanel({ open, onOpenChange }: { open: boolean; onOp
       onOpenChange(false)
       navigate(`/platform/schools/${r.schoolId}`)
     } catch (e) {
-      if (e instanceof ApiError && (e.code === 'validation_failed' || e.code === 'subdomain_taken')) {
+      if (e instanceof ApiError && e.code === 'conflict' && (e.details as { schoolId?: string } | undefined)?.schoolId === schoolId) {
+        // The earlier attempt made this school (then the subdomain was edited): open it.
+        toast.info('School already onboarded', { description: e.message })
+        onOpenChange(false)
+        navigate(`/platform/schools/${schoolId}`)
+      } else if (e instanceof ApiError && (e.code === 'validation_failed' || e.code === 'subdomain_taken')) {
         const details = Array.isArray(e.details) ? (e.details as { path?: string; message?: string }[]) : []
         const first = details[0]
         const path = first?.path ?? (e.code === 'subdomain_taken' ? 'subdomain' : '')

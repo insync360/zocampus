@@ -98,7 +98,10 @@ export async function prepareAdminInvite(
       throw new AppError('conflict', 'Invites go out once the school is in Setup (not Draft, suspended or offboarded).')
     }
     if (code === 'OB003')
-      throw new AppError('conflict', 'The admin has already signed up. They can reset their password.')
+      throw new AppError(
+        'conflict',
+        'That staff record can’t take a new invite (its person may have signed up already).',
+      )
     if (code === 'OB004') {
       throw new AppError('conflict', 'The school already has an admin. They invite more people from Settings → Users.')
     }

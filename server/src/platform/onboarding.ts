@@ -173,7 +173,12 @@ export async function onboardSchool(
     }
     // A concurrent retry with the same id made the school first: answer as a retry does.
     if (code === '23505' && constraint === 'schools_pkey') throw new RetryConflict()
-    if (code === 'OB001') throw new AppError('conflict', 'That school id belongs to another school. Start again.')
+    if (code === 'OB001')
+      throw new AppError(
+        'conflict',
+        'This onboarding already created its school (with another subdomain). Open it from the schools list.',
+        { details: { schoolId: request.schoolId } },
+      )
     if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can onboard a school.')
     throw error
   }

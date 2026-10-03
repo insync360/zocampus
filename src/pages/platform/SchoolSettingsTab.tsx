@@ -17,6 +17,7 @@ import {
   type PlatformSchoolSettings,
   type PlatformSchoolSettingsView,
 } from '@shared/onboarding'
+import type { LifecycleState } from '@shared/lifecycle'
 import { GRADING_SCHEME_KEYS, GRADING_SCHEMES, type GradingSchemeKey } from '@shared/onboarding-catalog'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
@@ -106,14 +107,14 @@ export function SchoolSettingsTab({
   schoolId,
   canEdit,
   hasAdmin,
-  inDraft,
+  lifecycleState,
   onInvited,
 }: {
   schoolId: string
   canEdit: boolean
   hasAdmin: boolean
-  /** Nobody signs in to a Draft school, so its admin is invited once it is in Setup. */
-  inDraft: boolean
+  /** Invites go out only once people can sign in: not in Draft, suspended or offboarded. */
+  lifecycleState: LifecycleState
   onInvited: () => void
 }) {
   const [view, setView] = useState<PlatformSchoolSettingsView | null>(null)
@@ -181,6 +182,7 @@ export function SchoolSettingsTab({
   }
 
   const invite = view.adminInvite
+  const canInvite = !['draft', 'suspended', 'offboarded'].includes(lifecycleState)
   const inputsOff = !canEdit || saving
 
   return (
@@ -189,7 +191,7 @@ export function SchoolSettingsTab({
         title="First admin"
         aside={invite ? `${invite.status === 'accepted' ? 'Signed up' : invite.status === 'pending' ? 'Invite pending' : 'Invite expired'}` : 'Not invited yet'}
         action={
-          canEdit && !hasAdmin && !inDraft ? (
+          canEdit && !hasAdmin && canInvite ? (
             <Button size="sm" variant="outline" onClick={() => setInviting(true)}>
               <Send />
               {invite ? 'Send a new invite' : 'Invite admin'}
@@ -201,7 +203,7 @@ export function SchoolSettingsTab({
           {invite
             ? `${invite.name} · by ${invite.channel === 'email' ? 'email' : 'SMS'} · sent ${formatInstant(invite.sentAt)}${invite.status === 'pending' ? ` · expires ${formatInstant(invite.expiresAt)}` : ''}`
             : 'Invite the person who will run School OS at the school. They set a password from the link.'}
-          {inDraft && !hasAdmin && ' Move the school to Setup to invite its admin: nobody can sign in to a Draft school.'}
+          {lifecycleState === 'draft' && !hasAdmin && ' Move the school to Setup to invite its admin: nobody can sign in to a Draft school.'}
         </p>
       </SectionCard>
 
