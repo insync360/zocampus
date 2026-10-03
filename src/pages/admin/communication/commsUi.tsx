@@ -67,8 +67,6 @@ export function ageText(hours: number) {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d ${h % 24}h`
 }
 
-/** Queries: within 24 hours is fine, then attention, then action after 48 hours. */
-export const slaVariant = (hours: number): StatusKey => (hours > 48 ? 'bad' : hours > 24 ? 'warn' : 'good')
 
 // Circulars sent in the last few seconds: their counters count up in Sent.
 const fresh = new Set<string>()

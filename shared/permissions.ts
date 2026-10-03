@@ -82,6 +82,10 @@ export const FIXED_ACTIONS = {
   'communication.circulars.manage': ['admin', 'principal'],
   'communication.templates.edit': ['admin', 'principal'],
   'communication.calendar.edit': ['admin', 'principal'],
+  // Parent queries (Prompt 23, COM-6): the console answers them as the school, sets their status and assignee. Also
+  // needs the school's Communication edit. (PTMs are calendar events, created with communication.calendar.edit; their
+  // invites are circulars, sent with communication.circulars.manage.)
+  'communication.queries.manage': ['admin', 'principal'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -97,6 +101,7 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'communication.circulars.manage': 'communication.edit',
   'communication.templates.edit': 'communication.edit',
   'communication.calendar.edit': 'communication.edit',
+  'communication.queries.manage': 'communication.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

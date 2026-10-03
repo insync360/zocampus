@@ -64,6 +64,6 @@ Test: `terraform -chdir=infra/modules/edge init -backend=false && terraform -chd
 | `price_class`                   | `PriceClass_200` |                                                           |
 | `noindex`                       | `false`          | `true` in staging                                         |
 | `domain_name` / `attach_domain` | `null` / `false` |                                                           |
-| `dns_zone_name`                 | `null`           | the shared zone to write validation and alias records in |
+| `dns_zone_name`                 | `null`           | the shared zone to write validation and alias records in  |
 
 Outputs: `cloudfront_domain_name`, `cloudfront_hosted_zone_id`, `aliases`, `cloudfront_distribution_id`, `cloudfront_distribution_arn`, `vpc_origin_id`, `alb_arn`, `alb_arn_suffix`, `alb_dns_name`, `target_group_arn`, `target_group_arn_suffix`, `acm_validation_records`.

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { useT } from '@/i18n'
 import { formatDateTime, formatTime } from '@/lib/format'
@@ -13,7 +13,8 @@ import {
   TODAY_ISO,
   type Student,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { useThreadActions } from '@/data/threads/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Avatar, EmptyState, MasterDetail, MasterListItem, toast } from '@/components/app'
 import { ChatThread, Composer, type ChatItem } from './Chat'
 
@@ -27,7 +28,8 @@ interface MessagesTabProps {
 /** One thread per child with the class teacher. */
 export function MessagesTab({ child, guardianId, initialStaffId }: MessagesTabProps) {
   const t = useT('parentInbox')
-  const sendMessage = useDataStore((s) => s.sendMessage)
+  // Prompt 23: the API in a real session (the server checks messaging hours and who may be messaged), else the store.
+  const { sendMessage, markThreadRead } = useThreadActions()
   const threads = getThreadsForGuardian(guardianId)
   const preferred =
     threads.find((th) => th.studentId === child.id && (!initialStaffId || th.staffId === initialStaffId)) ??
@@ -35,6 +37,11 @@ export function MessagesTab({ child, guardianId, initialStaffId }: MessagesTabPr
     threads[0]
   const [selectedId, setSelectedId] = useState(preferred?.id)
   const thread = threads.find((th) => th.id === selectedId) ?? preferred
+  // Opening a thread reads it (its unread count on the parent's side goes to 0).
+  const openId = thread?.id
+  useEffect(() => {
+    if (openId) markThreadRead(openId).catch(() => undefined)
+  }, [openId, markThreadRead])
 
   if (!thread) {
     return <EmptyState module="com" title={t('messages.empty.title')} description={t('messages.empty.description')} />
@@ -49,33 +56,37 @@ export function MessagesTab({ child, guardianId, initialStaffId }: MessagesTabPr
     th.messages.map((m) => ({
       id: m.id,
       mine: m.from === 'parent',
-      author: m.from === 'parent' ? (getGuardian(m.authorId)?.name ?? guardianName) : (getStaff(m.authorId)?.name ?? t('messages.teacher')),
+      author: m.authorName ?? (m.from === 'parent' ? (getGuardian(m.authorId)?.name ?? guardianName) : (getStaff(m.authorId)?.name ?? t('messages.teacher'))),
       text: m.text,
       at: m.at,
     }))
 
-  const teacher = getStaff(thread.staffId)
+  const teacherName = getStaff(thread.staffId)?.name ?? thread.staffName
   const student = getStudent(thread.studentId)
+  const childFirst = student?.firstName ?? thread.studentFirstName ?? ''
+  const childClass = student ? sectionLabel(student.sectionId) : (thread.classLabel ?? '')
 
   return (
     <MasterDetail
       className="h-[min(640px,calc(100vh-240px))]"
       listTitle={t('messages.listTitle')}
       list={threads.map((th) => {
-        const staff = getStaff(th.staffId)
+        const staffName = getStaff(th.staffId)?.name ?? th.staffName
         const kid = getStudent(th.studentId)
         const last = th.messages[th.messages.length - 1]
         return (
           <MasterListItem key={th.id} selected={th.id === thread.id} onClick={() => setSelectedId(th.id)} className="items-start">
-            <Avatar name={staff?.name ?? t('messages.teacher')} />
+            <Avatar name={staffName ?? t('messages.teacher')} />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-sm font-semibold text-ink" title={staff?.name}>
-                  {staff?.name}
+                <span className="truncate text-sm font-semibold text-ink" title={staffName}>
+                  {staffName}
                 </span>
                 {last && <span className="shrink-0 text-[11px] text-ink3">{formatDateTime(last.at, TODAY_ISO).split(', ')[0]}</span>}
               </span>
-              <span className="block text-xs text-ink3">{t('messages.threadMeta', { child: kid?.firstName ?? '', class: kid ? sectionLabel(kid.sectionId) : '' })}</span>
+              <span className="block text-xs text-ink3">
+                {t('messages.threadMeta', { child: kid?.firstName ?? th.studentFirstName ?? '', class: kid ? sectionLabel(kid.sectionId) : (th.classLabel ?? '') })}
+              </span>
               {last && <span className="mt-0.5 line-clamp-1 text-xs text-ink2">{last.from === 'parent' ? t('messages.lastYou', { text: last.text }) : last.text}</span>}
             </span>
           </MasterListItem>
@@ -84,14 +95,12 @@ export function MessagesTab({ child, guardianId, initialStaffId }: MessagesTabPr
       detail={
         <div className="flex h-full min-h-0 flex-col">
           <header className="flex items-center gap-3 border-b border-line px-5 py-3">
-            <Avatar name={teacher?.name ?? t('messages.teacher')} />
+            <Avatar name={teacherName ?? t('messages.teacher')} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-ink" title={teacher?.name}>
-                {teacher?.name}
+              <p className="truncate text-sm font-bold text-ink" title={teacherName}>
+                {teacherName}
               </p>
-              <p className="text-xs text-ink3">
-                {t('messages.headerMeta', { class: student ? sectionLabel(student.sectionId) : '', child: student?.firstName ?? '' })}
-              </p>
+              <p className="text-xs text-ink3">{t('messages.headerMeta', { class: childClass, child: childFirst })}</p>
             </div>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -103,11 +112,21 @@ export function MessagesTab({ child, guardianId, initialStaffId }: MessagesTabPr
           </div>
           <div className="border-t border-line px-5 py-3">
             <Composer
-              placeholder={teacher ? t('messages.placeholder', { name: teacher.name }) : t('messages.placeholderFallback')}
+              placeholder={teacherName ? t('messages.placeholder', { name: teacherName }) : t('messages.placeholderFallback')}
               disabled={!open}
               disabledReason={t('messages.closed', { time: formatTime(MESSAGING_HOURS.start) })}
-              onSend={(text) => {
-                if (sendMessage(thread.id, text, guardianId)) toast.success(t('messages.sent'), { description: t('messages.sentTo', { name: teacher?.name ?? '' }) })
+              onSend={async (text) => {
+                try {
+                  const sent = await sendMessage(thread.id, text, guardianId)
+                  if (!sent) return false
+                  // An empty thread gets its id once written: keep it selected.
+                  setSelectedId(getThreadsForGuardian(guardianId).find((th) => th.studentId === thread.studentId && th.staffId === thread.staffId)?.id ?? thread.id)
+                  toast.success(t('messages.sent'), { description: t('messages.sentTo', { name: teacherName ?? '' }) })
+                  return true
+                } catch (error) {
+                  toast.error(t('messages.notSent'), { description: actionErrorMessage(error) })
+                  return false
+                }
               }}
             />
           </div>

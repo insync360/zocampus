@@ -18,6 +18,7 @@ import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../att
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
 import { calendarEvents, circularRecipients, circulars } from '../circulars-schema'
+import { messageThreads, parentQueries, ptmBookings, ptmSetups, queryMessages, threadMessages } from '../threads-schema'
 import {
   bankDeposits,
   concessionRules,
@@ -745,6 +746,128 @@ export async function loadSchool(
       }
     }
 
+    // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
+    // replies and bookings), like the circulars above.
+    {
+      const at = (local: string) => new Date(`${local}:00+05:30`)
+      for (const thread of data.messageThreads) {
+        const last = thread.messages[thread.messages.length - 1]!
+        // The parent's messages the teacher hasn't answered yet are unread on her side.
+        let waiting = 0
+        for (const m of [...thread.messages].reverse()) {
+          if (m.sender !== 'parent') break
+          waiting += 1
+        }
+        await tx
+          .insert(messageThreads)
+          .values({
+            id: id('thread', thread.key),
+            schoolId,
+            studentId: id('student', thread.studentKey),
+            staffId: id('staff', thread.staffKey),
+            guardianId: id('guardian', thread.guardianKey),
+            lastMessageAt: at(last.at),
+            lastFrom: last.sender,
+            staffUnread: waiting,
+          })
+          .onConflictDoNothing()
+        // The child and teacher may have a thread already (written in the app before this thread was seeded): its
+        // messages go there.
+        const [existing] = await tx
+          .select({ id: messageThreads.id })
+          .from(messageThreads)
+          .where(
+            sql`${messageThreads.studentId} = ${id('student', thread.studentKey)} AND ${messageThreads.staffId} = ${id('staff', thread.staffKey)}`,
+          )
+        const threadId = existing?.id ?? id('thread', thread.key)
+        await tx
+          .insert(threadMessages)
+          .values(
+            thread.messages.map((m) => ({
+              id: id('thread-message', m.key),
+              schoolId,
+              threadId,
+              sender: m.sender,
+              guardianId: m.sender === 'parent' ? id('guardian', m.authorKey) : null,
+              staffId: m.sender === 'staff' ? id('staff', m.authorKey) : null,
+              body: m.text,
+              sentAt: at(m.at),
+            })),
+          )
+          .onConflictDoNothing()
+      }
+      for (const q of data.parentQueries) {
+        const queryId = id('parent-query', String(q.number))
+        const firstReply = q.messages.find((m) => m.sender === 'school')
+        await tx
+          .insert(parentQueries)
+          .values({
+            id: queryId,
+            schoolId,
+            number: q.number,
+            studentId: id('student', q.studentKey),
+            guardianId: id('guardian', q.guardianKey),
+            category: q.category,
+            status: q.status,
+            assigneeStaffId: q.assigneeKey ? id('staff', q.assigneeKey) : null,
+            raisedAt: at(q.raisedAt),
+            lastActivityAt: at(q.updatedAt),
+            firstReplyAt: firstReply ? at(firstReply.at) : null,
+            resolvedAt: q.status === 'resolved' ? at(q.updatedAt) : null,
+          })
+          .onConflictDoNothing()
+        await tx
+          .insert(queryMessages)
+          .values(
+            q.messages.map((m) => ({
+              id: id('query-message', m.key),
+              schoolId,
+              queryId,
+              sender: m.sender,
+              authorName: m.author,
+              body: m.text,
+              sentAt: at(m.at),
+            })),
+          )
+          .onConflictDoNothing()
+      }
+      for (const ptm of data.ptms) {
+        const ptmId = id('ptm', ptm.eventKey)
+        await tx
+          .insert(ptmSetups)
+          .values({
+            id: ptmId,
+            schoolId,
+            eventId: id('calendar-event', ptm.eventKey),
+            startsAt: ptm.start,
+            endsAt: ptm.end,
+            slotMinutes: ptm.slotMinutes,
+            teacherIds: ptm.teacherKeys.map((k) => id('staff', k)),
+            sectionIds: ptm.sectionKeys.map(sectionId),
+            invitedAt: ptm.invitedAt ? at(ptm.invitedAt) : null,
+          })
+          .onConflictDoNothing()
+        if (ptm.bookings.length) {
+          // Booked before the school was on School OS (booked_by is null): the console shows them, not "in the app".
+          await tx
+            .insert(ptmBookings)
+            .values(
+              ptm.bookings.map((b) => ({
+                id: id('ptm-booking', `${ptm.eventKey}:${b.staffKey}:${b.time}`),
+                schoolId,
+                ptmId,
+                staffId: id('staff', b.staffKey),
+                slotTime: b.time,
+                studentId: id('student', b.studentKey),
+                guardianId: id('guardian', b.guardianKey),
+                bookedAt: ptm.invitedAt ? at(ptm.invitedAt) : now,
+              })),
+            )
+            .onConflictDoNothing()
+        }
+      }
+    }
+
     // Fees (Prompt 16): structures, routes, rules, every enrolled student's account (through the API's own
     // generation) and the payments made before School OS.
     if (data.fees) {
@@ -822,6 +945,14 @@ const RESET_ORDER = [
   // next sign-in.
   notifications,
   pushSubscriptions,
+  // Messages, queries and PTM bookings (Prompt 23) name students, guardians and staff; PTM setups name their calendar
+  // event (so before calendarEvents).
+  threadMessages,
+  messageThreads,
+  queryMessages,
+  parentQueries,
+  ptmBookings,
+  ptmSetups,
   // Circulars (Prompt 22): recipients name guardians, staff and their circular; circulars name templates.
   circularRecipients,
   circulars,

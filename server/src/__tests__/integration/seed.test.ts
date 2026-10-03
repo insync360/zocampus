@@ -253,7 +253,7 @@ describe('db:seed', () => {
     expect(after).toEqual({ ...before, audit_log: before.audit_log + 1 })
     const schools = await db.pool.query('SELECT subdomain FROM schools ORDER BY subdomain')
     expect(schools.rows.map((r) => r.subdomain)).toEqual(['aarambh', 'test-school-b'])
-  })
+  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
 
   it('Aarambh is the live demo school with a go-live date; Test School B is a Draft on a ₹10,000 plan (paise)', async () => {
     const { rows } = await db.pool.query(
@@ -581,7 +581,7 @@ describe('demo sign-ins (Prompt 5)', () => {
       `SELECT count(*)::int AS n FROM user_credentials WHERE password_hash LIKE '$scrypt$%'`,
     )
     expect(creds[0].n).toBe(5)
-  })
+  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
 })
 
 describe('placeholder document files (development)', () => {
@@ -658,5 +658,5 @@ describe('attendance on a re-seed (Prompt 13)', () => {
       [schoolId, registerId, studentId],
     )
     expect(rows).toEqual([{ status: 'late' }])
-  })
+  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
 })

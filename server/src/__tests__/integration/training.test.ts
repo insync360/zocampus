@@ -369,6 +369,12 @@ describe('resetting a sandbox', () => {
       'push_subscriptions',
       'circular_recipients', // circulars name the guardians and staff the reset deletes (Prompt 22)
       'circulars',
+      'thread_messages', // messages, queries and PTM bookings name the people the reset deletes (Prompt 23)
+      'message_threads',
+      'query_messages',
+      'parent_queries',
+      'ptm_bookings',
+      'ptm_setups',
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',
