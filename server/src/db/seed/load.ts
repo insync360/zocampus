@@ -10,6 +10,7 @@ import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '
 import * as t from '../core-schema'
 import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { staffInvites, userRoles } from '../auth-schema'
+import { importBatches, importRecords, importRows } from '../imports-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
@@ -436,6 +437,10 @@ export async function loadSchool(
 
 // Children before parents, so every foreign key is satisfied as rows go.
 const RESET_ORDER = [
+  // Imports first (their rows refer to their batch; nothing refers to them).
+  importRecords,
+  importRows,
+  importBatches,
   // Sign-in (Prompt 5): who is who in the school. The people (users) are platform-level and stay; the seed's demo
   // users are linked again after a reset.
   staffInvites,

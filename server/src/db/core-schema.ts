@@ -188,6 +188,8 @@ export const studentGuardians = pgTable(
     relation: text('relation', { enum: ['father', 'mother', 'guardian'] }).notNull(),
     isPrimary: boolean('is_primary').notNull().default(false),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
+    // Migration 0010 (an undo of an import must see a link edited after it).
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.schoolId, t.studentId, t.guardianId] }),

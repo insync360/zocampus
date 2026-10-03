@@ -16,6 +16,9 @@ import { fixedClock } from '../lib/clock'
 import { createLogger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
 
+/** Unit tests have no job queue: enqueueing fails like a queue that isn't running. */
+export const noQueue: AppDeps['jobs']['enqueue'] = () => Promise.reject(new Error('no job queue in unit tests'))
+
 export const TEST_NOW = '2026-10-02T04:30:00.000Z' // 10:00 IST, Friday 2 October 2026
 
 export function captureLogs() {
@@ -64,7 +67,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     healthPool,
     db: createDatabase(pool),
     stores,
-    jobs: { isRunning: () => true },
+    jobs: { isRunning: () => true, enqueue: noQueue },
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
     auth: createAuthDeps(config, log, clock, { hasher: { params: { ln: 10, r: 8, p: 1 } } }),

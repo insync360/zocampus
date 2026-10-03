@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Download, UserPlus } from 'lucide-react'
+import { Download, FileSpreadsheet, UserPlus } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
 import { DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, isNewStaff, TODAY_ISO, type Staff, type StaffProfile } from '@/mock'
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useStaffListLoader } from '@/data/people/loaders'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { AddStaffPanel } from './AddStaffPanel'
+import { ServerImportDialog } from '../imports/ServerImportDialog'
 import { EMPLOYMENT_STATUS, leaveCompact, staffUrl, TeachesChips } from './staffUi'
 
 interface Row {
@@ -35,6 +38,11 @@ function StaffListScreen() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
+  const [importOpen, setImportOpen] = useState(false)
+  // Staff import works on the API only (Prompt 10); the demo has no staff sample sheet. hr.edit, like the API's gate.
+  const source = useDataSource()
+  const canEditHr = useCan('hr.edit')
+  const canImport = source === 'api' && canEditHr
 
   // ?add=1 (dashboard Quick actions) opens Add staff.
   const addOpen = params.get('add') === '1'
@@ -150,6 +158,12 @@ function StaffListScreen() {
               <Download />
               Export
             </Button>
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <FileSpreadsheet />
+                Import from Excel
+              </Button>
+            )}
             <Button onClick={() => setAddOpen(true)}>
               <UserPlus />
               Add staff
@@ -176,6 +190,7 @@ function StaffListScreen() {
         }
       />
       <AddStaffPanel open={addOpen} onOpenChange={setAddOpen} onAdded={() => setFilters({})} />
+      {canImport && <ServerImportDialog kind="staff" open={importOpen} onOpenChange={setImportOpen} />}
     </>
   )
 }

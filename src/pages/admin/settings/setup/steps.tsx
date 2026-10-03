@@ -15,6 +15,8 @@ import { setupApi, type ServerSetup } from '@/lib/setupApi'
 import { DEFAULT_SETUP_DRAFT } from '@/mock/data/settings'
 import { SchoolProfileForm } from '../ProfileSection'
 import { Field, Panel } from '../shared'
+import { ServerImportDialog } from '../../imports/ServerImportDialog'
+import { useCan } from '@/lib/permissions'
 
 export const SETUP_STEP_LABELS = [
   'School profile',
@@ -639,9 +641,12 @@ function ServerClassesStep({ complete, back, server }: StepProps & { server: Ser
   )
 }
 
-/** Staff and students on the API: the counts as they are; bulk import arrives with the import tool (Prompt 10). */
+/** Staff and students on the API: the counts as they are, and Import from Excel (the import tool, Prompt 10). */
 function ServerImportStep({ kind, complete, back, server }: StepProps & { kind: 'staff' | 'students'; server: ServerSetupReady }) {
   const navigate = useNavigate()
+  const [importOpen, setImportOpen] = useState(false)
+  // What the API's import routes need (the principal opens the wizard but can't import by default).
+  const canImport = useCan(kind === 'staff' ? 'hr.edit' : 'students.edit')
   const count = kind === 'staff' ? server.progress.structure.staff : server.progress.structure.students
   const noun = kind === 'staff' ? (count === 1 ? 'person' : 'people') : count === 1 ? 'student' : 'students'
   return (
@@ -656,10 +661,16 @@ function ServerImportStep({ kind, complete, back, server }: StepProps & { kind: 
             <p className="text-sm font-semibold text-ink">
               {formatNumber(count)} {noun} on School OS
             </p>
-            <p className="text-xs text-ink2">Importing from Excel arrives with the import tool. Add people one by one for now.</p>
+            <p className="text-xs text-ink2">{canImport ? 'Import a spreadsheet, or add people one by one from the list.' : 'Add people one by one from the list.'}</p>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
+          {canImport && (
+            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              <Upload />
+              Import from Excel
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => navigate(kind === 'staff' ? '/admin/staff' : '/admin/students')}>
             Open the {kind === 'staff' ? 'staff' : 'student'} list
             <ArrowRight />
@@ -669,6 +680,15 @@ function ServerImportStep({ kind, complete, back, server }: StepProps & { kind: 
       <Footer back={back}>
         <Button onClick={() => complete(`${formatNumber(count)} ${kind}`, { count })}>Continue</Button>
       </Footer>
+      {canImport && (
+        <ServerImportDialog
+          kind={kind}
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          // The counts above, after an import or an undo (also one that finishes after the dialog closed).
+          onChanged={server.reload}
+        />
+      )}
     </>
   )
 }

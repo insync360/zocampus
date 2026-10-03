@@ -14,7 +14,7 @@ import { migrate, parseMigrations } from './migrator'
 import { migrationSettings, type MigrationSettings } from './migration-settings'
 import { credentialFromUrl, setLocalRolePasswords, type RoleCredential } from './roles'
 import { createLogger } from '../lib/logger'
-import { JOB_SCHEDULES } from '../jobs'
+import { JOB_SCHEDULES, ON_DEMAND_QUEUES } from '../jobs'
 
 async function main() {
   const useTest = process.argv.includes('--test')
@@ -53,7 +53,10 @@ async function main() {
     // pg-boss's schema, queues and schedules, as migrator, so the app's database user needs no DDL rights.
     // On the migrate pool's own connection (one sign-in for the whole step).
     await installJobs({ admin: pool })
-    log.info({ queues: Object.values(JOB_SCHEDULES).map((j) => j.name) }, 'job queue schema and queues are up to date')
+    log.info(
+      { queues: [...Object.values(JOB_SCHEDULES).map((j) => j.name), ...ON_DEMAND_QUEUES] },
+      'job queue schema and queues are up to date',
+    )
 
     // Only when NODE_ENV says development or test explicitly (the local .env and CI do); never by default.
     const nodeEnv = env('NODE_ENV')

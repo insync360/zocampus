@@ -10,16 +10,29 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { ServerImportDialog } from '../imports/ServerImportDialog'
 
 const STEPS = ['Upload', 'Match columns', 'Preview']
 const SKIP = '__skip'
 type FieldKey = (typeof IMPORT_FIELDS)[number]['key']
 const defaultMapping = () => Object.fromEntries(IMPORT_FIELDS.map((f) => [f.key, f.defaultColumn])) as Record<FieldKey, string>
 
-/** Import from Excel: upload (the sample file) → match columns → preview with row errors → import the valid rows. */
+/**
+ * Import from Excel. A signed-in school imports through the API (ServerImportDialog: real files, a dry run on the
+ * server, commit and undo; Prompt 10); the demo (a dev-switcher session) keeps the sample-file dialog below unchanged.
+ */
 export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const importStudents = useDataStore((s) => s.importStudents)
   const source = useDataSource()
+  return source === 'api' ? (
+    <ServerImportDialog kind="students" open={open} onOpenChange={onOpenChange} />
+  ) : (
+    <MockImportDialog open={open} onOpenChange={onOpenChange} />
+  )
+}
+
+/** The demo: upload (the sample file) → match columns → preview with row errors → import the valid rows. */
+function MockImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const importStudents = useDataStore((s) => s.importStudents)
   const [step, setStep] = useState(0)
   const [file, setFile] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -76,11 +89,6 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   }
 
   function runImport() {
-    // Importing to the server is the data import tooling's job (Prompt 10); until then a real session can't import.
-    if (source === 'api') {
-      toast.error('Import isn’t available for this school yet', { description: 'Add students one at a time for now.' })
-      return
-    }
     const count = importStudents(valid)
     onOpenChange(false)
     if (count === 0) {

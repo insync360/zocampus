@@ -24,6 +24,8 @@ export type ServerSetup =
       progress: SetupProgress
       /** Saves a step; resolves true when saved (a failure shows a toast through the caller). */
       complete: (step: SetupStep, data: Record<string, unknown>) => Promise<SetupProgress>
+      /** Reads the progress again (the counts after an import, Prompt 10). */
+      reload: () => void
     }
 
 /**
@@ -66,5 +68,5 @@ export function useServerSetup(enabled = true): ServerSetup {
   if (!server) return { status: 'off' }
   if (error) return { status: 'error', message: error, retry: load }
   if (!progress) return { status: 'loading' }
-  return { status: 'ready', progress, complete }
+  return { status: 'ready', progress, complete, reload: load }
 }
