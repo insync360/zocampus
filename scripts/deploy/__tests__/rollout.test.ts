@@ -7,13 +7,22 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const DEPLOY_DIR = fileURLToPath(new URL('..', import.meta.url))
 const GIT_BASH = 'C:/Program Files/Git/bin/bash.exe'
 // On Windows, plain "bash" may resolve to WSL; use Git Bash, which the scripts are written for (as on CI's Linux).
 const BASH = process.platform === 'win32' ? GIT_BASH : 'bash'
 const canRun = process.platform !== 'win32' || existsSync(GIT_BASH)
+
+// Every test runs a script to completion with spawnSync, so its time is the cost of the 10-40 processes the script
+// and the fakes start (polling is off: REFRESH_POLL_SECONDS=0, and the timeout cases use a deadline of 0). There is no
+// waiting on a clock, but that cost is not bounded by anything Vitest controls: Git Bash on Windows spends ~30 ms per
+// process when idle and several times that while other suites load the machine, which pushed single tests past
+// Vitest's default 5 s. spawnSync blocks the event loop, so Vitest's timer can't stop a script anyway; the bound that
+// works is spawnSync's own timeout, which kills a hung script. The tests get that same budget.
+const SCRIPT_TIMEOUT_MS = 30_000
+vi.setConfig({ testTimeout: 2 * SCRIPT_TIMEOUT_MS }) // a test runs at most two scripts
 
 const PREPEND_FAKES =
   'if command -v cygpath >/dev/null; then fakes="$(cygpath -u "$FAKE_BIN")"; else fakes="$FAKE_BIN"; fi; ' +
@@ -93,7 +102,7 @@ function setup(opts: { current?: string; desired?: string; refreshStatus?: strin
     // directories (which hold a real curl) to whatever PATH it is given.
     const result = spawnSync(BASH, ['-c', PREPEND_FAKES, join(DEPLOY_DIR, script), ...args], {
       encoding: 'utf8',
-      timeout: 60_000,
+      timeout: SCRIPT_TIMEOUT_MS,
       env: {
         ...process.env,
         FAKE_BIN: bin,
@@ -125,12 +134,13 @@ describe.runIf(canRun)('instance-refresh.sh failure handling', () => {
   it('reverts server/current BEFORE cancelling a refresh that times out', () => {
     const t = setup({ current: NEW })
     const r = t.run('instance-refresh.sh', [ASG, '100', '200'], {
-      REFRESH_TIMEOUT_SECONDS: '1',
+      REFRESH_TIMEOUT_SECONDS: '0',
       REVERT_BUCKET: BUCKET,
       REVERT_TO_SHA: OLD,
       FAKE_START_STATUS: 'InProgress',
     })
     expect(r.code, r.out).toBe(1)
+    expect(r.out).toContain('did not finish in time')
     expect(t.current()).toBe(OLD)
     const lines = t.log()
     const revert = indexOf(lines, isPointerWrite)
@@ -167,13 +177,14 @@ describe.runIf(canRun)('instance-refresh.sh failure handling', () => {
   it('still cancels a timed-out refresh when the pointer revert fails, and exits non-zero', () => {
     const t = setup({ current: NEW })
     const r = t.run('instance-refresh.sh', [ASG, '100', '200'], {
-      REFRESH_TIMEOUT_SECONDS: '1',
+      REFRESH_TIMEOUT_SECONDS: '0',
       REVERT_BUCKET: BUCKET,
       REVERT_TO_SHA: OLD,
       FAKE_START_STATUS: 'InProgress',
       FAKE_FAIL_PUT_CURRENT: '1',
     })
     expect(r.code, r.out).toBe(1)
+    expect(r.out).toContain('did not finish in time')
     expect(t.current()).toBe(NEW)
     expect(t.log().some((l) => l.startsWith('aws autoscaling cancel-instance-refresh'))).toBe(true)
     expect(r.out).toContain('NOT reverted')

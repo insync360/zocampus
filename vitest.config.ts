@@ -2,8 +2,20 @@
 // builds the React app. Only @shared/ is aliased: tests for shared/ and server/ must not import the React app.
 // src/lib/api.ts (the app's API client) is the one app file tested here: it is plain fetch code with no DOM or @/
 // imports, so it runs under Node with fetch mocked.
+//
+// Two projects. "unit" runs with Vitest's default parallelism. "integration" (server/src/__tests__/integration) runs
+// against the one local Postgres, whose max_connections is 100 (3 kept for superusers), shared by every suite running
+// on the machine (two worktrees, or a suite and the dev server). An integration file holds up to ~15 connections at
+// its peak (api.test.ts: the app's pool, pg-boss and the fixture pools). With all nine files in parallel one suite
+// peaked at 48 connections and two suites at 92, so a second suite ran out ("remaining connection slots are reserved",
+// 53300). Three files at a time peaks at 29 for one suite and 47 for two (measured from pg_stat_activity). Projects
+// with different maxWorkers run as separate groups, one after the other: unit first (sequence.groupOrder 0), then
+// integration (1).
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
+
+const INTEGRATION = 'server/src/__tests__/integration/**/*.test.ts'
+const INTEGRATION_MAX_WORKERS = 3
 
 export default defineConfig({
   resolve: {
@@ -12,8 +24,32 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['shared/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts', 'src/lib/__tests__/api.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     environment: 'node',
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: [
+            'shared/**/*.test.ts',
+            'server/**/*.test.ts',
+            'scripts/**/*.test.ts',
+            'src/lib/__tests__/api.test.ts',
+          ],
+          exclude: ['**/node_modules/**', '**/dist/**', INTEGRATION],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'integration',
+          include: [INTEGRATION],
+          maxWorkers: INTEGRATION_MAX_WORKERS,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
 })

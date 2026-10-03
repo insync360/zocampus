@@ -114,8 +114,14 @@ describe('migrate', () => {
     try {
       // A migration on `blocked` that holds its migration lock until the gate opens.
       await holder.query('SELECT pg_advisory_lock($1)', [gate])
-      const slow = parseMigrations([{ filename: '0001_waits.sql', sql: `SELECT pg_advisory_xact_lock(${gate});` }])
+      // It waits on the gate for as long as the other schema's full migration takes, so it opts out of the 5 s
+      // lock_timeout the migrator gives each migration: under load that migration alone can run past 5 s, and the
+      // gate then failed with "canceling statement due to lock timeout" instead of opening.
+      const slow = parseMigrations([
+        { filename: '0001_waits.sql', sql: `SET LOCAL lock_timeout = 0; SELECT pg_advisory_xact_lock(${gate});` },
+      ])
       const stuck = migrate(blocked.pool, slow, () => {})
+      stuck.catch(() => {}) // a failure surfaces from Promise.all below, not as an unhandled rejection meanwhile
       // Wait (by observation, not time) until it is parked on the gate, i.e. holds the migration lock.
       while (!(await waitingOnAdvisoryLock(`%pg_advisory_xact_lock(${gate})%`, 'query'))) await tick()
 
