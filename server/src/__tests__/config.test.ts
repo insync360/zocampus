@@ -31,6 +31,7 @@ describe('loadConfig', () => {
         logCodes: true,
       },
       push: { delivery: 'log', vapid: undefined },
+      messaging: { sms: undefined, whatsapp: undefined, email: undefined, outboundAllowlist: undefined },
       files: { kind: 'local', dir: undefined },
       warnings: [],
     })

@@ -3,6 +3,7 @@
 // gateway's result, the gateway's UAT and channel rules on push, the notifications API and its per-person isolation,
 // and the absent-alert job (language, idempotency, the job queue). Push only ever reaches the log transport or a
 // recording one here: no test talks to a push service or a device.
+import { messagingKeys } from '../../messaging/mask'
 import { randomBytes, randomUUID } from 'node:crypto'
 import webpush from 'web-push'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -25,6 +26,8 @@ import { messageLog, setState, setWhitelist } from './platform-harness'
 
 const vapid = webpush.generateVAPIDKeys()
 const absences = new MemoryAbsenceSource()
+const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
+
 let h: Harness
 /** A live school with 20 students (two guardians each), for the tests that need many families. */
 let d: { id: string }
@@ -343,6 +346,7 @@ describe('the gateway on push', () => {
     }
     const gateway = new MessageGateway({
       db: h.appDb,
+      recipientKey: TEST_RECIPIENT_KEY,
       transport: { transmit: async () => undefined },
       channelTransports: { push: gone },
       log: h.runtime.deps.log,
@@ -540,6 +544,7 @@ describe('the absent alert', () => {
     absences.set(d.id, registerId, { date: '2026-09-10', studentIds: [fam.studentId] })
     const down = new MessageGateway({
       db: h.appDb,
+      recipientKey: TEST_RECIPIENT_KEY,
       transport: { transmit: async () => undefined },
       channelTransports: { push: { transmit: async () => Promise.reject(new Error('web push failed (503)')) } },
       log: h.runtime.deps.log,
@@ -560,6 +565,7 @@ describe('the absent alert', () => {
     absences.set(d.id, registerId, { date: '2026-09-10', studentIds: [fam.studentId] })
     const refusing = new MessageGateway({
       db: h.appDb,
+      recipientKey: TEST_RECIPIENT_KEY,
       transport: { transmit: async () => undefined },
       channelTransports: {
         push: { transmit: async () => Promise.reject(new DeliveryRefusedError('web push failed (403)')) },

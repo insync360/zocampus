@@ -31,8 +31,8 @@ export interface PushDeps {
   gateway: MessageGateway
 }
 
-/** The message_log purpose of each kind of notification. */
-const PURPOSE: Record<NotificationKey, MessagePurpose> = {
+/** The message_log purpose of each kind of notification that is pushed. A kind without one is in-app only. */
+const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.absent': 'absent_alert',
 }
 
@@ -92,6 +92,8 @@ export async function pushNotifications(
   const messages: OutboundMessage[] = []
   for (const item of pending) {
     if (!isNotificationKey(item.title_key)) continue
+    const purpose = PURPOSE[item.title_key]
+    if (!purpose) continue
     const vars = Object.fromEntries(
       Object.entries(item.title_vars ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'),
     )
@@ -101,7 +103,7 @@ export async function pushNotifications(
         channel: 'push',
         to: device.id,
         recipient: { phone: device.phone, email: device.email },
-        purpose: PURPOSE[item.title_key],
+        purpose,
         title: text.title,
         text: text.body,
         link: item.link,

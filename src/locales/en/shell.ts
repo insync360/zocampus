@@ -62,6 +62,8 @@ export default {
   'notice.marksPending': '{exam}: {subject} marks pending for {classes}',
   // Prompt 15: written by the server (shared/notifications.ts PUSH_TEXT has the same text for the push).
   'notice.absent': '{name} was marked absent on {date}',
+  // Prompt 21: the admins' monthly messaging cap warning (shared/notifications.ts PUSH_TEXT, same text).
+  'notice.messagingCap': 'SMS and WhatsApp have used {percent}% of this month’s cap ({cap})',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

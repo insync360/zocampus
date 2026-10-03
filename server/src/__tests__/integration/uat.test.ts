@@ -1,6 +1,7 @@
 // UAT (Prompt 11; PRD PLAT-3, COM-5) against Postgres: the outbound gateway delivers only to the whitelist of a school
 // in test mode and logs the rest as suppressed (UAT); schools not in test mode are unaffected; sign-in codes go through
 // it; the platform's test message; the banner state; payment test mode; and the endpoints' isolation.
+import { messagingKeys } from '../../messaging/mask'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { LIFECYCLE_STATES } from '@shared/lifecycle'
 import type { PlatformSchoolSettingsView } from '@shared/onboarding'
@@ -21,6 +22,8 @@ import {
   type PlatformPeople,
 } from './platform-harness'
 
+const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
+
 let h: Harness
 let p: PlatformPeople
 const sent: Transmission[] = []
@@ -32,6 +35,7 @@ beforeAll(async () => {
   p = await platformPeople(h)
   gateway = new MessageGateway({
     db: h.appDb,
+    recipientKey: TEST_RECIPIENT_KEY,
     transport: recording,
     log: h.runtime.deps.log,
     now: () => h.runtime.clock.now(),
@@ -159,6 +163,7 @@ describe('the outbound gateway', () => {
   it('a failed delivery is logged as failed and never throws', async () => {
     const failing = new MessageGateway({
       db: h.appDb,
+      recipientKey: TEST_RECIPIENT_KEY,
       transport: { transmit: async () => Promise.reject(new Error('provider down')) },
       log: h.runtime.deps.log,
       now: () => h.runtime.clock.now(),
@@ -285,6 +290,7 @@ describe('the platform’s "Send test message to all staff and guardians"', () =
       suppressed_uat: 10,
       suppressed_channel_off: 0,
       suppressed_cap: 0,
+      suppressed_staging: 0,
       failed: 0,
     })
     expect(log.body.entries).toHaveLength(12)
