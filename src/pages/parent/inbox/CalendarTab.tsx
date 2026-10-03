@@ -17,7 +17,8 @@ import {
   type CalendarEvent,
   type Student,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { useThreadActions } from '@/data/threads/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { EmptyState, SidePanel, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
@@ -240,19 +241,29 @@ interface PtmBookingPanelProps {
 function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, eventId, date, slotMinutes }: PtmBookingPanelProps) {
   const t = useT('parentInbox')
   const c = useT('common')
-  const bookPtmSlot = useDataStore((s) => s.bookPtmSlot)
+  // Prompt 23: the API in a real session (the server refuses a taken slot), the store in a dev-switcher session.
+  const { bookPtmSlot } = useThreadActions()
   const [picked, setPicked] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const booking = getPtmBooking(child.id, eventId)
   const slots = getPtmSlots(teacherId, child.id, eventId)
 
-  function book() {
-    if (!picked) return
-    if (bookPtmSlot({ eventId, studentId: child.id, staffId: teacherId, time: picked })) {
-      toast.success(t('ptm.bookedToast'), { description: t('ptm.bookedToastDesc', { time: formatTime(picked), name: teacherName, date: formatDate(parseISODate(date)) }) })
-      setPicked(null)
-      onOpenChange(false)
-    } else {
-      toast.error(t('ptm.takenToast'), { description: t('ptm.takenToastDesc') })
+  async function book() {
+    if (!picked || saving) return
+    setSaving(true)
+    try {
+      if (await bookPtmSlot({ eventId, studentId: child.id, staffId: teacherId, time: picked })) {
+        toast.success(t('ptm.bookedToast'), { description: t('ptm.bookedToastDesc', { time: formatTime(picked), name: teacherName, date: formatDate(parseISODate(date)) }) })
+        setPicked(null)
+        onOpenChange(false)
+      } else {
+        toast.error(t('ptm.takenToast'), { description: t('ptm.takenToastDesc') })
+        setPicked(null)
+      }
+    } catch (error) {
+      toast.error(t('ptm.bookFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -274,7 +285,7 @@ function PtmBookingPanel({ open, onOpenChange, child, teacherId, teacherName, ev
             {booking ? c('close') : c('cancel')}
           </Button>
           {!booking && (
-            <Button disabled={!picked} onClick={book}>
+            <Button disabled={!picked || saving} onClick={() => void book()}>
               {picked ? t('ptm.bookAt', { time: formatTime(picked) }) : t('ptm.pick')}
             </Button>
           )}

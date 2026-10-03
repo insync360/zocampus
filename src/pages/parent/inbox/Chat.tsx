@@ -66,7 +66,8 @@ export function ChatThread({ items }: { items: ChatItem[] }) {
 }
 
 interface ComposerProps {
-  onSend: (text: string) => void
+  /** May be async: the text stays (and the button waits) until it resolves, and stays if it resolves false. */
+  onSend: (text: string) => void | boolean | Promise<void | boolean>
   /** Defaults to "Write a message" in the active language. */
   placeholder?: string
   /** Label on the send button, e.g. "Send" or "Send reply". Defaults to "Send" in the active language. */
@@ -80,19 +81,24 @@ export function Composer({ onSend, placeholder, sendLabel, disabled, disabledRea
   const t = useT('parentInbox')
   const c = useT('common')
   const [text, setText] = useState('')
-  const canSend = !disabled && text.trim().length > 0
+  const [sending, setSending] = useState(false)
+  const canSend = !disabled && !sending && text.trim().length > 0
   const hint = placeholder ?? t('chat.placeholder')
 
-  function send() {
+  async function send() {
     if (!canSend) return
-    onSend(text)
-    setText('')
+    setSending(true)
+    try {
+      if ((await onSend(text)) !== false) setText('')
+    } finally {
+      setSending(false)
+    }
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      send()
+      void send()
     }
   }
 
@@ -109,7 +115,7 @@ export function Composer({ onSend, placeholder, sendLabel, disabled, disabledRea
           rows={2}
           className="min-h-11 min-w-0 flex-1 resize-none bg-paper"
         />
-        <Button onClick={send} disabled={!canSend}>
+        <Button onClick={() => void send()} disabled={!canSend}>
           <Send />
           {sendLabel ?? c('send')}
         </Button>

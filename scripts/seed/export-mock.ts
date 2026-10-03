@@ -38,8 +38,8 @@ import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendance
 import type { AttendanceStatus } from '@/mock/types'
 import { timetableSlots } from '@/mock/data/timetable'
 import { initialSubjectTeachers } from '@/mock/data/timetableConsole'
-import { announcements } from '@/mock/data/comms'
-import { COMM_TEMPLATES } from '@/mock/data/communication'
+import { announcements, messageThreads, parentQueries, PTM, ptmTakenSlots } from '@/mock/data/comms'
+import { COMM_TEMPLATES, ptmTakenBy, QUERY_TEAM } from '@/mock/data/communication'
 import { HOLIDAYS } from '@/mock/data/hr'
 import { calendarEvents } from '@/mock/data/school'
 import type { Announcement, Student } from '@/mock/types'
@@ -511,6 +511,51 @@ export function buildAarambh() {
         audience: 'Whole school',
       })),
     circulars: buildCirculars(),
+    // Messages, queries and the PTM (Prompt 23): the four threads (two waiting on Priya), Q-1021 and Q-1024 with the
+    // team each is with, and the 12 Sep PTM with the slots other families took (10:30 is free with Priya).
+    messageThreads: messageThreads.map((t) => ({
+      key: t.id,
+      studentKey: t.studentId,
+      staffKey: t.staffId,
+      guardianKey: t.guardianId,
+      messages: t.messages.map((m) => ({ key: m.id, sender: m.from, authorKey: m.authorId, text: m.text, at: m.at })),
+    })),
+    parentQueries: parentQueries.map((q) => {
+      const team = QUERY_TEAM[q.category].staffId
+      const classTeacher = sections.find(
+        (s) => s.id === students.find((x) => x.id === q.studentId)?.sectionId,
+      )?.classTeacherId
+      const assignee = q.category === 'Academics' ? classTeacher : team
+      return {
+        number: Number(q.id.slice(2)),
+        studentKey: q.studentId,
+        guardianKey: q.guardianId,
+        category: q.category,
+        status: q.status,
+        ...(assignee ? { assigneeKey: assignee } : {}),
+        raisedAt: q.createdAt,
+        updatedAt: q.updatedAt,
+        messages: q.messages.map((m) => ({ key: m.id, sender: m.from, author: m.author, text: m.text, at: m.at })),
+      }
+    }),
+    ptms: [
+      {
+        eventKey: PTM.eventId,
+        start: PTM.start,
+        end: PTM.end,
+        slotMinutes: PTM.slotMinutes as 15,
+        teacherKeys: sections.map((s) => s.classTeacherId),
+        sectionKeys: sections.map((s) => s.id),
+        // The PTM circular (an-1) is its invite.
+        invitedAt: announcements.find((a) => a.id === 'an-1')?.sentAt,
+        bookings: Object.entries(ptmTakenSlots).flatMap(([staffKey, times]) =>
+          times.map((time) => {
+            const family = ptmTakenBy[`${staffKey}|${time}`]!
+            return { staffKey, time, studentKey: family.studentId, guardianKey: family.guardianId }
+          }),
+        ),
+      },
+    ],
     fees: buildFees(),
   }
 }

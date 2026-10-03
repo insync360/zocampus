@@ -6,6 +6,8 @@
 // A screen that shows live data should call useLiveData() from '@/store' so it re-renders on writes.
 import { useDataStore } from '@/store/data'
 import { usePeopleCache } from '@/store/peopleCache'
+import { useThreadsCache } from '@/store/threadsCache'
+import { ptmSlotTimes, responsePill } from '@shared/threads'
 import { useSession } from '@/store/session'
 import { isApiSource } from '@/data/source'
 import { DEMO_SCHOOL } from '@/data/people/bridge'
@@ -84,7 +86,7 @@ import {
 } from '@/data/timetable/read'
 import { TODAY, TODAY_ISO, NOW_TIME, bellSchedule, calendarEvents, holidayNames, lunchBreak, sections, subjects, routes } from './data/school'
 import { progressReports, reportRemarks } from './data/academics'
-import { staff } from './data/staff'
+import { staff, TEACHING } from './data/staff'
 import { feeAccounts as fixtureFeeAccounts, guardians, payments as fixturePayments } from './data/students'
 import { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, ptmTakenSlots } from './data/comms'
 import { addDays } from './data/util'
@@ -99,6 +101,8 @@ import type {
   Guardian,
   Homework,
   Mark,
+  MessageThread,
+  ParentQuery,
   ProgressReport,
   DailyCollection,
   ReportRemark,
@@ -471,7 +475,7 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.message'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -906,8 +910,16 @@ export function getStaffToday(staffId: string) {
   return live().staffToday.find((r) => r.staffId === staffId)
 }
 
+/** A teacher's own threads with parents (Prompt 23: her waiting-messages panel on Today). */
+export function getStaffThreads(staffId: string): MessageThread[] {
+  if (threadsFromApi('threads')) return threadsCache().threads
+  return live().messageThreads.filter((t) => t.staffId === staffId)
+}
+
 /** Threads where a parent wrote last and the teacher hasn't replied. */
-export function getWaitingMessages(staffId: string) {
+export function getWaitingMessages(staffId: string): MessageThread[] {
+  // Prompt 23: a teacher's own threads from the API (it sends only hers).
+  if (threadsFromApi('threads')) return threadsCache().threads.filter((t) => t.waiting)
   return live().messageThreads.filter((t) => t.staffId === staffId && t.messages[t.messages.length - 1]?.from === 'parent')
 }
 
@@ -945,18 +957,28 @@ export function getPendingMarkExams(teacherId: string) {
 }
 
 // ── Parent inbox ──────────────────────────────────────────────────────────────
+// Prompt 23: threads, queries and PTMs come from the API in a real session (src/store/threadsCache.ts). The demo school
+// falls back to the mock until each loads; any other school never sees the demo's.
+const threadsCache = () => useThreadsCache.getState()
+const threadsFromApi = (part: 'threads' | 'queries' | 'ptms') => api() && (threadsCache().loaded[part] || !demoFallback())
+
 /** A family's class-teacher threads (one per child). */
-export function getThreadsForGuardian(guardianId: string) {
+export function getThreadsForGuardian(guardianId: string): MessageThread[] {
+  // The API sends only the caller's own family's threads (and an empty one per child's class teacher).
+  if (threadsFromApi('threads')) return threadsCache().threads
   const children = getChildrenOf(guardianId).map((c) => c.id)
   return live().messageThreads.filter((t) => t.guardianId === guardianId || children.includes(t.studentId))
 }
 
 /** Whether parents can message right now: school days (Mon–Sat), 9 AM to 5 PM. */
 export function canMessageNow(date: Date = TODAY, time: string = NOW_TIME): boolean {
+  // The server decides, by the school's clock (the demo's fixed day for the demo school).
+  if (threadsFromApi('threads')) return threadsCache().canMessageNow
   return date.getDay() !== 0 && !getHoliday(TODAY_ISO) && time >= MESSAGING_HOURS.start && time < MESSAGING_HOURS.end
 }
 
 export function getPtmBooking(studentId: string, eventId: string = PTM.eventId) {
+  if (threadsFromApi('ptms')) return threadsCache().ptms.find((p) => p.eventId === eventId)?.bookings.find((b) => b.studentId === studentId)
   return live().ptmBookings.find((b) => b.eventId === eventId && b.studentId === studentId)
 }
 
@@ -965,6 +987,18 @@ export function getPtmBooking(studentId: string, eventId: string = PTM.eventId) 
  * taken by another parent, or this student's booking. Other families' fixture bookings only apply to the fixture PTM.
  */
 export function getPtmSlots(staffId: string, studentId: string, eventId: string = PTM.eventId) {
+  if (threadsFromApi('ptms')) {
+    const ptm = threadsCache().ptms.find((p) => p.eventId === eventId)
+    if (!ptm) return []
+    const others = ptm.taken[staffId] ?? []
+    const own = ptm.bookings.filter((b) => b.staffId === staffId)
+    return ptmSlotTimes(ptm.start, ptm.end, ptm.slotMinutes).map((time) => {
+      const mine = own.some((b) => b.time === time && b.studentId === studentId)
+      // A sibling's slot with the same teacher is taken too.
+      const taken = others.includes(time) || own.some((b) => b.time === time && b.studentId !== studentId)
+      return { time, status: (mine ? 'mine' : taken ? 'taken' : 'free') as 'free' | 'taken' | 'mine' }
+    })
+  }
   const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
   const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   const setup = getPtmSetups().find((p) => p.eventId === eventId)
@@ -982,7 +1016,8 @@ export function getPtmSlots(staffId: string, studentId: string, eventId: string 
 }
 
 /** A family's queries, most recently updated first. */
-export function getQueriesFor(guardianId: string) {
+export function getQueriesFor(guardianId: string): ParentQuery[] {
+  if (threadsFromApi('queries')) return [...threadsCache().queries].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const children = getChildrenOf(guardianId).map((c) => c.id)
   return live()
     .queries.filter((q) => q.guardianId === guardianId || children.includes(q.studentId))
@@ -1643,6 +1678,20 @@ export interface PtmSetup extends ConsolePtm {
 
 /** The fixture PTM (with the four sample class teachers) and PTMs set up in the console. */
 export function getPtmSetups(): PtmSetup[] {
+  // Prompt 23: the school's PTMs from the API (a parent's: their children's; the console's: every one).
+  if (threadsFromApi('ptms')) {
+    return threadsCache().ptms.map((p) => ({
+      eventId: p.eventId,
+      date: p.date,
+      start: p.start,
+      end: p.end,
+      slotMinutes: p.slotMinutes,
+      teacherIds: p.teacherIds,
+      sectionIds: p.sectionIds,
+      fixture: false,
+      ...(p.invitedAt ? { invitedAt: p.invitedAt } : {}),
+    }))
+  }
   const invited = live().ptmInvitedAt
   const fixture: PtmSetup = {
     eventId: PTM.eventId,
@@ -1668,6 +1717,24 @@ const timeOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${
 export function getPtmGrid(eventId: string) {
   const setup = getPtmSetups().find((p) => p.eventId === eventId)
   if (!setup) return undefined
+  if (threadsFromApi('ptms')) {
+    // The API's grid: each teacher's slots with the family that booked it (in the app, or before School OS).
+    const ptm = threadsCache().ptms.find((p) => p.eventId === eventId)!
+    const times = ptmSlotTimes(ptm.start, ptm.end, ptm.slotMinutes)
+    const rows = ptm.teachers.map((t) => ({
+      staffId: t.id,
+      name: t.name,
+      classLabel: t.classLabel,
+      designation: t.designation,
+      slots: times.map((time) => {
+        const b = ptm.grid.find((x) => x.staffId === t.id && x.time === time)
+        return b ? { time, booked: true, inApp: b.inApp, parent: b.parent, student: b.student } : { time, booked: false, inApp: false, parent: undefined, student: undefined }
+      }),
+    }))
+    const booked = rows.reduce((n, r) => n + r.slots.filter((x) => x.booked).length, 0)
+    const inApp = rows.reduce((n, r) => n + r.slots.filter((x) => x.inApp).length, 0)
+    return { setup, times, rows, booked, inApp, total: rows.length * times.length, sectionLabels: ptm.sectionLabels }
+  }
   const times: string[] = []
   for (let m = minutesOf(setup.start); m + setup.slotMinutes <= minutesOf(setup.end); m += setup.slotMinutes) times.push(timeOf(m))
   const bookings = live().ptmBookings.filter((b) => b.eventId === eventId)
@@ -1677,6 +1744,7 @@ export function getPtmGrid(eventId: string) {
       staffId,
       name: getStaff(staffId)?.name ?? staffId,
       classLabel: own ? sectionLabel(own.id) : undefined,
+      designation: getStaff(staffId)?.designation,
       slots: times.map((time) => {
         const b = bookings.find((x) => x.staffId === staffId && x.time === time)
         if (b) {
@@ -1698,6 +1766,7 @@ type QueryRow = ReturnType<typeof live>['queries'][number]
 
 /** Who a query is with: the console's assignment, else the category's team (Academics → the class teacher). */
 export function getQueryAssignee(q: QueryRow): string | undefined {
+  if (threadsFromApi('queries')) return threadsCache().queries.find((x) => x.id === q.id)?.assigneeId
   const assigned = live().queryAssignees[q.id]
   if (assigned) return assigned
   if (q.category === 'Academics') {
@@ -1719,17 +1788,95 @@ function hoursBetween(from: string, to: string) {
 }
 
 /** Parents' queries for the console, most recently updated first, with the assignee and age (open time so far, or time to resolve). */
-export function getQueryTickets() {
+export function getQueryTickets(): QueryTicket[] {
+  // Prompt 23: the API's queries, with the age and pill from the server's timestamps and clock.
+  if (threadsFromApi('queries')) {
+    return [...threadsCache().queries]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((q) => ({
+        query: q,
+        studentName: q.studentName,
+        classLabel: q.classLabel,
+        guardianName: q.guardianName,
+        guardianPhone: q.guardianPhone,
+        assigneeId: q.assigneeId,
+        assigneeName: q.assigneeName,
+        ageHours: q.ageHours,
+        pill: q.pill,
+      }))
+  }
   const now = `${TODAY_ISO}T${NOW_TIME}`
   return [...live().queries]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .map((q) => ({
-      query: q,
-      student: getStudent(q.studentId),
-      guardian: getGuardian(q.guardianId),
-      assigneeId: getQueryAssignee(q),
-      ageHours: hoursBetween(q.createdAt, q.status === 'resolved' ? q.updatedAt : now),
-    }))
+    .map((q) => {
+      const student = getStudent(q.studentId)
+      const guardian = getGuardian(q.guardianId)
+      const assigneeId = getQueryAssignee(q)
+      const ageHours = hoursBetween(q.createdAt, q.status === 'resolved' ? q.updatedAt : now)
+      return {
+        query: q,
+        studentName: student ? fullName(student) : q.studentId,
+        classLabel: student ? sectionLabel(student.sectionId) : '',
+        guardianName: guardian?.name,
+        guardianPhone: guardian?.phone,
+        assigneeId,
+        assigneeName: assigneeId ? getStaff(assigneeId)?.name : undefined,
+        ageHours,
+        pill: responsePill(ageHours),
+      }
+    })
+}
+
+/** A parent query as the console's Queries tab lists it. */
+export interface QueryTicket {
+  query: ParentQuery
+  studentName: string
+  /** "10-A" */
+  classLabel: string
+  guardianName?: string
+  guardianPhone?: string
+  assigneeId?: string
+  assigneeName?: string
+  ageHours: number
+  pill: 'good' | 'warn' | 'bad'
+}
+
+/** Options for the console's Create PTM panel: this year's classes and the teachers (class teachers first). */
+export function getPtmPlanningOptions(): {
+  sections: { id: string; label: string }[]
+  teachers: { id: string; name: string; detail: string }[]
+  classTeacherIds: string[]
+} {
+  if (api() && (usePeopleCache.getState().loaded.sections || !demoFallback())) {
+    const list = Object.values(usePeopleCache.getState().sections).sort(
+      (a, b) => (Number(b.className) || 0) - (Number(a.className) || 0) || a.sectionName.localeCompare(b.sectionName),
+    )
+    const classTeacherIds = [...new Set(list.map((s) => s.classTeacherId).filter((id): id is string => Boolean(id)))]
+    const teaching = getAllStaff().filter((s) => s.type === 'teaching')
+    const ordered = [
+      ...classTeacherIds.flatMap((id) => teaching.filter((s) => s.id === id)),
+      ...teaching.filter((s) => !classTeacherIds.includes(s.id)),
+    ]
+    return {
+      sections: list.map((s) => ({ id: s.id, label: `${s.className}-${s.sectionName}` })),
+      teachers: ordered.map((s) => {
+        const own = list.find((x) => x.classTeacherId === s.id)
+        return { id: s.id, name: s.name, detail: own ? `Class teacher, ${own.className}-${own.sectionName}` : (s.designation ?? '') }
+      }),
+      classTeacherIds,
+    }
+  }
+  const classTeacherIds = sections.map((s) => s.classTeacherId)
+  // Class teachers first, then everyone else who teaches the sample classes.
+  const ids = [...new Set([...classTeacherIds, ...Object.values(TEACHING).flatMap((m) => Object.values(m))])]
+  return {
+    sections: sections.map((s) => ({ id: s.id, label: sectionLabel(s.id) })),
+    teachers: ids.map((id) => {
+      const own = sections.find((s) => s.classTeacherId === id)
+      return { id, name: getStaff(id)?.name ?? id, detail: own ? `Class teacher, ${sectionLabel(own.id)}` : (getStaff(id)?.designation ?? '') }
+    }),
+    classTeacherIds,
+  }
 }
 // #endregion track-staff selectors
 

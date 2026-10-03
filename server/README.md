@@ -243,7 +243,8 @@ over the rest of the event (`beforeSend`).
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
   **0012_timetable** adds the timetable tables (see "Timetable and substitutions"). **0015_attendance_office** adds
   head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0017_fees** adds
-  fee setup, fee accounts and the append-only ledger (see "Fees").
+  fee setup, fee accounts and the append-only ledger (see "Fees"). **0020_threads** adds messages, parent queries and
+  PTM setups and bookings (see "Messages, queries and PTM booking").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -1299,6 +1300,59 @@ module_unavailable`): transport isn't on the API yet.
   and a holiday added in Communication → Calendar joins that list.
 - **Jobs.** `circular-send` (`{ circularId }`: a scheduled circular at its time, or a sent one's dispatch) and
   `circular-resend` (`{ circularId, batchId }`, each recipient claimed once).
+
+## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
+
+Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:
+`src/threads/` (context and the school's clock, threads, notifications, queries, PTMs), `src/routes/threads.ts`,
+`queries.ts`, `ptm.ts` (schemas in `threads-schemas.ts`), migration 0020.
+
+| Endpoint (`/api/v1`)          | Who                                     | What                                                                                                          |
+| ----------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET /threads`                | `communication.view`                    | the caller's threads (a parent's children's, plus an empty one per child's class teacher; a teacher's own)    |
+| `POST /threads/messages`      | `communication.edit` (parents)          | 201 a parent writes to a child's class teacher or a teacher of the child's section (starts the thread)        |
+| `POST /threads/:id/messages`  | `communication.edit`                    | 201 either side writes in a thread they are a party to                                                        |
+| `POST /threads/:id/read`      | `communication.view`                    | the caller's side opened it (its unread count goes to 0; not audited, like read receipts elsewhere)           |
+| `GET /queries`                | `communication.view`                    | a parent's children's queries, or every query for the admin and principal, with the pills                     |
+| `POST /queries`               | `communication.edit` (parents)          | 201 a query about the parent's own child, numbered Q-1001 upwards per school                                  |
+| `POST /queries/:id/messages`  | `communication.edit` (parents)          | 201 the parent adds to their own query (409 once resolved)                                                    |
+| `POST /queries/:id/replies`   | `communication.queries.manage`          | 201 the school replies under the team's name; an open query moves to in progress                              |
+| `PATCH /queries/:id`          | `communication.queries.manage`          | status and/or assignee (resolving stamps `resolved_at`, reopening clears it)                                  |
+| `GET /ptm`                    | `communication.calendar.edit`           | every PTM: teachers × slots, each booking with the family                                                     |
+| `GET /ptm/family`             | `communication.view`                    | a parent's children's PTMs: the times other families took (never whose) and their own bookings                |
+| `POST /ptm`                   | `communication.calendar.edit`           | 201 a PTM: a `calendar_events` row (type `ptm`) and its setup                                                 |
+| `POST /ptm/:eventId/invites`  | `communication.circulars.manage`        | "Send invites": one circular to all parents (a whole-school PTM) or one per class, through the gateway        |
+| `POST /ptm/:eventId/bookings` | `communication.edit` (parents)          | 201 a slot for the parent's own child with one of its teachers at that PTM; 409 `slot_taken`/`already_booked` |
+
+- **Who reads a thread.** The child's guardians (a parent sees every thread of their own children) and the teacher in it;
+  nobody else, the school's admins and principal included unless they are that teacher. Every query filters by the
+  session's children or staff record; another family's or teacher's thread is the same 404 as a missing one. A parent
+  writes only to a child's class teacher or a subject teacher of the child's section (the timetable's subject teachers).
+- **Messaging hours,** on the server: Monday to Saturday, not a holiday (the one holiday list), 9 AM up to 5 PM IST, for
+  both sides (409 `messaging_closed`). **The demo school runs on the mock's clock** (`DEMO_NOW`: Thursday 10 September
+  2026, 1:10 PM IST): its messaging hours, new messages' and queries' times and the queries' ages use it, so the demo
+  behaves at any hour as the mock did; every other school uses the real clock.
+- **Notifications.** A message writes a bell item (`notice.message`, dedupe `message:<id>`, "New message from {name}")
+  for each person on the other side (the teacher's account; every account of the child's guardians, each in their
+  language) in the message's transaction, and enqueues `message-push` (`{ messageId }`), which pushes them through
+  Prompt 15's sender and the gateway (`message_log` purpose `message`). Without a running queue the request pushes after
+  its commit. The push and the bell name who wrote, never what they wrote.
+- **Personal data.** Message and query texts are never logged; their audit entries (`thread.message_sent`,
+  `query.raised`, `query.parent_message`, `query.replied`) hold ids, the side, the category and the length only. The
+  console's query list carries the guardian's phone only under the `guardian_phones` field rule; parents never get it.
+- **Query numbers** are taken under a per-school advisory lock held to the end of the raising transaction (two parents at
+  once get consecutive numbers; a rolled-back raise uses none), backed by `UNIQUE (school_id, number)`. Replies go out
+  under the team's name (Accounts office, Transport desk, Office; an academic query under the assigned teacher's).
+- **PTMs** are calendar events (Prompt 22's `calendar_events`, type `ptm`) with a `ptm_setups` row: times, slot length
+  (10, 15 or 20 minutes), teachers and classes. A new one must be after today, on a school day.
+  `UNIQUE (school_id, ptm_id, staff_id, slot_time)` and `UNIQUE (school_id, ptm_id, student_id)` hold one family per
+  slot and one booking per child; the booking inserts with `ON CONFLICT DO NOTHING`, so of two parents booking the same
+  slot at once the second waits for the first, inserts nothing and gets 409 `slot_taken` ("That slot was just taken by
+  another family. Pick another time.").
+- **Seed:** the demo's four threads (two waiting on Priya), Q-1021 (Transport, resolved) and Q-1024 (Fees, in
+  progress), and the 12 Sep PTM with the slots other families took (booked before School OS: `booked_by` null, so the
+  console doesn't call them "in the app"); 10:30 is free with Priya. The series continues at Q-1025. Real schools get
+  none of it.
 
 ## Seed: the demo school
 

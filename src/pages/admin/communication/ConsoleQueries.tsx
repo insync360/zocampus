@@ -2,22 +2,25 @@ import { useState } from 'react'
 import { Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/format'
-import { fullName, getQueryTickets, QUERY_TEAM, sectionLabel, staff, TODAY_ISO, type QueryStatus } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { getAllStaff, getQueryTickets, QUERY_TEAM, TODAY_ISO, type QueryStatus, type QueryTicket } from '@/mock'
+import { useLiveData } from '@/store'
+import { useThreadActions } from '@/data/threads/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { DataTable, EmptyState, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { teacherName } from '../academics/academicsUi'
-import { ageText, QUERY_STATUS, slaVariant } from './commsUi'
+import { ageText, QUERY_STATUS } from './commsUi'
 
-type Ticket = ReturnType<typeof getQueryTickets>[number]
+type Ticket = QueryTicket
 
-const STAFF_OPTIONS = [...staff].sort((a, b) => a.name.localeCompare(b.name))
 const STATUSES: QueryStatus[] = ['open', 'in_progress', 'resolved']
+/** Who it is with: the API names them; the mock looks them up. */
+const assigneeOf = (t: Ticket) => t.assigneeName ?? teacherName(t.assigneeId)
 /** Replies go out under the team's name (as the fixture replies do); academic ones under the class teacher's. */
-const replyAuthor = (t: Ticket) => (t.query.category === 'Academics' ? teacherName(t.assigneeId) : QUERY_TEAM[t.query.category].label)
+const replyAuthor = (t: Ticket) => (t.query.category === 'Academics' ? assigneeOf(t) : QUERY_TEAM[t.query.category].label)
 
 function SlaPill({ t }: { t: Ticket }) {
   if (t.query.status === 'resolved') {
@@ -28,7 +31,7 @@ function SlaPill({ t }: { t: Ticket }) {
     )
   }
   return (
-    <StatusPill size="sm" variant={slaVariant(t.ageHours)}>
+    <StatusPill size="sm" variant={t.pill}>
       {ageText(t.ageHours)}
     </StatusPill>
   )
@@ -52,7 +55,7 @@ export function ConsoleQueries() {
     (t) =>
       (!filters.status || t.query.status === filters.status) &&
       (!filters.category || t.query.category === filters.category) &&
-      (!q || `${t.query.id} ${t.student ? fullName(t.student) : ''} ${t.guardian?.name ?? ''}`.toLowerCase().includes(q)),
+      (!q || `${t.query.id} ${t.studentName} ${t.guardianName ?? ''}`.toLowerCase().includes(q)),
   )
 
   const columns: Column<Ticket>[] = [
@@ -61,12 +64,12 @@ export function ConsoleQueries() {
       id: 'student',
       header: 'Student',
       sortable: true,
-      accessor: (t) => (t.student ? fullName(t.student) : ''),
+      accessor: (t) => t.studentName,
       cell: (t) => (
         <span className="block py-1 leading-tight">
-          <span className="block font-semibold text-ink">{t.student ? fullName(t.student) : t.query.studentId}</span>
+          <span className="block font-semibold text-ink">{t.studentName}</span>
           <span className="block text-xs text-ink3">
-            {t.student ? sectionLabel(t.student.sectionId) : ''} · {t.guardian?.name ?? 'Parent'}
+            {t.classLabel} · {t.guardianName ?? 'Parent'}
           </span>
         </span>
       ),
@@ -85,7 +88,7 @@ export function ConsoleQueries() {
         </StatusPill>
       ),
     },
-    { id: 'assignee', header: 'Assignee', width: '150px', sortable: true, accessor: (t) => teacherName(t.assigneeId), cell: (t) => <span className="text-ink2">{teacherName(t.assigneeId)}</span> },
+    { id: 'assignee', header: 'Assignee', width: '150px', sortable: true, accessor: (t) => assigneeOf(t), cell: (t) => <span className="text-ink2">{assigneeOf(t)}</span> },
     { id: 'age', header: 'Age', width: '140px', sortable: true, accessor: (t) => (t.query.status === 'resolved' ? -1 : t.ageHours), cell: (t) => <SlaPill t={t} /> },
   ]
 
@@ -108,19 +111,33 @@ export function ConsoleQueries() {
 }
 
 function QueryPanel({ ticket, open, onOpenChange }: { ticket: Ticket; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const reply = useDataStore((s) => s.replyToQueryAsSchool)
-  const setStatus = useDataStore((s) => s.setQueryStatus)
-  const assign = useDataStore((s) => s.assignQuery)
+  // Prompt 23: the API in a real session (the server names the reply's author), the store in a dev-switcher session.
+  const { replyToQueryAsSchool: reply, setQueryStatus: setStatus, assignQuery: assign } = useThreadActions()
   const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const staffOptions = [...getAllStaff()].sort((a, b) => a.name.localeCompare(b.name))
   const q = ticket.query
   const author = replyAuthor(ticket)
-  const parent = ticket.guardian?.name ?? 'The parent'
+  const parent = ticket.guardianName ?? 'The parent'
 
-  function send() {
+  async function run(action: () => Promise<void>, done: string, description: string, failed: string) {
+    if (saving) return false
+    setSaving(true)
+    try {
+      await action()
+      toast.success(done, { description })
+      return true
+    } catch (error) {
+      toast.error(failed, { description: actionErrorMessage(error) })
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function send() {
     if (!text.trim()) return
-    reply(q.id, text, author)
-    setText('')
-    toast.success('Reply sent', { description: `${q.id} · ${parent} sees it in My queries, from ${author}` })
+    if (await run(() => reply(q.id, text, author), 'Reply sent', `${q.id} · ${parent} sees it in My queries, from ${author}`, 'Reply not sent')) setText('')
   }
 
   return (
@@ -129,13 +146,13 @@ function QueryPanel({ ticket, open, onOpenChange }: { ticket: Ticket; open: bool
       onOpenChange={onOpenChange}
       size="wide"
       title={`${q.id} · ${q.category}`}
-      description={`${ticket.student ? `${fullName(ticket.student)}, ${sectionLabel(ticket.student.sectionId)}` : q.studentId} · raised by ${parent}${ticket.guardian?.phone ? ` (${ticket.guardian.phone})` : ''}`}
+      description={`${ticket.studentName}${ticket.classLabel ? `, ${ticket.classLabel}` : ''} · raised by ${parent}${ticket.guardianPhone ? ` (${ticket.guardianPhone})` : ''}`}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button onClick={send} disabled={!text.trim()}>
+          <Button onClick={() => void send()} disabled={!text.trim() || saving}>
             <Send />
             Send reply
           </Button>
@@ -150,10 +167,10 @@ function QueryPanel({ ticket, open, onOpenChange }: { ticket: Ticket; open: bool
             </Label>
             <Select
               value={q.status}
+              disabled={saving}
               onValueChange={(v) => {
                 const s = v as QueryStatus
-                setStatus(q.id, s)
-                toast.success(`Marked ${QUERY_STATUS[s].label.toLowerCase()}`, { description: `${q.id} · ${parent} sees it in My queries` })
+                void run(() => setStatus(q.id, s), `Marked ${QUERY_STATUS[s].label.toLowerCase()}`, `${q.id} · ${parent} sees it in My queries`, 'Status not changed')
               }}
             >
               <SelectTrigger id="q-status" className="w-full">
@@ -174,16 +191,17 @@ function QueryPanel({ ticket, open, onOpenChange }: { ticket: Ticket; open: bool
             </Label>
             <Select
               value={ticket.assigneeId ?? ''}
+              disabled={saving}
               onValueChange={(v) => {
-                assign(q.id, v)
-                toast.success(`Assigned to ${teacherName(v)}`, { description: q.id })
+                const name = staffOptions.find((s) => s.id === v)?.name ?? teacherName(v)
+                void run(() => assign(q.id, v), `Assigned to ${name}`, q.id, 'Not assigned')
               }}
             >
               <SelectTrigger id="q-assignee" className="w-full">
                 <SelectValue placeholder="Choose a staff member" />
               </SelectTrigger>
               <SelectContent className="max-h-72">
-                {STAFF_OPTIONS.map((s) => (
+                {staffOptions.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.name} · {s.designation}
                   </SelectItem>
@@ -220,7 +238,7 @@ function QueryPanel({ ticket, open, onOpenChange }: { ticket: Ticket; open: bool
             onChange={(e) => setText(e.target.value)}
             placeholder="Write a reply. The parent sees it in Inbox → My queries."
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send()
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send()
             }}
           />
           <p className="text-xs text-ink3">{q.status === 'open' ? 'Replying moves the ticket to In progress. ' : ''}Ctrl + Enter sends.</p>

@@ -34,6 +34,8 @@ export const SCHOOL_QUEUES = {
   // gateway (src/circulars/send.ts); and "Resend to failed", one batch of SMS.
   'circular-send': idsOnly({ circularId: z.uuid() }),
   'circular-resend': idsOnly({ circularId: z.uuid(), batchId: z.uuid() }),
+  // Messages (Prompt 23): push a new message's bell items to the other side's devices (src/threads/notify.ts).
+  'message-push': idsOnly({ messageId: z.uuid() }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

@@ -20,6 +20,7 @@ import { runImportBatch } from './imports/steps'
 import { registerAbsenceSource } from './attendance/absences'
 import type { AbsenceSource } from './notifications/absence-source'
 import { runAbsentAlert } from './notifications/absent-alert'
+import { pushMessage } from './threads/notify'
 import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
 
@@ -139,6 +140,12 @@ export function createRuntime({
         queue: 'circular-resend',
         handle: async ({ schoolId, circularId, batchId }) =>
           dispatchResend(circularJobDeps(), schoolId, circularId as string, batchId as string),
+      },
+      // Messages (Prompt 23): a new message's bell items, pushed to the other side's devices.
+      {
+        queue: 'message-push',
+        handle: async ({ schoolId, messageId }) =>
+          pushMessage({ db, clock, gateway: messaging.gateway }, schoolId, messageId as string),
       },
     ],
     schema: jobsSchema,

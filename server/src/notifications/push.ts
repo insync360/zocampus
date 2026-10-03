@@ -36,6 +36,8 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.absent': 'absent_alert',
   // Prompt 22: a circular's bell item goes to the person's devices too.
   'notice.circular': 'circular',
+  // Prompt 23: a new message in a parent ↔ teacher thread, to the other side's devices.
+  'notice.message': 'message',
 }
 
 export type PushOutcome = {

@@ -7,6 +7,8 @@ import { FEE_FREQUENCIES, FEE_HEAD_CATEGORIES } from '@shared/fee-ledger'
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/, 'must be HH:mm')
 const key = z.string().min(1).max(80)
+/** An IST wall-clock time, "YYYY-MM-DDTHH:mm". */
+const istLocal = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
 const yearLabel = z.string().regex(/^\d{4}-\d{2}$/)
 /** Whole rupees or rupees and paise, positive. */
 const rupees = z
@@ -317,6 +319,70 @@ export const seedDataSchema = z.object({
         extraRecipients: z.number().int().min(0).default(0),
         extraDelivered: z.number().int().min(0).default(0),
         extraRead: z.number().int().min(0).default(0),
+      }),
+    )
+    .default([]),
+  // Messages, queries and PTMs (Prompt 23). Times are IST, "YYYY-MM-DDTHH:mm". A thread is a child and a teacher; its
+  // messages name their author (a guardian or a staff key). A query keeps its number (Q-1021 → 1021) and the team it is
+  // with. A PTM is one of the calendar events (eventKey) with its times, teachers, classes and the slots other families
+  // booked before the school was on School OS.
+  messageThreads: z
+    .array(
+      z.object({
+        key,
+        studentKey: key,
+        staffKey: key,
+        guardianKey: key,
+        messages: z
+          .array(
+            z.object({
+              key,
+              sender: z.enum(['parent', 'staff']),
+              authorKey: key,
+              text: z.string().min(1).max(2000),
+              at: istLocal,
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .default([]),
+  parentQueries: z
+    .array(
+      z.object({
+        number: z.number().int().min(1),
+        studentKey: key,
+        guardianKey: key,
+        category: z.enum(['Fees', 'Transport', 'Academics', 'Other']),
+        status: z.enum(['open', 'in_progress', 'resolved']),
+        assigneeKey: key.optional(),
+        raisedAt: istLocal,
+        updatedAt: istLocal,
+        messages: z
+          .array(
+            z.object({
+              key,
+              sender: z.enum(['parent', 'school']),
+              author: z.string().min(1).max(200),
+              text: z.string().min(1).max(2000),
+              at: istLocal,
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .default([]),
+  ptms: z
+    .array(
+      z.object({
+        eventKey: key,
+        start: hhmm,
+        end: hhmm,
+        slotMinutes: z.union([z.literal(10), z.literal(15), z.literal(20)]),
+        teacherKeys: z.array(key).min(1),
+        sectionKeys: z.array(key).min(1),
+        invitedAt: istLocal.optional(),
+        bookings: z.array(z.object({ staffKey: key, time: hhmm, studentKey: key, guardianKey: key })),
       }),
     )
     .default([]),

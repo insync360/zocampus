@@ -43819,6 +43819,216 @@
       "extraRead": 1667
     }
   ],
+  "messageThreads": [
+    {
+      "key": "th-rahul",
+      "studentKey": "stu-rahul",
+      "staffKey": "stf-priya",
+      "guardianKey": "gdn-suresh",
+      "messages": [
+        {
+          "key": "msg-1",
+          "sender": "staff",
+          "authorKey": "stf-priya",
+          "text": "Good afternoon. Rahul did well in the Unit Test 1 Maths paper. Please make sure he practises the quadratic equations exercises this week.",
+          "at": "2026-09-03T15:40"
+        },
+        {
+          "key": "msg-2",
+          "sender": "parent",
+          "authorKey": "gdn-suresh",
+          "text": "Thank you, ma'am. We will make sure he finishes Exercise 4.2 on time.",
+          "at": "2026-09-03T18:05"
+        },
+        {
+          "key": "msg-3",
+          "sender": "staff",
+          "authorKey": "stf-priya",
+          "text": "The PTM is on Saturday, 12 September. Please book a slot from the Calendar tab.",
+          "at": "2026-09-09T12:20"
+        }
+      ]
+    },
+    {
+      "key": "th-ananya",
+      "studentKey": "stu-ananya",
+      "staffKey": "stf-farah",
+      "guardianKey": "gdn-suresh",
+      "messages": [
+        {
+          "key": "msg-4",
+          "sender": "parent",
+          "authorKey": "gdn-suresh",
+          "text": "Good morning. Ananya has a mild fever today, so she will not come to school.",
+          "at": "2026-09-10T08:40"
+        },
+        {
+          "key": "msg-5",
+          "sender": "staff",
+          "authorKey": "stf-farah",
+          "text": "Thank you for letting me know. Wishing her a quick recovery. I'll share today's classwork.",
+          "at": "2026-09-10T09:25"
+        }
+      ]
+    },
+    {
+      "key": "th-10a-05",
+      "studentKey": "stu-10a-05",
+      "staffKey": "stf-priya",
+      "guardianKey": "gdn-16",
+      "messages": [
+        {
+          "key": "th-10a-05-1",
+          "sender": "parent",
+          "authorKey": "gdn-16",
+          "text": "Good morning, ma'am. Harika has had viral fever since Monday and will be back next week. We will send a medical certificate.",
+          "at": "2026-09-10T08:05"
+        }
+      ]
+    },
+    {
+      "key": "th-9b-08",
+      "studentKey": "stu-9b-08",
+      "staffKey": "stf-priya",
+      "guardianKey": "gdn-89",
+      "messages": [
+        {
+          "key": "th-9b-08-1",
+          "sender": "parent",
+          "authorKey": "gdn-89",
+          "text": "Good evening, ma'am. Namratha could not follow question 4 of Exercise 2.2. Could you go over it in class tomorrow?",
+          "at": "2026-09-09T19:40"
+        }
+      ]
+    }
+  ],
+  "parentQueries": [
+    {
+      "number": 1021,
+      "studentKey": "stu-rahul",
+      "guardianKey": "gdn-suresh",
+      "category": "Transport",
+      "status": "resolved",
+      "assigneeKey": "stf-ramesh",
+      "raisedAt": "2026-08-18T08:10",
+      "updatedAt": "2026-08-19T11:30",
+      "messages": [
+        {
+          "key": "qm-1",
+          "sender": "parent",
+          "author": "Suresh Sharma",
+          "text": "The Route 3 bus reached Jayanagar 15 minutes late on Monday and Tuesday. Could you check?",
+          "at": "2026-08-18T08:10"
+        },
+        {
+          "key": "qm-2",
+          "sender": "school",
+          "author": "Transport desk",
+          "text": "Sorry about the delay. Road work near South End Circle slowed the bus. The driver now takes 9th Main, and pickup is back to 7:42 AM from tomorrow.",
+          "at": "2026-08-19T11:30"
+        }
+      ]
+    },
+    {
+      "number": 1024,
+      "studentKey": "stu-rahul",
+      "guardianKey": "gdn-suresh",
+      "category": "Fees",
+      "status": "in_progress",
+      "assigneeKey": "stf-shalini",
+      "raisedAt": "2026-09-08T19:20",
+      "updatedAt": "2026-09-09T10:15",
+      "messages": [
+        {
+          "key": "qm-3",
+          "sender": "parent",
+          "author": "Suresh Sharma",
+          "text": "I paid the Term 2 fees by net banking on 10 July but did not get the receipt by email.",
+          "at": "2026-09-08T19:20"
+        },
+        {
+          "key": "qm-4",
+          "sender": "school",
+          "author": "Accounts office",
+          "text": "Thank you. We are checking with the bank. Meanwhile you can download receipt AY26-0306 from the Fees page.",
+          "at": "2026-09-09T10:15"
+        }
+      ]
+    }
+  ],
+  "ptms": [
+    {
+      "eventKey": "ev-ptm",
+      "start": "09:00",
+      "end": "12:30",
+      "slotMinutes": 15,
+      "teacherKeys": ["stf-priya", "stf-rajesh", "stf-rebecca", "stf-farah"],
+      "sectionKeys": ["sec-10a", "sec-9b", "sec-8a", "sec-6b"],
+      "invitedAt": "2026-09-09T17:30",
+      "bookings": [
+        {
+          "staffKey": "stf-priya",
+          "time": "09:00",
+          "studentKey": "stu-10a-34",
+          "guardianKey": "gdn-66"
+        },
+        {
+          "staffKey": "stf-priya",
+          "time": "09:15",
+          "studentKey": "stu-10a-17",
+          "guardianKey": "gdn-37"
+        },
+        {
+          "staffKey": "stf-priya",
+          "time": "09:45",
+          "studentKey": "stu-10a-26",
+          "guardianKey": "gdn-51"
+        },
+        {
+          "staffKey": "stf-priya",
+          "time": "10:00",
+          "studentKey": "stu-10a-39",
+          "guardianKey": "gdn-75"
+        },
+        {
+          "staffKey": "stf-priya",
+          "time": "11:15",
+          "studentKey": "stu-10a-03",
+          "guardianKey": "gdn-12"
+        },
+        {
+          "staffKey": "stf-priya",
+          "time": "12:00",
+          "studentKey": "stu-10a-24",
+          "guardianKey": "gdn-50"
+        },
+        {
+          "staffKey": "stf-farah",
+          "time": "09:30",
+          "studentKey": "stu-6b-24",
+          "guardianKey": "gdn-267"
+        },
+        {
+          "staffKey": "stf-farah",
+          "time": "10:15",
+          "studentKey": "stu-6b-18",
+          "guardianKey": "gdn-257"
+        },
+        {
+          "staffKey": "stf-farah",
+          "time": "10:30",
+          "studentKey": "stu-6b-04",
+          "guardianKey": "gdn-234"
+        },
+        {
+          "staffKey": "stf-farah",
+          "time": "11:00",
+          "studentKey": "stu-6b-11",
+          "guardianKey": "gdn-245"
+        }
+      ]
+    }
+  ],
   "fees": {
     "accountsRaisedOn": "2026-06-01",
     "structures": [
