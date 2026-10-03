@@ -9,7 +9,7 @@ import type { Database } from '../pool'
 import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '../school-scope'
 import * as t from '../core-schema'
 import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
-import { holidays, messageTemplates, numberSeries, schoolSetupSteps } from '../onboarding-schema'
+import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
@@ -445,7 +445,6 @@ const RESET_ORDER = [
   schoolSetupSteps,
   holidays,
   messageTemplates,
-  numberSeries,
   studentNotes,
   studentHealth,
   studentDocuments,
@@ -500,4 +499,5 @@ export const RESET_KEEPS: Record<string, string> = {
   role_permissions: 'the permission table: a reset puts the defaults back through write_default_permissions',
   field_permissions: 'the permission table: as role_permissions',
   handover_checklist: 'the platform team’s go-live checklist (Prompt 11): written only by set_handover_item',
+  number_series: 'the gapless receipt, TC and invoice counters: never deleted, so a number is never issued twice',
 }

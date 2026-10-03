@@ -4,7 +4,7 @@
 // message in the school's message_log. There is no way to send a code that skips the gateway
 // (messaging-boundary.test.ts). The transports themselves (the log transport now; WhatsApp and SMS in Prompt 21) live
 // in src/messaging/transports.ts.
-import type { MessageGateway } from '../messaging/gateway'
+import type { MessageGateway, SendScope } from '../messaging/gateway'
 
 export interface OutgoingMessage {
   channel: 'sms' | 'email'
@@ -31,6 +31,9 @@ export class GatewayOtpSender implements OtpSender {
 
   async deliver(message: OutgoingMessage): Promise<void> {
     const { schoolIds, ...rest } = message
+    const [first, ...more] = schoolIds
+    // No school can be named only for a reset asked for at the root address (the gateway refuses anything else).
+    const scope: SendScope = first ? { schools: [first, ...more] } : { unscoped: 'root_password_reset' }
     await this.gateway.dispatch(
       [
         {
@@ -38,7 +41,7 @@ export class GatewayOtpSender implements OtpSender {
           recipient: message.channel === 'email' ? { email: message.to } : { phone: message.to },
         },
       ],
-      { schoolIds },
+      { scope },
     )
   }
 }

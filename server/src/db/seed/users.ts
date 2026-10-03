@@ -76,7 +76,9 @@ export async function seedSchoolUsers(
 /**
  * After a reset (the platform's demo-school reset, Prompt 11): links the people who already have accounts to their
  * roles and staff records again. Never creates an account or touches a password (the demo sign-ins are made by db:seed
- * with DEMO_STAFF_PASSWORD); people without an account are skipped. Returns how many were linked.
+ * with DEMO_STAFF_PASSWORD); people without an account are skipped. An account is linked only when it is exactly the
+ * demo person: one account matches, and it has the same phone and email (so a real person who happens to share one
+ * of the mock's numbers or addresses is never given a role at the demo school). Returns how many were linked.
  */
 export async function relinkExistingUsers(
   app: Database,
@@ -89,11 +91,12 @@ export async function relinkExistingUsers(
     const email = person.email?.toLowerCase() ?? null
     const phone = person.phone ?? null
     const found = await app
-      .select({ id: users.id })
+      .select({ id: users.id, phone: users.phone, email: users.email })
       .from(users)
       .where(sql`${users.phone} = ${phone} OR ${users.email} = ${email}`)
-    const userId = found[0]?.id
-    if (!userId) continue
+    const only = found.length === 1 ? found[0] : undefined
+    if (!only || only.phone !== phone || only.email !== email) continue
+    const userId = only.id
     await withSchool(app, schoolId, async ({ tx }) => {
       if (person.roles.length) {
         await tx

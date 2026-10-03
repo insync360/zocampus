@@ -195,14 +195,23 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
     // What onboarding (create_school) and the school's own setup wizard leave behind, as the superuser.
     await loadOnboardingFixture(db.pool, schoolId)
     const reset = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW, reset: true })
-    expect(reset.deleted).toMatchObject({ holidays: 2, message_templates: 1, number_series: 2, school_setup_steps: 2 })
-    for (const table of ['holidays', 'message_templates', 'number_series', 'school_setup_steps']) {
+    expect(reset.deleted).toMatchObject({ holidays: 2, message_templates: 1, school_setup_steps: 2 })
+    for (const table of ['holidays', 'message_templates', 'school_setup_steps']) {
       const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [schoolId])
       expect(rows[0].n, table).toBe(0)
     }
-    // The logs stay, like audit_log.
+    // The logs stay, like audit_log, and the gapless number series are never deleted.
     const { rows } = await db.pool.query('SELECT count(*)::int AS n FROM message_log WHERE school_id = $1', [schoolId])
     expect(rows[0].n).toBe(2)
+    const { rows: series } = await db.pool.query('SELECT count(*)::int AS n FROM number_series WHERE school_id = $1', [
+      schoolId,
+    ])
+    expect(series[0].n).toBe(2)
+    // app_user can't delete them at all.
+    const refused = await withSchool(app(), schoolId, ({ tx }) => tx.execute(sql`DELETE FROM number_series`)).catch(
+      (e: unknown) => e,
+    )
+    expect(refused).toBeInstanceOf(Error)
   })
 
   it('every school table is either reset or kept on purpose (a new table fails here until it is placed)', async () => {

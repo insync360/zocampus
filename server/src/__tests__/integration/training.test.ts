@@ -188,6 +188,23 @@ describe('a sandbox can never go live or be billed', () => {
     await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'setup' WHERE id = $1`, [SANDBOX_ID])
   })
 
+  it('platform_app can’t insert a school that is already a sandbox, signed, billed, in Handover or paid live', async () => {
+    const insert = (columns: string, values: string) =>
+      h.db.platformPool
+        .query(
+          `INSERT INTO schools (id, name, subdomain, ${columns}) VALUES (gen_random_uuid(), 'Forged', 'forged-${Math.random()
+            .toString(36)
+            .slice(2, 8)}', ${values})`,
+        )
+        .catch((e: unknown) => e)
+    expect(pgCode(await insert('is_training, training_of', `true, '${h.a.id}'`))).toBe('42501')
+    expect(pgCode(await insert('lifecycle_state', `'handover'`))).toBe('42501')
+    expect(pgCode(await insert('payment_mode, lifecycle_state', `'live', 'live'`))).toBe('42501')
+    expect(pgCode(await insert('billing_starts_on', `'2026-10-01'`))).toBe('42501')
+    // An ordinary new school is still fine (the seed creates the demo school live this way).
+    expect(await insert('lifecycle_state', `'live'`)).not.toBeInstanceOf(Error)
+  })
+
   it('is always in test mode: only the whitelist gets its messages', async () => {
     const sent: Transmission[] = []
     const gateway = new MessageGateway({
@@ -214,7 +231,7 @@ describe('a sandbox can never go live or be billed', () => {
           text: 'x',
         },
       ],
-      { schoolIds: [SANDBOX_ID] },
+      { scope: { schools: [SANDBOX_ID] } },
     )
     expect(result).toMatchObject({ delivered: 1, suppressed: 1, testModes: { [SANDBOX_ID]: 'training' } })
     expect(sent.map((m) => m.to)).toEqual(['+919845022187'])
@@ -223,10 +240,14 @@ describe('a sandbox can never go live or be billed', () => {
 
 describe('resetting a sandbox', () => {
   it('replaces its people, keeps a trainee who signed in (and their role), and is audited', async () => {
-    // A trainee: one of the sandbox's staff records, linked to an account with the admin role.
+    // A trainee: one of the sandbox's staff records, linked to an account with the admin role, with a document.
     const [st] = await one(`SELECT id, name FROM staff WHERE school_id = $1 AND designation = 'Office administrator'`, [
       SANDBOX_ID,
     ])
+    await h.db.pool.query(
+      `INSERT INTO staff_documents (id, school_id, staff_id, doc_type, file_name) VALUES (gen_random_uuid(), $1, $2, 'PAN card', 'pan.pdf')`,
+      [SANDBOX_ID, st.id],
+    )
     await seedSchoolUsers(
       h.appDb,
       SANDBOX_ID,
@@ -238,6 +259,8 @@ describe('resetting a sandbox', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body.deleted).toMatchObject({ students: before.length, guardians: before.length * 2 })
     expect(r.body.loaded.students).toBe(before.length)
+    // The trainee's own documents stay; only never-signed-in staff's go.
+    expect((await one('SELECT count(*)::int AS n FROM staff_documents WHERE staff_id = $1', [st.id]))[0].n).toBe(1)
     const after = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
     expect(after.filter((id) => before.includes(id))).toEqual([])
     expect(await one('SELECT user_id IS NOT NULL AS linked FROM staff WHERE id = $1', [st.id])).toEqual([
@@ -252,6 +275,17 @@ describe('resetting a sandbox', () => {
         SANDBOX_ID,
       ]),
     ).toEqual([{ action: 'school.training_sandbox_reset' }])
+  })
+
+  it('an offboarded sandbox is never reset, and frees the slot for a new one', async () => {
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'offboarded' WHERE id = $1`, [SANDBOX_ID])
+    expect((await p.owner.post(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())).status).toBe(
+      409,
+    )
+    const again = await create(h.a.id, '0192f000-0000-7000-8000-00000000aa09')
+    expect(again.status, JSON.stringify(again.body)).toBe(409) // the subdomain is still the old sandbox's
+    expect(again.body).toMatchObject({ error: { code: 'subdomain_taken' } })
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'setup' WHERE id = $1`, [SANDBOX_ID])
   })
 
   it('refuses a real school (API and database), and support', async () => {

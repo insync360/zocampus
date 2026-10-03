@@ -33,10 +33,10 @@
 --    sandbox's people (keeping trainees who have signed in, and their roles) and loads new fake people. Both refuse
 --    any school that isn't a sandbox (reset) or can't have one (create).
 -- 7. The seed's reset (db:seed -- --reset, and the platform's demo-school reset, which reuses it) deletes a school's
---    rows as app_user through RLS, but 0008's tables (holidays, message_templates, number_series, school_setup_steps)
---    had no DELETE for app_user, so a reset of a school with any of them failed (academic_years is still referenced
---    by holidays). app_user gets DELETE on them, through the same school and read-only policies as every other
---    table (as 0007 did for the student file). No route deletes them; seed.test.ts checks every school table is
+--    rows as app_user through RLS, but 0008's tables had no DELETE for app_user, so a reset of a school with holidays
+--    failed (academic_years is still referenced by them). app_user gets DELETE on holidays, message_templates and
+--    school_setup_steps, through the same school and read-only policies as every other table (as 0007 did for the
+--    student file). Never on number_series: the gapless counters survive a reset. No route deletes them; seed.test.ts checks every school table is
 --    either reset or deliberately kept.
 SET LOCAL ROLE migrator;
 
@@ -64,12 +64,36 @@ ALTER TABLE schools ADD COLUMN payment_mode_effective text GENERATED ALWAYS AS (
   CASE WHEN NOT is_training AND lifecycle_state IN ('live', 'suspended') THEN payment_mode ELSE 'test' END
 ) STORED;
 
--- One sandbox per school (also serves the foreign key).
-CREATE UNIQUE INDEX schools_training_of_idx ON schools (training_of) WHERE training_of IS NOT NULL;
+-- One open sandbox per school (an offboarded one frees the slot); the second index serves the foreign key.
+CREATE UNIQUE INDEX schools_training_of_idx ON schools (training_of)
+  WHERE training_of IS NOT NULL AND lifecycle_state <> 'offboarded';
+CREATE INDEX schools_training_of_fk_idx ON schools (training_of) WHERE training_of IS NOT NULL;
 CREATE INDEX schools_handover_signed_by_idx ON schools (handover_signed_by) WHERE handover_signed_by IS NOT NULL;
 
 -- The configured mode is the platform's to change; the effective one only the database computes.
 GRANT UPDATE (payment_mode) ON schools TO platform_app;
+
+-- platform_app keeps 0002's table-wide INSERT on schools (the seed creates the demo school live), so a new row could
+-- otherwise arrive already a sandbox, in Handover, signed, billed or paid live, skipping the functions below. Only
+-- their owner (migrator, which the SECURITY DEFINER functions run as) may write those columns on insert.
+CREATE FUNCTION schools_insert_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF current_user <> 'migrator' AND (
+    NEW.is_training OR NEW.training_of IS NOT NULL OR NEW.handover_signed_at IS NOT NULL
+    OR NEW.handover_signed_by IS NOT NULL OR NEW.billing_starts_on IS NOT NULL OR NEW.payment_mode <> 'test'
+    OR NEW.lifecycle_state = 'handover'
+  ) THEN
+    RAISE EXCEPTION 'schools: a new school starts unsigned, unbilled, in test mode and not a sandbox'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION schools_insert_guard() FROM PUBLIC;
+CREATE TRIGGER schools_insert_guard BEFORE INSERT ON schools FOR EACH ROW EXECUTE FUNCTION schools_insert_guard();
 
 -- ── 2. The lifecycle move, shared by transition_school and sign_off_handover ────────────────────────────────────────
 
@@ -90,6 +114,7 @@ DECLARE
   v_demo boolean;
   v_training boolean;
   v_signed timestamptz;
+  v_cleared int;
   v_reason text := nullif(btrim(p_reason), '');
 BEGIN
   IF p_now IS NULL OR p_actor_id IS NULL OR p_actor_type NOT IN ('platform', 'user') THEN
@@ -139,6 +164,21 @@ BEGIN
     p_school_id, jsonb_build_object('state', v_current), jsonb_build_object('state', p_to), v_reason,
     left(p_request_id, 128)
   );
+
+  -- A step back (Handover -> UAT, UAT -> Setup) means data is being fixed: the go-live checklist starts again, so a
+  -- sign-off can never rest on ticks given before the fix. Every tick stays in platform_audit.
+  IF (v_current = 'handover' AND p_to = 'uat') OR (v_current = 'uat' AND p_to = 'setup') THEN
+    DELETE FROM handover_checklist c WHERE c.school_id = p_school_id;
+    GET DIAGNOSTICS v_cleared = ROW_COUNT;
+    IF v_cleared > 0 THEN
+      INSERT INTO platform_audit (
+        id, realm, actor_type, actor_id, action, entity_type, entity_id, school_id, before, request_id
+      ) VALUES (
+        gen_random_uuid(), 'platform', p_actor_type, p_actor_id, 'school.handover_checklist_cleared', 'school',
+        p_school_id, p_school_id, jsonb_build_object('items', v_cleared), left(p_request_id, 128)
+      );
+    END IF;
+  END IF;
 END
 $$;
 
@@ -430,7 +470,8 @@ BEGIN
   IF v_parent.is_training OR v_parent.is_demo OR v_parent.lifecycle_state = 'offboarded' THEN
     RAISE EXCEPTION 'create_training_sandbox: this school can''t have a sandbox' USING ERRCODE = 'TS001';
   END IF;
-  SELECT s.id INTO v_existing FROM schools s WHERE s.training_of = p_parent_id;
+  SELECT s.id INTO v_existing FROM schools s
+   WHERE s.training_of = p_parent_id AND s.lifecycle_state <> 'offboarded';
   IF FOUND THEN
     IF v_existing = p_sandbox_id THEN
       RETURN false;
@@ -489,8 +530,9 @@ $$;
 -- fake ones. Kept: the structure (years, classes, sections, subjects, bell periods, holidays, templates, number
 -- series), the permission table, the logs (audit_log, message_log), and trainees who have signed in (staff rows
 -- linked to an account, their accepted invites and every user_roles row), so a reset doesn't lock trainees out.
--- Deleted: students and their files, guardians, enrolments, staff who never signed in and their documents, pending or
--- revoked invites, and setup progress. Errors: 42501 no enabled owner; 23503 no such school; TS003 not a sandbox.
+-- Deleted: students and their file rows, guardians, enrolments, staff who never signed in and their document rows,
+-- pending or revoked invites, and setup progress. Uploaded files themselves are not deleted (the bucket lifecycle
+-- rule, an infrastructure follow-up, expires unreferenced keys). An offboarded sandbox is never reset (TS003). Errors: 42501 no enabled owner; 23503 no such school; TS003 not a sandbox.
 -- training.test.ts checks every school table is either reset or deliberately kept.
 CREATE FUNCTION reset_training_sandbox(
   p_school_id uuid, p_platform_user_id uuid, p_request_id text, p_people jsonb, p_now timestamptz
@@ -500,6 +542,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 AS $$
 DECLARE
   v_training boolean;
+  v_state text;
   v_deleted jsonb := '{}'::jsonb;
   v_counts jsonb;
   n int;
@@ -510,11 +553,11 @@ BEGIN
     RAISE EXCEPTION 'reset_training_sandbox: an enabled platform owner is required'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT s.is_training INTO v_training FROM schools s WHERE s.id = p_school_id FOR UPDATE;
+  SELECT s.is_training, s.lifecycle_state INTO v_training, v_state FROM schools s WHERE s.id = p_school_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'reset_training_sandbox: no such school' USING ERRCODE = 'foreign_key_violation';
   END IF;
-  IF NOT v_training THEN
+  IF NOT v_training OR v_state = 'offboarded' THEN
     RAISE EXCEPTION 'reset_training_sandbox: not a training sandbox' USING ERRCODE = 'TS003';
   END IF;
 
@@ -540,7 +583,9 @@ BEGIN
    WHERE i.school_id = p_school_id
      AND (i.accepted_at IS NULL OR i.staff_id IN (SELECT st.id FROM staff st WHERE st.school_id = p_school_id AND st.user_id IS NULL));
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_invites', n);
-  DELETE FROM staff_documents WHERE school_id = p_school_id;
+  DELETE FROM staff_documents d
+   WHERE d.school_id = p_school_id
+     AND d.staff_id IN (SELECT st.id FROM staff st WHERE st.school_id = p_school_id AND st.user_id IS NULL);
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_documents', n);
   UPDATE sections SET class_teacher_id = NULL
    WHERE school_id = p_school_id
@@ -566,7 +611,8 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['holidays', 'message_templates', 'number_series', 'school_setup_steps'] LOOP
+  -- Never number_series: its counters keep receipt, TC and invoice numbers gapless, so nothing may delete them.
+  FOREACH t IN ARRAY ARRAY['holidays', 'message_templates', 'school_setup_steps'] LOOP
     EXECUTE format(
       'CREATE POLICY %I ON %I FOR DELETE TO app_user USING (school_id = (SELECT app_school_id()))', t || '_school_delete', t
     );

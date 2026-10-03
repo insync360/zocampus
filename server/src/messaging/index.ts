@@ -20,5 +20,5 @@ export function createMessaging(config: Config, log: Logger, clock: Clock, db: D
   return { gateway: new MessageGateway({ db, transport, log, now: () => clock.now() }), outbox }
 }
 
-export { MessageGateway, type OutboundMessage, type SendResult } from './gateway'
+export { MessageGateway, OutboundRefusedError, type OutboundMessage, type SendResult, type SendScope } from './gateway'
 export { DevOutbox, type OutboxEntry } from './outbox'

@@ -11,10 +11,15 @@
 // then writes one message_log row per message (recipient masked, no content) in the school, after the delivery
 // attempts, so the row says what really happened (delivered, suppressed or failed).
 //
-// A message about a person tied to several schools (a parent asking for a code at the root address) is checked against
-// each of them: it is delivered if any school would deliver it, and logged in each. A message with no school at all
-// (a password reset asked for at the root address, where nobody can say which school) is delivered and written to the
-// server log only.
+// The scope is explicit and checked here, not trusted:
+//   - { schools: [one] }: the usual case; the only one allowed for anything but a sign-in or reset code.
+//   - { schools: [several] }: a sign-in or reset code for a person tied to several schools (a parent at the root
+//     address): delivered if any of them would deliver it, and logged in each.
+//   - { unscoped: 'root_password_reset' }: a staff password reset asked for at the root address, where no school can
+//     be named. Only reset codes; delivered (the person asked for their own reset) and written to the server log only.
+//     messaging-boundary.test.ts allows it in auth/otp-sender.ts alone.
+// A test message (purpose test_message) must find every school in test mode when it is dispatched, or nothing is sent:
+// the platform's check before it can't race a school going live.
 import { sql } from 'drizzle-orm'
 import {
   outboundDecision,
@@ -47,12 +52,20 @@ export interface OutboundMessage {
   schoolName?: string
 }
 
+export type SendScope = { schools: readonly [string, ...string[]] } | { unscoped: 'root_password_reset' }
+
 export interface SendOptions {
-  /** The schools the message is about (usually one). Empty: no school can be named (see above). */
-  schoolIds: readonly string[]
+  scope: SendScope
   /** Groups the rows of one send in message_log (the platform's test message). */
   batchId?: string
 }
+
+/** The scope doesn't fit the messages (a wiring bug), or a test message found a school not in test mode. */
+export class OutboundRefusedError extends Error {
+  override name = 'OutboundRefusedError'
+}
+
+const AUTH_PURPOSES: readonly MessagePurpose[] = ['sign_in_code', 'reset_code']
 
 export interface SendResult {
   delivered: number
@@ -96,8 +109,24 @@ export class MessageGateway {
   }
 
   private async dispatchNow(messages: readonly OutboundMessage[], options: SendOptions): Promise<SendResult> {
-    const schoolIds = [...new Set(options.schoolIds)]
+    const { scope } = options
+    if ('unscoped' in scope) {
+      if (scope.unscoped !== 'root_password_reset' || messages.some((m) => m.purpose !== 'reset_code')) {
+        throw new OutboundRefusedError('only a reset code may go out without a school')
+      }
+    } else if (!Array.isArray(scope.schools) || scope.schools.length === 0) {
+      throw new OutboundRefusedError('a message needs its school')
+    }
+    const schoolIds = 'schools' in scope ? [...new Set(scope.schools)] : []
+    if (schoolIds.length > 1 && messages.some((m) => !AUTH_PURPOSES.includes(m.purpose))) {
+      throw new OutboundRefusedError('only sign-in and reset codes may name several schools')
+    }
     const policies = await Promise.all(schoolIds.map((id) => this.policyOf(id)))
+    // Checked now, against the state read for this very dispatch: a test message never reaches a school that isn't in
+    // test mode, even if it went live after the platform planned the message.
+    if (messages.some((m) => m.purpose === 'test_message') && policies.some((p) => p.testMode === null)) {
+      throw new OutboundRefusedError('a test message goes only to a school in test mode')
+    }
     const result: SendResult = {
       delivered: 0,
       suppressed: 0,
@@ -106,7 +135,7 @@ export class MessageGateway {
     }
     const outcomes: { message: OutboundMessage; status: MessageStatus }[] = []
     for (const message of messages) {
-      // No school: nothing to guard against (see above). Otherwise any school that would deliver it.
+      // Unscoped (a root-address reset, checked above): delivered. Otherwise any school that would deliver it.
       const deliver =
         policies.length === 0 ||
         policies.some(

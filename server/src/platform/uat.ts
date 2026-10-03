@@ -22,7 +22,7 @@ import type { PlatformTx } from '../db/school-scope'
 import { decodeCursor, encodeCursor } from '../http/cursor'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
-import type { MessageGateway, OutboundMessage } from '../messaging/gateway'
+import { OutboundRefusedError, type MessageGateway, type OutboundMessage } from '../messaging/gateway'
 import { requireOwner } from './onboarding'
 
 export const DEFAULT_TEST_MESSAGE = 'This is a test message from {school} on School OS. Please ignore it.'
@@ -85,7 +85,16 @@ export async function sendTestMessage(
   now: Date,
 ): Promise<TestMessageResult> {
   const batchId = uuidv7(now.getTime())
-  const sent = await gateway.dispatch(plan.messages, { schoolIds: [schoolId], batchId })
+  let sent
+  try {
+    sent = await gateway.dispatch(plan.messages, { scope: { schools: [schoolId] }, batchId })
+  } catch (error) {
+    // The school left test mode after the plan (went live): nothing was sent.
+    if (error instanceof OutboundRefusedError) {
+      throw new AppError('conflict', 'The school is no longer in test mode: nothing was sent.')
+    }
+    throw error
+  }
   return {
     batchId,
     recipients: plan.messages.length,

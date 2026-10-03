@@ -115,6 +115,22 @@ describe('the sign-off (school)', () => {
     expect(pgCode(elsewhere)).toBe('42501')
   })
 
+  it('a step back to UAT clears the checklist, so a sign-off never rests on ticks from before a data fix', async () => {
+    await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'handover' WHERE id = $1`, [h.c.id])
+    for (const item of HANDOVER_ITEMS) expect((await tick(item, true, p.owner, h.c.id)).status).toBe(200)
+    const back = await p.owner.post(`/api/platform/schools/${h.c.id}/transitions`, { to: 'uat' }, idem())
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM handover_checklist WHERE school_id = $1', [
+      h.c.id,
+    ])
+    expect(rows[0].n).toBe(0)
+    const { rows: audit } = await h.db.pool.query(
+      `SELECT before FROM platform_audit WHERE school_id = $1 AND action = 'school.handover_checklist_cleared'`,
+      [h.c.id],
+    )
+    expect(audit).toEqual([{ before: { items: 6 } }])
+  })
+
   it('the admin confirms with the school’s name, and the school goes live with the date, signer and billing start', async () => {
     expect((await signOff(admin.browser, 'Some Other School')).status).toBe(400)
     // 2 October 2026, 10:00 IST in the harness clock (+ the TOTP steps the sign-ins advanced).

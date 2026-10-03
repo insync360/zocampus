@@ -6,7 +6,7 @@ import { LIFECYCLE_STATES } from '@shared/lifecycle'
 import type { PlatformSchoolSettingsView } from '@shared/onboarding'
 import type { SchoolStatus } from '@shared/platform'
 import { effectivePaymentMode, type MessageLogPage, type TestMessageResult } from '@shared/uat'
-import { MessageGateway, type OutboundMessage } from '../../messaging/gateway'
+import { MessageGateway, OutboundRefusedError, type OutboundMessage } from '../../messaging/gateway'
 import type { Transmission, Transport } from '../../messaging/transports'
 import { paymentModeFor } from '../../payments/mode'
 import { withSchool } from '../../db/school-scope'
@@ -73,7 +73,7 @@ describe('the outbound gateway', () => {
     await setWhitelist(h, h.a.id, ['+919845022187'], ['qa@school.in'])
     const result = await gateway.dispatch(
       [sms('+919845022187'), sms('+919000000001'), email('QA@school.in'), email('parent@gmail.com')],
-      { schoolIds: [h.a.id] },
+      { scope: { schools: [h.a.id] } },
     )
     expect(result).toMatchObject({ delivered: 2, suppressed: 2, failed: 0, testModes: { [h.a.id]: 'uat' } })
     expect(sent.map((m) => m.to)).toEqual(['+919845022187', 'QA@school.in'])
@@ -125,16 +125,19 @@ describe('the outbound gateway', () => {
 
   it('Handover is still test mode', async () => {
     await setState(h, h.a.id, 'handover')
-    const result = await gateway.dispatch([sms('+919000000001')], { schoolIds: [h.a.id] })
+    const result = await gateway.dispatch([sms('+919000000001')], { scope: { schools: [h.a.id] } })
     expect(result).toMatchObject({ delivered: 0, suppressed: 1, testModes: { [h.a.id]: 'handover' } })
     expect(sent).toEqual([])
   })
 
   it('a school not in test mode is unaffected: everything delivered, logged without a test mode', async () => {
+    const invite = (m: OutboundMessage): OutboundMessage => ({ ...m, purpose: 'invite', text: undefined, link: 'x' })
     for (const state of ['setup', 'live', 'suspended'] as const) {
       sent.length = 0
       await setState(h, h.b.id, state)
-      const result = await gateway.dispatch([sms('+919000000002'), email('x@y.in')], { schoolIds: [h.b.id] })
+      const result = await gateway.dispatch([invite(sms('+919000000002')), invite(email('x@y.in'))], {
+        scope: { schools: [h.b.id] },
+      })
       expect(result, state).toMatchObject({ delivered: 2, suppressed: 0 })
       expect(sent).toHaveLength(2)
     }
@@ -150,23 +153,61 @@ describe('the outbound gateway', () => {
       log: h.runtime.deps.log,
       now: () => h.runtime.clock.now(),
     })
-    expect(await failing.dispatch([sms('+919000000003')], { schoolIds: [h.b.id] })).toMatchObject({ failed: 1 })
+    const invite = { ...sms('+919000000003'), purpose: 'invite' as const }
+    expect(await failing.dispatch([invite], { scope: { schools: [h.b.id] } })).toMatchObject({ failed: 1 })
     expect((await messageLog(h, h.b.id)).map((r) => r.status)).toEqual(['failed'])
   })
 
-  it('a message about several schools is delivered if any would deliver it, and logged in each', async () => {
+  it('a sign-in code about several schools is delivered if any would deliver it, and logged in each', async () => {
     await setState(h, h.a.id, 'uat')
-    const result = await gateway.dispatch([sms(h.sharedPhone)], { schoolIds: [h.a.id, h.c.id] })
+    const code = { ...sms(h.sharedPhone), purpose: 'sign_in_code' as const, text: undefined, code: '123456' }
+    const result = await gateway.dispatch([code], { scope: { schools: [h.a.id, h.c.id] } })
     expect(result.delivered).toBe(1)
     expect(await messageLog(h, h.a.id)).toHaveLength(1)
     expect(await messageLog(h, h.c.id)).toHaveLength(1)
     // Both in test mode, not whitelisted: suppressed, logged in both.
     await setState(h, h.c.id, 'uat')
     sent.length = 0
-    expect(await gateway.dispatch([sms(h.sharedPhone)], { schoolIds: [h.a.id, h.c.id] })).toMatchObject({
+    expect(await gateway.dispatch([code], { scope: { schools: [h.a.id, h.c.id] } })).toMatchObject({
       suppressed: 1,
     })
     expect(sent).toEqual([])
+  })
+})
+
+describe('the gateway’s scope is checked, not trusted', () => {
+  it('refuses a message without a school, except a reset code at the root address', async () => {
+    const none = await gateway
+      .dispatch([sms('+919000000005')], { scope: { schools: [] as unknown as [string] } })
+      .catch((e: unknown) => e)
+    expect(none).toBeInstanceOf(OutboundRefusedError)
+    const unscoped = await gateway
+      .dispatch([sms('+919000000005')], { scope: { unscoped: 'root_password_reset' } })
+      .catch((e: unknown) => e)
+    expect(unscoped).toBeInstanceOf(OutboundRefusedError)
+    const reset = { ...sms('+919000000005'), purpose: 'reset_code' as const, code: '654321' }
+    expect(await gateway.dispatch([reset], { scope: { unscoped: 'root_password_reset' } })).toMatchObject({
+      delivered: 1,
+    })
+    expect(sent.map((m) => m.to)).toEqual(['+919000000005'])
+  })
+
+  it('anything but a code names exactly one school (a UAT school can’t borrow a live one’s policy)', async () => {
+    await setState(h, h.a.id, 'uat')
+    const r = await gateway
+      .dispatch([sms('+919000000006')], { scope: { schools: [h.a.id, h.b.id] } })
+      .catch((e: unknown) => e)
+    expect(r).toBeInstanceOf(OutboundRefusedError)
+    expect(sent).toEqual([])
+    expect(await messageLog(h, h.a.id)).toEqual([])
+  })
+
+  it('a test message is refused when the school is not in test mode at dispatch (it went live meanwhile)', async () => {
+    // b is live: the platform's earlier check would have said UAT, the gateway re-reads and refuses.
+    const r = await gateway.dispatch([sms('+919000000007')], { scope: { schools: [h.b.id] } }).catch((e: unknown) => e)
+    expect(r).toBeInstanceOf(OutboundRefusedError)
+    expect(sent).toEqual([])
+    expect(await messageLog(h, h.b.id)).toEqual([])
   })
 })
 

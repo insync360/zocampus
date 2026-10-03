@@ -15,8 +15,7 @@ const SRC = fileURLToPath(new URL('..', import.meta.url))
 const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
   {
     name: 'imports the transports',
-    pattern:
-      /from\s+['"][^'"]*\/transports['"]|import\(\s*['"][^'"]*\/transports['"]\s*\)|require\(\s*['"][^'"]*\/transports['"]/,
+    pattern: /(from\s+|import\(\s*|require\(\s*)['"][^'"]*\/transports(\.[cm]?[jt]s)?['"]/,
     allowed: ['messaging/gateway.ts', 'messaging/index.ts'],
   },
   {
@@ -58,10 +57,29 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
           'expo-server-sdk',
           'node-apn',
           '@parse\\/node-apn',
+          'resend',
+          'postmark',
+          'mailgun(\\.js)?',
+          '@mailchimp\\/[\\w-]+',
+          'sib-api-v3-sdk',
+          '@getbrevo\\/[\\w-]+',
         ].join('|') +
         String.raw`)(\/[^'"]*)?['"]`,
     ),
     allowed: ['messaging/transports.ts'],
+  },
+  {
+    // A raw HTTP call to a messaging provider's API.
+    name: 'calls a messaging provider’s API',
+    pattern:
+      /graph\.facebook\.com|api\.twilio\.com|api\.msg91\.com|control\.msg91\.com|api\.gupshup\.io|api\.sendgrid\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.resend\.com|fcm\.googleapis\.com|api\.push\.apple\.com|email\.[a-z0-9-]+\.amazonaws\.com|sns\.[a-z0-9-]+\.amazonaws\.com|api\.kaleyra\.io|api\.exotel\.com|api\.textlocal\.in/,
+    allowed: ['messaging/transports.ts'],
+  },
+  {
+    // Only a root-address password reset may go out without naming a school (the gateway checks it too).
+    name: 'sends without a school',
+    pattern: /\bunscoped\s*:/,
+    allowed: ['auth/otp-sender.ts', 'messaging/gateway.ts'],
   },
 ]
 
@@ -103,11 +121,20 @@ describe('the outbound message gateway is the only way out', () => {
     expect(bad(`import nodemailer from "nodemailer"`)).toHaveLength(1)
     expect(bad(`const sns = require('@aws-sdk/client-sns')`)).toHaveLength(1)
     expect(bad(`import admin from 'firebase-admin/messaging'`)).toHaveLength(1)
+    expect(bad(`import { LogTransport } from '../messaging/transports.js'`)).toHaveLength(1)
+    expect(bad(`import { Resend } from 'resend'`)).toHaveLength(1)
+    expect(bad(`await fetch('https://graph.facebook.com/v20.0/123/messages', opts)`)).toEqual([
+      'routes/circulars.ts: calls a messaging provider’s API',
+    ])
+    expect(bad(`await fetch('https://control.msg91.com/api/v5/flow', opts)`)).toHaveLength(1)
+    expect(bad(`gateway.dispatch(m, { scope: { unscoped: 'root_password_reset' } })`)).toEqual([
+      'routes/circulars.ts: sends without a school',
+    ])
   })
 
   it('leaves ordinary code alone', () => {
     const fine = (source: string) => violations('routes/circulars.ts', source)
-    expect(fine(`await deps.messaging.gateway.dispatch(messages, { schoolIds: [id] })`)).toEqual([])
+    expect(fine(`await deps.messaging.gateway.dispatch(messages, { scope: { schools: [id] } })`)).toEqual([])
     expect(fine(`import { createMessaging } from '../messaging'`)).toEqual([])
     expect(fine(`// the transports module is the gateway's alone`)).toEqual([])
     expect(fine(`import { S3Client } from '@aws-sdk/client-s3'`)).toEqual([])
