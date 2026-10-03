@@ -155,6 +155,7 @@ const kn: Translation<typeof en> = {
   'fees.instalments': 'ಕಂತುಗಳು',
   'fees.paidCount': '{total} ರಲ್ಲಿ {paid} ಪಾವತಿಯಾಗಿದೆ',
   'fees.paidOn': '{date} ರಂದು ಪಾವತಿ · {receipt}',
+  'fees.paidOnNoReceipt': '{date} ರಂದು ಪಾವತಿ',
   'fees.partPaid': '{paid} ಪಾವತಿ · {left} ಬಾಕಿ · {date} ರೊಳಗೆ',
   'fees.dueOn': '{date} ರೊಳಗೆ ಪಾವತಿಸಬೇಕು',
   'fees.payNow': 'ಈಗ ಪಾವತಿಸಿ',

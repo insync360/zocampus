@@ -161,6 +161,7 @@ export default {
   'fees.instalments': 'Instalments',
   'fees.paidCount': '{paid} of {total} paid',
   'fees.paidOn': 'Paid {date} · {receipt}',
+  'fees.paidOnNoReceipt': 'Paid {date}',
   'fees.partPaid': '{paid} paid · {left} left · due {date}',
   'fees.dueOn': 'Due {date}',
   'fees.payNow': 'Pay now',

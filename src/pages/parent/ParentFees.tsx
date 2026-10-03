@@ -252,7 +252,9 @@ function ParentFees() {
                       </p>
                       <p className="text-xs text-ink3">
                         {paid
-                          ? t('fees.paidOn', { date: inst.paidOn ? dayMonth(inst.paidOn) : '', receipt: inst.receiptNo ?? '' })
+                          ? inst.receiptNo
+                            ? t('fees.paidOn', { date: inst.paidOn ? dayMonth(inst.paidOn) : '', receipt: inst.receiptNo })
+                            : t('fees.paidOnNoReceipt', { date: inst.paidOn ? dayMonth(inst.paidOn) : '' })
                           : partPaid
                             ? t('fees.partPaid', { paid: formatINR(inst.paidAmount ?? 0), left: formatINR(remaining), date: dayMonth(inst.dueDate) })
                             : t('fees.dueOn', { date: dayMonth(inst.dueDate) })}

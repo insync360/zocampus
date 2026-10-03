@@ -511,6 +511,8 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
     bank: meta.bank && !bank.trim() ? 'Enter the bank name.' : '',
   }
   const valid = !errors.amount && !errors.reference && !errors.bank
+  // More than is due is refused by the server too (no advances at the counter yet): say so as it's typed.
+  const overDue = amount > account.due
   const chips: [string, number][] = next && nextAmount !== account.due ? [[next.name, nextAmount], ['Full due', account.due]] : [['Full due', account.due]]
 
   async function submit(e: FormEvent) {
@@ -555,13 +557,13 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
               autoComplete="off"
               value={amountText}
               onChange={(e) => setAmountText(e.target.value.replace(/\D/g, '').slice(0, 7))}
-              aria-invalid={Boolean(touched && errors.amount)}
+              aria-invalid={Boolean((touched || overDue) && errors.amount)}
               aria-describedby="collect-amount-hint"
               className="h-12 pl-8 text-lg font-bold tabular-nums"
             />
           </div>
           <p id="collect-amount-hint" className="min-h-4 text-xs text-ink3">
-            {touched && errors.amount ? <span className="font-medium text-bad">{errors.amount}</span> : amount ? amountInWords(amount) : ''}
+            {(touched || overDue) && errors.amount ? <span className="font-medium text-bad">{errors.amount}</span> : amount ? amountInWords(amount) : ''}
           </p>
           <div className="flex flex-wrap gap-2">
             {chips.map(([label, value]) => (
@@ -654,7 +656,7 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
       </div>
 
       <footer className="border-t border-line px-5 py-4">
-        <Button type="submit" size="lg" className="w-full" disabled={saving}>
+        <Button type="submit" size="lg" className="w-full" disabled={saving || overDue}>
           Collect {amount ? formatINR(amount) : ''}
         </Button>
       </footer>

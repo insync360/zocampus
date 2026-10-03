@@ -72,21 +72,27 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
   const payment = given ? (getPaymentById(given.id) ?? given) : undefined
   const party = payment ? receiptParty(payment) : undefined
   const guardian = payment ? getGuardiansOf(payment.studentId)[0] : undefined
-  const [cancelling, setCancelling] = useState<{ reason: string; key: string; touched: boolean } | null>(null)
+  const [cancelling, setCancelling] = useState<{ reason: string; key: string; touched: boolean; failed?: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  // The server's rule (COUNTER_LIMITS.minReason characters, trimmed), checked here first.
   const reasonError =
-    cancelling && cancelling.reason.trim().length < COUNTER_LIMITS.minReason ? 'Say why the receipt is cancelled.' : ''
+    cancelling && cancelling.reason.trim().length < COUNTER_LIMITS.minReason
+      ? `Give a reason of at least ${COUNTER_LIMITS.minReason} characters.`
+      : ''
+  const shownError = cancelling?.touched ? reasonError || cancelling.failed || '' : ''
 
   async function confirmCancel() {
-    if (!payment || !cancelling) return
-    setCancelling({ ...cancelling, touched: true })
-    if (reasonError || saving) return
+    if (!payment || !cancelling || saving) return
+    setCancelling({ ...cancelling, touched: true, failed: undefined })
+    if (reasonError) return
     setSaving(true)
     try {
       await cancelReceipt(payment.id, cancelling.reason, cancelling.key)
       toast.success('Receipt cancelled', { description: `${payment.receiptNo} · the amount is back on the account` })
       setCancelling(null)
     } catch (error) {
+      // Shown beside the reason as well as in a toast, so a refusal is never silent.
+      setCancelling((c) => (c ? { ...c, touched: true, failed: actionErrorMessage(error) } : c))
       toast.error('Could not cancel the receipt', { description: actionErrorMessage(error) })
     } finally {
       setSaving(false)
@@ -117,7 +123,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
             </Button>
             <Button variant="destructive" onClick={() => void confirmCancel()} disabled={saving}>
               <Ban />
-              Cancel receipt
+              {saving ? 'Cancelling…' : 'Cancel receipt'}
             </Button>
           </>
         ) : (
@@ -180,14 +186,17 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 rows={2}
                 autoFocus
                 value={cancelling.reason}
-                onChange={(e) => setCancelling({ ...cancelling, reason: e.target.value.slice(0, COUNTER_LIMITS.reason) })}
+                onChange={(e) => setCancelling({ ...cancelling, reason: e.target.value.slice(0, COUNTER_LIMITS.reason), failed: undefined })}
                 placeholder="e.g. Collected against the wrong student"
-                aria-invalid={Boolean(cancelling.touched && reasonError)}
+                aria-invalid={Boolean(shownError)}
+                aria-describedby="cancel-reason-hint"
               />
-              {cancelling.touched && reasonError ? (
-                <p className="text-xs font-medium text-bad">{reasonError}</p>
+              {shownError ? (
+                <p id="cancel-reason-hint" role="alert" className="text-xs font-medium text-bad">
+                  {shownError}
+                </p>
               ) : (
-                <p className="text-xs text-ink3">
+                <p id="cancel-reason-hint" className="text-xs text-ink3">
                   The amount goes back on the account. The receipt stays, marked cancelled, and its number is never used again.
                 </p>
               )}

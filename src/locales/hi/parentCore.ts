@@ -155,6 +155,7 @@ const hi: Translation<typeof en> = {
   'fees.instalments': 'किस्तें',
   'fees.paidCount': '{total} में से {paid} चुकाई',
   'fees.paidOn': '{date} को चुकाई · {receipt}',
+  'fees.paidOnNoReceipt': '{date} को चुकाई',
   'fees.partPaid': '{paid} चुकाया · {left} बाकी · {date} तक देय',
   'fees.dueOn': '{date} तक देय',
   'fees.payNow': 'अभी चुकाएँ',
