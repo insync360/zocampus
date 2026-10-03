@@ -21,7 +21,15 @@ environment's resources only:
 | (only if the buckets use a KMS key) | `kms:Decrypt`, `kms:GenerateDataKey`                                             | the keys in `kms_key_arns`                                                 |
 | Promote (production)                | `s3:GetObject`                                                                   | `promote_from_bucket_name`: only `server/server-*.tgz` and `app/app-*.tgz` |
 
-The database migration step (Prompts 3 and 4) will add its own permissions here when it stops being a no-op.
+| Migrate (when `migrate` is set) | `rds-db:connect` | `migrate.db_user_arn`: the `migrator` database user only |
+| Migrate: the tunnel | `ssm:StartSession` (with `ssm:SessionDocumentAccessCheck`) | `migrate.tunnel_document_arn`, and instances tagged `migrate.instance_tags` |
+| Migrate: where the database is | `ssm:GetParameters` | `migrate.parameter_arns` (`DB_HOST`, `DB_PORT`, `DB_NAME`) |
+| Migrate: close its session | `ssm:TerminateSession` | this account's sessions tagged `aws:ssmmessages:session-id` like `${aws:userid}*` (its own, AWS's documented form for assumed roles) |
+| Migrate: its data channel | `ssmmessages:OpenDataChannel` | `arn:aws:ssm:*:*:session/${aws:userid}-*` (as in AWS's current Session Manager policy examples) |
+
+**The migrate step** (`scripts/deploy/migrate-remote.sh`) runs the release's `dist/migrate.js` on the runner as `migrator`, signed in with an IAM token this role signs, through an SSM port-forwarding session on one app server. Sessions can only use the Session document whose destination is fixed to the database: with `ssm:SessionDocumentAccessCheck`, a `StartSession` without a document (a shell, `SSM-SessionManagerRunShell`) would need its own grant, which the role doesn't have, and the role has no `ssm:SendCommand`. The role can never read the RDS master password; the first migration, which creates the roles, is run once by an operator (`docs/backend/deploy.md`). The variable's validation refuses a `db_user_arn` that isn't `.../migrator`.
+
+**The trade-off:** this role can run DDL as `migrator` (the owner of every table) whenever it can open a session, so a stolen deploy-role session could change the schema. That role could already ship arbitrary server code; it stays trusted only by jobs in its GitHub environment (`main` only, production behind reviewers), and the tunnel works only while an app server runs.
 
 ## Trust: `subject_mode`
 

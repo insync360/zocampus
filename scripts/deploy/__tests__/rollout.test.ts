@@ -79,7 +79,25 @@ case "$url" in
 esac
 `
 
-function setup(opts: { current?: string; desired?: string; refreshStatus?: string } = {}) {
+// Stores server-<sha>.tgz in the fake deploy bucket, with or without the RDS CA bundle.
+function storeRelease(state: string, sha: string, withCerts: boolean) {
+  const pkg = join(state, `pkg-${sha.slice(0, 4)}`)
+  mkdirSync(join(pkg, 'dist'), { recursive: true })
+  writeFileSync(join(pkg, 'dist', 'index.js'), '')
+  if (withCerts) {
+    mkdirSync(join(pkg, 'certs'))
+    writeFileSync(join(pkg, 'certs', 'rds-global-bundle.pem'), '-----BEGIN CERTIFICATE-----\n')
+  }
+  const r = spawnSync(BASH, ['-c', `tar -czf s3/${BUCKET}/server/server-${sha}.tgz -C pkg-${sha.slice(0, 4)} .`], {
+    cwd: state,
+    encoding: 'utf8',
+  })
+  expect(r.status, r.stderr).toBe(0)
+}
+
+function setup(
+  opts: { current?: string; desired?: string; refreshStatus?: string; archives?: Record<string, boolean> } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'rollout-'))
   const bin = join(dir, 'bin')
   const state = join(dir, 'state')
@@ -96,6 +114,8 @@ function setup(opts: { current?: string; desired?: string; refreshStatus?: strin
   if (opts.current) writeFileSync(join(state, 's3', BUCKET, 'server', 'current'), `${opts.current}\n`)
   if (opts.refreshStatus) writeFileSync(join(state, 'refresh_status'), `${opts.refreshStatus}\n`)
   writeFileSync(join(dir, 'log'), '')
+  // Release archives in the fake bucket: by default OLD is a build that signs in with IAM (a valid revert target).
+  for (const [sha, withCerts] of Object.entries(opts.archives ?? { [OLD]: true })) storeRelease(state, sha, withCerts)
 
   const run = (script: string, args: string[], env: Record<string, string> = {}) => {
     // The fakes go first on PATH from inside bash: Git for Windows' bash.exe launcher prepends its own bin
@@ -123,7 +143,7 @@ function setup(opts: { current?: string; desired?: string; refreshStatus?: strin
     return existsSync(path) ? readFileSync(path, 'utf8') : null
   }
   const starts = () => (existsSync(join(state, 'starts')) ? Number(readFileSync(join(state, 'starts'), 'utf8')) : 0)
-  return { run, log, current, starts, object }
+  return { run, log, current, starts, object, state }
 }
 
 const isPointerWrite = (line: string) =>
@@ -318,5 +338,58 @@ describe.runIf(canRun)('smoke.sh release check', () => {
       SMOKE_ATTEMPTS: '1',
     })
     expect(r.code).toBe(1)
+  })
+})
+
+describe.runIf(canRun)('release.sh compatible (no rollback to a build from before IAM sign-in)', () => {
+  it('accepts a release that ships the RDS CA bundle', () => {
+    const t = setup({ archives: { [NEW]: true } })
+    const r = t.run('release.sh', ['compatible', BUCKET, NEW])
+    expect(r.code, r.out).toBe(0)
+    expect(r.out).toContain('signs in to the database with IAM tokens')
+  })
+
+  it('refuses a release from before IAM sign-in (no certs/ in its archive)', () => {
+    const t = setup({ archives: { [OLD]: false } })
+    const r = t.run('release.sh', ['compatible', BUCKET, OLD])
+    expect(r.code).toBe(1)
+    expect(r.out).toContain(`release ${OLD} predates RDS IAM sign-in`)
+  })
+
+  it('fails when the archive is missing, and on a malformed sha', () => {
+    const t = setup({ archives: {} })
+    expect(t.run('release.sh', ['compatible', BUCKET, NEW]).code).toBe(1)
+    expect(t.run('release.sh', ['compatible', BUCKET, 'nope']).code).toBe(2)
+  })
+})
+
+describe.runIf(canRun)('recover-rollout.sh never reverts to a build from before IAM sign-in', () => {
+  it('skips the revert and the rollback refresh, cancels the running refresh, and fails', () => {
+    const t = setup({ current: NEW, refreshStatus: 'InProgress', archives: { [OLD]: false } })
+    const r = t.run('recover-rollout.sh', [ASG, BUCKET, OLD, '100', '200', 'true'])
+    expect(r.code).toBe(1)
+    expect(r.out).toContain(`Not reverting to ${OLD}`)
+    expect(t.current()).toBe(NEW)
+    expect(t.log().some(isPointerWrite)).toBe(false)
+    expect(t.log().some((l) => l.startsWith('aws autoscaling cancel-instance-refresh'))).toBe(true)
+    expect(t.starts()).toBe(0)
+  })
+})
+
+describe('deploy.yml', () => {
+  const workflow = readFileSync(
+    fileURLToPath(new URL('../../../.github/workflows/deploy.yml', import.meta.url)),
+    'utf8',
+  )
+
+  it('checks a rollback target with release.sh compatible, right after release.sh check', () => {
+    expect(workflow).toMatch(
+      /release\.sh check "\$DEPLOY_BUCKET" "\$SHA"\n\s*# [^\n]*\n\s*bash scripts\/deploy\/release\.sh compatible "\$DEPLOY_BUCKET" "\$SHA"/,
+    )
+  })
+
+  it('runs the migrate step as a separate unprivileged user', () => {
+    expect(workflow).toContain('MIGRATE_RUN_AS: school-os-migrate')
+    expect(workflow).toMatch(/useradd --system[^\n]*"\$MIGRATE_RUN_AS"/)
   })
 })

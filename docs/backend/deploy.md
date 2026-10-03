@@ -37,7 +37,7 @@ never appears in the workflows: every AWS value comes from GitHub environment va
       - `rollback`: production's own stored copy.
 
       For `build` and `promote`, the archives are then stored in this environment's deploy bucket.
-   4. **Migrate**: a marked no-op until Prompts 3 and 4 (see "Migrations" below). It runs for `build` and `promote`, never for `rollback`.
+   4. **Migrate** (see "Migrations" below): `scripts/deploy/migrate-remote.sh` runs this release's `dist/migrate.js` as `migrator` through an SSM tunnel to the private database. It runs for `build` and `promote`, never for `rollback`, before anything switches to the new build. When no app server is running (staging outside 09:00–21:00 IST) it fails the deploy here, before `server/current` changes.
    5. Upload the React build's content-hashed files under `assets/` to the app bucket, with `Cache-Control: public, max-age=31536000, immutable`. Nothing references them yet, so users still get the old app.
    6. Write the sha to `server/current` and append a line to `server/history`.
    7. **Roll the servers.** Start an Auto Scaling **instance refresh**, launch before terminate, and wait up to 30 minutes for it.
@@ -91,7 +91,10 @@ Everything lives in the environment's **deploy bucket** (Terraform output `deplo
 package.json      # server/package.json ("type": "module")
 dist/index.js     # esbuild bundle of server/src (npm run server:build)
 dist/index.js.map
-node_modules/     # production dependencies of the server workspace only (npm ci --omit=dev), built on linux/arm64
+dist/migrate.js   # the migrate step (SQL migrations embedded), run by scripts/deploy/migrate-remote.sh
+certs/rds-global-bundle.pem   # the RDS CA bundle (DB_SSL_CA); packaging fails without it
+node_modules/     # production dependencies of the server workspace only (npm ci --omit=dev), built on linux/arm64;
+                  # pure JavaScript (packaging fails on a native addon), so the x64 deploy runner can run migrate.js
 REVISION          # the sha
 ```
 
@@ -103,7 +106,7 @@ REVISION          # the sha
    - Any error (access denied, network) is retried 5 times and then **fails the boot**. An instance never goes healthy on the placeholder while a release may exist.
 2. **Read the sha** and check it is 40 lowercase hex characters.
 3. **Download** `server/server-<sha>.tgz`, extract it to `/opt/school-os/releases/<sha>`, and check that `dist/index.js` and `package.json` exist and that `REVISION` equals the sha.
-4. **Write `/etc/school-os/env`** (mode 0600) from Parameter Store `/school-os/<env>/app/*` (`NODE_ENV`, `PORT`, `DATABASE_URL` without a password, `FILES_BUCKET`, ...), **plus `RELEASE_SHA=<sha>`** (or `placeholder`).
+4. **Write `/etc/school-os/env`** (mode 0600) from Parameter Store `/school-os/<env>/app/*` (`NODE_ENV`, `PORT`, `DB_AUTH=iam` and the other `DB_*` settings, `FILES_BUCKET`, ...; there is no database password), **plus `RELEASE_SHA=<sha>`** (or `placeholder`).
 5. **Start the release.** Point `/opt/school-os/current` at it and restart `school-os.service` (`node --enable-source-maps /opt/school-os/current/dist/index.js`, as the `schoolos` user, `Restart=always`).
 6. **Wait** up to 120 s for `GET /api/health` on `PORT`. The load balancer's target group checks the same path every 15 s, and the Auto Scaling group uses those (ELB) health checks with a 300 s grace period. That is what the instance refresh waits on.
 
@@ -122,7 +125,7 @@ Until Prompt 3 adds the Hono app and this endpoint, create both GitHub environme
 
 **Apply Terraform before the first deploy of the Prompt 3 server (important).** From Prompt 3 the server refuses to start with `NODE_ENV=production` (staging included) unless Parameter Store has `/school-os/<env>/app/TRUSTED_PROXY_HOPS` and `/school-os/<env>/app/IP_HASH_SECRET`; both come from `infra/modules/params` (`IP_HASH_SECRET` is a generated SecureString that never enters plan or state). Run `terraform apply` in `infra/envs/staging` (and later `infra/envs/production`) **before** the first deploy of that server version. Otherwise the new instances exit at boot with "Invalid configuration", fail `/api/health`, and the instance refresh rolls back. Instances read the parameters only at boot, so a later rotation (`ip_hash_secret_version`) takes effect at the next instance refresh.
 
-**The Migrate step (from Prompt 3).** The release ships `dist/migrate.js`: `node dist/migrate.js`, run as the migration role, applies the SQL migrations and then creates or upgrades pg-boss's schema, queues and schedules. Until the Migrate step runs it, `/api/health/ready` reports `migrations` and `jobs` as `fail` (liveness is unaffected).
+**The Migrate step.** The release ships `dist/migrate.js`, which applies the SQL migrations and then creates or upgrades pg-boss's schema, queues and schedules. The deploy workflow runs it (see "Migrations" below). Until it has run, `/api/health/ready` reports `migrations` and `jobs` as `fail` (liveness is unaffected).
 
 **Instances read `server/current` only at boot.** A deploy changes it and then replaces every instance with an instance refresh; nothing on a running instance polls it.
 
@@ -148,6 +151,7 @@ Until Prompt 3 adds the Hono app and this endpoint, create both GitHub environme
 | `CLOUDFRONT_DOMAIN` | `cloudfront_domain` (host name only, e.g. `d123.cloudfront.net` or the staging domain) |
 | `AWS_REGION` | optional, defaults to `ap-south-1` |
 | `SKIP_API_SMOKE` | **emergency only**, normally unset. `true` skips the `/api/health` release check; a deploy made that way is never marked verified, so it can't be promoted. |
+| `DB_TUNNEL_DOCUMENT` | optional, defaults to `school-os-<environment>-db-tunnel` (Terraform output `db_tunnel_document`), the SSM Session document the Migrate step tunnels through. |
 
 ### `production`
 
@@ -222,14 +226,69 @@ node scripts/deploy/blackout-check.mjs --override "payment outage fix"   # exit 
 
 Exit codes: 0 allowed, 1 blackout, 2 bad input. Tests: `scripts/deploy/__tests__/blackout-check.test.ts`, run by `npm test`.
 
-## Migrations (Prompts 3 and 4)
+## Migrations
 
-The deploy job has a marked **Migrate** step, a no-op for now, placed before any server switches to the new build. When migrations arrive:
+The deploy job's **Migrate the database** step runs before any server switches to the new build:
 
-- They must be expand-only for the release being deployed (expand, migrate, then contract in a later release), so the build still running, and any rollback target, keep working.
-- The database is in private subnets and the runner cannot reach it, so the step must run them inside the VPC, under a **separate, migration-only role** (decided in Prompt 4). The app instances' role deliberately cannot read the RDS master secret. Its IAM permissions are added in the same change.
-- Database connections should use `sslmode=verify-full` with the RDS CA bundle (the current `DATABASE_URL` says `sslmode=require`).
+```sh
+bash scripts/deploy/migrate-remote.sh release/server-<sha>.tgz <environment> --as migrator
+```
+
+1. It extracts the release archive on the runner and reads `DB_HOST`, `DB_PORT` and `DB_NAME` from `/school-os/<env>/app/`.
+2. It picks one `InService` instance of the Auto Scaling group (the tunnel needs the SSM agent, not a healthy API: during the switch to IAM the API may not reach the database yet) and opens an **SSM port-forwarding session** through it with the Session document `school-os-<env>-db-tunnel` (`infra/modules/database`), whose destination is fixed to the database's endpoint on 5432: `127.0.0.1:<port>` on the runner reaches the database.
+3. It mints an **RDS IAM token** for `migrator` with `aws rds generate-db-auth-token` (signed locally by the deploy role; valid 15 minutes for new connections) into a file only the migrate process can read, re-mints it every 10 minutes while the migration runs (`TOKEN_REFRESH_SECONDS`), and runs the release's own `dist/migrate.js` on the runner with `MIGRATION_DB_AUTH=password` and `MIGRATION_DB_PASSWORD_FILE`, which it reads for each new connection. Every token is `::add-mask::`ed in the job log.
+   - **In the deploy workflow node runs as a separate unprivileged user**, `school-os-migrate` (created by the step if missing; `MIGRATE_RUN_AS`), through `sudo` with only the allowlisted variables: no `AWS_*`, no `ACTIONS_ID_TOKEN_REQUEST_*` (GitHub's OIDC request credentials), a throwaway `HOME`. As another user it can't read the job's environment through `/proc` or trace its processes, and the script refuses to run if that user can read `$GITHUB_ENV`.
+   - **On an operator's laptop** (no `MIGRATE_RUN_AS`), node runs as the operator with the same allowlisted environment. That prevents accidental use of the operator's credentials by the AWS SDK; it is not a boundary against deliberately hostile code, which as the same user could read the operator's files. Run releases you trust.
+   - A rejected sign-in (`28P01`/`28000`) makes migrate.js log a checklist (IAM auth applied, the role exists, `rds-db:connect`, the token's host and port). TLS is verified end to end against the database's real host name with the CA bundle from the archive (`DB_TUNNEL_HOST`/`DB_TUNNEL_PORT` move only the TCP connection), so the instance in the middle relays encrypted bytes and never sees the token.
+4. It closes the session: it kills the plugin it started (on Git Bash with `taskkill /F /T /PID`, warning if that fails), then calls `ssm:TerminateSession` on its own session (a warning if it can't; the session ends anyway once the plugin is gone). Exit 3 means no app server was running (staging outside 09:00–21:00 IST, when its database is stopped too): the deploy fails there, before `server/current` changes, and nothing was deployed. Re-run it during office hours.
+
+Rules:
+
+- Migrations must be expand-only for the release being deployed (expand, migrate, then contract in a later release), so the build still running, and any rollback target, keep working.
 - Rollbacks never run migrations backwards.
+- The runner needs Node 22 (the step sets it up) and the AWS Session Manager plugin, which the workflow installs pinned (1.2.835.0) and checks against a recorded sha256.
+- **Rollbacks never go to a build from before IAM sign-in**: `release.sh compatible` refuses any release whose archive lacks `certs/rds-global-bundle.pem` (it would have no way to sign in to the database).
+- On Git Bash, the script turns off MSYS path conversion (`MSYS_NO_PATHCONV=1`), which would otherwise turn `/school-os/...` parameter names into Windows paths. The other deploy scripts pass no `/`-prefixed names and run only on Linux runners.
+
+**Why this path, and its trade-off.** The app servers hold no migration rights at all: their role can sign in only as `app_user` (always under row-level security) and can't read the master password, so a compromised app server can't run DDL. The alternatives were a `migrator` login on the instance role, used by a one-shot systemd unit before the API starts (simplest, but then every app server could run DDL as the owner of every table, at any time), or SSM Run Command on an instance with credentials passed in for the run (the token or temporary keys would then sit on the instance and in the command's history). With the tunnel, the migration rights sit with the deploy role only: it may sign in as `migrator`, start sessions with the database-only document on this environment's app servers (never a shell: `ssm:SessionDocumentAccessCheck`, and no `ssm:SendCommand`), and read the three `DB_*` parameters. A stolen deploy-role session could therefore change the schema; that role could already ship arbitrary server code, it is trusted only by jobs in the GitHub environment (`main` only, production behind reviewers), and the tunnel only works while an app server runs.
+
+### The first migration (once per environment)
+
+Migration 0002 creates the database roles (`migrator`, `app_user`, `platform_app`), which needs a user with `CREATEROLE`: the RDS master user. Until it has run, `migrator` doesn't exist and the deploy's Migrate step fails at sign-in (before anything is deployed). An operator runs it once, from their own machine, with their own AWS credentials (the deploy role can't read the master password):
+
+```sh
+# Needs: bash (Git Bash on Windows), Node 22, the AWS CLI v2 and the Session Manager plugin
+# (https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
+export AWS_PROFILE=zocampus && aws sso login
+npm ci && npm run server:build
+bash scripts/deploy/package-server.sh "$(git rev-parse HEAD)" release      # release/server-<sha>.tgz
+# While the environment is up (staging: 09:00-21:00 IST), with an app server InService:
+bash scripts/deploy/migrate-remote.sh "release/server-$(git rev-parse HEAD).tgz" staging --as master
+# Then check that migrator signs in with IAM (it should report "database is up to date"):
+bash scripts/deploy/migrate-remote.sh "release/server-$(git rev-parse HEAD).tgz" staging
+```
+
+`--as master` reads the secret ARN from `/school-os/<env>/infra/db_master_secret_arn` and the password from Secrets Manager, passes it to `migrate.js` in its environment only (never printed or written), and signs in over the same verified TLS. 0002 grants `rds_iam` to the three roles (so from then on they can sign in only with IAM tokens) and makes the master user a member of `migrator`. Run it from the commit that is about to be deployed (or any later one); the deploy's own Migrate step then finds the database up to date.
+
+### Switching an environment to IAM sign-in (the change that added all this)
+
+The change is safe in any order: Parameter Store keeps the old `DATABASE_URL` for one release cycle (the old build still boots with it; the new build ignores it with a warning), and the new `DB_*` parameters mean nothing to the old build. What has to come first is the database: **IAM authentication must be on and the roles must exist** before the new build can sign in. Terraform can only modify RDS while the instance is running (staging: 09:00–21:00 IST).
+
+**Staging:**
+
+1. `terraform apply` in `infra/envs/staging` (`apply_immediately = true`): IAM database authentication on, the `DB_*` parameters, `rds-db:connect` for `app_user` on the instance role, the tunnel document, the deploy role's migrate permissions. Wait until `aws rds describe-db-instances --db-instance-identifier school-os-staging` shows `DBInstanceStatus: available`, `IAMDatabaseAuthenticationEnabled: true` and no `PendingModifiedValues`.
+2. The first migration (`--as master`, above), then the check as `migrator`.
+3. Push `main`: `deploy-staging.yml` runs the Migrate step (up to date) and rolls the instances onto the new build.
+4. Check `https://<staging domain>/api/health/ready`: `200` with `database`, `migrations` and `jobs` all `ok`.
+
+**Production runbook** (`apply_immediately = false`, so RDS changes wait for the maintenance window, Mon 02:30–03:00 IST; production applies need the user's approval):
+
+1. Apply `infra/envs/production`. The parameters, IAM policies and tunnel document take effect at once and are harmless to the running build. The RDS change is queued: `PendingModifiedValues` shows `IAMDatabaseAuthentication`.
+2. Wait for the maintenance window to apply it, then confirm `IAMDatabaseAuthenticationEnabled: true` and no `PendingModifiedValues`. (To do it sooner, run `aws rds modify-db-instance --db-instance-identifier school-os-production --enable-iam-database-authentication --apply-immediately` inside the deploy window; it needs no reboot, and Terraform's state then matches. That's the user's call.)
+3. The first migration against production (`--as master`), then the check as `migrator`, inside the deploy window.
+4. Promote the IAM build to production (it must be staging's verified build). Its Migrate step finds the database up to date.
+5. Check `/api/health/ready` on production. Do not roll back to a release from before this change (`release.sh compatible` refuses it). Note that the automatic rollback after a failed rollout (`recover-rollout.sh`) goes back to the previous release unconditionally, which for this first IAM promotion is a pre-IAM build: it boots (the kept `DATABASE_URL`) but can't sign in, so fix forward rather than relying on it.
+6. One release later, remove `DATABASE_URL` (the TODO in `infra/modules/params/main.tf`).
 
 ## Time limits
 

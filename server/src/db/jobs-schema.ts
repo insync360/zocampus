@@ -11,6 +11,8 @@
 // The API starts pg-boss with migrate: false and reindex: false, so app_user needs no DDL rights.
 import type pg from 'pg'
 import { JOB_SCHEDULES, migrateJobs, type JobSchedule } from '../jobs'
+import { withOptions, type DbConnection } from './connection'
+import { resolveTarget } from './pool'
 import { ROLES } from './roles'
 
 const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/
@@ -22,19 +24,21 @@ const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/
  */
 export const APP_JOB_FUNCTIONS = ['create_queue', 'job_now'] as const
 
-/** A connection string whose sessions run as migrator (SET ROLE at connect: the user must be a member). */
-export function asMigrator(connectionString: string): string {
-  const url = new URL(connectionString)
-  const options = url.searchParams.get('options')
-  url.searchParams.set('options', `${options ? `${options} ` : ''}-c role=${ROLES.migrator}`)
-  return url.toString()
+/**
+ * A connection whose sessions run as migrator (SET ROLE at connect: the user must be a member; a no-op when the user
+ * is migrator itself, as on AWS after the first migration).
+ */
+export function asMigrator(target: string | DbConnection): DbConnection {
+  const connection = typeof target === 'string' ? { connectionString: target } : target
+  return withOptions(connection, `-c role=${ROLES.migrator}`)
 }
 
 export interface InstallJobsOptions {
   /** The migration connection (a superuser locally, the RDS master or migrator on AWS). */
   admin: pg.Pool
-  /** The same database as `admin`, for pg-boss's own connections; they run as migrator. */
-  connectionString: string
+  /** The same database as `admin` (a URL, or the same connection), for pg-boss's own connections, as migrator. */
+  connectionString?: string
+  connection?: DbConnection
   schema?: string
   jobs?: readonly JobSchedule[]
   /** Tests inject a failing migrate step; normally Prompt 3's migrateJobs. */
@@ -44,6 +48,7 @@ export interface InstallJobsOptions {
 export async function installJobs({
   admin,
   connectionString,
+  connection,
   schema = 'pgboss',
   jobs = Object.values(JOB_SCHEDULES),
   migrate = migrateJobs,
@@ -92,7 +97,12 @@ export async function installJobs({
 
     // pg-boss's own install or upgrade, queues and schedules, as migrator. The schema exists by now.
     try {
-      await migrate({ connectionString: asMigrator(connectionString), jobs, schema, createSchema: false })
+      await migrate({
+        connection: asMigrator(resolveTarget({ connectionString, connection })),
+        jobs,
+        schema,
+        createSchema: false,
+      })
       // Objects from before the default privileges above (an install by an earlier build).
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident} TO ${ROLES.app}`)
       await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA ${ident} TO ${ROLES.app}`)

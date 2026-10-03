@@ -5,7 +5,8 @@
 # Every AWS value comes from the GitHub environment's variables (no account ids in this file):
 #   AWS_DEPLOY_ROLE_ARN, AWS_REGION (optional, default ap-south-1), APP_BUCKET, DEPLOY_BUCKET, ASG_NAME,
 #   CLOUDFRONT_DISTRIBUTION_ID, CLOUDFRONT_DOMAIN, PROMOTE_FROM_BUCKET (production: staging's deploy bucket),
-#   SKIP_API_SMOKE (optional, emergency only: 'true' skips /api/health, and the deploy is then never marked verified).
+#   SKIP_API_SMOKE (optional, emergency only: 'true' skips /api/health, and the deploy is then never marked verified),
+#   DB_TUNNEL_DOCUMENT (optional: the SSM Session document for the migrate step; default school-os-<env>-db-tunnel).
 name: Deploy
 
 on:
@@ -220,6 +221,8 @@ jobs:
               fi
             fi
             bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$SHA"
+            # Never back to a build from before RDS IAM sign-in: it can't sign in to the database any more.
+            bash scripts/deploy/release.sh compatible "$DEPLOY_BUCKET" "$SHA"
             kind=rollback
           elif [[ "$MODE" == "build" || "$MODE" == "promote" ]]; then
             kind=deploy
@@ -298,13 +301,52 @@ jobs:
           tar -xzf "release/app-$SHA.tgz" -C app-dist
           test -f app-dist/index.html
 
-      # MIGRATE (no-op until Prompts 3 and 4). Migrations will run here, before any server switches to the new build,
-      # and must stay expand-only so the build still running keeps working. The database is private, so this step
-      # will run them inside the VPC (for example SSM Run Command on an app instance); its IAM permissions are added
-      # to infra/modules/github-oidc in the same change. A rollback never runs migrations backwards.
-      - name: Migrate (no-op until Prompt 3/4)
+      # MIGRATE: before any server switches to the new build (migrations are expand-only, so the build still running
+      # keeps working). The database is private, so scripts/deploy/migrate-remote.sh opens an SSM port-forwarding
+      # session through one running app server, using the Session document whose destination is fixed to the
+      # database, and runs this release's dist/migrate.js here as `migrator`, signed in with an RDS IAM token from this
+      # role (TLS verified end to end against the RDS CA bundle in the archive). The app servers never hold migration
+      # rights. The first migration (which creates the roles) is run once by an operator as the master user:
+      # docs/backend/deploy.md, "The first migration". A rollback never runs migrations backwards.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         if: inputs.mode != 'rollback'
-        run: echo "::notice::No database migrations yet. Prompt 3/4 fills in this step."
+        with:
+          node-version: 22
+
+      # The AWS Session Manager plugin, pinned: version 1.2.835.0 (AWS's "latest" on 3 Oct 2026) and the sha256 of its
+      # ubuntu_64bit .deb as downloaded that day. To upgrade, download the new version's .deb, check it, and update
+      # both values together.
+      - name: Install the Session Manager plugin (pinned, checksum-verified)
+        if: inputs.mode != 'rollback'
+        env:
+          SMP_VERSION: 1.2.835.0
+          SMP_SHA256: 7c6dcad12518571cc7959a713e6a8ae1bdf6ed66fd9bee37dc189e39ca58ae03
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/session-manager-plugin.deb" \
+            "https://s3.amazonaws.com/session-manager-downloads/plugin/$SMP_VERSION/ubuntu_64bit/session-manager-plugin.deb"
+          echo "$SMP_SHA256  $RUNNER_TEMP/session-manager-plugin.deb" | sha256sum --check --strict
+          sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          session-manager-plugin --version
+
+      - name: Migrate the database
+        if: inputs.mode != 'rollback'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          TARGET: ${{ inputs.environment }}
+          DB_TUNNEL_DOCUMENT: ${{ vars.DB_TUNNEL_DOCUMENT }}
+          # migrate.js (the release's code) runs as this unprivileged user, through sudo with an allowlisted
+          # environment, so it can't read this job's AWS credentials or OIDC request token (scripts/deploy/migrate-remote.sh).
+          MIGRATE_RUN_AS: school-os-migrate
+        run: |
+          if ! id -u "$MIGRATE_RUN_AS" >/dev/null 2>&1; then
+            sudo useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$MIGRATE_RUN_AS"
+          fi
+          status=0
+          bash scripts/deploy/migrate-remote.sh "release/server-$SHA.tgz" "$TARGET" --as migrator || status=$?
+          if [[ "$status" == 3 ]]; then
+            echo "::error::No running app server to reach the database through (staging runs 09:00-21:00 IST). Nothing was deployed; re-run this deploy while the environment is up."
+          fi
+          exit "$status"
 
       - name: Upload the app's hashed assets (not live until index.html changes)
         run: bash scripts/deploy/publish-app.sh assets app-dist "$APP_BUCKET"

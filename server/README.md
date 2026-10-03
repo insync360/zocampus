@@ -56,9 +56,14 @@ problem (never the values). Empty values count as unset.
 
 | Variable                                              | Default                                   | Meaning                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                        | required                                  | `postgres://` connection string for **`app_user`** (the API and jobs; RLS applies)                                                                                                                                                                                    |
-| `PLATFORM_DATABASE_URL`                               | unset                                     | **`platform_app`**, for `/api/platform/*` (`withPlatform`) and `db:seed`. Optional until the platform console (Prompt 7)                                                                                                                                              |
-| `MIGRATION_DATABASE_URL`                              | unset                                     | the migration user; read by `db:migrate` / `dist/migrate.js` only, never by the API. Falls back to `DATABASE_URL` with a warning                                                                                                                                      |
+| `DB_AUTH`                                             | `password`                                | how the API signs in to Postgres: `password` uses `DATABASE_URL` (local, CI, tests); **`iam`** (AWS) uses RDS IAM tokens and the `DB_*` settings below, with no password anywhere                                                                                     |
+| `DATABASE_URL`                                        | required with `password`                  | `postgres://` connection string for **`app_user`** (the API and jobs; RLS applies). Ignored, with a warning, with `DB_AUTH=iam`                                                                                                                                       |
+| `PLATFORM_DATABASE_URL`                               | unset                                     | **`platform_app`**, for `/api/platform/*` (`withPlatform`) and `db:seed`. Optional until the platform console (Prompt 7). Ignored, with a warning, with `DB_AUTH=iam` (use `DB_PLATFORM_USER`)                                                                        |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`                       | required with `iam` (port `5432`)         | the RDS endpoint (a host name: TLS is verified against it, so never an IP), port and database                                                                                                                                                                         |
+| `DB_USER`, `DB_PLATFORM_USER`                         | required with `iam` / unset               | the roles the API signs in as with IAM tokens: `app_user`, and `platform_app` once the platform console needs it. `migrator` is refused                                                                                                                               |
+| `DB_SSL_CA`                                           | required with `iam`                       | the CA bundle the database's certificate must chain to: `/opt/school-os/current/certs/rds-global-bundle.pem` on the servers (`server/certs/`, shipped in every release)                                                                                               |
+| `AWS_REGION`                                          | required with `iam`                       | the region IAM tokens are signed for (`ap-south-1`)                                                                                                                                                                                                                   |
+| `MIGRATION_DATABASE_URL`                              | unset                                     | the migration user locally; read by `db:migrate` / `dist/migrate.js` only, never by the API. Falls back to `DATABASE_URL` with a warning (never with `DB_AUTH=iam`). On AWS the migrate step uses `MIGRATION_DB_*` instead (below)                                    |
 | `NODE_ENV`                                            | `development`                             | `development`, `test` or `production`                                                                                                                                                                                                                                 |
 | `PORT`                                                | `3000`                                    | HTTP port                                                                                                                                                                                                                                                             |
 | `LOG_LEVEL`                                           | `info`                                    | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                                                                                                                                |
@@ -71,8 +76,19 @@ problem (never the values). Empty values count as unset.
 | `TEST_APP_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL` | `app_user`, `platform_app` on the test db | the roles the integration tests run the app as                                                                                                                                                                                                                        |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
-`TRUSTED_PROXY_HOPS` and the generated `IP_HASH_SECRET` in Parameter Store, without which the server refuses to start
-in production (staging included). See `docs/backend/deploy.md`.
+`TRUSTED_PROXY_HOPS`, the generated `IP_HASH_SECRET` and the `DB_*` settings in Parameter Store, without which the
+server refuses to start in production (staging included), and run the first migration. See `docs/backend/deploy.md`.
+
+**The migrate step's own settings** (`src/db/migration-settings.ts`, read by `db:migrate` and `dist/migrate.js` only):
+`MIGRATION_DATABASE_URL` locally; on AWS `MIGRATION_DB_AUTH=password` with `MIGRATION_DB_USER` and
+`MIGRATION_DB_PASSWORD` or `MIGRATION_DB_PASSWORD_FILE` (read again for each new connection). `scripts/deploy/migrate-remote.sh`
+gives migrator a token file that it re-mints with `aws rds generate-db-auth-token` every 10 minutes (so the release's
+code never holds AWS credentials, and a long migration never connects with an expired token), and the RDS master
+user's password for the one-time first migration. In the deploy workflow node runs as a separate unprivileged user;
+on a laptop it runs as the operator with an allowlisted environment, which prevents accidents, not hostile code. (`MIGRATION_DB_AUTH=iam` signs a token in-process with the
+process's own AWS credentials; the deploy workflow doesn't use it.) Both take the host from `DB_HOST`, `DB_PORT`,
+`DB_NAME` and `DB_SSL_CA`, and `DB_TUNNEL_HOST` / `DB_TUNNEL_PORT` when the TCP connection goes through a local SSM
+tunnel (TLS is still verified against `DB_HOST`). `scripts/deploy/migrate-remote.sh` sets all of these.
 
 ## Endpoints
 
@@ -233,11 +249,11 @@ over the rest of the event (`beforeSend`).
 
 ## Database roles
 
-| Role           | Used by                                                         | Can                                                                                                                                                                                                                                                                |
-| -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `migrator`     | migrations (the migration user acts as it; LOGIN for IAM later) | owns every table, function and type; runs migrations' DDL (`SET LOCAL ROLE migrator`). Has an all-rows policy on every school table, so data migrations and dumps see every school (as the owner it could drop any policy anyway). Not a superuser, no `BYPASSRLS` |
-| `app_user`     | the API and jobs (`DATABASE_URL`)                               | DML on school tables, always through RLS; only `SELECT` and `INSERT` on `audit_log`; its own school's profile; DML on `idempotency_keys`, `rate_limit_counters` and pg-boss's tables; `SELECT` on `schema_migrations` (readiness). No DDL anywhere                 |
-| `platform_app` | `/api/platform/*` (`PLATFORM_DATABASE_URL`)                     | `SELECT` on every school table across schools; creates `schools` and updates their profile, subdomain and lifecycle (never `id` or `created_at`); adds `audit_log` entries marked `actor_type = 'platform'`. No other writes to school data                        |
+| Role           | Used by                                                                    | Can                                                                                                                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrator`     | migrations (locally the superuser acts as it; on AWS it signs in with IAM) | owns every table, function and type; runs migrations' DDL (`SET LOCAL ROLE migrator`). Has an all-rows policy on every school table, so data migrations and dumps see every school (as the owner it could drop any policy anyway). Not a superuser, no `BYPASSRLS` |
+| `app_user`     | the API and jobs (`DATABASE_URL`)                                          | DML on school tables, always through RLS; only `SELECT` and `INSERT` on `audit_log`; its own school's profile; DML on `idempotency_keys`, `rate_limit_counters` and pg-boss's tables; `SELECT` on `schema_migrations` (readiness). No DDL anywhere                 |
+| `platform_app` | `/api/platform/*` (`PLATFORM_DATABASE_URL`)                                | `SELECT` on every school table across schools; creates `schools` and updates their profile, subdomain and lifecycle (never `id` or `created_at`); adds `audit_log` entries marked `actor_type = 'platform'`. No other writes to school data                        |
 
 Migration 0002 creates the three roles if they don't exist (roles are cluster-wide), refuses to continue if any of
 them is a superuser or has `BYPASSRLS`, and grants `rds_iam` to each only when that role exists (on RDS, not
@@ -351,19 +367,32 @@ reload leaves the school as it was; it also clears `schools.settings`. The `scho
 `audit_log` stay. Staff document rows carry
 an S3 key, but there are no real files. Money is stored in paise (`basic_pay_paise`) and phones in E.164.
 
-## Infrastructure notes (for the infrastructure follow-up; `infra/` is unchanged)
+## Signing in to the database on AWS
 
-- **App servers connect as `app_user` with RDS IAM auth tokens**, never a stored password. The instance role needs
-  `rds-db:connect` for `app_user` (and `platform_app`), and the pool needs a password function that generates tokens
-  (`@aws-sdk/rds-signer`, a new dependency that isn't added yet). `infra/modules/params` already writes a
-  password-less `DATABASE_URL` for `app_user`; `PLATFORM_DATABASE_URL` needs adding the same way.
-- **Migrations run as the migration user from a dedicated migration path** (decided with the infra follow-up). The
-  first run of 0002 must be by a user that can create roles (the RDS master user); after that, `migrator` itself can
-  run migrations with IAM auth. `dist/migrate.js` reads `MIGRATION_DATABASE_URL` (falling back to `DATABASE_URL`, with
-  a warning, until that exists). The app servers must never hold the migration credentials.
-- **TLS:** node-postgres 8.23 treats `sslmode=require` as `verify-full`, and the RDS CA isn't in Node's trust store.
-  Ship the RDS global CA bundle with the release and connect with `sslmode=verify-full&sslrootcert=<path>`, or set
-  `NODE_EXTRA_CA_CERTS` in the systemd unit.
+`src/db/connection.ts` turns the settings into what each `pg.Pool` (and pg-boss's own pool) takes:
+
+- **IAM tokens, no passwords.** With `DB_AUTH=iam` the pool's `password` is a function that returns an RDS IAM token:
+  a SigV4-presigned `connect` request (valid 15 minutes) signed locally by `@aws-sdk/rds-signer` with the instance
+  role's credentials (no API call). Each pool (the API's, the health check's, pg-boss's, the platform pool) has its
+  own provider, which reuses a token for 2 minutes and then signs a new one; concurrent connects share one signing,
+  and a failed signing isn't cached. When Postgres rejects a token (`28P01`, or `28000` from RDS's PAM check) the
+  provider drops it, so the next connection signs afresh: the pools build their clients with a `pg.Client` subclass
+  (`clientDroppingRejectedTokens`, passed as pg's `Client` option, which pg-boss's pool honours too). RDS checks `rds-db:connect` when a connection opens, so open connections are
+  unaffected by token expiry. `@aws-sdk/rds-signer` (pinned 3.1146.0) and its dependencies are pure JavaScript;
+  `scripts/deploy/package-server.sh` fails if a native addon ever appears in the release.
+- **Verified TLS.** `ssl: { ca, rejectUnauthorized: true }` with `ca` from `DB_SSL_CA` (the RDS global bundle,
+  `server/certs/README.md`); node-postgres sets the TLS server name from the host, so the certificate must name
+  `DB_HOST` (libpq's `verify-full`). Through a tunnel (`127.0.0.1`) the server name is set to `DB_HOST` explicitly.
+  The CA file is read at startup, so a missing bundle stops the server before it listens. Tests run node-postgres
+  against a local TLS server with test-only certificates (`src/__tests__/fixtures/tls/`): a good chain and name pass,
+  a foreign CA and a wrong host name fail.
+- **Roles.** The instance role may sign in as `app_user` only (`infra/modules/compute`); `platform_app` gets its
+  grant and `DB_PLATFORM_USER` when the platform console (Prompt 7) uses it. Migrations run as `migrator` from the
+  deploy workflow through an SSM tunnel (`scripts/deploy/migrate-remote.sh`, `docs/backend/deploy.md`); the first
+  run of 0002 is by the RDS master user, once, by an operator. The app servers never hold migration rights.
+- **Connect timeouts:** 2 s for the API's pools and pg-boss in the app (fail fast when the database is down); 15 s
+  for the migrate step's pool and pg-boss's migrate pool, which connect through an SSM tunnel from outside AWS.
+- Locally nothing changes: `DB_AUTH` is unset and the URLs in `.env` carry the passwords.
 - pg-boss runs in the API with `reindex: false` (REINDEX needs ownership, which `app_user` doesn't have). Index
   upkeep for the job tables is a follow-up for the migrate step or an ops job, as `migrator`.
 - `db:migrate` creates the `pgboss` schema only when it is missing, so a later run as `migrator` (which has no

@@ -110,3 +110,21 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "db_connect_arns" {
+  description = <<-EOT
+    rds-db:connect resources the app servers may sign in as with IAM tokens:
+    arn:aws:rds-db:<region>:<account>:dbuser:<DbiResourceId>/<user>. app_user (and platform_app once the server uses
+    it). Never migrator or the master user: migrations run from the deploy workflow, not on the app servers.
+  EOT
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for arn in var.db_connect_arns :
+      can(regex("^arn:[a-z-]+:rds-db:[a-z0-9-]+:[0-9]{12}:dbuser:db-[A-Z0-9]+/(app_user|platform_app)$", arn))
+    ])
+    error_message = "db_connect_arns may only name the app_user or platform_app database users of one instance (never migrator)."
+  }
+}

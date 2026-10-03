@@ -45,6 +45,12 @@ variable "environments" {
                                  jobs may assume the role. Default ["deploy.yml"], the reusable deploy workflow.
       promote_from_bucket_name   Optional: another environment's deploy bucket whose release archives this role may
                                  read (production promotes the exact bytes staging verified).
+      migrate                    Optional: lets the deploy job run the migrate step (scripts/deploy/migrate-remote.sh)
+                                 through an SSM tunnel to the private database:
+                                   db_user_arn          rds-db:connect resource for the migrator database user
+                                   tunnel_document_arn  the SSM Session document that forwards to the database only
+                                   instance_tags        tags an app server must carry to be tunnelled through
+                                   parameter_arns       Parameter Store parameters holding DB_HOST, DB_PORT, DB_NAME
   EOT
   type = map(object({
     app_bucket_name            = string
@@ -54,12 +60,28 @@ variable "environments" {
     kms_key_arns               = optional(list(string), [])
     allowed_workflows          = optional(list(string), ["deploy.yml"])
     promote_from_bucket_name   = optional(string)
+    migrate = optional(object({
+      db_user_arn         = string
+      tunnel_document_arn = string
+      instance_tags       = map(string)
+      parameter_arns      = list(string)
+    }))
   }))
   default = {}
 
   validation {
     condition     = alltrue([for name in keys(var.environments) : can(regex("^[A-Za-z0-9_-]+$", name))])
     error_message = "Environment names may only contain letters, digits, - and _ (they become part of the IAM role name)."
+  }
+
+  validation {
+    # The deploy role signs in as migrator only, and tunnels only through instances it can name by tag.
+    condition = alltrue([
+      for cfg in values(var.environments) : cfg.migrate == null || (
+        endswith(cfg.migrate.db_user_arn, "/migrator") && length(cfg.migrate.instance_tags) > 0
+      )
+    ])
+    error_message = "migrate.db_user_arn must be the migrator database user, and migrate.instance_tags must not be empty."
   }
 }
 
