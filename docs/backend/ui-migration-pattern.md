@@ -95,9 +95,10 @@ must survive a dropped connection. What later modules can reuse:
 - **The offline queue** (`src/data/attendance/queue.ts`): a write that gets no answer (offline, a network error, a 5xx,
   `idempotency_in_progress`, 401/429) is saved in IndexedDB with the `Idempotency-Key` it was first sent with, and
   resent with that key on `online`, on every app open, when the signed-in person changes, and every 30 s while anything
-  waits (`offline.ts`, installed from `main.tsx`). Only the person who saved an entry sends it (filtered by user and
-  school, and the flush stops if the session changes mid-way). A final answer (a 409 "someone else did it", a 4xx)
-  drops the entry and tells the user. The server side is a durable key on the record (`submission_key`), so a resend
+  waits (`offline.ts`, installed from `main.tsx`). Only the person who saved an entry sends it: entries are filtered
+  by user and school, and before each send the app asks `GET /me` who the server sees behind the browser's cookie
+  (another tab may have signed someone else in). A final answer (a 409 "someone else did it", a 4xx other than CSRF)
+  drops the entry and tells the user; an entry older than a week is dropped unsent, with a notice. The server side is a durable key on the record (`submission_key`), so a resend
   after the 24-hour key store has forgotten the key still finds the first write.
 - **Pending records in selectors:** a queued submission shows through the same selectors with `pending: true`
   (`getPeriodRegister`), and `getPendingSubmission` lets a screen say "Saved on this phone, will send when online".
@@ -109,6 +110,10 @@ must survive a dropped connection. What later modules can reuse:
 - **Actions named for what they do** when the API's call shape differs from the store's: the screen called
   `saveAttendance` plus `recordAttendanceCorrection` for a correction; the API takes one call with a reason, so the
   actions are `submitAttendance` and `correctAttendance` (the mock side runs the old store actions).
+
+- **Today for real schools:** the UI's clock is the mock's (10 September 2026). Attendance uses
+  `attendanceToday()` (`src/data/attendance/today.ts`): the real IST date in an API session for any school but the
+  demo, so a real school's registers carry the real date. Other modules writing dated records should do the same.
 
 Known gaps after Prompt 13:
 

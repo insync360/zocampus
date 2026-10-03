@@ -9,7 +9,9 @@ import { useMemo } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { ApiRegister, MarkStatus } from '@shared/attendance'
 import { useDataStore } from '@/store/data'
-import { useSession } from '@/store/session'
+import { useSession, userFromMe } from '@/store/session'
+import { api, ApiError } from '@/lib/api'
+import type { MeResponse } from '@shared/auth'
 import { slotKey, useAttendanceCache } from '@/store/attendanceCache'
 import { queryClient as appQueryClient } from '@/data/queryClient'
 import { useDataSource, type DataSource } from '@/data/source'
@@ -19,7 +21,7 @@ import { apiIdOf } from '@/data/people/read'
 import { attendanceApi, type AttendanceApi } from './api'
 import { attendanceKeys, sectionApiIdOf } from './loaders'
 import { detailFrom, registerFrom } from './normalize'
-import { createSubmissionQueue, defaultQueueStore, isRetryable, type FlushOutcome, type Identity, type QueuedSubmission, type SubmissionQueue } from './queue'
+import { createSubmissionQueue, defaultQueueStore, isRetryable, type ConfirmIdentity, type FlushOutcome, type Identity, type QueuedSubmission, type SubmissionQueue } from './queue'
 
 export interface SubmitInput {
   sectionId: string
@@ -80,6 +82,20 @@ let sharedQueue: SubmissionQueue | null = null
 export function submissionQueue(): SubmissionQueue {
   sharedQueue ??= createSubmissionQueue({ store: defaultQueueStore(), send: (body, key) => attendanceApi.submit(body, key) })
   return sharedQueue
+}
+
+/**
+ * Whether the person the server sees for this browser's cookie is `who` (GET /me, mapped to the app's user id as the
+ * session store maps it). Throws when the server can't be reached.
+ */
+export async function serverSeesSamePerson(who: Identity): Promise<boolean> {
+  try {
+    const me = await api.get<MeResponse>('/v1/me')
+    return me.school.subdomain === who.school && userFromMe(me).user.id === who.userId
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return false
+    throw error
+  }
 }
 
 /** The signed-in person and school, whose saved submissions this session sends. */
@@ -145,11 +161,9 @@ export function apiActions(
         await showPending()
         return 'queued'
       }
+      let register: ApiRegister
       try {
-        const register = await api.submit(item.body, item.key)
-        ingestRegister(register)
-        await refresh()
-        return 'sent'
+        register = await api.submit(item.body, item.key)
       } catch (error) {
         if (!isRetryable(error)) throw error
         // No answer (or no good one): keep it on the phone and send it again with the same key.
@@ -157,6 +171,9 @@ export function apiActions(
         await showPending()
         return 'queued'
       }
+      ingestRegister(register)
+      await refresh()
+      return 'sent'
     },
 
     async correctAttendance(input) {
@@ -177,13 +194,20 @@ export function apiActions(
  * Sends this person's saved submissions (on reconnecting, on opening the app, and now and then while any wait), puts
  * what the API accepted into the cache, and shows what still waits. Returns what happened to each, for the toasts.
  */
-export async function flushSavedSubmissions(queue: SubmissionQueue = submissionQueue(), client: QueryClient = appQueryClient): Promise<FlushOutcome[]> {
+export async function flushSavedSubmissions(
+  queue: SubmissionQueue = submissionQueue(),
+  client: QueryClient = appQueryClient,
+  confirm: ConfirmIdentity = serverSeesSamePerson,
+): Promise<FlushOutcome[]> {
   const who = queueIdentity()
   if (!who) return []
   const generation = useAttendanceCache.getState().generation
-  const outcomes = await queue.flush(who, () => {
-    const now = queueIdentity()
-    return now?.userId === who.userId && now.school === who.school
+  const outcomes = await queue.flush(who, async (person) => {
+    // This tab's session first (cheap), then the server's view of the browser's cookie (another tab may have
+    // signed someone else in).
+    const here = queueIdentity()
+    if (here?.userId !== person.userId || here.school !== person.school) return false
+    return confirm(person)
   })
   // A sign-out or switch during the send: the answers belong to the previous person's cache, which is gone.
   if (useAttendanceCache.getState().generation !== generation) return outcomes

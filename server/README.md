@@ -799,9 +799,16 @@ date, period)`) refuses a second register for the slot: the loser gets `409 conf
   only teaches (Priya's P7 9-B, P8 8-A) can't be marked through the API yet. A scoped role gets 403 for a section or
   register outside its scope whether or not it exists; whole-school roles get 404 for a missing one; parents see no
   registers (Prompt 14 gives them their children's days).
+- **Opening her own register elsewhere** also returns that section's morning marks (the pre-fill needs them), though
+  she can't open that morning register itself.
+- **Corrections of an earlier day are locked:** a register dated before today (IST, the injected clock) is a `locked`
+  record for `can()`, so only a role that may also approve attendance (the admin) corrects it; a teacher corrects
+  today's only, as the app's "Edit (today only)". The demo school is exempt: it runs on the mock's fixed date.
 - **Idempotent replays and scope.** `idempotent()` now counts a replay as the original run's scope check
   (`src/http/idempotency.ts`): the stored answer is the same person's, produced after the check. Before, the
-  permission gate refused every replay for a scoped role with a 500, which would have broken a teacher's resend.
+  permission gate refused every replay for a scoped role with a 500, which would have broken a teacher's resend. The
+  request hash now includes a school session's active role, so a request first run as admin never replays for the
+  same person as teacher (a key in flight across this deploy answers `422 idempotency_key_reused` once).
 - **Migration 0013** (`0013_attendance.sql`; numbered at merge) adds `attendance_registers` (who submitted: their
   account, their staff record and their name as it was), `attendance_marks` (one per student per register; `app_user`
   may update only `status`) and `attendance_corrections` (append-only: no UPDATE for anyone; the changes as
@@ -813,7 +820,8 @@ date, period)`) refuses a second register for the slot: the loser gets `409 conf
   the four sections, today's (10-A 8:55, 9-B 8:50, 8-A 9:02, 6-B 9:10; Ananya absent, Kiara Agarwal on leave, the
   three absent-streak students absent), and Priya's P2 9-B (9:20) and P3 8-A (10:05): 246 registers, 9,840 marks.
   The mock's history has no times, so each section's history takes the time its class teacher marked today. A
-  re-seed keeps registers it finds (no UPDATE on registers) and puts their marks back; `--reset` deletes all three
+  re-seed keeps the registers and marks it finds (no UPDATE on registers; a corrected mark stays corrected) and adds
+  missing ones; `--reset` deletes all three
   tables first.
 
 ## The platform console and the school lifecycle (Prompt 7; PRD PLAT-2, PLAT-3, PLAT-8, PLAT-9)

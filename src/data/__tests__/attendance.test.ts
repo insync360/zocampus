@@ -89,12 +89,14 @@ function fakeServer() {
     post: async (path: string, body: SubmitRegisterBody, options?: { idempotencyKey?: string }) => {
       const key = options?.idempotencyKey ?? 'none'
       calls.push({ method: 'POST', path, body, key })
-      if (failNext > 0) {
-        failNext -= 1
-        throw new ApiError({ code: 'network_error', status: 0, message: 'offline', idempotencyKey: key })
-      }
       const replay = byKey.get(key)
-      if (replay) return replay
+      if (replay) {
+        if (failNext > 0) {
+          failNext -= 1
+          throw new ApiError({ code: 'network_error', status: 0, message: 'offline', idempotencyKey: key })
+        }
+        return replay
+      }
       const slot = `${body.sectionId}|${body.date}|${body.period ?? 0}`
       if (bySlot.has(slot)) {
         throw new ApiError({ code: 'conflict', status: 409, message: 'This register was already submitted.', details: { reason: 'already_submitted', markedBy: 'Ravi Kumar', markedAt: '13:05' } })
@@ -102,6 +104,11 @@ function fakeServer() {
       const register = toRegister(body, U(600 + bySlot.size))
       bySlot.set(slot, register)
       byKey.set(key, register)
+      // The register is made, but the answer is lost on the way back.
+      if (failNext > 0) {
+        failNext -= 1
+        throw new ApiError({ code: 'network_error', status: 0, message: 'offline', idempotencyKey: key })
+      }
       return register
     },
   } as unknown as ApiClient
@@ -114,6 +121,9 @@ function fakeServer() {
     },
   }
 }
+
+/** The server sees the same person behind the cookie. */
+const sameOnServer = async () => true
 
 const statusesFor = (absent: string[] = []) => Object.fromEntries(tenA.map((s) => [s.id, (absent.includes(s.id) ? 'absent' : 'present') as MarkStatus]))
 const submitInput = (key: string, period = 6) => ({
@@ -244,13 +254,13 @@ describe('submitting through a bad network (ATT-1)', () => {
     // the next open. Every attempt carries the same key.
     online = true
     server.failNext(1)
-    const flushes = [await flushSavedSubmissions(queue, new QueryClient())]
+    const flushes = [await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)]
     expect(flushes[0]!.map((o) => o.kind)).toEqual(['kept'])
-    flushes.push(await flushSavedSubmissions(queue, new QueryClient()))
+    flushes.push(await flushSavedSubmissions(queue, new QueryClient(), sameOnServer))
     expect(flushes[1]!.map((o) => o.kind)).toEqual(['sent'])
     // A third send (another tab, or a stale copy of the queue) replays the same key.
     await queue.save({ ...(flushes[1]![0]!.item as QueuedSubmission), attempts: 0 })
-    flushes.push(await flushSavedSubmissions(queue, new QueryClient()))
+    flushes.push(await flushSavedSubmissions(queue, new QueryClient(), sameOnServer))
     expect(flushes[2]!.map((o) => o.kind)).toEqual(['sent'])
 
     const posts = server.calls.filter((c) => c.method === 'POST')
@@ -266,7 +276,7 @@ describe('submitting through a bad network (ATT-1)', () => {
     server.failNext(1)
     const actions = apiActions(server.api, new QueryClient(), queue, () => true)
     expect(await actions.submitAttendance(submitInput('k-flaky'))).toBe('queued')
-    expect(await flushSavedSubmissions(queue, new QueryClient())).toMatchObject([{ kind: 'sent' }])
+    expect(await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)).toMatchObject([{ kind: 'sent' }])
     expect(server.registers()).toHaveLength(1)
   })
 
@@ -275,7 +285,7 @@ describe('submitting through a bad network (ATT-1)', () => {
     const actions = apiActions(server.api, new QueryClient(), queue, () => false)
     await actions.submitAttendance(submitInput('k-mine'))
     await server.api.submit({ sectionId: SECTION_10A.id, date: TODAY_ISO, period: 6, marks: [] }, 'k-theirs')
-    const outcomes = await flushSavedSubmissions(queue, new QueryClient())
+    const outcomes = await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)
     expect(outcomes).toMatchObject([{ kind: 'taken' }])
     expect(await queue.pending({ userId: 'stf-priya', school: 'aarambh' })).toEqual([])
     expect(server.registers()).toHaveLength(1)
@@ -288,7 +298,7 @@ describe('submitting through a bad network (ATT-1)', () => {
     // Someone else's, saved on this phone earlier.
     await queue.save({ ...(await (async () => ({ key: 'k-other', userId: 'stf-ravi', school: 'aarambh', createdAt: '2026-09-10T00:00:00Z', attempts: 0, label: '9-B', body: { sectionId: U(3), date: TODAY_ISO, period: 1, marks: [] }, view: { key: 'k-other', sectionId: 'sec-9b', date: TODAY_ISO, period: 1, statuses: {}, markedAt: '09:00', markedBy: 'stf-ravi' } }))()) })
     vi.spyOn(server.api, 'submit').mockRejectedValueOnce(new ApiError({ code: 'bad_request', status: 400, message: 'A register marks every student in the section once.' }))
-    const outcomes = await flushSavedSubmissions(queue, new QueryClient())
+    const outcomes = await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)
     expect(outcomes.map((o) => [o.kind, o.item.key])).toEqual([['refused', 'k-a']])
     expect((await queue.pending({ userId: 'stf-ravi', school: 'aarambh' })).map((p) => p.key)).toEqual(['k-other'])
   })
@@ -302,9 +312,37 @@ describe('submitting through a bad network (ATT-1)', () => {
       signInServer('aarambh', 'stf-ravi')
       return { ...summary(), marks: body.marks, correctionList: [] }
     })
-    await flushSavedSubmissions(queue, new QueryClient())
+    await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)
     expect(send).toHaveBeenCalledTimes(1)
     expect((await queue.pending({ userId: 'stf-priya', school: 'aarambh' })).map((p) => p.key)).toEqual(['k-2'])
+  })
+
+  it("never sends when the server sees someone else behind the cookie (another tab signed in); keeps it", async () => {
+    const { server, queue } = await opened()
+    const actions = apiActions(server.api, new QueryClient(), queue, () => false)
+    await actions.submitAttendance(submitInput('k-tab'))
+    const outcomes = await flushSavedSubmissions(queue, new QueryClient(), async () => false)
+    expect(outcomes).toEqual([])
+    expect(server.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+    expect((await queue.pending({ userId: 'stf-priya', school: 'aarambh' })).map((p) => p.key)).toEqual(['k-tab'])
+    // Can't tell (offline): kept too.
+    const offline = await flushSavedSubmissions(queue, new QueryClient(), async () => {
+      throw new ApiError({ code: 'network_error', status: 0, message: 'offline' })
+    })
+    expect(offline.map((o) => o.kind)).toEqual(['kept'])
+    expect(server.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  })
+
+  it('a submission saved more than a week ago is dropped unsent', async () => {
+    signInServer()
+    const server = fakeServer()
+    const store = new MemoryQueueStore()
+    const queue = createSubmissionQueue({ store, send: (b, k) => server.api.submit(b, k), now: () => Date.parse('2026-09-20T00:00:00Z') })
+    await queue.save({ key: 'k-old', userId: 'stf-priya', school: 'aarambh', createdAt: '2026-09-10T08:00:00Z', attempts: 3, label: '10-A', body: { sectionId: SECTION_10A.id, date: TODAY_ISO, period: null, marks: [] }, view: { key: 'k-old', sectionId: 'sec-10a', date: TODAY_ISO, statuses: {}, markedAt: '13:10', markedBy: 'stf-priya' } })
+    const outcomes = await flushSavedSubmissions(queue, new QueryClient(), sameOnServer)
+    expect(outcomes.map((o) => o.kind)).toEqual(['expired'])
+    expect(store.items.size).toBe(0)
+    expect(server.calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   })
 
   it('what counts as worth resending', () => {
@@ -313,6 +351,8 @@ describe('submitting through a bad network (ATT-1)', () => {
     expect(isRetryable(new ApiError({ code: 'internal_error', status: 500, message: '' }))).toBe(true)
     expect(isRetryable(new ApiError({ code: 'idempotency_in_progress', status: 409, message: '' }))).toBe(true)
     expect(isRetryable(new ApiError({ code: 'unauthorized', status: 401, message: '' }))).toBe(true)
+    expect(isRetryable(new ApiError({ code: 'csrf_failed', status: 403, message: '' }))).toBe(true)
+    expect(isRetryable(new ApiError({ code: 'school_suspended', status: 423, message: '' }))).toBe(true)
     expect(isRetryable(new ApiError({ code: 'conflict', status: 409, message: '' }))).toBe(false)
     expect(isRetryable(new ApiError({ code: 'forbidden', status: 403, message: '' }))).toBe(false)
     expect(isRetryable(new ApiError({ code: 'validation_failed', status: 400, message: '' }))).toBe(false)

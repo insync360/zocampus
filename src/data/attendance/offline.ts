@@ -13,7 +13,14 @@ import type { FlushOutcome } from './queue'
 const RETRY_MS = 30_000
 
 function report(outcomes: FlushOutcome[]) {
+  // Only the signed-in person hears about their own registers.
+  const who = queueIdentity()
   for (const o of outcomes) {
+    if (o.item.userId !== who?.userId || o.item.school !== who.school) continue
+    if (o.kind === 'expired') {
+      toast.error(translate('teacher', 'mark.notSent', { register: o.item.label }), { description: translate('teacher', 'mark.expiredDesc') })
+      continue
+    }
     if (o.kind === 'sent') {
       toast.success(translate('teacher', 'mark.sent'), { description: translate('teacher', 'mark.sentDesc', { register: o.item.label }) })
     } else if (o.kind === 'taken') {

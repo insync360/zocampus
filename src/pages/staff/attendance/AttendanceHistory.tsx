@@ -38,6 +38,7 @@ import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
 import { useAttendanceHistoryLoader } from '@/data/attendance/loaders'
+import { attendanceToday, historyFrom } from '@/data/attendance/today'
 
 const TABS = ['classes', 'mine'] as const
 type Tab = (typeof TABS)[number]
@@ -101,7 +102,7 @@ function ClassRegisters({ sectionIds }: { sectionIds: string[] }) {
   const t = useT('teacher')
   const c = useT('common')
   const [filters, setFilters] = useState<FilterValues>({})
-  const fromDate = HISTORY_DAYS[Math.max(0, HISTORY_DAYS.length - 30)]
+  const fromDate = historyFrom()
   const rows = getRegisterSummaries(sectionIds, fromDate).filter(
     (r) => (!filters.class || r.sectionId === filters.class) && (!filters.absences || r.absent > 0),
   )
@@ -115,7 +116,7 @@ function ClassRegisters({ sectionIds }: { sectionIds: string[] }) {
       cell: (r) => (
         <span className="whitespace-nowrap">
           {formatDate(parseISODate(r.date))}
-          {r.date === TODAY_ISO && <span className="ml-1.5 text-xs font-semibold text-role">{c('today')}</span>}
+          {r.date === attendanceToday() && <span className="ml-1.5 text-xs font-semibold text-role">{c('today')}</span>}
         </span>
       ),
     },

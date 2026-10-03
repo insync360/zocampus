@@ -299,7 +299,7 @@ describe('corrections (ATT-3)', () => {
 
   beforeAll(async () => {
     const teacher = await p.as('teacher')
-    const r = await teacher.post<ApiRegister>(REGISTERS, body(p.sections.own, '2026-09-16', ['present', 'present']), {
+    const r = await teacher.post<ApiRegister>(REGISTERS, body(p.sections.own, '2026-10-02', ['present', 'present']), {
       headers: { 'idempotency-key': p.key() },
     })
     registerId = r.body.id
@@ -387,27 +387,46 @@ describe('corrections (ATT-3)', () => {
     expect(r.body.correctionList.map((k) => k.by.staffId)).toContain(p.staffIds.admin)
     expect(r.body.corrections).toBe(3)
   })
+
+  it('a register from an earlier day is locked for the teacher (the admin may still correct it)', async () => {
+    // 4 September: the teacher's own section, submitted by her earlier in this file (today is 2 October).
+    const { rows } = await p.h.db.pool.query<{ id: string }>(
+      `SELECT id FROM attendance_registers WHERE section_id = $1 AND register_date = '2026-09-04' AND period IS NULL`,
+      [p.sections.own],
+    )
+    const past = rows[0]!.id
+    const b = { reason: 'Marked wrongly', marks: [{ studentId: roster.own[1], status: 'late' }] }
+    const teacher = await p.as('teacher')
+    const refused = await teacher.post(`${REGISTERS}/${past}/corrections`, b, {
+      headers: { 'idempotency-key': p.key() },
+    })
+    expect(refused.status).toBe(403)
+    expect(await count('SELECT count(*)::int AS n FROM attendance_corrections WHERE register_id = $1', [past])).toBe(0)
+    const admin = await p.as('admin')
+    const fixed = await admin.post(`${REGISTERS}/${past}/corrections`, b, { headers: { 'idempotency-key': p.key() } })
+    expect(fixed.status).toBe(200)
+  })
 })
 
 describe('scope', () => {
   it("a teacher can't open, submit or read another teacher's section (403 whether or not it exists)", async () => {
     const teacher = await p.as('teacher')
-    expect((await teacher.get(openUrl(p.sections.other, '2026-09-17'))).status).toBe(403)
-    const submit = await teacher.post(REGISTERS, body(p.sections.other, '2026-09-17', []), {
+    expect((await teacher.get(openUrl(p.sections.other, '2026-10-02'))).status).toBe(403)
+    const submit = await teacher.post(REGISTERS, body(p.sections.other, '2026-10-02', []), {
       headers: { 'idempotency-key': p.key() },
     })
     expect(submit.status).toBe(403)
-    expect(await registersAt(p.sections.other, '2026-09-17')).toBe(0)
-    expect((await teacher.get(openUrl('0192f000-0000-7000-8000-00000000dead', '2026-09-17'))).status).toBe(403)
+    expect(await registersAt(p.sections.other, '2026-10-02')).toBe(0)
+    expect((await teacher.get(openUrl('0192f000-0000-7000-8000-00000000dead', '2026-10-02'))).status).toBe(403)
     expect((await teacher.get(`${REGISTERS}/0192f000-0000-7000-8000-00000000dead`)).status).toBe(403)
 
     const other = await p.as('otherTeacher')
-    const theirs = await other.post<ApiRegister>(REGISTERS, body(p.sections.other, '2026-09-17', []), {
+    const theirs = await other.post<ApiRegister>(REGISTERS, body(p.sections.other, '2026-10-02', []), {
       headers: { 'idempotency-key': p.key() },
     })
     expect(theirs.status).toBe(201)
     expect((await teacher.get(`${REGISTERS}/${theirs.body.id}`)).status).toBe(403)
-    const list = await teacher.get<Page<ApiRegisterSummary>>(`${REGISTERS}?from=2026-09-17`)
+    const list = await teacher.get<Page<ApiRegisterSummary>>(`${REGISTERS}?from=2026-10-02`)
     expect(list.body.items.map((r) => r.section.id)).not.toContain(p.sections.other)
   })
 
@@ -417,7 +436,7 @@ describe('scope', () => {
     const { rows } = await p.h.db.pool.query<{ id: string }>(
       `INSERT INTO attendance_registers (id, school_id, section_id, register_date, period, submitted_by_staff_id,
                                          submitted_by_name, submitted_at)
-       VALUES ('0192f000-0000-7000-8000-00000000a201', $1, $2, '2026-09-17', 1, $3, 'The teacher', now())
+       VALUES ('0192f000-0000-7000-8000-00000000a201', $1, $2, '2026-10-02', 1, $3, 'The teacher', now())
        RETURNING id`,
       [p.h.a.id, p.sections.other, p.staffIds.teacher],
     )
@@ -429,8 +448,8 @@ describe('scope', () => {
     )
     const teacher = await p.as('teacher')
     expect((await teacher.get(`${REGISTERS}/${id}`)).status).toBe(200)
-    expect((await teacher.get(openUrl(p.sections.other, '2026-09-17', 1))).status).toBe(200)
-    const list = await teacher.get<Page<ApiRegisterSummary>>(`${REGISTERS}?from=2026-09-17`)
+    expect((await teacher.get(openUrl(p.sections.other, '2026-10-02', 1))).status).toBe(200)
+    const list = await teacher.get<Page<ApiRegisterSummary>>(`${REGISTERS}?from=2026-10-02`)
     expect(list.body.items.map((r) => r.id)).toContain(id)
     const fix = await teacher.post(
       `${REGISTERS}/${id}/corrections`,
@@ -439,7 +458,7 @@ describe('scope', () => {
     )
     expect(fix.status, JSON.stringify(fix.body)).toBe(200)
     // The section's other registers (the other teacher's morning register that day) stay out of reach.
-    expect((await teacher.get(openUrl(p.sections.other, '2026-09-17'))).status).toBe(403)
+    expect((await teacher.get(openUrl(p.sections.other, '2026-10-02'))).status).toBe(403)
   })
 
   it('a parent has no registers (Prompt 14 shows them their children’s days)', async () => {
@@ -470,7 +489,7 @@ describe('history', () => {
       markedBy: { staffId: p.staffIds.teacher },
     })
     const admin = await p.as('admin')
-    const all = await admin.get<Page<ApiRegisterSummary>>(`${REGISTERS}?from=2026-09-17&sectionId=${p.sections.other}`)
+    const all = await admin.get<Page<ApiRegisterSummary>>(`${REGISTERS}?from=2026-10-02&sectionId=${p.sections.other}`)
     expect(all.body.items.every((x) => x.section.id === p.sections.other)).toBe(true)
     expect(all.body.total).toBeGreaterThanOrEqual(2)
   })

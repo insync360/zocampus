@@ -243,6 +243,7 @@ const hi: Translation<typeof en> = {
   'mark.alreadySubmitted': '{name} ने {time} बजे पहले ही जमा कर दिया है',
   'mark.submitFailed': 'उपस्थिति जमा नहीं हुई',
   'mark.correctFailed': 'बदलाव सहेजे नहीं गए',
+  'mark.expiredDesc': 'यह एक हफ़्ते से ज़्यादा बिना कनेक्शन के इस फ़ोन पर रुका रहा। इसे फिर से दर्ज करें।',
 }
 
 export default hi

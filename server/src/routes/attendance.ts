@@ -18,7 +18,8 @@
 // and audited in the write's transaction.
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { can, type Action, type PermissionRecord } from '@shared/permissions'
+import { sql } from 'drizzle-orm'
+import { can, type Action, type PermissionRecord, type RecordState } from '@shared/permissions'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import { findUserById } from '../auth/users'
@@ -27,6 +28,7 @@ import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor, type ListScope } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
+import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { noApprovedLeave } from '../attendance/leave'
 import { attendanceActor, correctRegister, registerAuditView, submitRegister } from '../attendance/register-writes'
@@ -75,16 +77,39 @@ async function checkSection(
   return section
 }
 
-/** Checks `action` on a register (403 for a scoped role either way), then 404s a missing one. */
-async function checkRegister(c: Context<AppEnv>, scope: SchoolScope, action: Action, id: string): Promise<RegisterRef> {
+/**
+ * Checks `action` on a register (403 for a scoped role either way), then 404s a missing one. `state` (corrections):
+ * the register's state for can(), so a locked one is corrected only by a role that may also approve.
+ */
+async function checkRegister(
+  c: Context<AppEnv>,
+  scope: SchoolScope,
+  action: Action,
+  id: string,
+  state?: (ref: RegisterRef) => Promise<RecordState>,
+): Promise<RegisterRef> {
   const ref = await registerRef(scope, id)
   if (!ref) {
     // Whole-school roles learn it's missing; a scoped role gets the same 403 as for a register it can't see.
     await authorize(c, action, { sectionId: null })
     throw new AppError('not_found', 'No such register.')
   }
-  await authorize(c, action, await registerRecord(c, action, ref))
+  const record = await registerRecord(c, action, ref)
+  await authorize(c, action, state ? { ...record, state: await state(ref) } : record)
   return ref
+}
+
+/**
+ * A register from an earlier day is locked (ATT-3, as the app's "Edit today only"): a teacher corrects only today's;
+ * the admin, who may also approve attendance, corrects any. Today is the IST date of the injected clock. The demo school
+ * runs on the mock's fixed date (10 September 2026), so its registers are never "earlier".
+ */
+async function correctionState(scope: SchoolScope, clock: Clock, ref: RegisterRef): Promise<RecordState> {
+  if (ref.date >= clock.todayIST()) return 'open'
+  const { rows } = await scope.tx.execute<{ is_demo: boolean }>(
+    sql`SELECT is_demo FROM schools WHERE id = ${scope.schoolId}`,
+  )
+  return rows[0]?.is_demo ? 'open' : 'locked'
 }
 
 /** The name on the signed-in person's account (for someone with no staff record here). */
@@ -198,7 +223,7 @@ export function attendanceRoutes() {
       const { clock } = c.var.deps
       const accountName = await accountNameOf(c)
       const register = await withSchoolFor(c, async (scope) => {
-        const ref = await checkRegister(c, scope, 'attendance.edit', id)
+        const ref = await checkRegister(c, scope, 'attendance.edit', id, (r) => correctionState(scope, clock, r))
         const actor = await attendanceActor(scope, auditContextOf(c).actorId, accountName)
         const result = await correctRegister(scope, clock, actor, ref, input)
         await audit(

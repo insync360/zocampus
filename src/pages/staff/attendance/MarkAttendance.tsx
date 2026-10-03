@@ -21,7 +21,6 @@ import {
   NOW_TIME,
   sectionLabel,
   subjectShort,
-  TODAY_ISO,
   type AttendanceStatus,
   type Student,
 } from '@/mock'
@@ -32,6 +31,8 @@ import { actionErrorMessage } from '@/data/people/actions'
 import { useAttendanceActions } from '@/data/attendance/actions'
 import { attendanceKeys, useMarkRegisterLoader, useRegisterMissing } from '@/data/attendance/loaders'
 import { isAlreadySubmitted } from '@/data/attendance/queue'
+import { attendanceToday } from '@/data/attendance/today'
+import { slotKey, useAttendanceCache } from '@/store/attendanceCache'
 import { Avatar, DataTable, Dialog, EmptyState, PageHeader, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -83,7 +84,7 @@ export default function MarkAttendance() {
   const user = useSession((s) => s.currentUser)
   const period = Number(params.get('period')) || undefined
   const dateParam = params.get('date')
-  const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : TODAY_ISO
+  const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : attendanceToday()
   // A different register gets fresh local state.
   return <LoadedRegister key={`${sectionId}|${date}|${period ?? 'day'}`} sectionId={sectionId} date={date} period={period} userId={user?.id ?? ''} />
 }
@@ -92,7 +93,10 @@ export default function MarkAttendance() {
 function LoadedRegister(props: { sectionId: string; date: string; period?: number; userId: string }) {
   const loader = useMarkRegisterLoader(props.sectionId, props.date, props.period)
   const missing = useRegisterMissing(props.sectionId, props.date, props.period)
-  return <LoadGate loader={loader}>{missing ? <RegisterNotFound /> : <MarkRegister {...props} />}</LoadGate>
+  // Fresh local state when the register itself changes (someone else's submission won, or a saved one was sent).
+  const slot = slotKey(props.sectionId, props.date, props.period)
+  const version = useAttendanceCache((s) => s.registers[slot]?.apiId ?? (s.pending[slot] ? 'pending' : 'new'))
+  return <LoadGate loader={loader}>{missing ? <RegisterNotFound /> : <MarkRegister key={version} {...props} />}</LoadGate>
 }
 
 function RegisterNotFound() {
@@ -120,7 +124,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   // The live timetable (with the day's substitute), so timetable edits reach the header.
   const slot = period ? getPeriodSlot(sectionId, date, period) : undefined
   const markerId = register?.markedBy ?? slot?.teacherId ?? section?.classTeacherId
-  const isToday = date === TODAY_ISO
+  const isToday = date === attendanceToday()
 
   // A new period register starts from the morning register, as the console's does: students absent or on leave this
   // morning start that way, so submitting it unchanged doesn't hide their absence from parents (who see the latest register).
@@ -151,6 +155,10 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   // One key per opening of the register: a resend of this submission (the offline queue) can't make a second one.
   const [submissionKey] = useState(newIdempotencyKey)
   const [saving, setSaving] = useState(false)
+  // A second tap in the same moment must not send twice (state updates land after the first one starts).
+  const inFlight = useRef(false)
+  // One key per editing session: a correction resent after a lost answer applies once.
+  const [correctionKey, setCorrectionKey] = useState(newIdempotencyKey)
   const editable = !submitted || editing
   const phone = useIsPhone()
   const holdTimer = useRef<number | null>(null)
@@ -225,7 +233,8 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   }
 
   async function confirmSubmit() {
-    if (saving) return
+    if (inFlight.current) return
+    inFlight.current = true
     setSaving(true)
     try {
       const outcome = await submitAttendance({
@@ -259,6 +268,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
         toast.error(t('mark.submitFailed'), { description: actionErrorMessage(error) })
       }
     } finally {
+      inFlight.current = false
       setSaving(false)
     }
   }
@@ -274,7 +284,8 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       setReason(null)
       return
     }
-    if (saving) return
+    if (inFlight.current) return
+    inFlight.current = true
     setSaving(true)
     try {
       await correctAttendance({
@@ -284,6 +295,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
         reason: reason ?? 'Other',
         changed: Object.fromEntries(changed.map((s) => [s.id, statuses[s.id]])),
         by: userId,
+        key: correctionKey,
       })
       toast.success(t('mark.changesSaved'), { description: `${t('mark.changes', { count: changed.length })} · ${reasonLabel(t, reason ?? '')}` })
       setEditing(false)
@@ -291,6 +303,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
     } catch (error) {
       toast.error(t('mark.correctFailed'), { description: actionErrorMessage(error) })
     } finally {
+      inFlight.current = false
       setSaving(false)
     }
   }
@@ -623,6 +636,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
               disabled={!reason}
               onClick={() => {
                 setReasonOpen(false)
+                setCorrectionKey(newIdempotencyKey())
                 setEditing(true)
               }}
             >

@@ -37,6 +37,7 @@ import {
   registerKnown,
   type PeriodRegisterView,
 } from '@/data/attendance/read'
+import { attendanceToday } from '@/data/attendance/today'
 import { TODAY, TODAY_ISO, NOW_TIME, bellSchedule, calendarEvents, holidayNames, lunchBreak, sections, subjects, routes } from './data/school'
 import { progressReports, reportRemarks } from './data/academics'
 import { staff } from './data/staff'
@@ -678,7 +679,7 @@ export function getReportRemark(reportId: string, studentId: string): ReportRema
  * A register for a section on a date: present count (incl. late and half day), class size, when and by whom.
  * period undefined = the morning (daily) register. Undefined if not submitted.
  */
-export function getPeriodRegister(sectionId: string, period?: number, date: string = TODAY_ISO): PeriodRegisterView | undefined {
+export function getPeriodRegister(sectionId: string, period?: number, date: string = attendanceToday()): PeriodRegisterView | undefined {
   // Prompt 13: in an API session the registers come from the API (src/data/attendance); the demo school falls back to
   // the mock for days not loaded (screens still on the mock, such as the console), any other school never does.
   if (api() && (registerKnown(sectionId, date, period) || !demoFallback())) return cachedPeriodRegister(sectionId, period, date)
@@ -709,7 +710,7 @@ export function getCorrections(sectionId: string, date: string, period?: number)
  * Approved leave (parent request) covering a date for a student. Student leave is still on the mock store until
  * Prompt 14: an API session takes what the API reported with the register, then (demo school only) the mock's.
  */
-export function getApprovedLeave(studentId: string, date: string = TODAY_ISO): Pick<StudentLeaveRequest, 'reason' | 'note'> | undefined {
+export function getApprovedLeave(studentId: string, date: string = attendanceToday()): Pick<StudentLeaveRequest, 'reason' | 'note'> | undefined {
   if (api()) {
     const reported = cachedApprovedLeave(studentId, date)
     if (reported || !demoFallback()) return reported
@@ -733,7 +734,7 @@ export interface RegisterSummary {
 
 /** Every submitted register for the sections since `fromDate`, newest first (daily and period registers). */
 export function getRegisterSummaries(sectionIds: string[], fromDate: string): RegisterSummary[] {
-  if (api() && (rangeLoaded(fromDate, TODAY_ISO) || !demoFallback())) return cachedRegisterSummaries(sectionIds, fromDate)
+  if (api() && (rangeLoaded(fromDate, attendanceToday()) || !demoFallback())) return cachedRegisterSummaries(sectionIds, fromDate)
   const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
   const groups = new Map<string, RegisterSummary>()
   for (const r of live().attendance) {

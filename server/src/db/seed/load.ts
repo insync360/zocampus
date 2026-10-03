@@ -465,10 +465,8 @@ export async function loadSchool(
         await tx
           .insert(attendanceMarks)
           .values(marks.slice(i, i + SEED_CHUNK * 4))
-          .onConflictDoUpdate({
-            target: [attendanceMarks.schoolId, attendanceMarks.registerId, attendanceMarks.studentId],
-            set: incoming(attendanceMarks, ['status']),
-          })
+          // A mark a correction changed stays as corrected (its correction row says so): only missing marks are added.
+          .onConflictDoNothing()
       }
     }
 

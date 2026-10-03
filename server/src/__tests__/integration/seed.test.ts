@@ -417,3 +417,23 @@ describe('placeholder document files (development)', () => {
     }
   })
 })
+
+// Last in the file: it adds a seed run to Aarambh's audit log, which the reset tests above count.
+describe('attendance on a re-seed (Prompt 13)', () => {
+  it('a re-seed keeps a mark a correction changed (the correction row and the mark still agree)', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const registerId = seedId('aarambh', 'attendance-register:sec-10a:2026-09-10:day')
+    const studentId = seedId('aarambh', 'student:stu-rahul')
+    const changed = await db.pool.query(
+      `UPDATE attendance_marks SET status = 'late' WHERE register_id = $1 AND student_id = $2`,
+      [registerId, studentId],
+    )
+    expect(changed.rowCount).toBe(1)
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    const { rows } = await db.pool.query(
+      'SELECT status FROM attendance_marks WHERE school_id = $1 AND register_id = $2 AND student_id = $3',
+      [schoolId, registerId, studentId],
+    )
+    expect(rows).toEqual([{ status: 'late' }])
+  })
+})

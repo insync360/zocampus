@@ -3,10 +3,9 @@
 // <LoadGate>. In a mock session nothing is fetched and the loader is ready at once (the selectors read the mock store).
 //
 // The fetch-and-fill functions (load*) are plain async functions, so they are unit-tested without React.
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
-import { HISTORY_DAYS } from '@/mock/data/students'
-import { TODAY_ISO } from '@/mock/data/school'
 import { useAttendanceCache, slotKey } from '@/store/attendanceCache'
 import { useSession } from '@/store/session'
 import { useDataSource } from '@/data/source'
@@ -16,6 +15,7 @@ import { loadRoster, peopleKeys, StaleLoadError } from '@/data/people/loaders'
 import { apiIdOf } from '@/data/people/read'
 import { attendanceApi, type AttendanceApi } from './api'
 import { openFrom, registerFrom, sectionIdsOf } from './normalize'
+import { attendanceToday, historyFrom } from './today'
 
 export const attendanceKeys = {
   all: ['attendance'] as const,
@@ -23,9 +23,6 @@ export const attendanceKeys = {
   range: (from: string, to: string) => ['attendance', 'registers', 'range', from, to] as const,
   open: (sectionId: string, date: string, period?: number) => ['attendance', 'open', sectionId, date, period ?? 0] as const,
 }
-
-/** The first day of the teacher's history: the last 30 school days (as the mock's history screen). */
-export const HISTORY_FROM = HISTORY_DAYS[Math.max(0, HISTORY_DAYS.length - 30)]!
 
 const bridge = () => bridgeFor(useSession.getState().school?.subdomain)
 
@@ -107,14 +104,16 @@ function useApiQuery<T>(key: readonly unknown[], load: () => Promise<T>, enabled
 /** Teacher Today: today's registers in the teacher's scope. */
 export function useTodayRegistersLoader(): Loader {
   const source = useDataSource()
-  const today = useApiQuery(attendanceKeys.day(TODAY_ISO), () => loadRegistersOn(TODAY_ISO))
+  const date = attendanceToday()
+  const today = useApiQuery(attendanceKeys.day(date), () => loadRegistersOn(date))
   return source === 'api' ? fromQuery(today) : READY
 }
 
 /** /staff/attendance: the last 30 school days of registers. */
 export function useAttendanceHistoryLoader(): Loader {
   const source = useDataSource()
-  const history = useApiQuery(attendanceKeys.range(HISTORY_FROM, TODAY_ISO), () => loadRegisterRange(HISTORY_FROM, TODAY_ISO))
+  const [from, to] = [historyFrom(), attendanceToday()]
+  const history = useApiQuery(attendanceKeys.range(from, to), () => loadRegisterRange(from, to))
   return source === 'api' ? fromQuery(history) : READY
 }
 
@@ -138,4 +137,25 @@ export function useRegisterMissing(sectionId: string, date: string, period?: num
   const source = useDataSource()
   const state = useAttendanceCache((s) => s.opened[slotKey(sectionId, date, period)])
   return source === 'api' && state === 'missing'
+}
+
+/**
+ * Teacher Today: opens today's period registers (and the roster) in the background once the day has loaded, so a
+ * teacher whose phone loses the network after opening Today can still open a register and mark it; the submission then
+ * waits on the phone. A register the API refuses loads as missing, quietly.
+ */
+export function usePrefetchRegisters(date: string, slots: { sectionId: string; period?: number }[], enabled: boolean): void {
+  const source = useDataSource()
+  const client = useQueryClient()
+  const key = slots.map((s) => `${s.sectionId}:${s.period ?? 0}`).join(',')
+  useEffect(() => {
+    if (source !== 'api' || !enabled) return
+    void client.prefetchQuery({ queryKey: peopleKeys.roster, queryFn: () => loadRoster() }).then(() => {
+      for (const s of slots) {
+        void client.prefetchQuery({ queryKey: attendanceKeys.open(s.sectionId, date, s.period), queryFn: () => loadOpenRegister(s.sectionId, date, s.period) })
+      }
+    })
+    // The slots are listed by `key`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, enabled, date, key, client])
 }

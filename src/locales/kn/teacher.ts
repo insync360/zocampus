@@ -243,6 +243,7 @@ const kn: Translation<typeof en> = {
   'mark.alreadySubmitted': '{name} ಇದನ್ನು {time}ಕ್ಕೆ ಈಗಾಗಲೇ ಸಲ್ಲಿಸಿದ್ದಾರೆ',
   'mark.submitFailed': 'ಹಾಜರಾತಿ ಸಲ್ಲಿಕೆಯಾಗಲಿಲ್ಲ',
   'mark.correctFailed': 'ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ',
+  'mark.expiredDesc': 'ಸಂಪರ್ಕವಿಲ್ಲದೆ ಇದು ಒಂದು ವಾರಕ್ಕಿಂತ ಹೆಚ್ಚು ಕಾಲ ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಯಿತು. ಮತ್ತೆ ಗುರುತಿಸಿ.',
 }
 
 export default kn

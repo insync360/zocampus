@@ -112,13 +112,24 @@ export function isAlreadySubmitted(error: unknown): error is ApiError {
 
 /**
  * Worth sending again later with the same key: no answer at all (offline, DNS, timeout), the server failing, busy or
- * still running the first attempt, or the session needing a fresh sign-in. Anything else is a final answer.
+ * still running the first attempt, the session needing a fresh sign-in or CSRF cookie (after days offline), or the
+ * school read-only for now (suspended). Anything else is a final answer.
  */
 export function isRetryable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true
   if (error.status === 0 || error.status >= 500) return true
-  return error.status === 401 || error.status === 408 || error.status === 429 || error.code === 'idempotency_in_progress'
+  return (
+    error.status === 401 ||
+    error.status === 408 ||
+    error.status === 423 ||
+    error.status === 429 ||
+    error.code === 'idempotency_in_progress' ||
+    error.code === 'csrf_failed'
+  )
 }
+
+/** A submission still waiting after this long is dropped (and the teacher told): the phone isn't a long-term store. */
+export const QUEUE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export type FlushOutcome =
   | { kind: 'sent'; item: QueuedSubmission; register: ApiRegister }
@@ -126,6 +137,8 @@ export type FlushOutcome =
   | { kind: 'taken'; item: QueuedSubmission; error: ApiError }
   /** Refused for good (no longer valid): dropped, with the reason. */
   | { kind: 'refused'; item: QueuedSubmission; error: unknown }
+  /** Saved longer than QUEUE_TTL_MS ago: dropped unsent. */
+  | { kind: 'expired'; item: QueuedSubmission }
   /** Still offline (or the server is down): kept for the next try. */
   | { kind: 'kept'; item: QueuedSubmission; error: unknown }
 
@@ -137,23 +150,41 @@ export interface Identity {
 export interface SubmissionQueueDeps {
   store: QueueStore
   send: (body: SubmitRegisterBody, idempotencyKey: string) => Promise<ApiRegister>
+  now?: () => number
 }
 
-/** The queue: save, list and send (one flush at a time). */
-export function createSubmissionQueue({ store, send }: SubmissionQueueDeps) {
-  let running: Promise<FlushOutcome[]> | null = null
+/**
+ * Before each send: is the person the server sees for this browser's cookie still the one who saved the submission?
+ * (Another tab may have signed someone else in.) Throws when it can't tell (offline): the item is kept.
+ */
+export type ConfirmIdentity = (who: Identity) => Promise<boolean>
+
+/** The queue: save, list and send (one flush per person at a time). */
+export function createSubmissionQueue({ store, send, now = Date.now }: SubmissionQueueDeps) {
+  const running = new Map<string, Promise<FlushOutcome[]>>()
   const mine = async (who: Identity) =>
     (await store.all()).filter((i) => i.userId === who.userId && i.school === who.school).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
-  async function flushOnce(who: Identity, stillSignedIn: () => boolean): Promise<FlushOutcome[]> {
+  async function flushOnce(who: Identity, confirm: ConfirmIdentity): Promise<FlushOutcome[]> {
     const outcomes: FlushOutcome[] = []
     for (const item of await mine(who)) {
-      // Each send goes out with the session's cookie: never send one person's register in someone else's session.
-      if (!stillSignedIn()) break
-      try {
-        const register = await send(item.body, item.key)
+      if (now() - Date.parse(item.createdAt) > QUEUE_TTL_MS) {
         await store.remove(item.key)
-        outcomes.push({ kind: 'sent', item, register })
+        outcomes.push({ kind: 'expired', item })
+        continue
+      }
+      // Each send goes out with the browser's cookie: never send one person's register in someone else's session.
+      let same: boolean
+      try {
+        same = await confirm(who)
+      } catch (error) {
+        outcomes.push({ kind: 'kept', item, error })
+        break
+      }
+      if (!same) break
+      let register: ApiRegister
+      try {
+        register = await send(item.body, item.key)
       } catch (error) {
         if (isAlreadySubmitted(error)) {
           await store.remove(item.key)
@@ -167,7 +198,10 @@ export function createSubmissionQueue({ store, send }: SubmissionQueueDeps) {
           await store.remove(item.key)
           outcomes.push({ kind: 'refused', item, error })
         }
+        continue
       }
+      await store.remove(item.key)
+      outcomes.push({ kind: 'sent', item, register })
     }
     return outcomes
   }
@@ -176,14 +210,17 @@ export function createSubmissionQueue({ store, send }: SubmissionQueueDeps) {
     save: (item: QueuedSubmission) => store.put(item),
     pending: async (who: Identity) => (await mine(who)).map((i) => i.view),
     /**
-     * Sends every saved submission of this person, oldest first, while `stillSignedIn` holds. A flush already running
-     * is joined, not repeated.
+     * Sends every saved submission of this person, oldest first, each only after `confirm` says the server still sees
+     * them. A flush already running for the same person is joined, not repeated.
      */
-    flush(who: Identity, stillSignedIn: () => boolean = () => true): Promise<FlushOutcome[]> {
-      running ??= flushOnce(who, stillSignedIn).finally(() => {
-        running = null
-      })
-      return running
+    flush(who: Identity, confirm: ConfirmIdentity): Promise<FlushOutcome[]> {
+      const id = `${who.userId}@${who.school}`
+      let run = running.get(id)
+      if (!run) {
+        run = flushOnce(who, confirm).finally(() => running.delete(id))
+        running.set(id, run)
+      }
+      return run
     },
   }
 }

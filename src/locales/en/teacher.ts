@@ -250,4 +250,5 @@ export default {
   'mark.alreadySubmitted': 'Already submitted by {name} at {time}',
   'mark.submitFailed': "Attendance wasn't submitted",
   'mark.correctFailed': "Changes weren't saved",
+  'mark.expiredDesc': 'It waited on this phone for more than a week without a connection. Mark it again.',
 } satisfies Dict
