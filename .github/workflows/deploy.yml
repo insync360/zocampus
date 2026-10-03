@@ -375,24 +375,36 @@ jobs:
         run: bash scripts/deploy/publish-app.sh activate app-dist "$APP_BUCKET"
 
       - name: Invalidate index.html in CloudFront
-        run: |
-          id="$(aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
-            --paths '/index.html' '/' --query 'Invalidation.Id' --output text)"
-          echo "Invalidation $id"
-          aws cloudfront wait invalidation-completed --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --id "$id"
+        run: bash scripts/deploy/invalidate-app.sh "$CLOUDFRONT_DISTRIBUTION_ID"
 
+      # The two prunes only tidy up: the new build is already live. Both fail safe (they delete nothing they can't
+      # match), and a refusal must not stop the smoke test and "Mark the release verified" (that would block
+      # promotion over a stray key), so they don't fail the job. The Summary reports one that failed.
       - name: Delete app files that neither this build nor the previous one has
+        id: app_prune
+        continue-on-error: true
         env:
           PREVIOUS: ${{ steps.release.outputs.previous }}
         run: |
           # Keep the previous build's files too, so a tab that loaded it a moment ago can still lazy-load its chunks.
+          # Only a missing archive (404) means there is nothing to keep; any other error stops the prune.
           mkdir -p prev-dist
-          if [[ -n "$PREVIOUS" ]] && aws s3api head-object --bucket "$DEPLOY_BUCKET" --key "app/app-$PREVIOUS.tgz" >/dev/null 2>&1; then
-            aws s3 cp "s3://$DEPLOY_BUCKET/app/app-$PREVIOUS.tgz" - --no-progress | tar -xz -C prev-dist
+          if [[ -n "$PREVIOUS" ]]; then
+            if err="$(aws s3api head-object --bucket "$DEPLOY_BUCKET" --key "app/app-$PREVIOUS.tgz" 2>&1 >/dev/null)"; then
+              aws s3 cp "s3://$DEPLOY_BUCKET/app/app-$PREVIOUS.tgz" - --no-progress | tar -xz -C prev-dist
+            elif grep -qE '404|Not Found' <<<"$err"; then
+              echo "::warning::app/app-$PREVIOUS.tgz is gone: the previous build's files are not kept"
+            else
+              echo "$err" >&2
+              echo "::error::could not check app/app-$PREVIOUS.tgz: nothing deleted"
+              exit 1
+            fi
           fi
           bash scripts/deploy/publish-app.sh prune app-dist "$APP_BUCKET" prev-dist
 
       - name: Keep the last 10 releases
+        id: release_prune
+        continue-on-error: true
         run: bash scripts/deploy/release.sh prune "$DEPLOY_BUCKET" 10
 
       - name: Smoke test
@@ -454,6 +466,8 @@ jobs:
           PREVIOUS: ${{ steps.release.outputs.previous }}
           TARGET: ${{ inputs.environment }}
           RESULT: ${{ job.status }}
+          APP_PRUNE: ${{ steps.app_prune.outcome }}
+          RELEASE_PRUNE: ${{ steps.release_prune.outcome }}
         run: |
           {
             echo "### $TARGET: ${KIND:-deploy} ${SHA:-(unresolved)}"
@@ -461,4 +475,6 @@ jobs:
             echo "- Previously deployed: ${PREVIOUS:-nothing}"
             echo "- URL: https://$CLOUDFRONT_DOMAIN"
             echo "- Result: $RESULT"
+            if [[ "$APP_PRUNE" == failure ]]; then echo "- App-bucket prune failed or refused (see its log): nothing it couldn't match was deleted"; fi
+            if [[ "$RELEASE_PRUNE" == failure ]]; then echo "- Release prune failed or refused (see its log): nothing it couldn't match was deleted"; fi
           } >>"$GITHUB_STEP_SUMMARY"

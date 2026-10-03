@@ -20,8 +20,12 @@
 #                                      bundle (certs/rds-global-bundle.pem), i.e. it is the IAM sign-in build or later
 #   record    <bucket> <sha> <kind>    point server/current at <sha> and append a line to server/history
 #   prune     <bucket> [keep]          delete artifacts except those of the newest <keep> (default 10) distinct shas
-#                                      in the history, plus the current sha
+#                                      in the history, plus the current and verified shas (fails safe: see below)
 set -euo pipefail
+lib_dir="${BASH_SOURCE[0]//\\//}"
+lib_dir="$(dirname "$lib_dir")/lib"
+# shellcheck source-path=SCRIPTDIR source=lib/aws.sh
+source "$lib_dir/aws.sh"
 
 cmd="${1:-}"
 bucket="${2:-}"
@@ -32,7 +36,8 @@ fi
 
 is_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
 
-# Prints an object's contents, or nothing when it does not exist. Any other error (access denied) fails.
+# Prints an object's contents, or nothing when it does not exist. Any other error (access denied, a missing bucket)
+# fails.
 read_object() {
   local key="$1" err
   err="$(mktemp)"
@@ -40,7 +45,8 @@ read_object() {
     rm -f "$err"
     return 0
   fi
-  if grep -qE '404|Not Found|NoSuchKey|does not exist' "$err"; then
+  if ! grep -qE 'NoSuchBucket|specified bucket does not exist' "$err" &&
+    grep -qE '404|Not Found|NoSuchKey|does not exist' "$err"; then
     rm -f "$err"
     return 0
   fi
@@ -50,7 +56,9 @@ read_object() {
 }
 
 current_sha() { read_object server/current | tr -d '[:space:]'; }
-history_lines() { read_object server/history; }
+verified_sha() { read_object server/verified | tr -d '[:space:]'; }
+# Without carriage returns: a history edited or uploaded from Windows must still give bare shas.
+history_lines() { read_object server/history | tr -d '\015'; }
 
 case "$cmd" in
   current)
@@ -74,7 +82,7 @@ case "$cmd" in
     ;;
 
   verified)
-    read_object server/verified | tr -d '[:space:]'
+    verified_sha
     echo
     ;;
 
@@ -147,35 +155,94 @@ case "$cmd" in
     ;;
 
   prune)
+    # Fails safe. The keys come from aws_out (no carriage returns: under Git Bash aws.exe ends every line with CRLF,
+    # and a key ending in \r matched nothing in the keep-list, so the old loop "deleted" the live releases). It only
+    # ever deletes server/server-<sha>.tgz and app/app-<sha>.tgz for a full sha that is not kept; it never deletes the
+    # current or verified release; it refuses keys holding a control character; it stops before deleting anything when
+    # a pointer isn't a sha, the history can't be read or parsed, or the history lacks the current sha; and it prunes
+    # nothing under a prefix whose listing lacks the current release's own archive (a listing it can't match is not
+    # one to delete from).
     keep="${3:-10}"
+    [[ "$keep" =~ ^[1-9][0-9]*$ ]] || { echo "::error::keep must be a positive number: '$keep'" >&2; exit 2; }
     current="$(current_sha)"
-    # Newest-first distinct shas from the history, capped at <keep>, plus the current sha.
-    keep_shas="$(
-      {
-        history_lines | awk -F '\t' 'NF >= 2 { print $2 }' | tac | awk '!seen[$0]++' | head -n "$keep"
-        [[ -n "$current" ]] && echo "$current"
-      } | sort -u
-    )"
-    if [[ -z "$keep_shas" ]]; then
+    verified="$(verified_sha)"
+    for pointer in "current:$current" "verified:$verified"; do
+      value="${pointer#*:}"
+      if [[ -n "$value" ]] && ! is_sha "$value"; then
+        echo "::error::server/${pointer%%:*} holds '$value', not a full git sha: nothing pruned" >&2
+        exit 1
+      fi
+    done
+    # Read on its own so that a failed read (access denied) stops the prune instead of shrinking the keep-list.
+    history="$(history_lines)"
+    # The history's shas, oldest first. A line that doesn't parse stops the prune: dropping it would drop its sha from
+    # the keep-list and delete a release that should stay (a history re-saved as UTF-16, or a corrupted field).
+    history_shas=()
+    fields="$(awk -F '\t' '/[^[:space:]]/ { f = $2; gsub(/[[:space:]]/, "", f); print NR ":" f }' <<<"$history")"
+    while IFS= read -r entry; do
+      [[ -z "$entry" ]] && continue
+      field="${entry#*:}"
+      if ! is_sha "$field"; then
+        echo "::error::server/history line ${entry%%:*} has no full git sha in its second field: nothing pruned" >&2
+        exit 1
+      fi
+      history_shas+=("$field")
+    done <<<"$fields"
+    if ((${#history_shas[@]} == 0)); then
+      if [[ -n "$current" ]]; then
+        echo "::error::server/history is empty or missing but server/current is set: nothing pruned" >&2
+        exit 1
+      fi
       echo "No deploy history yet: nothing pruned"
       exit 0
     fi
+    # Every deploy, rollback and revert appends the sha it points server/current at, so the current sha must be in it.
+    if [[ -n "$current" ]] && ! printf '%s\n' "${history_shas[@]}" | grep -qxF -e "$current"; then
+      echo "::error::server/history does not contain the current release $current: nothing pruned" >&2
+      exit 1
+    fi
+    # Newest-first distinct shas from the history, capped at <keep>, plus the current and verified shas.
+    keep_shas="$(
+      {
+        printf '%s\n' "${history_shas[@]}" | tac | awk '!seen[$0]++' | head -n "$keep"
+        if [[ -n "$current" ]]; then echo "$current"; fi
+        if [[ -n "$verified" ]]; then echo "$verified"; fi
+      } | sort -u
+    )"
+    refused=0
     for prefix in server/server- app/app-; do
-      aws s3api list-objects-v2 --bucket "$bucket" --prefix "$prefix" \
-        --query 'Contents[].[Key]' --output text | while read -r key; do
+      keys="$(aws_out s3api list-objects-v2 --bucket "$bucket" --prefix "$prefix" \
+        --query 'Contents[].[Key]' --output text)"
+      if [[ -n "$current" ]] && ! grep -qxF "$prefix$current.tgz" <<<"$keys"; then
+        echo "::error::the listing of s3://$bucket/$prefix* lacks the current release ($prefix$current.tgz): nothing pruned under it" >&2
+        refused=1
+        continue
+      fi
+      while IFS= read -r key; do
         [[ -z "$key" || "$key" == "None" ]] && continue
+        if has_control_char "$key"; then
+          echo "::error::refusing to delete a key with a control character: $(printf '%q' "$key")" >&2
+          refused=1
+          continue
+        fi
         sha="${key#"$prefix"}"
         sha="${sha%.tgz}"
-        if ! grep -qx "$sha" <<<"$keep_shas"; then
-          aws s3 rm "s3://$bucket/$key" --only-show-errors
-          echo "Pruned $key"
+        if [[ "$key" != "$prefix$sha.tgz" ]] || ! is_sha "$sha"; then
+          echo "Skipped $key (not a release archive)"
+          continue
         fi
-      done
+        if [[ "$sha" == "$current" || "$sha" == "$verified" ]] || grep -qxF "$sha" <<<"$keep_shas"; then
+          continue
+        fi
+        aws s3 rm "s3://$bucket/$key" --only-show-errors
+        echo "Pruned $key"
+      done <<<"$keys"
     done
+    exit "$refused"
     ;;
 
   *)
-    sed -n '10,21p' "$0" >&2
+    sed -n '10,23p' "$0" >&2
     exit 2
     ;;
 esac
