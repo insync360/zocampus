@@ -143,6 +143,27 @@ variable "app_base_url" {
   type        = string
 }
 
+variable "app_origins" {
+  description = "Origins the app is served from (APP_ORIGINS): exact https origins, plus https://*.<domain> for the school subdomains (the server matches it as exactly one DNS label). null = just app_base_url."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition = var.app_origins == null ? true : alltrue([
+      for o in var.app_origins : can(regex("^https://([*][.])?[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", o))
+    ])
+    error_message = "app_origins must be https origins (no path or port), each optionally starting with *. for one subdomain label."
+  }
+
+  validation {
+    # A wildcard over a domain where other people own the subdomains would trust their sites (the server refuses these too).
+    condition = var.app_origins == null ? true : alltrue([
+      for o in var.app_origins : !startswith(o, "https://*.") || length(regexall("[.](cloudfront[.]net|amazonaws[.]com|co[.]in)$", o)) == 0
+    ])
+    error_message = "app_origins: no wildcard over a shared domain such as cloudfront.net or amazonaws.com."
+  }
+}
+
 variable "auth_log_codes" {
   description = "Write sign-in codes and invite links to the server log (AUTH_LOG_CODES). Staging only, until the SMS/WhatsApp adapters."
   type        = bool

@@ -19,6 +19,7 @@ import { type CircularChannel } from '@shared/circulars'
 import type { Config } from '../config'
 import type { Database } from '../db/pool'
 import { withSchool, type SchoolScope } from '../db/school-scope'
+import { firstExactOrigin } from '../http/origins'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import { uuidv7 } from '../lib/uuid'
@@ -48,7 +49,7 @@ export function schoolAppUrl(config: CircularDeps['config'], subdomain: string):
   if (config.auth.schoolResolution === 'subdomain' && config.auth.schoolBaseDomain) {
     return `https://${subdomain}.${config.auth.schoolBaseDomain}`
   }
-  return config.auth.appBaseUrl ?? config.appOrigins[0] ?? 'http://localhost:5173'
+  return config.auth.appBaseUrl ?? firstExactOrigin(config.appOrigins) ?? 'http://localhost:5173'
 }
 
 /**

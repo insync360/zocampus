@@ -6,6 +6,7 @@ import { TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInMethod } from '@shared
 import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
+import { originMatcher } from '../http/origins'
 import { clearCookie, readCookie, writeCookie } from './cookies'
 import { newToken, sameHash } from './crypto'
 import { schoolOfRequest, SIGN_IN_STATES, viewerHost } from './school-context'
@@ -17,7 +18,8 @@ const CSRF_COOKIE_MS = 365 * 24 * 3600 * 1000
 /**
  * CSRF protection for cookie-authenticated writes. Two layers:
  * 1. Origin: a write whose Origin header is present must come from our own origin (the request's host) or an
- *    APP_ORIGINS entry. Browsers always send Origin on cross-site POSTs.
+ *    APP_ORIGINS entry (https://*.<domain> there means one school subdomain: http/origins.ts). Browsers always send
+ *    Origin on cross-site POSTs.
  * 2. Double submit: a write that carries a session cookie, and every sign-in write (login CSRF), must echo the
  *    readable CSRF cookie in an X-CSRF-Token header. A page on another origin can't read our cookie, so it can't
  *    forge the header; with `__Host-` cookies a sibling subdomain (another school's address) can't plant one either.
@@ -34,7 +36,7 @@ export function csrfProtection(): MiddlewareHandler<AppEnv> {
     if (!cookie) writeCookie(c, auth, 'csrf', newToken(), new Date(c.var.deps.clock.now().getTime() + CSRF_COOKIE_MS))
     if (UNSAFE.has(c.req.method)) {
       const origin = c.req.header('origin')
-      if (origin && !originAllowed(c, origin)) {
+      if (origin && !originMatcher(c.var.deps.config.appOrigins)(origin) && !ownOrigin(c, origin)) {
         throw new AppError('csrf_failed', 'This request came from another site and was refused.')
       }
       const hasSession = Boolean(readCookie(c, auth, 'session') || readCookie(c, auth, 'platform'))
@@ -49,9 +51,8 @@ export function csrfProtection(): MiddlewareHandler<AppEnv> {
   }
 }
 
-function originAllowed(c: Context<AppEnv>, origin: string): boolean {
+function ownOrigin(c: Context<AppEnv>, origin: string): boolean {
   const { config } = c.var.deps
-  if (config.appOrigins.includes(origin)) return true
   // The browser itself says the request comes from the page's own origin (a header pages can't set). Needed behind
   // CloudFront, which doesn't pass the viewer's Host on to us, so the next check can't see our own origin there.
   if (c.req.header('sec-fetch-site') === 'same-origin') return true

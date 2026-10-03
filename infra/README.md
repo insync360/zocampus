@@ -11,15 +11,15 @@ infra/
 │   ├── database/         # RDS PostgreSQL 16.15, gp3, encrypted, private, 7-day PITR, Performance Insights
 │   ├── storage/          # app bucket (CloudFront/OAC), files bucket (versioned, KMS), deploy bucket (releases)
 │   ├── compute/          # launch template (AL2023 ARM64, IMDSv2, SSM), ASG, user data that boots server/current
-│   ├── edge/             # INTERNAL ALB + CloudFront VPC origin, CloudFront (S3 + /api/*)
+│   ├── edge/             # INTERNAL ALB + CloudFront VPC origin, CloudFront (S3 + /api/*), ACM cert + Route 53 records (has terraform tests)
 │   ├── observability/    # log groups (14 days), SNS email topic, alarms
 │   ├── scheduler/        # staging: stop 21:00 IST, start 09:00 IST
 │   ├── backup/           # production: weekly RDS snapshot copy to ap-south-2 (AWS Backup)
 │   ├── params/           # Parameter Store /school-os/<env>/…
-│   ├── email/            # SES domain identity (off until there is a domain)
+│   ├── email/            # SES identity, Easy DKIM, MAIL FROM, DMARC records (used by envs/shared-dns; has terraform tests)
 │   └── github-oidc/      # the GitHub OIDC provider (bootstrap) and one deploy role per environment (has terraform tests)
 └── envs/
-    ├── shared-dns/       # the Route 53 public zone for zocampus.in, shared by every environment (own state key)
+    ├── shared-dns/       # the zocampus.in Route 53 zone + the account-wide SES identity and its records (own state key)
     ├── staging/          # main.tf is identical in both envs; values differ in terraform.tfvars
     └── production/
 ```
@@ -122,13 +122,13 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
 
 ## Edge: CloudFront VPC origin and an internal ALB
 
-- Viewers use **CloudFront's default HTTPS domain** (`https://dxxxx.cloudfront.net`, shown in the `url` and `cloudfront_domain` outputs).
+- Viewers use the environment's domain once it is attached (staging since 3 Oct 2026: `https://staging.zocampus.in` and `https://<school>.staging.zocampus.in`; see "Staging on zocampus.in" below). CloudFront's default name (`https://dxxxx.cloudfront.net`) keeps working alongside it.
 - `/api/*` reaches the API through a **CloudFront VPC origin** pointing at an **internal ALB in the private subnets**:
   - the ALB has no public IP and no internet route;
   - its security group admits only CloudFront's service-managed `CloudFront-VPCOrigins-Service-SG`;
   - so there is no origin-secret header and no public prefix-list rule.
 - **CloudFront → ALB is HTTP on port 80**, privately inside AWS. **Switch to HTTPS to the origin** once a domain and certificate exist (steps in `modules/edge/README.md`).
-- **Not created yet:** an SES identity and an ACM certificate. They are wired behind variables that default to `null`. The Route 53 zone exists, in its own root (`envs/shared-dns`, below).
+- **Domain pieces:** the Route 53 zone and the account-wide SES identity are in `envs/shared-dns` (below). Each environment's ACM certificate, CloudFront aliases and DNS records are in its own root (`modules/edge` with `dns_zone_name`). Staging has them; production doesn't yet.
 
 ## Rolling a new AMI
 
@@ -146,7 +146,7 @@ Roll about monthly, and at once for critical CVEs. `use_latest_ami = true` is an
 - **TLS to the database is verified:** the release ships the RDS global CA bundle (`server/certs/`), and the server checks the chain and the host name (libpq's `verify-full`).
 - **No master password and no migration rights on the app servers.** The instance role cannot read the RDS master-password secret or sign in as `migrator`. **Migrations run from the deploy workflow** (`scripts/deploy/migrate-remote.sh`): the runner opens an SSM port-forwarding session through one app server, with a Session document that can only reach the database (`modules/database`), and runs the release's `dist/migrate.js` as `migrator` with an IAM token from the deploy role. TLS is end to end, so the instance relays encrypted bytes only. The deploy role gets `rds-db:connect` for `migrator`, `ssm:StartSession` with that document on this environment's app servers, and read access to three parameters (`modules/github-oidc`). The first migration, which creates the database roles, is run once by an operator as the master user (`docs/backend/deploy.md`, "The first migration").
 - **`/api/health` must not depend on the database (Prompt 3).** The load balancer uses it to decide whether instances live. A slow or stopped database must not make the ASG replace healthy servers, and staging's database is stopped at night.
-- **CloudFront's default `*.cloudfront.net` certificate** allows viewers down to TLSv1, and the minimum can't be raised without a custom certificate. With a domain, the distribution uses `TLSv1.2_2021`.
+- **CloudFront's default `*.cloudfront.net` certificate** allows viewers down to TLSv1, and the minimum can't be raised without a custom certificate. With a domain, the distribution uses `TLSv1.2_2021` for the domain's names (staging since 3 Oct 2026). The `*.cloudfront.net` name can't be removed from a distribution and keeps the old minimum; it is only a root address (no school).
 - **No AWS WAF yet, and no CloudFront or ALB access logging** (both cost money). Revisit before the first school goes live, together with the external security test (VAPT).
 - **Service roles** (backup, flow logs, scheduler) trust their service only when `aws:SourceAccount` is this account.
 - **GitHub OIDC.** Both GitHub environments must exist before any workflow runs, restricted to `main`. The roles can additionally be pinned to `deploy.yml@refs/heads/main` (`github_subject_mode = "workflow_ref"`), after the one-time `gh api` call described in `docs/backend/deploy.md`. That call is the user's to run.
@@ -156,9 +156,10 @@ Roll about monthly, and at once for critical CVEs. `use_latest_ami = true` is an
 The product domain, `zocampus.in`, is registered at GoDaddy; its DNS is served by a Route 53 public hosted zone (about $0.50 a month) in `infra/envs/shared-dns`.
 
 - **Its own root and state key** (`envs/shared-dns/terraform.tfstate`), not inside staging or production: both environments add records to it, and destroying an environment must never take the domain with it. A re-created zone gets four new nameservers, which means another change at GoDaddy and another propagation wait. The zone also has `prevent_destroy`.
-- **The only record Terraform puts there now is a CAA record** at the apex: only Amazon (`amazon.com`, `amazontrust.com`, i.e. ACM) may issue certificates for the domain and its subdomains, wildcards included. Route 53 adds the zone's own NS and SOA records.
+- **Records this root writes:** a CAA record at the apex (only Amazon, `amazon.com` and `amazontrust.com`, i.e. ACM, may issue certificates for the domain and its subdomains, wildcards included), the apex SPF `v=spf1 -all`, and the SES records (next point). Route 53 adds the zone's own NS and SOA records. The environments write their own records (ACM validation, CloudFront aliases).
+- **SES identity `zocampus.in`** (ap-south-1), with Easy DKIM (RSA 2048) and the custom MAIL FROM `mail.zocampus.in`: 3 DKIM CNAMEs, `mail.zocampus.in` MX `10 feedback-smtp.ap-south-1.amazonses.com` and TXT `v=spf1 include:amazonses.com -all`, and `_dmarc.zocampus.in` TXT `v=DMARC1; p=none`, with no `rua` until a mailbox for reports exists (`dmarc_report_email`). SES identities are per account and region, so the one identity serves both environments; staging can't reach real people anyway (`OUTBOUND_ALLOWLIST`). Details and the DMARC rollout: `docs/backend/email.md`. **Applied 3 Oct 2026.**
 - **The environments find the zone by name**, with `data "aws_route53_zone" { name = "zocampus.in", private_zone = false }`; there is no SSM parameter or remote-state link between the roots.
-- Outputs: `zone_id` and `name_servers`. Test: `terraform -chdir=infra/envs/shared-dns init -backend=false && terraform -chdir=infra/envs/shared-dns test` (plan only, no AWS calls).
+- Outputs: `zone_id`, `name_servers`, `ses_identity_arn` and `ses_dns_records`. Test: `terraform -chdir=infra/envs/shared-dns init -backend=false && terraform -chdir=infra/envs/shared-dns test` (plan only, no AWS calls).
 
 ```bash
 cd infra/envs/shared-dns
@@ -177,17 +178,45 @@ ns-373.awsdns-46.com
 ns-819.awsdns-38.net
 ```
 
+**Delegated (3 Oct 2026):** the user switched the nameservers; the .in registry, 8.8.8.8 and 1.1.1.1 all return the four names above. The original step, for the record:
+
 **One-time step at GoDaddy (the user's to do).** Sign in to GoDaddy, open **My Products > zocampus.in > DNS > Nameservers > Change nameservers**, choose **"I'll use my own nameservers"**, enter the four names above (no trailing dot), and save. GoDaddy's own DNS records stop being served once the change goes through. The delegation usually takes effect within an hour, and can take up to 48 hours. Check it with `nslookup -type=NS zocampus.in 8.8.8.8` (or `dig NS zocampus.in +short`): it should list the four `awsdns` names. Until it does, ACM DNS validation and SES verification for `zocampus.in` cannot succeed.
 
-## Switching on a domain later
+## Staging on zocampus.in (applied 3 Oct 2026)
 
-1. **Certificates and email.** Set these in each environment's `terraform.tfvars` and apply. This creates the ACM certificate (`<domain>` + `*.<domain>`, in us-east-1) and the SES identity.
-   - production: `domain_name = "<domain>"` and `ses_domain_name = "<domain>"`;
-   - staging: `domain_name = "staging.<domain>"` and `ses_domain_name = "staging.<domain>"`. SES identities are per account and region, so the two environments need different names.
-2. **DNS**, in the `zocampus.in` zone (`envs/shared-dns`). Add the `acm_validation_records` and `ses_dns_records` outputs (DKIM CNAMEs, the MAIL FROM MX and SPF records, DMARC), plus `<domain>` / `*.<domain>` → `cloudfront_domain_name`.
-3. Set `attach_domain = true` and apply.
-4. Switch the origin to HTTPS (`modules/edge/README.md`).
-5. Ask AWS to move SES out of the sandbox before production sends real email.
+| Address                                | What it serves                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `https://staging.zocampus.in`          | the root address: the parent's school picker, and the platform console at `/platform` |
+| `https://<school>.staging.zocampus.in` | a school (`aarambh.staging.zocampus.in`, `pilot-one.staging.zocampus.in`, …)          |
+| `https://d8zot4p44kvdn.cloudfront.net` | still works, as a root address (no school)                                            |
+
+What staging's `terraform.tfvars` sets, and what that creates (`modules/edge`, `modules/params`, `modules/storage`):
+
+- `domain_name = "staging.zocampus.in"`, `attach_domain = true` and `dns_zone_name = "zocampus.in"` create:
+  - an ACM certificate in us-east-1 for `staging.zocampus.in` and `*.staging.zocampus.in`, validated by DNS. The apex and the wildcard share one validation CNAME, which Terraform writes into the shared zone. The root finds the zone by name (`data "aws_route53_zone"`).
+  - both names as CloudFront aliases, with that certificate, SNI and `TLSv1.2_2021`. This is an in-place update of the distribution.
+  - Route 53 A and AAAA alias records for both names, pointing at the distribution. They live in the shared zone but in **staging's** state.
+- `school_resolution = "subdomain"` and `school_base_domain = "staging.zocampus.in"`: the API reads the school from `<school>.staging.zocampus.in` (`server/src/auth/school-context.ts`). `default_school` is still set, but subdomain resolution ignores it. It was kept so the apply removed no parameter.
+- `APP_BASE_URL` is `https://staging.zocampus.in`. `APP_ORIGINS` is `https://staging.zocampus.in,https://*.staging.zocampus.in,https://d8zot4p44kvdn.cloudfront.net`.
+  - The API matches `https://*.<domain>` as exactly one DNS label, over https only (`server/src/http/origins.ts`), and only in the CSRF Origin check. Credentialed CORS honours the exact entries only, so one school's page can never read another school's (or the console's) API responses. Wildcards over shared domains (`*.cloudfront.net`, `*.amazonaws.com`, `*.co.in`, …) are refused.
+  - So it refuses `evil-staging.zocampus.in`, `….staging.zocampus.in.attacker.com`, nested names, http and ports.
+- The files bucket's CORS rule allows the same three origins (S3 understands the `*`).
+- Cookies are unchanged: `__Host-` cookies with no `Domain`, so each school's address keeps its own session and CSRF cookies.
+
+**The app reads APP_BASE_URL, APP_ORIGINS, SCHOOL_RESOLUTION and SCHOOL_BASE_DOMAIN only when an instance boots.** The boot script writes `/etc/school-os/env` from Parameter Store, and that happens at the next deploy (an instance refresh) or the next 09:00 IST start. Until then the running server keeps its old settings: one host, one school.
+
+## Switching on a domain for production (later)
+
+The modules are ready, but nothing has been created for production. First give `envs/production/main.tf` and `variables.tf` the same wiring as staging's (`dns_zone_name` for `module.edge`, `app_origins` for `module.params`). The two roots' files are meant to stay identical. Then:
+
+1. Set these in production's `terraform.tfvars`: `domain_name = "zocampus.in"`, `attach_domain = true`, `dns_zone_name = "zocampus.in"` and `school_base_domain = "zocampus.in"`.
+   - The certificate then covers `zocampus.in` and `*.zocampus.in`: schools at `<school>.zocampus.in`, and the console at `platform.zocampus.in`.
+   - The API treats `platform.zocampus.in` as a root address, because `platform` is a reserved name. `staging` is reserved too.
+   - `*.zocampus.in` never matches `*.staging.zocampus.in` (a wildcard covers one label), so the two distributions don't overlap.
+   - Leave `ses_domain_name = null`: the SES identity is shared (above).
+2. Plan. The apply needs the user's approval, as always for production. Terraform validates the certificate through the shared zone and writes the aliases in the same apply.
+3. Switch the origin to HTTPS for both environments (`modules/edge/README.md`).
+4. SES production access is the owner's request (`docs/backend/email.md`).
 
 ## Monthly cost estimate
 

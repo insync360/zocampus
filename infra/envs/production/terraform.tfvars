@@ -43,7 +43,8 @@ alarm_emails              = ["ganesh.palli@utilitarianlabs.com"]
 enable_office_hours_schedule = false
 enable_dr_backup             = true
 
-# No domain yet. Later: domain_name = "<domain>", ses_domain_name = "<domain>".
+# No domain yet. Later: domain_name = "zocampus.in" (see infra/README.md, "Switching on a domain for production").
+# Keep ses_domain_name null: the zocampus.in SES identity is account-wide and lives in infra/envs/shared-dns.
 domain_name     = null
 attach_domain   = false
 ses_domain_name = null

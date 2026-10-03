@@ -60,3 +60,14 @@ variable "attach_domain" {
   type        = bool
   default     = false
 }
+
+variable "dns_zone_name" {
+  description = "Public Route 53 zone (e.g. zocampus.in, from infra/envs/shared-dns) to write the certificate's validation record and, with attach_domain, the <domain> / *.<domain> alias records in. null = publish them at the DNS host by hand (the acm_validation_records output)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.dns_zone_name == null || var.domain_name == null || var.domain_name == var.dns_zone_name || endswith(coalesce(var.domain_name, "-"), ".${coalesce(var.dns_zone_name, "-")}")
+    error_message = "domain_name must be dns_zone_name itself or a name under it."
+  }
+}

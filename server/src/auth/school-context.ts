@@ -10,6 +10,7 @@
 import type { Context } from 'hono'
 import { sql } from 'drizzle-orm'
 import { LIFECYCLE_STATES, signInAllowed } from '@shared/lifecycle'
+import { RESERVED_SUBDOMAINS } from '@shared/onboarding'
 import type { Database } from '../db/pool'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
@@ -28,7 +29,8 @@ export interface SchoolInfo {
  */
 export const SIGN_IN_STATES: ReadonlySet<string> = new Set<string>(LIFECYCLE_STATES.filter(signInAllowed))
 
-const RESERVED = new Set(['www', 'api', 'app', 'admin', 'platform', 'static', 'assets', 'mail', 'staging'])
+// Names no school can have (shared/onboarding.ts): at <name>.<base domain> they are the root address, not a school.
+const RESERVED: ReadonlySet<string> = new Set(RESERVED_SUBDOMAINS)
 const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
 /** The subdomain a request names, or undefined for the root address. */

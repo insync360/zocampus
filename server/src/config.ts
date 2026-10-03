@@ -5,6 +5,7 @@
 // they come from /etc/school-os/env, written from Parameter Store at boot.
 import { z } from 'zod'
 import { authConfigProblems, authEnvSchema, toAuthConfig, type AuthConfig } from './auth/config'
+import { isExactOrigin, isWildcardOrigin } from './http/origins'
 import type { DbSettings } from './db/connection'
 import {
   messagingConfigProblems,
@@ -20,16 +21,6 @@ const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'
 const HOST_NAME = /^(?=.{1,253}$)(?!\d+(\.\d+){3}$)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/
 // Unquoted Postgres identifiers only; anything else is a typo or worse.
 const PG_NAME = /^[a-z_][a-z0-9_]{0,62}$/
-
-/** An origin as the browser sends it: scheme, host and optional port, nothing else. */
-function isOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value
-  } catch {
-    return false
-  }
-}
 
 // Empty strings count as unset, so `SENTRY_DSN=` in an env file means "no Sentry" rather than "invalid URL".
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -70,8 +61,8 @@ const schema = z
           .filter(Boolean),
       )
       .refine(
-        (origins) => origins.every(isOrigin),
-        'must be a comma-separated list of origins like https://app.example',
+        (origins) => origins.every((o) => isExactOrigin(o) || isWildcardOrigin(o)),
+        'must be a comma-separated list of origins like https://app.example (or https://*.example.com for its subdomains)',
       ),
     // How many proxies in front of the server append to X-Forwarded-For (CloudFront and the load balancer: 2).
     // 0 trusts no header and uses the socket's address. Required in production (checked below).
