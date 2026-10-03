@@ -14,12 +14,14 @@ import type {
   CircularCreateBody,
   CircularReach,
   InboxPage,
+  SchoolChannels,
   TemplateUpdateBody,
 } from '@shared/circulars'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createCommsApi(client: ApiClient = api) {
   return {
+    channels: () => client.get<SchoolChannels>('/v1/circulars/channels'),
     estimate: (body: { audience: CircularAudience; channels: CircularChannel[]; title?: string }) =>
       client.post<CircularReach>('/v1/circulars/estimate', body),
     requestAttachment: (body: { fileName: string; contentType: CircularAttachmentType; sizeBytes: number }, idempotencyKey?: string) =>

@@ -502,7 +502,7 @@ function recordingEnqueue(calls: { queue: string; payload: unknown; startAfter?:
 }
 
 describe('delivered, failed and resend to failed', () => {
-  it('without an account or a paid channel a recipient is failed; resend by SMS reaches them', async () => {
+  it('with no app and WhatsApp and SMS off nobody can reach them: not reachable, not failed, never resent', async () => {
     await setMessaging([], 0)
     const admin = await p.as('admin')
     const c = await send(admin, {
@@ -510,19 +510,35 @@ describe('delivered, failed and resend to failed', () => {
       audience: { kind: 'class', className: '1' },
       channels: ['push', 'whatsapp', 'sms'],
     })
-    // Only the parent has an account; the school has no paid channels, so the other three weren't reached.
-    let s = await stats(c.id)
-    expect(s).toMatchObject({ recipients: 4, delivered: 1, failed: 3, failedAtSend: 3, resent: false })
+    // Only the parent has an account; the school has no paid channels, so nothing could reach the other three.
+    expect(await stats(c.id)).toMatchObject({ recipients: 4, delivered: 1, failed: 0, unreachable: 3, failedAtSend: 0 })
     const people = await admin.get<ApiCircularRecipient[]>(`/api/v1/circulars/${c.id}/recipients`)
-    expect(people.body.map((r) => r.status).sort()).toEqual(['delivered', 'failed', 'failed', 'failed'])
+    expect(people.body.map((r) => r.status).sort()).toEqual(['delivered', 'unreachable', 'unreachable', 'unreachable'])
+    // Resend is for real failures: there are none.
+    expect((await admin.post(`/api/v1/circulars/${c.id}/resend`, {}, key())).status).toBe(409)
+  })
 
-    // The school switches SMS on, and the office resends to the failed ones (by SMS, through the gateway's log).
+  it('a paid message that failed is a real failure: resend by SMS reaches them, once', async () => {
     await setMessaging(['sms'], 1_000_000)
+    const admin = await p.as('admin')
+    const c = await send(admin, {
+      title: 'Bus timings 2',
+      audience: { kind: 'class', className: '1' },
+      channels: ['push', 'sms'],
+    })
+    // The provider reports every SMS failed: the three without the app are real failures.
+    await pool().query(
+      `UPDATE message_log SET delivery_status = 'failed', delivery_updated_at = now()
+        WHERE batch_id IN (SELECT unnest(batch_ids) FROM circulars WHERE id = $1) AND channel = 'sms'`,
+      [c.id],
+    )
+    let s = await stats(c.id)
+    expect(s).toMatchObject({ recipients: 4, delivered: 1, failed: 3, unreachable: 0, resent: false })
     const r = await admin.post<{ resent: number }>(`/api/v1/circulars/${c.id}/resend`, {}, key())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body.resent).toBe(3)
     s = await stats(c.id)
-    expect(s).toMatchObject({ delivered: 4, failed: 0, failedAtSend: 3, resent: true, sms: 3 })
+    expect(s).toMatchObject({ delivered: 4, failed: 0, resent: true })
     const after = await admin.get<ApiCircularRecipient[]>(`/api/v1/circulars/${c.id}/recipients`)
     expect(after.body.map((x) => x.status).sort()).toEqual(['delivered', 'resent', 'resent', 'resent'])
     // Nothing left to resend.
@@ -533,6 +549,15 @@ describe('delivered, failed and resend to failed', () => {
     )
     expect(audited.n).toBe(1)
     await setMessaging([], 0)
+  })
+
+  it('tells Compose which paid channels the school has, before any audience', async () => {
+    await setMessaging(['sms'], 1_000_000)
+    const admin = await p.as('admin')
+    expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({ whatsapp: false, sms: true })
+    await setMessaging([], 0)
+    expect((await admin.get('/api/v1/circulars/channels')).body).toEqual({ whatsapp: false, sms: false })
+    expect((await (await p.as('teacher')).get('/api/v1/circulars/channels')).status).toBe(403)
   })
 
   it('a delivery the provider later reports failed counts as failed', async () => {

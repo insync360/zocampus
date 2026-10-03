@@ -2,9 +2,19 @@
 // (shared/circulars.ts CircularAudience), and the live recipient count and cost Compose shows while it is written.
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { audienceLabel, type CircularAudience, type CircularChannel, type CircularReach } from '@shared/circulars'
+import { audienceLabel, type CircularAudience, type CircularChannel, type CircularReach, type SchoolChannels } from '@shared/circulars'
 import { useDataSource } from '@/data/source'
 import { commsApi } from './api'
+
+/**
+ * The school's paid channels (API sessions; null while loading and in a mock session): Compose starts its WhatsApp and
+ * SMS switches from them, before any audience is chosen.
+ */
+export function useSchoolChannels(): SchoolChannels | null {
+  const source = useDataSource()
+  const query = useQuery({ queryKey: ['comms', 'channels'], queryFn: () => commsApi.channels(), enabled: source === 'api' })
+  return source === 'api' ? (query.data ?? null) : null
+}
 
 /** "Class 10-A parents" → { kind: 'section', … }; null for text that names no audience the API knows (a custom list). */
 export function audienceSpecOf(label: string): CircularAudience | null {

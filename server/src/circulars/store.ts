@@ -7,7 +7,9 @@
 //   delivered  read, or in their app (delivered_at: they had an account), or a paid message the provider took in any of
 //              the circular's batches (message_log: status delivered, matched by the number's HMAC, recipient_hash, and
 //              not reported failed by a delivery callback);
-//   failed     neither. failedAtSend counts only the first batch, before any resend.
+//   failed     neither, though a paid message was meant for them (a real delivery failure: resend retries it);
+//   unreachable  neither, and nothing could reach them (no account, and no WhatsApp or SMS for them). Not failed,
+//                never resent. failedAtSend counts only the first batch, before any resend.
 // The demo seed's extra_* figures add the families outside its sample sections (0 for a real circular).
 import { sql } from 'drizzle-orm'
 import {
@@ -188,13 +190,15 @@ async function statsFor(
   for (const row of sent) {
     const mine = facts.filter((f) => f.circular_id === row.id)
     const reached = (f: RecipientFacts) => f.read || f.in_app || f.paid_any
-    const failedAtSend = mine.filter((f) => !f.read && !f.in_app && !f.paid_first).length
+    const unreachable = (f: RecipientFacts) => !reached(f) && f.channel === 'app'
+    const failedAtSend = mine.filter((f) => !f.read && !f.in_app && !f.paid_first && f.channel !== 'app').length
     const b = billedOf.get(row.id)
     stats.set(row.id, {
       recipients: mine.length + row.extra_recipients,
       delivered: mine.filter(reached).length + row.extra_delivered,
       read: mine.filter((f) => f.read).length + row.extra_read,
-      failed: mine.filter((f) => !reached(f)).length,
+      failed: mine.filter((f) => !reached(f) && !unreachable(f)).length,
+      unreachable: mine.filter(unreachable).length,
       failedAtSend,
       resent: row.resent_at !== null,
       whatsapp: b?.whatsapp ?? 0,
@@ -275,18 +279,29 @@ export async function listRecipients(scope: SchoolScope, id: string): Promise<Ap
             : 'Custom list'
           : (f.detail_parent ?? 'Parent'),
     channel: f.channel === 'whatsapp' ? 'WhatsApp' : f.channel === 'sms' ? 'SMS' : 'App',
-    status: recipientStatus({ read: f.read, inApp: f.in_app, paidDelivered: f.paid_any, resent: f.resent }),
+    status: recipientStatus({
+      read: f.read,
+      inApp: f.in_app,
+      paidDelivered: f.paid_any,
+      resent: f.resent,
+      paidChannel: f.channel !== 'app',
+    }),
   }))
 }
 
-/** The recipients a resend would reach: not reached on any channel, with a number to text. */
+/**
+ * The recipients a resend would reach: real delivery failures (a paid message was meant for them and didn't arrive),
+ * with a number to text. The unreachable (no paid channel) are not retried.
+ */
 export async function failedRecipients(
   scope: SchoolScope,
   id: string,
   now: Date,
 ): Promise<{ id: string; phone: string | null }[]> {
   const facts = await recipientFacts(scope, [id])
-  const failed = new Set(facts.filter((f) => !f.read && !f.in_app && !f.paid_any).map((f) => f.id))
+  const failed = new Set(
+    facts.filter((f) => !f.read && !f.in_app && !f.paid_any && f.channel !== 'app').map((f) => f.id),
+  )
   if (!failed.size) return []
   // Not anyone whose message a run claimed recently and may still be sending (no message_log row yet): a resend would
   // text them twice. A claim older than the stale window was abandoned.

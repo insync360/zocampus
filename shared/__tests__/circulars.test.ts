@@ -57,7 +57,7 @@ describe('paidChannelFor: WhatsApp for those on it, SMS as the fallback', () => 
 })
 
 describe('recipientStatus', () => {
-  const base = { read: false, inApp: false, paidDelivered: false, resent: false }
+  const base = { read: false, inApp: false, paidDelivered: false, resent: false, paidChannel: true }
   it('read beats everything; in the app or a delivered message is delivered; otherwise failed', () => {
     expect(recipientStatus({ ...base, read: true })).toBe('read')
     expect(recipientStatus({ ...base, inApp: true })).toBe('delivered')
@@ -68,6 +68,11 @@ describe('recipientStatus', () => {
   it('a resend that reached them shows as resent; one that didn’t is still failed', () => {
     expect(recipientStatus({ ...base, paidDelivered: true, resent: true })).toBe('resent')
     expect(recipientStatus({ ...base, resent: true })).toBe('failed')
+  })
+
+  it('with no app and no paid channel for them, nothing could reach them: unreachable, not failed', () => {
+    expect(recipientStatus({ ...base, paidChannel: false })).toBe('unreachable')
+    expect(recipientStatus({ ...base, paidChannel: false, inApp: true })).toBe('delivered')
   })
 })
 

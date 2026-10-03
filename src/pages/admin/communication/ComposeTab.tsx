@@ -27,7 +27,7 @@ import {
 import { useLiveData, useSession } from '@/store'
 import type { CircularAudience } from '@shared/circulars'
 import { useCommsActions } from '@/data/comms/actions'
-import { useCircularEstimate } from '@/data/comms/audience'
+import { useCircularEstimate, useSchoolChannels } from '@/data/comms/audience'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { DEMO_SCHOOL } from '@/data/people/bridge'
@@ -155,8 +155,19 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   const [kind, setKind] = useState<Kind>('all_parents')
   const [value, setValue] = useState('')
   const [numbersText, setNumbersText] = useState('')
-  const [whatsapp, setWhatsapp] = useState(true)
-  const [sms, setSms] = useState(true)
+  // Prompt 22: in an API session the paid switches start from the school's channels (off until they load), so nothing
+  // shows as on, or "billed", for a school that has WhatsApp or SMS switched off.
+  const schoolChannels = useSchoolChannels()
+  const [whatsapp, setWhatsapp] = useState(!fromApi)
+  const [sms, setSms] = useState(!fromApi)
+  const channelsFromSchool = useRef(false)
+  useEffect(() => {
+    if (!schoolChannels || channelsFromSchool.current) return
+    channelsFromSchool.current = true
+    setWhatsapp(schoolChannels.whatsapp)
+    setSms(schoolChannels.sms)
+  }, [schoolChannels])
+  const channelOff = (ch: 'whatsapp' | 'sms') => fromApi && (!schoolChannels || !schoolChannels[ch])
   const [lang, setLang] = useState<TemplateLang>('en')
   const [scheduling, setScheduling] = useState(false)
   const [schedDate, setSchedDate] = useState(addDaysISO(today, 1))
@@ -210,11 +221,16 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   /** "₹0.15 a message", or why a paid channel won't go (API sessions say what the school is billed). */
   const channelHint = (ch: 'whatsapp' | 'sms') => {
     if (!fromApi) return `${formatINRPaise(MESSAGE_RATES[ch])} a message`
+    if (!schoolChannels) return 'Checking the school’s channels…'
+    if (!schoolChannels[ch]) return 'Not switched on for this school'
     if (!estimate.reach) return 'Billed per message'
     const paise = perMessage(ch)
     return paise === null ? 'Not switched on for this school' : `About ${formatINRPaise(paise / 100)} a message`
   }
   const estimateError = fromApi && estimate.error ? actionErrorMessage(estimate.error) : ''
+  // The channels it will really go on: in an API session only the paid ones with messages going (the school has them
+  // on and someone in the audience gets one); the mock lists what was chosen.
+  const usedChannels: Channel[] = fromApi ? ['push', ...(waCount > 0 ? (['whatsapp'] as const) : []), ...(smsCount > 0 ? (['sms'] as const) : [])] : channels
   const costLine = costParts.length ? `≈ ${costParts.join(' + ')}` : 'Push notifications in the app are free'
   const audienceLabel = audience === 'All parents' ? 'Whole school' : /^Custom list/.test(audience) ? 'Custom list' : audience.replace(/ parents$/, '')
   const reachLine = reach && audience ? `${audienceLabel} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]}` : ''
@@ -554,12 +570,13 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
             <legend className="mb-2 text-sm font-medium text-ink2">Channels</legend>
             <div className="divide-y divide-line rounded-card ring-1 ring-line ring-inset">
               <ChannelRow id="ch-push" label="Push notification" hint="Always on · free" checked disabled />
-              <ChannelRow id="ch-whatsapp" label="WhatsApp" hint={channelHint('whatsapp')} checked={whatsapp} onChange={setWhatsapp} />
+              <ChannelRow id="ch-whatsapp" label="WhatsApp" hint={channelHint('whatsapp')} checked={whatsapp} disabled={channelOff('whatsapp')} onChange={setWhatsapp} />
               <ChannelRow
                 id="ch-sms"
                 label="SMS fallback"
                 hint={reach?.unit === 'staff' ? 'Every staff member is on WhatsApp' : `For parents without WhatsApp · ${channelHint('sms')}`}
                 checked={sms}
+                disabled={channelOff('sms')}
                 onChange={setSms}
               />
             </div>
@@ -655,7 +672,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
         title={`Send "${title.trim()}" now?`}
         description={
           reach
-            ? `${audience} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]} · ${channels.map((c) => (c === 'push' ? 'app' : c === 'whatsapp' ? 'WhatsApp' : 'SMS fallback')).join(', ')} · ${costLine}`
+            ? `${audience} · ${formatNumber(reach.recipients)} ${UNIT[reach.unit]} · ${usedChannels.map((c) => (c === 'push' ? 'app' : c === 'whatsapp' ? 'WhatsApp' : 'SMS fallback')).join(', ')} · ${costLine}`
             : ''
         }
         confirmLabel="Send now"

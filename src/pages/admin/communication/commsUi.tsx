@@ -16,6 +16,7 @@ export const RECIPIENT_STATUS: Record<RecipientStatus, { label: string; variant:
   delivered: { label: 'Delivered', variant: 'neutral' },
   failed: { label: 'Failed', variant: 'bad' },
   resent: { label: 'Delivered by SMS', variant: 'neutral' },
+  unreachable: { label: 'Not reachable', variant: 'neutral' },
 }
 
 export const CHANNEL_META: Record<Channel, { label: string; icon: LucideIcon }> = {

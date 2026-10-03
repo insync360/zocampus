@@ -257,7 +257,7 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
   const a = row.announcement!
   const st = getCircularStats(a.id)
   const people = getCircularRecipients(a.id)
-  const counts = { read: 0, delivered: 0, failed: 0, resent: 0 }
+  const counts = { read: 0, delivered: 0, failed: 0, resent: 0, unreachable: 0 }
   for (const p of people) counts[p.status] += 1
   const shown = status === 'all' ? people : people.filter((p) => p.status === status)
 
@@ -330,13 +330,14 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
             {st.whatsapp ? `${formatNumber(st.whatsapp)} on WhatsApp` : 'No WhatsApp'} · {st.sms ? `${formatNumber(st.sms)} by SMS` : 'no SMS'} · everyone in the app
             {st.cost != null ? ` · cost ${st.cost < 10 ? formatINRPaise(st.cost) : formatINR(Math.round(st.cost))}` : ''}
             {st.resent ? ' · failed ones resent by SMS' : ''}
+            {st.unreachable ? ` · ${formatNumber(st.unreachable)} not reachable (no app; WhatsApp/SMS off)` : ''}
           </p>
         )}
         <Message title={a.title} body={a.body} attachment={a.attachmentName} channels={a.channels} />
 
         <section aria-label="Recipients" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Show recipients">
-            {(['all', 'read', 'delivered', 'failed', 'resent'] as const)
+            {(['all', 'read', 'delivered', 'failed', 'resent', 'unreachable'] as const)
               .filter((s) => s === 'all' || counts[s] > 0 || s === 'failed')
               .map((s) => (
                 <button

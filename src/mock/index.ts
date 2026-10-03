@@ -1496,6 +1496,8 @@ export interface CircularStatsView {
   cost?: number
   /** Prompt 22: messages (or a resend) still on their way: the figures are moving and a resend waits. */
   settling?: boolean
+  /** Prompt 22: nothing could reach them (no app; WhatsApp and SMS off for them). Not counted as failed. */
+  unreachable?: number
 }
 
 /** A circular's figures. Delivered and read come from the announcement; circulars sent before the console are sized from their audience. */
@@ -1522,7 +1524,8 @@ export function getCircularStats(announcementId: string): CircularStatsView | un
   }
 }
 
-export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent'
+/** unreachable (Prompt 22): no app account and no WhatsApp or SMS for them; not a delivery failure. */
+export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent' | 'unreachable'
 
 export interface CircularRecipient {
   id: string

@@ -3,6 +3,7 @@
 //   POST /circulars/estimate           communication.circulars.manage   who an audience reaches now, and the billed
 //                                                                     estimate of its paid messages (the gateway's own
 //                                                                     plan, Prompt 21); writes nothing
+//   GET  /circulars/channels           communication.circulars.manage   the school's paid channels (WhatsApp, SMS)
 //   POST /circulars/attachments        communication.circulars.manage   201 a signed upload link for an attachment
 //   POST /circulars                    communication.circulars.manage   201 send now, or schedule (audited)
 //   GET  /circulars                    communication.view (school)    the console's list, with delivered and read
@@ -25,7 +26,8 @@
 // Read receipts are not audited (like the bell's); every other write is.
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { templateProblem, type InboxPage } from '@shared/circulars'
+import { sql } from 'drizzle-orm'
+import { templateProblem, type InboxPage, type SchoolChannels } from '@shared/circulars'
 import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { principalOf } from '../auth/principal'
@@ -139,6 +141,18 @@ export function circularRoutes() {
       return c.json(body)
     },
   )
+
+  // Which paid channels the school has (Compose sets its WhatsApp and SMS switches from it before any audience).
+  r.get('/circulars/channels', permission('communication.circulars.manage', SCHOOL_ONLY), async (c) => {
+    const channels = await withSchoolFor(c, async ({ tx, schoolId }) => {
+      const { rows } = await tx.execute<{ messaging_channels: string[] | null }>(
+        sql`SELECT messaging_channels FROM schools WHERE id = ${schoolId}`,
+      )
+      return rows[0]?.messaging_channels ?? []
+    })
+    const body: SchoolChannels = { whatsapp: channels.includes('whatsapp'), sms: channels.includes('sms') }
+    return c.json(body)
+  })
 
   r.post(
     '/circulars/attachments',

@@ -1250,6 +1250,7 @@ stats and inboxes, attachments, templates, the calendar), `src/routes/circulars.
 | Endpoint (`/api/v1`)                                         | Who                                                      | What                                                                                                                                      |
 | ------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /circulars/estimate`                                   | `communication.circulars.manage`                         | who an audience reaches now (`recipients`, `inApp`), the paid messages that would go by channel, and the billed estimate (writes nothing) |
+| `GET /circulars/channels`                                    | `communication.circulars.manage`                         | the school's paid channels `{ whatsapp, sms }` (Compose's switches start from them)                                                       |
 | `POST /circulars/attachments`                                | `communication.circulars.manage`                         | 201 a signed PUT link for `schools/<school>/circulars/<upload>/<name>` (PDF, JPG, PNG, ≤ 10 MB)                                           |
 | `POST /circulars`                                            | `communication.circulars.manage`                         | 201 send now, or schedule with `scheduledFor` (audited `circular.sent` / `circular.scheduled`)                                            |
 | `GET /circulars`, `GET /circulars/:id`                       | `communication.view`, whole-school only                  | the console's list (scheduled first, then sent) with delivered, read, failed, paid counts and billed paise                                |
@@ -1284,7 +1285,9 @@ module_unavailable`): transport isn't on the API yet.
   circular whose audience no longer exists at its time is cancelled (logged), not retried.
 - **Figures.** Read: the person opened it in the app (a staff member also by opening its bell item). Delivered: read,
   in their app (an account), or a paid message the provider took (`message_log` in the circular's batches, matched by
-  the number's HMAC, not reported failed by a callback). Failed: neither. The billed figure is the batches' `billed_paise`.
+  the number's HMAC, not reported failed by a callback). Failed: neither, though a paid message was meant for them (a
+  real delivery failure, which "Resend to failed" retries). Not reachable: no app account and no WhatsApp or SMS for
+  them (the school has them off, or no number); reported apart, never resent. The billed figure is the batches' `billed_paise`.
 - **Cost estimate.** `MessageGateway.estimate` runs the dispatch's own plan without sending (channels, test mode,
   staging, the cap against the month's spend and live holds, each message's quote plus the school's markup), so it is
   what the send bills while the quotes hold (`circulars.test.ts` checks it against the logged billing).

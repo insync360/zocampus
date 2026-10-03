@@ -96,7 +96,7 @@ const circular = (over: Partial<ApiCircular> = {}): ApiCircular => ({
   attachment: null,
   templateId: null,
   templateVars: {},
-  stats: { recipients: 290, delivered: 280, read: 120, failed: 10, failedAtSend: 10, resent: false, whatsapp: 200, sms: 0, billedPaise: 6000, settled: true },
+  stats: { recipients: 290, delivered: 280, read: 120, failed: 10, failedAtSend: 10, resent: false, whatsapp: 200, sms: 0, billedPaise: 6000, settled: true, unreachable: 4 },
   expectedRecipients: null,
   ...over,
 })
@@ -181,7 +181,8 @@ describe('the console', () => {
     })
     await loadConsoleCirculars(api)
     expect(getSentCirculars().map((a) => a.title)).toEqual(['Sports day'])
-    expect(getCircularStats(U(200))).toMatchObject({ recipients: 290, delivered: 280, read: 120, failed: 10, cost: 60 })
+    // Not reachable (no app; WhatsApp and SMS off) is reported apart from real failures.
+    expect(getCircularStats(U(200))).toMatchObject({ recipients: 290, delivered: 280, read: 120, failed: 10, unreachable: 4, cost: 60, settling: false })
     expect(getScheduledCirculars()).toEqual([expect.objectContaining({ id: U(201), scheduledFor: '2026-09-11T08:00', reach: { recipients: 75, whatsapp: 0, sms: 0 } })])
   })
 
@@ -263,6 +264,14 @@ describe('templates and the calendar', () => {
     })
     await loadCalendar(calendarRange(TODAY_ISO), api)
     expect(getEventsOn('2026-09-12').map((e) => e.id)).toEqual(['ev-ptm'])
+  })
+})
+
+describe("the school's paid channels", () => {
+  it('Compose asks the API which channels the school has', async () => {
+    const { api, calls } = stub({ '/circulars/channels': { whatsapp: false, sms: true } })
+    expect(await api.channels()).toEqual({ whatsapp: false, sms: true })
+    expect(calls).toEqual([{ method: 'GET', path: '/v1/circulars/channels', query: undefined }])
   })
 })
 

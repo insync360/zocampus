@@ -10,7 +10,7 @@ const unitOf = (kind: ApiCircular['audience']['kind']) => (kind === 'all_staff' 
 
 /** A sent circular as the console's Sent tab reads it (delivered and read on the announcement, like the mock). */
 export function sentFrom(c: ApiCircular): { sent: SentCircular; stats: CircularStatsView } {
-  const s = c.stats ?? { recipients: 0, delivered: 0, read: 0, failed: 0, failedAtSend: 0, resent: false, whatsapp: 0, sms: 0, billedPaise: 0, settled: false }
+  const s = c.stats ?? { recipients: 0, delivered: 0, read: 0, failed: 0, failedAtSend: 0, resent: false, whatsapp: 0, sms: 0, billedPaise: 0, settled: false, unreachable: 0 }
   return {
     sent: {
       id: c.id,
@@ -32,6 +32,7 @@ export function sentFrom(c: ApiCircular): { sent: SentCircular; stats: CircularS
       delivered: s.delivered,
       read: s.read,
       failed: s.failed,
+      unreachable: s.unreachable,
       failedAtSend: s.failedAtSend,
       resent: s.resent,
       whatsapp: s.whatsapp,

@@ -114,6 +114,12 @@ export interface CircularReach {
   perMessagePaise: { whatsapp: number | null; sms: number | null }
 }
 
+/** GET /circulars/channels: the paid channels the school has switched on (the platform sets them). */
+export interface SchoolChannels {
+  whatsapp: boolean
+  sms: boolean
+}
+
 export type CircularStatus = 'scheduled' | 'sent' | 'cancelled'
 
 export interface CircularAttachment {
@@ -128,8 +134,10 @@ export interface CircularStats {
   recipients: number
   delivered: number
   read: number
-  /** Still not reached on any channel. */
+  /** A paid message that didn't reach them (and no app): real delivery failures, which a resend can retry. */
   failed: number
+  /** Nothing could reach them: no app account, and no WhatsApp or SMS for them (switched off, or no number). */
+  unreachable: number
   /** Not reached when it first went out (before any resend). */
   failedAtSend: number
   resent: boolean
@@ -165,7 +173,11 @@ export interface ApiCircular {
   expectedRecipients: number | null
 }
 
-export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent'
+/**
+ * unreachable: no app account and no paid channel the circular could use (the school has WhatsApp and SMS off, or the
+ * person has no number): nothing could reach them, so they are neither "failed" nor resent to.
+ */
+export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent' | 'unreachable'
 
 /** One person a circular went to, as the console's Sent panel lists them. */
 export interface ApiCircularRecipient {
@@ -185,10 +197,12 @@ export function recipientStatus(r: {
   inApp: boolean
   paidDelivered: boolean
   resent: boolean
+  /** It had a paid channel to go on (WhatsApp or SMS). */
+  paidChannel: boolean
 }): RecipientStatus {
   if (r.read) return 'read'
   if (r.inApp || r.paidDelivered) return r.resent ? 'resent' : 'delivered'
-  return 'failed'
+  return r.paidChannel ? 'failed' : 'unreachable'
 }
 
 /** A circular in a person's inbox (a parent's Circulars tab, or a staff member's notices). */
