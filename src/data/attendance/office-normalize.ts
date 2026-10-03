@@ -87,6 +87,7 @@ export function overviewFrom(o: ApiAttendanceOverview, bridge: Bridge): { overvi
       classTeacher: d.classTeacher?.name ?? '',
       ...(teacherId ? { classTeacherId: teacherId } : {}),
       enrolled: d.enrolled,
+      ...(d.lastHeadcountTotal ? { lastTotal: d.lastHeadcountTotal } : {}),
       ...(d.morning
         ? { morning: { present: d.morning.counts.present, total: d.morning.counts.total, markedAt: d.morning.markedAt, markedBy: d.morning.markedBy.name } }
         : {}),

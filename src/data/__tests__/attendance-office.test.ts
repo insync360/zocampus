@@ -12,6 +12,7 @@ import {
   getDailyAttendance,
   getSchoolRegisters,
   getStaffToday,
+  getSectionStrength,
   getStudent,
   getStudentLeaves,
   getTodayAbsentees,
@@ -181,13 +182,14 @@ describe("the console's Today", () => {
   const overview: ApiAttendanceOverview = {
     date: TODAY_ISO,
     sections: [
-      { section: section(1, '10', 'A'), classTeacher: PRIYA, enrolled: 40, morning: morning(), headcount: null },
+      { section: section(1, '10', 'A'), classTeacher: PRIYA, enrolled: 40, morning: morning(), headcount: null, lastHeadcountTotal: null },
       {
         section: section(2, '9', 'C'),
         classTeacher: null,
         enrolled: 0,
         morning: null,
         headcount: null,
+        lastHeadcountTotal: 38,
       },
       {
         section: section(3, '1', 'A'),
@@ -195,6 +197,7 @@ describe("the console's Today", () => {
         enrolled: 0,
         morning: null,
         headcount: { id: U(900), sectionId: U(3), date: TODAY_ISO, present: 35, total: 40, recordedAt: '2026-09-10T03:39:00Z', markedAt: '09:09', recordedBy: { staffId: null, employeeId: null, name: 'Sneha Pillai' } },
+        lastHeadcountTotal: 40,
       },
     ],
     absentees: [{ student: { id: RAHUL_API, admissionNo: rahul.admissionNo, firstName: 'Rahul', lastName: 'Sharma', rollNo: 12 }, sectionId: U(1), period: 6 }],
@@ -212,6 +215,10 @@ describe("the console's Today", () => {
     ])
     expect(rows.filter((r) => r.present != null).length).toBe(sectionsMarked(overview.sections).marked)
     expect(getTodayAbsentees()).toEqual([{ student: getStudent('stu-rahul'), period: 6 }])
+    // A screen without the student's days (the principal's People) still knows who is absent today.
+    expect(getTodayAttendance('stu-rahul')).toMatchObject({ status: 'absent', period: 6 })
+    // A paper section's class size comes from its last head count.
+    expect(getSectionStrength('sec-9c')).toBe(38)
     // The register screens can open the sections by their API ids.
     expect(useAttendanceCache.getState().ids.section['sec-9c']).toBe(U(2))
   })

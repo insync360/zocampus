@@ -311,8 +311,9 @@ describe('student leave (ATT-5): the parent applies, the class teacher decides',
     expect(request.appliedBy.guardianId).not.toBeNull()
     const [entry] = await auditFor(request.id)
     expect(entry).toMatchObject({ action: 'student_leave.apply' })
-    // The note is the family's own words: never kept in the audit log as written.
-    expect(entry.after.note).toBe('[redacted]')
+    // The reason and note are the family's own words (often health): never kept in the audit log.
+    expect(entry.after).not.toHaveProperty('note')
+    expect(entry.after).not.toHaveProperty('reason')
   })
 
   it('refuses overlapping days, bad ranges, another family’s child, and other roles', async () => {
@@ -414,6 +415,15 @@ describe('student leave (ATT-5): the parent applies, the class teacher decides',
     const opened = await teacher.get<ApiOpenRegister>(`${REGISTERS}/open?sectionId=${p.sections.own}&date=2026-10-01`)
     expect(opened.body.prefill[0]).toEqual({ studentId: child(), status: 'leave', source: 'leave' })
     expect(opened.body.leave).toEqual([{ studentId: child(), reason: 'Sick', note: null }])
+    // Another teacher reading the register (no right to mark it) gets no note; the class teacher does.
+    const withNote = await parent.post<ApiLeaveRequest>(
+      '/api/v1/attendance/leave',
+      { studentId: child(), from: '2026-09-29', to: '2026-09-29', reason: 'Sick', note: 'Fever since Sunday' },
+      key(),
+    )
+    await teacher.post(`/api/v1/attendance/leave/${withNote.body.id}/decision`, { decision: 'approved' }, key())
+    const own = await teacher.get<ApiOpenRegister>(`${REGISTERS}/open?sectionId=${p.sections.own}&date=2026-09-29`)
+    expect(own.body.leave).toEqual([{ studentId: child(), reason: 'Sick', note: 'Fever since Sunday' }])
     // A declined request doesn't.
     const declined = await parent.post<ApiLeaveRequest>(
       '/api/v1/attendance/leave',
@@ -483,6 +493,22 @@ describe('staff check-in and out (ATT-6)', () => {
     )
     expect(rows).toEqual([
       expect.objectContaining({ entity_key: '2026-10-01', after: expect.objectContaining({ status: 'present' }) }),
+    ])
+    expect(rows[0].after).not.toHaveProperty('reason')
+    // The teacher, whom the office had recorded absent, checks in late: the audit keeps what it replaced.
+    await put(admin, `/api/v1/attendance/staff-days/${p.staffIds.otherTeacher}/${TODAY}`, {
+      status: 'absent',
+      reason: 'Not here at 9',
+    })
+    const other = await p.as('otherTeacher')
+    const late = await other.post<ApiStaffDay>('/api/v1/attendance/staff-days/me/check-in', { date: TODAY }, key())
+    expect(late.body).toMatchObject({ status: 'late', source: 'app' })
+    const { rows: checkIns } = await p.h.db.pool.query(
+      `SELECT before, after FROM audit_log WHERE action = 'staff_attendance.check_in' AND entity_id = $1`,
+      [p.staffIds.otherTeacher],
+    )
+    expect(checkIns).toEqual([
+      expect.objectContaining({ before: expect.objectContaining({ status: 'absent', source: 'manual' }) }),
     ])
     const teacher = await p.as('teacher')
     expect((await put(teacher, url, { status: 'absent', reason: 'x' })).status).toBe(403)

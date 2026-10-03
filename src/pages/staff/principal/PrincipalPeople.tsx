@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LoadGate } from '@/data/LoadGate'
-import { useOverviewLoader } from '@/data/attendance/office-loaders'
+import { useOverviewLoader, useSchoolLeaveLoader } from '@/data/attendance/office-loaders'
+import { combineLoaders } from '@/data/loader'
 import { Check, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatNumber, formatTime, parseISODate } from '@/lib/format'
@@ -89,7 +90,8 @@ function useTodayStatus(): Record<string, { label: string; variant: StatusKey }>
 /** /staff/people (?tab=students|staff, ?filter=below75|absent|fees): students and staff across the school, read-mostly. */
 export default function PrincipalPeoplePage() {
   // Prompt 14: today's registers and head counts from the API, so the principal and the console agree.
-  const loader = useOverviewLoader()
+  // And every leave request, for the read-only student profiles' Requests.
+  const loader = combineLoaders(useOverviewLoader(), useSchoolLeaveLoader())
   return (
     <LoadGate loader={loader}>
       <PrincipalPeople />

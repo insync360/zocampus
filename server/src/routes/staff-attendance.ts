@@ -53,8 +53,9 @@ async function checkDay(c: Context<AppEnv>, scope: SchoolScope, date: string): P
   }
 }
 
+/** A staff day for the audit log. The reason is free text that may hold health details: it stays on the record only. */
 const dayView = (d: ApiStaffDay | null) =>
-  d ? { status: d.status, checkIn: d.checkIn, checkOut: d.checkOut, source: d.source, reason: d.reason } : null
+  d ? { status: d.status, checkIn: d.checkIn, checkOut: d.checkOut, source: d.source } : null
 
 export function staffAttendanceRoutes() {
   const r = new Hono<AppEnv>()
@@ -93,21 +94,20 @@ export function staffAttendanceRoutes() {
       const staffId = await ownStaffId(c)
       const day = await withSchoolFor(c, async (scope) => {
         await checkDay(c, scope, date)
-        const after =
+        // Someone who has left the school doesn't check in.
+        if (!(await staffMember(scope, staffId))) throw new AppError('forbidden', 'Only current staff check in.')
+        const { before, after } =
           action === 'check_in'
             ? await checkIn(scope, clock, staffId, date)
             : await checkOut(scope, clock, staffId, date)
+        // Before: what the check-in replaced (an absence the office recorded before she arrived).
         await audit(
           scope,
           ctx,
           `staff_attendance.${action}`,
           { type: 'staff_attendance', id: staffId, key: date },
-          null,
-          {
-            status: after.status,
-            checkIn: after.checkIn,
-            checkOut: after.checkOut,
-          },
+          dayView(before),
+          dayView(after),
         )
         await completeIdempotentIn(c, scope.tx, 200, after)
         return after

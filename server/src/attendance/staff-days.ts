@@ -77,7 +77,7 @@ export async function staffMember(
   staffId: string,
 ): Promise<{ id: string; name: string; status: string } | null> {
   const { rows } = await tx.execute<{ id: string; name: string; status: string }>(
-    sql`SELECT id, name, status FROM staff WHERE id = ${staffId}`,
+    sql`SELECT id, name, status FROM staff WHERE id = ${staffId} AND status <> 'left'`,
   )
   return rows[0] ?? null
 }
@@ -98,7 +98,12 @@ const nowTime = (clock: Clock) => istTime(clock.now())
  * check-in is refused (409), and so is one on a day the office recorded as leave. An absence the office recorded
  * before she arrived becomes her check-in.
  */
-export async function checkIn(scope: SchoolScope, clock: Clock, staffId: string, date: string): Promise<ApiStaffDay> {
+export async function checkIn(
+  scope: SchoolScope,
+  clock: Clock,
+  staffId: string,
+  date: string,
+): Promise<{ before: ApiStaffDay | null; after: ApiStaffDay }> {
   await lockSeries(scope, `staff-day:${staffId}:${date}`)
   const existing = await staffDayAt(scope, staffId, date)
   if (existing?.checkIn) {
@@ -128,11 +133,16 @@ export async function checkIn(scope: SchoolScope, clock: Clock, staffId: string,
       target: [staffAttendance.schoolId, staffAttendance.staffId, staffAttendance.attendanceDate],
       set: values,
     })
-  return (await staffDayAt(scope, staffId, date))!
+  return { before: existing, after: (await staffDayAt(scope, staffId, date))! }
 }
 
 /** Checks the person out at the server's time: only after checking in, and once. */
-export async function checkOut(scope: SchoolScope, clock: Clock, staffId: string, date: string): Promise<ApiStaffDay> {
+export async function checkOut(
+  scope: SchoolScope,
+  clock: Clock,
+  staffId: string,
+  date: string,
+): Promise<{ before: ApiStaffDay | null; after: ApiStaffDay }> {
   await lockSeries(scope, `staff-day:${staffId}:${date}`)
   const existing = await staffDayAt(scope, staffId, date)
   if (!existing?.checkIn) {
@@ -149,7 +159,7 @@ export async function checkOut(scope: SchoolScope, clock: Clock, staffId: string
   await scope.tx.execute(sql`
     UPDATE staff_attendance SET check_out = ${out}::time, recorded_at = ${clock.now()}
      WHERE staff_id = ${staffId} AND attendance_date = ${date}::date`)
-  return (await staffDayAt(scope, staffId, date))!
+  return { before: existing, after: (await staffDayAt(scope, staffId, date))! }
 }
 
 /**

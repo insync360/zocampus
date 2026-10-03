@@ -29,6 +29,8 @@ export interface OverviewSection {
   /** Students on School OS in the section that day (0: a section on paper, which takes a head count). */
   enrolled: number
   morning?: { present: number; total: number; markedAt: string; markedBy: string }
+  /** A section on paper: its class size at its latest head count (the next count's default). */
+  lastTotal?: number
   headcount?: { present: number; total: number; markedAt: string; markedBy: string }
 }
 

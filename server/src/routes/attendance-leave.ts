@@ -88,8 +88,6 @@ export function attendanceLeaveRoutes() {
           studentId: created.student.id,
           from: created.from,
           to: created.to,
-          reason: created.reason,
-          note: created.note,
           status: created.status,
         })
         await completeIdempotentIn(c, scope.tx, 201, created)

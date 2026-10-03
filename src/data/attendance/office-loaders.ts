@@ -126,7 +126,17 @@ export async function loadStudentDays(studentId: string, from: string, to: strin
     return 0
   }
   const b = bridge()
-  const result = await api.studentDays(apiId, from, to)
+  let result: Awaited<ReturnType<OfficeApi['studentDays']>>
+  try {
+    result = await api.studentDays(apiId, from, to)
+  } catch (error) {
+    // Refused (Attendance switched off for the role) or gone: no days, not a broken page.
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+      cache().ingestDays(studentId, { from, to }, [])
+      return 0
+    }
+    throw error
+  }
   const days = result.days.map((d) => dayFrom(studentId, d, b))
   cache().ingestDays(studentId, { from, to }, days)
   const pct = attendancePercent(days.map((d) => d.status as Exclude<typeof d.status, 'holiday'>))
@@ -142,7 +152,16 @@ export async function loadLeave(studentId?: string, api: OfficeApi = officeApi):
     cache().ingestLeave([], [studentId])
     return 0
   }
-  const list = await api.leave(apiId ? { studentId: apiId } : {})
+  let list: Awaited<ReturnType<OfficeApi['leave']>>
+  try {
+    list = await api.leave(apiId ? { studentId: apiId } : {})
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) {
+      cache().ingestLeave([], [studentId ?? '*'])
+      return 0
+    }
+    throw error
+  }
   const b = bridge()
   cache().mapIds({ student: Object.fromEntries(list.map((l) => [b.student(l.student.id, l.student.admissionNo), l.student.id])) })
   cache().ingestLeave(
@@ -233,19 +252,29 @@ export function useSectionMonthLoader(sectionId: string, month: string, withOver
   const date = attendanceToday()
   const overview = useApiQuery(officeKeys.overview(date), () => loadOverview(date), withOverview)
   const ready = !withOverview || overview.isSuccess
-  const month_ = useApiQuery(officeKeys.month(sectionId, month), () => loadSectionMonth(sectionId, month), ready && Boolean(sectionId && month))
+  const wanted = Boolean(sectionId && month)
+  const month_ = useApiQuery(officeKeys.month(sectionId, month), () => loadSectionMonth(sectionId, month), ready && wanted)
   if (source !== 'api') return READY
-  return combineLoaders(withOverview ? fromQuery(overview) : READY, ready ? fromQuery(month_) : WAITING)
+  // Nothing to load (no section, a malformed month): the screen shows its own empty state.
+  return combineLoaders(withOverview ? fromQuery(overview) : READY, !wanted ? READY : ready ? fromQuery(month_) : WAITING)
 }
 
 /** The parent's Home tile and calendar: the child's days this academic year and their leave requests. */
-export function useChildAttendanceLoader(childId: string | undefined): Loader {
+export function useChildAttendanceLoader(childId: string | undefined, enabled = true): Loader {
   const source = useDataSource()
   const to = attendanceToday()
   const from = yearStartOf(to)
-  const days = useApiQuery(officeKeys.days(childId ?? '', from, to), () => loadStudentDays(childId!, from, to), Boolean(childId))
-  const leave = useApiQuery(officeKeys.leave(`student:${childId ?? ''}`), () => loadLeave(childId!), Boolean(childId))
-  return source === 'api' && childId ? combineLoaders(fromQuery(days), fromQuery(leave)) : READY
+  const on = enabled && Boolean(childId)
+  const days = useApiQuery(officeKeys.days(childId ?? '', from, to), () => loadStudentDays(childId!, from, to), on)
+  const leave = useApiQuery(officeKeys.leave(`student:${childId ?? ''}`), () => loadLeave(childId!), on)
+  return source === 'api' && on ? combineLoaders(fromQuery(days), fromQuery(leave)) : READY
+}
+
+/** Every leave request in the caller's scope (the principal's and the office's read-only student profiles). */
+export function useSchoolLeaveLoader(): Loader {
+  const source = useDataSource()
+  const leave = useApiQuery(officeKeys.leave('scope'), () => loadLeave())
+  return source === 'api' ? fromQuery(leave) : READY
 }
 
 /**
@@ -290,8 +319,9 @@ export function useStaffYearLoader(staffId: string, enabled = true): Loader {
   const source = useDataSource()
   const to = attendanceToday()
   const from = yearStartOf(to)
-  const days = useApiQuery(officeKeys.staffDays(from, to, staffId), () => loadStaffDays(from, to, staffId), enabled && Boolean(staffId))
-  return source === 'api' && enabled ? fromQuery(days) : READY
+  const on = enabled && Boolean(staffId)
+  const days = useApiQuery(officeKeys.staffDays(from, to, staffId), () => loadStaffDays(from, to, staffId), on)
+  return source === 'api' && on ? fromQuery(days) : READY
 }
 
 /** The signed-in person's own days this academic year (Teacher Today's check-in, My attendance). */

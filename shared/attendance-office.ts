@@ -107,6 +107,8 @@ export interface ApiSectionDay {
   enrolled: number
   morning: ApiRegisterSummary | null
   headcount: ApiHeadcount | null
+  /** A section on paper: the class size at its latest head count up to that day (the next count's default). */
+  lastHeadcountTotal: number | null
 }
 
 export interface ApiAbsentee {

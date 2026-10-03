@@ -70,12 +70,16 @@ export async function overviewOn(scope: SchoolScope, date: string): Promise<ApiA
     teacher_name: string | null
     teacher_employee_id: string | null
     enrolled: number
+    last_total: number | null
   }>(sql`
     SELECT s.id, cl.name AS class_name, s.name AS section_name, s.class_teacher_id AS teacher_id,
            t.name AS teacher_name, t.employee_id AS teacher_employee_id,
            (SELECT count(*)::int FROM enrolments e
              WHERE e.school_id = s.school_id AND e.section_id = s.id AND e.starts_on <= ${date}::date
-               AND (e.ends_on IS NULL OR e.ends_on > ${date}::date)) AS enrolled
+               AND (e.ends_on IS NULL OR e.ends_on > ${date}::date)) AS enrolled,
+           (SELECT h.total FROM section_headcounts h
+             WHERE h.school_id = s.school_id AND h.section_id = s.id AND h.headcount_date <= ${date}::date
+             ORDER BY h.headcount_date DESC LIMIT 1) AS last_total
       FROM sections s
       JOIN classes cl ON cl.school_id = s.school_id AND cl.id = s.class_id
       JOIN academic_years y ON y.school_id = s.school_id AND y.id = s.academic_year_id
@@ -102,6 +106,7 @@ export async function overviewOn(scope: SchoolScope, date: string): Promise<ApiA
       enrolled: s.enrolled,
       morning: morning.get(s.id) ?? null,
       headcount: headcounts.get(s.id) ?? null,
+      lastHeadcountTotal: s.last_total,
     }
   })
   return { date, sections: days, absentees: await absenteesOn(scope, date) }

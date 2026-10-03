@@ -269,7 +269,7 @@ function AdminDashboard() {
             module="att"
             label="Attendance today"
             value={pct(schoolStats.studentAttendance)}
-            sub={unmarked.length ? `${unmarked.length} ${unmarked.length === 1 ? 'section' : 'sections'} not marked` : 'All registers marked'}
+            sub={unmarked.length ? `${unmarked.length} ${unmarked.length === 1 ? 'section' : 'sections'} not marked` : registers.length ? 'All registers marked' : 'Registers not available'}
             onClick={go('/admin/attendance')}
           />
           <StatTileLight
@@ -288,7 +288,7 @@ function AdminDashboard() {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <SectionCard
             title="Attendance by class"
-            aside={`Morning register · ${marked.length} of ${registers.length} marked`}
+            aside={registers.length ? `Morning register · ${marked.length} of ${registers.length} marked` : 'Morning register · not available'}
             action={canMark && <HeaderLink to="/admin/attendance">Open registers</HeaderLink>}
           >
             <DataTable

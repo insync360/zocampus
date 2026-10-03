@@ -47,31 +47,43 @@ function mockActions(): OfficeActions {
 }
 
 const bridge = () => bridgeFor(useSession.getState().school?.subdomain)
-const cache = () => useAttendanceOfficeCache.getState()
+
+/** The cache as it is when a write starts: an answer that arrives after a sign-out or role switch is dropped. */
+function guardedCache() {
+  const generation = useAttendanceOfficeCache.getState().generation
+  return () => {
+    const state = useAttendanceOfficeCache.getState()
+    return state.generation === generation ? state : null
+  }
+}
 
 export function apiActions(api: OfficeApi = officeApi, client: QueryClient = appQueryClient): OfficeActions {
   // Everything attendance reads (days, leave, Today, registers, staff days) shares the 'attendance' prefix.
   const refresh = () => client.invalidateQueries({ queryKey: attendanceKeys.all })
-  const ingestStaffDay = (day: Parameters<typeof staffDayFrom>[0]) => {
+  const ingestStaffDay = (cache: ReturnType<typeof guardedCache>, day: Parameters<typeof staffDayFrom>[0]) => {
+    const state = cache()
+    if (!state) return
     const d = staffDayFrom(day, bridge())
-    cache().mapIds({ staff: { [d.staffId]: day.staffId } })
-    cache().ingestStaffDays([d], { from: d.date, to: d.date, staffId: d.staffId })
+    state.mapIds({ staff: { [d.staffId]: day.staffId } })
+    state.ingestStaffDays([d], { from: d.date, to: d.date, staffId: d.staffId })
   }
 
   return {
     async applyStudentLeave({ studentId, from, to, reason, note, key }) {
       const apiId = officeStudentApiId(studentId)
       if (!apiId) throw new NotOnSchoolOsError("This child isn't on School OS. Reload the page and try again.")
+      const cache = guardedCache()
       const created = await api.applyLeave({ studentId: apiId, from, to, reason, note: note ?? null }, key)
-      cache().ingestLeave([leaveFrom(created, bridge())])
+      cache()?.ingestLeave([leaveFrom(created, bridge())])
       await refresh()
     },
 
     async setStudentLeaveStatus(id, status, key) {
-      const leave = cache().leave[id]
+      const cache = guardedCache()
+      const leave = cache()?.leave[id]
       if (!leave) throw new NotOnSchoolOsError("This request isn't on School OS. Reload the page and try again.")
       const decided = await api.decideLeave(leave.apiId, { decision: status === 'rejected' ? 'declined' : 'approved' }, key)
-      cache().ingestLeave([leaveFrom(decided, bridge())])
+      cache()?.ingestLeave([leaveFrom(decided, bridge())])
       await refresh()
     },
 
@@ -83,25 +95,28 @@ export function apiActions(api: OfficeApi = officeApi, client: QueryClient = app
     },
 
     async checkIn() {
-      ingestStaffDay(await api.checkIn(attendanceToday()))
+      const cache = guardedCache()
+      ingestStaffDay(cache, await api.checkIn(attendanceToday()))
       await refresh()
     },
 
     async checkOut() {
-      ingestStaffDay(await api.checkOut(attendanceToday()))
+      const cache = guardedCache()
+      ingestStaffDay(cache, await api.checkOut(attendanceToday()))
       await refresh()
     },
 
     async recordStaffAttendance({ staffId, date, status, checkIn, checkOut, reason, key }) {
       const apiId = officeStaffApiId(staffId)
       if (!apiId) throw new NotOnSchoolOsError("This staff member isn't on School OS. Reload the page and try again.")
+      const cache = guardedCache()
       const day = await api.recordStaffDay(
         apiId,
         date,
         { status: status as StaffDayStatus, checkIn: checkIn ?? null, checkOut: checkOut ?? null, reason },
         key,
       )
-      ingestStaffDay(day)
+      ingestStaffDay(cache, day)
       await refresh()
     },
   }

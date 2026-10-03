@@ -575,7 +575,14 @@ export function getDailyAttendance(studentId: string, month: string): Attendance
 
 /** Today's attendance for a student (latest register today), if marked. */
 export function getTodayAttendance(studentId: string): AttendanceRecord | undefined {
-  return getDailyRecord(studentId, attendanceToday())
+  const today = attendanceToday()
+  // A screen that loaded today's overview but not the student's days (the principal's People): the overview's
+  // absentees say who is absent today, in the same daily view.
+  if (api() && !daysKnown(studentId)) {
+    const absent = cachedOverview(today)?.absentees.find((a) => a.studentId === studentId)
+    if (absent) return { id: `day-${studentId}-${today}`, studentId, date: today, status: 'absent', ...(absent.period ? { period: absent.period } : {}) }
+  }
+  return getDailyRecord(studentId, today)
 }
 
 /** Whether a notice is addressed to this student's parents, judged from its audience. */
@@ -1658,7 +1665,8 @@ function apiSchoolRegisters(): SchoolRegisterRow[] | undefined {
 /** The strength of a section still on paper (a head count's class size): its last count, or the demo's fixture. */
 export function getSectionStrength(sectionId: string): number | undefined {
   if (api()) {
-    const known = cachedOverview(attendanceToday())?.sections.find((s) => s.sectionId === sectionId)?.headcount?.total
+    const section = cachedOverview(attendanceToday())?.sections.find((s) => s.sectionId === sectionId)
+    const known = section?.headcount?.total ?? section?.lastTotal
     if (known || !demoFallback()) return known
   }
   return schoolSections.find((s) => s.id === sectionId)?.strength
@@ -3087,7 +3095,8 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   }
 
   // Inspection pack: the registers an inspector asks for, as they stand today.
-  const unmarked = getSchoolRegisters().filter((r) => r.present == null)
+  const registers = getSchoolRegisters()
+  const unmarked = registers.filter((r) => r.present == null)
   const closed = getDayClosing(TODAY_ISO)
   const overdue = getOverdueLoans()
   const season = getSeasonTotals()
@@ -3095,7 +3104,9 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   return [
     unmarked.length
       ? opsCheck('attendance', 'Attendance registers', 'missing', `Today's register not marked in ${unmarked.map((r) => r.label).join(' and ')}`, { label: 'Fix', to: '/admin/attendance?filter=unmarked' })
-      : opsCheck('attendance', 'Attendance registers', 'complete', `All ${schoolSections.length} registers marked today`),
+      : registers.length
+        ? opsCheck('attendance', 'Attendance registers', 'complete', `All ${registers.length} registers marked today`)
+        : opsCheck('attendance', 'Attendance registers', 'attention', "Today's registers haven't loaded. Open Attendance to check them.", { label: 'Open', to: '/admin/attendance' }),
     closed
       ? opsCheck('daybook', 'Fee receipts and day book', 'complete', "Today's counter is closed")
       : opsCheck('daybook', 'Fee receipts and day book', 'attention', "Today's counter isn't closed yet, so the day book ends yesterday", { label: 'Close the day', to: '/admin/fees?tab=day-end' }),
