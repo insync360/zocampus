@@ -73,5 +73,5 @@ enable_document_store = true
 # (`npx web-push generate-vapid-keys`), set the two lines below, and apply with the private key in the environment
 # only: TF_VAR_vapid_private_key=<private key> terraform apply. It becomes the SecureString
 # /school-os/staging/app/VAPID_PRIVATE_KEY (write-only: never in plan or state).
-# vapid_public_key = "<public key>"
-# vapid_subject    = "mailto:support@zocampus.in"
+vapid_public_key = "BPLRfkti7CHxEGGd6B10tipptwLCEoTZz5Vq1iQO8haRQdhg8l7WMZXuRiTDMVH7R73SnyqBgXF7nUl6DuNE9Bg"
+vapid_subject    = "mailto:support@zocampus.in"
