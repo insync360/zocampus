@@ -7,6 +7,7 @@ import { importsSchema } from './imports-schema'
 import { onboardingSchema } from './onboarding-schema'
 import { peopleSchema } from './people-schema'
 import { permissionsSchema } from './permissions-schema'
+import { timetableSchema } from './timetable-schema'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -51,4 +52,5 @@ export const schema = {
   ...onboardingSchema,
   ...peopleSchema,
   ...importsSchema,
+  ...timetableSchema,
 }

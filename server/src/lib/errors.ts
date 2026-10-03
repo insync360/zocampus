@@ -31,6 +31,8 @@ export const ERROR_STATUS = {
   module_unavailable: 409,
   // Onboarding (Prompt 8): another school already has that address.
   subdomain_taken: 409,
+  // The timetable (Prompt 12): a save would put a teacher in two classes at once.
+  timetable_clash: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

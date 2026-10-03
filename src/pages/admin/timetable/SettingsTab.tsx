@@ -7,14 +7,18 @@ import {
   getSectionTimetable,
   getSubjectTeacher,
   getTeachersForSubject,
-  schoolSections,
+  getTimetable,
+  getTimetableSections,
+  getTimetableSettings,
   sectionLabel,
   subjectShort,
   type TimetableSettings,
   type Weekday,
 } from '@/mock'
 import { defaultTimetableSettings } from '@/mock/data/timetableConsole'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData } from '@/store'
+import { useTimetableActions } from '@/data/timetable/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { DataTable, EmptyState, FilterBar, SectionCard, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,16 +39,14 @@ const minutesBetween = (a: string, b: string) => {
   return bh * 60 + bm - (ah * 60 + am)
 }
 
-const SECTIONS = [...schoolSections].sort(
-  (a, b) => Number(b.sample) - Number(a.sample) || Number(b.className) - Number(a.className) || a.sectionName.localeCompare(b.sectionName),
-)
-
 /** Periods, timings and working days, and who teaches each subject in each section. */
 export function SettingsTab({ focusSectionId }: { focusSectionId?: string }) {
-  const data = useLiveData()
-  const saveSettings = useDataStore((s) => s.saveTimetableSettings)
-  const [draft, setDraft] = useState<TimetableSettings>(() => clone(data.timetableSettings))
-  const dirty = JSON.stringify(draft) !== JSON.stringify(data.timetableSettings)
+  useLiveData()
+  const { saveTimetableSettings: saveSettings } = useTimetableActions()
+  const [saving, setSaving] = useState(false)
+  const saved = getTimetableSettings()
+  const [draft, setDraft] = useState<TimetableSettings>(() => clone(saved))
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
 
   function setPeriods(n: number) {
     setDraft((d) => {
@@ -76,10 +78,18 @@ export function SettingsTab({ focusSectionId }: { focusSectionId?: string }) {
   if (draft.lunch.endTime <= draft.lunch.startTime) errors.push('Lunch ends before it starts.')
   else if (beforeLunch && draft.lunch.startTime < beforeLunch.endTime) errors.push(`Lunch starts before period ${beforeLunch.period} ends.`)
   if (!draft.workingDays.length) errors.push('Choose at least one working day.')
-  const outside = data.timetable.filter((t) => !draft.workingDays.includes(t.day) || t.period > draft.periodsPerDay).length
+  const outside = getTimetable().filter((t) => !draft.workingDays.includes(t.day) || t.period > draft.periodsPerDay).length
 
-  function save() {
-    saveSettings(clone(draft))
+  async function save() {
+    setSaving(true)
+    try {
+      await saveSettings(clone(draft))
+    } catch (error) {
+      toast.error('Settings not saved', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
     toast.success('Settings saved', {
       description: `${draft.periodsPerDay} periods · ${formatTime(draft.bells[0].startTime)}–${formatTime(draft.bells[draft.bells.length - 1].endTime)} · ${draft.workingDays.map((d) => DAY_NAMES[d]).join(', ')}`,
     })
@@ -227,7 +237,7 @@ export function SettingsTab({ focusSectionId }: { focusSectionId?: string }) {
               <Button variant="outline" onClick={() => setDraft(clone(defaultTimetableSettings))}>
                 Reset to default
               </Button>
-              <Button disabled={!dirty || errors.length > 0} onClick={save}>
+              <Button disabled={!dirty || errors.length > 0 || saving} onClick={save}>
                 Save settings
               </Button>
             </div>
@@ -250,7 +260,8 @@ interface MappingRow {
 /** Section × subject → teacher. Only teachers who take that subject are offered. */
 function SubjectTeachers({ focusSectionId }: { focusSectionId?: string }) {
   useLiveData()
-  const setSubjectTeacher = useDataStore((s) => s.setSubjectTeacher)
+  const { setSubjectTeacher } = useTimetableActions()
+  const SECTIONS = getTimetableSections()
   const focus = SECTIONS.find((s) => s.id === focusSectionId)
   const [filters, setFilters] = useState<FilterValues>(() => (focus && !focus.sample ? { section: focus.id } : {}))
 
@@ -285,9 +296,13 @@ function SubjectTeachers({ focusSectionId }: { focusSectionId?: string }) {
         return (
           <Select
             value={teacherId ?? ''}
-            onValueChange={(v) => {
-              setSubjectTeacher(r.sectionId, r.subjectId, v)
-              toast.success('Subject teacher updated', { description: `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)} · ${teacherName(v)}` })
+            onValueChange={async (v) => {
+              try {
+                await setSubjectTeacher(r.sectionId, r.subjectId, v)
+                toast.success('Subject teacher updated', { description: `${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)} · ${teacherName(v)}` })
+              } catch (error) {
+                toast.error('Subject teacher not updated', { description: actionErrorMessage(error) })
+              }
             }}
           >
             <SelectTrigger aria-label={`${sectionLabel(r.sectionId)} ${subjectShort(r.subjectId)} teacher`} className={cn('h-9 w-full bg-paper', !teacherId && 'text-ink3')}>
