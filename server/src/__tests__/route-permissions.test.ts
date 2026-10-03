@@ -6,7 +6,7 @@ import { Hono } from 'hono'
 import { afterAll, describe, expect, it } from 'vitest'
 import { isAction } from '@shared/permissions'
 import { declaredAccess, permission } from '../http/permission'
-import { routeGateProblems, routeRegistrations } from '../http/route-gates'
+import { reviewedMiddleware, routeGateProblems, routeRegistrations } from '../http/route-gates'
 import type { AppEnv } from '../http/types'
 import { buildTestApp } from './helpers'
 
@@ -60,7 +60,7 @@ describe('route permissions on the real app', () => {
 describe('the check catches each way around the gate', () => {
   const problemsOf = (build: (r: Hono<AppEnv>) => void) => {
     const app = new Hono<AppEnv>()
-    app.use('*', mw) // global middleware is not a registration
+    app.use('*', reviewedMiddleware('test', mw)) // reviewed app-wide middleware is not a registration
     build(app)
     return routeGateProblems(app.routes)
   }
@@ -102,6 +102,30 @@ describe('the check catches each way around the gate', () => {
         r.route('/sub', sub)
       }),
     ).toEqual(['GET /sub/y: the permission gate is not the first handler'])
+  })
+
+  it('app-wide middleware that isn’t on the reviewed list (it could answer without a gate)', () => {
+    expect(problemsOf((r) => r.use('/api/*', async (c) => c.json({ answered: true })))).toEqual([
+      "ALL /api/*: middleware or a mounted app that isn't on the reviewed list",
+    ])
+  })
+
+  it('a mounted app', () => {
+    expect(problemsOf((r) => r.mount('/legacy', () => new Response('hi')))).toEqual([
+      "ALL /legacy/*: middleware or a mounted app that isn't on the reviewed list",
+    ])
+  })
+
+  it('a sub-app with its own onError still shows its gate (Hono wraps the handlers)', () => {
+    const build = (gated: boolean) => (r: Hono<AppEnv>) => {
+      const sub = new Hono<AppEnv>()
+      sub.onError((_e, c) => c.text('sub error', 500))
+      if (gated) sub.get('/y', permission('public'), ok)
+      else sub.get('/y', ok)
+      r.route('/sub', sub)
+    }
+    expect(problemsOf(build(true))).toEqual([])
+    expect(problemsOf(build(false))).toEqual(['GET /sub/y: no permission gate'])
   })
 
   it('a well-formed app has no problems', () => {

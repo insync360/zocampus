@@ -101,10 +101,35 @@ describe('maskAuditValue: wider personal data', () => {
     expect(maskAuditValue(key, '+91 98450 22187')).toBe('••••2187')
   })
 
-  it('masks numbers too: phone-like numbers and any 10+ digit number, in text or as a number', () => {
-    expect(maskAuditValue('reference', 9845022187)).not.toContain('9845022187')
+  it('masks any 10+ digit number in text; a number value is kept unless its key is personal', () => {
+    expect(maskAuditValue('reference', 9845022187)).toBe(9845022187)
     expect(maskAuditValue('note_text', 'ref 123456789012345')).toBe('[redacted]')
-    expect(maskAuditValue('reason', 'cheque 123456789012345 bounced')).not.toContain('123456789012345')
+    expect(maskAuditValue('reason', 'cheque 123456789012345 bounced')).toBe('cheque [number] bounced')
     expect(maskAuditValue('amountPaise', 4_000_000)).toBe(4_000_000)
+  })
+})
+
+describe('maskAuditValue: ids and ordinary numbers stay as they are', () => {
+  it.each([
+    ['accountantId', '019d4657-0000-7acc-99ce-775e68e7f901'],
+    ['counsellorId', '019d4657-0000-7acc-99ce-775e68e7f902'],
+    ['student_id', '019d4657-0000-7acc-99ce-775e68e7f903'],
+    ['entity', '01923456-7890-7123-8123-123456789012'],
+    ['conditionalRelease', 'yes'],
+    ['countdown', 'ten'],
+  ])('%s keeps %s', (key, value) => {
+    expect(maskAuditValue(key, value)).toBe(value)
+  })
+
+  it('keeps numbers as numbers unless the key says they are a phone, account or Aadhaar', () => {
+    expect(maskAuditValue('amountPaise', 123_456_789_012)).toBe(123_456_789_012)
+    expect(maskAuditValue('sessionsEnded', 3)).toBe(3)
+    expect(maskAuditValue('mobile', 9845022187)).toBe('••••2187')
+    expect(maskAuditValue('accountNumber', 123456789012)).toBe('[redacted]')
+    expect(maskAuditValue('aadhaar', 234567890123)).toBe('[redacted]')
+  })
+
+  it('masks PAN numbers in text', () => {
+    expect(maskAuditValue('reason', 'PAN ABCDE1234F on file')).toBe('PAN [pan] on file')
   })
 })

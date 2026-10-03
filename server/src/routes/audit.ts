@@ -16,7 +16,8 @@ import { userNames } from '../auth/users'
 import { userRoles } from '../db/auth-schema'
 import { auditLog } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
-import { auditFieldOf } from '../audit/audit'
+import { auditEntityFieldOf, auditFieldOf } from '../audit/audit'
+import { canSeeField } from '@shared/permissions'
 import { principalOf } from '../auth/principal'
 import { hideFields, permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
@@ -127,22 +128,29 @@ export function auditRoutes() {
     const names = await userNames(c.var.deps.db, members)
     // Field rules apply inside before/after too (AUDIT_FIELDS): pay, dues, phones and health notes.
     const principal = await principalOf(c)
-    const visible = (value: unknown) =>
-      value ? hideFields(principal, value as Record<string, unknown>, auditFieldOf) : null
+    const memberIds = new Set(members)
+    const visible = (entityType: string, value: unknown) => {
+      if (!value) return null
+      // A whole entity guarded by a field rule (a payroll run is pay): nothing of its before/after without the flag.
+      const guard = auditEntityFieldOf(entityType)
+      if (guard && !canSeeField(principal, guard)) return null
+      return hideFields(principal, value as Record<string, unknown>, auditFieldOf)
+    }
     const entries: AuditEntryDto[] = page.map((e) => ({
       id: e.id,
       occurredAt: new Date(e.time).toISOString(),
       actor: {
         type: e.actorType,
-        id: e.actorId,
+        // Someone who isn't a member here is shown as nobody in particular (no id, no name).
+        id: e.actorType === 'user' && e.actorId && !memberIds.has(e.actorId) ? null : e.actorId,
         name: e.actorType === 'user' && e.actorId ? (names.get(e.actorId) ?? null) : null,
       },
       action: e.action,
       entityType: e.entityType,
       entityId: e.entityId,
       entityKey: e.entityKey,
-      before: visible(e.before),
-      after: visible(e.after),
+      before: visible(e.entityType, e.before),
+      after: visible(e.entityType, e.after),
     }))
     const last = page.at(-1)
     const body: AuditPage = {

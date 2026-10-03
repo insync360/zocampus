@@ -4,7 +4,7 @@ import type { Pool } from 'pg'
 import type { AuthDeps } from '../auth/deps'
 import type { PlatformSessionRow } from '../auth/platform'
 import type { SessionRow } from '../auth/sessions'
-import type { Principal } from '@shared/permissions'
+import type { Action, Principal } from '@shared/permissions'
 import type { Config } from '../config'
 import type { Database } from '../db/pool'
 import type { Migration } from '../db/migrator'
@@ -58,8 +58,10 @@ export interface AppVariables {
   platformSession?: PlatformSessionRow
   /** Who is asking, for can(): loaded once per request by principalOf() (src/auth/principal.ts). */
   principal?: Principal
-  /** False while a scoped principal's route hasn't checked a record yet (src/http/permission.ts). */
-  scopeChecked?: boolean
+  /** For a role limited to its own records: the gate's action, which the route must check (src/http/permission.ts). */
+  scopeRequired?: Action
+  /** The action the route checked against a record or took a list scope for. */
+  scopeChecked?: Action
   /** Set by idempotent() for completeIdempotentIn(). */
   idempotencyClaim?: ClaimRef
 }

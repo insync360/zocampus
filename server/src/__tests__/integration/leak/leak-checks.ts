@@ -200,15 +200,8 @@ export async function noSchoolLeaks(ctx: LeakContext, setting?: string): Promise
   return problems
 }
 
-/** platform_app's deliberate non-read policies on school tables: platform audit entries and default permissions. */
-const PLATFORM_EXTRA_POLICIES = new Set([
-  'audit_log_platform_insert',
-  // A school's default permissions are written by platform_app (seed, onboarding, the demo reset; migration 0005).
-  'role_permissions_platform_insert',
-  'role_permissions_platform_update',
-  'field_permissions_platform_insert',
-  'field_permissions_platform_update',
-])
+/** platform_app's deliberate non-read policies on school tables (it records platform actions in the audit log). */
+const PLATFORM_EXTRA_POLICIES = new Set(['audit_log_platform_insert'])
 
 const SCHOOL_PREDICATE = /^\(?school_id = \( SELECT app_school_id\(\) AS app_school_id\)\)?$/
 
@@ -397,8 +390,14 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   needs the school before there is a session).
  * - schools_for_phone(text): id, name and subdomain of the open schools where a guardian has this exact phone (the
  *   parent's school picker; shown to the person only after the code for that phone was verified).
+ * - write_default_permissions(uuid,boolean,uuid): platform_app only. Writes the default permission table of one
+ *   existing school (and, on reset, an audit entry); nothing else, and returns nothing (leak.test.ts tests it).
  */
-export const SECURITY_DEFINER_ALLOWLIST = new Set<string>(['school_by_subdomain(text)', 'schools_for_phone(text)'])
+export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
+  'school_by_subdomain(text)',
+  'schools_for_phone(text)',
+  'write_default_permissions(uuid,boolean,uuid)',
+])
 
 /**
  * Things that run with their owner's rights and so skip RLS: views without security_invoker, materialized views

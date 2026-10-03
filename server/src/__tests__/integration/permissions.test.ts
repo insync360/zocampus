@@ -12,7 +12,7 @@ import {
 } from '@shared/permissions'
 import { createApp, type App } from '../../app'
 import { withSchool, type SchoolActor } from '../../db/school-scope'
-import { authorize, permission } from '../../http/permission'
+import { authorize, authorizeList, permission, withSchoolFor } from '../../http/permission'
 import { SECTION_FIELDS, STAFF_FIELDS } from '../../routes/people'
 import { seedSchoolUsers } from '../../db/seed/users'
 import { applyPermissionChanges } from '../../permissions/store'
@@ -70,11 +70,19 @@ afterAll(async () => {
   await h?.close()
 }, 30_000)
 
+// One sign-in per person (the sign-in rate limit is per IP); each call gets a fresh browser with that session.
+const sessions = new Map<string, Map<string, string>>()
 async function as(role: keyof typeof people, school = 'auth-a', email = people[role].email) {
   const browser = new Browser(h.app, school)
+  const known = sessions.get(`${school}:${email}`)
+  if (known) {
+    for (const [k, v] of known) browser.cookies.set(k, v)
+    return browser
+  }
   await browser.open()
   const r = await browser.post('/api/v1/auth/password/sign-in', { identifier: email, password: PASSWORD })
   expect(r.status, JSON.stringify(r.body)).toBe(200)
+  sessions.set(`${school}:${email}`, new Map(browser.cookies))
   return browser
 }
 
@@ -467,21 +475,40 @@ describe('GET /api/v1/audit', () => {
     const admin = await as('admin')
     const r = await admin.get<AuditPage>('/api/v1/audit?action=auth.sign_in_failed&limit=200')
     expect(r.body.entries.length).toBeGreaterThan(0)
-    for (const e of r.body.entries) expect(e.actor.name).toBeNull()
+    for (const e of r.body.entries) expect(e.actor).toMatchObject({ id: null, name: null })
     const own = await admin.get<AuditPage>('/api/v1/audit?action=auth.sign_in&limit=1')
     expect(own.body.entries[0]!.actor.name).toEqual(expect.any(String))
   })
 
-  it('records a failed sign-in by someone with no role here as a system entry, without their id', async () => {
-    const { rows: before } = await h.db.pool.query('SELECT max(occurred_at) AS t FROM audit_log WHERE school_id = $1', [
-      h.a.id,
+  it('a member’s wrong password is recorded against them as wrong_password', async () => {
+    const { rows: before } = await h.db.pool.query(
+      'SELECT max(occurred_at)::text AS t FROM audit_log WHERE school_id = $1',
+      [h.a.id],
+    )
+    const browser = new Browser(h.app, 'auth-a')
+    await browser.open()
+    await browser.post('/api/v1/auth/password/sign-in', { identifier: people.teacher.email, password: 'not it at all' })
+    const { rows } = await h.db.pool.query(
+      `SELECT actor_type, actor_id, after FROM audit_log
+        WHERE school_id = $1 AND action = 'auth.sign_in_failed' AND occurred_at > $2::timestamptz`,
+      [h.a.id, before[0].t],
+    )
+    expect(rows).toEqual([
+      { actor_type: 'user', actor_id: people.teacher.userId, after: { method: 'password', reason: 'wrong_password' } },
     ])
+  })
+
+  it('records a failed sign-in by someone with no role here as a system entry, without their id', async () => {
+    const { rows: before } = await h.db.pool.query(
+      'SELECT max(occurred_at)::text AS t FROM audit_log WHERE school_id = $1',
+      [h.a.id],
+    )
     const stranger = new Browser(h.app, 'auth-a')
     await stranger.open()
     await stranger.post('/api/v1/auth/password/sign-in', { identifier: schoolBAdmin.email, password: 'wrong again!!' })
     const { rows } = await h.db.pool.query(
       `SELECT actor_type, actor_id, entity_id, after FROM audit_log
-        WHERE school_id = $1 AND action = 'auth.sign_in_failed' AND occurred_at > $2`,
+        WHERE school_id = $1 AND action = 'auth.sign_in_failed' AND occurred_at > $2::timestamptz`,
       [h.a.id, before[0].t],
     )
     expect(rows).toEqual([
@@ -503,6 +530,18 @@ describe('GET /api/v1/audit', () => {
     const hidden = await principal.get<AuditPage>('/api/v1/audit?action=staff.update')
     expect(hidden.body.entries[0]!.before).toEqual({ house: 'Blue' })
     expect(hidden.body.entries[0]!.after).toEqual({ house: 'Red' })
+    // A payroll entry is pay as a whole: no before/after at all without the flag.
+    await h.db.pool.query(
+      `INSERT INTO audit_log (id, school_id, actor_type, action, entity_type, before, after)
+       VALUES (gen_random_uuid(), $1, 'system', 'payroll.lock', 'payroll_run', $2, $3)`,
+      [h.a.id, { month: '2026-09', status: 'open' }, { month: '2026-09', status: 'locked' }],
+    )
+    const payroll = await principal.get<AuditPage>('/api/v1/audit?action=payroll.lock')
+    expect(payroll.body.entries[0]).toMatchObject({ before: null, after: null })
+    expect((await admin.get<AuditPage>('/api/v1/audit?action=payroll.lock')).body.entries[0]!.after).toEqual({
+      month: '2026-09',
+      status: 'locked',
+    })
     expect((await put(admin, { fields: { salaries: { principal: true } } })).status).toBe(200)
   })
 
@@ -544,6 +583,28 @@ describe('scope can’t be forgotten', () => {
           await authorize(c, 'students.view', { sectionId: c.req.param('id') })
           return c.json({ ok: true })
         })
+        // A redirect is a success too: its Location could carry what the scope check would have refused.
+        v1.get('/test/forgot-redirect', permission('students.view'), (c) => c.redirect('/somewhere?leak=1'))
+        // Checked, but for a different action than the gate's: doesn't count.
+        v1.get('/test/wrong-action/:id', permission('students.view'), async (c) => {
+          await authorize(c, 'attendance.view', { sectionId: c.req.param('id') })
+          return c.json({ ok: true })
+        })
+        // A list filtered by the principal's scope.
+        v1.get('/test/list', permission('students.view'), async (c) => {
+          const scope = await authorizeList(c, 'students.view')
+          return c.json(scope)
+        })
+        // A write that forgets the scope check: must roll back before commit, not only refuse the response.
+        v1.post('/test/forgot-write', permission('attendance.edit'), async (c) => {
+          await withSchoolFor(c, ({ tx }) => tx.execute(sql`UPDATE students SET house = 'Leaked'`))
+          return c.json({ ok: true })
+        })
+        v1.post('/test/checked-write/:id', permission('attendance.edit'), async (c) => {
+          await authorize(c, 'attendance.edit', { sectionId: c.req.param('id') })
+          await withSchoolFor(c, ({ tx }) => tx.execute(sql`UPDATE students SET house = house WHERE false`))
+          return c.json({ ok: true })
+        })
       },
     })
   })
@@ -561,6 +622,36 @@ describe('scope can’t be forgotten', () => {
     expect(r.body).toMatchObject({ error: { code: 'internal_error' } })
     expect(JSON.stringify(r.body)).not.toContain('leaked')
     expect(h.runtime.logs.some((l) => l.level === 'error' && String(l.msg).includes('scope'))).toBe(true)
+  })
+
+  it('a redirect without a scope check is refused too (no Location goes out)', async () => {
+    const teacher = await on('teacher')
+    const r = await teacher.get('/api/v1/test/forgot-redirect')
+    expect(r.status).toBe(500)
+    expect(r.headers.get('location')).toBeNull()
+  })
+
+  it('a check of a different action doesn’t count', async () => {
+    const teacher = await on('teacher')
+    expect((await teacher.get(`/api/v1/test/wrong-action/${ownSection}`)).status).toBe(500)
+  })
+
+  it('authorizeList hands the route the principal’s own scope to filter by', async () => {
+    const teacher = await on('teacher')
+    const mine = await teacher.get('/api/v1/test/list')
+    expect(mine.status).toBe(200)
+    expect(mine.body).toEqual({ sectionIds: [ownSection] })
+    const admin = await on('admin')
+    expect((await admin.get('/api/v1/test/list')).body).toEqual({ all: true })
+  })
+
+  it('a write that forgets the scope check rolls back: nothing changes', async () => {
+    const teacher = await on('teacher')
+    const r = await teacher.post('/api/v1/test/forgot-write', {})
+    expect(r.status).toBe(500)
+    const { rows } = await h.db.pool.query(`SELECT count(*)::int AS n FROM students WHERE house = 'Leaked'`)
+    expect(rows[0].n).toBe(0)
+    expect((await teacher.post(`/api/v1/test/checked-write/${ownSection}`, {})).status).toBe(200)
   })
 
   it('a whole-school role is unaffected', async () => {

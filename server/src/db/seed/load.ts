@@ -74,12 +74,12 @@ export async function loadSchool(
           ...(reset ? { settings: {} } : {}),
         },
       })
-    // The permission table (Prompt 6), written by platform_app as onboarding will: kept as the school set it, put back
-    // to the defaults by a reset (app_user can't delete it, so the reset below leaves it and this restores it).
-    await seedDefaultPermissions(tx, schoolId, { reset })
+    // The permission table (Prompt 6), written by platform_app as onboarding will: missing cells are added, the
+    // school's own choices kept. A reset puts the defaults back only once the reload has succeeded (below).
+    await seedDefaultPermissions(tx, schoolId)
   })
 
-  return withSchool(app, schoolId, async ({ tx }) => {
+  const loaded = await withSchool(app, schoolId, async ({ tx }) => {
     const deleted = reset ? await deleteSchoolRows(tx) : undefined
     const current = data.academicYears.find((y) => y.current) ?? data.academicYears[0]!
     const currentYearId = id('year', current.label)
@@ -334,6 +334,10 @@ export async function loadSchool(
     counts.audit_log = (counts.audit_log ?? 0) + 1
     return { schoolId, counts, ...(deleted ? { deleted } : {}) }
   })
+  // After the reload, so a failed reload leaves the permissions (and the audit log) as they were. app_user can't
+  // delete the table, so the reset above left it; this puts the defaults back and audits that it did.
+  if (reset) await withPlatform(platform, (tx) => seedDefaultPermissions(tx, schoolId, { reset: true }))
+  return loaded
 }
 
 // Children before parents, so every foreign key is satisfied as rows go.

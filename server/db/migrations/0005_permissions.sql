@@ -14,8 +14,9 @@
 -- run with the wrong actor), not against a compromised app_user, which can set any actor it likes; and it ties the
 -- actor to school membership, not to a live session. A grant alone can't express "only admins": the API is one
 -- database role for every person. app_user gets no DELETE at all, and may UPDATE only `allowed`.
--- A school's defaults are written by platform_app (the seed and onboarding already create schools through it), which
--- may INSERT, and UPDATE `allowed` (the demo school's reset), in any school; it never acts for a person.
+-- A school's defaults are written only through write_default_permissions(school, reset, platform user), a narrow
+-- SECURITY DEFINER function platform_app may call (the seed and onboarding create schools through platform_app). It
+-- writes the default table and nothing else; platform_app has no write grant on either table.
 --
 -- audit_log gets entity_key: which cell of a table an entry is about ("teacher.fin", "fee_dues.teacher"), for
 -- entries whose entity has no uuid of its own. Nullable and without a default, so adding it rewrites nothing.
@@ -113,47 +114,78 @@ CREATE POLICY field_permissions_manage_update ON field_permissions AS RESTRICTIV
 
 GRANT SELECT, INSERT ON role_permissions, field_permissions TO app_user;
 GRANT UPDATE (allowed) ON role_permissions, field_permissions TO app_user;
-GRANT SELECT, INSERT ON role_permissions, field_permissions TO platform_app;
-GRANT UPDATE (allowed) ON role_permissions, field_permissions TO platform_app;
--- platform_app writes a school's defaults (seed, onboarding, the demo reset). On the leak suite's reviewed list.
-CREATE POLICY role_permissions_platform_insert ON role_permissions FOR INSERT TO platform_app WITH CHECK (true);
-CREATE POLICY role_permissions_platform_update ON role_permissions FOR UPDATE TO platform_app
-  USING (true) WITH CHECK (true);
-CREATE POLICY field_permissions_platform_insert ON field_permissions FOR INSERT TO platform_app WITH CHECK (true);
-CREATE POLICY field_permissions_platform_update ON field_permissions FOR UPDATE TO platform_app
-  USING (true) WITH CHECK (true);
+GRANT SELECT ON role_permissions, field_permissions TO platform_app;
 
 -- ── 3. audit_log.entity_key ─────────────────────────────────────────────────────────────────────────────────────────
 
 ALTER TABLE audit_log ADD COLUMN entity_key text CHECK (btrim(entity_key) <> '' AND length(entity_key) <= 200);
 
--- ── 4. Every school that already exists gets the default table ─────────────────────────────────────────────────────
--- The same cells as shared/permissions.ts DEFAULT_PERMISSIONS and DEFAULT_FIELD_PERMISSIONS (a test compares them):
--- without rows a school's every role would reach nothing (the table fails closed). As migrator (the owner), whom the
--- RESTRICTIVE policies don't apply to. New schools get theirs from the seed or onboarding (writeDefaultPermissions).
-INSERT INTO role_permissions (school_id, role, module, level, allowed)
-SELECT s.id, r.role, m.module, l.level, (r.role, m.module, l.level) IN (VALUES
-    ('principal', 'adm', 'view'), ('principal', 'adm', 'approve'), ('principal', 'stu', 'view'), ('principal', 'att', 'view'), ('principal', 'att', 'approve'), ('principal', 'aca', 'view'), ('principal', 'aca', 'approve'), ('principal', 'fin', 'view'), ('principal', 'fin', 'approve'), ('principal', 'hr', 'view'), ('principal', 'hr', 'approve'), ('principal', 'com', 'view'), ('principal', 'com', 'edit'), ('principal', 'com', 'approve'), ('principal', 'ops', 'view'), ('principal', 'rep', 'view'), ('principal', 'ai', 'view'),
-    ('admin', 'adm', 'view'), ('admin', 'adm', 'edit'), ('admin', 'adm', 'approve'), ('admin', 'stu', 'view'), ('admin', 'stu', 'edit'), ('admin', 'att', 'view'), ('admin', 'att', 'edit'), ('admin', 'att', 'approve'), ('admin', 'aca', 'view'), ('admin', 'aca', 'edit'), ('admin', 'fin', 'view'), ('admin', 'hr', 'view'), ('admin', 'hr', 'edit'), ('admin', 'com', 'view'), ('admin', 'com', 'edit'), ('admin', 'ops', 'view'), ('admin', 'ops', 'edit'), ('admin', 'rep', 'view'),
-    ('accountant', 'stu', 'view'), ('accountant', 'fin', 'view'), ('accountant', 'fin', 'edit'), ('accountant', 'fin', 'approve'), ('accountant', 'hr', 'view'), ('accountant', 'hr', 'edit'), ('accountant', 'rep', 'view'),
-    ('teacher', 'stu', 'view'), ('teacher', 'att', 'view'), ('teacher', 'att', 'edit'), ('teacher', 'aca', 'view'), ('teacher', 'aca', 'edit'), ('teacher', 'com', 'view'), ('teacher', 'com', 'edit'),
-    ('counsellor', 'adm', 'view'), ('counsellor', 'adm', 'edit'), ('counsellor', 'stu', 'view'), ('counsellor', 'com', 'view'), ('counsellor', 'com', 'edit'),
-    ('parent', 'stu', 'view'), ('parent', 'att', 'view'), ('parent', 'aca', 'view'), ('parent', 'fin', 'view'), ('parent', 'com', 'view'), ('parent', 'com', 'edit')
-  )
-FROM schools s
-CROSS JOIN unnest(ARRAY['principal', 'admin', 'accountant', 'teacher', 'counsellor', 'parent']) AS r(role)
-CROSS JOIN unnest(ARRAY['adm', 'stu', 'att', 'aca', 'fin', 'hr', 'com', 'ops', 'rep', 'ai']) AS m(module)
-CROSS JOIN unnest(ARRAY['view', 'edit', 'approve']) AS l(level)
-ON CONFLICT DO NOTHING;
+-- ── 4. A school's default table ──────────────────────────────────────────────────────────────────────────────────
+-- The same cells as shared/permissions.ts DEFAULT_PERMISSIONS and DEFAULT_FIELD_PERMISSIONS (a test compares them).
+-- Without rows a school's every role reaches nothing (the table fails closed), so every school gets them: existing
+-- schools below, new ones from the seed and onboarding (src/permissions/defaults.ts).
+--
+-- write_default_permissions(school, reset, platform user): SECURITY DEFINER (it runs as migrator, the owner, whom
+-- the policies allow), with a fixed search_path, callable by platform_app only, and on the leak suite's allowlist.
+-- It writes exactly the default cells of one existing school: missing cells are added; with reset, every cell is put
+-- back to its default and an audit_log entry says so (actor 'platform' with the platform user's id, or 'system' for
+-- the seed, which has none: audit_log requires an id for a platform actor).
+CREATE FUNCTION write_default_permissions(p_school_id uuid, p_reset boolean, p_platform_user_id uuid DEFAULT NULL)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+AS $$
+BEGIN
+  IF p_school_id IS NULL OR NOT EXISTS (SELECT 1 FROM schools WHERE id = p_school_id) THEN
+    RAISE EXCEPTION 'write_default_permissions: no such school' USING ERRCODE = 'foreign_key_violation';
+  END IF;
 
-INSERT INTO field_permissions (school_id, field, role, allowed)
-SELECT s.id, f.field, r.role, (f.field, r.role) IN (VALUES
-    ('salaries', 'principal'), ('salaries', 'admin'), ('salaries', 'accountant'),
-    ('fee_dues', 'principal'), ('fee_dues', 'admin'), ('fee_dues', 'accountant'), ('fee_dues', 'parent'),
-    ('guardian_phones', 'principal'), ('guardian_phones', 'admin'), ('guardian_phones', 'accountant'), ('guardian_phones', 'teacher'), ('guardian_phones', 'counsellor'), ('guardian_phones', 'parent'),
-    ('health_notes', 'principal'), ('health_notes', 'admin'), ('health_notes', 'teacher'), ('health_notes', 'counsellor'), ('health_notes', 'parent')
-  )
-FROM schools s
-CROSS JOIN unnest(ARRAY['salaries', 'fee_dues', 'guardian_phones', 'health_notes']) AS f(field)
-CROSS JOIN unnest(ARRAY['principal', 'admin', 'accountant', 'teacher', 'counsellor', 'parent']) AS r(role)
-ON CONFLICT DO NOTHING;
+  INSERT INTO role_permissions AS rp (school_id, role, module, level, allowed)
+  SELECT p_school_id, r.role, m.module, l.level, (r.role, m.module, l.level) IN (VALUES
+      ('principal', 'adm', 'view'), ('principal', 'adm', 'approve'), ('principal', 'stu', 'view'), ('principal', 'att', 'view'), ('principal', 'att', 'approve'), ('principal', 'aca', 'view'), ('principal', 'aca', 'approve'), ('principal', 'fin', 'view'), ('principal', 'fin', 'approve'), ('principal', 'hr', 'view'), ('principal', 'hr', 'approve'), ('principal', 'com', 'view'), ('principal', 'com', 'edit'), ('principal', 'com', 'approve'), ('principal', 'ops', 'view'), ('principal', 'rep', 'view'), ('principal', 'ai', 'view'),
+      ('admin', 'adm', 'view'), ('admin', 'adm', 'edit'), ('admin', 'adm', 'approve'), ('admin', 'stu', 'view'), ('admin', 'stu', 'edit'), ('admin', 'att', 'view'), ('admin', 'att', 'edit'), ('admin', 'att', 'approve'), ('admin', 'aca', 'view'), ('admin', 'aca', 'edit'), ('admin', 'fin', 'view'), ('admin', 'hr', 'view'), ('admin', 'hr', 'edit'), ('admin', 'com', 'view'), ('admin', 'com', 'edit'), ('admin', 'ops', 'view'), ('admin', 'ops', 'edit'), ('admin', 'rep', 'view'),
+      ('accountant', 'stu', 'view'), ('accountant', 'fin', 'view'), ('accountant', 'fin', 'edit'), ('accountant', 'fin', 'approve'), ('accountant', 'hr', 'view'), ('accountant', 'hr', 'edit'), ('accountant', 'rep', 'view'),
+      ('teacher', 'stu', 'view'), ('teacher', 'att', 'view'), ('teacher', 'att', 'edit'), ('teacher', 'aca', 'view'), ('teacher', 'aca', 'edit'), ('teacher', 'com', 'view'), ('teacher', 'com', 'edit'),
+      ('counsellor', 'adm', 'view'), ('counsellor', 'adm', 'edit'), ('counsellor', 'stu', 'view'), ('counsellor', 'com', 'view'), ('counsellor', 'com', 'edit'),
+      ('parent', 'stu', 'view'), ('parent', 'att', 'view'), ('parent', 'aca', 'view'), ('parent', 'fin', 'view'), ('parent', 'com', 'view'), ('parent', 'com', 'edit')
+    )
+  FROM unnest(ARRAY['principal', 'admin', 'accountant', 'teacher', 'counsellor', 'parent']) AS r(role)
+  CROSS JOIN unnest(ARRAY['adm', 'stu', 'att', 'aca', 'fin', 'hr', 'com', 'ops', 'rep', 'ai']) AS m(module)
+  CROSS JOIN unnest(ARRAY['view', 'edit', 'approve']) AS l(level)
+  ON CONFLICT (school_id, role, module, level) DO UPDATE SET allowed = excluded.allowed
+    WHERE p_reset AND rp.allowed IS DISTINCT FROM excluded.allowed;
+
+  INSERT INTO field_permissions AS fp (school_id, field, role, allowed)
+  SELECT p_school_id, f.field, r.role, (f.field, r.role) IN (VALUES
+      ('salaries', 'principal'), ('salaries', 'admin'), ('salaries', 'accountant'),
+      ('fee_dues', 'principal'), ('fee_dues', 'admin'), ('fee_dues', 'accountant'), ('fee_dues', 'parent'),
+      ('guardian_phones', 'principal'), ('guardian_phones', 'admin'), ('guardian_phones', 'accountant'), ('guardian_phones', 'teacher'), ('guardian_phones', 'counsellor'), ('guardian_phones', 'parent'),
+      ('health_notes', 'principal'), ('health_notes', 'admin'), ('health_notes', 'teacher'), ('health_notes', 'counsellor'), ('health_notes', 'parent')
+    )
+  FROM unnest(ARRAY['salaries', 'fee_dues', 'guardian_phones', 'health_notes']) AS f(field)
+  CROSS JOIN unnest(ARRAY['principal', 'admin', 'accountant', 'teacher', 'counsellor', 'parent']) AS r(role)
+  ON CONFLICT (school_id, field, role) DO UPDATE SET allowed = excluded.allowed
+    WHERE p_reset AND fp.allowed IS DISTINCT FROM excluded.allowed;
+
+  IF p_reset THEN
+    INSERT INTO audit_log (id, school_id, actor_type, actor_id, action, entity_type, entity_id)
+    VALUES (
+      gen_random_uuid(), p_school_id, CASE WHEN p_platform_user_id IS NULL THEN 'system' ELSE 'platform' END,
+      p_platform_user_id, 'permissions.reset_to_defaults', 'school', p_school_id
+    );
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  EXECUTE format(
+    'ALTER FUNCTION write_default_permissions(uuid, boolean, uuid) SET search_path = pg_catalog, %I, pg_temp',
+    current_schema()
+  );
+END
+$$;
+REVOKE ALL ON FUNCTION write_default_permissions(uuid, boolean, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION write_default_permissions(uuid, boolean, uuid) TO platform_app;
+
+-- Every school that already exists.
+SELECT write_default_permissions(id, false) FROM schools;

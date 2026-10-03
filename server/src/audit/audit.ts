@@ -92,14 +92,6 @@ export function auditDiff(before: Json | null, after: Json | null): { before: Js
   return Object.keys(a).length || Object.keys(b).length ? { before: b, after: a } : null
 }
 
-const PHONE_KEY = /phone|mobile|whatsapp|contact/i
-const EMAIL_KEY = /e-?mail/i
-// Free text or identifiers that are personal (or sensitive under the DPDP Act) whatever they say.
-const SECRET_KEY =
-  /health|medical|allerg|address|aadhaar|apaar|passport|password|note|condition|dob|birth|blood|disab|religion|caste|bank|account|ifsc|remark|comment|counsel/i
-// Any run of 10 or more digits: phone, account, Aadhaar or card numbers, whatever the key says.
-const LONG_NUMBER = /\d{10,}/g
-
 /** A key's words: "emergencyTel" → ["emergency", "tel"], "pan_number" → ["pan", "number"]. */
 function words(key: string): string[] {
   return key
@@ -108,8 +100,23 @@ function words(key: string): string[] {
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
 }
-const isSecret = (key: string) => SECRET_KEY.test(key) || words(key).includes('pan')
-const isPhone = (key: string) => PHONE_KEY.test(key) || words(key).some((w) => w === 'tel' || w === 'telephone')
+
+// Whole words (of the key's camelCase or snake_case words), so "accountantId" isn't an account, "counsellorId" isn't
+// counselling and "conditionalRelease" isn't a condition.
+const SECRET_WORD =
+  /^(health\w*|medical|allerg\w*|address(es)?|aadhaar|apaar|passport|password|notes?|conditions?|dob|birth\w*|blood|disab\w*|religion|caste|bank\w*|accounts?|ifsc|pan|remarks?|comments?|counsel(l)?ing)$/
+const PHONE_WORD = /^(phones?|mobiles?|whatsapp|contact|tel|telephone)$/
+const EMAIL_WORD = /^(e?mails?)$/
+
+const isSecret = (key: string) => words(key).some((w) => SECRET_WORD.test(w))
+const isPhone = (key: string) => words(key).some((w) => PHONE_WORD.test(w))
+const isEmail = (key: string) => key.toLowerCase().includes('e-mail') || words(key).some((w) => EMAIL_WORD.test(w))
+// "studentId", "student_id", "sectionIds": ids, never personal data.
+const isIdKey = (key: string) => /(Ids?|_ids?)$/.test(key) || key === 'id'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Any run of 10 or more digits in text: phone, account, Aadhaar or card numbers.
+const LONG_NUMBER = /\d{10,}/g
+const PAN = /\b[A-Z]{5}\d{4}[A-Z]\b/g
 
 function maskObject(value: Json): Json {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskAuditValue(k, v)]))
@@ -122,24 +129,25 @@ export function maskAuditValue(key: string, value: unknown): unknown {
   if (isSecret(key)) return REDACTED
   if (Array.isArray(value)) return value.map((v) => maskAuditValue(key, v))
   if (typeof value === 'object') return maskObject(value as Json)
+  if (isIdKey(key) || (typeof value === 'string' && UUID.test(value))) return value
   if (isPhone(key)) {
     const digits = String(value).replace(/\D/g, '')
     return digits.length >= 4 ? `••••${digits.slice(-4)}` : REDACTED
   }
-  if (EMAIL_KEY.test(key)) {
+  if (isEmail(key)) {
     const [local, domain] = String(value).split('@')
     return local && domain ? `${local[0]}•••@${domain}` : REDACTED
   }
-  if (typeof value === 'number') {
-    const text = String(value)
-    return /\d{10,}/.test(text) ? maskText(text) : value
-  }
+  // Numbers stay numbers (amounts, counts); phone, account and Aadhaar keys were handled above.
   return typeof value === 'string' ? maskText(value) : value
 }
 
 function maskText(text: string): string {
-  return redactText(text).replace(LONG_NUMBER, '[number]')
+  return redactText(text).replace(LONG_NUMBER, '[number]').replace(PAN, '[pan]')
 }
+
+const SALARY_WORD = /^(salary|salaries|pay|payroll|payslips?|ctc|hra|wages?|stipends?)$/
+const DUES_WORD = /^(dues?|fees?|balance|outstanding|arrears)$/
 
 /**
  * AUDIT_FIELDS: which field rule guards a before/after key, so GET /api/v1/audit hides pay, dues, phones and health
@@ -148,10 +156,21 @@ function maskText(text: string): string {
  */
 export function auditFieldOf(key: string): FieldKey | undefined {
   const w = words(key)
-  if (w.some((x) => x === 'salary' || x === 'salaries' || x === 'pay')) return 'salaries'
-  if (w.some((x) => x === 'due' || x === 'dues' || x === 'fee' || x === 'fees')) return 'fee_dues'
-  if (w.some((x) => x === 'phone' || x === 'phones' || x === 'mobile')) return 'guardian_phones'
+  if (w.some((x) => SALARY_WORD.test(x))) return 'salaries'
+  if (w.some((x) => DUES_WORD.test(x))) return 'fee_dues'
+  if (w.some((x) => PHONE_WORD.test(x))) return 'guardian_phones'
   if (w.some((x) => x.startsWith('health'))) return 'health_notes'
+  return undefined
+}
+
+/**
+ * Entity types whose whole before/after is guarded by a field rule (a salary structure is pay, all of it; an invoice
+ * is dues): GET /api/v1/audit shows such an entry's before/after only to a role with that flag.
+ */
+export function auditEntityFieldOf(entityType: string): FieldKey | undefined {
+  const w = words(entityType)
+  if (w.some((x) => SALARY_WORD.test(x))) return 'salaries'
+  if (w.some((x) => /^(fees?|invoices?)$/.test(x))) return 'fee_dues'
   return undefined
 }
 

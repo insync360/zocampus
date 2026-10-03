@@ -2,7 +2,7 @@
 // key rule; the audit log's before/after use the key rule (AUDIT_FIELDS), since any record's fields can appear there.
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FIELD_PERMISSIONS, DEFAULT_PERMISSIONS, principalFor, type Principal } from '@shared/permissions'
-import { auditFieldOf } from '../audit/audit'
+import { auditEntityFieldOf, auditFieldOf } from '../audit/audit'
 import { hideFields } from '../http/permission'
 
 const ids = { userId: 'u', staffId: null, sectionIds: [], childIds: [] }
@@ -45,6 +45,16 @@ describe('AUDIT_FIELDS (auditFieldOf)', () => {
     ['phone', 'guardian_phones'],
     ['healthNotes', 'health_notes'],
     ['health', 'health_notes'],
+    ['payrollMonth', 'salaries'],
+    ['ctc', 'salaries'],
+    ['hraPaise', 'salaries'],
+    ['wages', 'salaries'],
+    ['stipend', 'salaries'],
+    ['balancePaise', 'fee_dues'],
+    ['outstanding', 'fee_dues'],
+    ['arrears', 'fee_dues'],
+    ['whatsapp', 'guardian_phones'],
+    ['contactNumber', 'guardian_phones'],
   ])('%s → %s', (key, field) => {
     expect(auditFieldOf(key)).toBe(field)
   })
@@ -55,4 +65,20 @@ describe('AUDIT_FIELDS (auditFieldOf)', () => {
       expect(auditFieldOf(key)).toBeUndefined()
     },
   )
+})
+
+describe('audit entity types guarded as a whole', () => {
+  it.each([
+    ['salary_structure', 'salaries'],
+    ['payroll_run', 'salaries'],
+    ['payslip', 'salaries'],
+    ['fee_account', 'fee_dues'],
+    ['invoice', 'fee_dues'],
+  ])('%s → %s', (type, field) => {
+    expect(auditEntityFieldOf(type)).toBe(field)
+  })
+
+  it.each(['role_permissions', 'field_permissions', 'user', 'school', 'student'])('%s is not guarded', (type) => {
+    expect(auditEntityFieldOf(type)).toBeUndefined()
+  })
 })

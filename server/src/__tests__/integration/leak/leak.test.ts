@@ -238,6 +238,56 @@ describe('the leak suite', { timeout: 30_000 }, () => {
     })
   })
 
+  describe('write_default_permissions (SECURITY DEFINER, platform_app only)', () => {
+    const teacherFeeDues = async (schoolId: string) =>
+      (
+        await db.pool.query(
+          `SELECT allowed FROM field_permissions WHERE school_id = $1 AND field = 'fee_dues' AND role = 'teacher'`,
+          [schoolId],
+        )
+      ).rows[0]?.allowed
+    const call = (pool: pg.Pool, schoolId: string, reset: boolean, platformUser: string | null = null) =>
+      pool
+        .query('SELECT write_default_permissions($1, $2, $3)', [schoolId, reset, platformUser])
+        .catch((e: unknown) => e)
+
+    it('writes one school’s defaults: keeps choices without reset, restores them with it, and audits the reset', async () => {
+      const set = (schoolId: string) =>
+        db.pool.query(
+          `UPDATE field_permissions SET allowed = true WHERE school_id = $1 AND field = 'fee_dues' AND role = 'teacher'`,
+          [schoolId],
+        )
+      await set(ctx.schoolA)
+      await set(ctx.schoolB)
+      expect(await call(db.platformPool, ctx.schoolA, false)).not.toBeInstanceOf(Error)
+      expect(await teacherFeeDues(ctx.schoolA)).toBe(true)
+      const platformUser = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
+      expect(await call(db.platformPool, ctx.schoolA, true, platformUser)).not.toBeInstanceOf(Error)
+      expect(await teacherFeeDues(ctx.schoolA)).toBe(false)
+      expect(await teacherFeeDues(ctx.schoolB)).toBe(true) // another school is untouched
+      const { rows } = await db.pool.query(
+        `SELECT actor_type, actor_id::text FROM audit_log WHERE school_id = $1 AND action = 'permissions.reset_to_defaults'`,
+        [ctx.schoolA],
+      )
+      expect(rows).toEqual([{ actor_type: 'platform', actor_id: platformUser }])
+      await call(db.platformPool, ctx.schoolB, true)
+      expect(await teacherFeeDues(ctx.schoolB)).toBe(false)
+    })
+
+    it('refuses a school that doesn’t exist', async () => {
+      expect(pgCode(await call(db.platformPool, '00000000-0000-4000-8000-000000000000', false))).toBe('23503')
+    })
+
+    it('app_user can’t call it, and platform_app still can’t write the tables directly', async () => {
+      expect(pgCode(await call(db.appPool, ctx.schoolA, true))).toBe('42501')
+      const platform = createPlatformDatabase(db.platformPool)
+      const error = await withPlatform(platform, (tx) =>
+        tx.execute(sql`UPDATE field_permissions SET allowed = true WHERE school_id = ${ctx.schoolA}`),
+      ).catch((e: unknown) => e)
+      expect(pgCode(error)).toBe('42501')
+    })
+  })
+
   describe('the platform realm', () => {
     it("app_user can't touch platform_users or platform_sessions, and can only add school-realm audit entries", async () => {
       const appDb = createDatabase(db.appPool)

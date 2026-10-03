@@ -124,7 +124,7 @@ export function schoolAuthRoutes() {
 
   r.post(
     '/invites',
-    permission('users.invite'),
+    permission('users.invite', { scope: 'school-only' }),
     idempotent(),
     validate(
       'json',
