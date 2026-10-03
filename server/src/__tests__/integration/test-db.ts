@@ -90,7 +90,10 @@ export interface TestRuntime extends Runtime {
   captured: ReturnType<typeof recordingReporter>['captured']
 }
 
-export function createTestRuntime(db: TestDatabase): TestRuntime {
+export function createTestRuntime(
+  db: TestDatabase,
+  options: { auth?: Parameters<typeof createRuntime>[0]['auth'] } = {},
+): TestRuntime {
   const config = loadConfig({
     DATABASE_URL: TEST_APP_DATABASE_URL,
     PLATFORM_DATABASE_URL: TEST_PLATFORM_DATABASE_URL,
@@ -101,6 +104,15 @@ export function createTestRuntime(db: TestDatabase): TestRuntime {
   const logs = captureLogs()
   const log = createLogger({ level: 'debug', release: config.releaseSha, destination: logs.destination })
   const { captured, reporter } = recordingReporter()
-  const runtime = createRuntime({ config, clock, log, reporter, searchPath: db.schema, jobsSchema: db.jobsSchema })
+  const runtime = createRuntime({
+    config,
+    clock,
+    log,
+    reporter,
+    searchPath: db.schema,
+    jobsSchema: db.jobsSchema,
+    // Fast password hashing by default: the production parameters cost ~100 ms a hash.
+    auth: options.auth ?? { hasher: { params: { ln: 10, r: 8, p: 1 } } },
+  })
   return { ...runtime, clock, logs: logs.lines, captured }
 }

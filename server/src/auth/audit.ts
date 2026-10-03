@@ -1,0 +1,86 @@
+// Sign-in events go to the audit log (AUTH-6): every sign-in, failure, lockout, reset, role switch and sign-out.
+// When the school is known, into that school's audit_log (as the school, through RLS); before a school is known (the
+// root address), into platform_audit as a school-realm entry. No phone numbers, emails or codes in the entries:
+// the actor id (when known), the method, the reason.
+import type { Context } from 'hono'
+import { auditLog } from '../db/core-schema'
+import { platformAudit } from '../db/auth-schema'
+import { withPlatform, withSchool, type PlatformDatabase } from '../db/school-scope'
+import type { AppEnv } from '../http/types'
+import { uuidv7 } from '../lib/uuid'
+
+export type AuthAction =
+  | 'auth.sign_in'
+  | 'auth.sign_in_failed'
+  | 'auth.lockout'
+  | 'auth.password_reset'
+  | 'auth.password_reset_failed'
+  | 'auth.role_switch'
+  | 'auth.sign_out'
+  | 'auth.totp_enabled'
+  | 'auth.invite_created'
+  | 'auth.invite_accepted'
+
+export interface AuthEvent {
+  action: AuthAction
+  schoolId?: string | null
+  /** The person, when known. Unknown (a wrong phone or name) is recorded as a system entry. */
+  userId?: string | null
+  detail?: Record<string, unknown>
+}
+
+export async function auditAuth(c: Context<AppEnv>, event: AuthEvent): Promise<void> {
+  const { db, clock } = c.var.deps
+  const now = clock.now()
+  const actor = event.userId
+    ? { actorType: 'user' as const, actorId: event.userId }
+    : { actorType: 'system' as const, actorId: null }
+  if (event.schoolId) {
+    const schoolId = event.schoolId
+    await withSchool(db, schoolId, ({ tx }) =>
+      tx.insert(auditLog).values({
+        id: uuidv7(now.getTime()),
+        schoolId,
+        ...actor,
+        action: event.action,
+        entityType: 'user',
+        entityId: event.userId ?? null,
+        after: event.detail ?? null,
+        requestId: c.var.requestId,
+      }),
+    )
+    return
+  }
+  await db.insert(platformAudit).values({
+    id: uuidv7(now.getTime()),
+    realm: 'school',
+    ...actor,
+    action: event.action,
+    entityType: 'user',
+    entityId: event.userId ?? null,
+    detail: event.detail ?? null,
+    requestId: c.var.requestId,
+  })
+}
+
+/** The platform team's own events, as platform_app. */
+export async function auditPlatform(
+  c: Context<AppEnv>,
+  platformDb: PlatformDatabase,
+  event: { action: AuthAction; platformUserId?: string | null; detail?: Record<string, unknown> },
+): Promise<void> {
+  const now = c.var.deps.clock.now()
+  await withPlatform(platformDb, (tx) =>
+    tx.insert(platformAudit).values({
+      id: uuidv7(now.getTime()),
+      realm: 'platform',
+      actorType: event.platformUserId ? 'platform' : 'system',
+      actorId: event.platformUserId ?? null,
+      action: event.action,
+      entityType: 'platform_user',
+      entityId: event.platformUserId ?? null,
+      detail: event.detail ?? null,
+      requestId: c.var.requestId,
+    }),
+  )
+}

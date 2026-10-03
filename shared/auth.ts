@@ -1,0 +1,90 @@
+// Sign-in types and rules shared by the app and the API (Prompt 5).
+
+/** Roles a person can hold in a school. One person can hold several (user_roles). */
+export const SCHOOL_ROLES = [
+  'parent',
+  'teacher',
+  'principal',
+  'staff',
+  'admin',
+  'accountant',
+  'front_office',
+  'counsellor',
+] as const
+export type SchoolRole = (typeof SCHOOL_ROLES)[number]
+
+/** What a role reaches; Prompt 6's can() reads it. */
+export const ROLE_SCOPES = ['school', 'own_sections', 'own_children', 'self'] as const
+export type RoleScope = (typeof ROLE_SCOPES)[number]
+
+export const DEFAULT_SCOPE: Record<SchoolRole, RoleScope> = {
+  parent: 'own_children',
+  teacher: 'own_sections',
+  principal: 'school',
+  staff: 'self',
+  admin: 'school',
+  accountant: 'school',
+  front_office: 'school',
+  counsellor: 'school',
+}
+
+/** Roles a school can require an authenticator code for (AUTH-4). */
+export const TOTP_ELIGIBLE_ROLES: readonly SchoolRole[] = ['admin', 'accountant']
+
+/** The role a person lands in after signing in with a password, when they hold several. */
+export const ROLE_PRIORITY: readonly SchoolRole[] = [
+  'principal',
+  'admin',
+  'accountant',
+  'front_office',
+  'counsellor',
+  'teacher',
+  'staff',
+  'parent',
+]
+
+export function isSchoolRole(value: unknown): value is SchoolRole {
+  return typeof value === 'string' && (SCHOOL_ROLES as readonly string[]).includes(value)
+}
+
+export type SignInMethod = 'otp' | 'password'
+
+/** Parents sign in with a code; the code proves the phone only, so it never unlocks a staff role. */
+export function rolesAllowedFor(method: SignInMethod, held: readonly SchoolRole[]): SchoolRole[] {
+  return method === 'otp' ? held.filter((r) => r === 'parent') : [...held]
+}
+
+export const OTP_LENGTH = 6
+export const OTP_TTL_SECONDS = 5 * 60
+/** How long the sign-in screen waits before offering "Resend code". */
+export const OTP_RESEND_SECONDS = 30
+
+/** GET /api/v1/auth/school */
+export interface SchoolContext {
+  school: { name: string; subdomain: string } | null
+}
+
+/** GET /api/v1/me */
+export interface MeResponse {
+  user: { id: string; name: string; phone: string | null; email: string | null }
+  school: { name: string; subdomain: string }
+  roles: { role: SchoolRole; scope: RoleScope }[]
+  activeRole: SchoolRole
+  /** The staff record this person is, in this school (none for parents). */
+  staff: { id: string; employeeId: string; name: string; designation: string | null } | null
+  /** Parents: every child linked to a guardian row with this person's phone (AUTH-2). */
+  children: { id: string; admissionNo: string; name: string }[]
+  session: { method: SignInMethod; expiresAt: string; idleExpiresAt: string }
+}
+
+/** Results of the sign-in steps. */
+export type SignInResult =
+  | { status: 'signed_in'; activeRole: SchoolRole }
+  | { status: 'totp_required' }
+  | { status: 'totp_setup_required' }
+  | { status: 'choose_school'; ticket: string; schools: { name: string; subdomain: string }[] }
+
+export interface PlatformMeResponse {
+  user: { id: string; name: string; email: string; role: 'owner' | 'support' }
+  session: { expiresAt: string; idleExpiresAt: string }
+}

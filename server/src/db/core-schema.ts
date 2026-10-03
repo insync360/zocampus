@@ -96,6 +96,8 @@ export const staff = pgTable('staff', {
   lastWorkingDay: date('last_working_day'),
   reportingToId: uuid('reporting_to_id'),
   basicPayPaise: bigint('basic_pay_paise', { mode: 'number' }),
+  /** The person behind the record, once they accepted an invite (migration 0004). */
+  userId: uuid('user_id'),
   ...audit,
 })
 

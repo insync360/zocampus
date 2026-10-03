@@ -1,0 +1,166 @@
+// Drizzle definitions of the sign-in tables created by migration 0004 (the migration is the source of truth).
+// Identity tables (users, user_credentials, sessions, otp_challenges, auth_lockouts) are platform-level and only
+// src/auth/** may use them (a source scan checks); user_roles and staff_invites are school tables (withSchool);
+// platform_* are the platform team's realm (platform_app only).
+import {
+  bigint,
+  boolean,
+  customType,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core'
+import { SCHOOL_ROLES, ROLE_SCOPES } from '@shared/auth'
+
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey(),
+  name: text('name').notNull(),
+  phone: text('phone'),
+  email: text('email'),
+  disabledAt: timestamptz('disabled_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+})
+
+export const userCredentials = pgTable('user_credentials', {
+  userId: uuid('user_id').primaryKey(),
+  passwordHash: text('password_hash'),
+  passwordChangedAt: timestamptz('password_changed_at'),
+  totpSecret: text('totp_secret'),
+  totpEnabledAt: timestamptz('totp_enabled_at'),
+  totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+})
+
+export const SESSION_METHODS = ['otp', 'password'] as const
+export const SESSION_STATES = ['active', 'mfa_pending'] as const
+export const DEVICES = ['phone', 'desktop'] as const
+
+export const sessions = pgTable('sessions', {
+  id: uuid('id').primaryKey(),
+  tokenHash: bytea('token_hash').notNull(),
+  userId: uuid('user_id').notNull(),
+  schoolId: uuid('school_id').notNull(),
+  method: text('method', { enum: SESSION_METHODS }).notNull(),
+  activeRole: text('active_role', { enum: SCHOOL_ROLES }).notNull(),
+  state: text('state', { enum: SESSION_STATES }).notNull(),
+  device: text('device', { enum: DEVICES }).notNull(),
+  remember: boolean('remember').notNull().default(false),
+  idleSeconds: integer('idle_seconds').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  lastSeenAt: timestamptz('last_seen_at').notNull(),
+  idleExpiresAt: timestamptz('idle_expires_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  mfaVerifiedAt: timestamptz('mfa_verified_at'),
+  revokedAt: timestamptz('revoked_at'),
+})
+
+export const OTP_PURPOSES = ['parent_sign_in', 'password_reset'] as const
+
+export const otpChallenges = pgTable('otp_challenges', {
+  id: uuid('id').primaryKey(),
+  purpose: text('purpose', { enum: OTP_PURPOSES }).notNull(),
+  subjectHash: text('subject_hash').notNull(),
+  schoolId: uuid('school_id'),
+  codeHash: text('code_hash').notNull(),
+  attempts: smallint('attempts').notNull().default(0),
+  createdAt: timestamptz('created_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  consumedAt: timestamptz('consumed_at'),
+  ticketHash: bytea('ticket_hash'),
+  ticketUserId: uuid('ticket_user_id'),
+  ticketSchoolIds: uuid('ticket_school_ids').array(),
+  ticketExpiresAt: timestamptz('ticket_expires_at'),
+})
+
+export const authLockouts = pgTable('auth_lockouts', {
+  subjectHash: text('subject_hash').primaryKey(),
+  failures: smallint('failures').notNull(),
+  lastFailureAt: timestamptz('last_failure_at').notNull(),
+  lockedUntil: timestamptz('locked_until'),
+})
+
+export const userRoles = pgTable('user_roles', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  role: text('role', { enum: SCHOOL_ROLES }).notNull(),
+  scope: text('scope', { enum: ROLE_SCOPES }).notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const staffInvites = pgTable('staff_invites', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  staffId: uuid('staff_id').notNull(),
+  roles: text('roles').array().notNull(),
+  channel: text('channel', { enum: ['phone', 'email'] }).notNull(),
+  sentToHash: text('sent_to_hash').notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  acceptedAt: timestamptz('accepted_at'),
+  acceptedUserId: uuid('accepted_user_id'),
+  revokedAt: timestamptz('revoked_at'),
+})
+
+export const platformUsers = pgTable('platform_users', {
+  id: uuid('id').primaryKey(),
+  email: text('email').notNull(),
+  name: text('name').notNull(),
+  role: text('role', { enum: ['owner', 'support'] }).notNull(),
+  passwordHash: text('password_hash').notNull(),
+  totpSecret: text('totp_secret').notNull(),
+  totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+  disabledAt: timestamptz('disabled_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+})
+
+export const platformSessions = pgTable('platform_sessions', {
+  id: uuid('id').primaryKey(),
+  tokenHash: bytea('token_hash').notNull(),
+  platformUserId: uuid('platform_user_id').notNull(),
+  state: text('state', { enum: SESSION_STATES }).notNull(),
+  idleSeconds: integer('idle_seconds').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  lastSeenAt: timestamptz('last_seen_at').notNull(),
+  idleExpiresAt: timestamptz('idle_expires_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  mfaVerifiedAt: timestamptz('mfa_verified_at'),
+  revokedAt: timestamptz('revoked_at'),
+})
+
+export const platformAudit = pgTable('platform_audit', {
+  id: uuid('id').primaryKey(),
+  occurredAt: timestamptz('occurred_at').notNull().defaultNow(),
+  realm: text('realm', { enum: ['school', 'platform'] }).notNull(),
+  actorType: text('actor_type', { enum: ['user', 'platform', 'system'] }).notNull(),
+  actorId: uuid('actor_id'),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: uuid('entity_id'),
+  detail: jsonb('detail').$type<Record<string, unknown>>(),
+  requestId: text('request_id'),
+})
+
+export const authSchema = {
+  users,
+  userCredentials,
+  sessions,
+  otpChallenges,
+  authLockouts,
+  userRoles,
+  staffInvites,
+  platformUsers,
+  platformSessions,
+  platformAudit,
+}

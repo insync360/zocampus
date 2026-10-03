@@ -28,7 +28,9 @@ afterAll(async () => {
   await db?.drop()
 })
 
-describe('migrate', () => {
+// Running every migration takes about a second on an idle machine, several when the other test files migrate their
+// own schemas at the same time. A budget for a busy run, not a retry.
+describe('migrate', { timeout: 30_000 }, () => {
   const migrations = parseMigrations(readMigrationFiles())
 
   it('applies every migration once, records it, and is a no-op the second time', async () => {
@@ -52,20 +54,30 @@ describe('migrate', () => {
     expect(rows.map((r) => r.table_name)).toEqual([
       'academic_years',
       'audit_log',
+      'auth_lockouts',
       'bell_periods',
       'classes',
       'enrolments',
       'guardians',
       'idempotency_keys',
+      'otp_challenges',
+      'platform_audit',
+      'platform_sessions',
+      'platform_users',
       'rate_limit_counters',
       'schema_migrations',
       'schools',
       'sections',
+      'sessions',
       'staff',
       'staff_documents',
+      'staff_invites',
       'student_guardians',
       'students',
       'subjects',
+      'user_credentials',
+      'user_roles',
+      'users',
     ])
   })
 
@@ -162,13 +174,45 @@ describe('0003_idempotency_scope on a database with existing keys', () => {
       await insert('ip:abc', '{"secret":1}')
       await insert('user:u1', '{"ok":1}')
       await insert('weird', '{"x":1}')
-      const result = await migrate(fresh.pool, all, () => {})
+      const result = await migrate(
+        fresh.pool,
+        all.filter((m) => m.name < '0004'),
+        () => {},
+      )
       expect(result.applied).toEqual(['0003_idempotency_scope'])
       const { rows } = await fresh.pool.query('SELECT scope, response_body FROM idempotency_keys ORDER BY scope')
       expect(rows).toEqual([
         { scope: 'ip:abc', response_body: null },
         { scope: 'user:u1', response_body: '{"ok":1}' },
       ])
+
+      // 0004 puts the school in signed-in scopes: a 'user:' key without one (none exist before sign-in) is dropped,
+      // anonymous keys stay, and from then on a school_id must match the scope.
+      const next = await migrate(fresh.pool, all, () => {})
+      expect(next.applied).toEqual(['0004_auth'])
+      const after = await fresh.pool.query('SELECT scope FROM idempotency_keys ORDER BY scope')
+      expect(after.rows).toEqual([{ scope: 'ip:abc' }])
+      const school = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
+      await fresh.pool.query(`INSERT INTO schools (id, name, subdomain) VALUES ($1, 'S', 's-one')`, [school])
+      const keyed = (scope: string, schoolId: string | null) =>
+        fresh.pool
+          .query(
+            `INSERT INTO idempotency_keys (scope, key, method, path, request_hash, status, claim_id, school_id,
+               created_at, expires_at)
+             VALUES ($1, gen_random_uuid(), 'POST', '/x', 'h', 'in_progress', gen_random_uuid(), $2, now(), now())`,
+            [scope, schoolId],
+          )
+          .then(
+            () => 'ok',
+            (e: { code?: string }) => e.code,
+          )
+      expect(await keyed(`user:u1@${school}`, school)).toBe('ok')
+      expect(await keyed(`platform:p1`, null)).toBe('ok')
+      expect(await keyed(`user:u1@${school}`.replace(school, '00000000-0000-0000-0000-000000000000'), school)).toBe(
+        '23514',
+      )
+      expect(await keyed('ip:abc2', school)).toBe('23514')
+      expect(await keyed('other:x', null)).toBe('23514')
     } finally {
       await fresh.drop()
     }

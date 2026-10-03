@@ -5,6 +5,8 @@
 //   offline queue resending, a "Try again" button), pass the same key back in: the server then returns the first
 //   result instead of doing it twice.
 // - Failures throw ApiError with the server's typed `code`, the HTTP status and the request id (quote it to support).
+// - Writes also carry X-CSRF-Token, copied from the readable CSRF cookie the API sets (double submit; Prompt 5).
+// - Locally, the school picked with ?school=<subdomain> travels as X-School (production uses the subdomain).
 //
 //   const student = await api.get<Student>(`/v1/students/${id}`)
 //   const key = newIdempotencyKey()
@@ -16,6 +18,15 @@ export const API_BASE = '/api'
 export type ApiErrorCode =
   | 'bad_request'
   | 'validation_failed'
+  | 'school_required'
+  | 'invalid_credentials'
+  | 'invalid_code'
+  | 'totp_required'
+  | 'csrf_failed'
+  | 'school_unavailable'
+  | 'school_not_found'
+  | 'totp_setup_required'
+  | 'account_locked'
   | 'idempotency_key_required'
   | 'idempotency_key_invalid'
   | 'unauthorized'
@@ -83,6 +94,41 @@ export interface ApiClientOptions {
   baseUrl?: string
   fetch?: typeof fetch
   newKey?: () => string
+  /** The CSRF token for writes; by default read from the API's CSRF cookie. */
+  csrfToken?: () => string | null
+  /** The school a local session is for (X-School); by default the one remembered from ?school=. */
+  school?: () => string | null
+}
+
+const CSRF_COOKIES = ['__Host-sos_csrf', 'sos_csrf']
+
+/** The API's readable CSRF cookie (`__Host-` in production, plain on localhost). */
+export function readCsrfCookie(cookieHeader: string | undefined = globalThis.document?.cookie): string | null {
+  for (const part of (cookieHeader ?? '').split(';')) {
+    const [name, ...value] = part.trim().split('=')
+    if (name && CSRF_COOKIES.includes(name)) return decodeURIComponent(value.join('='))
+  }
+  return null
+}
+
+const SCHOOL_KEY = 'schoolos.school'
+
+/** Remembers ?school=<subdomain> for this tab (local development, where there are no subdomains). */
+export function rememberSchoolParam(search: string = globalThis.location?.search ?? ''): void {
+  const school = new URLSearchParams(search).get('school')
+  try {
+    if (school && /^[a-z0-9-]{1,63}$/.test(school)) sessionStorage.setItem(SCHOOL_KEY, school)
+  } catch {
+    // Storage blocked: the header simply isn't sent.
+  }
+}
+
+export function rememberedSchool(): string | null {
+  try {
+    return globalThis.sessionStorage?.getItem(SCHOOL_KEY) ?? null
+  } catch {
+    return null
+  }
 }
 
 export function newIdempotencyKey(): string {
@@ -130,13 +176,25 @@ async function toApiError(response: Response, idempotencyKey: string | null): Pr
   })
 }
 
-export function createApiClient({ baseUrl = API_BASE, fetch: fetchImpl, newKey = newIdempotencyKey }: ApiClientOptions = {}) {
+export function createApiClient({
+  baseUrl = API_BASE,
+  fetch: fetchImpl,
+  newKey = newIdempotencyKey,
+  csrfToken = () => readCsrfCookie(),
+  school = rememberedSchool,
+}: ApiClientOptions = {}) {
   async function request<T>(method: Method, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
     // Lowercase names, so a caller's "Idempotency-Key" replaces ours instead of being sent alongside it.
     const headers: Record<string, string> = { accept: 'application/json' }
     for (const [name, value] of Object.entries(options.headers ?? {})) headers[name.toLowerCase()] = value
     if (body !== undefined) headers['content-type'] = 'application/json'
-    if (method !== 'GET') headers['idempotency-key'] = options.idempotencyKey ?? headers['idempotency-key'] ?? newKey()
+    if (method !== 'GET') {
+      headers['idempotency-key'] = options.idempotencyKey ?? headers['idempotency-key'] ?? newKey()
+      const csrf = csrfToken()
+      if (csrf && !headers['x-csrf-token']) headers['x-csrf-token'] = csrf
+    }
+    const schoolName = school()
+    if (schoolName && !headers['x-school']) headers['x-school'] = schoolName
 
     let response: Response
     try {

@@ -2,8 +2,9 @@
 // build it with a fixed clock and in-memory stores, or against the test database.
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
-//   /api/v1/*                                       school API (Prompt 4 onwards)
-//   /api/platform/*                                 platform console API (Prompt 7 onwards)
+//   /api/v1/*                                       school API: sign-in (/auth/*, /me) and, later, the modules
+//   /api/platform/*                                 platform console API: the team's sign-in, later the console
+//   /api/dev/*                                      development and tests only: the code outbox
 //
 // Unknown routes get a typed 404. Route modules opt in to idempotent(), rateLimit() and validate() per route.
 import { Hono } from 'hono'
@@ -11,7 +12,12 @@ import { bodyLimit } from 'hono/body-limit'
 import { AppError } from './lib/errors'
 import { corsForOrigins, handleError, notFound, requestContext, requestLog, securityHeaders } from './http/middleware'
 import type { AppDeps, AppEnv } from './http/types'
+import { authenticate, csrfProtection } from './auth/middleware'
+import { authenticatePlatform } from './auth/platform'
+import { schoolAuthRoutes, meRoutes } from './routes/auth'
+import { devRoutes } from './routes/dev'
 import { healthRoutes } from './routes/health'
+import { platformAuthRoutes } from './routes/platform-auth'
 
 export type App = Hono<AppEnv>
 
@@ -42,8 +48,19 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
 
   app.route('/api', healthRoutes())
 
+  // Sign-in (Prompt 5). CSRF checks run on every cookie-carrying write; authenticate() finds the session (it never
+  // throws) before any route, so idempotent() and the routes see userId and schoolId.
+  app.use('/api/v1/*', csrfProtection())
+  app.use('/api/platform/*', csrfProtection())
   const v1 = new Hono<AppEnv>()
   const platform = new Hono<AppEnv>()
+  v1.use('*', authenticate())
+  platform.use('*', authenticatePlatform())
+  v1.route('/auth', schoolAuthRoutes())
+  v1.route('/', meRoutes())
+  platform.route('/', platformAuthRoutes())
+  // Development and tests only (the outbox exists only outside production).
+  if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox))
   options.mount?.({ app, v1, platform })
   app.route('/api/v1', v1)
   app.route('/api/platform', platform)

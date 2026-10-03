@@ -1,0 +1,66 @@
+// Sign-in configuration (Prompt 5), read with the rest of the config by loadConfig but kept in its own keys and file.
+//
+//   AUTH_SECRET            ≥ 32 bytes. Keys for code and phone HMACs and TOTP-secret encryption are derived from it.
+//                          Required in production, where the development default is refused.
+//   AUTH_SECRET_PREVIOUS   comma-separated older secrets, kept during a rotation so TOTP secrets still decrypt.
+//   SCHOOL_BASE_DOMAIN     e.g. schoolos.in: <school>.schoolos.in picks the school. Unset locally (use ?school= or the
+//                          X-School header, which only development and tests accept).
+import { z } from 'zod'
+
+export const DEV_AUTH_SECRET = 'dev-only-auth-secret-not-for-production-use'
+
+export interface AuthConfig {
+  secret: string
+  previousSecrets: string[]
+  /** Lowercase, no leading dot. */
+  schoolBaseDomain: string | undefined
+  /** Production: `__Host-` cookies with Secure. Locally plain names (http://localhost). */
+  secureCookies: boolean
+  /** Development and tests: ?school= and X-School pick the school, and /api/dev/outbox exists. */
+  devSchoolOverride: boolean
+}
+
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
+
+export const authEnvSchema = z.object({
+  AUTH_SECRET: optional(z.string()),
+  AUTH_SECRET_PREVIOUS: optional(z.string()),
+  SCHOOL_BASE_DOMAIN: optional(
+    z
+      .string()
+      .transform((v) => v.trim().toLowerCase().replace(/^\./, ''))
+      .refine((v) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(v), 'must be a domain'),
+  ),
+})
+
+export type AuthEnv = z.output<typeof authEnvSchema>
+
+/** Problems with the auth variables for this environment, as [variable, message]. */
+export function authConfigProblems(env: AuthEnv, nodeEnv: string): [string, string][] {
+  const problems: [string, string][] = []
+  if (env.AUTH_SECRET !== undefined && Buffer.byteLength(env.AUTH_SECRET) < 32) {
+    problems.push(['AUTH_SECRET', 'must be at least 32 bytes'])
+  }
+  if (nodeEnv === 'production') {
+    if (env.AUTH_SECRET === undefined) problems.push(['AUTH_SECRET', 'is required in production'])
+    else if (env.AUTH_SECRET === DEV_AUTH_SECRET) problems.push(['AUTH_SECRET', 'must not be the development key'])
+  }
+  for (const old of (env.AUTH_SECRET_PREVIOUS ?? '').split(',').filter(Boolean)) {
+    if (Buffer.byteLength(old.trim()) < 32) problems.push(['AUTH_SECRET_PREVIOUS', 'each must be at least 32 bytes'])
+  }
+  return problems
+}
+
+export function toAuthConfig(env: AuthEnv, nodeEnv: 'development' | 'test' | 'production'): AuthConfig {
+  return {
+    secret: env.AUTH_SECRET ?? DEV_AUTH_SECRET,
+    previousSecrets: (env.AUTH_SECRET_PREVIOUS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    schoolBaseDomain: env.SCHOOL_BASE_DOMAIN,
+    secureCookies: nodeEnv === 'production',
+    devSchoolOverride: nodeEnv !== 'production',
+  }
+}

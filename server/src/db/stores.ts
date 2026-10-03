@@ -45,6 +45,7 @@ export class PgIdempotencyStore implements IdempotencyStore {
       .values({
         scope: input.scope,
         key: input.key,
+        schoolId: input.schoolId ?? null,
         method: input.method,
         path: input.path,
         requestHash: input.requestHash,
@@ -56,6 +57,7 @@ export class PgIdempotencyStore implements IdempotencyStore {
       .onConflictDoUpdate({
         target: [t.scope, t.key],
         set: {
+          schoolId: sql`excluded.school_id`,
           method: sql`excluded.method`,
           path: sql`excluded.path`,
           requestHash: sql`excluded.request_hash`,

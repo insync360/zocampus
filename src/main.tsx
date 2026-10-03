@@ -5,6 +5,9 @@ import './index.css'
 // Before any screen renders: date names and <html lang> follow the signed-in user's language.
 import '@/i18n'
 import { registerServiceWorker } from '@/lib/pwa'
+import { rememberSchoolParam } from '@/lib/api'
+import { isDevMode } from '@/lib/dev'
+import { refreshServerSession, useSession } from '@/store'
 import App from './App'
 import { ErrorBoundary, Toaster } from '@/components/app'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -12,12 +15,17 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 // App-shell caching for the installed app. Dev keeps its modules uncached so hot reload works.
 if (import.meta.env.PROD) registerServiceWorker()
 
+// Sign-in (Prompt 5): locally ?school= picks the school for this tab; then ask the API who is signed in. A demo
+// session from the dev role switcher is left alone in development.
+rememberSchoolParam()
+if (!(isDevMode() && useSession.getState().source === 'mock')) void refreshServerSession()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <TooltipProvider>
         {/* Last line of defence for screens outside the shell (role switcher, print pages, styleguide). */}
-        <ErrorBoundary homeHref="/switch">
+        <ErrorBoundary homeHref="/">
           <App />
         </ErrorBoundary>
         <Toaster />

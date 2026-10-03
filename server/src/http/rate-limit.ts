@@ -4,7 +4,7 @@
 // Routes opt in, with their own limits:
 //   router.post('/otp', rateLimit({ name: 'otp', limit: 5, windowSeconds: 900, by: 'ip' }), handler)
 // A rule `by: 'user'` applies only once someone is signed in (Prompt 5 sets userId).
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import { AppError } from '../lib/errors'
 import { keyedHash } from '../lib/keyed-hash'
 import { clientIp } from './client-ip'
@@ -38,7 +38,7 @@ export function fixedWindow(nowMs: number, windowSeconds: number): Window {
 }
 
 /** The counter key: an HMAC, so the table never holds raw IP addresses or user ids, nor reversible hashes of them. */
-export function rateLimitKey(secret: string, rule: RateLimitRule, subject: string): string {
+export function rateLimitKey(secret: string, rule: RateLimitRule | LimitRule, subject: string): string {
   return keyedHash(secret, `${rule.name}:${rule.by}:${subject}`)
 }
 
@@ -47,29 +47,57 @@ export function rateLimit(...rules: RateLimitRule[]): MiddlewareHandler<AppEnv> 
     if (!(rule.limit > 0) || !(rule.windowSeconds > 0)) throw new Error(`Invalid rate limit rule ${rule.name}`)
   }
   return async (c, next) => {
-    const { clock, config, stores } = c.var.deps
-    const nowMs = clock.now().getTime()
     for (const rule of rules) {
-      const subject = rule.by === 'user' ? c.var.userId : clientIp(c, config.trustedProxyHops)
+      const subject = rule.by === 'user' ? c.var.userId : clientIp(c, c.var.deps.config.trustedProxyHops)
       if (!subject) continue
-      const window = fixedWindow(nowMs, rule.windowSeconds)
-      let count: number
-      try {
-        count = await stores.rateLimit.hit(rateLimitKey(config.ipHashSecret, rule, subject), window.start, window.end)
-      } catch (error) {
-        // Fail open: a counter we can't reach shouldn't take the API down with it. The request still needs the
-        // database for its real work, so a database outage fails it there instead.
-        c.var.log.warn({ err: error, rule: rule.name }, 'rate limit check failed; allowing the request')
-        continue
-      }
-      if (count > rule.limit) {
-        const retryAfter = Math.max(1, Math.ceil((window.end.getTime() - nowMs) / 1000))
-        throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', {
-          headers: { 'retry-after': String(retryAfter) },
-        })
-      }
+      // Fail open: a counter we can't reach shouldn't take the API down with it. The request still needs the
+      // database for its real work, so a database outage fails it there instead. (Sign-in fails closed: limitOrFail.)
+      await countHit(c, rule, subject, { failClosed: false })
     }
     await next()
+  }
+}
+
+export interface LimitRule {
+  name: string
+  limit: number
+  windowSeconds: number
+  /** What the subject is, for the key (a phone's HMAC, a sign-in name's, an IP). */
+  by: 'ip' | 'user' | 'subject'
+}
+
+/**
+ * Counts one hit for `subject` under `rule` and throws 429 rate_limited past the limit. With failClosed (sign-in
+ * codes and passwords), a counter store that can't be reached refuses the request with 503 instead of letting it
+ * through, so an outage can't be used to guess codes without limit.
+ */
+export async function countHit(
+  c: Context<AppEnv>,
+  rule: LimitRule,
+  subject: string,
+  { failClosed }: { failClosed: boolean },
+): Promise<void> {
+  const { clock, config, stores } = c.var.deps
+  const nowMs = clock.now().getTime()
+  const window = fixedWindow(nowMs, rule.windowSeconds)
+  let count: number
+  try {
+    count = await stores.rateLimit.hit(rateLimitKey(config.ipHashSecret, rule, subject), window.start, window.end)
+  } catch (error) {
+    if (failClosed) {
+      c.var.log.error({ err: error, rule: rule.name }, 'rate limit check failed; refusing the request (fail closed)')
+      throw new AppError('service_unavailable', 'Sign-in is unavailable right now. Please try again shortly.', {
+        headers: { 'retry-after': '5' },
+      })
+    }
+    c.var.log.warn({ err: error, rule: rule.name }, 'rate limit check failed; allowing the request')
+    return
+  }
+  if (count > rule.limit) {
+    const retryAfter = Math.max(1, Math.ceil((window.end.getTime() - nowMs) / 1000))
+    throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', {
+      headers: { 'retry-after': String(retryAfter) },
+    })
   }
 }
 

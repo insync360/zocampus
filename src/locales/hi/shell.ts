@@ -81,6 +81,10 @@ const hi: Translation<typeof en> = {
   'role.staff': 'गैर-शिक्षण स्टाफ़',
   'role.admin': 'एडमिन',
   'role.accountant': 'लेखाकार',
+  'role.front_office': 'फ़्रंट ऑफ़िस',
+  'role.counsellor': 'काउंसलर',
+  switchToRole: '{role} भूमिका पर जाएँ',
+  roleSwitched: 'अब इस भूमिका में: {role}',
 }
 
 export default hi

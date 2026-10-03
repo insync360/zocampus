@@ -13,6 +13,7 @@ import enStudents from './en/students'
 import enMe from './en/me'
 import enPrincipal from './en/principal'
 import enPrint from './en/print'
+import enAuth from './en/auth'
 import hiCommon from './hi/common'
 import hiShell from './hi/shell'
 import hiUi from './hi/ui'
@@ -25,6 +26,7 @@ import hiStudents from './hi/students'
 import hiMe from './hi/me'
 import hiPrincipal from './hi/principal'
 import hiPrint from './hi/print'
+import hiAuth from './hi/auth'
 import knCommon from './kn/common'
 import knShell from './kn/shell'
 import knUi from './kn/ui'
@@ -37,6 +39,7 @@ import knStudents from './kn/students'
 import knMe from './kn/me'
 import knPrincipal from './kn/principal'
 import knPrint from './kn/print'
+import knAuth from './kn/auth'
 
 export type Lang = 'en' | 'hi' | 'kn'
 
@@ -53,6 +56,7 @@ export const EN = {
   me: enMe,
   principal: enPrincipal,
   print: enPrint,
+  auth: enAuth,
 }
 
 export type Namespace = keyof typeof EN
@@ -72,6 +76,7 @@ const HI: Locale = {
   me: hiMe,
   principal: hiPrincipal,
   print: hiPrint,
+  auth: hiAuth,
 }
 
 const KN: Locale = {
@@ -87,6 +92,7 @@ const KN: Locale = {
   me: knMe,
   principal: knPrincipal,
   print: knPrint,
+  auth: knAuth,
 }
 
 export const LOCALES: Record<Lang, Locale> = { en: EN, hi: HI, kn: KN }

@@ -2,7 +2,8 @@
 
 The API, jobs, migrations and seeds for School OS (Node 22, TypeScript, Hono). Prompt 3 built the skeleton every
 module uses: config, logging, errors, validation, rate limiting, idempotency, the database layer, migrations, jobs,
-the clock, Sentry and the health endpoints. There are no product endpoints yet.
+the clock, Sentry and the health endpoints. Prompt 4 added the core school tables and isolation, and Prompt 5 sign-in
+for every role (see "Sign-in" below).
 
 All commands run from the repo root. There is one `package-lock.json`, at the root; `server/` is an npm workspace.
 
@@ -69,6 +70,10 @@ problem (never the values). Empty values count as unset.
 | `IP_HASH_SECRET`                                      | dev key                                   | HMAC key for client IPs in rate-limit keys and idempotency scopes. **Required in production, at least 32 bytes** (a SecureString under `/school-os/<env>/app/`)                                                                                                       |
 | `TEST_DATABASE_URL`                                   | local test db                             | integration tests and `db:migrate:test` only (the migration connection)                                                                                                                                                                                               |
 | `TEST_APP_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL` | `app_user`, `platform_app` on the test db | the roles the integration tests run the app as                                                                                                                                                                                                                        |
+| `AUTH_SECRET`                                         | dev key                                   | sign-in keys (code and phone HMACs, TOTP-secret encryption) are derived from it. **Required in production, at least 32 bytes, never the dev key** (a SecureString under `/school-os/<env>/app/`; Terraform doesn't create it yet)                                     |
+| `AUTH_SECRET_PREVIOUS`                                | unset                                     | comma-separated old `AUTH_SECRET`s during a rotation, so TOTP secrets encrypted under them still decrypt                                                                                                                                                              |
+| `SCHOOL_BASE_DOMAIN`                                  | unset                                     | `<school>.<SCHOOL_BASE_DOMAIN>` picks the school before sign-in. Unset locally, where `?school=` or `X-School` does (development and tests only)                                                                                                                      |
+| `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only, development only: the local demo sign-ins (see "Sign-in")                                                                                                                                                                                             |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
 `TRUSTED_PROXY_HOPS` and the generated `IP_HASH_SECRET` in Parameter Store, without which the server refuses to start
@@ -81,8 +86,9 @@ in production (staging included). See `docs/backend/deploy.md`.
 | `GET /api/health`       | **Liveness**, polled by the load balancer. Depends on nothing but the process. `200 {"status":"ok","release":"<RELEASE_SHA>","uptime":<seconds>}`                                                                                                                                                                                                                                                                                                                  |
 | `GET /api/health/ready` | **Readiness.** `200 {"status":"ok","checks":{"database":"ok","migrations":"ok","jobs":"ok"}}` when the database answers, every migration in this build is applied (and none was edited) and the job queue runs; otherwise `503` with `status: "unavailable"` and the failing checks as `fail`. Only ok/fail is public; details (which migration, the database error) are logged. Cached for 5 s; the checks run on their own one-connection pool with 2 s timeouts |
 | `GET /api/version`      | `{ release, startedAt }`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `/api/v1/*`             | the school API (Prompt 4 onwards); empty for now                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `/api/platform/*`       | the platform console API (Prompt 7 onwards); empty for now                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `/api/v1/*`             | the school API: sign-in (`/api/v1/auth/*`, `/api/v1/me`; see "Sign-in"); the modules from Prompt 9                                                                                                                                                                                                                                                                                                                                                                 |
+| `/api/platform/*`       | the platform console API: the team's sign-in (`/api/platform/auth/*`, `/api/platform/me`); the console from Prompt 7                                                                                                                                                                                                                                                                                                                                               |
+| `/api/dev/outbox`       | **development and tests only** (not mounted in production): the codes and invite links the log sender "sent". `GET ?to=+91...`; `DELETE` empties it                                                                                                                                                                                                                                                                                                                |
 
 Anything else is a typed `404`.
 
@@ -137,10 +143,12 @@ router.post(
 - **Rate limits** (`rateLimit(...)`): fixed windows counted in Postgres (`rate_limit_counters`, keys are HMACs under
   `IP_HASH_SECRET`), per IP or per signed-in user, `429 rate_limited` with `Retry-After`.
   - **Left for later:** a fixed window lets a client send up to twice the limit across a window boundary, and when the
-    counter table can't be reached the request is allowed (logged). Both are fine for general limits; Prompt 5's OTP
-    routes will fail closed.
+    counter table can't be reached the request is allowed (logged). Both are fine for general limits. Sign-in uses
+    `countHit(c, rule, subject, { failClosed: true })` instead: an unreachable counter refuses the request with 503.
 - **Idempotency** (`idempotent()`): writes need an `Idempotency-Key` header (a UUID). Stored in `idempotency_keys`
-  for 24 hours, scoped to the signed-in user. **The sign-in middleware must run before `idempotent()`**: by default it
+  for 24 hours, scoped to the signed-in person in their school (`user:<user id>@<school id>`, with `school_id` filled;
+  a CHECK ties the two together) or a platform user (`platform:<id>`). **The sign-in middleware (`authenticate()`,
+  which `createApp` installs on every `/api/v1` route) must run before `idempotent()`**: by default it
   requires a user and fails with a logged 500 without one (a wiring bug). Routes used before sign-in pass
   `idempotent({ requireUser: false })` and are scoped to an HMAC of the client IP.
   - same key, same request: the stored response is returned with `Idempotent-Replayed: true`, nothing runs again.
@@ -200,9 +208,9 @@ over the rest of the event (`beforeSend`).
 - **0001_infrastructure** creates `idempotency_keys` and `rate_limit_counters`. **0002_core_schema** creates the
   database roles, the core school tables and school isolation (below). **0003_idempotency_scope** clears and then
   forbids stored bodies for `ip:` scopes, requires scopes to start `ip:` or `user:` (dropping any other row first),
-  and adds a nullable `idempotency_keys.school_id`. It is unused for now: Prompt 5 (sessions)
-  fills it and makes it part of the scope and primary key, so a user who belongs to two schools gets separate key
-  spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
+  and adds a nullable `idempotency_keys.school_id`. **0004_auth** fills it and puts the school in signed-in scopes
+  (`user:<id>@<school>`, so the primary key `(scope, key)` includes it): a user who belongs to two schools gets
+  separate key spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
   in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions.
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
@@ -278,7 +286,8 @@ which only `withSchool` creates. In the database, row-level security does the re
   so we rely on DDL going only through reviewed migrations, which are themselves recorded in `schema_migrations`.
 - **Views and `SECURITY DEFINER`:** both run with their owner's rights and so skip RLS. Views must be created
   `WITH (security_invoker = true)`; materialized views must never be readable by `app_user` or `platform_app`; a
-  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite, empty today)
+  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite: `school_by_subdomain(text)` and `schools_for_phone(text)`, see
+  "Sign-in")
   and set its own `search_path`. The leak suite fails on anything else, in the app schema and the jobs schema.
 - Sections belong to an academic year (`sections.academic_year_id`; next year's 10-A is a new row), and an enrolment
   can only reference a section of its own year (a composite foreign key on `(school_id, academic_year_id, id)`).
@@ -331,6 +340,70 @@ one way at a time and shows the suite reports each: RLS disabled, a policy dropp
 table without RLS, `app_school_id()` falling back to a school, a `platform_app` write policy, a grant to `PUBLIC`, a
 view without `security_invoker`, a materialized view, a `SECURITY DEFINER` function, a `schools` policy not limited to
 the own row, and `INSERT` on `schools` for `app_user`. It is clean again once each is restored.
+
+## Sign-in (Prompt 5; PRD AUTH-1..6, PLAT-1)
+
+Our own small module in `src/auth/` on the existing stack, **not Better Auth** (decided 3 Oct 2026: Better Auth 1.7
+stores session tokens and phone codes in plain text, has one global session lifetime and requires an email per user).
+No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TOTP. The contract the app uses is
+`shared/auth.ts`.
+
+| Who                | How                                                                                                                                                                                            | Session (idle / absolute)                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Parents            | mobile number, then a 6-digit code (`/api/v1/auth/otp/*`)                                                                                                                                      | 180 days sliding / 365 days                                            |
+| Staff              | email or mobile + password (`/api/v1/auth/password/sign-in`), set from an invite; reset with a code                                                                                            | desktop 12 h / 12 h; phone or "remember this device" 30 days / 90 days |
+| Staff, when needed | then an authenticator code (`/totp/setup`, `/totp/verify`): when they have one, or when the school's `settings.auth.requireTotpForAdminAndAccountant` is true and they are admin or accountant | 10 minutes while the code is pending                                   |
+| Platform team      | email + password + authenticator code, always (`/api/platform/auth/*`)                                                                                                                         | 2 h / 8 h                                                              |
+
+- **School first.** `<school>.<SCHOOL_BASE_DOMAIN>` (locally `?school=<subdomain>` or `X-School`) picks the school
+  through `school_by_subdomain(text)`. At the root address, a parent whose number is at two schools verifies the code
+  and then picks a school with a single-use 5-minute ticket (`/otp/choose-school`, at the chosen school's address).
+  `schools_for_phone(text)` lists those schools; before the code is verified it only decides whether to send one.
+  Staff sign in at their school's address only. A session counts only at its own school's address.
+- **Secrets at rest.** Sessions store `sha256(token)`; the cookie holds the 32-byte token. Codes are stored as an
+  HMAC-SHA256 under a key derived from `AUTH_SECRET`, single use, 5 minutes, 5 tries. Phones and sign-in names appear
+  only as HMACs in challenges and lockouts. Passwords: scrypt N=2^15, r=8, p=3 (OWASP's 32 MiB setting; the parameters
+  travel in the hash and a sign-in rehashes when they change), at most 4 hashes at once per process (503 once 32
+  wait), constant-time comparison, and a dummy hash for unknown people so timing says nothing. TOTP secrets: AES-256-GCM
+  with a key-id prefix (rotate with `AUTH_SECRET_PREVIOUS`); RFC 6238, one step either side, and a code can't be reused
+  (`totp_last_step`).
+- **Tokens rotate** on sign-in, on passing the authenticator step and on every role switch.
+- **Answers say nothing.** Asking for a code or a reset always answers `{ "status": "sent" }` and does the same work
+  (the send isn't awaited). Wrong codes, wrong passwords, unknown people and people without a role here all fail alike
+  (`invalid_code`, `invalid_credentials`).
+- **Limits, failing closed:** codes 3 per number per 15 minutes and 10 a day; per IP (an HMAC) 20 per 15 minutes and
+  100 a day; checking codes and passwords 30 per IP per 15 minutes. 5 failures in a row lock the number, sign-in name,
+  authenticator or platform account for 15 minutes (`auth_lockouts`).
+- **Audit:** every sign-in, failure, lockout, reset, role switch, sign-out, invite and authenticator set-up goes to the
+  school's `audit_log`, or to `platform_audit` before a school is known and for the platform team. No phones, emails or
+  codes in them.
+- **Cookies:** `sos_session` (school), `sos_platform` (platform team) and `sos_csrf` (readable by the app):
+  SameSite=Lax, Path=/, a Max-Age from the session, HttpOnly except the CSRF one; in production `__Host-` names with
+  Secure.
+- **CSRF:** every write that carries a session cookie, and every sign-in write, must echo the CSRF cookie in
+  `X-CSRF-Token`, and a write's `Origin`, when present, must be our own origin or an `APP_ORIGINS` entry. Two schools'
+  subdomains are the same _site_, so SameSite=Lax alone would let one school's page send another school's cookies, and
+  a text/plain form POST needs no CORS preflight.
+- **Roles (AUTH-5):** `user_roles (school_id, user_id, role, scope)`, a school table: parent, teacher, principal,
+  staff (non-teaching), admin, accountant, front_office, counsellor. A code proves only a phone, so a code session may
+  use the parent role only; a password session may switch among every role the person holds there (`/switch-role`).
+  Invites (`POST /api/v1/auth/invites`; admin or principal until Prompt 6's `can()`) go by phone or email. The account
+  is found or created by the address the link was sent to, and only while the staff record still has that address.
+- **Which tables are school data.** `user_roles`, `staff_invites` and `staff.user_id` are school data with forced RLS,
+  covered by the leak suite. `users`, `user_credentials`, `sessions`, `otp_challenges` and `auth_lockouts` are
+  platform-level: they are read before any school is known, by phone, email or a hash, so they have no RLS. Only
+  `src/auth/**` and the seed may use them, which `auth-boundary.test.ts` checks by scanning the source. `sessions` and
+  `otp_challenges` carry a `school_id`, so they are on the leak suite's `NOT_SCHOOL_TABLES` with that reason.
+  `platform_users` and `platform_sessions` are reachable only by `platform_app`.
+- **Messages:** `OtpSender` (`src/auth/otp-sender.ts`). `LogOtpSender` writes the code to the log at info with the
+  phone masked ("code from the log" on staging) and, outside production, to `/api/dev/outbox`. The WhatsApp and SMS
+  adapters arrive in Prompt 21.
+- **Local demo sign-ins** (`npm run db:seed` with the `.env.example` values): Priya, Meera, Ramesh (admin and
+  counsellor), Shalini and Mary with their email from `server/db/seed/aarambh.json` and `DEMO_STAFF_PASSWORD`; Suresh
+  with `+91 98450 22187` and the code from the log or the outbox; the platform owner `DEMO_PLATFORM_EMAIL` with
+  `DEMO_PLATFORM_PASSWORD` and the TOTP secret `DEMO_PLATFORM_TOTP_SECRET` (the seed prints a new one when it's empty).
+  Run `npm run server:dev` and `npm run dev`, then open `http://localhost:5173/sign-in?school=aarambh` (Vite proxies
+  `/api` to the server).
 
 ## Seed: the demo school
 

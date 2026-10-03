@@ -4,6 +4,7 @@
 // Locally the variables come from .env (Node's --env-file-if-exists in the dev and start scripts). On the servers
 // they come from /etc/school-os/env, written from Parameter Store at boot.
 import { z } from 'zod'
+import { authConfigProblems, authEnvSchema, toAuthConfig, type AuthConfig } from './auth/config'
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
 
@@ -53,9 +54,12 @@ const schema = z
     // Key for the HMAC that turns client IPs into rate-limit and idempotency keys. Required in production.
     IP_HASH_SECRET: optional(z.string()),
   })
+  // Sign-in (Prompt 5): AUTH_SECRET, AUTH_SECRET_PREVIOUS, SCHOOL_BASE_DOMAIN, in their own module.
+  .extend(authEnvSchema.shape)
   .superRefine((v, ctx) => {
-    if (v.NODE_ENV !== 'production') return
     const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    for (const [path, message] of authConfigProblems(v, v.NODE_ENV)) problem(path, message)
+    if (v.NODE_ENV !== 'production') return
     if (v.TRUSTED_PROXY_HOPS === undefined) problem('TRUSTED_PROXY_HOPS', 'is required in production (2 on AWS)')
     if (v.IP_HASH_SECRET === undefined) problem('IP_HASH_SECRET', 'is required in production')
     else if (Buffer.byteLength(v.IP_HASH_SECRET) < 32) problem('IP_HASH_SECRET', 'must be at least 32 bytes')
@@ -83,6 +87,8 @@ export interface Config {
   appOrigins: string[]
   trustedProxyHops: number
   ipHashSecret: string
+  /** Sign-in (src/auth/config.ts). */
+  auth: AuthConfig
 }
 
 export class ConfigError extends Error {
@@ -107,5 +113,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     appOrigins: v.APP_ORIGINS,
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
+    auth: toAuthConfig(v, v.NODE_ENV),
   }
 }

@@ -1,5 +1,6 @@
 // Wires the real dependencies together: pool, Drizzle, stores, jobs, migrations list, error reporter. Used by
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
+import { createAuthDeps } from './auth/deps'
 import type { Config } from './config'
 import { createDatabase, createPool } from './db/pool'
 import { readMigrationFiles } from './db/migration-files'
@@ -21,6 +22,8 @@ export interface RuntimeOptions {
   searchPath?: string
   /** Integration tests: pg-boss's schema. */
   jobsSchema?: string
+  /** Integration tests: faster password hashing, a recording sender. */
+  auth?: Parameters<typeof createAuthDeps>[3]
 }
 
 export interface Runtime {
@@ -37,6 +40,7 @@ export function createRuntime({
   reporter = noopReporter,
   searchPath,
   jobsSchema,
+  auth,
 }: RuntimeOptions): Runtime {
   // app_user: every school request and job (through withSchool), plus the infrastructure stores.
   const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
@@ -79,6 +83,7 @@ export function createRuntime({
     jobs,
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
+    auth: createAuthDeps(config, log, clock, auth),
   }
   return {
     deps,

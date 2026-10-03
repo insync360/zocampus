@@ -2,6 +2,7 @@
 // No database: the pool points at a closed port, so anything that touches it fails fast (as when Postgres is down).
 import { Writable } from 'node:stream'
 import { createApp, type CreateAppOptions } from '../app'
+import { createAuthDeps } from '../auth/deps'
 import { loadConfig, type Config } from '../config'
 import { createDatabase, createPool } from '../db/pool'
 import { readMigrationFiles } from '../db/migration-files'
@@ -64,6 +65,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     jobs: { isRunning: () => true },
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
+    auth: createAuthDeps(config, log, clock, { hasher: { params: { ln: 10, r: 8, p: 1 } } }),
     ...overrides,
   }
   const app = createApp(deps, options)

@@ -1,0 +1,89 @@
+// Which school a request is for, before anyone has signed in.
+//
+// - Production: the host. <subdomain>.<SCHOOL_BASE_DOMAIN> is that school; the base domain itself (and reserved names
+//   such as www or app) is the root address, where a parent whose number is at two schools picks one.
+// - Development and tests only: ?school=<subdomain> or the X-School header (localhost has no subdomains).
+//
+// The lookup is school_by_subdomain(text), a SECURITY DEFINER function on the leak suite's allowlist: it returns id,
+// display name and lifecycle state for one exact subdomain and nothing else, so app_user never reads `schools`
+// without a school. Results are cached per process for a minute.
+import type { Context } from 'hono'
+import { sql } from 'drizzle-orm'
+import type { Database } from '../db/pool'
+import type { AppEnv } from '../http/types'
+import { AppError } from '../lib/errors'
+import type { AuthConfig } from './config'
+
+export interface SchoolInfo {
+  id: string
+  name: string
+  subdomain: string
+  lifecycleState: string
+}
+
+/** States in which people may sign in (a draft school isn't set up; a suspended or offboarded one is closed). */
+export const SIGN_IN_STATES = new Set(['setup', 'uat', 'handover', 'live'])
+
+const RESERVED = new Set(['www', 'api', 'app', 'admin', 'platform', 'static', 'assets', 'mail', 'staging'])
+const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
+
+/** The subdomain a request names, or undefined for the root address. */
+export function requestedSubdomain(
+  host: string | undefined,
+  override: string | undefined,
+  auth: Pick<AuthConfig, 'schoolBaseDomain' | 'devSchoolOverride'>,
+): string | undefined {
+  if (auth.devSchoolOverride && override) return override.trim().toLowerCase()
+  const base = auth.schoolBaseDomain
+  if (!base || !host) return undefined
+  const name = host.toLowerCase().replace(/:\d+$/, '')
+  if (!name.endsWith(`.${base}`)) return undefined
+  const label = name.slice(0, -(base.length + 1))
+  if (!SUBDOMAIN.test(label) || RESERVED.has(label)) return undefined
+  return label
+}
+
+const TTL_MS = 60_000
+
+export class SchoolDirectory {
+  private readonly cache = new Map<string, { at: number; school: SchoolInfo | null }>()
+
+  async bySubdomain(db: Database, subdomain: string, nowMs: number): Promise<SchoolInfo | null> {
+    if (!SUBDOMAIN.test(subdomain)) return null
+    const hit = this.cache.get(subdomain)
+    if (hit && nowMs - hit.at < TTL_MS) return hit.school
+    const result = await db.execute<{ id: string; name: string; lifecycle_state: string }>(
+      sql`SELECT id::text AS id, name, lifecycle_state FROM school_by_subdomain(${subdomain})`,
+    )
+    const row = result.rows[0]
+    const school = row ? { id: row.id, name: row.name, subdomain, lifecycleState: row.lifecycle_state } : null
+    this.cache.set(subdomain, { at: nowMs, school })
+    if (this.cache.size > 1_000) this.cache.delete(this.cache.keys().next().value!)
+    return school
+  }
+}
+
+/** The school this request is for: null at the root address. Throws school_not_found for an unknown subdomain. */
+export async function schoolOfRequest(c: Context<AppEnv>): Promise<SchoolInfo | null> {
+  const { config, db, clock, auth } = c.var.deps
+  const override = c.req.query('school') ?? c.req.header('x-school')
+  const subdomain = requestedSubdomain(c.req.header('host'), override, config.auth)
+  if (!subdomain) return null
+  const school = await auth.schools.bySubdomain(db, subdomain, clock.now().getTime())
+  if (!school) throw new AppError('school_not_found', 'There is no school at this address.')
+  return school
+}
+
+/** The school, which sign-in here needs and which must be open for sign-in. */
+export async function requireOpenSchool(c: Context<AppEnv>): Promise<SchoolInfo> {
+  const school = await schoolOfRequest(c)
+  if (!school) throw new AppError('school_required', "Open your school's School OS address to sign in.")
+  assertOpen(school)
+  return school
+}
+
+export function assertOpen(school: SchoolInfo): void {
+  if (!SIGN_IN_STATES.has(school.lifecycleState)) {
+    throw new AppError('school_unavailable', 'Sign-in is not available for this school right now.')
+  }
+}

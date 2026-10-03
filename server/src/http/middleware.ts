@@ -26,6 +26,8 @@ export function requestContext(deps: AppDeps): MiddlewareHandler<AppEnv> {
 export function requestLog(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const started = performance.now()
+    // The request's own logger: sign-in re-binds c.var.log with school_id and user_id, which this line adds itself.
+    const log = c.var.log
     await next()
     const status = c.res.status
     const line = {
@@ -40,7 +42,7 @@ export function requestLog(): MiddlewareHandler<AppEnv> {
     // The load balancer polls /api/health every 15 s per server; keep that out of the normal log level.
     // (A 503 from /api/health/ready while staging's database sleeps is expected, not an error.)
     const level = c.req.path.startsWith('/api/health') ? 'debug' : status >= 500 ? 'error' : 'info'
-    c.var.log[level](line, 'request')
+    log[level](line, 'request')
   }
 }
 
@@ -68,7 +70,7 @@ export function corsForOrigins(origins: string[]): MiddlewareHandler<AppEnv> {
     origin: (origin) => (allowed.has(origin) ? origin : null),
     credentials: true,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['content-type', 'idempotency-key', 'x-request-id'],
+    allowHeaders: ['content-type', 'idempotency-key', 'x-request-id', 'x-csrf-token', 'x-school'],
     exposeHeaders: ['x-request-id', 'retry-after', 'idempotent-replayed'],
     maxAge: 600,
   })

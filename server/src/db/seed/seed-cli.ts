@@ -5,14 +5,21 @@
 //
 // It connects as the app's own roles (DATABASE_URL = app_user, PLATFORM_DATABASE_URL = platform_app), so the seed
 // goes through RLS like any request: the schools rows with withPlatform, everything else inside withSchool.
+// With DEMO_STAFF_PASSWORD / DEMO_PLATFORM_PASSWORD set (development and tests only, never on RDS) it also creates
+// the demo sign-ins (db/seed/demo-users.ts) and a local platform owner.
 // Re-running is safe (upserts on stable ids). --reset deletes each seeded school's rows and loads them again in one
 // transaction (the schools row and the append-only audit_log stay): the demo school's reset (PLAT-8).
 import { createDatabase, createPool } from '../pool'
 import { createPlatformDatabase } from '../school-scope'
 import { systemClock } from '../../lib/clock'
 import { createLogger } from '../../lib/logger'
+import { AuthSecrets, newTotpSecret } from '../../auth/crypto'
+import { DEV_AUTH_SECRET } from '../../auth/config'
+import { PasswordHasher } from '../../auth/password'
 import { seedSchools } from './demo'
+import { demoUsers } from './demo-users'
 import { loadSchool } from './load'
+import { seedPlatformUser, seedSchoolUsers } from './users'
 
 async function main() {
   const log = createLogger({ level: 'info', release: process.env.RELEASE_SHA || 'dev' })
@@ -28,6 +35,7 @@ async function main() {
   const platformPool = createPool({ connectionString: platformUrl, log, max: 1, applicationName: 'school-os-seed' })
   const app = createDatabase(appPool)
   const platform = createPlatformDatabase(platformPool)
+  const hasher = new PasswordHasher()
   try {
     const { rows } = await appPool.query(`SELECT 1 FROM pg_roles WHERE rolname = 'rds_iam'`)
     const schools = seedSchools({ nodeEnv: process.env.NODE_ENV, onRds: rows.length > 0, demoSchoolOnly })
@@ -42,6 +50,36 @@ async function main() {
       const { schoolId, counts, deleted } = await loadSchool(app, platform, data, { now: systemClock.now(), reset })
       if (deleted) log.info({ school: data.school.name, deleted }, 'reset: school rows deleted')
       log.info({ school: data.school.name, schoolId, counts }, 'seeded')
+      // Demo sign-ins (Prompt 5): development and tests only, never on RDS, with the password from the local .env.
+      const local = (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') && rows.length === 0
+      const staffPassword = process.env.DEMO_STAFF_PASSWORD
+      if (local && data.school.key === 'aarambh' && staffPassword) {
+        if (staffPassword.length < 10) throw new Error('DEMO_STAFF_PASSWORD must be at least 10 characters')
+        const people = demoUsers(data, staffPassword)
+        await seedSchoolUsers(app, schoolId, people, { hasher })
+        log.info({ school: data.school.name, people: people.length }, 'demo sign-ins ready')
+      }
+    }
+    const platformPassword = process.env.DEMO_PLATFORM_PASSWORD
+    if (
+      (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') &&
+      !rows.length &&
+      platformPassword
+    ) {
+      const email = process.env.DEMO_PLATFORM_EMAIL || 'owner@schoolos.local'
+      let totpSecret = process.env.DEMO_PLATFORM_TOTP_SECRET
+      if (!totpSecret) {
+        totpSecret = newTotpSecret()
+        // Printed once so it can go in .env (DEMO_PLATFORM_TOTP_SECRET) and an authenticator app; local only.
+        console.info(`Platform owner TOTP secret (put it in .env as DEMO_PLATFORM_TOTP_SECRET): ${totpSecret}`)
+      }
+      const secrets = new AuthSecrets(process.env.AUTH_SECRET || DEV_AUTH_SECRET)
+      await seedPlatformUser(
+        platform,
+        { email, name: 'Platform Owner', role: 'owner', password: platformPassword, totpSecret },
+        { hasher, secrets },
+      )
+      log.info({ role: 'owner' }, 'platform owner ready')
     }
   } catch (error) {
     log.error({ err: error }, 'seed failed')
