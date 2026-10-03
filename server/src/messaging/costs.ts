@@ -1,8 +1,10 @@
 // The school's messaging spend and the cap warning (Prompt 21; PRD COM-4), for the gateway (./gateway.ts). The rules
 // themselves are pure, in shared/messaging.ts.
 //
-//   paidSpendThisMonth   SUM(billed_paise) of the school's message_log rows in the current IST month. Only paid school
-//                        messages ever carry a billed amount (migration 0017's CHECK), so codes and invites never count.
+//   paidSpendThisMonth   SUM(billed_paise) of the school's message_log rows in the current IST month, plus the live
+//                        spend holds of dispatches still sending. Only paid school messages ever carry a billed amount
+//                        (migration 0017's CHECK), so codes and invites never count.
+//   holdSpend / releaseHold  reserve a dispatch's billed estimate before it sends, release it when its rows are logged.
 //   warnCapReached       the in-app warning to the school's admins (notifications, notice.messagingCap), once per IST
 //                        month: its dedupe key messaging-cap-80:<YYYY-MM> makes a second attempt a no-op for each admin.
 import { sql } from 'drizzle-orm'
@@ -12,15 +14,41 @@ import { MESSAGING_CAP_LINK } from '@shared/notifications'
 import type { SchoolScope } from '../db/school-scope'
 import { uuidv7 } from '../lib/uuid'
 
-/** The school's billed messaging spend in the IST month of `now`, in paise (as the school: RLS limits the rows). */
+/**
+ * The school's committed messaging spend in the IST month of `now`, in paise (as the school: RLS limits the rows): what
+ * message_log has billed, plus the live holds of dispatches still sending (messaging_spend_holds, migration 0017).
+ */
 export async function paidSpendThisMonth({ tx }: SchoolScope, now: Date): Promise<number> {
   const { start, end } = istMonthBounds(now)
+  const from = start.toISOString()
+  const to = end.toISOString()
   const { rows } = await tx.execute<{ spent: string | number }>(sql`
-    SELECT COALESCE(sum(billed_paise), 0)::bigint AS spent
-      FROM message_log
-     WHERE created_at >= ${start.toISOString()}::timestamptz AND created_at < ${end.toISOString()}::timestamptz
-       AND billed_paise > 0`)
+    SELECT (SELECT COALESCE(sum(billed_paise), 0) FROM message_log
+             WHERE created_at >= ${from}::timestamptz AND created_at < ${to}::timestamptz AND billed_paise > 0)
+         + (SELECT COALESCE(sum(amount_paise), 0) FROM messaging_spend_holds
+             WHERE created_at >= ${from}::timestamptz AND created_at < ${to}::timestamptz
+               AND expires_at > ${now.toISOString()}::timestamptz) AS spent`)
   return Number(rows[0]?.spent ?? 0)
+}
+
+/** How long a hold lasts if its dispatch never releases it (a crash between sending and logging). */
+export const HOLD_TTL_MS = 60 * 60 * 1000
+
+/** Reserves `amountPaise` of the month's cap for a dispatch about to send; deletes the school's expired holds. */
+export async function holdSpend({ tx, schoolId }: SchoolScope, amountPaise: number, now: Date): Promise<string | null> {
+  await tx.execute(sql`DELETE FROM messaging_spend_holds WHERE expires_at <= ${now.toISOString()}::timestamptz`)
+  if (amountPaise <= 0) return null
+  const id = uuidv7(now.getTime())
+  await tx.execute(sql`
+    INSERT INTO messaging_spend_holds (id, school_id, amount_paise, created_at, expires_at)
+    VALUES (${id}::uuid, ${schoolId}::uuid, ${amountPaise}, ${now.toISOString()}::timestamptz,
+            ${new Date(now.getTime() + HOLD_TTL_MS).toISOString()}::timestamptz)`)
+  return id
+}
+
+/** Releases a dispatch's hold once its message_log rows (the real spend) are written in the same transaction. */
+export async function releaseHold({ tx }: SchoolScope, id: string): Promise<void> {
+  await tx.execute(sql`DELETE FROM messaging_spend_holds WHERE id = ${id}::uuid`)
 }
 
 /** The dedupe key of the month's warning. */
@@ -46,6 +74,7 @@ export async function warnCapReached(
     cap: formatRupeesFromPaise(input.capPaise),
   })
   const key = capWarningKey(input.now)
+  // In-app only, and the console stays English (CLAUDE.md), so the admins' warning is written in English.
   const values = admins.map(
     (a) => sql`(${uuidv7(input.now.getTime())}::uuid, ${schoolId}::uuid, ${a.user_id}::uuid, 'notice.messagingCap',
                 ${vars}::jsonb, '{}'::jsonb, ${MESSAGING_CAP_LINK}, 'com', 'en', ${key}, ${at}::timestamptz)`,

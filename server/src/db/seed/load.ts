@@ -723,6 +723,7 @@ export const RESET_TABLES: readonly string[] = RESET_ORDER.map((table) => getTab
 export const RESET_KEEPS: Record<string, string> = {
   audit_log: 'append-only: the record of what happened, including the reset itself',
   message_log: 'append-only: what the message gateway did (Prompt 11)',
+  messaging_spend_holds: 'transient cap reservations of dispatches in flight (Prompt 21): each expires within the hour',
   role_permissions: 'the permission table: a reset puts the defaults back through write_default_permissions',
   field_permissions: 'the permission table: as role_permissions',
   handover_checklist: 'the platform team’s go-live checklist (Prompt 11): written only by set_handover_item',

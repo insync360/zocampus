@@ -72,6 +72,7 @@ describe('migrate', { timeout: 30_000 }, () => {
       'import_rows',
       'message_log',
       'message_templates',
+      'messaging_spend_holds',
       'notifications',
       'number_series',
       'otp_challenges',

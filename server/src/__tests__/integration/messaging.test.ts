@@ -59,6 +59,8 @@ const paidSms = (phone: string, purpose: OutboundMessage['purpose'] = 'substitut
   recipient: { phone },
   purpose,
   text: 'hello',
+  // A wired SMS or WhatsApp provider sends only registered templates (beforeAll registers the seeded ones).
+  template: { key: 'circular', vars: { school: 'Aarambh', title: 'Hello', link: 'https://x.test' } },
 })
 
 /** The school's paid channels, monthly cap and markup, as Settings saves them. */
@@ -115,6 +117,8 @@ async function capWarnings(schoolId: string): Promise<{ user_id: string; title_v
 }
 
 let adminA: string
+/** Set while a test checks that a school's spend lock is free during a send. */
+let lockFree: (() => Promise<boolean>) | undefined
 
 beforeAll(async () => {
   h = await createAuthHarness()
@@ -123,6 +127,12 @@ beforeAll(async () => {
   await h.db.pool.query(
     `INSERT INTO user_roles (id, school_id, user_id, role, scope) VALUES (gen_random_uuid(), $1, $2, 'admin', 'school')`,
     [h.a.id, adminA],
+  )
+  // As if the seeded templates were registered with DLT and approved by Meta (they ship with no ids).
+  await h.db.pool.query(
+    `UPDATE platform_message_templates
+        SET dlt_template_id = '1207160000000000001', whatsapp_template_name = 'zocampus_' || key,
+            whatsapp_language = language`,
   )
 }, 120_000)
 
@@ -278,19 +288,122 @@ describe('the monthly cap', () => {
     expect(await capWarnings(h.a.id)).toHaveLength(1) // 48 of 50 is past 80%
   })
 
-  it('never overshoots across concurrent dispatches (the school’s spend lock)', async () => {
-    await setMessaging(h.a.id, ['sms'], 48)
-    const gateway = gatewayWith({ sms: liveTransport(13) })
-    const batches = [0, 1, 2, 3].map((i) =>
-      gateway.dispatch([paidSms(`+91900000010${i}`), paidSms(`+91900000020${i}`)], { scope: { schools: [h.a.id] } }),
+  it('never overshoots across concurrent dispatches, and holds no transaction while a provider answers', async () => {
+    await setMessaging(h.a.id, ['sms'], 160) // room for 10 messages at 16
+    // A slow provider: while it works, the school's spend lock must be free (no transaction waits on a provider).
+    let lockedWhileSending = 0
+    const slow: Transport = {
+      live: true,
+      quotePaise: () => 13,
+      transmit: async (m) => {
+        if (lockFree) lockedWhileSending += (await lockFree()) ? 0 : 1
+        await new Promise((r) => setTimeout(r, 15))
+        sent.push(m)
+        return { provider: 'fake', providerMessageId: randomUUID(), costPaise: 13 }
+      },
+    }
+    const gateway = gatewayWith({ sms: slow })
+    const batches = [0, 1, 2, 3].map((b) =>
+      gateway.dispatch(
+        [0, 1, 2, 3, 4].map((i) => paidSms(`+9190000${b}${i}000`)),
+        { scope: { schools: [h.a.id] } },
+      ),
     )
     const results = await Promise.all(batches)
-    expect(results.reduce((n, r) => n + r.delivered, 0)).toBe(3)
+    expect(results.reduce((n, r) => n + r.delivered, 0)).toBe(10)
+    expect(results.reduce((n, r) => n + r.byStatus.suppressed_cap, 0)).toBe(10)
     const { rows: total } = await h.db.pool.query(
       'SELECT sum(billed_paise)::int AS n FROM message_log WHERE school_id = $1',
       [h.a.id],
     )
-    expect(total[0].n).toBe(48)
+    expect(total[0].n).toBe(160)
+    // While one dispatch alone is with its provider, no app_user transaction is open (none holds the lock or a row).
+    // One dispatch alone: while it is with its provider, its school's spend lock is free.
+    await setMessaging(h.b.id, ['sms'], 160)
+    lockFree = async () => {
+      const client = await h.db.pool.connect()
+      try {
+        const key = `messaging-spend:${h.b.id}`
+        const { rows } = await client.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok', [key])
+        if (rows[0].ok) await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [key])
+        return rows[0].ok as boolean
+      } finally {
+        client.release()
+      }
+    }
+    await gatewayWith({ sms: slow }).dispatch([paidSms('+919000000099')], { scope: { schools: [h.b.id] } })
+    lockFree = undefined
+    expect(sent.length).toBe(11)
+    expect(lockedWhileSending).toBe(0)
+    // Every hold was released once its rows were written.
+    const { rows: holds } = await h.db.pool.query('SELECT count(*)::int AS n FROM messaging_spend_holds')
+    expect(holds[0].n).toBe(0)
+  })
+
+  it('counts a live hold (a dispatch still sending) against the cap, and ignores an expired one', async () => {
+    await setMessaging(h.a.id, ['sms'], 100)
+    const hold = (amount: number, expiresInMs: number) =>
+      h.db.pool.query(
+        `INSERT INTO messaging_spend_holds (id, school_id, amount_paise, created_at, expires_at)
+         VALUES (gen_random_uuid(), $1, $2, $3::timestamptz - interval '1 minute',
+                 $3::timestamptz + $4 * interval '1 millisecond')`,
+        [h.a.id, amount, h.runtime.clock.now(), expiresInMs],
+      )
+    await hold(90, 60_000)
+    const gateway = gatewayWith({ sms: liveTransport(13) })
+    expect((await gateway.dispatch([paidSms(PHONE)], { scope: { schools: [h.a.id] } })).byStatus.suppressed_cap).toBe(1)
+    await h.db.pool.query('DELETE FROM messaging_spend_holds')
+    await hold(90, -1) // expired: a dispatch that died long ago
+    expect((await gateway.dispatch([paidSms(PHONE)], { scope: { schools: [h.a.id] } })).delivered).toBe(1)
+    const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM messaging_spend_holds')
+    expect(rows[0].n).toBe(0) // the expired hold was cleared
+  })
+
+  it('bills at most the estimate the cap approved, and doesn’t believe an absurd cost', async () => {
+    await setMessaging(h.a.id, ['sms'], 100_000)
+    const over = (cost: number): Transport => ({
+      live: true,
+      quotePaise: () => 13,
+      transmit: async () => ({ provider: 'fake', providerMessageId: randomUUID(), costPaise: cost }),
+    })
+    await gatewayWith({ sms: over(20) }).dispatch([paidSms(PHONE)], { scope: { schools: [h.a.id] } })
+    await gatewayWith({ sms: over(5_000_000) }).dispatch([paidSms(OTHER)], { scope: { schools: [h.a.id] } })
+    expect(asSet((await rows(h.a.id)).map((r) => [r.provider_cost_paise, r.billed_paise]))).toEqual(
+      asSet([
+        ['20', '16'], // 20 × 1.2 = 24, but the cap approved 16
+        ['13', '16'], // ₹50,000 isn't believed: the quote is recorded
+      ]),
+    )
+  })
+
+  it('logs (and bills) a send whatever a provider puts in its receipt', async () => {
+    await setMessaging(h.a.id, ['sms'], 100_000)
+    const odd = (receipt: TransmitReceipt): Transport => ({
+      live: true,
+      quotePaise: () => 13,
+      transmit: async () => receipt,
+    })
+    const scope = { scope: { schools: [h.a.id] as [string] } }
+    await gatewayWith({ sms: odd({ provider: 'Bad Name', providerMessageId: 'x', costPaise: 13 }) }).dispatch(
+      [paidSms(PHONE)],
+      scope,
+    )
+    await gatewayWith({ sms: odd({ provider: 'fake', providerMessageId: '   ', costPaise: 13 }) }).dispatch(
+      [paidSms(OTHER)],
+      scope,
+    )
+    await gatewayWith({ sms: odd({ provider: 'fake', providerMessageId: 'same', costPaise: 13 }) }).dispatch(
+      [paidSms('+919000000005'), paidSms('+919000000006')],
+      scope,
+    )
+    expect(asSet((await rows(h.a.id)).map((r) => [r.provider, r.provider_message_id, r.billed_paise]))).toEqual(
+      asSet([
+        [null, null, '16'],
+        ['fake', null, '16'],
+        ['fake', 'same', '16'],
+        ['fake', 'same', '16'],
+      ]),
+    )
   })
 
   it('keeps one school’s spend and warning away from another', async () => {
@@ -393,6 +506,38 @@ describe('the staging guard: a real provider reaches only OUTBOUND_ALLOWLIST', (
     const gateway = gatewayWith({}, { outboundAllowlist: { phones: [], emails: [] } })
     await gateway.dispatch([{ ...paidSms(OTHER, 'sign_in_code'), code: '123456' }], { scope: { schools: [h.a.id] } })
     expect(sent.map((m) => m.to)).toEqual([OTHER])
+  })
+})
+
+describe('the guards check the address really used', () => {
+  it('a recipient that disagrees with the address can’t slip past the UAT whitelist or the staging allowlist', async () => {
+    await setState(h, h.a.id, 'uat')
+    await setWhitelist(h, h.a.id, [PHONE])
+    await setMessaging(h.a.id, ['sms'], 100_000)
+    const lying: OutboundMessage = { ...paidSms(OTHER), recipient: { phone: PHONE } }
+    const uat = await gatewayWith({ sms: liveTransport(13) }).dispatch([lying], { scope: { schools: [h.a.id] } })
+    expect(uat.byStatus.suppressed_uat).toBe(1)
+    await setState(h, h.a.id, 'live')
+    const staging = await gatewayWith(
+      { sms: liveTransport(13) },
+      { outboundAllowlist: { phones: [PHONE], emails: [] } },
+    ).dispatch([lying], { scope: { schools: [h.a.id] } })
+    expect(staging.byStatus.suppressed_staging).toBe(1)
+    expect(sent).toEqual([])
+  })
+
+  it('a wired SMS provider never gets a message without a registered template: email instead, else none', async () => {
+    await setMessaging(h.a.id, ['sms'], 100_000)
+    const result = await gatewayWith({ sms: liveTransport(13) }).dispatch(
+      [
+        { ...paidSms(PHONE), template: undefined, recipient: { phone: PHONE, email: 'asha@school.in' } },
+        { ...paidSms(OTHER), template: undefined },
+        { ...paidSms('+919000000007', 'sign_in_code'), code: '1', template: undefined },
+      ],
+      { scope: { schools: [h.a.id] } },
+    )
+    expect(result.byStatus).toMatchObject({ delivered: 1, suppressed_channel_off: 2 })
+    expect(sent.map((m) => [m.channel, m.to])).toEqual([['email', 'asha@school.in']])
   })
 })
 
@@ -558,9 +703,17 @@ describe('delivery callbacks', () => {
     expect((await post(body, verifier().sign(body), 'twilio')).status).toBe(404)
     expect((await post(body, verifier().sign(body), '../x')).status).toBe(404)
     expect((await rows(h.a.id))[0]!.delivery_status).toBeNull()
-    // A signed body that isn't a report.
-    const junk = '{"reports":"x"}'
-    expect((await post(junk, verifier().sign(junk))).status).toBe(400)
+    // A signed body that isn't a report, a report with a blank id, or bytes that aren't UTF-8.
+    for (const junk of ['{"reports":"x"}', JSON.stringify({ reports: [{ id: '  ', status: 'read' }] })]) {
+      expect((await post(junk, verifier().sign(junk))).status).toBe(400)
+    }
+    const bytes = new Uint8Array([0x7b, 0xff, 0x7d])
+    const signed = await h.app.request('/api/webhooks/messaging/log', {
+      method: 'POST',
+      headers: { 'x-stub-signature': verifier().sign(bytes) },
+      body: bytes,
+    })
+    expect(signed.status).toBe(400)
   })
 
   it('touches only the delivery status, through the one function: app_user still can’t UPDATE message_log', async () => {

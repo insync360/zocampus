@@ -30,7 +30,13 @@
 --    → read, or failed before delivery; never back, a replay changes nothing) on its row in each school that logged
 --    it, and touches nothing else. It returns 'updated', 'unchanged' or 'unknown' (no such message).
 --
--- No new school table: the seed's reset and reset_training_sandbox lists are unchanged (message_log stays kept).
+-- 5. messaging_spend_holds: the spend a paid dispatch has reserved under the school's cap while its messages are with
+--    the providers. A dispatch takes the school's lock in a short transaction, reads the month's billed spend plus the
+--    live holds, decides what may go, writes one hold for its billed estimate and commits; it then sends outside any
+--    transaction, and a second short transaction writes the message_log rows and deletes the hold. A dispatch that
+--    dies in between leaves its hold until expires_at (an hour), so the cap errs towards stopping, never overshooting.
+--    A school table (RLS) the seed's reset and reset_training_sandbox deliberately keep: holds are transient and expire
+--    on their own (seed/load.ts RESET_KEEPS, training.test.ts KEPT).
 SET LOCAL ROLE migrator;
 
 -- ── 1. The platform's templates ─────────────────────────────────────────────────────────────────────────────────────
@@ -45,7 +51,7 @@ CREATE TABLE platform_message_templates (
   -- The DLT content template id (19 digits today), NULL until registered.
   dlt_template_id text CHECK (dlt_template_id ~ '^[0-9]{10,30}$'),
   -- Meta's template name (lowercase, digits, underscores) and its language code, NULL until approved.
-  whatsapp_template_name text CHECK (whatsapp_template_name ~ '^[a-z0-9_]{1,512}$'),
+  whatsapp_template_name text CHECK (whatsapp_template_name ~ '^[a-z0-9_]+$' AND length(whatsapp_template_name) <= 512),
   whatsapp_language text CHECK (whatsapp_language ~ '^[a-z]{2,3}(_[A-Z]{2})?$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -89,23 +95,27 @@ ALTER TABLE message_log
   ADD COLUMN billed_paise bigint NOT NULL DEFAULT 0 CHECK (billed_paise BETWEEN 0 AND 200000000),
   ADD COLUMN delivery_status text CHECK (delivery_status IN ('sent', 'delivered', 'read', 'failed')),
   ADD COLUMN delivery_updated_at timestamptz,
-  ADD CONSTRAINT message_log_provider_id CHECK (provider_message_id IS NULL OR provider IS NOT NULL),
-  ADD CONSTRAINT message_log_delivery_time CHECK ((delivery_status IS NULL) = (delivery_updated_at IS NULL)),
+  ADD CONSTRAINT message_log_provider_id CHECK (provider_message_id IS NULL OR provider IS NOT NULL) NOT VALID,
+  ADD CONSTRAINT message_log_delivery_time
+    CHECK ((delivery_status IS NULL) = (delivery_updated_at IS NULL)) NOT VALID,
   -- Billed only for a paid school message the provider took, with the markup it was billed at.
   ADD CONSTRAINT message_log_billed_paid_only CHECK (
     billed_paise = 0 OR (
       status = 'delivered' AND channel IN ('sms', 'whatsapp') AND markup_pct IS NOT NULL
       AND purpose NOT IN ('sign_in_code', 'reset_code', 'invite')
     )
-  ),
+  ) NOT VALID,
   -- Only a message handed to a provider has a cost or a delivery status.
   ADD CONSTRAINT message_log_cost_delivered_only CHECK (
     status = 'delivered' OR (provider_cost_paise = 0 AND delivery_status IS NULL)
-  );
--- A callback finds its message by the provider's id. One send can be logged at several schools (a parent's sign-in
--- code at the root address names each school with a guardian holding that phone), so the id is unique per school.
-CREATE UNIQUE INDEX message_log_provider_message_uniq ON message_log (school_id, provider, provider_message_id)
-  WHERE provider_message_id IS NOT NULL;
+  ) NOT VALID;
+ALTER TABLE message_log VALIDATE CONSTRAINT message_log_provider_id;
+ALTER TABLE message_log VALIDATE CONSTRAINT message_log_delivery_time;
+ALTER TABLE message_log VALIDATE CONSTRAINT message_log_billed_paid_only;
+ALTER TABLE message_log VALIDATE CONSTRAINT message_log_cost_delivered_only;
+-- A callback finds its message by the provider's id. Not unique: one send is logged at each school a parent's sign-in
+-- code names, and a provider repeating an id must never stop a send's row (and its billing) being written; the
+-- callback updates every row with the id.
 CREATE INDEX message_log_provider_message_idx ON message_log (provider, provider_message_id)
   WHERE provider_message_id IS NOT NULL;
 CREATE INDEX message_log_template_idx ON message_log (template_id) WHERE template_id IS NOT NULL;
@@ -182,3 +192,20 @@ END
 $$;
 REVOKE ALL ON FUNCTION record_message_delivery(text, text, text, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION record_message_delivery(text, text, text, timestamptz) TO app_user;
+
+-- ── 5. Spend holds ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+CREATE TABLE messaging_spend_holds (
+  id uuid PRIMARY KEY,
+  school_id uuid NOT NULL REFERENCES schools (id),
+  -- The billed estimate reserved (paise), counted in the IST month of created_at until it is released or expires.
+  amount_paise bigint NOT NULL CHECK (amount_paise BETWEEN 1 AND 10000000000),
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  UNIQUE (school_id, id),
+  CHECK (expires_at > created_at AND expires_at <= created_at + interval '1 day')
+);
+CREATE INDEX messaging_spend_holds_school_idx ON messaging_spend_holds (school_id, created_at);
+SELECT enable_school_isolation('messaging_spend_holds', ARRAY['select', 'insert', 'delete']);
+GRANT SELECT, INSERT, DELETE ON messaging_spend_holds TO app_user;
+GRANT SELECT ON messaging_spend_holds TO platform_app;

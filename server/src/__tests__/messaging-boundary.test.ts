@@ -16,7 +16,13 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
   {
     name: 'imports the transports',
     pattern: /(from\s+|import\(\s*|require\(\s*)['"][^'"]*\/transports(\.[cm]?[jt]s)?['"]/,
-    allowed: ['messaging/gateway.ts', 'messaging/index.ts', 'messaging/providers.ts', 'messaging/ses.ts'],
+    allowed: [
+      'messaging/gateway.ts',
+      'messaging/index.ts',
+      'messaging/providers.ts',
+      'messaging/ses.ts',
+      'messaging/outcome.ts', // types only: what a transport is handed
+    ],
   },
   {
     name: 'calls transmit()',

@@ -75,7 +75,7 @@ export class SesEmailTransport implements Transport {
       Destination: { ToAddresses: [message.to] },
       Content: {
         Simple: {
-          Subject: { Data: subject.slice(0, 200), Charset: 'UTF-8' },
+          Subject: { Data: [...subject].slice(0, 200).join(''), Charset: 'UTF-8' },
           Body: { Text: { Data: body, Charset: 'UTF-8' } },
         },
       },
@@ -112,7 +112,12 @@ export class SesEmailTransport implements Transport {
       // the address.
       const type = (response.headers.get('x-amzn-errortype') ?? '').split(':')[0]!.replace(/[^A-Za-z]/g, '')
       const detail = `ses: ${response.status}${type ? ` ${type}` : ''}`
-      const transient = response.status === 429 || response.status >= 500 || type === 'TooManyRequestsException'
+      // 403 too: an expired instance-role token or clock skew (ExpiredToken, SignatureDoesNotMatch) clears itself.
+      const transient =
+        response.status === 403 ||
+        response.status === 429 ||
+        response.status >= 500 ||
+        type === 'TooManyRequestsException'
       if (transient) throw new Error(detail)
       throw new DeliveryRefusedError(detail)
     }

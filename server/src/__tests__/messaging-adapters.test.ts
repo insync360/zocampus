@@ -11,6 +11,7 @@ import {
   type SmsProvider,
   type WhatsAppProvider,
 } from '../messaging/providers'
+import { TransmitTimeoutError, cleanReceipt, guardedRecipient, paiseOr, withTimeout } from '../messaging/outcome'
 import { SesEmailTransport, renderEmail } from '../messaging/ses'
 import type { ResolvedTemplate } from '../messaging/templates'
 import { DeliveryRefusedError, type Transmission } from '../messaging/transports'
@@ -176,7 +177,7 @@ describe('the log stub’s callback signature (a stub until a provider exists)',
   const verifier = new LogCallbackVerifier(keys.logCallback)
   const body = JSON.stringify({ reports: [{ id: 'm-1', status: 'delivered', at: '2026-10-02T04:31:00Z' }] })
   const req = (signature: string | undefined, rawBody = body) => ({
-    rawBody,
+    rawBody: new TextEncoder().encode(rawBody),
     headers: { 'x-stub-signature': signature },
     query: {},
   })
@@ -211,5 +212,45 @@ describe('the recipient hash', () => {
     expect(recipientHash(messagingKeys('another-secret-that-is-32-bytes-long!!').recipient, '+919845022187')).not.toBe(
       h,
     )
+  })
+})
+
+describe('the gateway’s per-message helpers', () => {
+  it('times out a provider that never answers', async () => {
+    const never = new Promise<never>(() => undefined)
+    await expect(withTimeout(never, 20)).rejects.toBeInstanceOf(TransmitTimeoutError)
+    await expect(withTimeout(Promise.resolve(7), 20)).resolves.toBe(7)
+  })
+
+  it('keeps only a receipt message_log can hold', () => {
+    expect(cleanReceipt({ provider: 'fake', providerMessageId: 'm-1', costPaise: 1 })).toEqual({
+      provider: 'fake',
+      id: 'm-1',
+    })
+    expect(cleanReceipt({ provider: 'Fake', providerMessageId: 'm-1', costPaise: 1 })).toEqual({
+      provider: null,
+      id: null,
+    })
+    expect(cleanReceipt({ provider: 'fake', providerMessageId: ' ', costPaise: 1 })).toEqual({
+      provider: 'fake',
+      id: null,
+    })
+    expect(cleanReceipt({ provider: 'fake', providerMessageId: 'x'.repeat(201), costPaise: 1 }).id).toBeNull()
+    expect(cleanReceipt(undefined)).toEqual({ provider: null, id: null })
+  })
+
+  it('guards the address actually used, except for push', () => {
+    expect(guardedRecipient({ channel: 'sms', to: '+911', recipient: { phone: '+912' } })).toEqual({ phone: '+911' })
+    expect(guardedRecipient({ channel: 'email', to: 'a@b.in', recipient: { email: 'c@d.in' } })).toEqual({
+      email: 'a@b.in',
+    })
+    expect(guardedRecipient({ channel: 'push', to: 'sub', recipient: { phone: '+912' } })).toEqual({ phone: '+912' })
+  })
+
+  it('caps a believable cost at ₹10', () => {
+    expect(paiseOr(13, 0)).toBe(13)
+    expect(paiseOr(1_001, 13)).toBe(13)
+    expect(paiseOr(-1, 13)).toBe(13)
+    expect(paiseOr(1.5, 13)).toBe(13)
   })
 })

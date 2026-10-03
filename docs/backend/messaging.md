@@ -17,7 +17,7 @@ The logging stub (`LogTransport`) writes the message to the server log with the 
 
 1. **Channel.** A school message on a paid channel the school has switched off falls back to email if the person has one. Otherwise it is `suppressed_channel_off`.
 2. **UAT guard.** A school in UAT, in Handover, or in a training sandbox delivers only to its whitelist. Everything else is `suppressed_uat`. This applies to every channel, wired or not; `server/src/__tests__/integration/messaging.test.ts` proves it per channel.
-3. **Staging guard.** On staging (`APP_ENV=staging`), a live adapter (SES, or a wired SMS or WhatsApp provider) delivers only to `OUTBOUND_ALLOWLIST`. Everything else is `suppressed_staging`, whatever the school's state. Push and the logging stub are not affected.
+3. **Staging guard.** On staging (`APP_ENV=staging`), a live adapter (SES, or a wired SMS or WhatsApp provider) delivers only to `OUTBOUND_ALLOWLIST`. Everything else is `suppressed_staging`, whatever the school's state. The guards check the address the message really goes to (for push, the person behind the device). The logging stub is not affected. **Push is not held to the staging allowlist** (open question for the owner): it reaches only devices that subscribed while signed in to staging, and Prompt 15's staging check pushes to a demo parent whose number must never be on an allowlist a real SMS could use.
 4. **Monthly cap,** for paid school messages (SMS and WhatsApp). Sign-in codes, reset codes and invites are exempt and never billed.
 5. **Send,** then write one `message_log` row per message.
 
@@ -29,7 +29,8 @@ billed = round_half_up(cost × (100 + markup) / 100)  =  floor((cost × (100 + m
 
 - **Integer paise,** and rounding is per message. The markup is `schools.messaging_markup_pct`: 20 by default, 0 to 100.
 - **Examples:** 13 paise at 20% bills 16 (15.6). 25 at 20% bills 30. 1 at 50% bills 2 (a half rounds up). 0 bills 0.
-- **The cost** is the provider's reported price, or its quote when it reports none.
+- **The cost** is the provider's reported price, or its quote when it reports none. A reported cost above ₹10 a message is not believed: the quote is recorded and a warning logged.
+- **Never billed more than the cap approved:** the school is billed `min(billed(cost), billed(quote))`. When a provider charges over its quote, the platform absorbs the difference and a warning is logged, so the cap is never overshot.
 - **What is billed:**
   - Only a paid school message the provider accepted is billed (`billed_paise > 0` requires it; a CHECK enforces this).
   - Codes and invites record their cost as the platform's, and are billed 0.
@@ -40,7 +41,7 @@ billed = round_half_up(cost × (100 + markup) / 100)  =  floor((cost × (100 + m
 
 - **What it caps:** `schools.messaging_cap_paise`, against the IST month's `SUM(billed_paise)` from `message_log`. A cap of 0 means no paid messaging.
 - **When a message may go:** a paid message goes only while `spent < cap` and `spent + its billed estimate <= cap`. So a batch never overshoots the cap.
-- **Concurrent dispatches:** a dispatch with paid messages holds a per-school advisory lock, in one transaction, from reading the spend to writing its rows. Two concurrent dispatches therefore can't both spend the last of the cap.
+- **Reserve, then send:** a dispatch with paid messages takes a per-school advisory lock in a short transaction (lock timeout 5 s). It reads the month's spend (billed rows plus live holds), decides every message, writes one hold (`messaging_spend_holds`) for its billed estimates and commits. It then sends outside any transaction, each hand-over with a 20 s timeout. A second short transaction writes the `message_log` rows and releases the hold. Concurrent dispatches see each other's holds, and no connection waits on a provider. A dispatch that dies in between leaves a hold that expires after an hour, so the cap errs towards stopping.
 - **80% warning:** when `spent × 100 >= cap × 80`, each admin of the school gets one in-app notification per IST month (`notice.messagingCap`, dedupe key `messaging-cap-80:<YYYY-MM>`). It links to Settings and is never pushed.
 - **100%:** paid messages are `suppressed_cap`. Push and in-app still go. That is the push-only fallback.
 
@@ -58,6 +59,8 @@ New columns:
 
 ## Templates
 
+A wired SMS or WhatsApp adapter sends only registered templates. A message without one (for example a substitution notice, which has no template yet) goes by email when the person has one, else `suppressed_channel_off`. The platform's test message is a paid school message like any other (capped and billed in UAT). On SMS and WhatsApp it goes as the `test_message` template, so the platform's custom text is used only by email and the log.
+
 `platform_message_templates` holds one row per key and language (`en`, `hi`, `kn`), with:
 
 - `dlt_template_id`: SMS in India needs it.
@@ -66,6 +69,8 @@ New columns:
 Seeded keys are `otp`, `absent_alert`, `circular` and `test_message`, with the ids empty until they are registered. Schools read the table; only the platform changes it, through migrations for now. A message names a template plus its variables. The gateway picks the person's language, falling back to English. The SMS and WhatsApp adapters send the template and refuse a message without its registered id.
 
 ## The sign-in code (AUTH-1)
+
+Known gap, for when WhatsApp is wired: WhatsApp often reports "not on WhatsApp" later, through the delivery callback, not at send time. The fallback here covers only send-time failures. The code isn't stored in plain text, so a later SMS must be a fresh code, either a "Send by SMS instead" on the sign-in screen or a job on a `failed` callback. The code template is always English: sign-in doesn't know the person's language.
 
 `GatewayOtpSender` sends a phone code as the `otp` template:
 

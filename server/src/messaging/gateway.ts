@@ -7,20 +7,28 @@
 // For each message the gateway loads the school's policy (its lifecycle state, training flag, UAT whitelist, paid
 // channels, monthly cap and markup, read as that school through RLS), then, in order:
 //   1. the channel: a school's own message (anything but a code or an invite) goes only on a channel the school has
-//      (shared/uat.ts routeMessage: a paid channel that is off falls back to email, else suppressed_channel_off);
+//      (shared/uat.ts routeMessage: a paid channel that is off falls back to email, else suppressed_channel_off). A
+//      wired SMS or WhatsApp adapter needs a registered template; a message without one goes by email when the person
+//      has one, else suppressed_channel_off;
 //   2. the UAT guard: a school in test mode (UAT, Handover, any training sandbox) delivers only to its whitelist;
-//      everyone else is suppressed_uat and never reaches a transport;
+//      everyone else is suppressed_uat and never reaches a transport. For SMS, WhatsApp and email it checks the address
+//      the message really goes to; for push, the person behind the device (outcome.ts guardedRecipient);
 //   3. the staging guard (Prompt 21): on staging, a LIVE transport (a wired SMS, WhatsApp or email adapter; not the
-//      logging stub, not push) delivers only to the deployment's OUTBOUND_ALLOWLIST; anyone else is
-//      suppressed_staging, whatever the school's state;
+//      logging stub) delivers only to the deployment's OUTBOUND_ALLOWLIST; anyone else is suppressed_staging, whatever
+//      the school's state. Push is not held to it: it reaches only devices that subscribed while signed in to staging
+//      (testers' own), and Prompt 15's staging check pushes to a demo parent (docs/backend/messaging.md, open question);
 //   4. the monthly cap (Prompt 21), for a paid school message (SMS or WhatsApp; never a code or an invite): the
 //      transport's quote plus the school's markup is the message's billed estimate, and it goes only while it fits
 //      (shared/messaging.ts capAllowsSend: spent < cap and spent + estimate <= cap); otherwise suppressed_cap. Push and
-//      in-app always go, so at 100% the school is on "push only". The spend is the IST month's SUM(billed_paise) from
-//      message_log plus what this dispatch has billed so far, so a batch never overshoots. A dispatch with paid school
-//      messages holds a per-school advisory lock in one transaction from reading the spend to writing its rows, so two
-//      dispatches at once can't both spend the last of the cap. When the month reaches 80% of the cap, the school's
-//      admins get one in-app warning per month (costs.ts warnCapReached);
+//      in-app always go, so at 100% the school is on "push only". A message is never billed more than the estimate the
+//      cap approved (a provider reporting more is logged; the platform absorbs the difference), so the cap holds.
+//      Reserve, then send: a dispatch with paid school messages takes the school's advisory lock in a SHORT
+//      transaction, reads the month's spend (message_log plus live holds, costs.ts), decides every message, writes one
+//      hold for its billed estimates and commits. It sends outside any transaction (each hand-over with a timeout),
+//      then a second short transaction writes the message_log rows and releases the hold. Concurrent dispatches see
+//      each other's holds, nothing waits on a provider while holding a connection, and a dispatch that dies between
+//      the two leaves a hold that expires (the cap errs towards stopping). When the month reaches 80% of the cap, the
+//      school's admins get one in-app warning per month (costs.ts warnCapReached);
 // then it writes one message_log row per message (recipient masked and hashed, no content) in the school, after the
 // delivery attempts, so the row says what really happened: the status, the template, the provider and its message id
 // (for delivery callbacks), the provider's cost, and for a paid school message the markup and the billed amount
@@ -69,8 +77,17 @@ import type { Database } from '../db/pool'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import type { Logger } from '../lib/logger'
 import { uuidv7 } from '../lib/uuid'
-import { paidSpendThisMonth, warnCapReached } from './costs'
-import { maskAddress, maskForLog, maskPushAddress, messagingKeys, recipientHash } from './mask'
+import { holdSpend, paidSpendThisMonth, releaseHold, warnCapReached } from './costs'
+import { maskAddress, maskForLog, maskPushAddress, recipientHash } from './mask'
+import {
+  MAX_MESSAGE_COST_PAISE,
+  cleanReceipt,
+  guardedRecipient,
+  hasRegisteredTemplate,
+  paiseOr,
+  toTransmission,
+  withTimeout,
+} from './outcome'
 import { loadTemplates, resolveTemplate, type ResolvedTemplate } from './templates'
 import {
   DeliveryGoneError,
@@ -85,7 +102,7 @@ export interface OutboundMessage {
   channel: MessageChannel
   /** The channel's address: an E.164 phone (sms, whatsapp), an email address, or a push address. */
   to: string
-  /** Who it is for, matched against the whitelist: the phone and email (for push, the person's). */
+  /** Who it is for: the phone and email (for push, the person's, which the whitelist is checked against). */
   recipient: Recipient
   purpose: MessagePurpose
   code?: string
@@ -148,6 +165,18 @@ interface SchoolPolicy {
   markupPct: number
 }
 
+/** One message as planned: suppressed (with why), or to send (with its transport and, if billable, its estimate). */
+interface Planned {
+  message: OutboundMessage
+  status: MessageStatus | 'send'
+  template?: ResolvedTemplate
+  transport?: Transport
+  transmission?: Transmission
+  quotePaise: number
+  /** Paid school messages only: the billed amount the cap approved (the most it may be billed). */
+  estimatePaise?: number
+}
+
 /** One message's fate, as message_log records it. */
 interface Outcome {
   message: OutboundMessage
@@ -167,12 +196,8 @@ const PUSH_CONCURRENCY = 8
 /** Rows per INSERT into message_log (16 parameters each, well under Postgres's 65,535). */
 const LOG_CHUNK = 500
 
-/** The largest cost one message may report (₹10,00,000): anything larger is a provider bug, recorded as the quote. */
-const MAX_COST_PAISE = 100_000_000
-
-/** A whole, non-negative paise amount, or the fallback. */
-const paise = (value: unknown, fallback: number) =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= MAX_COST_PAISE ? value : fallback
+/** How long a dispatch waits for another's spend lock (only ever held for a few short statements). */
+const SPEND_LOCK_TIMEOUT = '5s'
 
 export interface GatewayDeps {
   db: Database
@@ -182,14 +207,11 @@ export interface GatewayDeps {
   channelTransports?: Partial<Record<MessageChannel, Transport>>
   log: Logger
   now: () => Date
-  /** The key message_log.recipient_hash is made with (mask.ts messagingKeys). Tests may leave it out. */
-  recipientKey?: Buffer
+  /** The key message_log.recipient_hash is made with (mask.ts messagingKeys, derived from AUTH_SECRET). */
+  recipientKey: Buffer
   /** Staging only (APP_ENV=staging): the addresses a live SMS, WhatsApp or email transport may reach. */
   outboundAllowlist?: Whitelist
 }
-
-/** Used only by tests that build a gateway without a key: never in a running server (createMessaging passes one). */
-const TEST_RECIPIENT_KEY = messagingKeys('test-only-recipient-key-not-for-any-server').recipient
 
 export class MessageGateway {
   private readonly inFlight = new Set<Promise<unknown>>()
@@ -251,40 +273,139 @@ export class MessageGateway {
     const templates = await loadTemplates(this.deps.db, keys)
     const resolve = (m: OutboundMessage) =>
       m.template ? resolveTemplate(templates, m.template.key, m.language, m.template.vars) : undefined
+    const batchId = options.batchId ?? null
+    // One instant for the whole dispatch: the month it is checked against is the month its rows are logged in.
+    const now = this.deps.now()
 
     const paid = school !== null && messages.some((m) => !isSystemMessage(m.purpose) && isPaidChannel(m.channel))
     if (!paid || !school) {
-      const { result, outcomes } = await this.process(messages, policies, school, 0, resolve)
+      const plan = this.plan(messages, policies, school, 0, resolve)
+      const { result, outcomes } = await this.handOver(plan, policies)
       for (const policy of policies) {
         await withSchool(this.deps.db, policy.schoolId, (s) =>
-          this.record(s, policy, outcomes, options.batchId ?? null, policy === policies[0]),
+          this.record(s, policy, outcomes, batchId, policy === policies[0], now),
         )
       }
       return result
     }
-    // Paid school messages: one transaction under the school's spend lock, from reading the month's spend to writing
-    // the rows and the cap warning, so concurrent dispatches see each other's spend.
-    return withSchool(this.deps.db, school.schoolId, async (s) => {
-      await s.tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`messaging-spend:${s.schoolId}`}, 0))`)
-      const now = this.deps.now()
+    // Paid school messages. 1: under the school's spend lock, a short transaction decides and reserves.
+    const { plan, holdId } = await withSchool(this.deps.db, school.schoolId, async (s) => {
+      await this.lockSpend(s)
       const spentBefore = await paidSpendThisMonth(s, now)
-      const { result, outcomes, spent } = await this.process(messages, policies, school, spentBefore, resolve)
-      await this.record(s, school, outcomes, options.batchId ?? null, true)
+      const planned = this.plan(messages, policies, school, spentBefore, resolve)
+      const estimate = planned.reduce((n, p) => n + (p.status === 'send' ? (p.estimatePaise ?? 0) : 0), 0)
+      return { plan: planned, holdId: await holdSpend(s, estimate, now) }
+    })
+    // 2: the sends, outside any transaction.
+    const { result, outcomes } = await this.handOver(plan, policies, school.markupPct)
+    // 3: a short transaction logs what happened, releases the hold, and warns at 80%.
+    await withSchool(this.deps.db, school.schoolId, async (s) => {
+      await this.lockSpend(s)
+      await this.record(s, school, outcomes, batchId, true, now)
+      if (holdId) await releaseHold(s, holdId)
+      const spent = await paidSpendThisMonth(s, now)
       if (capWarningDue(school.capPaise, spent)) {
         await warnCapReached(s, { capPaise: school.capPaise, spentPaise: spent, now })
       }
-      return result
     })
+    return result
   }
 
-  /** The channel, guards, cap and transports for each message (see the header). Logs nothing to the database. */
-  private async process(
+  /** The school's spend lock, for this transaction: held only for a few short statements, never across a send. */
+  private async lockSpend({ tx, schoolId }: SchoolScope): Promise<void> {
+    await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${SPEND_LOCK_TIMEOUT}'`))
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`messaging-spend:${schoolId}`}, 0))`)
+  }
+
+  /** The channel, the guards and the cap for each message (see the header). Sends nothing, writes nothing. */
+  private plan(
     messages: readonly OutboundMessage[],
     policies: readonly SchoolPolicy[],
     school: SchoolPolicy | null,
     spentBefore: number,
     resolve: (m: OutboundMessage) => ResolvedTemplate | undefined,
-  ): Promise<{ result: SendResult; outcomes: Outcome[]; spent: number }> {
+  ): Planned[] {
+    const planned: Planned[] = []
+    // The month's committed spend, plus this dispatch's estimates as it goes, so a big batch can't overshoot the cap.
+    let spent = spentBefore
+    // One message per routed address: two people whose paid channel falls back to the same email get it once.
+    const routedTo = new Set<string>()
+    const suppress = (message: OutboundMessage, status: MessageStatus, why: string, template?: ResolvedTemplate) => {
+      this.deps.log.info(
+        { channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
+        `outbound message suppressed: ${why}`,
+      )
+      planned.push({ message, status, template, quotePaise: 0 })
+    }
+    for (const original of messages) {
+      const template = resolve(original)
+      // 1. The channel: a school message uses only channels the school has (system messages keep theirs). A wired SMS
+      // or WhatsApp adapter can't send without a registered template: such a message goes by email if it can.
+      let routed: { channel: MessageChannel; to: string } | null = school
+        ? routeMessage(original, school.channels)
+        : { channel: original.channel, to: original.to }
+      if (routed && this.wired(routed.channel) && !hasRegisteredTemplate(routed.channel, template)) {
+        routed = original.recipient.email ? { channel: 'email', to: original.recipient.email } : null
+      }
+      if (!routed) {
+        suppress(original, 'suppressed_channel_off', 'no channel the school has (or no registered template) takes it')
+        continue
+      }
+      // A push is one item to one device: two items (two children absent) to the same device are two pushes.
+      const key = `${routed.channel}:${routed.to.toLowerCase()}${routed.channel === 'push' ? `:${original.tag ?? ''}` : ''}`
+      if (school && !isSystemMessage(original.purpose) && routedTo.has(key)) continue
+      routedTo.add(key)
+      const message: OutboundMessage = { ...original, channel: routed.channel, to: routed.to }
+      const transport = this.transportFor(message.channel)
+      const guarded = guardedRecipient(message)
+      // 2. The UAT whitelist, on the address actually used. Unscoped (a root-address reset, checked above): delivered.
+      // Otherwise any school that would deliver it.
+      const uatAllows =
+        policies.length === 0 ||
+        policies.some((p) => outboundDecision(p.testMode, p.whitelist, message.channel, guarded) === 'deliver')
+      if (!uatAllows) {
+        suppress(message, 'suppressed_uat', 'the school is in test mode and the recipient is not whitelisted', template)
+        continue
+      }
+      // 3. Staging: a real SMS, WhatsApp or email only to the deployment's allowlist.
+      if (
+        this.deps.outboundAllowlist !== undefined &&
+        transport.live === true &&
+        message.channel !== 'push' &&
+        !recipientWhitelisted(this.deps.outboundAllowlist, message.channel, guarded)
+      ) {
+        suppress(message, 'suppressed_staging', 'staging delivers only to OUTBOUND_ALLOWLIST', template)
+        continue
+      }
+      // 4. The monthly cap, for a paid school message (codes and invites are the platform's cost).
+      const transmission = toTransmission(message, template)
+      const quote = paiseOr(transport.quotePaise?.(transmission), 0)
+      const item: Planned = { message, status: 'send', template, transport, transmission, quotePaise: quote }
+      if (school && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)) {
+        const estimate = billedPaise(quote, school.markupPct)
+        if (!capAllowsSend(school.capPaise, spent, estimate)) {
+          suppress(
+            message,
+            'suppressed_cap',
+            'the monthly messaging cap is reached (push and in-app still go)',
+            template,
+          )
+          continue
+        }
+        spent += estimate
+        item.estimatePaise = estimate
+      }
+      planned.push(item)
+    }
+    return planned
+  }
+
+  /** Hands every planned message to its transport (pushes a few at a time), in order, and prices what went. */
+  private async handOver(
+    plan: readonly Planned[],
+    policies: readonly SchoolPolicy[],
+    markupPct?: number,
+  ): Promise<{ result: SendResult; outcomes: Outcome[] }> {
     const result: SendResult = {
       delivered: 0,
       suppressed: 0,
@@ -296,10 +417,6 @@ export class MessageGateway {
       billedPaise: 0,
     }
     const outcomes: Outcome[] = []
-    // The month's paid spend so far, plus what this dispatch adds as it goes, so a big batch can't overshoot the cap.
-    let spent = spentBefore
-    // One message per routed address: two people whose paid channel falls back to the same email get it once.
-    const routedTo = new Set<string>()
     const count = (status: MessageStatus) => {
       result.byStatus[status]++
       if (status === 'delivered') result.delivered++
@@ -307,52 +424,17 @@ export class MessageGateway {
       else result.suppressed++
     }
     const pushes = new Set<Promise<void>>()
-    for (const original of messages) {
-      // 1. The channel: a school message uses only channels the school has (system messages keep theirs).
-      const routed = school ? routeMessage(original, school.channels) : { channel: original.channel, to: original.to }
-      if (!routed) {
-        this.deps.log.info(
-          { channel: original.channel, recipient: maskForLog(original.to), purpose: original.purpose },
-          'outbound message suppressed: the school has this paid channel off and the person has no email',
-        )
-        count('suppressed_channel_off')
-        outcomes.push({ message: original, status: 'suppressed_channel_off' })
+    for (const item of plan) {
+      const { message, template } = item
+      if (item.status !== 'send' || !item.transport || !item.transmission) {
+        const status: MessageStatus = item.status === 'send' ? 'failed' : item.status
+        count(status)
+        outcomes.push({ message, status, template })
         continue
       }
-      // A push is one item to one device: two items (two children absent) to the same device are two pushes.
-      const key = `${routed.channel}:${routed.to.toLowerCase()}${routed.channel === 'push' ? `:${original.tag ?? ''}` : ''}`
-      if (school && !isSystemMessage(original.purpose) && routedTo.has(key)) continue
-      routedTo.add(key)
-      const message: OutboundMessage = { ...original, channel: routed.channel, to: routed.to }
-      const template = resolve(message)
-      const transport = this.transportFor(message.channel)
-      // 2. The UAT whitelist, on the channel actually used. Unscoped (a root-address reset, checked above): delivered.
-      // Otherwise any school that would deliver it.
-      const uatAllows =
-        policies.length === 0 ||
-        policies.some(
-          (p) => outboundDecision(p.testMode, p.whitelist, message.channel, message.recipient) === 'deliver',
-        )
-      // 3. Staging: a real SMS, WhatsApp or email only to the deployment's allowlist.
-      const stagingBlocks =
-        uatAllows &&
-        this.deps.outboundAllowlist !== undefined &&
-        transport.live === true &&
-        message.channel !== 'push' &&
-        !recipientWhitelisted(this.deps.outboundAllowlist, message.channel, message.recipient)
-      // 4. The monthly cap, for a paid school message (system messages are the platform's cost).
-      const billable = school !== null && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)
-      const transmission = toTransmission(message, template)
-      const quote = paise(transport.quotePaise?.(transmission), 0)
-      const overCap =
-        uatAllows &&
-        !stagingBlocks &&
-        billable &&
-        !capAllowsSend(school.capPaise, spent, billedPaise(quote, school.markupPct))
-      const deliver = uatAllows && !stagingBlocks && !overCap
-      if (deliver && message.channel === 'push') {
-        // Pushes go out PUSH_CONCURRENCY at a time (free, never capped: no running spend to keep in order). The outcome
-        // keeps the message's place in the log.
+      const { transport, transmission } = item
+      if (message.channel === 'push') {
+        // Pushes go out PUSH_CONCURRENCY at a time (free, never capped). The outcome keeps the message's place.
         const slot = outcomes.length
         outcomes.push({ message, status: 'failed', template })
         const sending: Promise<void> = this.transmitOne(transport, transmission, message, result).then((sent) => {
@@ -364,43 +446,40 @@ export class MessageGateway {
         if (pushes.size >= PUSH_CONCURRENCY) await Promise.race(pushes)
         continue
       }
-      if (deliver) {
-        const sent = await this.transmitOne(transport, transmission, message, result)
-        const outcome: Outcome = { message, status: sent.status, template, receipt: sent.receipt }
-        if (sent.status === 'delivered' && billable) {
-          const cost = paise(sent.receipt?.costPaise, quote)
-          const billed = billedPaise(cost, school.markupPct)
-          outcome.receipt = { provider: sent.receipt?.provider ?? 'log', ...sent.receipt, costPaise: cost }
-          outcome.markupPct = school.markupPct
+      const sent = await this.transmitOne(transport, transmission, message, result)
+      const outcome: Outcome = { message, status: sent.status, template, receipt: sent.receipt }
+      if (sent.status === 'delivered') {
+        const reported = sent.receipt?.costPaise
+        const cost = paiseOr(reported, item.quotePaise)
+        if (reported !== undefined && reported !== cost) {
+          this.deps.log.warn(
+            { channel: message.channel, provider: sent.receipt?.provider, max: MAX_MESSAGE_COST_PAISE },
+            'messaging provider reported an implausible cost: its quote is recorded instead',
+          )
+        }
+        outcome.receipt = { provider: 'unknown', ...sent.receipt, costPaise: cost }
+        if (item.estimatePaise !== undefined && markupPct !== undefined) {
+          // Never more than the cap approved: the school's cap holds even when a provider charges over its quote.
+          const billed = Math.min(billedPaise(cost, markupPct), item.estimatePaise)
+          if (cost !== item.quotePaise) {
+            this.deps.log.warn(
+              { channel: message.channel, provider: sent.receipt?.provider, quote: item.quotePaise, cost },
+              'messaging provider cost differs from its quote: the school is billed at most the approved estimate',
+            )
+          }
+          outcome.markupPct = markupPct
           outcome.billedPaise = billed
-          spent += billed
           result.billedPaise += billed
         }
-        count(outcome.status)
-        outcomes.push(outcome)
-        continue
       }
-      const status: MessageStatus = !uatAllows
-        ? 'suppressed_uat'
-        : stagingBlocks
-          ? 'suppressed_staging'
-          : 'suppressed_cap'
-      this.deps.log.info(
-        { channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
-        status === 'suppressed_cap'
-          ? 'outbound message suppressed: the school reached its monthly messaging cap (push and in-app still go)'
-          : status === 'suppressed_staging'
-            ? 'outbound message suppressed: staging delivers only to OUTBOUND_ALLOWLIST'
-            : 'outbound message suppressed: the school is in test mode and the recipient is not on its whitelist',
-      )
-      count(status)
-      outcomes.push({ message, status, template })
+      count(outcome.status)
+      outcomes.push(outcome)
     }
     await Promise.all(pushes)
-    return { result, outcomes, spent }
+    return { result, outcomes }
   }
 
-  /** Hands one message to its transport. Never throws: a failure is logged and reported in `result`. */
+  /** Hands one message to its transport, with a timeout. Never throws: a failure is logged and reported in `result`. */
   private async transmitOne(
     transport: Transport,
     transmission: Transmission,
@@ -408,7 +487,7 @@ export class MessageGateway {
     result: SendResult,
   ): Promise<{ status: MessageStatus; receipt?: TransmitReceipt }> {
     try {
-      const receipt = (await transport.transmit(transmission)) ?? undefined
+      const receipt = (await withTimeout(transport.transmit(transmission))) ?? undefined
       return { status: 'delivered', receipt }
     } catch (error) {
       const gone = error instanceof DeliveryGoneError
@@ -459,8 +538,9 @@ export class MessageGateway {
   }
 
   /**
-   * Writes the outcomes to the school's message_log. `primary`: this school's rows carry the provider's cost (a code
-   * logged at several schools is paid for once). Billing applies only to the one school a paid message names.
+   * Writes the outcomes to the school's message_log, at the dispatch's instant. `primary`: this school's rows carry the
+   * provider's cost (a code logged at several schools is paid for once). Billing applies only to the one school a paid
+   * message names. A provider's malformed name or id is left out (outcome.ts cleanReceipt), never failing the insert.
    */
   private async record(
     { tx, schoolId }: SchoolScope,
@@ -468,20 +548,20 @@ export class MessageGateway {
     outcomes: readonly Outcome[],
     batchId: string | null,
     primary: boolean,
+    at: Date,
   ): Promise<void> {
     if (!outcomes.length) return
-    const at = this.deps.now()
-    const key = this.deps.recipientKey ?? TEST_RECIPIENT_KEY
+    const key = this.deps.recipientKey
     for (let i = 0; i < outcomes.length; i += LOG_CHUNK) {
       const rows = outcomes.slice(i, i + LOG_CHUNK).map(({ message, status, template, receipt, ...bill }) => {
         const delivered = status === 'delivered'
-        const cost = delivered && primary ? paise(receipt?.costPaise, 0) : 0
+        const cost = delivered && primary ? paiseOr(receipt?.costPaise, 0) : 0
+        const { provider, id } = delivered ? cleanReceipt(receipt) : { provider: null, id: null }
         return sql`(${uuidv7(at.getTime())}::uuid, ${schoolId}::uuid, ${at.toISOString()}::timestamptz,
                  ${message.channel}, ${message.purpose},
                  ${message.channel === 'push' ? maskPushAddress(message.to) : maskAddress(message.to)},
                  ${status}, ${policy.testMode}, ${batchId}::uuid, ${template?.id ?? null}::uuid,
-                 ${recipientHash(key, message.to)}, ${delivered ? (receipt?.provider ?? null) : null},
-                 ${delivered ? (receipt?.providerMessageId ?? null) : null}, ${cost},
+                 ${recipientHash(key, message.to)}, ${provider}, ${id}, ${cost},
                  ${bill.markupPct ?? null}::smallint, ${bill.billedPaise ?? 0})`
       })
       await tx.execute(sql`
@@ -490,22 +570,5 @@ export class MessageGateway {
                                  provider_cost_paise, markup_pct, billed_paise)
         VALUES ${sql.join(rows, sql`, `)}`)
     }
-  }
-}
-
-/** What a transport is handed: the message (never the whitelist or the recipient's other addresses) and its template. */
-function toTransmission(message: OutboundMessage, template: ResolvedTemplate | undefined): Transmission {
-  return {
-    channel: message.channel,
-    to: message.to,
-    purpose: message.purpose,
-    code: message.code,
-    link: message.link,
-    text: message.text,
-    title: message.title,
-    tag: message.tag,
-    push: message.push,
-    schoolName: message.schoolName,
-    ...(template ? { template } : {}),
   }
 }

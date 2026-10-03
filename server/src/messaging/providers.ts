@@ -68,7 +68,8 @@ export interface DeliveryReport {
 
 /** A request as the callback route hands it over: the raw body (signatures cover the exact bytes) and the headers. */
 export interface CallbackRequest {
-  rawBody: string
+  /** The body's exact bytes, as the provider signed them (decoded only after the signature holds). */
+  rawBody: Uint8Array
   /** Lowercase header names. */
   headers: Record<string, string | undefined>
   query: Record<string, string | undefined>
@@ -129,10 +130,18 @@ function quoteOrZero(quote: () => number): number {
   }
 }
 
+const PROVIDER_NAME = /^[a-z0-9-]{2,30}$/
+
+function checkName(name: string): void {
+  if (!PROVIDER_NAME.test(name)) throw new Error('messaging provider: its name must be lowercase letters, digits, -')
+}
+
 export class SmsTransport implements Transport {
   readonly live = true
 
-  constructor(private readonly provider: SmsProvider) {}
+  constructor(private readonly provider: SmsProvider) {
+    checkName(provider.name)
+  }
 
   quotePaise(message: Transmission): number {
     return quoteOrZero(() => this.provider.quotePaise(smsOf(message)))
@@ -144,7 +153,8 @@ export class SmsTransport implements Transport {
     return {
       provider: this.provider.name,
       providerMessageId: receipt.providerMessageId,
-      costPaise: receipt.costPaise ?? this.provider.quotePaise(sms),
+      // A quote that fails after the message went must not turn a sent message into a failed one.
+      costPaise: receipt.costPaise ?? quoteOrZero(() => this.provider.quotePaise(sms)),
     }
   }
 }
@@ -152,7 +162,9 @@ export class SmsTransport implements Transport {
 export class WhatsAppTransport implements Transport {
   readonly live = true
 
-  constructor(private readonly provider: WhatsAppProvider) {}
+  constructor(private readonly provider: WhatsAppProvider) {
+    checkName(provider.name)
+  }
 
   quotePaise(message: Transmission): number {
     return quoteOrZero(() => this.provider.quotePaise(whatsappOf(message)))
@@ -164,7 +176,7 @@ export class WhatsAppTransport implements Transport {
     return {
       provider: this.provider.name,
       providerMessageId: receipt.providerMessageId,
-      costPaise: receipt.costPaise ?? this.provider.quotePaise(wa),
+      costPaise: receipt.costPaise ?? quoteOrZero(() => this.provider.quotePaise(wa)),
     }
   }
 }
@@ -179,9 +191,11 @@ export function sameHex(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
-/** HMAC-SHA256 of the raw body, hex: what the log stub (and Meta, under its app secret) signs. */
-export function bodySignature(secret: string | Buffer, rawBody: string): string {
-  return createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex')
+/** HMAC-SHA256 of the raw body's bytes, hex: what the log stub (and Meta, under its app secret) signs. */
+export function bodySignature(secret: string | Buffer, rawBody: Uint8Array | string): string {
+  return createHmac('sha256', secret)
+    .update(typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody)
+    .digest('hex')
 }
 
 /**
@@ -195,7 +209,7 @@ export class LogCallbackVerifier implements CallbackVerifier {
 
   constructor(private readonly key: Buffer) {}
 
-  sign(rawBody: string): string {
+  sign(rawBody: Uint8Array | string): string {
     return `sha256=${bodySignature(this.key, rawBody)}`
   }
 
@@ -210,7 +224,7 @@ export class LogCallbackVerifier implements CallbackVerifier {
     if (!Array.isArray(body.reports) || body.reports.length > 100) throw new Error('log callback: no reports')
     return body.reports.map((r: unknown) => {
       const { id, status, at } = (r ?? {}) as { id?: unknown; status?: unknown; at?: unknown }
-      if (typeof id !== 'string' || !id || id.length > 200 || !isDeliveryStatus(status)) {
+      if (typeof id !== 'string' || id.trim() === '' || id.length > 200 || !isDeliveryStatus(status)) {
         throw new Error('log callback: a report needs an id and a status')
       }
       const when = typeof at === 'string' ? new Date(at) : now
