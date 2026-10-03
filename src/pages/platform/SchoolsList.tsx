@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { School } from 'lucide-react'
+import { useNavigate, useOutletContext } from 'react-router-dom'
+import { Plus, School } from 'lucide-react'
 import { LIFECYCLE_LABEL, LIFECYCLE_STATES, isLifecycleState } from '@shared/lifecycle'
 import { planLabel, type PlatformSchoolList, type PlatformSchoolRow } from '@shared/platform'
 import { formatNumber } from '@/lib/format'
@@ -8,7 +8,9 @@ import { ApiError } from '@/lib/api'
 import { platformApi } from '@/lib/platformApi'
 import { DataTable, EmptyState, FilterBar, PageHeader, Skeleton, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { OnboardSchoolPanel } from './OnboardSchoolPanel'
 import { formatDay, formatInstant, StatePill } from './platformUi'
+import type { PlatformOutletContext } from './PlatformShell'
 
 const PAGE_SIZE = 50
 
@@ -20,6 +22,9 @@ export default function SchoolsList() {
   const [page, setPage] = useState(1)
   const [data, setData] = useState<PlatformSchoolList | null>(null)
   const [error, setError] = useState<string>()
+  const [onboarding, setOnboarding] = useState(false)
+  // Only an owner onboards schools (the API refuses support with 403).
+  const { user } = useOutletContext<PlatformOutletContext>()
 
   // Search as you type, a moment after the last key.
   useEffect(() => {
@@ -122,7 +127,19 @@ export default function SchoolsList() {
 
   return (
     <>
-      <PageHeader title="Schools" subtitle={data ? `${formatNumber(data.total)} schools` : 'Every school on School OS'} />
+      <PageHeader
+        title="Schools"
+        subtitle={data ? `${formatNumber(data.total)} schools` : 'Every school on School OS'}
+        actions={
+          user.role === 'owner' && (
+            <Button onClick={() => setOnboarding(true)}>
+              <Plus />
+              Onboard school
+            </Button>
+          )
+        }
+      />
+      <OnboardSchoolPanel open={onboarding} onOpenChange={setOnboarding} />
       {error && <p className="mb-4 rounded-card bg-paper p-4 text-sm text-bad ring-1 ring-line">{error}</p>}
       {!data && !error ? (
         <Skeleton className="h-96 w-full" />

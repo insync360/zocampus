@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ImageUp } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CircleAlert, ImageUp } from 'lucide-react'
+import type { SchoolProfileData } from '@shared/onboarding'
+import { ApiError } from '@/lib/api'
+import { setupApi } from '@/lib/setupApi'
 import { academicYears, BOARDS, LANGUAGE_OPTIONS, type SchoolProfile } from '@/mock'
 import { useDataStore, useSession } from '@/store'
-import { toast } from '@/components/app'
+import { EmptyState, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -23,16 +26,42 @@ function validate(p: SchoolProfile): Errors {
   return e
 }
 
-/** The school profile form. Settings uses it on its own; the setup wizard's first step reuses it. */
+/** The profile fields the API keeps (the logo waits for file storage, Prompt 9). */
+const API_FIELDS = ['name', 'board', 'academicYear', 'address', 'phone', 'email', 'website', 'financialYear', 'languages'] as const
+
+/**
+ * The school profile form. Settings uses it on its own; the setup wizard's first step reuses it. Signed in (Prompt 8)
+ * it reads and saves the school's profile on the API, and copies it into the store so the top bar shows it; the dev
+ * switcher keeps the mock store.
+ */
 export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leading }: { submitLabel?: string; onSaved?: () => void; leading?: ReactNode }) {
-  const profile = useDataStore((s) => s.schoolProfile)
+  const server = useSession((s) => s.source === 'server')
+  const storeProfile = useDataStore((s) => s.schoolProfile)
   const update = useDataStore((s) => s.updateSchoolProfile)
   const setAcademicYear = useSession((s) => s.setAcademicYear)
+  const [remote, setRemote] = useState<SchoolProfileData | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const profile: SchoolProfile = useMemo(
+    () => (server && remote ? { ...storeProfile, ...Object.fromEntries(API_FIELDS.map((k) => [k, remote[k]])) } : storeProfile),
+    [server, remote, storeProfile],
+  )
+  const years = server && remote ? remote.academicYears : academicYears
   const [draft, setDraft] = useState(profile)
   const [touched, setTouched] = useState(false)
   const [logoError, setLogoError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
+  const loadRemote = () => {
+    setLoadError(null)
+    setupApi
+      .profile()
+      .then(setRemote)
+      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : 'Could not load the school profile.'))
+  }
+  useEffect(() => {
+    if (server) loadRemote()
+  }, [server])
   useEffect(() => setDraft(profile), [profile])
 
   const errors = touched ? validate(draft) : {}
@@ -55,13 +84,37 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
     const patch = Object.fromEntries(
       Object.entries(draft).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(profile[k as keyof SchoolProfile])),
     ) as Partial<SchoolProfile>
-    if (Object.keys(patch).length) {
+    const changes = Object.keys(patch).length
+    const saved = () => toast.success('School profile saved', { description: `${changes} ${changes === 1 ? 'change' : 'changes'} · shown across the app` })
+    if (server) {
+      const apiPatch = Object.fromEntries(Object.entries(patch).filter(([k]) => (API_FIELDS as readonly string[]).includes(k)))
+      if (!Object.keys(apiPatch).length) return onSaved?.()
+      setSaving(true)
+      setupApi
+        .saveProfile(apiPatch)
+        .then((next) => {
+          setRemote(next)
+          update(Object.fromEntries(API_FIELDS.map((k) => [k, next[k]])) as Partial<SchoolProfile>)
+          if (patch.academicYear) setAcademicYear(next.academicYear)
+          saved()
+          onSaved?.()
+        })
+        .catch((e: unknown) => toast.error('School profile not saved', { description: e instanceof ApiError ? e.message : 'Try again.' }))
+        .finally(() => setSaving(false))
+      return
+    }
+    if (changes) {
       update(patch)
       if (patch.academicYear) setAcademicYear(patch.academicYear)
-      toast.success('School profile saved', { description: `${Object.keys(patch).length} ${Object.keys(patch).length === 1 ? 'change' : 'changes'} · shown across the app` })
+      saved()
     }
     onSaved?.()
   }
+
+  if (server && loadError) {
+    return <EmptyState icon={CircleAlert} title="Could not load the school profile" description={loadError} action={{ label: 'Try again', onClick: loadRemote }} />
+  }
+  if (server && !remote) return <Skeleton className="h-96 w-full" />
 
   return (
     <form
@@ -81,7 +134,9 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
             <img src={draft.logoUrl} alt="School logo" className="size-16 rounded-card border border-line bg-paper object-contain p-1" />
             <div>
               <p className="text-sm font-medium text-ink2">Logo</p>
-              <p className="text-xs text-ink3">Square PNG, JPG or SVG under 1 MB. Shown in the top bar, receipts and certificates.</p>
+              <p className="text-xs text-ink3">
+                {server ? 'Logo upload arrives with file storage; the School OS team can set it for you meanwhile.' : 'Square PNG, JPG or SVG under 1 MB. Shown in the top bar, receipts and certificates.'}
+              </p>
               <input
                 ref={fileRef}
                 type="file"
@@ -95,7 +150,7 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
                   e.target.value = ''
                 }}
               />
-              <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => fileRef.current?.click()}>
+              <Button type="button" variant="outline" size="sm" className="mt-2" disabled={server} onClick={() => fileRef.current?.click()}>
                 <ImageUp />
                 Upload logo
               </Button>
@@ -126,7 +181,7 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {academicYears.map((y) => (
+                {years.map((y) => (
                   <SelectItem key={y} value={y}>
                     {y}
                   </SelectItem>
@@ -181,7 +236,7 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
             Discard changes
           </Button>
         )}
-        <Button type="submit" disabled={!onSaved && !dirty}>
+        <Button type="submit" disabled={saving || (!onSaved && !dirty)}>
           {submitLabel}
         </Button>
       </div>

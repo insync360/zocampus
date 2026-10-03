@@ -49,6 +49,9 @@ export const FIXED_ACTIONS = {
   'settings.permissions.edit': ['admin', 'principal'],
   // Settings → Modules (Prompt 7): which modules the school uses.
   'settings.modules.edit': ['admin', 'principal'],
+  // Settings → School profile and the setup wizard (Prompt 8).
+  'settings.school.view': ['admin', 'principal'],
+  'settings.school.edit': ['admin', 'principal'],
   'audit.view': ['admin', 'principal'],
   'users.invite': ['admin', 'principal'],
 } as const satisfies Record<string, readonly SchoolRole[]>

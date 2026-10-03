@@ -23,9 +23,11 @@ import { healthRoutes } from './routes/health'
 import { peopleRoutes } from './routes/people'
 import { platformAuthRoutes } from './routes/platform-auth'
 import { platformRoutes } from './routes/platform'
+import { platformOnboardingRoutes } from './routes/platform-onboarding'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
 import { settingsRoutes } from './routes/settings'
+import { setupRoutes } from './routes/setup'
 
 export type App = Hono<AppEnv>
 
@@ -78,8 +80,12 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', auditRoutes())
   v1.route('/', peopleRoutes())
   v1.route('/', schoolRoutes())
+  // Prompt 8: the setup wizard and the school profile.
+  v1.route('/', setupRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
+  // Prompt 8: onboarding and per-school settings.
+  platform.route('/', platformOnboardingRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox))
   options.mount?.({ app, v1, platform })

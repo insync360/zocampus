@@ -3,6 +3,7 @@
 import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { authSchema } from './auth-schema'
 import { coreSchema } from './core-schema'
+import { onboardingSchema } from './onboarding-schema'
 import { permissionsSchema } from './permissions-schema'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
@@ -39,4 +40,11 @@ export const rateLimitCounters = pgTable(
   (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index('rate_limit_counters_expires_at_idx').on(t.expiresAt)],
 )
 
-export const schema = { idempotencyKeys, rateLimitCounters, ...coreSchema, ...authSchema, ...permissionsSchema }
+export const schema = {
+  idempotencyKeys,
+  rateLimitCounters,
+  ...coreSchema,
+  ...authSchema,
+  ...permissionsSchema,
+  ...onboardingSchema,
+}

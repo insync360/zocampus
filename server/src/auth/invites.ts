@@ -9,12 +9,13 @@ import type { Context } from 'hono'
 import { isSchoolRole, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInResult } from '@shared/auth'
 import { staffInvites, userRoles } from '../db/auth-schema'
 import { schools, staff } from '../db/core-schema'
+import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
-import { hashToken, newToken, sameHash } from './crypto'
+import { hashToken, newToken, sameHash, type AuthSecrets } from './crypto'
 import { limitVerify } from './limits'
 import { clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, signedIn, startSession } from './middleware'
@@ -165,7 +166,12 @@ async function liveInvite(c: Context<AppEnv>, schoolId: string, token: string) {
 }
 
 function sentTo(c: Context<AppEnv>, channel: 'phone' | 'email', to: string) {
-  return c.var.deps.auth.secrets.subject(`invite:${channel}:${channel === 'email' ? to.toLowerCase() : to}`)
+  return inviteAddressSubject(c.var.deps.auth.secrets, channel, to)
+}
+
+/** The HMAC subject of the address an invite is sent to (stored as staff_invites.sent_to_hash); platform invites too. */
+export function inviteAddressSubject(secrets: AuthSecrets, channel: 'phone' | 'email', to: string) {
+  return secrets.subject(`invite:${channel}:${channel === 'email' ? to.toLowerCase() : to}`)
 }
 
 /**
@@ -179,6 +185,15 @@ function provenAddress(c: Context<AppEnv>, row: NonNullable<Awaited<ReturnType<t
   const to = channel === 'phone' ? row.staff.phone : (row.staff.email?.toLowerCase() ?? null)
   if (!to || !sentTo(c, channel, to).hashes.some((h) => sameHash(h, row.invite.sentToHash))) return undefined
   return channel === 'phone' ? { phone: to } : { email: to }
+}
+
+/** Whether the platform team member who sent an invite is still enabled (migration 0008, a boolean only). */
+async function platformInviterEnabled(db: Database, platformUserId: string | null): Promise<boolean> {
+  if (!platformUserId) return false
+  const { rows } = await db.execute<{ enabled: boolean }>(
+    sql`SELECT platform_user_enabled(${platformUserId}) AS enabled`,
+  )
+  return rows[0]?.enabled === true
 }
 
 async function existingPerson(c: Context<AppEnv>, address: { phone: string } | { email: string }) {
@@ -249,8 +264,12 @@ export async function acceptInvite(
   const person = user
 
   const granted = (row.invite.roles as string[]).filter(isSchoolRole)
-  // A disabled inviter's links stop working too.
-  const inviterDisabled = Boolean((await findUserById(db, row.invite.createdBy))?.disabledAt)
+  // A disabled inviter's links stop working too: a school user's, or (onboarding's first admin, Prompt 8) the
+  // platform team member's, asked through platform_user_enabled() (app_user can't read platform_users).
+  const schoolInviter = row.invite.createdBy
+  const inviterDisabled = schoolInviter
+    ? Boolean((await findUserById(db, schoolInviter))?.disabledAt)
+    : !(await platformInviterEnabled(db, row.invite.createdByPlatform))
   const { held, requiresTotp } = await withSchool(db, school.id, async (scope) => {
     // Single use: only one acceptance can find the invite still open.
     const claimed = await scope.tx
@@ -261,12 +280,16 @@ export async function acceptInvite(
     if (!claimed.length) throw badInvite()
     // The inviter must still be able to hand these roles out (they may have lost the role since sending the link).
     // Their role rows are locked FOR SHARE, so a removal can't slip in between this check and the commit.
-    const inviterRoles = await scope.tx
-      .select({ role: userRoles.role })
-      .from(userRoles)
-      .where(eq(userRoles.userId, row.invite.createdBy))
-      .for('share')
-    if (inviterDisabled || !mayGrant(inviterRoles.map((r) => r.role).filter(isSchoolRole), granted)) throw badInvite()
+    // A platform invite hands out only admin (a CHECK on staff_invites says so too).
+    if (inviterDisabled) throw badInvite()
+    if (schoolInviter) {
+      const inviterRoles = await scope.tx
+        .select({ role: userRoles.role })
+        .from(userRoles)
+        .where(eq(userRoles.userId, schoolInviter))
+        .for('share')
+      if (!mayGrant(inviterRoles.map((r) => r.role).filter(isSchoolRole), granted)) throw badInvite()
+    } else if (!granted.every((r) => r === 'admin')) throw badInvite()
     const linked = await scope.tx
       .update(staff)
       .set({ userId: person.id })

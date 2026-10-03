@@ -17,6 +17,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { LIFECYCLE_STATES } from '@shared/lifecycle'
+import { DEFAULT_NUMBER_FORMATS } from '@shared/onboarding'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 const audit = {
@@ -45,6 +46,22 @@ export const schools = pgTable('schools', {
   monthlyPricePaise: integer('monthly_price_paise'),
   goLiveOn: date('go_live_on'),
   lifecycleChangedAt: timestamptz('lifecycle_changed_at'),
+  // Platform settings per school (migration 0008): platform_app may change them, app_user only reads them.
+  annualDiscountPct: smallint('annual_discount_pct').notNull().default(0),
+  gradingScheme: text('grading_scheme', { enum: ['cbse', 'icse', 'state'] })
+    .notNull()
+    .default('cbse'),
+  brandAccent: text('brand_accent').notNull().default('admin'),
+  logoKey: text('logo_key'),
+  numberFormats: jsonb('number_formats').$type<Record<string, string>>().notNull().default(DEFAULT_NUMBER_FORMATS),
+  languages: text('languages').array().notNull().default(['en']),
+  messagingChannels: text('messaging_channels').array().notNull().default([]),
+  messagingCapPaise: bigint('messaging_cap_paise', { mode: 'number' }).notNull().default(0),
+  messagingMarkupPct: smallint('messaging_markup_pct').notNull().default(20),
+  uatWhitelist: jsonb('uat_whitelist')
+    .$type<{ phones: string[]; emails: string[] }>()
+    .notNull()
+    .default({ phones: [], emails: [] }),
   ...audit,
 })
 

@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { getAllStaff, getSetupChecklist, schoolSections, schoolStats, TODAY_ISO, type ComplianceCheck } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
-import { AttachmentPreview, ConfirmDialog, PageHeader, toast } from '@/components/app'
+import { useServerSetup } from '@/lib/setupApi'
+import { AttachmentPreview, ConfirmDialog, EmptyState, PageHeader, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { SETUP_STEP_LABELS, StepBody } from './steps'
 
@@ -19,13 +20,32 @@ const CHECK_ICON: Record<ComplianceCheck['status'], { icon: typeof CircleCheck; 
 
 /**
  * /admin/setup: seven steps, the go-live checklist, then the success page. ?step=1…7 | checklist | done.
- * It opens at the real state (steps done = the store's setupStepsDone, 5 of 7 at first); going live sets it to 7.
+ * It opens at the real state. Signed in (Prompt 8), that is the school's progress on the API, saved step by step, so
+ * a reload or another device opens at the same step; going live is the School OS team's move (the lifecycle), so the
+ * last view says what happens next. The dev switcher keeps the store's setupStepsDone (5 of 7 at first).
  */
 export default function SetupWizard() {
   useLiveData()
   const [params, setParams] = useSearchParams()
-  const done = useDataStore((s) => s.setupStepsDone)
-  const wentLiveOn = useDataStore((s) => s.setupDraft.wentLiveOn)
+  const serverSetup = useServerSetup()
+  const server = serverSetup.status === 'ready' ? serverSetup : undefined
+  const storeDone = useDataStore((s) => s.setupStepsDone)
+  const storeWentLiveOn = useDataStore((s) => s.setupDraft.wentLiveOn)
+  const done = server ? server.progress.done : storeDone
+  const wentLiveOn = serverSetup.status === 'off' ? storeWentLiveOn : undefined
+
+  if (serverSetup.status === 'loading' || serverSetup.status === 'error') {
+    return (
+      <>
+        <PageHeader title="Setup wizard" subtitle="The school's setup, step by step" />
+        {serverSetup.status === 'loading' ? (
+          <Skeleton className="h-96 w-full" />
+        ) : (
+          <EmptyState icon={CircleAlert} title="Could not load the setup" description={serverSetup.message} action={{ label: 'Try again', onClick: serverSetup.retry }} />
+        )}
+      </>
+    )
+  }
 
   const fallback = wentLiveOn ? 'done' : done >= TOTAL ? 'checklist' : String(done + 1)
   const raw = params.get('step') ?? fallback
@@ -39,7 +59,7 @@ export default function SetupWizard() {
     <>
       <PageHeader
         title="Setup wizard"
-        subtitle={wentLiveOn ? 'Setup complete: the school is live' : `Setup ${done} of ${TOTAL} complete${Number.isInteger(step) && step > 0 ? ` · step ${step}: ${SETUP_STEP_LABELS[step - 1]}` : ' · go-live checklist'}`}
+        subtitle={wentLiveOn ? 'Setup complete: the school is live' : `Setup ${done} of ${TOTAL} complete${Number.isInteger(step) && step > 0 ? ` · step ${step}: ${SETUP_STEP_LABELS[step - 1]}` : server ? ' · every step saved' : ' · go-live checklist'}`}
       />
       <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-paper2 ring-1 ring-line ring-inset" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={TOTAL} aria-valuenow={done}>
         <div className="h-full rounded-full bg-role transition-[width]" style={{ width: `${(done / TOTAL) * 100}%` }} />
@@ -49,9 +69,13 @@ export default function SetupWizard() {
         {view === 'done' ? (
           <LiveScreen onReview={() => go('1')} />
         ) : view === 'checklist' ? (
-          <Checklist onBack={() => go(String(TOTAL))} onLive={() => go('done')} />
+          server ? (
+            <SetupComplete onBack={() => go(String(TOTAL))} />
+          ) : (
+            <Checklist onBack={() => go(String(TOTAL))} onLive={() => go('done')} />
+          )
         ) : (
-          <StepBody key={step} step={step} onNext={() => go(step < TOTAL ? String(step + 1) : 'checklist')} onBack={step > 1 ? () => go(String(step - 1)) : undefined} />
+          <StepBody key={step} step={step} server={server} onNext={() => go(step < TOTAL ? String(step + 1) : 'checklist')} onBack={step > 1 ? () => go(String(step - 1)) : undefined} />
         )}
       </div>
     </>
@@ -156,6 +180,31 @@ function Checklist({ onBack, onLive }: { onBack: () => void; onLive: () => void 
         >
           <Rocket />
           Go live
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+/** Signed in: all seven steps are saved. Going live is the School OS team's move (UAT, handover, then live). */
+function SetupComplete({ onBack }: { onBack: () => void }) {
+  const navigate = useNavigate()
+  return (
+    <section className="rounded-card border border-line bg-paper p-5" aria-labelledby="setup-complete-title">
+      <h2 id="setup-complete-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+        <CircleCheck className="size-5 text-good" aria-hidden />
+        Setup saved
+      </h2>
+      <p className="mt-1 text-sm text-ink2">
+        All {TOTAL} steps are done. Next, the School OS team takes the school through testing (UAT) and handover with you, then it goes live. You can review any step until then.
+      </p>
+      <div className="mt-4 flex items-center justify-end gap-2 border-t border-line pt-4">
+        <Button variant="outline" onClick={onBack}>
+          Back
+        </Button>
+        <Button onClick={() => navigate('/admin')}>
+          <LayoutDashboard />
+          Open dashboard
         </Button>
       </div>
     </section>

@@ -29,9 +29,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDay, formatInstant, StatePill } from './platformUi'
+import { SchoolSettingsTab } from './SchoolSettingsTab'
 import type { PlatformOutletContext } from './PlatformShell'
 
-type Tab = 'overview' | 'timeline' | 'users'
+type Tab = 'overview' | 'timeline' | 'users' | 'settings'
 
 /** /platform/schools/:id (PLAT-3): overview, lifecycle timeline, users, and a button for each allowed transition. */
 export default function SchoolDetail() {
@@ -155,6 +156,7 @@ export default function SchoolDetail() {
           <TabsTrigger value="users" count={data.users.length}>
             Users
           </TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-6 space-y-6">
@@ -275,11 +277,16 @@ export default function SchoolDetail() {
               <EmptyState
                 icon={Users}
                 title="No staff accounts yet"
-                description="The school's first admin is invited during onboarding (Prompt 8)."
+                description="The school's first admin is invited during onboarding; resend the invite from Settings."
+                action={{ label: 'Open Settings', onClick: () => setTab('settings') }}
                 compact
               />
             }
           />
+        </TabsContent>
+
+        <TabsContent value="settings" className="mt-6">
+          <SchoolSettingsTab schoolId={school.id} canEdit={canMove} hasAdmin={data.facts.adminUsers > 0} onInvited={() => void load()} />
         </TabsContent>
       </Tabs>
 
