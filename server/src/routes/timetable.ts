@@ -14,7 +14,7 @@
 //   POST   /timetable/substitutions/notify     timetable.edit                 NotifyResult; messages via the gateway
 //
 // Writes are one transaction each with the idempotency record and the audit entry. timetable.edit is the office's
-// (admin, principal) and also needs the school's Academics edit, so teachers, who edit Academics for their own
+// admin's and also needs the school's Academics edit, so teachers, who edit Academics for their own
 // classes, never change the timetable. "Notify teachers" marks the substitutions sent in the transaction and then
 // hands one message per substitute to the message gateway (src/messaging), which applies the school's channels, cap
 // and UAT whitelist and logs each send.
@@ -32,6 +32,7 @@ import {
   type SchoolTimetable,
   type SectionTimetable,
   type TeacherTimetable,
+  type TimetableTeacher,
 } from '@shared/timetable'
 import type { OutboundMessage } from '../messaging'
 import { audit, auditContextOf } from '../audit/audit'
@@ -74,6 +75,7 @@ import {
   cellName,
   cellsForAudit,
   markNotified,
+  refusePastDate,
   removeSubstitute,
   saveCells,
   saveSettings,
@@ -160,6 +162,15 @@ export function timetableRoutes() {
         const bells = await bellsFor(scope, year.id)
         const slots = await readSlots(scope, year.id, bells, sql`t.section_id = ${id}`)
         // Cover arrangements are the staff's business: a parent sees the week, not who is covering whom.
+        // A parent sees the names on the week, not where else each teacher teaches.
+        const forViewer = (list: TimetableTeacher[]): TimetableTeacher[] =>
+          principal.scope === 'own_children'
+            ? list.map((t) => ({
+                ...t,
+                designation: null,
+                subjectIds: t.subjectIds.filter((s) => slots.some((l) => l.teacherId === t.id && l.subjectId === s)),
+              }))
+            : list
         const substitutions =
           principal.scope === 'own_children'
             ? []
@@ -168,13 +179,15 @@ export function timetableRoutes() {
           section,
           bells,
           subjects: await readSubjects(scope),
-          teachers: await readTeachers(
-            scope,
-            year.id,
-            ids([
-              ...slots.map((s) => s.teacherId),
-              ...substitutions.flatMap((s) => [s.substituteId, s.absentTeacherId]),
-            ]),
+          teachers: forViewer(
+            await readTeachers(
+              scope,
+              year.id,
+              ids([
+                ...slots.map((s) => s.teacherId),
+                ...substitutions.flatMap((s) => [s.substituteId, s.absentTeacherId]),
+              ]),
+            ),
           ),
           slots,
           substitutions,
@@ -250,7 +263,7 @@ export function timetableRoutes() {
       const input = c.req.valid('json')
       const body = await withSchoolFor(c, async (scope) => {
         const year = await requireYear(scope)
-        const saved = await saveCells(scope, year, input)
+        const saved = await saveCells(scope, year, input, c.var.deps.clock.todayIST())
         for (const sectionId of saved.sectionIds) {
           await audit(
             scope,
@@ -361,6 +374,7 @@ export function timetableRoutes() {
       const { date } = c.req.valid('json')
       const { clock, messaging } = c.var.deps
       const sent = await withSchoolFor(c, async (scope) => {
+        await refusePastDate(scope, date, clock)
         const marked = await markNotified(scope, date, clock.now())
         const result: NotifyResult = { periods: marked.periods, substitutes: marked.people.length }
         if (marked.periods) {

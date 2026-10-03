@@ -37,7 +37,7 @@ export const subjectTeacherBody = z
 
 export const settingsBody = z
   .object({
-    periodsPerDay: z.number().int().min(1).max(MAX_PERIODS),
+    periodsPerDay: z.number().int().min(2).max(MAX_PERIODS),
     bells: z
       .array(z.object({ period, startTime: hhmm, endTime: hhmm }).strict())
       .min(1)

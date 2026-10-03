@@ -3,6 +3,10 @@
 // cache's state, so selectors stay cheap.
 import type { Section, Staff, Subject, Substitution, TimetableSettings, TimetableSlot } from '@/mock/types'
 import { defaultTimetableSettings } from '@/mock/data/timetableConsole'
+import { TODAY_ISO } from '@/mock/data/school'
+import { useSession } from '@/store/session'
+import { isApiSource } from '@/data/source'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
 import { useTimetableCache, type FreeTeacherRow, type TimetableCacheState, type TimetableTeacherRef } from '@/store/timetableCache'
 
 /** What the timetable selectors read: the mock store's timetable fields, or the cache's. */
@@ -14,6 +18,15 @@ export interface TimetableView {
 }
 
 const cache = () => useTimetableCache.getState()
+
+/**
+ * The timetable's "today": the demo's fixed day (10 Sep 2026) for the demo school and a dev-switcher session; for a
+ * real school the real date in India, so cover is assigned and sent for real days (the API refuses past dates).
+ */
+export function timetableTodayIso(now: Date = new Date()): string {
+  if (!isApiSource() || useSession.getState().school?.subdomain === DEMO_SCHOOL) return TODAY_ISO
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now)
+}
 
 let key: TimetableCacheState | null = null
 let view: TimetableView = { timetable: [], substitutions: [], subjectTeachers: {}, timetableSettings: defaultTimetableSettings }

@@ -22,8 +22,8 @@ let MAT: string
 let ENG: string
 let head: string
 let office: string
-// 14 Sep 2026 is a Monday (day 1); 13 Sep a Sunday.
-const MONDAY = '2026-09-14'
+// The test clock is Friday 2 Oct 2026; 5 Oct is a Monday (day 1), 4 Oct a Sunday.
+const MONDAY = '2026-10-05'
 
 beforeAll(async () => {
   p = await createPeopleHarness()
@@ -258,6 +258,13 @@ describe('who may read and write the timetable', () => {
     expect(
       mine.body.teachers.every((t) => Object.keys(t).sort().join() === 'designation,employeeId,id,name,subjectIds'),
     ).toBe(true)
+    // Names only: no designation, and only the subjects they teach in this class.
+    expect(mine.body.teachers.every((t) => t.designation === null)).toBe(true)
+    for (const t of mine.body.teachers) {
+      expect(t.subjectIds.every((s) => mine.body.slots.some((l) => l.teacherId === t.id && l.subjectId === s))).toBe(
+        true,
+      )
+    }
     expect((await parent.get(`/api/v1/timetable/sections/${otherSection}`)).status).toBe(403)
   })
 
@@ -347,7 +354,7 @@ describe('substitutions', () => {
       [p.staffIds.otherTeacher, false],
     ])
     expect(
-      (await admin.get<FreeTeacher[]>(`/api/v1/timetable/free-teachers?date=2026-09-13&period=1&subjectId=${MAT}`))
+      (await admin.get<FreeTeacher[]>(`/api/v1/timetable/free-teachers?date=2026-10-04&period=1&subjectId=${MAT}`))
         .body,
     ).toEqual([])
   })
@@ -395,10 +402,32 @@ describe('substitutions', () => {
     expect((await post({})).status).toBe(409) // the head already covers period 1
     expect((await post({ substituteId: p.staffIds.otherTeacher })).status).toBe(409) // it is his own lesson
     expect((await post({ substituteId: p.staffIds.teacher })).status).toBe(409) // away that day
-    expect((await post({ date: '2026-09-13' })).status).toBe(400)
+    expect((await post({ date: '2026-10-04' })).status).toBe(400)
     expect((await post({ date: '2027-04-05' })).status).toBe(400)
     expect((await post({ period: 6 })).status).toBe(404)
     expect((await post({ substituteId: office })).status).toBe(409)
+    // A real school assigns cover for today or later (only the demo school works on its fixed day in September).
+    expect((await post({ date: '2026-09-28', substituteId: p.staffIds.teacher })).status).toBe(400)
+  })
+
+  it('a teacher covering a class that day can’t be marked away, nor given a lesson over that cover', async () => {
+    const admin = await p.as('admin')
+    // The head covers 2-A Monday P1 on MONDAY. Give him a lesson on Monday P3, then try to cover it that day.
+    const put = (body: unknown) => write<{ error: { message: string } }>(admin, 'PUT', '/api/v1/timetable/cells', body)
+    expect((await put({ cells: [cell(p.sections.own, 1, 3, ENG, head)], clear: [] })).status).toBe(200)
+    const cover = await write<{ error: { message: string } }>(admin, 'POST', '/api/v1/timetable/substitutions', {
+      date: MONDAY,
+      sectionId: p.sections.own,
+      period: 3,
+      substituteId: p.staffIds.otherTeacher,
+    })
+    expect(cover.status).toBe(409)
+    expect(cover.body.error.message).toMatch(/covering another class that day/)
+    expect((await put({ cells: [], clear: [{ sectionId: p.sections.own, day: 1, period: 3 }] })).status).toBe(200)
+    // A weekly lesson at Monday P1 for the head would double-book him on MONDAY, where he covers 2-A.
+    const lesson = await put({ cells: [cell(p.sections.own, 1, 1, ENG, head)], clear: [] })
+    expect(lesson.status).toBe(409)
+    expect(lesson.body.error.message).toMatch(/covering a class in Mon P1/)
   })
 
   it('the substitute’s week shows the cover; the teacher away sees who covers her', async () => {
@@ -421,11 +450,11 @@ describe('substitutions', () => {
     expect(mine.body.teachers.map((t) => t.id)).toContain(head)
     // Outside the range there is nothing.
     const later = await teacher.get<TeacherTimetable>(
-      `/api/v1/timetable/teachers/${p.staffIds.teacher}?from=2026-09-15&to=2026-09-20`,
+      `/api/v1/timetable/teachers/${p.staffIds.teacher}?from=2026-10-06&to=2026-10-11`,
     )
     expect(later.body.substitutions).toEqual([])
     expect(
-      (await teacher.get(`/api/v1/timetable/teachers/${p.staffIds.teacher}?from=2026-09-15&to=2026-12-31`)).status,
+      (await teacher.get(`/api/v1/timetable/teachers/${p.staffIds.teacher}?from=2026-10-06&to=2026-12-31`)).status,
     ).toBe(400)
   })
 

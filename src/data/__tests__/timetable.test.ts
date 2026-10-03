@@ -28,7 +28,8 @@ import { userFromMe, useSession } from '@/store/session'
 import { useTimetableCache } from '@/store/timetableCache'
 import { clearCachesOnSessionChange, queryClient } from '@/data/queryClient'
 import { createTimetableApi } from '@/data/timetable/api'
-import { loadFreeTeachers, loadMyTimetable, loadSchoolTimetable, timetableKeys } from '@/data/timetable/loaders'
+import { loadFreeTeachers, loadMyTimetable, loadSchoolTimetable, thisMonday, timetableKeys } from '@/data/timetable/loaders'
+import { timetableTodayIso } from '@/data/timetable/read'
 import { apiActions } from '@/data/timetable/actions'
 
 const U = (n: number) => `0199b000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -313,6 +314,14 @@ describe('sessions', () => {
     signInServer('admin', U(99), 'real-school')
     expect(useTimetableCache.getState().loaded.school).toBe(false)
     expect(Object.keys(useTimetableCache.getState().slots)).toEqual([])
+  })
+
+  it('"today" is the demo’s fixed day for the demo school and the real date in India for a real school', () => {
+    signInServer('admin', 'stf-ramesh')
+    expect(timetableTodayIso(new Date('2026-10-03T20:00:00Z'))).toBe('2026-09-10')
+    signInServer('admin', U(99), 'real-school')
+    expect(timetableTodayIso(new Date('2026-10-03T20:00:00Z'))).toBe('2026-10-04') // 1:30 am IST on the 4th
+    expect(thisMonday('2026-10-04')).toBe('2026-09-28')
   })
 
   it('a real school’s staff are known by their staff id, never matched to the demo’s people', () => {

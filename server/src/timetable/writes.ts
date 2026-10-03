@@ -29,6 +29,17 @@ const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** "Thu P6": a cell's name in audit entries and messages. */
 export const cellName = (c: { day: number; period: number }) => `${DAY[c.day]} P${c.period}`
 
+/**
+ * Cover is assigned and sent for today or later. The demo school alone works on its fixed day (10 Sep 2026, in the
+ * past), so its demo flows keep working.
+ */
+export async function refusePastDate(scope: SchoolScope, date: string, clock: Clock): Promise<void> {
+  if (date >= clock.todayIST()) return
+  const { rows } = await scope.tx.execute<{ is_demo: boolean }>(sql`SELECT is_demo FROM schools`)
+  if (rows[0]?.is_demo) return
+  throw new AppError('bad_request', 'That date has passed. Choose today or a later date.')
+}
+
 /** One timetable write at a time per school. */
 export const lockTimetable = (scope: SchoolScope) => lockSeries(scope, 'timetable')
 
@@ -66,7 +77,12 @@ export interface CellsResult {
 }
 
 /** Writes and clears cells in one save, refusing any clash the save would make. */
-export async function saveCells(scope: SchoolScope, year: CurrentYear, body: CellsBody): Promise<CellsResult> {
+export async function saveCells(
+  scope: SchoolScope,
+  year: CurrentYear,
+  body: CellsBody,
+  today: string,
+): Promise<CellsResult> {
   const { tx } = scope
   if (duplicateCells(body.cells).length) throw new AppError('bad_request', 'A period appears twice in one save.')
   await lockTimetable(scope)
@@ -88,6 +104,22 @@ export async function saveCells(scope: SchoolScope, year: CurrentYear, body: Cel
   const touched: CellKey[] = [...body.cells, ...body.clear]
   const clashes = findClashes(next, touched)
   if (clashes.length) throw clashError(clashes)
+  // A new lesson must not land on a teacher's cover already assigned for an upcoming date of that weekday.
+  if (cells.length) {
+    const wanted = cells.map((c) => sql`(${c.teacherId}::uuid, ${c.day}::int, ${c.period}::smallint)`)
+    const { rows: covering } = await tx.execute<{ teacher: string; day: number; period: number }>(sql`
+      SELECT substitute_id AS teacher, extract(isodow FROM on_date)::int AS day, period FROM substitutions
+       WHERE on_date >= ${today}::date
+         AND (substitute_id, extract(isodow FROM on_date)::int, period) IN (${sql.join(wanted, sql`, `)})
+       LIMIT 1`)
+    const hit = covering[0]
+    if (hit) {
+      throw new AppError(
+        'conflict',
+        `That teacher is covering a class in ${cellName({ day: Number(hit.day), period: Number(hit.period) })} on an upcoming date. Remove that cover first.`,
+      )
+    }
+  }
 
   const key = (c: CellKey) => `${c.sectionId}|${c.day}|${c.period}`
   const touchedKeys = new Set(touched.map(key))
@@ -186,6 +218,7 @@ export async function assignSubstitute(
   if (body.date < year.startsOn || body.date > year.endsOn) {
     throw new AppError('bad_request', `Choose a date in the ${year.label} academic year.`)
   }
+  await refusePastDate(scope, body.date, ctx.clock)
   await lockTimetable(scope)
   await requireSection(scope, year.id, body.sectionId)
   const { rows: lessons } = await tx.execute<{ subject_id: string; teacher_id: string }>(sql`
@@ -206,12 +239,18 @@ export async function assignSubstitute(
      WHERE on_date = ${body.date}::date AND period = ${body.period} AND substitute_id = ${body.substituteId}
        AND NOT (section_id = ${body.sectionId})
     UNION ALL
-    SELECT 'away' FROM substitutions WHERE on_date = ${body.date}::date AND absent_teacher_id = ${body.substituteId}`)
+    SELECT 'away' FROM substitutions WHERE on_date = ${body.date}::date AND absent_teacher_id = ${body.substituteId}
+    UNION ALL
+    SELECT 'absent_covers' FROM substitutions WHERE on_date = ${body.date}::date AND substitute_id = ${lesson.teacher_id}`)
   const why = busy[0]?.why
   if (why === 'teaching') throw new AppError('conflict', 'That teacher has their own class in this period.')
   if (why === 'covering')
     throw new AppError('conflict', 'That teacher is already covering another class in this period.')
   if (why === 'away') throw new AppError('conflict', 'That teacher is away that day.')
+  // The other way round: the lesson's teacher can't be away that day while covering someone else that day.
+  if (why === 'absent_covers') {
+    throw new AppError('conflict', 'This lesson’s teacher is covering another class that day. Remove that cover first.')
+  }
 
   const { rows: existing } = await tx.execute<{ id: string; substitute_id: string }>(sql`
     SELECT id, substitute_id FROM substitutions
@@ -282,8 +321,11 @@ export async function markNotified(
     absent: string
   }>(sql`
     WITH sent AS (
-      UPDATE substitutions SET notified_at = ${now.toISOString()}::timestamptz
-       WHERE on_date = ${date}::date AND notified_at IS NULL
+      -- Only cover whose substitute can be reached (a phone or an email); the rest stay "not sent".
+      UPDATE substitutions sub SET notified_at = ${now.toISOString()}::timestamptz
+       WHERE sub.on_date = ${date}::date AND sub.notified_at IS NULL
+         AND EXISTS (SELECT 1 FROM staff st WHERE st.school_id = sub.school_id AND st.id = sub.substitute_id
+                        AND (st.phone IS NOT NULL OR st.email IS NOT NULL))
       RETURNING substitute_id, absent_teacher_id, section_id, subject_id, period
     )
     SELECT sent.substitute_id, sub.name, sub.phone, sub.email, sent.period,

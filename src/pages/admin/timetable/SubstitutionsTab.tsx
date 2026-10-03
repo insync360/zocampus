@@ -12,7 +12,8 @@ import {
   schoolSections,
   sectionLabel,
   subjectShort,
-  TODAY_ISO,
+  getStaffLeaveForCover,
+  getTimetableToday,
   type TimetableSlot,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
@@ -26,7 +27,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { isoOf, teacherName } from './plan'
 
-const dayLabel = (iso: string) => (iso === TODAY_ISO ? 'Today' : formatDate(parseISODate(iso)))
+const dayLabel = (iso: string) => (iso === getTimetableToday() ? 'Today' : formatDate(parseISODate(iso)))
 
 /** School days from `from` to `to` (inclusive), skipping Sundays. */
 function schoolDays(from: string, to: string) {
@@ -37,7 +38,9 @@ function schoolDays(from: string, to: string) {
 
 /** Cover for teachers who are away: who's away and their periods · free teachers for a period · the day's substitutions. */
 export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: string) => void }) {
-  const data = useLiveData()
+  // The demo's fixed day, or a real school's real date.
+  const TODAY_ISO = getTimetableToday()
+  useLiveData()
   const userName = useSession((s) => s.currentUser?.name ?? 'Office')
   const { assignSubstitute, removeSubstitute, notifySubstitutes } = useTimetableActions()
   const [busy, setBusy] = useState(false)
@@ -66,7 +69,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
   // Upcoming days with approved staff leave, for quick picking.
   const leaveDays = [
     ...new Set(
-      data.leaveRequests
+      getStaffLeaveForCover()
         .filter((l) => l.status === 'approved' && l.to >= TODAY_ISO)
         .flatMap((l) => schoolDays(l.from < TODAY_ISO ? TODAY_ISO : l.from, l.to)),
     ),
@@ -362,9 +365,16 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
               <Button
                 disabled={!unsent.length || busy}
                 onClick={async () => {
-                  const people = new Set(unsent.map((s) => s.substituteId)).size
-                  if (!(await run(() => notifySubstitutes(date), 'Teachers not notified'))) return
-                  toast.success('Teachers notified', { description: `${people} ${people === 1 ? 'substitute' : 'substitutes'} · ${unsent.length} ${unsent.length === 1 ? 'period' : 'periods'} · app and WhatsApp` })
+                  let sent: Awaited<ReturnType<typeof notifySubstitutes>> = null
+                  if (!(await run(async () => (sent = await notifySubstitutes(date)), 'Teachers not notified'))) return
+                  // In an API session the server's count: substitutes with no phone or email stay "Not sent".
+                  const people = sent ? (sent as { substitutes: number }).substitutes : new Set(unsent.map((s) => s.substituteId)).size
+                  const periods = sent ? (sent as { periods: number }).periods : unsent.length
+                  if (!periods) {
+                    toast.error('Teachers not notified', { description: 'None of these substitutes has a phone or email on School OS.' })
+                    return
+                  }
+                  toast.success('Teachers notified', { description: `${people} ${people === 1 ? 'substitute' : 'substitutes'} · ${periods} ${periods === 1 ? 'period' : 'periods'} · ${sent ? 'WhatsApp or email' : 'app and WhatsApp'}` })
                 }}
               >
                 <BellRing />

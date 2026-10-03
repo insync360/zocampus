@@ -343,8 +343,9 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 export function settingsProblems(s: TimetableSettingsBody): string[] {
   const problems: string[] = []
   const n = s.periodsPerDay
-  if (!Number.isInteger(n) || n < 1 || n > MAX_PERIODS)
-    problems.push(`Choose between 1 and ${MAX_PERIODS} periods a day.`)
+  // At least two: lunch comes after one of them.
+  if (!Number.isInteger(n) || n < 2 || n > MAX_PERIODS)
+    problems.push(`Choose between 2 and ${MAX_PERIODS} periods a day.`)
   if (s.bells.length !== n || s.bells.some((b, i) => b.period !== i + 1))
     problems.push(`There must be one timing for each of the ${n} periods.`)
   if (!Number.isInteger(s.lunchAfter) || s.lunchAfter < 1 || s.lunchAfter >= n)

@@ -438,7 +438,12 @@ export async function loadSchool(
         })),
       )
     }
-    if (data.subjectTeachers.length) {
+    const [{ mapped } = { mapped: 0 }] = await tx
+      .select({ mapped: count() })
+      .from(subjectTeachers)
+      .where(sql`${subjectTeachers.sectionId} IN (SELECT id FROM sections WHERE academic_year_id = ${currentYearId})`)
+    // Likewise the subject teachers: only into a year that has none, so mappings the office removed stay removed.
+    if (data.subjectTeachers.length && !mapped) {
       await tx
         .insert(subjectTeachers)
         .values(
@@ -449,7 +454,6 @@ export async function loadSchool(
             teacherId: id('staff', m.teacherKey),
           })),
         )
-        // A re-seed keeps the office's own choices.
         .onConflictDoNothing()
     }
 

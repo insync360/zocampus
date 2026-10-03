@@ -38,6 +38,7 @@ import {
   schoolTimetableLoaded,
   staffFromTimetable,
   timetableLoaded,
+  timetableTodayIso,
   type TimetableView,
 } from '@/data/timetable/read'
 import { TODAY, TODAY_ISO, NOW_TIME, bellSchedule, calendarEvents, holidayNames, lunchBreak, sections, subjects, routes } from './data/school'
@@ -2046,6 +2047,12 @@ export function countTimetableClashes(): number {
   return keys.length - new Set(keys).size
 }
 
+/** The timetable's "today": the demo's fixed day, or a real school's real date (Substitutions works from it). */
+export const getTimetableToday = (): string => timetableTodayIso()
+
+/** Staff leave the Substitutions tab covers: the demo's (mock) leave, none for a real school until leave moves to the API. */
+export const getStaffLeaveForCover = () => (api() && !demoFallback() ? [] : live().leaveRequests)
+
 export interface TeacherAway {
   teacher: ConsoleStaff
   kind: 'leave' | 'absent'
@@ -2065,8 +2072,8 @@ export function getTeachersAway(iso: string): TeacherAway[] {
     const periods = tt().timetable.filter((t) => t.teacherId === staffId && t.day === day).sort((a, b) => a.period - b.period)
     out.set(staffId, { teacher, kind, note, periods })
   }
-  for (const l of live().leaveRequests) if (l.status === 'approved' && l.from <= iso && iso <= l.to) add(l.staffId, 'leave', `${l.type} · ${l.reason}`)
-  if (iso === TODAY_ISO) {
+  for (const l of getStaffLeaveForCover()) if (l.status === 'approved' && l.from <= iso && iso <= l.to) add(l.staffId, 'leave', `${l.type} · ${l.reason}`)
+  if (iso === getTimetableToday()) {
     for (const r of live().staffToday) {
       if (r.status !== 'absent' && r.status !== 'leave') continue
       const entry = live().staffAttendanceEntries.find((e) => e.staffId === r.staffId && e.date === iso)

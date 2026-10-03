@@ -182,6 +182,13 @@ describe('timetable settings', () => {
     expect(settingsProblems({ ...DEFAULT_TIMETABLE_SETTINGS, lunchAfter: 8 })).toContain(
       'Lunch must come after one of periods 1 to 7.',
     )
+    expect(
+      settingsProblems({
+        ...DEFAULT_TIMETABLE_SETTINGS,
+        periodsPerDay: 1,
+        bells: DEFAULT_TIMETABLE_SETTINGS.bells.slice(0, 1),
+      }),
+    ).toContain('Choose between 2 and 12 periods a day.')
     expect(settingsProblems({ ...DEFAULT_TIMETABLE_SETTINGS, workingDays: [1, 1] })).toContain(
       'Each working day can be listed once.',
     )
