@@ -16,6 +16,9 @@ import {
   type TimetableSlot,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { useTimetableActions } from '@/data/timetable/actions'
+import { useSubstitutionDayLoader } from '@/data/timetable/loaders'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Avatar, EmptyState, SectionCard, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,9 +39,8 @@ function schoolDays(from: string, to: string) {
 export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: string) => void }) {
   const data = useLiveData()
   const userName = useSession((s) => s.currentUser?.name ?? 'Office')
-  const assignSubstitute = useDataStore((s) => s.assignSubstitute)
-  const removeSubstitute = useDataStore((s) => s.removeSubstitute)
-  const notifySubstitutes = useDataStore((s) => s.notifySubstitutes)
+  const { assignSubstitute, removeSubstitute, notifySubstitutes } = useTimetableActions()
+  const [busy, setBusy] = useState(false)
   const recordStaffAttendance = useDataStore((s) => s.recordStaffAttendance)
   const [date, setDate] = useState(TODAY_ISO)
   const [picked, setPicked] = useState<{ date: string; sectionId: string; period: number } | null>(null)
@@ -55,6 +57,8 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
     periods.find(({ p }) => !getSubstitution(date, p.sectionId, p.period)) ||
     periods[0]
   const currentSub = current ? getSubstitution(date, current.p.sectionId, current.p.period) : undefined
+  // In an API session the date's substitutions and the free teachers come from the API (which ranks them).
+  const { freeLoading } = useSubstitutionDayLoader(date, current ? { period: current.p.period, subjectId: current.p.subjectId } : undefined)
   const free = current ? getFreeTeachers(date, current.p.period, current.p.subjectId) : []
   const shownFree = showAll ? free : free.slice(0, 8)
   const unsent = subs.filter((s) => !s.notified)
@@ -76,9 +80,27 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
     setShowAll(false)
   }
 
-  function assign(substituteId: string) {
+  /** Runs a write; on failure says why and returns false. One at a time. */
+  async function run(write: () => Promise<unknown>, failed: string) {
+    setBusy(true)
+    try {
+      await write()
+      return true
+    } catch (error) {
+      toast.error(failed, { description: actionErrorMessage(error) })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function assign(substituteId: string) {
     if (!current) return
-    assignSubstitute({ date, sectionId: current.p.sectionId, period: current.p.period, subjectId: current.p.subjectId, absentTeacherId: current.absentId, substituteId })
+    const ok = await run(
+      () => assignSubstitute({ date, sectionId: current.p.sectionId, period: current.p.period, subjectId: current.p.subjectId, absentTeacherId: current.absentId, substituteId }),
+      'Substitute not assigned',
+    )
+    if (!ok) return
     toast.success('Substitute assigned', {
       description: `${teacherName(substituteId)} · ${sectionLabel(current.p.sectionId)} ${subjectShort(current.p.subjectId)} · Period ${current.p.period} · ${dayLabel(date)}`,
     })
@@ -246,8 +268,9 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => {
-                        removeSubstitute(currentSub.id)
+                      disabled={busy}
+                      onClick={async () => {
+                        if (!(await run(() => removeSubstitute(currentSub.id), 'Substitute not removed'))) return
                         toast.success('Substitute removed', { description: `${sectionLabel(currentSub.sectionId)} · Period ${currentSub.period} needs cover again` })
                       }}
                     >
@@ -255,7 +278,9 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                     </Button>
                   </div>
                 )}
-                {free.length ? (
+                {freeLoading ? (
+                  <p className="px-4 py-3 text-sm text-ink3">Finding free teachers…</p>
+                ) : free.length ? (
                   <ul className="flex flex-col divide-y divide-line">
                     {shownFree.map((f) => (
                       <li key={f.teacher.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
@@ -274,7 +299,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                               Same subject
                             </StatusPill>
                           )}
-                          <Button size="sm" variant="outline" onClick={() => assign(f.teacher.id)} aria-label={`Assign ${f.teacher.name}`}>
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => assign(f.teacher.id)} aria-label={`Assign ${f.teacher.name}`}>
                             Assign
                           </Button>
                         </span>
@@ -316,9 +341,10 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                         size="icon"
                         variant="ghost"
                         className="size-7"
+                        disabled={busy}
                         aria-label={`Remove ${teacherName(s.substituteId)} from period ${s.period}`}
-                        onClick={() => {
-                          removeSubstitute(s.id)
+                        onClick={async () => {
+                          if (!(await run(() => removeSubstitute(s.id), 'Substitute not removed'))) return
                           toast.success('Substitute removed', { description: `${sectionLabel(s.sectionId)} · Period ${s.period} needs cover again` })
                         }}
                       >
@@ -334,10 +360,10 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
             <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
               <span className="text-xs text-ink3">{unsent.length ? `${unsent.length} not sent yet` : subs.length ? 'Everyone has been told' : ''}</span>
               <Button
-                disabled={!unsent.length}
-                onClick={() => {
+                disabled={!unsent.length || busy}
+                onClick={async () => {
                   const people = new Set(unsent.map((s) => s.substituteId)).size
-                  notifySubstitutes(date)
+                  if (!(await run(() => notifySubstitutes(date), 'Teachers not notified'))) return
                   toast.success('Teachers notified', { description: `${people} ${people === 1 ? 'substitute' : 'substitutes'} · ${unsent.length} ${unsent.length === 1 ? 'period' : 'periods'} · app and WhatsApp` })
                 }}
               >

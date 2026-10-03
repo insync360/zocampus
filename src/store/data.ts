@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { usePeopleCache } from './peopleCache'
+import { useTimetableCache } from './timetableCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1493,5 +1494,6 @@ export const useDataStore = create<DataState>()((set, get) => ({
  */
 export function useLiveData() {
   usePeopleCache()
+  useTimetableCache()
   return useDataStore()
 }

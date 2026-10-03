@@ -238,6 +238,7 @@ over the rest of the event (`beforeSend`).
   module rule (see "The platform console and the school lifecycle"). **0008_onboarding** adds the platform's
   per-school settings columns, `holidays`, `message_templates`, `number_series`, `school_setup_steps`, platform-made
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
+  **0012_timetable** adds the timetable tables (see "Timetable and substitutions").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -764,6 +765,63 @@ and their tables in `UNDOABLE_TABLES`; no change to the import tables.
 **Trying it locally:** `docs/backend/import-samples/README.md` (ports, sign-in, and sample sheets with deliberate
 errors).
 
+## Timetable and substitutions (Prompt 12; PRD ATT-7)
+
+The week, its settings, who teaches each subject in each section, and cover for teachers who are away, under
+`/api/v1/timetable`. The contract and the pure rules (clashes, free teachers, settings) are `shared/timetable.ts`;
+routes `src/routes/timetable.ts` (zod schemas in `timetable-schemas.ts`), queries in `src/timetable/` (`read.ts`,
+`writes.ts`), which take a `SchoolScope`. Lessons belong to the current academic year.
+
+| Endpoint                               | Permission                           | What                                                                                                                      |
+| -------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET /timetable`                       | `academics.view`, whole-school roles | `SchoolTimetable`: settings (defaults until saved), bells, sections, subjects, teachers, lessons, subject teachers, cover |
+| `GET /timetable/sections/:id`          | `academics.view` + scope             | one section's week; a parent only through a child enrolled in it, and without cover arrangements                          |
+| `GET /timetable/me`                    | `academics.view` + own record        | the signed-in teacher's week, the cover she gives or gets (`from`/`to`, at most 62 days) and the lessons she covers       |
+| `GET /timetable/teachers/:id`          | `academics.view` + scope             | the same for any teacher (a teacher: only herself)                                                                        |
+| `GET /timetable/substitutions?date=`   | `academics.view`, whole-school roles | a date's substitutions                                                                                                    |
+| `GET /timetable/free-teachers`         | `academics.view`, whole-school roles | `date`, `period`, `subjectId`: teachers free then, same subject first, then the lowest load (week + cover that day)       |
+| `PUT /timetable/cells`                 | `timetable.edit`                     | `{ cells, clear }` in one save (a swap is one save); a clash is `409 timetable_clash` with the clashes in `details`       |
+| `PUT /timetable/subject-teachers`      | `timetable.edit`                     | `{ sectionId, subjectId, teacherId }`; `teacherId: null` removes the mapping                                              |
+| `PUT /timetable/settings`              | `timetable.edit`                     | periods, timings, lunch, working days; `400` with the problems when they don't add up                                     |
+| `POST /timetable/substitutions`        | `timetable.edit`                     | `{ date, sectionId, period, substituteId }`; replaces the lesson's earlier substitute that day; 201                       |
+| `DELETE /timetable/substitutions/:id`  | `timetable.edit`                     | removes one                                                                                                               |
+| `POST /timetable/substitutions/notify` | `timetable.edit`                     | `{ date }`: marks the date's unsent substitutions sent and tells each substitute once, through the message gateway        |
+
+- **`timetable.edit`** is a fixed action for the admin that also needs the school's Academics edit (teachers edit
+  Academics for their classes' syllabus and homework, never the week). Reads use `academics.view` and its scope.
+- **Clashes** are refused three times: the console as you edit, the API on every save (`findClashes` over the week the
+  save would leave, under a per-school advisory lock, so two saves can't both pass), and the database (a unique
+  index on `academic_year_id, teacher_id, day, period`, mapped to the same 409). Only clashes involving the saved
+  cells are reported, so an old problem elsewhere never blocks an unrelated edit. A lesson's teacher must be teaching
+  staff who hasn't left; a period must be inside the settings' school day.
+- **Substitutes** must be teachers who are free then: not teaching that period, not already covering it (also a unique
+  index), and not away that day (covered themselves). The subject and the teacher away are copied from the lesson when
+  assigned. Sundays and dates outside the current academic year are refused. Leave and staff check-ins are still
+  session-only in the app (Prompt 14 moves them), so the API's "away" is "being covered that day"; the app removes the
+  people it knows are away from the free list.
+- **Notify teachers** commits the "sent" marks, the audit entry and the idempotency record, then hands one message per
+  substitute (purpose `substitution`: WhatsApp to their phone, else email) to `messaging.gateway`, which applies the
+  school's channels (WhatsApp off falls back to email), cap and UAT whitelist and logs each send in `message_log`. A
+  gateway failure after the commit is logged and reported; the marks stay (follow-up: an outbox job, with push, in
+  Prompts 15 and 21).
+- **Writes** are one transaction each with an idempotency key and an audit entry: `timetable.cells_saved` (one per
+  section, cells keyed "Thu P6"), `timetable.subject_teacher_set`, `timetable.settings_saved`, `substitution.assigned`,
+  `substitution.removed`, `substitution.notified`.
+- **Times:** lessons carry their times from the school's bell schedule (`bell_periods`), else the builder's settings.
+  The settings' timings shape the builder's grid only.
+
+**Migration 0012** adds `timetable_settings` (one row per school and year), `subject_teachers`, `timetable_slots` and
+`substitutions`, school tables with forced RLS and `school_id`-leading indexes that the leak suite covers
+(`leak/timetable-fixture.ts`); adds `substitution` to `message_log.purpose`; and replaces `reset_training_sandbox` so a
+sandbox reset deletes the lessons, subject teachers and substitutions with the staff they name (the settings stay with
+the structure). The seed's `--reset` and the demo reset delete all four (`RESET_ORDER`).
+
+**In the app** (`docs/backend/ui-migration-pattern.md`): `src/data/timetable/*` and `src/store/timetableCache.ts`. The
+readers keep their names (`getSectionTimetable`, `getTodayPeriods` with the day's substitutes, `getTeacherTimetable`,
+`getSubstitutions`, `getFreeTeachers` …) and read the cache in a real session: `/admin/timetable` (all tabs), Teacher
+Today's periods, parent Learning → Timetable, staff Me → Timetable and the print timetable. A real school with no
+timetable reads as empty (never the demo's week) and its screens show their empty states with the next step.
+
 ## The platform console and the school lifecycle (Prompt 7; PRD PLAT-2, PLAT-3, PLAT-8, PLAT-9)
 
 **The state machine** is `shared/lifecycle.ts`: Draft → Setup → UAT → Handover → Live, Live ⇄ Suspended, and any
@@ -892,7 +950,9 @@ profile reads and saves the `schools` row and `settings.profile`. Both audited (
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,
 306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections (of 2026-27),
 179 office notes, 160 health records and 640 student document rows (Prompt 9),
-10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students, Draft with a ₹10,000
+10 subjects and the 8-period bell schedule, and the sample sections' week from the mock (192 lessons, 38 subject
+teachers; Priya teaches 10-A Maths in period 6 on Thursdays; Prompt 12). A re-seed loads the week only into a year that
+has none, so the office's own edits stay; `--reset` and the demo reset load it again. Test School B has no timetable. It also loads **Test School B** (`test-school-b`, 20 students, Draft with a ₹10,000
 monthly plan and no admin, so the console's Setup → UAT shows its reason), a second school to test leaks against.
 Aarambh is the demo school (`is_demo`). A re-seed never changes a school's lifecycle state or demo flag (both are set
 when the row is created); the lifecycle moves only through the console. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the

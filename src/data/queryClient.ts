@@ -4,6 +4,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { usePeopleCache } from '@/store/peopleCache'
+import { useTimetableCache } from '@/store/timetableCache'
 import { useSession } from '@/store/session'
 
 /** Retry a failed load once, but never a refusal (4xx): asking again gets the same answer. */
@@ -44,5 +45,6 @@ export function clearCachesOnSessionChange(): void {
     void queryClient.cancelQueries()
     queryClient.clear()
     usePeopleCache.getState().reset()
+    useTimetableCache.getState().reset()
   })
 }

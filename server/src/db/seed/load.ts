@@ -13,6 +13,7 @@ import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-sche
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
+import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
 import { seedId } from './ids'
@@ -415,6 +416,43 @@ export async function loadSchool(
         })
     }
 
+    // The timetable (Prompt 12). Loaded only into a year that has none yet: once the office edits the week its lessons
+    // have new ids, so a re-seed keeps the school's own timetable (like its permission table); --reset (above) emptied
+    // it, so a reset loads the seed's week again.
+    const [{ placed } = { placed: 0 }] = await tx
+      .select({ placed: count() })
+      .from(timetableSlots)
+      .where(sql`${timetableSlots.academicYearId} = ${currentYearId}`)
+    if (data.timetableSlots.length && !placed) {
+      await tx.insert(timetableSlots).values(
+        data.timetableSlots.map((l) => ({
+          id: id('lesson', `${current.label}:${l.sectionKey}:${l.day}:${l.period}`),
+          schoolId,
+          academicYearId: currentYearId,
+          sectionId: sectionId(l.sectionKey),
+          day: l.day,
+          period: l.period,
+          subjectId: id('subject', l.subjectKey),
+          teacherId: id('staff', l.teacherKey),
+          room: l.room ?? null,
+        })),
+      )
+    }
+    if (data.subjectTeachers.length) {
+      await tx
+        .insert(subjectTeachers)
+        .values(
+          data.subjectTeachers.map((m) => ({
+            schoolId,
+            sectionId: sectionId(m.sectionKey),
+            subjectId: id('subject', m.subjectKey),
+            teacherId: id('staff', m.teacherKey),
+          })),
+        )
+        // A re-seed keeps the office's own choices.
+        .onConflictDoNothing()
+    }
+
     const counts = await countRows(tx)
     // Append-only: every load leaves its own entry.
     await tx.insert(t.auditLog).values({
@@ -442,6 +480,11 @@ const RESET_ORDER = [
   importRecords,
   importRows,
   importBatches,
+  // The timetable (Prompt 12) refers to sections, subjects, staff and the year.
+  substitutions,
+  timetableSlots,
+  subjectTeachers,
+  timetableSettings,
   // Sign-in (Prompt 5): who is who in the school. The people (users) are platform-level and stay; the seed's demo
   // users are linked again after a reset.
   staffInvites,

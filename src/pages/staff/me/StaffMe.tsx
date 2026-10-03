@@ -4,6 +4,8 @@ import { getStaff, getSubject, getTeacherTimetable, sectionLabel, sections } fro
 import { useLiveData, useSession } from '@/store'
 import { Avatar, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import PlaceholderPage from '@/pages/PlaceholderPage'
+import { LoadGate } from '@/data/LoadGate'
+import { useMyTimetableLoader } from '@/data/timetable/loaders'
 import { ClaimsTab } from './ClaimsTab'
 import { LeaveTab } from './LeaveTab'
 import { MyTimetable } from './MyTimetable'
@@ -15,7 +17,15 @@ type Tab = (typeof TABS)[number]
 /** /staff/me (?tab=leave|payslips|claims|timetable): the signed-in staff member's profile, leave, pay, claims and week. */
 export default function StaffMe() {
   const role = useSession((s) => s.currentRole)
-  return role === 'teacher' || role === 'staff' ? <MePage /> : <PlaceholderPage />
+  // A teacher's week comes from the API in a real session (whether to show the Timetable tab depends on it).
+  const timetable = useMyTimetableLoader()
+  return role === 'teacher' || role === 'staff' ? (
+    <LoadGate loader={timetable}>
+      <MePage />
+    </LoadGate>
+  ) : (
+    <PlaceholderPage />
+  )
 }
 
 function MePage() {

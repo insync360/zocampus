@@ -189,6 +189,19 @@ describe('withLevel (the Settings table’s rule)', () => {
   })
 })
 
+describe('can(): the timetable (Prompt 12)', () => {
+  it('only the office edits the timetable: teachers edit Academics for their classes, never the week', () => {
+    const roles = SCHOOL_ROLES.filter((r) => can(principal(r), 'timetable.edit'))
+    expect(roles).toEqual(['admin'])
+    expect(can(principal('teacher'), 'academics.edit')).toBe(true)
+  })
+
+  it('switches off with the school’s Academics edit for the admin', () => {
+    const noEdit = { modules: { ...principal('admin').modules, aca: ['view' as const] } }
+    expect(can(principal('admin', noEdit), 'timetable.edit')).toBe(false)
+  })
+})
+
 describe('can(): the student file actions (Prompt 9)', () => {
   it('give documents and office notes to the roles named, not to everyone with students.view', () => {
     const roles = (action: keyof typeof FIXED_ACTIONS) => SCHOOL_ROLES.filter((r) => can(principal(r), action))

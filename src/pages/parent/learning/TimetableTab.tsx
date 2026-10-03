@@ -18,9 +18,20 @@ import {
 } from '@/mock'
 import { EmptyState } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { LoadGate } from '@/data/LoadGate'
+import { useSectionTimetableLoader } from '@/data/timetable/loaders'
 
 /** The section's week: Mon–Sat columns × 8 periods, lunch as a shaded row, today highlighted, the current period marked "Now". */
 export function TimetableTab({ child }: { child: Student }) {
+  const loader = useSectionTimetableLoader(child.sectionId)
+  return (
+    <LoadGate loader={loader}>
+      <TimetableWeek child={child} />
+    </LoadGate>
+  )
+}
+
+function TimetableWeek({ child }: { child: Student }) {
   const t = useT('parentLearn')
   const c = useT('common')
   const navigate = useNavigate()

@@ -337,6 +337,9 @@ describe('resetting a sandbox', () => {
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',
+      'substitutions', // the timetable names the staff the reset deletes (0012)
+      'timetable_slots',
+      'subject_teachers',
       'student_notes',
       'student_health',
       'student_documents',
@@ -355,6 +358,7 @@ describe('resetting a sandbox', () => {
       'sections',
       'subjects',
       'bell_periods',
+      'timetable_settings', // the builder's school day stays with the structure
       'holidays',
       'message_templates',
       'number_series',

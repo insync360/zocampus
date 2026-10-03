@@ -76,7 +76,8 @@ follows the same steps, so screens barely change and demos still run offline. Th
 
 ## Known gaps after Prompt 9 (for the modules that follow)
 
-- A teacher's scope is her class-teacher sections until the timetable's subject assignments arrive (Prompt 12), so
+- A teacher's scope is still her class-teacher sections: Prompt 12 moved the timetable and its subject teachers but
+  did not widen the scope to the sections she teaches (a decision for the attendance and academics prompts), so
   `/staff/students` in an API session shows 10-A for Priya where the mock showed 10-A, 9-B and 8-A.
 - Add student offers the sections set up on the server (the demo has four); fee accounts for new students arrive with
   Fees (Prompts 16–20). Import from Excel works in an API session since Prompt 10 (`ServerImportDialog`, students and
@@ -86,3 +87,19 @@ follows the same steps, so screens barely change and demos still run offline. Th
 - Teacher remarks (`studentRemarks`) and certificates are still on the mock store.
 - Uploads from the browser to S3 need CORS on the bucket for the app's origin (infrastructure).
 - Remove `src/data/people/bridge.ts` once no screen reads people-keyed data from the mock.
+
+## The timetable (Prompt 12)
+
+- `src/data/timetable/*` and `src/store/timetableCache.ts` follow the steps above. The cache keeps lessons in the mock's
+  shape and ids (`tt-<section>-<day>-<period>`); for the demo school, sections, teachers and subjects keep the mock's
+  ids (subjects by code), so attendance and academics screens still on the mock agree with the timetable.
+- One accessor in `src/mock/index.ts` (`tt()`) decides what every timetable selector reads: the mock store in a
+  dev-switcher session; in an API session the cache once any timetable load has answered, before that the mock for
+  the demo school only, and **nothing** for any other school. New timetable readers must go through it.
+- A teacher's own week loads with `GET /timetable/me` (`useMyTimetableLoader`, gated in `StaffHome` and `StaffMe`), since
+  the app doesn't know its API staff id; real-school staff are known in the session by their staff id.
+- Actions (`useTimetableActions`) are async and refuse to send an id the cache doesn't know, so a mock id never reaches
+  the API. The builder only offers sections and teachers the API returned (the demo has its four sample sections).
+- Still on the mock: leave and staff check-ins (who is away; Prompt 14), the class plan of periods a week per subject
+  (`weeklyPlanFor`, matched to a real school's subjects by code), the fixed bell schedule rows of the parent and Me
+  grids, and the admin staff profile's and principal People's period counts outside a loaded timetable.
