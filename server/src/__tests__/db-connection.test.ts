@@ -3,7 +3,9 @@
 // against a fake server that answers the SSLRequest and completes (or fails) a real handshake with test-only
 // certificates in fixtures/tls (a throwaway CA; the server certificate names db.school-os.test and localhost).
 import { X509Certificate } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import net from 'node:net'
 import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +19,8 @@ import {
   describeDb,
   IAM_TOKEN_REUSE_MS,
   isAuthFailure,
+  isAuthFailureInChain,
+  passwordFromFile,
   readCaBundle,
   verifiedTls,
   withOptions,
@@ -130,6 +134,44 @@ const iamSettings: IamDbSettings = {
   caPath: RDS_BUNDLE,
   region: 'ap-south-1',
 }
+
+describe("passwordFromFile (the migrate step's re-minted IAM tokens)", () => {
+  it('reads the current password for every new connection, so a rotated token is picked up', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pwfile-'))
+    try {
+      const file = join(dir, 'token')
+      writeFileSync(file, 'token-1\n')
+      const password = passwordFromFile(file)
+      expect(await password()).toBe('token-1')
+      writeFileSync(file, 'token-2') // the script's refresher rotates it
+      expect(await password()).toBe('token-2')
+      writeFileSync(file, '  \n')
+      await expect(password()).rejects.toThrow(/is empty/)
+      rmSync(file)
+      await expect(password()).rejects.toThrow(/Cannot read the database password file/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('is what dbConnection uses for { file } passwords', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pwfile-'))
+    try {
+      writeFileSync(join(dir, 't'), 'from-file')
+      const connection = dbConnection({ ...iamSettings, kind: 'password', password: { file: join(dir, 't') } })
+      if (!('password' in connection) || typeof connection.password !== 'function') throw new Error('expected a fn')
+      expect(await connection.password()).toBe('from-file')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("finds a sign-in rejection anywhere in the cause chain (for the migrate step's hint)", () => {
+    const wrapped = new Error('Migration 0001 failed', { cause: new Error('x', { cause: { code: '28P01' } }) })
+    expect(isAuthFailureInChain(wrapped)).toBe(true)
+    expect(isAuthFailureInChain(new Error('boom'))).toBe(false)
+  })
+})
 
 describe('dbConnection', () => {
   it('passes a URL through unchanged (local development, CI, tests)', () => {

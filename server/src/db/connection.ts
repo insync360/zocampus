@@ -13,6 +13,7 @@
 // and the host name (rejectUnauthorized: true; node-postgres sets the TLS server name from the host): libpq's
 // verify-full. IAM connections send the token as a cleartext password, so TLS is not optional for them.
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import type { ConnectionOptions } from 'node:tls'
 import { Signer } from '@aws-sdk/rds-signer'
@@ -48,10 +49,13 @@ export interface IamDbSettings extends HostDbSettings {
   region: string
 }
 
-/** A password given at run time (the RDS master user, for the first migration only), over verified TLS. */
+/**
+ * A password given at run time, over verified TLS: a string (the RDS master user, for the first migration), or a
+ * file read again for every new connection (an IAM token the caller re-mints while the migration runs).
+ */
 export interface PasswordDbSettings extends HostDbSettings {
   kind: 'password'
-  password: string
+  password: string | { file: string }
 }
 
 /** What a pg.Pool (and pg-boss, which passes it to its own pg.Pool) needs to connect. */
@@ -222,9 +226,39 @@ export function dbConnection(settings: DbSettings, deps: ConnectionDeps = {}): D
     user: settings.user,
     ssl: verifiedTls(readCa(settings.caPath), servername),
   }
-  if (settings.kind === 'password') return { ...common, password: settings.password }
+  if (settings.kind === 'password') {
+    const { password } = settings
+    return { ...common, password: typeof password === 'string' ? password : passwordFromFile(password.file) }
+  }
   const provider = createTokenProvider({ signer: (deps.createSigner ?? defaultSigner)(settings) })
   return { ...common, password: provider, Client: clientDroppingRejectedTokens(provider.invalidate) }
+}
+
+/**
+ * A pg `password` function that reads the current password from a file for each new connection. The migrate step
+ * gets IAM tokens this way: scripts/deploy/migrate-remote.sh re-mints one into the file every few minutes, so a long
+ * migration never connects with an expired token, and this process never holds AWS credentials.
+ */
+export function passwordFromFile(file: string): () => Promise<string> {
+  return async () => {
+    let text: string
+    try {
+      text = await readFile(file, 'utf8')
+    } catch (error) {
+      throw new Error(`Cannot read the database password file ${file}`, { cause: error })
+    }
+    const password = text.trim()
+    if (!password) throw new Error(`The database password file ${file} is empty`)
+    return password
+  }
+}
+
+/** True when this error, or one in its `cause` chain, is Postgres rejecting the sign-in. */
+export function isAuthFailureInChain(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e && depth < 10; e = (e as { cause?: unknown }).cause, depth++) {
+    if (isAuthFailure(e)) return true
+  }
+  return false
 }
 
 function defaultSigner(settings: IamDbSettings): TokenSigner {

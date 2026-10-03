@@ -334,7 +334,13 @@ jobs:
           SHA: ${{ steps.release.outputs.sha }}
           TARGET: ${{ inputs.environment }}
           DB_TUNNEL_DOCUMENT: ${{ vars.DB_TUNNEL_DOCUMENT }}
+          # migrate.js (the release's code) runs as this unprivileged user, through sudo with an allowlisted
+          # environment, so it can't read this job's AWS credentials or OIDC request token (scripts/deploy/migrate-remote.sh).
+          MIGRATE_RUN_AS: school-os-migrate
         run: |
+          if ! id -u "$MIGRATE_RUN_AS" >/dev/null 2>&1; then
+            sudo useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$MIGRATE_RUN_AS"
+          fi
           status=0
           bash scripts/deploy/migrate-remote.sh "release/server-$SHA.tgz" "$TARGET" --as migrator || status=$?
           if [[ "$status" == 3 ]]; then

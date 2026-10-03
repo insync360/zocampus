@@ -71,6 +71,26 @@ describe('migrationSettings', () => {
     })
   })
 
+  it('takes the password from a file (re-minted IAM tokens), and wants exactly one of password and file', () => {
+    const result = migrationSettings(
+      { ...host, MIGRATION_DB_AUTH: 'password', MIGRATION_DB_USER: 'migrator', MIGRATION_DB_PASSWORD_FILE: '/t/token' },
+      false,
+    )
+    expect(result.settings).toMatchObject({ kind: 'password', user: 'migrator', password: { file: '/t/token' } })
+    expect(() =>
+      migrationSettings(
+        {
+          ...host,
+          MIGRATION_DB_AUTH: 'password',
+          MIGRATION_DB_USER: 'migrator',
+          MIGRATION_DB_PASSWORD: 'x',
+          MIGRATION_DB_PASSWORD_FILE: '/t/token',
+        },
+        false,
+      ),
+    ).toThrow(/exactly one is required/)
+  })
+
   it('takes the master password at run time for the first migration, and never echoes it', () => {
     const result = migrationSettings(
       { ...host, MIGRATION_DB_AUTH: 'password', MIGRATION_DB_USER: 'school_os_admin', MIGRATION_DB_PASSWORD: 'pw' },
@@ -96,7 +116,7 @@ describe('migrationSettings', () => {
 
     expect(() =>
       migrationSettings({ ...host, MIGRATION_DB_AUTH: 'password', MIGRATION_DB_USER: 'school_os_admin' }, false),
-    ).toThrow(/MIGRATION_DB_PASSWORD: is required/)
+    ).toThrow(/MIGRATION_DB_PASSWORD or MIGRATION_DB_PASSWORD_FILE: exactly one is required/)
     expect(() =>
       migrationSettings(
         { ...host, MIGRATION_DB_AUTH: 'iam', MIGRATION_DB_USER: 'migrator', DB_TUNNEL_HOST: '127.0.0.1' },

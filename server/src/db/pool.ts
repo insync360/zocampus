@@ -9,6 +9,10 @@ import { schema } from './schema'
 export type Database = NodePgDatabase<typeof schema>
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
+/** New-connection limits: the API fails fast when the database is down; the migrate step goes through an SSM tunnel. */
+export const APP_CONNECT_TIMEOUT_MS = 2_000
+export const MIGRATE_CONNECT_TIMEOUT_MS = 15_000
+
 /** Where to connect: a URL, or a connection from dbConnection() (RDS IAM tokens and verified TLS). */
 export type PoolTarget =
   { connectionString: string; connection?: never } | { connection: DbConnection; connectionString?: never }
@@ -40,7 +44,7 @@ export function createPool({
   searchPath,
   applicationName = 'school-os-api',
   statementTimeoutMs = 30_000,
-  connectionTimeoutMs = 2_000,
+  connectionTimeoutMs = APP_CONNECT_TIMEOUT_MS,
   ...target
 }: PoolOptions) {
   const connection = resolveTarget(target)

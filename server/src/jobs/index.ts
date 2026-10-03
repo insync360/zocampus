@@ -6,7 +6,7 @@
 // 30 days so a failure can be inspected.
 import { PgBoss } from 'pg-boss'
 import type { DbConnection } from '../db/connection'
-import { resolveTarget } from '../db/pool'
+import { APP_CONNECT_TIMEOUT_MS, MIGRATE_CONNECT_TIMEOUT_MS, resolveTarget } from '../db/pool'
 import type { IdempotencyStore } from '../http/idempotency'
 import type { RateLimitStore } from '../http/rate-limit'
 import type { Clock } from '../lib/clock'
@@ -108,7 +108,7 @@ export async function migrateJobs({
   schema = DEFAULT_JOBS_SCHEMA,
   bamTimeoutMs = 10 * 60_000,
   createSchema = true,
-  connectionTimeoutMs = 15_000,
+  connectionTimeoutMs = MIGRATE_CONNECT_TIMEOUT_MS,
   ...target
 }: JobsTarget & {
   jobs: readonly JobSchedule[]
@@ -170,7 +170,7 @@ export function createJobs({
     // A fresh instance per attempt: one that failed to start is not reused. migrate: false, because the migrate step
     // owns pg-boss's schema; reindex: false, because rebuilding indexes needs ownership the app's user doesn't have.
     const instance = new PgBoss({
-      ...bossOptions(target, schema, 'school-os-jobs', 2_000),
+      ...bossOptions(target, schema, 'school-os-jobs', APP_CONNECT_TIMEOUT_MS),
       migrate: false,
       reindex: false,
     })

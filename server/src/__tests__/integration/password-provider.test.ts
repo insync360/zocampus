@@ -8,9 +8,11 @@ import {
   clientDroppingRejectedTokens,
   createTokenProvider,
   IAM_TOKEN_REUSE_MS,
+  isAuthFailureInChain,
   type DbConnection,
   type TokenSigner,
 } from '../../db/connection'
+import { APP_CONNECT_TIMEOUT_MS, createPool, MIGRATE_CONNECT_TIMEOUT_MS } from '../../db/pool'
 import { credentialFromUrl, setLocalRolePasswords } from '../../db/roles'
 import { createJobs, migrateJobs, type RecurringJob } from '../../jobs'
 import { createLogger } from '../../lib/logger'
@@ -177,4 +179,59 @@ describe('pg-boss with a password function (S5)', () => {
     // Several connections across two pg-boss pools, one signing (inside the reuse window).
     expect(signer.calls()).toBe(1)
   }, 30_000)
+})
+
+describe('a rejected token through pg-boss (S2 + S5)', () => {
+  const jobs: RecurringJob[] = [{ name: 'rejected-probe', cron: '0 0 1 1 *', run: async () => ({ ok: true }) }]
+  const real = decodeURIComponent(new URL(TEST_DATABASE_URL).password)
+
+  it("pg-boss's own pool uses the client class: a 28P01 drops the token and the next connection re-signs", async () => {
+    const signer = scriptedSigner(['not-the-password', real])
+    const provider = createTokenProvider({ signer, now: () => 0 }) // the clock never moves: only invalidate re-signs
+    const connection = hostConnection(TEST_DATABASE_URL, provider, clientDroppingRejectedTokens(provider.invalidate))
+    // pg-boss retries its first query on a new connection, which now gets the re-signed (good) token. If it gave up
+    // instead, a second run must succeed; either way the rejected token was signed once and dropped.
+    const first = await migrateJobs({ connection, jobs, schema: jobsDb.jobsSchema }).then(
+      () => undefined,
+      (e: unknown) => e,
+    )
+    if (first) {
+      expect(isAuthFailureInChain(first)).toBe(true)
+      await migrateJobs({ connection, jobs, schema: jobsDb.jobsSchema })
+    }
+    expect(signer.calls()).toBe(2)
+  }, 30_000)
+
+  it('without the client class pg-boss keeps the rejected token and fails', async () => {
+    const signer = scriptedSigner(['not-the-password', real])
+    const provider = createTokenProvider({ signer, now: () => 0 })
+    const connection = hostConnection(TEST_DATABASE_URL, provider)
+    const error = await migrateJobs({ connection, jobs, schema: jobsDb.jobsSchema }).then(
+      () => undefined,
+      (e: unknown) => e,
+    )
+    expect(isAuthFailureInChain(error)).toBe(true)
+    expect(signer.calls()).toBe(1)
+  }, 30_000)
+})
+
+describe('connect timeouts (S3)', () => {
+  const log = createLogger({ level: 'silent', release: 'test', destination: captureLogs().destination })
+
+  it('are 2 s for the app and 15 s for the migrate step', async () => {
+    expect(APP_CONNECT_TIMEOUT_MS).toBe(2_000)
+    expect(MIGRATE_CONNECT_TIMEOUT_MS).toBe(15_000)
+    const app = createPool({ connectionString: TEST_DATABASE_URL, log })
+    const migrate = createPool({
+      connectionString: TEST_DATABASE_URL,
+      log,
+      connectionTimeoutMs: MIGRATE_CONNECT_TIMEOUT_MS,
+    })
+    try {
+      expect(app.options.connectionTimeoutMillis).toBe(2_000)
+      expect(migrate.options.connectionTimeoutMillis).toBe(15_000)
+    } finally {
+      await Promise.all([app.end(), migrate.end()])
+    }
+  })
 })

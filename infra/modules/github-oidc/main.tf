@@ -204,12 +204,30 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   # Lets the migrate step close its own tunnel session (best effort; an idle session also times out). The resource
-  # pattern is AWS's documented "own sessions" form; Terraform's $${...} escape leaves the IAM variable literal.
+  # condition is AWS's documented form for an assumed role (Session Manager tags each session with
+  # aws:ssmmessages:session-id = the starter's role-id:session-name, i.e. its aws:userid). Terraform's $${...} escape
+  # leaves the IAM variable literal.
   dynamic "statement" {
     for_each = each.value.migrate == null ? [] : [1]
     content {
       sid       = "MigrateEndOwnSessions"
       actions   = ["ssm:TerminateSession"]
+      resources = ["arn:${local.partition}:ssm:${local.region}:${local.account_id}:session/*"]
+      condition {
+        test     = "StringLike"
+        variable = "ssm:resourceTag/aws:ssmmessages:session-id"
+        values   = ["$${aws:userid}*"]
+      }
+    }
+  }
+
+  # AWS's current Session Manager policy examples also grant the session's starter ssmmessages:OpenDataChannel on its
+  # own sessions; without it the port-forwarding data channel may be refused.
+  dynamic "statement" {
+    for_each = each.value.migrate == null ? [] : [1]
+    content {
+      sid       = "MigrateOpenOwnDataChannel"
+      actions   = ["ssmmessages:OpenDataChannel"]
       resources = ["arn:${local.partition}:ssm:*:*:session/$${aws:userid}-*"]
     }
   }

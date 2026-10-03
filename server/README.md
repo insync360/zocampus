@@ -81,9 +81,11 @@ server refuses to start in production (staging included), and run the first migr
 
 **The migrate step's own settings** (`src/db/migration-settings.ts`, read by `db:migrate` and `dist/migrate.js` only):
 `MIGRATION_DATABASE_URL` locally; on AWS `MIGRATION_DB_AUTH=password` with `MIGRATION_DB_USER` and
-`MIGRATION_DB_PASSWORD`, which `scripts/deploy/migrate-remote.sh` fills with either an IAM token for `migrator` that
-it minted with `aws rds generate-db-auth-token` (so the release's code never sees AWS credentials) or the RDS master
-user's password for the one-time first migration. (`MIGRATION_DB_AUTH=iam` signs a token in-process with the
+`MIGRATION_DB_PASSWORD` or `MIGRATION_DB_PASSWORD_FILE` (read again for each new connection). `scripts/deploy/migrate-remote.sh`
+gives migrator a token file that it re-mints with `aws rds generate-db-auth-token` every 10 minutes (so the release's
+code never holds AWS credentials, and a long migration never connects with an expired token), and the RDS master
+user's password for the one-time first migration. In the deploy workflow node runs as a separate unprivileged user;
+on a laptop it runs as the operator with an allowlisted environment, which prevents accidents, not hostile code. (`MIGRATION_DB_AUTH=iam` signs a token in-process with the
 process's own AWS credentials; the deploy workflow doesn't use it.) Both take the host from `DB_HOST`, `DB_PORT`,
 `DB_NAME` and `DB_SSL_CA`, and `DB_TUNNEL_HOST` / `DB_TUNNEL_PORT` when the TCP connection goes through a local SSM
 tunnel (TLS is still verified against `DB_HOST`). `scripts/deploy/migrate-remote.sh` sets all of these.

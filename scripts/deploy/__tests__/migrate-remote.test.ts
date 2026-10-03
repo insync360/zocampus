@@ -43,8 +43,12 @@ case "$1 $2" in
     echo "Waiting for connections..."
     exec node -e 'require("net").createServer((s)=>s.end()).listen(+process.argv[1],"127.0.0.1")' "$port"
     ;;
-  "ssm terminate-session") ;;
-  "rds generate-db-auth-token") echo '${IAM_TOKEN}' ;;
+  "ssm terminate-session") exit "\${FAKE_TERMINATE_EXIT:-0}" ;;
+  "rds generate-db-auth-token")
+    # The first token is IAM_TOKEN; re-mints get a suffix, so the test can see the file rotate.
+    n=$(( $(cat "$FAKE_LOG.count" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$FAKE_LOG.count"
+    if [[ "$n" == 1 ]]; then echo '${IAM_TOKEN}'; else echo '${IAM_TOKEN}'"-$n"; fi
+    ;;
   "ssm get-parameter") echo "arn:aws:secretsmanager:ap-south-1:111122223333:secret:rds!db-abc" ;;
   "secretsmanager get-secret-value") echo "\${FAKE_SECRET:-{\\"username\\":\\"school_os_admin\\",\\"password\\":\\"${MASTER_PASSWORD}\\"}}" ;;
   *) echo "fake aws: unsupported: $*" >&2; exit 1 ;;
@@ -53,21 +57,36 @@ esac
 
 // Records the environment migrate.js got (never the password itself), checks the tunnel is open while it runs. Its
 // environment is stripped by the script, so the output path and exit code are baked in at setup.
-function fakeMigrate(outFile: string, exitCode: number) {
+function fakeMigrate(outFile: string, exitCode: number, waitForRotation: boolean) {
   return `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 const e = process.env
 const open = await new Promise((resolve) => {
   const c = net.connect(+e.DB_TUNNEL_PORT, e.DB_TUNNEL_HOST).once('connect', () => { c.destroy(); resolve(true) }).once('error', () => resolve(false))
 })
+// The token file: read now, and (when asked) again until the script's refresher has rotated it.
+const file = e.MIGRATION_DB_PASSWORD_FILE
+const first = file ? readFileSync(file, 'utf8') : undefined
+let later = first
+if (file && ${waitForRotation}) {
+  const until = Date.now() + 15000
+  while (Date.now() < until && later === first) {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    try { later = readFileSync(file, 'utf8') } catch {}
+  }
+}
 const keys = ['NODE_ENV', 'RELEASE_SHA', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_SSL_CA', 'DB_TUNNEL_HOST', 'DB_TUNNEL_PORT',
   'MIGRATION_DB_AUTH', 'MIGRATION_DB_USER', 'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'DB_AUTH', 'HOME']
 writeFileSync(${JSON.stringify(outFile)}, JSON.stringify({
   ...Object.fromEntries(keys.map((k) => [k, e[k]])),
   awsVariables: Object.keys(e).filter((k) => k.toUpperCase().startsWith('AWS_')),
+  actionsVariables: Object.keys(e).filter((k) => k.toUpperCase().startsWith('ACTIONS_')),
+  passwordInEnv: e.MIGRATION_DB_PASSWORD !== undefined,
+  tokenFirst: first,
+  tokenLater: later,
   allVariables: Object.keys(e),
-  password: e.MIGRATION_DB_PASSWORD === ${JSON.stringify(IAM_TOKEN)} ? 'token'
+  password: first === ${JSON.stringify(IAM_TOKEN)} ? 'token-file'
     : e.MIGRATION_DB_PASSWORD === ${JSON.stringify(MASTER_PASSWORD)} ? 'master' : e.MIGRATION_DB_PASSWORD ? 'other' : 'none',
   tunnelOpen: open,
 }))
@@ -80,13 +99,40 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
 })
 
-function setup({ migrateExit = 0 }: { migrateExit?: number } = {}) {
+// A fake sudo: logs its arguments (to a baked-in path: node's environment is stripped), pretends `true`, `chown` and
+// `test` (the user can't read GITHUB_ENV), and otherwise runs the command with only the --preserve-env names, like
+// sudo's env_reset does.
+function fakeSudo(log: string) {
+  return `#!/usr/bin/env bash
+echo "sudo $*" >>${JSON.stringify(log.replace(/\\/g, '/'))}
+keep=""
+while [[ $# -gt 0 && "$1" != "--" ]]; do
+  case "$1" in --preserve-env=*) keep="\${1#--preserve-env=}" ;; -u) shift ;; esac
+  shift
+done
+shift
+case "$1" in true|chown) exit 0 ;; test) exit 1 ;; esac
+args=()
+IFS=, read -ra names <<<"$keep"
+for n in "\${names[@]}"; do if [[ -n "\${!n+x}" ]]; then args+=("$n=\${!n}"); fi; done
+exec env -i "\${args[@]}" "$@"
+`
+}
+
+function setup({ migrateExit = 0, waitForRotation = false }: { migrateExit?: number; waitForRotation?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'migrate-remote-'))
   dirs.push(dir)
   const bin = join(dir, 'bin')
   mkdirSync(bin)
   writeFileSync(join(bin, 'aws'), FAKE_AWS)
   writeFileSync(join(bin, 'session-manager-plugin'), '#!/usr/bin/env bash\necho 1.2.0\n')
+  writeFileSync(join(bin, 'sudo'), fakeSudo(join(dir, 'log')))
+  writeFileSync(
+    join(bin, 'taskkill'),
+    '#!/usr/bin/env bash\necho "taskkill $*" >>"$FAKE_LOG"\nexit "${FAKE_TASKKILL_EXIT:-0}"\n',
+  )
+  chmodSync(join(bin, 'sudo'), 0o755)
+  chmodSync(join(bin, 'taskkill'), 0o755)
   chmodSync(join(bin, 'aws'), 0o755)
   chmodSync(join(bin, 'session-manager-plugin'), 0o755)
   // The release archive: package.json, dist/migrate.js, certs/rds-global-bundle.pem, REVISION.
@@ -94,7 +140,7 @@ function setup({ migrateExit = 0 }: { migrateExit?: number } = {}) {
   mkdirSync(join(pkg, 'dist'), { recursive: true })
   mkdirSync(join(pkg, 'certs'))
   writeFileSync(join(pkg, 'package.json'), '{"type":"module"}\n')
-  writeFileSync(join(pkg, 'dist', 'migrate.js'), fakeMigrate(join(dir, 'out.json'), migrateExit))
+  writeFileSync(join(pkg, 'dist', 'migrate.js'), fakeMigrate(join(dir, 'out.json'), migrateExit, waitForRotation))
   writeFileSync(
     join(pkg, 'certs', 'rds-global-bundle.pem'),
     '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n',
@@ -128,6 +174,9 @@ function run(
       AWS_PROFILE: 'zocampus',
       AWS_SHARED_CREDENTIALS_FILE: '/home/someone/.aws/credentials',
       AWS_CONFIG_FILE: '/home/someone/.aws/config',
+      // Nor GitHub's OIDC request credentials (they could mint new AWS credentials).
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'oidc-request-token',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://token.actions.example/x',
       // Nor a developer's local URLs.
       DATABASE_URL: 'postgres://app_user:app_user_dev@localhost:5432/school_os',
       MIGRATION_DATABASE_URL: 'postgres://school_os:school_os_dev@localhost:5432/school_os',
@@ -167,7 +216,8 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
       DB_TUNNEL_HOST: '127.0.0.1',
       MIGRATION_DB_AUTH: 'password',
       MIGRATION_DB_USER: 'migrator',
-      password: 'token',
+      password: 'token-file',
+      passwordInEnv: false,
       tunnelOpen: true,
     })
     // The token is minted by the AWS CLI for the real host and port; node only receives it.
@@ -191,6 +241,7 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
   it('gives the release code no AWS credentials, config files or local URLs (an allowlisted environment)', () => {
     const out = run(setup(), [`server-${SHA}.tgz`, 'test']).out!
     expect(out.awsVariables).toEqual([])
+    expect(out.actionsVariables).toEqual([])
     expect(out.DATABASE_URL).toBeUndefined()
     expect(out.MIGRATION_DATABASE_URL).toBeUndefined()
     // A throwaway HOME, so ~/.aws can't be found either.
@@ -210,6 +261,7 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
       'MIGRATION_DB_AUTH',
       'MIGRATION_DB_USER',
       'MIGRATION_DB_PASSWORD',
+      'MIGRATION_DB_PASSWORD_FILE',
       'SYSTEMROOT',
       'SystemRoot',
       'WINDIR',
@@ -250,6 +302,58 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
     expect(result.stdout + result.stderr).not.toContain(MASTER_PASSWORD)
     expect(await portIsClosed(Number(result.out!.DB_TUNNEL_PORT))).toBe(true)
   }, 90_000)
+
+  it('re-mints the token into the file while the migration runs (no credentials for node)', () => {
+    const result = run(setup({ waitForRotation: true }), [`server-${SHA}.tgz`, 'test'], { TOKEN_REFRESH_SECONDS: '1' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.out).toMatchObject({ tokenFirst: IAM_TOKEN, passwordInEnv: false, awsVariables: [] })
+    expect(String(result.out!.tokenLater)).toMatch(new RegExp(`^${IAM_TOKEN.replace(/[?.]/g, '\\$&')}-\\d+$`))
+    expect(result.log.match(/generate-db-auth-token/g)!.length).toBeGreaterThanOrEqual(2)
+  }, 90_000)
+
+  it('masks every token in GitHub Actions logs', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { GITHUB_ACTIONS: 'true' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain(`::add-mask::${IAM_TOKEN}`)
+  }, 90_000)
+
+  it('with MIGRATE_RUN_AS, runs node as that user through sudo with only the allowlisted variables', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { MIGRATE_RUN_AS: 'school-os-migrate' })
+    expect(result.status, result.stderr).toBe(0)
+    const call = result.log.split('\n').find((l) => l.startsWith('sudo -n --preserve-env='))!
+    expect(call).toMatch(/ -u school-os-migrate -- .*node(\.exe)? dist\/migrate\.js$/)
+    const preserved = call.split(' ')[2]!.replace('--preserve-env=', '').split(',')
+    expect(preserved).toContain('MIGRATION_DB_PASSWORD_FILE')
+    expect(preserved).not.toContain('MIGRATION_DB_PASSWORD')
+    expect(preserved.filter((n) => /^(AWS_|ACTIONS_)/i.test(n))).toEqual([])
+    // The token file and the HOME are handed to that user; it is checked that it can't read GITHUB_ENV.
+    expect(result.log).toMatch(/sudo -n -- chown school-os-migrate .*token\/\.next/)
+    expect(result.log).toMatch(/sudo -n -- chown school-os-migrate .*home/)
+    expect(result.out).toMatchObject({ password: 'token-file', awsVariables: [], actionsVariables: [] })
+  }, 90_000)
+
+  it('refuses a malformed MIGRATE_RUN_AS', () => {
+    expect(run(setup(), [`server-${SHA}.tgz`, 'test'], { MIGRATE_RUN_AS: 'root; rm' }).status).toBe(2)
+  }, 90_000)
+
+  it('warns (does not hide it) when the SSM session cannot be terminated', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { FAKE_TERMINATE_EXIT: '1' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stderr).toContain('warning: could not terminate SSM session gha-test-0abc123def')
+  }, 90_000)
+
+  it.runIf(process.platform === 'win32')(
+    'Git Bash: kills the tunnel tree with taskkill /F /T /PID and reports a failure',
+    () => {
+      const ok = run(setup(), [`server-${SHA}.tgz`, 'test'])
+      expect(ok.status, ok.stderr).toBe(0)
+      expect(ok.log).toMatch(/^taskkill \/F \/T \/PID \d+$/m)
+      const failed = run(setup(), [`server-${SHA}.tgz`, 'test'], { FAKE_TASKKILL_EXIT: '128' })
+      expect(failed.status).toBe(0)
+      expect(failed.stderr).toMatch(/warning: taskkill \/F \/T \/PID \d+ failed \(exit 128\)/)
+    },
+    90_000,
+  )
 
   it('refuses a malformed master secret with a fixed message that never echoes it', () => {
     const result = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master'], {

@@ -3,7 +3,8 @@
 //
 //   --test                   TEST_DATABASE_URL (the integration-test database)
 //   MIGRATION_DB_AUTH=password
-//                            a password given at run time (MIGRATION_DB_PASSWORD). scripts/deploy/migrate-remote.sh
+//                            a password given at run time: MIGRATION_DB_PASSWORD, or MIGRATION_DB_PASSWORD_FILE (read
+//                            again for every new connection). scripts/deploy/migrate-remote.sh
 //                            uses this for both cases on AWS: migrator with an RDS IAM token it minted with the AWS
 //                            CLI (so this process never holds AWS credentials), or the RDS master user's password
 //                            for the first migration (it creates the roles)
@@ -38,6 +39,7 @@ const hostSchema = z.object({
   MIGRATION_DB_AUTH: z.enum(['iam', 'password']),
   MIGRATION_DB_USER: z.string({ error: 'is required' }).regex(PG_NAME, 'must be a plain role name'),
   MIGRATION_DB_PASSWORD: z.preprocess(empty, z.string().optional()),
+  MIGRATION_DB_PASSWORD_FILE: z.preprocess(empty, z.string().optional()),
   DB_HOST: z.string({ error: 'is required' }).regex(/^[A-Za-z0-9.-]+$/, 'must be a host name'),
   DB_PORT: z.preprocess(empty, PORT.optional()).transform((v) => v ?? 5432),
   DB_NAME: z.string({ error: 'is required' }).regex(PG_NAME, 'must be a plain database name'),
@@ -82,10 +84,13 @@ function hostSettings(env: Record<string, string | undefined>): MigrationSetting
     const v = result.data
     if (v.MIGRATION_DB_AUTH === 'iam' && !v.AWS_REGION)
       problems.push('AWS_REGION: is required with MIGRATION_DB_AUTH=iam')
-    if (v.MIGRATION_DB_AUTH === 'password' && !v.MIGRATION_DB_PASSWORD) {
-      problems.push('MIGRATION_DB_PASSWORD: is required with MIGRATION_DB_AUTH=password')
+    const given = [v.MIGRATION_DB_PASSWORD, v.MIGRATION_DB_PASSWORD_FILE].filter((p) => p !== undefined).length
+    if (v.MIGRATION_DB_AUTH === 'password' && given !== 1) {
+      problems.push(
+        'MIGRATION_DB_PASSWORD or MIGRATION_DB_PASSWORD_FILE: exactly one is required with MIGRATION_DB_AUTH=password',
+      )
     }
-    if (v.MIGRATION_DB_AUTH === 'iam' && v.MIGRATION_DB_PASSWORD) {
+    if (v.MIGRATION_DB_AUTH === 'iam' && given > 0) {
       problems.push('MIGRATION_DB_PASSWORD: must not be set with MIGRATION_DB_AUTH=iam')
     }
     if ((v.DB_TUNNEL_HOST === undefined) !== (v.DB_TUNNEL_PORT === undefined)) {
@@ -103,7 +108,13 @@ function hostSettings(env: Record<string, string | undefined>): MigrationSetting
       const settings: DbSettings =
         v.MIGRATION_DB_AUTH === 'iam'
           ? { kind: 'iam', ...base, region: v.AWS_REGION! }
-          : { kind: 'password', ...base, password: v.MIGRATION_DB_PASSWORD! }
+          : {
+              kind: 'password',
+              ...base,
+              password: v.MIGRATION_DB_PASSWORD_FILE
+                ? { file: v.MIGRATION_DB_PASSWORD_FILE }
+                : v.MIGRATION_DB_PASSWORD!,
+            }
       return { settings, source: `MIGRATION_DB_AUTH=${v.MIGRATION_DB_AUTH}` }
     }
   }

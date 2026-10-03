@@ -326,9 +326,19 @@ run "migrate_step_signs_in_as_migrator_through_the_database_tunnel_only" {
   assert {
     condition = (
       [for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Resource if s.Sid == "MigrateEndOwnSessions"][0]
+      == "arn:aws:ssm:ap-south-1:111122223333:session/*"
+      && [for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Condition.StringLike["ssm:resourceTag/aws:ssmmessages:session-id"] if s.Sid == "MigrateEndOwnSessions"][0]
+      == "$${aws:userid}*"
+    )
+    error_message = "the role may terminate only its own sessions (session-id tag condition)"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Resource if s.Sid == "MigrateOpenOwnDataChannel"][0]
       == "arn:aws:ssm:*:*:session/$${aws:userid}-*"
     )
-    error_message = "the role may terminate only its own sessions"
+    error_message = "the role may open data channels on its own sessions only"
   }
 
   assert {
