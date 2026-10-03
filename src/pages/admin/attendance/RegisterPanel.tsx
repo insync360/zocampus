@@ -134,7 +134,7 @@ function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: str
   function submit() {
     saveAttendance(roster.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: NOW_TIME, markedBy: userId })))
     const n = absentees.length
-    toast.success('Attendance marked', { description: `${title} · ${n ? `Parents of ${n} absent ${n === 1 ? 'student' : 'students'} notified` : `All ${roster.length} students accounted for`}` })
+    toast.success('Attendance marked', { description: `${title} · ${n ? `Parents of ${n} absent ${n === 1 ? 'student' : 'students'} will be notified` : `All ${roster.length} students accounted for`}` })
     onClose()
   }
 

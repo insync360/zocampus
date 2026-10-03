@@ -76,7 +76,8 @@ follows the same steps, so screens barely change and demos still run offline. Th
 
 ## Known gaps after Prompt 9 (for the modules that follow)
 
-- A teacher's scope is her class-teacher sections until the timetable's subject assignments arrive (Prompt 12), so
+- A teacher's scope is still her class-teacher sections: Prompt 12 moved the timetable and its subject teachers but
+  did not widen the scope to the sections she teaches (a decision for the attendance and academics prompts), so
   `/staff/students` in an API session shows 10-A for Priya where the mock showed 10-A, 9-B and 8-A.
 - Add student offers the sections set up on the server (the demo has four); fee accounts for new students arrive with
   Fees (Prompts 16–20). Import from Excel works in an API session since Prompt 10 (`ServerImportDialog`, students and
@@ -86,3 +87,63 @@ follows the same steps, so screens barely change and demos still run offline. Th
 - Teacher remarks (`studentRemarks`) and certificates are still on the mock store.
 - Uploads from the browser to S3 need CORS on the bucket for the app's origin (infrastructure).
 - Remove `src/data/people/bridge.ts` once no screen reads people-keyed data from the mock.
+
+## Attendance (Prompt 13): offline writes and cross-module selectors
+
+The second module to move (`src/data/attendance/*`, `src/store/attendanceCache.ts`), and the first with a write that
+must survive a dropped connection. What later modules can reuse:
+
+- **The offline queue** (`src/data/attendance/queue.ts`): a write that gets no answer (offline, a network error, a 5xx,
+  `idempotency_in_progress`, 401/429) is saved in IndexedDB with the `Idempotency-Key` it was first sent with, and
+  resent with that key on `online`, on every app open, when the signed-in person changes, and every 30 s while anything
+  waits (`offline.ts`, installed from `main.tsx`). Only the person who saved an entry sends it: entries are filtered
+  by user and school, and before each send the app asks `GET /me` who the server sees behind the browser's cookie
+  (another tab may have signed someone else in), in the role the entry was saved in. Teacher Today
+  prefetches the day's registers (kept for the school day) so a register opened after the network drops still opens. A final answer (a 409 "someone else did it", a 4xx other than CSRF)
+  drops the entry and tells the user; an entry older than a week is dropped unsent, with a notice. The server side is a durable key on the record (`submission_key`), so a resend
+  after the 24-hour key store has forgotten the key still finds the first write.
+- **Pending records in selectors:** a queued submission shows through the same selectors with `pending: true`
+  (`getPeriodRegister`), and `getPendingSubmission` lets a screen say "Saved on this phone, will send when online".
+- **"Can the cache answer?"** Register selectors first ask whether the cache knows the answer (the day was loaded, or
+  the register was opened here). If not, the demo school falls back to the mock (the console still marks on the mock
+  until Prompt 14), and any other school gets the cache's honest nothing.
+- **Fields from a module still on the mock** (student leave, until Prompt 14) merge in for the demo school only; the
+  server keeps a named seam (`server/src/attendance/leave.ts`) for the module to fill.
+- **Actions named for what they do** when the API's call shape differs from the store's: the screen called
+  `saveAttendance` plus `recordAttendanceCorrection` for a correction; the API takes one call with a reason, so the
+  actions are `submitAttendance` and `correctAttendance` (the mock side runs the old store actions).
+
+- **Today for real schools:** the UI's clock is the mock's (10 September 2026). Attendance uses
+  `attendanceToday()` (`src/data/attendance/today.ts`): the server's IST date (`now` on `GET /me`, kept as a
+  clock skew) in an API session for any school but the demo, so a real school's registers carry the real date.
+  Teacher Today's periods and the timetable's "today" use it too. Other modules writing dated records should do the same.
+
+Known gaps after Prompt 13:
+
+- A teacher marks her class-teacher sections and, by the timetable, the periods she takes that day (lessons and cover);
+  MarkAttendance lists the roster the API gives with the register (`getRegisterStudents`), since a taught section's
+  students aren't among her people.
+- `/staff/attendance` → My classes lists her sections' registers plus the ones she submitted; the mock also listed the
+  other teachers' registers in 9-B and 8-A.
+- The history's registers carry the time they were marked; the mock's history had none ("—").
+- My attendance (staff check-ins), the console's attendance and the parent's calendar are still on the mock
+  (Prompt 14). Absent alerts to parents are Prompt 15's push, so the toast's "Parents notified" is still the mock's copy.
+## The timetable (Prompt 12)
+
+- `src/data/timetable/*` and `src/store/timetableCache.ts` follow the steps above. The cache keeps lessons in the mock's
+  shape and ids (`tt-<section>-<day>-<period>`); for the demo school, sections, teachers and subjects keep the mock's
+  ids (subjects by code), so attendance and academics screens still on the mock agree with the timetable.
+- One accessor in `src/mock/index.ts` (`tt()`) decides what every timetable selector reads: the mock store in a
+  dev-switcher session; in an API session the cache once any timetable load has answered, before that the mock for
+  the demo school only, and **nothing** for any other school. New timetable readers must go through it.
+- A teacher's own week loads with `GET /timetable/me` (`useMyTimetableLoader`, gated in `StaffHome` and `StaffMe`), since
+  the app doesn't know its API staff id; real-school staff are known in the session by their staff id.
+- Actions (`useTimetableActions`) are async and refuse to send an id the cache doesn't know, so a mock id never reaches
+  the API. The builder only offers sections and teachers the API returned (the demo has its four sample sections).
+- "Today" for the timetable is `getTimetableToday()`: the demo's fixed day for the demo school, the real date in India
+  for a real school (the API refuses cover for past dates outside the demo). The console's week, Substitutions and the
+  loaders use it; Teacher Today still asks for the fixed `TODAY` (left for Prompt 13, which owns that screen), so a real
+  school's teacher sees the fixed weekday's periods until then.
+- Still on the mock: leave and staff check-ins (who is away; Prompt 14), the class plan of periods a week per subject
+  (`weeklyPlanFor`, matched to a real school's subjects by code), the fixed bell schedule rows of the parent and Me
+  grids, and the admin staff profile's and principal People's period counts outside a loaded timetable.

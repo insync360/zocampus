@@ -4,13 +4,9 @@
 // Everything else the alert needs (the students' names, their guardians, languages and accounts) is read from tables
 // that already exist (students, student_guardians, guardians, users), not through the seam.
 //
-// Wiring it to Prompt 13 at merge (server/README.md, "Absent alerts", has the same steps):
-//   1. Implement AbsenceSource over attendance_registers / attendance_marks (one query, inside the given scope, so RLS
-//      keeps it to the job's school): the register's date (YYYY-MM-DD, IST) and the ids of the students whose mark is
-//      absent; null when the register doesn't exist or isn't submitted yet.
-//   2. Pass it to createRuntime as `absenceSource` (src/runtime.ts) in place of UNWIRED_ABSENCE_SOURCE.
-//   3. In the register submit (and correction) transaction, call enqueueAbsentAlert(deps.jobs.enqueue, scope,
-//      registerId): the job is inserted in the same transaction, so it exists only if the register committed.
+// Wired (Prompt 13 merged): src/attendance/absences.ts registerAbsenceSource reads attendance_registers and
+// attendance_marks, createRuntime uses it, and the register submit and correction routes enqueue the job in their own
+// transaction (enqueueRegisterAlert).
 import type { SchoolScope } from '../db/school-scope'
 
 export interface RegisterAbsences {
@@ -26,14 +22,6 @@ export interface AbsenceSource {
    * such register at this school, or it isn't submitted: the job then sends nothing.
    */
   absentStudents(scope: SchoolScope, registerId: string): Promise<RegisterAbsences | null>
-}
-
-/**
- * Until Prompt 13's registers are wired in: no register is ever found, so an absent-alert job (none is enqueued yet)
- * sends nothing.
- */
-export const UNWIRED_ABSENCE_SOURCE: AbsenceSource = {
-  absentStudents: async () => null,
 }
 
 /** Tests and demos: registers held in memory, each for one school. */

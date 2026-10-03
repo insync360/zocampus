@@ -84,6 +84,11 @@ describe('requestHash', () => {
     expect(requestHash('POST', '/a?x=1', '{}')).not.toBe(base)
     expect(requestHash('POST', '/a', '{"a":1}')).not.toBe(base)
   })
+
+  it("includes a school session's active role, so a request run in one role never replays in another", () => {
+    expect(requestHash('POST', '/a', '{}', 'teacher')).not.toBe(requestHash('POST', '/a', '{}', 'admin'))
+    expect(requestHash('POST', '/a', '{}', 'teacher')).not.toBe(requestHash('POST', '/a', '{}'))
+  })
 })
 
 describe('idempotent()', () => {

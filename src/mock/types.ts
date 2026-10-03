@@ -151,6 +151,8 @@ export interface AttendanceCorrection {
   period?: number
   /** Staff id */
   by: string
+  /** Their name as recorded (API registers; the mock finds the name from `by`). */
+  byName?: string
   /** "13:10" */
   at: string
   reason: string

@@ -1,5 +1,6 @@
 // Timetable builder logic: the grid's shape, new cells, Auto-fill, Copy to section and Swap.
-// Planners only work out the changes; screens write them with updateTimetable. A teacher is never in two sections at once.
+// Planners only work out the changes; screens write them with updateTimetable (the API checks clashes again). A teacher
+// is never in two sections at once.
 import {
   bellSchedule,
   getSection,
@@ -7,17 +8,18 @@ import {
   getSectionTimetable,
   getStaff,
   getSubjectTeacher,
+  getTimetable,
   getTimetableClash,
   getTimetableSettings,
   ONCE_A_DAY_SUBJECTS,
   sectionLabel,
   subjectShort,
   SUBJECT_ROOMS,
-  TODAY,
+  getTimetableToday,
   type TimetableSlot,
   type Weekday,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { parseISODate } from '@/lib/format'
 
 export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -31,7 +33,8 @@ export const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1)
 
 /** Monday of the week `offset` weeks from this one. */
 export function weekStart(offset = 0): Date {
-  const d = new Date(TODAY)
+  // The demo's fixed week, or a real school's current week.
+  const d = parseISODate(getTimetableToday())
   d.setDate(d.getDate() - ((d.getDay() || 7) - 1) + offset * 7)
   return d
 }
@@ -78,9 +81,8 @@ export function makeSlot(sectionId: string, day: number, period: number, subject
 const busyKey = (teacherId: string, day: number, period: number) => `${teacherId}|${day}|${period}`
 const allBusy = (exceptSectionId?: string) =>
   new Set(
-    useDataStore
-      .getState()
-      .timetable.filter((t) => t.sectionId !== exceptSectionId)
+    getTimetable()
+      .filter((t) => t.sectionId !== exceptSectionId)
       .map((t) => busyKey(t.teacherId, t.day, t.period)),
   )
 
@@ -179,9 +181,7 @@ export function planSwap(cell: CellRef, subjectId: string, teacherId: string): S
   const prev = getSectionTimetable(cell.sectionId).find((t) => t.day === cell.day && t.period === cell.period)
   if (prev) {
     const cover = getSubjectTeacher(clash.sectionId, prev.subjectId)
-    const coverBusy = useDataStore
-      .getState()
-      .timetable.some((t) => t.teacherId === cover && t.day === cell.day && t.period === cell.period && t.sectionId !== cell.sectionId && t.sectionId !== clash.sectionId)
+    const coverBusy = getTimetable().some((t) => t.teacherId === cover && t.day === cell.day && t.period === cell.period && t.sectionId !== cell.sectionId && t.sectionId !== clash.sectionId)
     if (cover && cover !== teacherId && !coverBusy) {
       return {
         cells: [mine, makeSlot(clash.sectionId, cell.day, cell.period, prev.subjectId, cover)],

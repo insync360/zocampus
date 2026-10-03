@@ -97,8 +97,14 @@ export class IdempotencyClaimLostError extends AppError {
   }
 }
 
-export function requestHash(method: string, pathAndQuery: string, body: string): string {
-  return createHash('sha256').update(`${method}\n${pathAndQuery}\n${body}`).digest('hex')
+/**
+ * What makes two requests "the same" for a key. `role`: a school session's active role, so a request first run in one
+ * role is never replayed in another (someone who is both admin and teacher shares one key scope, and a replay counts
+ * as the original run's scope check, below).
+ */
+export function requestHash(method: string, pathAndQuery: string, body: string, role?: string): string {
+  const roleLine = role ? `\nrole:${role}` : ''
+  return createHash('sha256').update(`${method}\n${pathAndQuery}\n${body}${roleLine}`).digest('hex')
 }
 
 export interface IdempotentOptions {
@@ -143,7 +149,7 @@ export function idempotent({
         : `ip:${keyedHash(config.ipHashSecret, clientIp(c, config.trustedProxyHops)).slice(0, 32)}`
     const url = new URL(c.req.url)
     const path = url.pathname + url.search
-    const hash = requestHash(method, path, await c.req.text())
+    const hash = requestHash(method, path, await c.req.text(), c.var.session?.activeRole)
     const now = clock.now()
     const claim: ClaimRef = { scope, key, claimId: uuidv7(now.getTime()) }
 
@@ -175,6 +181,10 @@ export function idempotent({
         )
       }
       const { status, body, contentType } = existing.response
+      // The stored answer is this same person's (the scope is per person), produced by a run that did its scope
+      // check: replaying it shows them nothing new. Without this, the permission gate would refuse every replay for a
+      // role limited to its own records (a teacher's queued attendance resent from a phone), since nothing ran.
+      if (c.var.scopeRequired) c.set('scopeChecked', c.var.scopeRequired)
       const headers: Record<string, string> = { 'idempotent-replayed': 'true' }
       if (contentType) headers['content-type'] = contentType
       c.res = new Response(status === 204 || status === 304 ? null : body, { status, headers })

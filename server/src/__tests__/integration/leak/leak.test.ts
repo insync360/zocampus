@@ -8,10 +8,12 @@ import { createDatabase } from '../../../db/pool'
 import { createPlatformDatabase, withPlatform, withSchool } from '../../../db/school-scope'
 import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
+import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
+import { loadTimetableFixture } from './timetable-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -29,6 +31,9 @@ import {
 // works (a broken query that found nothing would otherwise pass everything).
 const KNOWN_SCHOOL_TABLES = [
   'academic_years',
+  'attendance_corrections',
+  'attendance_marks',
+  'attendance_registers',
   'audit_log',
   'bell_periods',
   'classes',
@@ -56,7 +61,11 @@ const KNOWN_SCHOOL_TABLES = [
   'student_health',
   'student_notes',
   'students',
+  'subject_teachers',
   'subjects',
+  'substitutions',
+  'timetable_settings',
+  'timetable_slots',
   'user_roles',
 ]
 
@@ -73,10 +82,14 @@ beforeAll(async () => {
   const authB = await loadAuthFixture(app, b.schoolId, 'leak-b')
   await loadImportFixture(app, a.schoolId, authA.userId)
   await loadImportFixture(app, b.schoolId, authB.userId)
+  await loadAttendanceFixture(app, a.schoolId, authA.userId)
+  await loadAttendanceFixture(app, b.schoolId, authB.userId)
   await loadOnboardingFixture(db.pool, a.schoolId)
   await loadOnboardingFixture(db.pool, b.schoolId)
   await loadNotificationsFixture(db.pool, a.schoolId, authA.userId)
   await loadNotificationsFixture(db.pool, b.schoolId, authB.userId)
+  await loadTimetableFixture(app, a.schoolId)
+  await loadTimetableFixture(app, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

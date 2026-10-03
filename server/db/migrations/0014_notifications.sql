@@ -17,7 +17,7 @@
 --    push for this item has been handed to the gateway (a retried job never sends it twice). Each person sees and
 --    marks only their own items: the API filters by the session's user, and a RESTRICTIVE policy does the same
 --    whenever the transaction names its actor (jobs, which name none, write for many people).
--- 3. message_log.purpose gets 'absent_alert' (shared/uat.ts MESSAGE_PURPOSES).
+-- 3. message_log.purpose gets 'absent_alert' (shared/uat.ts MESSAGE_PURPOSES), keeping 0012's 'substitution'.
 -- 4. reset_training_sandbox also empties both tables (training.test.ts lists every school table). The seed's reset
 --    (server/src/db/seed/load.ts RESET_ORDER) deletes them as app_user through RLS.
 SET LOCAL ROLE migrator;
@@ -106,12 +106,13 @@ ALTER TABLE message_log DROP CONSTRAINT message_log_purpose_check;
 -- NOT VALID, then VALIDATE. In one migration transaction the ACCESS EXCLUSIVE lock still lasts through the scan;
 -- message_log is young and small, so that is brief. A large table would validate in a later migration.
 ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check
-  CHECK (purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'absent_alert')) NOT VALID;
+  CHECK (purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'substitution', 'absent_alert')) NOT VALID;
 ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
 -- ── 4. reset_training_sandbox: also notifications and push subscriptions ────────────────────────────────────────────
 
--- 0011's function with two more DELETEs (marked below); everything else is unchanged. CREATE OR REPLACE keeps the
+-- 0013's function (0011's, plus 0012's timetable and 0013's attendance deletes) with two more DELETEs (marked below);
+-- everything else is unchanged. CREATE OR REPLACE keeps the
 -- owner and the grants; the search_path setting is set again at the end.
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
   p_school_id uuid, p_platform_user_id uuid, p_request_id text, p_people jsonb, p_now timestamptz
@@ -159,6 +160,20 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_rows', n);
   DELETE FROM import_batches WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('import_batches', n);
+  -- The timetable (0012) names the staff deleted below.
+  DELETE FROM substitutions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('substitutions', n);
+  DELETE FROM timetable_slots WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('timetable_slots', n);
+  DELETE FROM subject_teachers WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('subject_teachers', n);
+  -- Attendance (0013) goes with the students it marks: corrections and marks first, then their registers.
+  DELETE FROM attendance_corrections WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('attendance_corrections', n);
+  DELETE FROM attendance_marks WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('attendance_marks', n);
+  DELETE FROM attendance_registers WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('attendance_registers', n);
   DELETE FROM student_notes WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('student_notes', n);
   DELETE FROM student_health WHERE school_id = p_school_id;

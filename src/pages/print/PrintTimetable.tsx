@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils'
 import { formatDate, formatTime, weekdayName } from '@/lib/format'
 import { bellSchedule, getSection, getSectionTimetable, getStaff, lunchBreak, sectionLabel, subjectShort, TODAY } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useSectionTimetableLoader } from '@/data/timetable/loaders'
 import { DocumentTitle, NothingToPrint, PrintFooter, PrintPage, SchoolHeader } from './printUi'
 
 const DAYS = [1, 2, 3, 4, 5, 6]
@@ -13,8 +15,17 @@ const DAYS = [1, 2, 3, 4, 5, 6]
  * Parent- and teacher-facing, so it follows the active language.
  */
 export default function PrintTimetable() {
-  useLiveData()
   const { sectionId = '' } = useParams()
+  const loader = useSectionTimetableLoader(sectionId || undefined)
+  return (
+    <LoadGate loader={loader}>
+      <PrintTimetableSheet sectionId={sectionId} />
+    </LoadGate>
+  )
+}
+
+function PrintTimetableSheet({ sectionId }: { sectionId: string }) {
+  useLiveData()
   const t = useT('print')
   const c = useT('common')
   const slots = getSectionTimetable(sectionId)

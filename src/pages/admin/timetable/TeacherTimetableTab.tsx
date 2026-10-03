@@ -30,6 +30,18 @@ export function TeacherTimetableTab({ teacherId, onTeacher, onOpenClass }: Teach
   useLiveData()
   const teachers = getTimetableTeachers()
   const teacher = teachers.find((t) => t.id === teacherId) ?? teachers[0]
+  if (!teacher) {
+    return <EmptyState module="aca" title="No teachers yet" description="Teaching staff appear here once they're added in Staff." />
+  }
+  return <TeacherWeek teacher={teacher} teachers={teachers} onTeacher={onTeacher} onOpenClass={onOpenClass} />
+}
+
+function TeacherWeek({
+  teacher,
+  teachers,
+  onTeacher,
+  onOpenClass,
+}: { teacher: ReturnType<typeof getTimetableTeachers>[number]; teachers: ReturnType<typeof getTimetableTeachers> } & Omit<TeacherTimetableTabProps, 'teacherId'>) {
   const { days, bells, lunchAfter, lunch } = gridShape()
   const monday = weekStart(0)
   const now = getCurrentPeriod()

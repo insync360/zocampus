@@ -6,6 +6,7 @@ import { MODULE_KEYS, type AccentRole, type ModuleKey } from '@/lib/design'
 import { sections, subjects } from '@/mock/data/school'
 import { staff } from '@/mock/data/staff'
 import { guardians, students } from '@/mock/data/students'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
 
 /** The five accent roles plus non-teaching staff, who use the staff portal in the teacher accent. */
 export type AppRole = AccentRole | 'staff'
@@ -85,24 +86,27 @@ const compactPhone = (phone: string) => phone.replace(/[\s()-]/g, '')
 /**
  * The signed-in person as the screens know them. Until Prompt 9 moves the screens onto the API, they read the mock
  * (src/mock), so the person is matched to their mock record: staff by employee id, parents by phone (the demo
- * school's seed is the mock). Anyone else gets their real name and an id no mock selector knows (empty screens).
+ * school's seed is the mock). Only in the demo school: anyone else gets their real name and an id no mock selector
+ * knows (empty screens), and staff are known by their staff record's id, as the API's records name them (Prompt 12:
+ * a teacher's own timetable is keyed by it).
  */
 export function userFromMe(me: MeResponse): { user: CurrentUser; firstChild: string | null } {
+  const demo = me.school.subdomain === DEMO_SCHOOL
   if (me.activeRole === 'parent') {
-    const g = me.user.phone ? guardians.find((x) => compactPhone(x.phone) === me.user.phone) : undefined
+    const g = demo && me.user.phone ? guardians.find((x) => compactPhone(x.phone) === me.user.phone) : undefined
     if (g) {
       const firstChild = students.find((x) => x.guardianIds.includes(g.id))?.id ?? null
       return { user: parentUser(g.id), firstChild }
     }
     return { user: { id: me.user.id, name: me.user.name, title: '', kind: 'guardian' }, firstChild: null }
   }
-  const s = me.staff ? staff.find((x) => x.employeeId === me.staff!.employeeId) : undefined
+  const s = demo && me.staff ? staff.find((x) => x.employeeId === me.staff!.employeeId) : undefined
   if (s) {
     const title = me.activeRole === 'teacher' ? teacherTitle(s.id) || s.designation : s.designation
     return { user: staffUser(s.id, title), firstChild: null }
   }
   return {
-    user: { id: me.user.id, name: me.user.name, title: me.staff?.designation ?? '', kind: 'staff' },
+    user: { id: me.staff?.id ?? me.user.id, name: me.user.name, title: me.staff?.designation ?? '', kind: 'staff' },
     firstChild: null,
   }
 }
@@ -115,6 +119,12 @@ export function defaultLanguageFor(user: CurrentUser): UiLanguage {
 
 const ALL_MODULES = Object.fromEntries(MODULE_KEYS.map((k) => [k, true])) as Record<ModuleKey, boolean>
 
+/** How far the server's clock is ahead of this device's, in ms (0 when the server didn't say). */
+export function clockSkewFrom(serverNow: string | undefined, deviceNow: number = Date.now()): number {
+  const server = serverNow ? Date.parse(serverNow) : Number.NaN
+  return Number.isFinite(server) ? server - deviceNow : 0
+}
+
 /** Where the session came from: the dev role switcher (mock) or a real sign-in (server). */
 export type SessionSource = 'mock' | 'server'
 
@@ -126,6 +136,12 @@ interface SessionState {
   school: { name: string; subdomain: string } | null
   /** Server sessions: the active role's permissions from /api/v1/me (Prompt 6), read again on every load. */
   permissions: MyPermissions | null
+  /**
+   * Server sessions: how far the server's clock is ahead of this device's, in ms (from /api/v1/me's `now`), so a real
+   * school's "today" follows the server even when the phone's clock is wrong (src/data/attendance/today.ts). Read again
+   * on every load and never persisted, so a stale skew can't outlive the load that measured it.
+   */
+  serverSkewMs: number
   currentRole: AppRole | null
   currentUser: CurrentUser | null
   /** Parents: which child the screens show. */
@@ -158,6 +174,7 @@ export const useSession = create<SessionState>()(
       serverRoles: [],
       school: null,
       permissions: null,
+      serverSkewMs: 0,
       currentRole: null,
       currentUser: null,
       selectedChildId: null,
@@ -193,6 +210,7 @@ export const useSession = create<SessionState>()(
           serverRoles: me.roles.map((r) => r.role),
           school: me.school,
           permissions: me.permissions ?? null,
+          serverSkewMs: clockSkewFrom(me.now),
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
           // Keep the child the parent was looking at across a reload.

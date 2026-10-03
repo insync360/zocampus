@@ -7,8 +7,10 @@ import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAuthFixture } from './auth-fixture'
 import { loadImportFixture } from './import-fixture'
+import { loadAttendanceFixture } from './attendance-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
+import { loadTimetableFixture } from './timetable-fixture'
 import { createTestSchema, type TestDatabase } from '../test-db'
 import { crossSchoolLeaks, noSchoolLeaks, policyGaps, type LeakContext } from './leak-checks'
 
@@ -25,10 +27,14 @@ beforeAll(async () => {
   const authB = await loadAuthFixture(app, b.schoolId, 'mut-b')
   await loadImportFixture(app, a.schoolId, authA.userId)
   await loadImportFixture(app, b.schoolId, authB.userId)
+  await loadAttendanceFixture(app, a.schoolId, authA.userId)
+  await loadAttendanceFixture(app, b.schoolId, authB.userId)
   await loadOnboardingFixture(db.pool, a.schoolId)
   await loadOnboardingFixture(db.pool, b.schoolId)
   await loadNotificationsFixture(db.pool, a.schoolId, authA.userId)
   await loadNotificationsFixture(db.pool, b.schoolId, authB.userId)
+  await loadTimetableFixture(app, a.schoolId)
+  await loadTimetableFixture(app, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

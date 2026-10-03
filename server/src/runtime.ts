@@ -17,7 +17,8 @@ import type { Logger } from './lib/logger'
 import { type ErrorReporter, noopReporter } from './lib/sentry'
 import { createFileStore } from './storage'
 import { runImportBatch } from './imports/steps'
-import { UNWIRED_ABSENCE_SOURCE, type AbsenceSource } from './notifications/absence-source'
+import { registerAbsenceSource } from './attendance/absences'
+import type { AbsenceSource } from './notifications/absence-source'
 import { runAbsentAlert } from './notifications/absent-alert'
 
 export interface RuntimeOptions {
@@ -32,8 +33,8 @@ export interface RuntimeOptions {
   /** Integration tests: faster password hashing. */
   auth?: Parameters<typeof createAuthDeps>[2]
   /**
-   * Where the absent alert finds a register's absent students (src/notifications/absence-source.ts). Prompt 13's
-   * registers are wired in here at merge; until then no register is found and no alert is sent.
+   * Where the absent alert finds a register's absent students (src/notifications/absence-source.ts): Prompt 13's
+   * registers by default; tests may pass an in-memory source.
    */
   absenceSource?: AbsenceSource
 }
@@ -53,7 +54,7 @@ export function createRuntime({
   searchPath,
   jobsSchema,
   auth,
-  absenceSource = UNWIRED_ABSENCE_SOURCE,
+  absenceSource = registerAbsenceSource,
 }: RuntimeOptions): Runtime {
   // app_user: every school request and job (through withSchool), plus the infrastructure stores. Each pool gets its
   // own connection, so on AWS each has its own IAM token provider (dbConnection reads the CA bundle now: a missing

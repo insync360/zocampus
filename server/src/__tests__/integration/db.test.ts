@@ -54,6 +54,9 @@ describe('migrate', { timeout: 30_000 }, () => {
     )
     expect(rows.map((r) => r.table_name)).toEqual([
       'academic_years',
+      'attendance_corrections',
+      'attendance_marks',
+      'attendance_registers',
       'audit_log',
       'auth_lockouts',
       'bell_periods',
@@ -92,7 +95,11 @@ describe('migrate', { timeout: 30_000 }, () => {
       'student_health',
       'student_notes',
       'students',
+      'subject_teachers',
       'subjects',
+      'substitutions',
+      'timetable_settings',
+      'timetable_slots',
       'user_credentials',
       'user_roles',
       'users',

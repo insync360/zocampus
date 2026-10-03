@@ -26,11 +26,11 @@ import {
   sectionLabel,
   sections,
   subjectShort,
-  TODAY,
   TODAY_ISO,
   type TimetableSlot,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { attendanceToday } from '@/data/attendance/today'
 import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
@@ -62,7 +62,9 @@ export default function TeacherToday() {
   const teacherId = user.id
   const teacher = getStaff(teacherId)
   const firstName = user.name.split(' ')[0]
-  const periods = getTodayPeriods(teacherId, TODAY)
+  // Today's date for registers: the demo's fixed day, or the server's date for a real school (Prompt 13).
+  const today = parseISODate(attendanceToday())
+  const periods = getTodayPeriods(teacherId, today)
   const now = getCurrentPeriod()
   const record = getStaffToday(teacherId)
 
@@ -132,7 +134,7 @@ export default function TeacherToday() {
       <div className="flex min-w-0 flex-col gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">{t(greetingKey(NOW_TIME), { name: firstName })}</h1>
-          <p className="text-sm text-ink3">{formatDateLong(TODAY, { year: false })}</p>
+          <p className="text-sm text-ink3">{formatDateLong(today, { year: false })}</p>
         </div>
 
         <section aria-label={t('today.checkIn')} className="rounded-card border border-line bg-paper p-4">
@@ -240,7 +242,7 @@ export default function TeacherToday() {
               const state = bell.endTime <= NOW_TIME ? 'past' : bell.startTime <= NOW_TIME ? 'now' : 'next'
               const register = slot ? getPeriodRegister(slot.sectionId, slot.period) : undefined
               // A period covered for an absent colleague (Timetable → Substitutions) carries a "Sub for …" tag.
-              const sub = slot?.id.startsWith('sub-') ? getSubstitutions(TODAY_ISO).find((s) => s.sectionId === slot.sectionId && s.period === slot.period) : undefined
+              const sub = slot?.id.startsWith('sub-') ? getSubstitutions(attendanceToday()).find((s) => s.sectionId === slot.sectionId && s.period === slot.period) : undefined
               return (
                 <Fragment key={bell.period}>
                   <li className="grid grid-cols-[76px_minmax(0,1fr)] gap-3" aria-current={state === 'now' ? 'time' : undefined}>

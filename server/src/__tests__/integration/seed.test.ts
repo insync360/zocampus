@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase } from '../../db/pool'
 import { createPlatformDatabase, withSchool } from '../../db/school-scope'
@@ -12,7 +12,9 @@ import { loadSchool, RESET_KEEPS, RESET_TABLES, resetSchool, schoolIdFor } from 
 import { schoolTables } from './leak/leak-checks'
 import { loadOnboardingFixture } from './leak/onboarding-fixture'
 import { loadImportFixture } from './leak/import-fixture'
+import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { seedId } from '../../db/seed/ids'
+import { takesPeriod } from '../../attendance/teaching'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
 import { isUuid } from '../../lib/uuid'
@@ -40,12 +42,16 @@ const AARAMBH_COUNTS = {
   student_notes: 179,
   student_health: 160,
   student_documents: 640,
+  // Attendance (Prompt 13): 60 school days of morning registers and today's for four sections, plus Priya's P2 9-B
+  // and P3 8-A today; one mark per student per register.
+  attendance_registers: 246,
+  attendance_marks: 9840,
 }
 
 async function tableCounts(schoolId: string) {
   const { rows } = await db.pool.query(
     `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
-       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','audit_log']) AS t`,
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','audit_log']) AS t`,
     [schoolId],
   )
   return Object.fromEntries(rows.map((r) => [r.t, r.n]))
@@ -123,6 +129,60 @@ describe('db:seed', () => {
     })
   })
 
+  it("carries the mock's attendance: today's registers, Priya's period registers, Ananya, Kiara, the streak", async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await withSchool(app(), schoolId, async ({ tx }) => {
+      const today = await tx.execute(sql`
+        SELECT c.name || '-' || sec.name AS section, r.period, r.submitted_by_name AS by,
+               to_char(r.submitted_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS at, count(m.*)::int AS marks
+          FROM attendance_registers r
+          JOIN sections sec ON sec.id = r.section_id JOIN classes c ON c.id = sec.class_id
+          JOIN attendance_marks m ON m.register_id = r.id
+         WHERE r.register_date = '2026-09-10'
+         GROUP BY 1, 2, 3, 4 ORDER BY 1, 2 NULLS FIRST`)
+      expect(today.rows).toEqual([
+        { section: '10-A', period: null, by: 'Priya Sharma', at: '08:55', marks: 40 },
+        { section: '6-B', period: null, by: expect.any(String), at: '09:10', marks: 40 },
+        { section: '8-A', period: null, by: expect.any(String), at: '09:02', marks: 40 },
+        { section: '8-A', period: 3, by: 'Priya Sharma', at: '10:05', marks: 40 },
+        { section: '9-B', period: null, by: expect.any(String), at: '08:50', marks: 40 },
+        { section: '9-B', period: 2, by: 'Priya Sharma', at: '09:20', marks: 40 },
+      ])
+      const statusOn = async (admissionOrName: SQL, date: string) =>
+        (
+          await tx.execute<{ status: string }>(sql`
+            SELECT m.status FROM attendance_marks m
+              JOIN attendance_registers r ON r.id = m.register_id AND r.period IS NULL
+              JOIN students s ON s.id = m.student_id
+             WHERE r.register_date = ${date} AND ${admissionOrName}`)
+        ).rows.map((r) => r.status)
+      expect(await statusOn(sql`s.first_name = 'Ananya' AND s.last_name = 'Sharma'`, '2026-09-10')).toEqual(['absent'])
+      expect(await statusOn(sql`s.admission_no = 'APS-2017-0412'`, '2026-09-10')).toEqual(['present'])
+      // Kiara Agarwal, 10-A roll 22, on approved leave today.
+      const kiara = await tx.execute<{ status: string }>(sql`
+        SELECT m.status FROM attendance_marks m
+          JOIN attendance_registers r ON r.id = m.register_id AND r.period IS NULL AND r.register_date = '2026-09-10'
+          JOIN enrolments e ON e.student_id = m.student_id AND e.status = 'active' AND e.roll_no = 22
+          JOIN sections sec ON sec.id = e.section_id AND sec.id = r.section_id AND sec.room = 'Room 204'`)
+      expect(kiara.rows).toEqual([{ status: 'leave' }])
+      // The three 10-A absent-streak students: absent on each of the last three school days and today.
+      const streak = await tx.execute<{ roll_no: number; days: number }>(sql`
+        SELECT e.roll_no, count(*)::int AS days FROM attendance_marks m
+          JOIN attendance_registers r ON r.id = m.register_id AND r.period IS NULL
+          JOIN enrolments e ON e.student_id = m.student_id AND e.status = 'active'
+          JOIN sections sec ON sec.id = e.section_id AND sec.room = 'Room 204'
+         WHERE m.status = 'absent' AND e.roll_no IN (5, 18, 33)
+           AND r.register_date IN (SELECT DISTINCT register_date FROM attendance_registers
+                                    ORDER BY register_date DESC LIMIT 4)
+         GROUP BY 1 ORDER BY 1`)
+      expect(streak.rows).toEqual([
+        { roll_no: 5, days: 4 },
+        { roll_no: 18, days: 4 },
+        { roll_no: 33, days: 4 },
+      ])
+    })
+  })
+
   it('is idempotent: a second run changes no counts and adds only its audit entry', async () => {
     const schoolId = schoolIdFor('aarambh')
     const before = await tableCounts(schoolId)
@@ -197,6 +257,8 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
     // committed import batch (Prompt 10).
     await loadOnboardingFixture(db.pool, schoolId)
     await loadImportFixture(app(), schoolId, '0192f000-0000-7000-8000-0000000000ee')
+    // A register with a mark and a correction (Prompt 13).
+    await loadAttendanceFixture(app(), schoolId, '0192f000-0000-7000-8000-0000000000ee')
     const reset = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW, reset: true })
     expect(reset.deleted).toMatchObject({
       holidays: 2,
@@ -205,6 +267,9 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
       import_batches: 1,
       import_rows: 1,
       import_records: 1,
+      attendance_registers: 1,
+      attendance_marks: 1,
+      attendance_corrections: 1,
     })
     // Import history goes with the people it created: no batch is left that an undo could act on.
     for (const table of [
@@ -214,6 +279,9 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
       'import_batches',
       'import_rows',
       'import_records',
+      'attendance_registers',
+      'attendance_marks',
+      'attendance_corrections',
     ]) {
       const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [schoolId])
       expect(rows[0].n, table).toBe(0)
@@ -274,6 +342,51 @@ describe('the permission table (Prompt 6)', () => {
     expect(await teacherFeeDues(schoolId)).toBe(true)
     await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(await teacherFeeDues(schoolId)).toBe(false)
+  })
+})
+
+describe('the timetable (Prompt 12)', () => {
+  const lessonAt = (schoolId: string) =>
+    withSchool(app(), schoolId, async ({ tx }) => {
+      const { rows } = await tx.execute<{ teacher: string; subject: string; room: string | null }>(sql`
+        SELECT st.name AS teacher, sub.name AS subject, t.room
+          FROM timetable_slots t
+          JOIN sections s ON s.id = t.section_id JOIN classes c ON c.id = s.class_id
+          JOIN staff st ON st.id = t.teacher_id JOIN subjects sub ON sub.id = t.subject_id
+         WHERE c.name = '10' AND s.name = 'A' AND t.day = 4 AND t.period = 6`)
+      return rows[0]
+    })
+
+  it('Aarambh gets the mock’s week (192 lessons, no clashes): Priya teaches 10-A Maths in period 6 on Thursday', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    expect(await lessonAt(schoolId)).toEqual({ teacher: 'Priya Sharma', subject: 'Mathematics', room: 'Room 204' })
+    const { rows } = await db.pool.query<{ lessons: number; clashes: number; mapped: number }>(
+      `SELECT (SELECT count(*)::int FROM timetable_slots WHERE school_id = $1) AS lessons,
+              (SELECT count(*)::int FROM (SELECT 1 FROM timetable_slots WHERE school_id = $1
+                 GROUP BY teacher_id, day, period HAVING count(*) > 1) x) AS clashes,
+              (SELECT count(*)::int FROM subject_teachers WHERE school_id = $1) AS mapped`,
+      [schoolId],
+    )
+    expect(rows[0]).toEqual({ lessons: 192, clashes: 0, mapped: 38 })
+    // Test School B is a real school being set up: no timetable at all.
+    const b = await db.pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM timetable_slots WHERE school_id = $1',
+      [schoolIdFor(TEST_SCHOOL_B.school.key)],
+    )
+    expect(b.rows[0]!.n).toBe(0)
+  })
+
+  it('a re-seed keeps the office’s edits to the week; a reset loads the mock’s week again', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await db.pool.query(
+      `UPDATE timetable_slots SET room = 'Hall' WHERE school_id = $1 AND day = 4 AND period = 6
+          AND section_id IN (SELECT s.id FROM sections s WHERE s.school_id = $1 AND s.room = 'Room 204')`,
+      [schoolId],
+    )
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    expect((await lessonAt(schoolId))?.room).toBe('Hall')
+    await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
+    expect((await lessonAt(schoolId))?.room).toBe('Room 204')
   })
 })
 
@@ -348,5 +461,42 @@ describe('placeholder document files (development)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+// Last in the file: it adds a seed run to Aarambh's audit log, which the reset tests above count.
+describe('attendance on a re-seed (Prompt 13)', () => {
+  it("Priya takes her P2, P3, P6, P7 and P8 on Thursday 10 Sep by the seeded timetable, and nobody else's", async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const priya = seedId('aarambh', 'staff:stf-priya')
+    const section = (key: string) => seedId('aarambh', `section:2026-27:${key}`)
+    await withSchool(app(), schoolId, async (scope) => {
+      const takes = (key: string, period: number) => takesPeriod(scope, priya, section(key), '2026-09-10', period)
+      expect(await takes('sec-9b', 2)).toBe('lesson')
+      expect(await takes('sec-8a', 3)).toBe('lesson')
+      expect(await takes('sec-10a', 6)).toBe('lesson')
+      expect(await takes('sec-9b', 7)).toBe('lesson')
+      expect(await takes('sec-8a', 8)).toBe('lesson')
+      expect(await takes('sec-9b', 1)).toBeNull()
+      expect(await takes('sec-6b', 7)).toBeNull()
+      expect(await takesPeriod(scope, priya, section('sec-9b'), '2026-09-11', 7)).toBeNull() // a Friday
+    })
+  })
+
+  it('a re-seed keeps a mark a correction changed (the correction row and the mark still agree)', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const registerId = seedId('aarambh', 'attendance-register:sec-10a:2026-09-10:day')
+    const studentId = seedId('aarambh', 'student:stu-rahul')
+    const changed = await db.pool.query(
+      `UPDATE attendance_marks SET status = 'late' WHERE register_id = $1 AND student_id = $2`,
+      [registerId, studentId],
+    )
+    expect(changed.rowCount).toBe(1)
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    const { rows } = await db.pool.query(
+      'SELECT status FROM attendance_marks WHERE school_id = $1 AND register_id = $2 AND student_id = $3',
+      [schoolId, registerId, studentId],
+    )
+    expect(rows).toEqual([{ status: 'late' }])
   })
 })

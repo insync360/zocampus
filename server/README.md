@@ -240,6 +240,7 @@ over the rest of the event (`beforeSend`).
   module rule (see "The platform console and the school lifecycle"). **0008_onboarding** adds the platform's
   per-school settings columns, `holidays`, `message_templates`, `number_series`, `school_setup_steps`, platform-made
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
+  **0012_timetable** adds the timetable tables (see "Timetable and substitutions").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -766,6 +767,130 @@ and their tables in `UNDOABLE_TABLES`; no change to the import tables.
 **Trying it locally:** `docs/backend/import-samples/README.md` (ports, sign-in, and sample sheets with deliberate
 errors).
 
+## Attendance registers (Prompt 13; PRD ATT-1, ATT-2, ATT-3)
+
+A teacher's registers: the morning (daily) register and period registers, under `/api/v1/attendance/registers`. The
+contract and the pure rules (the pre-fill, counts, roster checks, correction diffs) are `shared/attendance.ts`; the
+route is `src/routes/attendance.ts` (zod schemas in `attendance-schemas.ts`), and queries live in `src/attendance/*`,
+which take a `SchoolScope`.
+
+| Endpoint                                     | Permission                | What                                                                                                                                                                                                                      |
+| -------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /attendance/registers/open`             | `attendance.view` + scope | `sectionId`, `date`, `period` (omit for the morning register): the roster on that date (roll order), the register if submitted, the morning register's marks (period registers), approved leave and `prefill` per student |
+| `GET /attendance/registers`                  | `attendance.view` + scope | `Page<ApiRegisterSummary>` from `from` to `to` (≤ 400 days), optional `sectionId`, newest first, with counts and the number of corrections                                                                                |
+| `GET /attendance/registers/:id`              | `attendance.view` + scope | `ApiRegister`: marks and corrections (oldest first)                                                                                                                                                                       |
+| `POST /attendance/registers`                 | `attendance.edit` + scope | submit `{ sectionId, date, period \| null, marks }`: every student on the roster once; 201 `ApiRegister`, audited `attendance.submit`                                                                                     |
+| `POST /attendance/registers/:id/corrections` | `attendance.edit` + scope | `{ reason, marks }`: changes the named marks, records a correction (who, when, from → to, why); audited `attendance.correct`                                                                                              |
+
+- **Pre-fill (ATT-2)** (`startingStatus`, shared with the app's MarkAttendance): this register's mark, then approved
+  leave, then the morning register's absence or leave carried into a period register, then present. **Approved
+  leave is a seam** (`src/attendance/leave.ts`): student leave moves to the API in Prompt 14, so the server's source
+  answers none until then; the app adds the leave it still keeps on the mock store (the demo school only).
+- **Submitted once (ATT-1).** `attendance_registers_one_per_slot` (`UNIQUE NULLS NOT DISTINCT (school, section,
+date, period)`) refuses a second register for the slot: the loser gets `409 conflict` with `details.reason =
+'already_submitted'`, `registerId`, `markedBy` and `markedAt`. A resend of the same submission (same person, same
+  `Idempotency-Key`) gets the first answer: from the key store within 24 hours (`Idempotent-Replayed: true`), and
+  after that from the key kept on the register (`submission_key`, 200 with the same register); the same key for a
+  different register is `422 idempotency_key_reused`. Two submissions at once: exactly one wins.
+- **Checks:** the date has come (IST, the injected clock) and falls in the section's academic year; the period is
+  in the bell schedule; the marks cover the section's roster on that date exactly (`400` with
+  `details.reason = 'roster_mismatch'`, `missing`, `extra`, `duplicate`). A correction changes students on the
+  register only, each once, needs a reason (≤ 200 characters) and must change something.
+- **Scope:** a teacher (own sections) marks and reads every register of her class-teacher sections. Elsewhere, by
+  Prompt 12's timetable (`src/attendance/teaching.ts`), she marks and corrects the period register of a period she
+  takes: her lesson on that weekday, today only (the timetable has no history; the demo school, on its fixed date,
+  is exempt), unless someone covers it for her that day, or a period she covers on its date (`substitutions`). She
+  reads the period registers of sections she teaches (without the morning marks unless she may mark the period),
+  the periods she covered and the registers she submitted. The
+  morning register stays the class teacher's. Other modules' scopes are unchanged (`Principal.sectionIds` is still
+  her class-teacher sections). A scoped role gets 403 for a section or register outside its scope whether or not it
+  exists; whole-school roles get 404 for a missing one; parents see no registers (Prompt 14 gives them their
+  children's days).
+- **Today for real schools:** `GET /me` returns `today` (the server's IST date) and `now` (its clock); the app keeps
+  the clock skew (`serverSkewMs`, not persisted), so attendance and the timetable use the server's day, not a wrong
+  phone clock. The demo keeps the mock's 10 September 2026.
+- **Opening her own register elsewhere** also returns that section's morning marks (the pre-fill needs them), though
+  she can't open that morning register itself.
+- **Corrections of an earlier day are locked:** a register dated before today (IST, the injected clock) is a `locked`
+  record for `can()`, so only a role that may also approve attendance (the admin) corrects it; a teacher corrects
+  today's only, as the app's "Edit (today only)". The demo school is exempt: it runs on the mock's fixed date.
+- **Idempotent replays and scope.** `idempotent()` now counts a replay as the original run's scope check
+  (`src/http/idempotency.ts`): the stored answer is the same person's, produced after the check. Before, the
+  permission gate refused every replay for a scoped role with a 500, which would have broken a teacher's resend. The
+  request hash now includes a school session's active role, so a request first run as admin never replays for the
+  same person as teacher (a key in flight across this deploy answers `422 idempotency_key_reused` once).
+- **Migration 0013** (`0013_attendance.sql`; numbered at merge) adds `attendance_registers` (who submitted: their
+  account, their staff record and their name as it was), `attendance_marks` (one per student per register; `app_user`
+  may update only `status`) and `attendance_corrections` (append-only: no UPDATE for anyone; the changes as
+  `[{ studentId, from, to }]`), school tables with forced RLS, `school_id`-leading indexes for each foreign key and
+  for the date (`(school_id, register_date)`), covered by the leak suite. `app_user` has DELETE only for the seed's
+  `--reset`; no route deletes. It also replaces `reset_training_sandbox` so a sandbox's reset deletes its attendance
+  before the students it refers to.
+- **Seed:** Aarambh's registers come from the mock (`npm run seed:export`): 60 school days of morning registers for
+  the four sections, today's (10-A 8:55, 9-B 8:50, 8-A 9:02, 6-B 9:10; Ananya absent, Kiara Agarwal on leave, the
+  three absent-streak students absent), and Priya's P2 9-B (9:20) and P3 8-A (10:05): 246 registers, 9,840 marks.
+  The mock's history has no times, so each section's history takes the time its class teacher marked today. A
+  re-seed keeps the registers and marks it finds (no UPDATE on registers; a corrected mark stays corrected) and adds
+  missing ones; `--reset` deletes all three
+  tables first.
+
+## Timetable and substitutions (Prompt 12; PRD ATT-7)
+
+The week, its settings, who teaches each subject in each section, and cover for teachers who are away, under
+`/api/v1/timetable`. The contract and the pure rules (clashes, free teachers, settings) are `shared/timetable.ts`;
+routes `src/routes/timetable.ts` (zod schemas in `timetable-schemas.ts`), queries in `src/timetable/` (`read.ts`,
+`writes.ts`), which take a `SchoolScope`. Lessons belong to the current academic year.
+
+| Endpoint                               | Permission                           | What                                                                                                                      |
+| -------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET /timetable`                       | `academics.view`, whole-school roles | `SchoolTimetable`: settings (defaults until saved), bells, sections, subjects, teachers, lessons, subject teachers, cover |
+| `GET /timetable/sections/:id`          | `academics.view` + scope             | one section's week; a parent only through a child enrolled in it, and without cover arrangements                          |
+| `GET /timetable/me`                    | `academics.view` + own record        | the signed-in teacher's week, the cover she gives or gets (`from`/`to`, at most 62 days) and the lessons she covers       |
+| `GET /timetable/teachers/:id`          | `academics.view` + scope             | the same for any teacher (a teacher: only herself)                                                                        |
+| `GET /timetable/substitutions?date=`   | `academics.view`, whole-school roles | a date's substitutions                                                                                                    |
+| `GET /timetable/free-teachers`         | `academics.view`, whole-school roles | `date`, `period`, `subjectId`: teachers free then, same subject first, then the lowest load (week + cover that day)       |
+| `PUT /timetable/cells`                 | `timetable.edit`                     | `{ cells, clear }` in one save (a swap is one save); a clash is `409 timetable_clash` with the clashes in `details`       |
+| `PUT /timetable/subject-teachers`      | `timetable.edit`                     | `{ sectionId, subjectId, teacherId }`; `teacherId: null` removes the mapping                                              |
+| `PUT /timetable/settings`              | `timetable.edit`                     | periods, timings, lunch, working days; `400` with the problems when they don't add up                                     |
+| `POST /timetable/substitutions`        | `timetable.edit`                     | `{ date, sectionId, period, substituteId }`; replaces the lesson's earlier substitute that day; 201                       |
+| `DELETE /timetable/substitutions/:id`  | `timetable.edit`                     | removes one                                                                                                               |
+| `POST /timetable/substitutions/notify` | `timetable.edit`                     | `{ date }`: marks the date's unsent substitutions sent and tells each substitute once, through the message gateway        |
+
+- **`timetable.edit`** is a fixed action for the admin that also needs the school's Academics edit (teachers edit
+  Academics for their classes' syllabus and homework, never the week). Reads use `academics.view` and its scope.
+- **Clashes** are refused three times: the console as you edit, the API on every save (`findClashes` over the week the
+  save would leave, under a per-school advisory lock, so two saves can't both pass), and the database (a unique
+  index on `academic_year_id, teacher_id, day, period`, mapped to the same 409). Only clashes involving the saved
+  cells are reported, so an old problem elsewhere never blocks an unrelated edit. A lesson's teacher must be teaching
+  staff who hasn't left; a period must be inside the settings' school day.
+- **Substitutes** must be teachers who are free then: not teaching that period, not already covering it (also a unique
+  index), and not away that day (covered themselves). The subject and the teacher away are copied from the lesson when
+  assigned. Sundays and dates outside the current academic year are refused. Leave and staff check-ins are still
+  session-only in the app (Prompt 14 moves them), so the API's "away" is "being covered that day"; the app removes the
+  people it knows are away from the free list.
+- **Notify teachers** commits the "sent" marks, the audit entry and the idempotency record, then hands one message per
+  substitute (purpose `substitution`: WhatsApp to their phone, else email) to `messaging.gateway`, which applies the
+  school's channels (WhatsApp off falls back to email), cap and UAT whitelist and logs each send in `message_log`. A
+  gateway failure after the commit is logged and reported; the marks stay (follow-up: an outbox job, with push, in
+  Prompts 15 and 21).
+- **Writes** are one transaction each with an idempotency key and an audit entry: `timetable.cells_saved` (one per
+  section, cells keyed "Thu P6"), `timetable.subject_teacher_set`, `timetable.settings_saved`, `substitution.assigned`,
+  `substitution.removed`, `substitution.notified`.
+- **Times:** lessons carry their times from the school's bell schedule (`bell_periods`), else the builder's settings.
+  The settings' timings shape the builder's grid only.
+
+**Migration 0012** adds `timetable_settings` (one row per school and year), `subject_teachers`, `timetable_slots` and
+`substitutions`, school tables with forced RLS and `school_id`-leading indexes that the leak suite covers
+(`leak/timetable-fixture.ts`); adds `substitution` to `message_log.purpose`; and replaces `reset_training_sandbox` so a
+sandbox reset deletes the lessons, subject teachers and substitutions with the staff they name (the settings stay with
+the structure). The seed's `--reset` and the demo reset delete all four (`RESET_ORDER`).
+
+**In the app** (`docs/backend/ui-migration-pattern.md`): `src/data/timetable/*` and `src/store/timetableCache.ts`. The
+readers keep their names (`getSectionTimetable`, `getTodayPeriods` with the day's substitutes, `getTeacherTimetable`,
+`getSubstitutions`, `getFreeTeachers` …) and read the cache in a real session: `/admin/timetable` (all tabs), Teacher
+Today's periods, parent Learning → Timetable, staff Me → Timetable and the print timetable. A real school with no
+timetable reads as empty (never the demo's week) and its screens show their empty states with the next step.
+
 ## The platform console and the school lifecycle (Prompt 7; PRD PLAT-2, PLAT-3, PLAT-8, PLAT-9)
 
 **The state machine** is `shared/lifecycle.ts`: Draft → Setup → UAT → Handover → Live, Live ⇄ Suspended, and any
@@ -938,22 +1063,21 @@ in gets nothing yet; WhatsApp for them comes with Prompt 21), writes one `notice
 `dedupe_key = absent:<date>:<student>`, and pushes the items not pushed yet. So a retry, a corrected register or a later
 period register the same day never alerts twice about the same child that day. A read-only school is skipped.
 
-Wiring it to Prompt 13's registers:
-
-1. Implement `AbsenceSource.absentStudents(scope, registerId)` over `attendance_registers` and `attendance_marks`,
-   inside the given scope (RLS keeps it to the job's school): `{ date: 'YYYY-MM-DD' (IST), studentIds }` for a submitted
-   register, the students whose mark is absent; `null` for no such register or one not submitted.
-2. Pass it to `createRuntime({ absenceSource })` (`src/runtime.ts`) instead of `UNWIRED_ABSENCE_SOURCE`, and in
-   `src/__tests__/integration/test-db.ts` where a test needs it.
-3. In the register submit (and correction) transaction, call `enqueueAbsentAlert(c.var.deps.jobs.enqueue, scope,
-registerId)`, so the job exists only if the register committed.
+How it is wired to the registers (Prompt 13): `src/attendance/absences.ts` `registerAbsenceSource` reads the
+register's date and the students marked `absent` (leave, late and half day don't alert) from `attendance_registers` and
+`attendance_marks` inside the job's school scope, and `createRuntime` uses it. `POST /attendance/registers` enqueues
+`absent-alert` in its own transaction when a new register has anyone absent (a resent submission enqueues nothing), and
+`POST /attendance/registers/:id/corrections` does when a correction newly marks someone absent. If the job queue isn't
+running yet, the register is still saved and the skipped alert is logged.
 
 ## Seed: the demo school
 
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,
 306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections (of 2026-27),
 179 office notes, 160 health records and 640 student document rows (Prompt 9),
-10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students, Draft with a ₹10,000
+10 subjects and the 8-period bell schedule, and the sample sections' week from the mock (192 lessons, 38 subject
+teachers; Priya teaches 10-A Maths in period 6 on Thursdays; Prompt 12). A re-seed loads the week only into a year that
+has none, so the office's own edits stay; `--reset` and the demo reset load it again. Test School B has no timetable. It also loads **Test School B** (`test-school-b`, 20 students, Draft with a ₹10,000
 monthly plan and no admin, so the console's Setup → UAT shows its reason), a second school to test leaks against.
 Aarambh is the demo school (`is_demo`). A re-seed never changes a school's lifecycle state or demo flag (both are set
 when the row is created); the lifecycle moves only through the console. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the
