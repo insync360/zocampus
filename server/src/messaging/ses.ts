@@ -112,9 +112,10 @@ export class SesEmailTransport implements Transport {
       // the address.
       const type = (response.headers.get('x-amzn-errortype') ?? '').split(':')[0]!.replace(/[^A-Za-z]/g, '')
       const detail = `ses: ${response.status}${type ? ` ${type}` : ''}`
-      // 403 too: an expired instance-role token or clock skew (ExpiredToken, SignatureDoesNotMatch) clears itself.
+      // A 403 from an expired instance-role token or clock skew clears itself; any other 403 (AccessDenied, an
+      // unverified identity) would fail the same way again.
       const transient =
-        response.status === 403 ||
+        (response.status === 403 && ['ExpiredToken', 'SignatureDoesNotMatch', 'RequestExpired'].includes(type)) ||
         response.status === 429 ||
         response.status >= 500 ||
         type === 'TooManyRequestsException'

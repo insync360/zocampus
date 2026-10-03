@@ -196,6 +196,9 @@ const PUSH_CONCURRENCY = 8
 /** Rows per INSERT into message_log (16 parameters each, well under Postgres's 65,535). */
 const LOG_CHUNK = 500
 
+/** How often the log of a dispatch that already sent is tried before it is given up (and logged). */
+const SETTLE_ATTEMPTS = 3
+
 /** How long a dispatch waits for another's spend lock (only ever held for a few short statements). */
 const SPEND_LOCK_TIMEOUT = '5s'
 
@@ -294,20 +297,40 @@ export class MessageGateway {
       const spentBefore = await paidSpendThisMonth(s, now)
       const planned = this.plan(messages, policies, school, spentBefore, resolve)
       const estimate = planned.reduce((n, p) => n + (p.status === 'send' ? (p.estimatePaise ?? 0) : 0), 0)
-      return { plan: planned, holdId: await holdSpend(s, estimate, now) }
+      const sends = planned.filter((p) => p.status === 'send' && p.message.channel !== 'push').length
+      return { plan: planned, holdId: await holdSpend(s, estimate, now, sends) }
     })
     // 2: the sends, outside any transaction.
     const { result, outcomes } = await this.handOver(plan, policies, school.markupPct)
-    // 3: a short transaction logs what happened, releases the hold, and warns at 80%.
-    await withSchool(this.deps.db, school.schoolId, async (s) => {
-      await this.lockSpend(s)
-      await this.record(s, school, outcomes, batchId, true, now)
-      if (holdId) await releaseHold(s, holdId)
-      const spent = await paidSpendThisMonth(s, now)
-      if (capWarningDue(school.capPaise, spent)) {
-        await warnCapReached(s, { capPaise: school.capPaise, spentPaise: spent, now })
+    // 3: a short transaction logs what happened, releases the hold, and warns at 80%. The messages already went, so a
+    // failure here is retried, then logged, never thrown: a caller must not send them again. The hold then stays
+    // until it expires (the cap errs towards stopping).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await withSchool(this.deps.db, school.schoolId, async (s) => {
+          await this.lockSpend(s)
+          await this.record(s, school, outcomes, batchId, true, now)
+          if (holdId) await releaseHold(s, holdId)
+          const spent = await paidSpendThisMonth(s, now)
+          if (capWarningDue(school.capPaise, spent)) {
+            await warnCapReached(s, { capPaise: school.capPaise, spentPaise: spent, now })
+          }
+        })
+        break
+      } catch (error) {
+        if (attempt < SETTLE_ATTEMPTS) continue
+        this.deps.log.error(
+          {
+            err: { name: (error as Error)?.name, message: (error as Error)?.message },
+            schoolId: school.schoolId,
+            delivered: result.delivered,
+            billedPaise: result.billedPaise,
+          },
+          'message_log rows of a sent dispatch could not be written (its spend hold stays until it expires)',
+        )
+        break
       }
-    })
+    }
     return result
   }
 
@@ -345,6 +368,16 @@ export class MessageGateway {
         ? routeMessage(original, school.channels)
         : { channel: original.channel, to: original.to }
       if (routed && this.wired(routed.channel) && !hasRegisteredTemplate(routed.channel, template)) {
+        if (isSystemMessage(original.purpose)) {
+          // A code or invite keeps its channel: refused for good (failed), so the sender's fallback (WhatsApp → SMS)
+          // takes over instead of the code vanishing as "channel off".
+          this.deps.log.warn(
+            { channel: routed.channel, purpose: original.purpose },
+            'outbound message failed: the wired provider has no registered template for it',
+          )
+          planned.push({ message: { ...original, ...routed }, status: 'failed', template, quotePaise: 0 })
+          continue
+        }
         routed = original.recipient.email ? { channel: 'email', to: original.recipient.email } : null
       }
       if (!routed) {
@@ -379,9 +412,27 @@ export class MessageGateway {
       }
       // 4. The monthly cap, for a paid school message (codes and invites are the platform's cost).
       const transmission = toTransmission(message, template)
-      const quote = paiseOr(transport.quotePaise?.(transmission), 0)
-      const item: Planned = { message, status: 'send', template, transport, transmission, quotePaise: quote }
-      if (school && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)) {
+      const rawQuote = transport.quotePaise?.(transmission) ?? 0
+      const quote = paiseOr(rawQuote, -1)
+      const billable = school !== null && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)
+      if (quote < 0 && billable) {
+        // A quote over ₹10 (or not a whole paise amount) is a provider or configuration bug: never send on it.
+        this.deps.log.error(
+          { channel: message.channel },
+          'outbound message failed: the provider quoted an implausible price',
+        )
+        planned.push({ message, status: 'failed', template, quotePaise: 0 })
+        continue
+      }
+      const item: Planned = {
+        message,
+        status: 'send',
+        template,
+        transport,
+        transmission,
+        quotePaise: Math.max(quote, 0),
+      }
+      if (school && billable) {
         const estimate = billedPaise(quote, school.markupPct)
         if (!capAllowsSend(school.capPaise, spent, estimate)) {
           suppress(

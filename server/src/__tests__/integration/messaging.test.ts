@@ -526,7 +526,7 @@ describe('the guards check the address really used', () => {
     expect(sent).toEqual([])
   })
 
-  it('a wired SMS provider never gets a message without a registered template: email instead, else none', async () => {
+  it('a wired SMS provider never gets a message without a registered template: email, else none (a code fails)', async () => {
     await setMessaging(h.a.id, ['sms'], 100_000)
     const result = await gatewayWith({ sms: liveTransport(13) }).dispatch(
       [
@@ -536,7 +536,7 @@ describe('the guards check the address really used', () => {
       ],
       { scope: { schools: [h.a.id] } },
     )
-    expect(result.byStatus).toMatchObject({ delivered: 1, suppressed_channel_off: 2 })
+    expect(result.byStatus).toMatchObject({ delivered: 1, suppressed_channel_off: 1, failed: 1 })
     expect(sent.map((m) => [m.channel, m.to])).toEqual([['email', 'asha@school.in']])
   })
 })
@@ -625,6 +625,34 @@ describe('the sign-in code: WhatsApp first, SMS when WhatsApp fails', () => {
         ['sms', 'delivered', '0', 'otp'],
       ]),
     )
+  })
+
+  it('falls back to SMS when WhatsApp is wired before Meta approved the otp template', async () => {
+    await h.db.pool.query(
+      `UPDATE platform_message_templates SET whatsapp_template_name = NULL, whatsapp_language = NULL WHERE key = 'otp'`,
+    )
+    try {
+      const gateway = gatewayWith({ whatsapp: liveTransport(11), sms: liveTransport(15) })
+      await new GatewayOtpSender(gateway).deliver({
+        channel: 'sms',
+        to: PHONE,
+        purpose: 'sign_in_code',
+        code: '482913',
+        schoolIds: [h.a.id],
+      })
+      expect(sent.map((m) => m.channel)).toEqual(['sms'])
+      expect(asSet((await rows(h.a.id)).map((r) => [r.channel, r.status]))).toEqual(
+        asSet([
+          ['whatsapp', 'failed'],
+          ['sms', 'delivered'],
+        ]),
+      )
+    } finally {
+      await h.db.pool.query(
+        `UPDATE platform_message_templates SET whatsapp_template_name = 'zocampus_' || key, whatsapp_language = language
+          WHERE key = 'otp'`,
+      )
+    }
   })
 
   it('uses WhatsApp alone when it takes the code', async () => {

@@ -13,6 +13,7 @@ import { capUsedPct, istMonthBounds, istMonthOf } from '@shared/messaging'
 import { MESSAGING_CAP_LINK } from '@shared/notifications'
 import type { SchoolScope } from '../db/school-scope'
 import { uuidv7 } from '../lib/uuid'
+import { TRANSMIT_TIMEOUT_MS } from './outcome'
 
 /**
  * The school's committed messaging spend in the IST month of `now`, in paise (as the school: RLS limits the rows): what
@@ -31,18 +32,28 @@ export async function paidSpendThisMonth({ tx }: SchoolScope, now: Date): Promis
   return Number(rows[0]?.spent ?? 0)
 }
 
-/** How long a hold lasts if its dispatch never releases it (a crash between sending and logging). */
-export const HOLD_TTL_MS = 60 * 60 * 1000
+/** How long a hold outlives its dispatch's longest possible run if the dispatch never releases it (a crash). */
+export const HOLD_MARGIN_MS = 60 * 60 * 1000
+/** The longest a hold may last (migration 0017's CHECK). */
+const HOLD_MAX_MS = 24 * 60 * 60 * 1000
 
-/** Reserves `amountPaise` of the month's cap for a dispatch about to send; deletes the school's expired holds. */
-export async function holdSpend({ tx, schoolId }: SchoolScope, amountPaise: number, now: Date): Promise<string | null> {
+/**
+ * Reserves `amountPaise` of the month's cap for a dispatch about to make `sends` sequential hand-overs (each at most
+ * TRANSMIT_TIMEOUT_MS), so the hold can't expire while the dispatch is still sending; deletes expired holds.
+ */
+export async function holdSpend(
+  { tx, schoolId }: SchoolScope,
+  amountPaise: number,
+  now: Date,
+  sends: number,
+): Promise<string | null> {
   await tx.execute(sql`DELETE FROM messaging_spend_holds WHERE expires_at <= ${now.toISOString()}::timestamptz`)
   if (amountPaise <= 0) return null
   const id = uuidv7(now.getTime())
   await tx.execute(sql`
     INSERT INTO messaging_spend_holds (id, school_id, amount_paise, created_at, expires_at)
     VALUES (${id}::uuid, ${schoolId}::uuid, ${amountPaise}, ${now.toISOString()}::timestamptz,
-            ${new Date(now.getTime() + HOLD_TTL_MS).toISOString()}::timestamptz)`)
+            ${new Date(now.getTime() + Math.min(HOLD_MAX_MS, sends * TRANSMIT_TIMEOUT_MS + HOLD_MARGIN_MS)).toISOString()}::timestamptz)`)
   return id
 }
 

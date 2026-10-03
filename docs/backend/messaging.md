@@ -29,7 +29,7 @@ billed = round_half_up(cost × (100 + markup) / 100)  =  floor((cost × (100 + m
 
 - **Integer paise,** and rounding is per message. The markup is `schools.messaging_markup_pct`: 20 by default, 0 to 100.
 - **Examples:** 13 paise at 20% bills 16 (15.6). 25 at 20% bills 30. 1 at 50% bills 2 (a half rounds up). 0 bills 0.
-- **The cost** is the provider's reported price, or its quote when it reports none. A reported cost above ₹10 a message is not believed: the quote is recorded and a warning logged.
+- **The cost** is the provider's reported price, or its quote when it reports none. A reported cost above ₹10 a message is not believed: the quote is recorded and a warning logged. A quote above ₹10 is refused (the message fails) rather than sent unpriced. A code or invite on a wired channel without its registered template fails (so the WhatsApp → SMS fallback takes over); a school message falls back to email.
 - **Never billed more than the cap approved:** the school is billed `min(billed(cost), billed(quote))`. When a provider charges over its quote, the platform absorbs the difference and a warning is logged, so the cap is never overshot.
 - **What is billed:**
   - Only a paid school message the provider accepted is billed (`billed_paise > 0` requires it; a CHECK enforces this).
@@ -41,7 +41,7 @@ billed = round_half_up(cost × (100 + markup) / 100)  =  floor((cost × (100 + m
 
 - **What it caps:** `schools.messaging_cap_paise`, against the IST month's `SUM(billed_paise)` from `message_log`. A cap of 0 means no paid messaging.
 - **When a message may go:** a paid message goes only while `spent < cap` and `spent + its billed estimate <= cap`. So a batch never overshoots the cap.
-- **Reserve, then send:** a dispatch with paid messages takes a per-school advisory lock in a short transaction (lock timeout 5 s). It reads the month's spend (billed rows plus live holds), decides every message, writes one hold (`messaging_spend_holds`) for its billed estimates and commits. It then sends outside any transaction, each hand-over with a 20 s timeout. A second short transaction writes the `message_log` rows and releases the hold. Concurrent dispatches see each other's holds, and no connection waits on a provider. A dispatch that dies in between leaves a hold that expires after an hour, so the cap errs towards stopping.
+- **Reserve, then send:** a dispatch with paid messages takes a per-school advisory lock in a short transaction (lock timeout 5 s). It reads the month's spend (billed rows plus live holds), decides every message, writes one hold (`messaging_spend_holds`) for its billed estimates and commits. It then sends outside any transaction, each hand-over with a 20 s timeout. A second short transaction writes the `message_log` rows and releases the hold. Concurrent dispatches see each other's holds, and no connection waits on a provider. A dispatch that dies in between leaves a hold that expires (its longest possible run, sends × 20 s, plus an hour), so the cap errs towards stopping. If the logging transaction fails after the sends, it is retried, then logged as an error; the dispatch never throws, so callers do not send twice.
 - **80% warning:** when `spent × 100 >= cap × 80`, each admin of the school gets one in-app notification per IST month (`notice.messagingCap`, dedupe key `messaging-cap-80:<YYYY-MM>`). It links to Settings and is never pushed.
 - **100%:** paid messages are `suppressed_cap`. Push and in-app still go. That is the push-only fallback.
 
