@@ -62,6 +62,8 @@ const kn: Translation<typeof en> = {
   'notice.marksPending': '{exam}: {classes} ಗೆ {subject} ಅಂಕಗಳು ಬಾಕಿ',
   'notice.absent': '{date} ರಂದು ಗೈರುಹಾಜರು ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ: {name}',
   'notice.messagingCap': 'SMS ಮತ್ತು WhatsApp ಈ ತಿಂಗಳ ಮಿತಿಯ ಶೇ. {percent} ಬಳಸಿವೆ (ಮಿತಿ: {cap})',
+  // Prompt 22: a circular's bell item. Its title is data, shown as written (PUSH_TEXT has the same body).
+  'notice.circular': '{title}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

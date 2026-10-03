@@ -1,0 +1,42 @@
+// The audience text the screens choose ("All parents", "Class 10-A parents") as the API's exact audience
+// (shared/circulars.ts CircularAudience), and the live recipient count and cost Compose shows while it is written.
+import { useQuery } from '@tanstack/react-query'
+import { audienceLabel, type CircularAudience, type CircularChannel, type CircularReach } from '@shared/circulars'
+import { useDataSource } from '@/data/source'
+import { commsApi } from './api'
+
+/** "Class 10-A parents" → { kind: 'section', … }; null for text that names no audience the API knows (a custom list). */
+export function audienceSpecOf(label: string): CircularAudience | null {
+  if (label === 'All parents' || label === 'Whole school') return { kind: 'all_parents' }
+  if (label === 'All staff') return { kind: 'all_staff' }
+  const range = /^Classes (\d{1,2})[–-](\d{1,2}) parents$/.exec(label)
+  if (range) return { kind: 'class_range', from: range[1]!, to: range[2]! }
+  const section = /^Class ([A-Za-z0-9]{1,10})-([A-Za-z0-9]{1,10}) parents$/.exec(label)
+  if (section) return { kind: 'section', className: section[1]!, sectionName: section[2]! }
+  const cls = /^Class ([A-Za-z0-9]{1,10}) parents$/.exec(label)
+  if (cls) return { kind: 'class', className: cls[1]! }
+  return null
+}
+
+export { audienceLabel }
+
+/**
+ * The API's estimate for an audience (API sessions): who it reaches now and what its paid messages would bill. Null
+ * while it loads, in a mock session, or with no audience chosen; `error` when the API refuses the audience (a route).
+ */
+export function useCircularEstimate(
+  audience: CircularAudience | null,
+  channels: CircularChannel[],
+): { reach: CircularReach | null; error: unknown; loading: boolean } {
+  const source = useDataSource()
+  const enabled = source === 'api' && audience !== null
+  const query = useQuery({
+    queryKey: ['comms', 'estimate', audience, [...channels].sort()],
+    queryFn: () => commsApi.estimate({ audience: audience!, channels }),
+    enabled,
+    // The figures follow the audience as it is now; a few seconds is fresh enough while composing.
+    staleTime: 10_000,
+    retry: false,
+  })
+  return { reach: enabled ? (query.data ?? null) : null, error: enabled ? query.error : null, loading: enabled && query.isPending }
+}

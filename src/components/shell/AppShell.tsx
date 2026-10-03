@@ -4,6 +4,7 @@ import { isDevMode } from '@/lib/dev'
 import { accentOf, ROLE_PROFILES, useSession, type AppRole } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildrenLoader } from '@/data/people/loaders'
+import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
 import { usePeopleCache } from '@/store/peopleCache'
 import { useT } from '@/i18n'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
@@ -63,6 +64,10 @@ function useChildFromLink(role: AppRole, childrenLoaded: boolean) {
  */
 function PortalContent({ role }: { role: AppRole }) {
   const children = useChildrenLoader()
+  // Prompt 22, without holding up the page: the school calendar (every screen's holidays and events) and a parent's
+  // inbox (the unread counts on the sidebar and the bottom tabs).
+  useCalendarLoader()
+  useInboxLoader()
   useChildFromLink(role, children.status === 'success')
   return role === 'parent' ? (
     <LoadGate loader={children}>

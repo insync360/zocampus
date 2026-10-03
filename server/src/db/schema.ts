@@ -4,6 +4,7 @@ import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'driz
 import { attendanceOfficeSchema } from './attendance-office-schema'
 import { attendanceSchema } from './attendance-schema'
 import { authSchema } from './auth-schema'
+import { circularsSchema } from './circulars-schema'
 import { coreSchema } from './core-schema'
 import { importsSchema } from './imports-schema'
 import { notificationsSchema } from './notifications-schema'
@@ -59,4 +60,5 @@ export const schema = {
   ...attendanceSchema,
   ...attendanceOfficeSchema,
   ...timetableSchema,
+  ...circularsSchema,
 }

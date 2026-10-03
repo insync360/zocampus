@@ -349,6 +349,73 @@ export class MessageGateway {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`messaging-spend:${schoolId}`}, 0))`)
   }
 
+  /**
+   * What these messages would do if dispatched now, without sending or writing anything (Prompt 22: the console's live
+   * recipient count and cost). It runs the dispatch's own plan (the school's channels, its test mode, staging, and the
+   * cap against the month's spend so far, holds included), so `billedPaise` is exactly what a dispatch of the same
+   * messages would bill while the providers' quotes hold. `perMessagePaise`: what one message on each paid channel
+   * bills the school now, or null when the school has that channel off.
+   */
+  async estimate(
+    messages: readonly OutboundMessage[],
+    schoolId: string,
+    /** A message to price each paid channel with when the batch has none on it (an audience with nobody yet). */
+    sample?: OutboundMessage,
+  ): Promise<{
+    billedPaise: number
+    /** Messages that would go, by the channel they would really go on. */
+    sending: Record<MessageChannel, number>
+    /** Messages that would not go (suppressed or failed), by status. */
+    held: Partial<Record<MessageStatus, number>>
+    perMessagePaise: { sms: number | null; whatsapp: number | null }
+  }> {
+    if ([...messages, ...(sample ? [sample] : [])].some((m) => isSystemMessage(m.purpose))) {
+      throw new OutboundRefusedError('only school messages are estimated')
+    }
+    const school = await this.policyOf(schoolId)
+    const keys = [...new Set(messages.flatMap((m) => (m.template ? [m.template.key] : [])))]
+    const templates = await loadTemplates(this.deps.db, keys)
+    const resolve = (m: OutboundMessage) =>
+      m.template ? resolveTemplate(templates, m.template.key, m.language, m.template.vars) : undefined
+    const now = this.deps.now()
+    const spent = await withSchool(this.deps.db, schoolId, (s) => paidSpendThisMonth(s, now))
+    const plan = this.plan(messages, [school], school, spent, resolve, true)
+    const sending = Object.fromEntries(['sms', 'whatsapp', 'email', 'push'].map((c) => [c, 0])) as Record<
+      MessageChannel,
+      number
+    >
+    const held: Partial<Record<MessageStatus, number>> = {}
+    let billed = 0
+    for (const p of plan) {
+      if (p.status === 'send') {
+        sending[p.message.channel]++
+        billed += p.estimatePaise ?? 0
+      } else {
+        held[p.status] = (held[p.status] ?? 0) + 1
+      }
+    }
+    // One message's price on a channel: the first message of the batch that would go on it (its quote can depend on
+    // its length), else a one-line sample, as long as the school has the channel.
+    const priceOn = (channel: 'sms' | 'whatsapp'): number | null => {
+      if (!school.channels.includes(channel)) return null
+      const going = plan.find(
+        (p) => p.status === 'send' && p.message.channel === channel && p.estimatePaise !== undefined,
+      )
+      if (going) return going.estimatePaise ?? 0
+      const like = messages.find((m) => m.channel === channel) ?? sample ?? messages[0]
+      if (!like) return null
+      const message: OutboundMessage = { ...like, channel, to: like.recipient.phone ?? like.to }
+      const quote = paiseOr(this.transportFor(channel).quotePaise?.(toTransmission(message, resolve(message))) ?? 0, -1)
+      return quote < 0 ? null : billedPaise(quote, school.markupPct)
+    }
+    return {
+      billedPaise: billed,
+      sending,
+      held,
+      perMessagePaise: { sms: priceOn('sms'), whatsapp: priceOn('whatsapp') },
+    }
+  }
+
   /** The channel, the guards and the cap for each message (see the header). Sends nothing, writes nothing. */
   private plan(
     messages: readonly OutboundMessage[],
@@ -356,6 +423,8 @@ export class MessageGateway {
     school: SchoolPolicy | null,
     spentBefore: number,
     resolve: (m: OutboundMessage) => ResolvedTemplate | undefined,
+    /** An estimate: nothing is sent, so suppressions aren't logged. */
+    quiet = false,
   ): Planned[] {
     const planned: Planned[] = []
     // The month's committed spend, plus this dispatch's estimates as it goes, so a big batch can't overshoot the cap.
@@ -363,10 +432,11 @@ export class MessageGateway {
     // One message per routed address: two people whose paid channel falls back to the same email get it once.
     const routedTo = new Set<string>()
     const suppress = (message: OutboundMessage, status: MessageStatus, why: string, template?: ResolvedTemplate) => {
-      this.deps.log.info(
-        { channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
-        `outbound message suppressed: ${why}`,
-      )
+      if (!quiet)
+        this.deps.log.info(
+          { channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
+          `outbound message suppressed: ${why}`,
+        )
       planned.push({ message, status, template, quotePaise: 0 })
     }
     for (const original of messages) {
@@ -426,10 +496,11 @@ export class MessageGateway {
       const billable = school !== null && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)
       if (quote < 0 && billable) {
         // A quote over ₹10 (or not a whole paise amount) is a provider or configuration bug: never send on it.
-        this.deps.log.error(
-          { channel: message.channel },
-          'outbound message failed: the provider quoted an implausible price',
-        )
+        if (!quiet)
+          this.deps.log.error(
+            { channel: message.channel },
+            'outbound message failed: the provider quoted an implausible price',
+          )
         planned.push({ message, status: 'failed', template, quotePaise: 0 })
         continue
       }

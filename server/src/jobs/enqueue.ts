@@ -30,6 +30,10 @@ export const SCHOOL_QUEUES = {
   // The absent alert (Prompt 15): after a register is submitted, notify the parents of its absent students
   // (src/notifications/absent-alert.ts).
   'absent-alert': idsOnly({ registerId: z.uuid() }),
+  // Circulars (Prompt 22): send a scheduled circular at its time, or hand a sent one's paid messages and pushes to the
+  // gateway (src/circulars/send.ts); and "Resend to failed", one batch of SMS.
+  'circular-send': idsOnly({ circularId: z.uuid() }),
+  'circular-resend': idsOnly({ circularId: z.uuid(), batchId: z.uuid() }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

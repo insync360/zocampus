@@ -62,6 +62,8 @@ const hi: Translation<typeof en> = {
   'notice.marksPending': '{exam}: {classes} के लिए {subject} के अंक बाकी हैं',
   'notice.absent': '{name} को {date} को अनुपस्थित दर्ज किया गया',
   'notice.messagingCap': 'SMS और WhatsApp ने इस महीने की सीमा ({cap}) का {percent}% उपयोग कर लिया है',
+  // Prompt 22: a circular's bell item. Its title is data, shown as written (PUSH_TEXT has the same body).
+  'notice.circular': '{title}',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

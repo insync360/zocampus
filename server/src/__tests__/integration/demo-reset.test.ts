@@ -87,14 +87,19 @@ describe('reset the demo school', () => {
     expect(r.body.counts).toMatchObject({ students: 160, guardians: 299, staff: 36 })
     expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
     expect(await count('import_batches', DEMO)).toBe(0)
-    expect(r.body.deleted).toMatchObject({ students: 160, holidays: 1 })
+    // The demo's twelve holidays (HR's list, Prompt 22) and the extra one.
+    expect(r.body.deleted).toMatchObject({ students: 160, holidays: 13 })
     expect(r.body.relinkedPeople).toBe(6)
     const { rows } = await h.db.pool.query(
       `SELECT first_name FROM students WHERE school_id = $1 AND admission_no = $2`,
       [DEMO, rahul!.admissionNo],
     )
     expect(rows).toEqual([{ first_name: 'Rahul' }])
-    expect(await count('holidays', DEMO)).toBe(0)
+    // The seed's twelve (HR's list, Prompt 22) are back; the extra one is gone.
+    expect(await count('holidays', DEMO)).toBe(12)
+    expect(
+      (await h.db.pool.query(`SELECT 1 FROM holidays WHERE school_id = $1 AND name = 'Extra'`, [DEMO])).rowCount,
+    ).toBe(0)
     // Priya still has her teacher role and staff record.
     const { rows: roles } = await h.db.pool.query(
       `SELECT ur.role FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE ur.school_id = $1 AND u.email LIKE 'priya%'`,

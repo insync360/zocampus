@@ -235,6 +235,84 @@ export const seedDataSchema = z.object({
     )
     .default([]),
   subjectTeachers: z.array(z.object({ sectionKey: key, subjectKey: key, teacherKey: key })).default([]),
+  // Communication (Prompt 22). The school's message templates (key: the template's id, "tpl-ptm-invite"), its holiday
+  // list (HR's: the one list the calendar and attendance read), the calendar's own events, and the circulars sent
+  // before, each with its recipients in the sample sections (read or not) and the rest of the school as totals.
+  messageTemplates: z
+    .array(
+      z.object({
+        key: z.string().regex(/^[a-z0-9-]{1,40}$/),
+        name: z.string().min(1).max(80),
+        use: z.string().max(200),
+        title: z.string().min(1).max(120),
+        variables: z.array(z.string().regex(/^\w{1,40}$/)).max(20),
+        bodies: z.object({ en: z.string().min(1), hi: z.string().min(1), kn: z.string().min(1) }),
+      }),
+    )
+    .default([]),
+  holidays: z
+    .array(
+      z.object({
+        key,
+        date: isoDate,
+        endDate: isoDate.optional(),
+        name: z.string().min(1).max(100),
+        kind: z.enum(['national', 'state', 'festival', 'school']),
+      }),
+    )
+    .default([]),
+  calendarEvents: z
+    .array(
+      z.object({
+        key,
+        title: z.string().min(1).max(120),
+        date: isoDate,
+        endDate: isoDate.optional(),
+        type: z.enum(['exam', 'ptm', 'event', 'fee_due']),
+        audience: z.string().min(1).max(60),
+      }),
+    )
+    .default([]),
+  circulars: z
+    .array(
+      z.object({
+        key,
+        title: z.string().min(1).max(120),
+        body: z.string().min(1).max(4000),
+        audienceKind: z.enum(['all_parents', 'all_staff', 'class', 'section', 'class_range', 'route']),
+        audienceValue: z.string().min(1).max(60).optional(),
+        audienceLabel: z.string().min(1).max(120),
+        channels: z.array(z.enum(['push', 'whatsapp', 'sms'])).min(1),
+        // IST, "YYYY-MM-DDTHH:mm".
+        sentAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+        sentBy: z.string().min(1).max(200),
+        attachmentName: z.string().min(1).max(200).optional(),
+        templateKey: z.string().optional(),
+        templateVars: z.record(z.string(), z.string()).default({}),
+        // One line per recipient, to keep the file small: "<g:guardian key or s:staff key>|<child keys, comma-separated>|
+        // <app|whatsapp|sms>|<1 read, 0 not>", e.g. "g:gdn-suresh|stu-rahul,stu-ananya|whatsapp|0". Staff have no
+        // children.
+        recipients: z.array(
+          z
+            .string()
+            .regex(/^[gs]:[\w-]{1,80}\|[\w,-]*\|(app|whatsapp|sms)\|[01]$/)
+            .transform((line) => {
+              const [who = '', kids = '', channel = 'app', read = '0'] = line.split('|')
+              return {
+                guardianKey: who.startsWith('g:') ? who.slice(2) : undefined,
+                staffKey: who.startsWith('s:') ? who.slice(2) : undefined,
+                studentKeys: kids ? kids.split(',') : [],
+                channel: channel as 'app' | 'whatsapp' | 'sms',
+                read: read === '1',
+              }
+            }),
+        ),
+        extraRecipients: z.number().int().min(0).default(0),
+        extraDelivered: z.number().int().min(0).default(0),
+        extraRead: z.number().int().min(0).default(0),
+      }),
+    )
+    .default([]),
 })
 
 /** A seed file as written (the student-file, timetable and attendance arrays may be left out). */

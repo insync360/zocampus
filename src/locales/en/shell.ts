@@ -64,6 +64,8 @@ export default {
   'notice.absent': '{name} was marked absent on {date}',
   // Prompt 21: the admins' monthly messaging cap warning (shared/notifications.ts PUSH_TEXT, same text).
   'notice.messagingCap': 'SMS and WhatsApp have used {percent}% of this month’s cap ({cap})',
+  // Prompt 22: a circular's bell item. Its title is data, shown as written (PUSH_TEXT has the same body).
+  'notice.circular': '{title}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

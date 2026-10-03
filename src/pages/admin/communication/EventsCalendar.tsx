@@ -3,8 +3,10 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EVENT_STYLE, type EventTypeKey } from '@/lib/design'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { getAudienceReach, getCalendarEvents, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
+import { getCalendarEvents, getCircularClasses, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
+import { useCommsActions } from '@/data/comms/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { ConfirmDialog, EmptyState, SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,13 +14,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Field } from '../students/studentsUi'
 import { addDaysISO } from '../academics/academicsUi'
-import { CLASS_NAMES } from './commsUi'
 
 const FIRST_MONTH = '2026-06'
 const LAST_MONTH = '2027-03'
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const TYPES = Object.keys(EVENT_STYLE) as EventTypeKey[]
-const AUDIENCES = ['Whole school', 'All parents', 'All staff', ...CLASS_NAMES.map((c) => `Class ${c} parents`)]
+/** Who an event is for: the whole school, parents, staff, or one class (the school's classes). */
+const audiencesOf = (classes: string[]) => ['Whole school', 'All parents', 'All staff', ...classes.map((c) => `Class ${c} parents`)]
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 function shiftMonth(month: string, n: number) {
@@ -199,8 +201,9 @@ export function EventsCalendar() {
 }
 
 function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: (date: string) => void }) {
-  const addCalendarEvents = useDataStore((s) => s.addCalendarEvents)
-  const sendCircular = useDataStore((s) => s.sendCircular)
+  const { addCalendarEvent } = useCommsActions()
+  const audiences = audiencesOf(getCircularClasses())
+  const [saving, setSaving] = useState(false)
   const [title, setTitle] = useState('')
   const [type, setType] = useState<EventTypeKey>('event')
   const [from, setFrom] = useState(addDaysISO(TODAY_ISO, 1))
@@ -228,28 +231,24 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
   }
   const e = (k: keyof typeof errors) => (tried ? errors[k] : '')
 
-  function save() {
+  async function save() {
     setTried(true)
     if (Object.values(errors).some(Boolean)) return
     const endDate = to && to !== from ? to : undefined
-    addCalendarEvents([{ title: title.trim(), date: from, endDate, type }], audience)
     const when = whenText(from, endDate)
     const parents = audience === 'Whole school' ? 'All parents' : audience
-    const willNotify = notify && !staffOnly
-    if (willNotify) {
-      const reach = getAudienceReach(parents)
-      sendCircular({
-        title: `${title.trim()}: ${when}`,
-        body: `${title.trim()} is on ${when}. You'll find it on the school calendar in the app.`,
-        audience: parents,
-        channels: ['push', 'whatsapp'],
-        sentBy: 'Office',
-        reach: { recipients: reach.recipients, whatsapp: reach.whatsapp, sms: reach.sms },
-      })
+    setSaving(true)
+    try {
+      // One call: the event (a holiday joins the school's holiday list) and, when asked, the circular to its parents.
+      const { notified } = await addCalendarEvent({ title: title.trim(), date: from, endDate, type }, audience, notify && !staffOnly)
+      onOpenChange(false)
+      toast.success('Event added', { description: notified ? `${when} · ${parents} notified` : when })
+      onAdded(from)
+    } catch (error) {
+      toast.error("Couldn't add the event", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
     }
-    onOpenChange(false)
-    toast.success('Event added', { description: willNotify ? `${when} · ${parents} notified` : when })
-    onAdded(from)
   }
 
   return (
@@ -263,7 +262,9 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>Add event</Button>
+          <Button onClick={() => void save()} disabled={saving}>
+            Add event
+          </Button>
         </>
       }
     >
@@ -298,7 +299,7 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-72">
-              {AUDIENCES.map((a) => (
+              {audiences.map((a) => (
                 <SelectItem key={a} value={a}>
                   {a}
                 </SelectItem>

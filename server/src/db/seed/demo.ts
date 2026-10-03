@@ -15,7 +15,10 @@ export const TEST_SCHOOL_B: SeedData = (() => {
  * (schools.is_demo, PLAT-8): the one tenant where v1.1 modules stay on.
  */
 export function readAarambh(): SeedData {
-  const data = seedDataSchema.parse(JSON.parse(readAarambhJson()))
+  // Validated here, and returned as written (the loader parses it again; some fields are compact lines it expands).
+  const raw = JSON.parse(readAarambhJson()) as SeedData
+  seedDataSchema.parse(raw)
+  const data = raw
   // Live since the start of the 2026-27 academic year (the mock school's year).
   return { ...data, school: { ...data.school, isDemo: true, goLiveOn: '2026-04-01' } }
 }

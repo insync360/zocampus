@@ -3,8 +3,21 @@ import { useSearchParams } from 'react-router-dom'
 import { CalendarClock, Paperclip, RotateCcw, Send } from 'lucide-react'
 import { formatDateTime, formatINR, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { getCircularRecipients, getCircularStats, TODAY_ISO, type Announcement, type Channel, type CircularRecipient, type ScheduledCircular } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import {
+  getCircularRecipients,
+  getCircularStats,
+  getScheduledCirculars,
+  getSentCirculars,
+  TODAY_ISO,
+  type Announcement,
+  type Channel,
+  type CircularRecipient,
+  type ScheduledCircular,
+} from '@/mock'
+import { useLiveData } from '@/store'
+import { useCommsActions } from '@/data/comms/actions'
+import { useRecipientsLoader } from '@/data/comms/loaders'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Avatar, DataTable, EmptyState, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { ChannelIcons, Figure, isFresh, markFresh, RECIPIENT_STATUS, useCountUp } from './commsUi'
@@ -29,36 +42,34 @@ const unitOf = (audience: string) => (audience === 'All staff' ? 'staff' : /^Cus
 
 /** Sent: every circular with delivered and read figures, scheduled ones first. ?id= opens one (the dashboard links here). */
 export function SentTab() {
-  const data = useLiveData()
+  useLiveData()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
   const openId = params.get('id')
 
   const rows: Row[] = [
-    ...data.scheduledCirculars
+    ...getScheduledCirculars()
       .slice()
       .sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))
       .map((c) => ({ id: c.id, scheduled: c, title: c.title, sentBy: c.sentBy, audience: c.audience, channels: c.channels, at: c.scheduledFor, recipients: c.reach.recipients, delivered: 0, read: 0, failed: 0, stage: 'scheduled' as const })),
-    ...[...data.announcements]
-      .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
-      .map((a) => {
-        const st = getCircularStats(a.id)
-        const failed = st?.failed ?? 0
-        return {
-          id: a.id,
-          announcement: a,
-          title: a.title,
-          sentBy: a.sentBy,
-          audience: a.audience,
-          channels: a.channels,
-          at: a.sentAt,
-          recipients: st?.recipients ?? 0,
-          delivered: a.delivered,
-          read: a.read,
-          failed,
-          stage: a.delivered === 0 ? ('sending' as const) : failed > 0 ? ('failed' as const) : ('delivered' as const),
-        }
-      }),
+    ...getSentCirculars().map((a) => {
+      const st = getCircularStats(a.id)
+      const failed = st?.failed ?? 0
+      return {
+        id: a.id,
+        announcement: a,
+        title: a.title,
+        sentBy: a.sentBy,
+        audience: a.audience,
+        channels: a.channels,
+        at: a.sentAt,
+        recipients: st?.recipients ?? 0,
+        delivered: a.delivered,
+        read: a.read,
+        failed,
+        stage: a.delivered === 0 && failed === 0 ? ('sending' as const) : failed > 0 ? ('failed' as const) : ('delivered' as const),
+      }
+    }),
   ]
 
   const q = typeof filters.q === 'string' ? filters.q.trim().toLowerCase() : ''
@@ -171,11 +182,24 @@ function SendStatus({ row }: { row: Row }) {
 
 /** A circular's delivery: figures, the message, per-recipient statuses and "Resend to failed". Scheduled ones can be sent now or cancelled. */
 function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open: boolean; onOpenChange: (open: boolean) => void; onSentNow: (id: string) => void }) {
-  const resend = useDataStore((s) => s.resendToFailed)
-  const sendNow = useDataStore((s) => s.sendScheduledNow)
-  const cancel = useDataStore((s) => s.cancelScheduled)
+  const { resendToFailed: resend, sendScheduledNow: sendNow, cancelScheduled: cancel } = useCommsActions()
   const [status, setStatus] = useState<'all' | CircularRecipient['status']>('all')
+  const [saving, setSaving] = useState(false)
   const unit = unitOf(row.audience)
+  // Prompt 22: who it went to, from the API (the figures show while the list loads).
+  useRecipientsLoader(row.announcement?.id)
+
+  /** Runs one of the panel's actions: the button waits, and a failure keeps the panel open with the reason. */
+  async function run(action: () => Promise<void>) {
+    setSaving(true)
+    try {
+      await action()
+    } catch (error) {
+      toast.error("Couldn't do that", { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   if (row.scheduled) {
     const c = row.scheduled
@@ -190,22 +214,28 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
           <>
             <Button
               variant="outline"
-              onClick={() => {
-                cancel(c.id)
-                onOpenChange(false)
-                toast.info('Schedule cancelled', { description: c.title })
-              }}
+              disabled={saving}
+              onClick={() =>
+                run(async () => {
+                  await cancel(c.id)
+                  onOpenChange(false)
+                  toast.info('Schedule cancelled', { description: c.title })
+                })
+              }
             >
               Cancel schedule
             </Button>
             <Button
-              onClick={() => {
-                const a = sendNow(c.id)
-                if (!a) return
-                markFresh(a.id)
-                toast.success('Circular sent', { description: `${c.audience} · ${formatNumber(c.reach.recipients)} ${unit}` })
-                onSentNow(a.id)
-              }}
+              disabled={saving}
+              onClick={() =>
+                run(async () => {
+                  const a = await sendNow(c.id)
+                  if (!a) return
+                  markFresh(a.id)
+                  toast.success('Circular sent', { description: `${c.audience} · ${formatNumber(getCircularStats(a.id)?.recipients ?? c.reach.recipients)} ${unit}` })
+                  onSentNow(a.id)
+                })
+              }
             >
               <Send />
               Send now
@@ -260,8 +290,11 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
 
   function resendFailed() {
     if (!st?.failed) return
-    resend(a.id, { recipients: st.recipients, whatsapp: st.whatsapp, sms: st.sms, failed: st.failed })
-    toast.success(`Resent to ${formatNumber(st.failed)} ${unit} by SMS`, { description: a.title })
+    const stats = { recipients: st.recipients, whatsapp: st.whatsapp, sms: st.sms, failed: st.failed }
+    void run(async () => {
+      const resent = await resend(a.id, stats)
+      toast.success(`Resent to ${formatNumber(resent)} ${unit} by SMS`, { description: a.title })
+    })
   }
 
   return (
@@ -276,7 +309,7 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button onClick={resendFailed} disabled={!st?.failed}>
+          <Button onClick={resendFailed} disabled={!st?.failed || saving}>
             <RotateCcw />
             Resend to failed{st?.failed ? ` (${formatNumber(st.failed)})` : ''}
           </Button>

@@ -26,6 +26,11 @@ export interface Messaging {
   pushPublicKey: string | null
   /** Delivery callback verifiers by provider name (POST /api/webhooks/messaging/:provider). */
   callbacks: ReadonlyMap<string, CallbackVerifier>
+  /**
+   * The key message_log.recipient_hash is made with (mask.ts recipientHash), so a sender can match its own recipients
+   * to their log rows (Prompt 22: a circular's delivered figures).
+   */
+  recipientKey: Buffer
 }
 
 export function createMessaging(config: Config, log: Logger, clock: Clock, db: Database): Messaging {
@@ -63,6 +68,7 @@ export function createMessaging(config: Config, log: Logger, clock: Clock, db: D
     outbox,
     pushPublicKey: vapid?.publicKey ?? null,
     callbacks,
+    recipientKey: keys.recipient,
   }
 }
 

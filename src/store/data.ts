@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { usePeopleCache } from './peopleCache'
 import { useAttendanceCache } from './attendanceCache'
 import { useAttendanceOfficeCache } from './attendanceOfficeCache'
+import { useCommsCache } from './commsCache'
 import { useTimetableCache } from './timetableCache'
 import type {
   Announcement,
@@ -1501,5 +1502,7 @@ export function useLiveData() {
   // Prompt 14: days, leave, the console's Today and staff check-ins from the API.
   useAttendanceOfficeCache()
   useTimetableCache()
+  // Prompt 22: circulars, templates and the calendar from the API.
+  useCommsCache()
   return useDataStore()
 }
