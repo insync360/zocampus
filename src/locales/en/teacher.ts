@@ -237,4 +237,18 @@ export default {
   // Marking on a phone (Prompt 34)
   'mark.tapHint': 'Tap a student to cycle Present → Absent → Late. Press and hold for half day or leave.',
   'mark.moreStatuses': 'Choose a status',
+
+  // Offline marking (Prompt 13): a register saved on the phone is sent when it is back online
+  'mark.queued': 'Saved on this phone, will send when online',
+  'mark.queuedDesc': 'It goes to school by itself once the phone is back online.',
+  'mark.queuedBanner': 'Saved on this phone, will send when online. No need to mark it again.',
+  'mark.sent': 'Attendance sent',
+  'mark.sentDesc': 'The {register} register is now with the school.',
+  'mark.notSent': "The {register} register wasn't sent",
+  'mark.notSentTaken': "The {register} register wasn't sent",
+  'mark.notSentTakenDesc': '{name} had already submitted it at {time}. Theirs stands.',
+  'mark.alreadySubmitted': 'Already submitted by {name} at {time}',
+  'mark.submitFailed': "Attendance wasn't submitted",
+  'mark.correctFailed': "Changes weren't saved",
+  'mark.expiredDesc': 'It waited on this phone for more than a week without a connection. Mark it again.',
 } satisfies Dict

@@ -1,6 +1,10 @@
+import { getTodayPeriods } from '@/mock'
+import { parseISODate } from '@/lib/format'
 import { useSession } from '@/store'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
+import { usePrefetchRegisters, useTodayRegistersLoader } from '@/data/attendance/loaders'
+import { attendanceToday } from '@/data/attendance/today'
 import { useMyTimetableLoader } from '@/data/timetable/loaders'
 import TeacherToday from './TeacherToday'
 import PrincipalToday from './principal/PrincipalToday'
@@ -13,9 +17,24 @@ export default function StaffHome() {
   if (role === 'teacher')
     return (
       <LoadGate loader={timetable}>
-        <TeacherToday />
+        <TeacherTodayLoaded />
       </LoadGate>
     )
   if (role === 'principal') return <PrincipalToday />
   return <PlaceholderPage />
+}
+
+/** Prompt 13: today's attendance registers (the period pills and the unmarked-period reminders) load first. */
+function TeacherTodayLoaded() {
+  const loader = useTodayRegistersLoader()
+  const teacherId = useSession((s) => s.currentUser?.id ?? '')
+  // So a register opened after the phone loses the network still opens (and its submission waits on the phone).
+  // The same periods Teacher Today lists, for the same day.
+  const today = attendanceToday()
+  usePrefetchRegisters(today, getTodayPeriods(teacherId, parseISODate(today)), loader.status === 'success')
+  return (
+    <LoadGate loader={loader}>
+      <TeacherToday />
+    </LoadGate>
+  )
 }

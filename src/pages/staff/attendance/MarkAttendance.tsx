@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { startingStatus } from '@shared/attendance'
 import { CheckCheck, Hand, Keyboard, Pencil, Search, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateLong, formatTime, parseISODate } from '@/lib/format'
@@ -9,20 +11,28 @@ import {
   fullName,
   getApprovedLeave,
   getCorrections,
+  getPendingSubmission,
   getPeriodRegister,
   getPeriodSlot,
   getRegisterRecords,
   getSection,
   getStaff,
-  getStudentsBySection,
+  getRegisterStudents,
   NOW_TIME,
   sectionLabel,
   subjectShort,
-  TODAY_ISO,
   type AttendanceStatus,
   type Student,
 } from '@/mock'
-import { useDataStore, useLiveData, useSession } from '@/store'
+import { useLiveData, useSession } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { LoadGate } from '@/data/LoadGate'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useAttendanceActions } from '@/data/attendance/actions'
+import { attendanceKeys, useMarkRegisterLoader, useRegisterMissing } from '@/data/attendance/loaders'
+import { isAlreadySubmitted } from '@/data/attendance/queue'
+import { attendanceToday } from '@/data/attendance/today'
+import { slotKey, useAttendanceCache } from '@/store/attendanceCache'
 import { Avatar, DataTable, Dialog, EmptyState, PageHeader, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -74,40 +84,63 @@ export default function MarkAttendance() {
   const user = useSession((s) => s.currentUser)
   const period = Number(params.get('period')) || undefined
   const dateParam = params.get('date')
-  const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : TODAY_ISO
+  const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : attendanceToday()
   // A different register gets fresh local state.
-  return <MarkRegister key={`${sectionId}|${date}|${period ?? 'day'}`} sectionId={sectionId} date={date} period={period} userId={user?.id ?? ''} />
+  return <LoadedRegister key={`${sectionId}|${date}|${period ?? 'day'}`} sectionId={sectionId} date={date} period={period} userId={user?.id ?? ''} />
+}
+
+/** Prompt 13: in an API session the register loads first; one the API refuses or doesn't have shows "not found". */
+function LoadedRegister(props: { sectionId: string; date: string; period?: number; userId: string }) {
+  const loader = useMarkRegisterLoader(props.sectionId, props.date, props.period)
+  const missing = useRegisterMissing(props.sectionId, props.date, props.period)
+  // Fresh local state when the register itself changes (someone else's submission won, or a saved one was sent).
+  const slot = slotKey(props.sectionId, props.date, props.period)
+  const version = useAttendanceCache((s) => s.registers[slot]?.apiId ?? (s.pending[slot] ? 'pending' : 'new'))
+  return <LoadGate loader={loader}>{missing ? <RegisterNotFound /> : <MarkRegister key={version} {...props} />}</LoadGate>
+}
+
+function RegisterNotFound() {
+  const navigate = useNavigate()
+  const t = useT('teacher')
+  return <EmptyState module="att" title={t('mark.notFoundTitle')} description={t('mark.notFoundDesc')} action={{ label: t('backToToday'), onClick: () => navigate('/staff') }} />
 }
 
 function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; date: string; period?: number; userId: string }) {
   const navigate = useNavigate()
   const t = useT('teacher')
   const c = useT('common')
-  const saveAttendance = useDataStore((s) => s.saveAttendance)
-  const recordCorrection = useDataStore((s) => s.recordAttendanceCorrection)
+  const { submitAttendance, correctAttendance } = useAttendanceActions()
+  const queryClient = useQueryClient()
   const tableRef = useRef<HTMLDivElement>(null)
 
   const section = getSection(sectionId)
-  const roster = getStudentsBySection(sectionId)
+  const roster = getRegisterStudents(sectionId, date, period)
   const existing = getRegisterRecords(sectionId, date, period)
   const submitted = existing.size > 0
   const register = getPeriodRegister(sectionId, period, date)
   const corrections = getCorrections(sectionId, date, period)
+  // Submitted on this phone while offline, not sent yet (Prompt 13).
+  const pending = getPendingSubmission(sectionId, date, period)
   // The live timetable (with the day's substitute), so timetable edits reach the header.
   const slot = period ? getPeriodSlot(sectionId, date, period) : undefined
   const markerId = register?.markedBy ?? slot?.teacherId ?? section?.classTeacherId
-  const isToday = date === TODAY_ISO
+  const isToday = date === attendanceToday()
 
   // A new period register starts from the morning register, as the console's does: students absent or on leave this
   // morning start that way, so submitting it unchanged doesn't hide their absence from parents (who see the latest register).
   const morning = period && !submitted ? getRegisterRecords(sectionId, date) : undefined
   const absentThisMorning = (id: string) => morning?.get(id)?.status === 'absent'
+  // The same rule as the API's pre-fill (shared/attendance.ts): this register's mark, then approved leave, then the
+  // morning's absence or leave carried into a period register, then present.
   const startFor = (s: Student): MarkStatus => {
     const rec = existing.get(s.id)
-    if (rec) return asMark(rec.status)
-    if (getApprovedLeave(s.id, date)) return 'leave'
     const am = morning?.get(s.id)?.status
-    return am === 'absent' || am === 'leave' ? am : 'present'
+    return startingStatus({
+      existing: rec ? asMark(rec.status) : undefined,
+      onLeave: Boolean(getApprovedLeave(s.id, date)),
+      morning: am ? asMark(am) : undefined,
+      period: period ?? null,
+    }).status
   }
   const initial = () => Object.fromEntries(roster.map((s) => [s.id, startFor(s)])) as Record<string, MarkStatus>
   const carried = roster.filter((s) => absentThisMorning(s.id)).length
@@ -119,6 +152,13 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [holdTarget, setHoldTarget] = useState<Student | null>(null)
+  // One key per opening of the register: a resend of this submission (the offline queue) can't make a second one.
+  const [submissionKey] = useState(newIdempotencyKey)
+  const [saving, setSaving] = useState(false)
+  // A second tap in the same moment must not send twice (state updates land after the first one starts).
+  const inFlight = useRef(false)
+  // One key per editing session: a correction resent after a lost answer applies once.
+  const [correctionKey, setCorrectionKey] = useState(newIdempotencyKey)
   const editable = !submitted || editing
   const phone = useIsPhone()
   const holdTimer = useRef<number | null>(null)
@@ -192,17 +232,48 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
     toast.info(t('mark.allPresentToast'), { description: t('mark.allPresentToastDesc') })
   }
 
-  function confirmSubmit() {
-    saveAttendance(roster.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: NOW_TIME, markedBy: userId })))
-    setConfirmOpen(false)
-    const n = absentees.length
-    toast.success(t('mark.done'), {
-      description: n ? t('mark.doneNotified', { count: n }) : t('mark.doneAll', { count: roster.length }),
-    })
-    navigate('/staff')
+  async function confirmSubmit() {
+    if (inFlight.current) return
+    inFlight.current = true
+    setSaving(true)
+    try {
+      const outcome = await submitAttendance({
+        sectionId,
+        date,
+        period,
+        statuses: Object.fromEntries(roster.map((s) => [s.id, statuses[s.id]])),
+        key: submissionKey,
+        markedAt: NOW_TIME,
+        markedBy: userId,
+        label: `${sectionLabel(sectionId)} · ${period ? c('periodN', { n: period }) : t('dailyRegister')}`,
+      })
+      setConfirmOpen(false)
+      if (outcome === 'queued') {
+        toast.info(t('mark.queued'), { description: t('mark.queuedDesc') })
+      } else {
+        const n = absentees.length
+        toast.success(t('mark.done'), {
+          description: n ? t('mark.doneNotified', { count: n }) : t('mark.doneAll', { count: roster.length }),
+        })
+      }
+      navigate('/staff')
+    } catch (error) {
+      if (isAlreadySubmitted(error)) {
+        // Someone else's submission won: show theirs.
+        const details = (error.details ?? {}) as { markedBy?: string; markedAt?: string }
+        setConfirmOpen(false)
+        toast.error(t('mark.alreadySubmitted', { name: details.markedBy ?? t('mark.theTeacher'), time: details.markedAt ? formatTime(details.markedAt) : '—' }))
+        void queryClient.invalidateQueries({ queryKey: attendanceKeys.all })
+      } else {
+        toast.error(t('mark.submitFailed'), { description: actionErrorMessage(error) })
+      }
+    } finally {
+      inFlight.current = false
+      setSaving(false)
+    }
   }
 
-  function saveCorrections() {
+  async function saveCorrections() {
     const changed = roster.filter((s) => {
       const rec = existing.get(s.id)
       return rec && asMark(rec.status) !== statuses[s.id]
@@ -213,13 +284,32 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       setReason(null)
       return
     }
-    saveAttendance(
-      changed.map((s) => ({ studentId: s.id, date, status: statuses[s.id], period, markedAt: existing.get(s.id)?.markedAt, markedBy: existing.get(s.id)?.markedBy })),
-    )
-    recordCorrection({ sectionId, date, period, by: userId, reason: reason ?? 'Other', changes: changed.length })
-    toast.success(t('mark.changesSaved'), { description: `${t('mark.changes', { count: changed.length })} · ${reasonLabel(t, reason ?? '')}` })
-    setEditing(false)
-    setReason(null)
+    if (inFlight.current) return
+    inFlight.current = true
+    setSaving(true)
+    try {
+      await correctAttendance({
+        sectionId,
+        date,
+        period,
+        reason: reason ?? 'Other',
+        changed: Object.fromEntries(changed.map((s) => [s.id, statuses[s.id]])),
+        by: userId,
+        key: correctionKey,
+      })
+      toast.success(t('mark.changesSaved'), { description: `${t('mark.changes', { count: changed.length })} · ${reasonLabel(t, reason ?? '')}` })
+      setEditing(false)
+      setReason(null)
+    } catch (error) {
+      toast.error(t('mark.correctFailed'), { description: actionErrorMessage(error) })
+      // The next save is a new request, checked against the register as it now is on the server (an earlier save
+      // may have gone through with its answer lost).
+      setCorrectionKey(newIdempotencyKey())
+      void queryClient.invalidateQueries({ queryKey: attendanceKeys.all })
+    } finally {
+      inFlight.current = false
+      setSaving(false)
+    }
   }
 
   function cancelEdit() {
@@ -240,7 +330,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   }
 
   const title = `${sectionLabel(sectionId)}${slot ? ` · ${subjectShort(slot.subjectId)}` : ''} · ${period ? c('periodN', { n: period }) : t('dailyRegister')}`
-  const markerName = getStaff(markerId ?? '')?.name ?? t('mark.theTeacher')
+  const markerName = getStaff(markerId ?? '')?.name ?? register?.markedByName ?? t('mark.theTeacher')
   const subtitle = [
     formatDateLong(parseISODate(date)),
     slot && `${formatTime(slot.startTime)}–${formatTime(slot.endTime)}`,
@@ -326,7 +416,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
                 {c('att.leave')} {count('leave')}
               </StatusPill>
             )}
-            {submitted && !editing && isToday && (
+            {submitted && !editing && isToday && !pending && (
               <Button variant="outline" onClick={() => setReasonOpen(true)}>
                 <Pencil />
                 {c('edit')}
@@ -341,7 +431,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           {corrections.map((corr) => (
             <li key={corr.id} className="flex items-center gap-2 text-sm text-ink2">
               <Pencil className="size-3.5 shrink-0 text-ink3" aria-hidden />
-              {t('mark.correctedBy', { name: getStaff(corr.by)?.name ?? t('mark.staff'), time: formatTime(corr.at) })} · {reasonLabel(t, corr.reason)} ·{' '}
+              {t('mark.correctedBy', { name: getStaff(corr.by)?.name ?? corr.byName ?? t('mark.staff'), time: formatTime(corr.at) })} · {reasonLabel(t, corr.reason)} ·{' '}
               {t('mark.changes', { count: corr.changes })}
             </li>
           ))}
@@ -349,8 +439,14 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       )}
 
       {submitted && (
-        <p className={cn('mb-4 rounded-control px-4 py-2.5 text-sm', editing ? 'bg-role-tint text-ink' : 'bg-paper2 text-ink2')}>
-          {editing ? t('mark.editingBanner', { reason: reasonLabel(t, reason ?? '') }) : isToday ? t('mark.readOnlyToday') : t('mark.readOnlyPast')}
+        <p className={cn('mb-4 rounded-control px-4 py-2.5 text-sm', editing || pending ? 'bg-role-tint text-ink' : 'bg-paper2 text-ink2')} role={pending ? 'status' : undefined}>
+          {pending
+            ? t('mark.queuedBanner')
+            : editing
+              ? t('mark.editingBanner', { reason: reasonLabel(t, reason ?? '') })
+              : isToday
+                ? t('mark.readOnlyToday')
+                : t('mark.readOnlyPast')}
         </p>
       )}
 
@@ -468,7 +564,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 text-sm text-ink2">{footerSummary}</p>
           {!submitted ? (
-            <Button size="lg" onClick={() => setConfirmOpen(true)}>
+            <Button size="lg" disabled={saving} onClick={() => setConfirmOpen(true)}>
               {t('mark.submit', { count: roster.length })}
             </Button>
           ) : editing ? (
@@ -476,7 +572,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
               <Button variant="outline" onClick={cancelEdit}>
                 {c('cancel')}
               </Button>
-              <Button size="lg" onClick={saveCorrections}>
+              <Button size="lg" disabled={saving} onClick={() => void saveCorrections()}>
                 {c('saveChanges')}
               </Button>
             </div>
@@ -498,7 +594,9 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>
               {c('back')}
             </Button>
-            <Button onClick={confirmSubmit}>{c('submit')}</Button>
+            <Button disabled={saving} onClick={() => void confirmSubmit()}>
+              {c('submit')}
+            </Button>
           </>
         }
       >
@@ -542,6 +640,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
               disabled={!reason}
               onClick={() => {
                 setReasonOpen(false)
+                setCorrectionKey(newIdempotencyKey())
                 setEditing(true)
               }}
             >

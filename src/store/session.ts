@@ -119,6 +119,12 @@ export function defaultLanguageFor(user: CurrentUser): UiLanguage {
 
 const ALL_MODULES = Object.fromEntries(MODULE_KEYS.map((k) => [k, true])) as Record<ModuleKey, boolean>
 
+/** How far the server's clock is ahead of this device's, in ms (0 when the server didn't say). */
+export function clockSkewFrom(serverNow: string | undefined, deviceNow: number = Date.now()): number {
+  const server = serverNow ? Date.parse(serverNow) : Number.NaN
+  return Number.isFinite(server) ? server - deviceNow : 0
+}
+
 /** Where the session came from: the dev role switcher (mock) or a real sign-in (server). */
 export type SessionSource = 'mock' | 'server'
 
@@ -130,6 +136,12 @@ interface SessionState {
   school: { name: string; subdomain: string } | null
   /** Server sessions: the active role's permissions from /api/v1/me (Prompt 6), read again on every load. */
   permissions: MyPermissions | null
+  /**
+   * Server sessions: how far the server's clock is ahead of this device's, in ms (from /api/v1/me's `now`), so a real
+   * school's "today" follows the server even when the phone's clock is wrong (src/data/attendance/today.ts). Read again
+   * on every load and never persisted, so a stale skew can't outlive the load that measured it.
+   */
+  serverSkewMs: number
   currentRole: AppRole | null
   currentUser: CurrentUser | null
   /** Parents: which child the screens show. */
@@ -162,6 +174,7 @@ export const useSession = create<SessionState>()(
       serverRoles: [],
       school: null,
       permissions: null,
+      serverSkewMs: 0,
       currentRole: null,
       currentUser: null,
       selectedChildId: null,
@@ -197,6 +210,7 @@ export const useSession = create<SessionState>()(
           serverRoles: me.roles.map((r) => r.role),
           school: me.school,
           permissions: me.permissions ?? null,
+          serverSkewMs: clockSkewFrom(me.now),
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
           // Keep the child the parent was looking at across a reload.

@@ -26,6 +26,20 @@ import {
   studentsLoaded,
 } from '@/data/people/read'
 import {
+  cachedApprovedLeave,
+  cachedCorrections,
+  cachedPending,
+  cachedPeriodRegister,
+  cachedRegisterRecords,
+  cachedRegisterRoster,
+  cachedRegisterSummaries,
+  marksKnown,
+  rangeLoaded,
+  registerKnown,
+  type PeriodRegisterView,
+} from '@/data/attendance/read'
+import { attendanceToday } from '@/data/attendance/today'
+import {
   cachedFreeTeachers,
   cachedTimetableSection,
   cachedTimetableSections,
@@ -49,6 +63,7 @@ import { ENQUIRY_STAGES, MESSAGING_HOURS, PTM, ptmTakenSlots } from './data/comm
 import { addDays } from './data/util'
 import type {
   Announcement,
+  AttendanceCorrection,
   AttendanceRecord,
   CalendarEvent,
   Enquiry,
@@ -699,7 +714,10 @@ export function getReportRemark(reportId: string, studentId: string): ReportRema
  * A register for a section on a date: present count (incl. late and half day), class size, when and by whom.
  * period undefined = the morning (daily) register. Undefined if not submitted.
  */
-export function getPeriodRegister(sectionId: string, period?: number, date: string = TODAY_ISO) {
+export function getPeriodRegister(sectionId: string, period?: number, date: string = attendanceToday()): PeriodRegisterView | undefined {
+  // Prompt 13: in an API session the registers come from the API (src/data/attendance); the demo school falls back to
+  // the mock for days not loaded (screens still on the mock, such as the console), any other school never does.
+  if (api() && (registerKnown(sectionId, date, period) || !demoFallback())) return cachedPeriodRegister(sectionId, period, date)
   const recs = live().attendance.filter((r) => r.date === date && r.period === period && getStudent(r.studentId)?.sectionId === sectionId)
   if (!recs.length) return undefined
   const present = recs.filter((r) => r.status === 'present' || r.status === 'late' || r.status === 'halfday').length
@@ -708,16 +726,59 @@ export function getPeriodRegister(sectionId: string, period?: number, date: stri
 
 /** The register's records keyed by student id (empty if not submitted). */
 export function getRegisterRecords(sectionId: string, date: string, period?: number): Map<string, AttendanceRecord> {
+  if (api() && (marksKnown(sectionId, date, period) || !demoFallback())) return cachedRegisterRecords(sectionId, date, period)
   const ids = new Set(getStudentsBySection(sectionId).map((s) => s.id))
   return new Map(live().attendance.filter((r) => r.date === date && r.period === period && ids.has(r.studentId)).map((r) => [r.studentId, r]))
 }
 
-export function getCorrections(sectionId: string, date: string, period?: number) {
+/**
+ * The students on a register, in roll order. In an API session, the roster the API gave when the register was opened
+ * (a teacher's taught or covered section isn't among her people), with the people cache's record where it has one;
+ * otherwise the section's students.
+ */
+export function getRegisterStudents(sectionId: string, date: string, period?: number): Student[] {
+  const roster = api() ? cachedRegisterRoster(sectionId, date, period) : undefined
+  if (!roster) return getStudentsBySection(sectionId)
+  return roster.map(
+    (r) =>
+      getStudent(r.id) ?? {
+        id: r.id,
+        admissionNo: r.admissionNo,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        sectionId,
+        rollNo: r.rollNo,
+        dob: '',
+        gender: 'O' as Student['gender'], // not shown on a register; the API's roster doesn't carry it
+        house: '',
+        guardianIds: [],
+        siblingIds: [],
+        apaarId: '',
+        attendancePct: 0,
+        feeStatus: 'due' as const,
+      },
+  )
+}
+
+/** A submission saved on this phone and not yet sent (API session, offline), if any. */
+export function getPendingSubmission(sectionId: string, date: string, period?: number) {
+  return api() ? cachedPending(sectionId, date, period) : undefined
+}
+
+export function getCorrections(sectionId: string, date: string, period?: number): AttendanceCorrection[] {
+  if (api() && (marksKnown(sectionId, date, period) || !demoFallback())) return cachedCorrections(sectionId, date, period)
   return live().attendanceCorrections.filter((c) => c.sectionId === sectionId && c.date === date && c.period === period)
 }
 
-/** Approved leave (parent request) covering a date for a student. */
-export function getApprovedLeave(studentId: string, date: string = TODAY_ISO) {
+/**
+ * Approved leave (parent request) covering a date for a student. Student leave is still on the mock store until
+ * Prompt 14: an API session takes what the API reported with the register, then (demo school only) the mock's.
+ */
+export function getApprovedLeave(studentId: string, date: string = attendanceToday()): Pick<StudentLeaveRequest, 'reason' | 'note'> | undefined {
+  if (api()) {
+    const reported = cachedApprovedLeave(studentId, date)
+    if (reported || !demoFallback()) return reported
+  }
   return live().studentLeaves.find((l) => l.studentId === studentId && l.status === 'approved' && l.from <= date && date <= l.to)
 }
 
@@ -731,10 +792,13 @@ export interface RegisterSummary {
   total: number
   markedAt?: string
   markedBy?: string
+  /** Who submitted it, as recorded (API registers). */
+  markedByName?: string
 }
 
 /** Every submitted register for the sections since `fromDate`, newest first (daily and period registers). */
 export function getRegisterSummaries(sectionIds: string[], fromDate: string): RegisterSummary[] {
+  if (api() && (rangeLoaded(fromDate, attendanceToday()) || !demoFallback())) return cachedRegisterSummaries(sectionIds, fromDate)
   const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
   const groups = new Map<string, RegisterSummary>()
   for (const r of live().attendance) {

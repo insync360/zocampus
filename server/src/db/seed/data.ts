@@ -137,6 +137,20 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // Submitted attendance registers (Prompt 13): the morning register (no period) or a period's, with who marked it
+  // and when (IST). `marks` lists only the students who weren't present; everyone else in the section was.
+  attendanceRegisters: z
+    .array(
+      z.object({
+        sectionKey: key,
+        date: isoDate,
+        period: z.number().int().min(1).max(20).optional(),
+        markedAt: hhmm,
+        markedByKey: key,
+        marks: z.record(key, z.enum(['absent', 'late', 'halfday', 'leave'])),
+      }),
+    )
+    .default([]),
   // The timetable (Prompt 12): this year's weekly lessons and who teaches each subject in each section. Optional, so
   // older files still load; a school without them has no timetable.
   timetableSlots: z
@@ -154,5 +168,5 @@ export const seedDataSchema = z.object({
   subjectTeachers: z.array(z.object({ sectionKey: key, subjectKey: key, teacherKey: key })).default([]),
 })
 
-/** A seed file as written (the student-file and timetable arrays may be left out). */
+/** A seed file as written (the student-file, timetable and attendance arrays may be left out). */
 export type SeedData = z.input<typeof seedDataSchema>

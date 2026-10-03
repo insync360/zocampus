@@ -765,6 +765,73 @@ and their tables in `UNDOABLE_TABLES`; no change to the import tables.
 **Trying it locally:** `docs/backend/import-samples/README.md` (ports, sign-in, and sample sheets with deliberate
 errors).
 
+## Attendance registers (Prompt 13; PRD ATT-1, ATT-2, ATT-3)
+
+A teacher's registers: the morning (daily) register and period registers, under `/api/v1/attendance/registers`. The
+contract and the pure rules (the pre-fill, counts, roster checks, correction diffs) are `shared/attendance.ts`; the
+route is `src/routes/attendance.ts` (zod schemas in `attendance-schemas.ts`), and queries live in `src/attendance/*`,
+which take a `SchoolScope`.
+
+| Endpoint                                     | Permission                | What                                                                                                                                                                                                                      |
+| -------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /attendance/registers/open`             | `attendance.view` + scope | `sectionId`, `date`, `period` (omit for the morning register): the roster on that date (roll order), the register if submitted, the morning register's marks (period registers), approved leave and `prefill` per student |
+| `GET /attendance/registers`                  | `attendance.view` + scope | `Page<ApiRegisterSummary>` from `from` to `to` (≤ 400 days), optional `sectionId`, newest first, with counts and the number of corrections                                                                                |
+| `GET /attendance/registers/:id`              | `attendance.view` + scope | `ApiRegister`: marks and corrections (oldest first)                                                                                                                                                                       |
+| `POST /attendance/registers`                 | `attendance.edit` + scope | submit `{ sectionId, date, period \| null, marks }`: every student on the roster once; 201 `ApiRegister`, audited `attendance.submit`                                                                                     |
+| `POST /attendance/registers/:id/corrections` | `attendance.edit` + scope | `{ reason, marks }`: changes the named marks, records a correction (who, when, from → to, why); audited `attendance.correct`                                                                                              |
+
+- **Pre-fill (ATT-2)** (`startingStatus`, shared with the app's MarkAttendance): this register's mark, then approved
+  leave, then the morning register's absence or leave carried into a period register, then present. **Approved
+  leave is a seam** (`src/attendance/leave.ts`): student leave moves to the API in Prompt 14, so the server's source
+  answers none until then; the app adds the leave it still keeps on the mock store (the demo school only).
+- **Submitted once (ATT-1).** `attendance_registers_one_per_slot` (`UNIQUE NULLS NOT DISTINCT (school, section,
+date, period)`) refuses a second register for the slot: the loser gets `409 conflict` with `details.reason =
+'already_submitted'`, `registerId`, `markedBy` and `markedAt`. A resend of the same submission (same person, same
+  `Idempotency-Key`) gets the first answer: from the key store within 24 hours (`Idempotent-Replayed: true`), and
+  after that from the key kept on the register (`submission_key`, 200 with the same register); the same key for a
+  different register is `422 idempotency_key_reused`. Two submissions at once: exactly one wins.
+- **Checks:** the date has come (IST, the injected clock) and falls in the section's academic year; the period is
+  in the bell schedule; the marks cover the section's roster on that date exactly (`400` with
+  `details.reason = 'roster_mismatch'`, `missing`, `extra`, `duplicate`). A correction changes students on the
+  register only, each once, needs a reason (≤ 200 characters) and must change something.
+- **Scope:** a teacher (own sections) marks and reads every register of her class-teacher sections. Elsewhere, by
+  Prompt 12's timetable (`src/attendance/teaching.ts`), she marks and corrects the period register of a period she
+  takes: her lesson on that weekday, today only (the timetable has no history; the demo school, on its fixed date,
+  is exempt), unless someone covers it for her that day, or a period she covers on its date (`substitutions`). She
+  reads the period registers of sections she teaches (without the morning marks unless she may mark the period),
+  the periods she covered and the registers she submitted. The
+  morning register stays the class teacher's. Other modules' scopes are unchanged (`Principal.sectionIds` is still
+  her class-teacher sections). A scoped role gets 403 for a section or register outside its scope whether or not it
+  exists; whole-school roles get 404 for a missing one; parents see no registers (Prompt 14 gives them their
+  children's days).
+- **Today for real schools:** `GET /me` returns `today` (the server's IST date) and `now` (its clock); the app keeps
+  the clock skew (`serverSkewMs`, not persisted), so attendance and the timetable use the server's day, not a wrong
+  phone clock. The demo keeps the mock's 10 September 2026.
+- **Opening her own register elsewhere** also returns that section's morning marks (the pre-fill needs them), though
+  she can't open that morning register itself.
+- **Corrections of an earlier day are locked:** a register dated before today (IST, the injected clock) is a `locked`
+  record for `can()`, so only a role that may also approve attendance (the admin) corrects it; a teacher corrects
+  today's only, as the app's "Edit (today only)". The demo school is exempt: it runs on the mock's fixed date.
+- **Idempotent replays and scope.** `idempotent()` now counts a replay as the original run's scope check
+  (`src/http/idempotency.ts`): the stored answer is the same person's, produced after the check. Before, the
+  permission gate refused every replay for a scoped role with a 500, which would have broken a teacher's resend. The
+  request hash now includes a school session's active role, so a request first run as admin never replays for the
+  same person as teacher (a key in flight across this deploy answers `422 idempotency_key_reused` once).
+- **Migration 0013** (`0013_attendance.sql`; numbered at merge) adds `attendance_registers` (who submitted: their
+  account, their staff record and their name as it was), `attendance_marks` (one per student per register; `app_user`
+  may update only `status`) and `attendance_corrections` (append-only: no UPDATE for anyone; the changes as
+  `[{ studentId, from, to }]`), school tables with forced RLS, `school_id`-leading indexes for each foreign key and
+  for the date (`(school_id, register_date)`), covered by the leak suite. `app_user` has DELETE only for the seed's
+  `--reset`; no route deletes. It also replaces `reset_training_sandbox` so a sandbox's reset deletes its attendance
+  before the students it refers to.
+- **Seed:** Aarambh's registers come from the mock (`npm run seed:export`): 60 school days of morning registers for
+  the four sections, today's (10-A 8:55, 9-B 8:50, 8-A 9:02, 6-B 9:10; Ananya absent, Kiara Agarwal on leave, the
+  three absent-streak students absent), and Priya's P2 9-B (9:20) and P3 8-A (10:05): 246 registers, 9,840 marks.
+  The mock's history has no times, so each section's history takes the time its class teacher marked today. A
+  re-seed keeps the registers and marks it finds (no UPDATE on registers; a corrected mark stays corrected) and adds
+  missing ones; `--reset` deletes all three
+  tables first.
+
 ## Timetable and substitutions (Prompt 12; PRD ATT-7)
 
 The week, its settings, who teaches each subject in each section, and cover for teachers who are away, under

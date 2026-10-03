@@ -11,6 +11,7 @@ import { pgCode, schoolTables } from './leak/leak-checks'
 import { createAuthHarness, type Harness } from './auth-harness'
 import { idem, platformPeople, setWhitelist, staffSignIn, type PlatformPeople } from './platform-harness'
 import { loadImportFixture } from './leak/import-fixture'
+import { loadAttendanceFixture } from './leak/attendance-fixture'
 
 let h: Harness
 let p: PlatformPeople
@@ -268,12 +269,15 @@ describe('resetting a sandbox', () => {
       ['admin'],
     )
     const { batchId } = await loadImportFixture(h.appDb, SANDBOX_ID, importer.userId)
+    // A register with a mark and a correction (Prompt 13): it refers to the students the reset deletes.
+    await loadAttendanceFixture(h.appDb, SANDBOX_ID, importer.userId)
     const before = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
     const r = await p.owner.post<SandboxReset>(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body.deleted).toMatchObject({ students: before.length, guardians: before.length * 2 })
     expect(r.body.loaded.students).toBe(before.length)
     expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
+    expect(r.body.deleted).toMatchObject({ attendance_registers: 1, attendance_marks: 1, attendance_corrections: 1 })
     // That batch can never be undone afterwards: it is gone with the records it created.
     const undo = await importer.browser.post(`/api/v1/imports/students/${batchId}/undo`, {}, idem())
     expect(undo.status, JSON.stringify(undo.body)).toBe(404)
@@ -337,6 +341,9 @@ describe('resetting a sandbox', () => {
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',
+      'attendance_corrections', // attendance goes with the students it marks (Prompt 13)
+      'attendance_marks',
+      'attendance_registers',
       'substitutions', // the timetable names the staff the reset deletes (0012)
       'timetable_slots',
       'subject_teachers',

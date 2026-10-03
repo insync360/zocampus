@@ -13,7 +13,8 @@ import { academicYears, bellSchedule, school, sections, subjects } from '@/mock/
 import { staff } from '@/mock/data/staff'
 import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
 import { studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
-import { guardians, students } from '@/mock/data/students'
+import { attendanceRecords, guardians, students } from '@/mock/data/students'
+import type { AttendanceStatus } from '@/mock/types'
 import { timetableSlots } from '@/mock/data/timetable'
 import { initialSubjectTeachers } from '@/mock/data/timetableConsole'
 
@@ -23,6 +24,53 @@ export const OUTPUT = fileURLToPath(new URL('../../server/db/seed/aarambh.json',
 function yearRange(label: string) {
   const start = Number(label.slice(0, 4))
   return { startsOn: `${start}-04-01`, endsOn: `${start + 1}-03-31` }
+}
+
+/** Periods a teacher other than the class teacher marked in the mock: Priya's P2 9-B and P3 8-A today. */
+const PERIOD_MARKER = 'stf-priya'
+
+/**
+ * The mock's attendance as registers (Prompt 13): one per section, date and period, marked by the class teacher (the
+ * morning register) or Priya (her period registers). The history has no times in the mock; a register always has one,
+ * so each section's history takes the time its class teacher marked today.
+ */
+export function buildRegisters() {
+  const sectionOf = new Map(students.map((s) => [s.id, s.sectionId]))
+  const teacherOf = new Map(sections.map((s) => [s.id, s.classTeacherId]))
+  const morningTime = new Map<string, string>()
+  for (const r of attendanceRecords) {
+    if (r.markedAt && !r.period) morningTime.set(sectionOf.get(r.studentId)!, r.markedAt)
+  }
+  type Register = {
+    sectionKey: string
+    date: string
+    period?: number
+    markedAt: string
+    markedByKey: string
+    marks: Record<string, Exclude<AttendanceStatus, 'present' | 'holiday'>>
+  }
+  const registers = new Map<string, Register>()
+  for (const r of attendanceRecords) {
+    const sectionKey = sectionOf.get(r.studentId)!
+    const slot = `${sectionKey}|${r.date}|${r.period ?? 0}`
+    let reg = registers.get(slot)
+    if (!reg) {
+      reg = {
+        sectionKey,
+        date: r.date,
+        ...(r.period ? { period: r.period } : {}),
+        markedAt: r.markedAt ?? morningTime.get(sectionKey)!,
+        markedByKey: r.markedBy ?? (r.period ? PERIOD_MARKER : teacherOf.get(sectionKey)!),
+        marks: {},
+      }
+      registers.set(slot, reg)
+    }
+    if (r.status !== 'present' && r.status !== 'holiday') reg.marks[r.studentId] = r.status
+  }
+  return [...registers.values()].sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) || a.sectionKey.localeCompare(b.sectionKey) || (a.period ?? 0) - (b.period ?? 0),
+  )
 }
 
 export function buildAarambh() {
@@ -129,6 +177,8 @@ export function buildAarambh() {
       uploadedOn: d.uploadedOn,
       masked: d.masked,
     })),
+    // Attendance (Prompt 13): 60 school days of morning registers, today's, and Priya's two period registers today.
+    attendanceRegisters: buildRegisters(),
     // The timetable (Prompt 12): the sample sections' week and their subject teachers.
     timetableSlots: timetableSlots.map((l) => ({
       sectionKey: l.sectionId,
