@@ -503,15 +503,17 @@ describe('the report and the template', () => {
 })
 
 describe('review fixes', () => {
-  it('a row without an admission number that matches a student on file (name and birth date) is existing, not new', () => {
-    const [r] = validateStudentRows(
-      [good(2, { admissionNo: '', firstName: 'Rahul', lastName: 'Sharma', dob: '14/03/2011' })],
-      studentCtx(),
-    )
-    expect(r).toMatchObject({ status: 'existing', matchId: 'stu-1' })
-    expect(r!.notes[0]).toBe(
-      'Rahul Sharma, born 2011-03-14, is already on School OS (APS-2019-0001); this row will be left as it is.',
-    )
+  it('a row matching a student on file by name and birth date, under another admission number or none, is an error', () => {
+    for (const admissionNo of ['', 'NEW-77']) {
+      const [r] = validateStudentRows(
+        [good(2, { admissionNo, firstName: 'Rahul', lastName: 'Sharma', dob: '14/03/2011' })],
+        studentCtx(),
+      )
+      expect(r!.status).toBe('error')
+      expect(r!.errors[0]!.message).toBe(
+        'Rahul Sharma, born 2011-03-14, is already on School OS as APS-2019-0001. Use that admission number to leave the row as it is, or check the row.',
+      )
+    }
   })
 
   it('a staff row without an employee id that matches someone on file (name and joining date) is existing', () => {
@@ -531,10 +533,13 @@ describe('review fixes', () => {
   })
 
   it('refuses numbers whose digits would overflow a series (more than 9 in a row)', () => {
-    const [r] = validateStudentRows([good(2, { admissionNo: 'APS-2026-1234567890123' })], studentCtx())
+    const [r] = validateStudentRows([good(2, { admissionNo: 'APS-2026-1234567890123456' })], studentCtx())
     expect(r!.errors[0]).toMatchObject({ field: 'admissionNo' })
-    const [s] = validateStaffRows([staffRow(2, { employeeId: 'T-12345678901' })], staffCtx(), { canSetPay: true })
+    const [s] = validateStaffRows([staffRow(2, { employeeId: 'T-1234567890123456' })], staffCtx(), { canSetPay: true })
     expect(s!.errors[0]).toMatchObject({ field: 'employeeId' })
+    expect(s!.errors[0]!.message).toContain('at most 30 characters and 15 digits in a row')
+    // 12-digit numeric admission numbers (some schools use them) are fine.
+    expect(validateStudentRows([good(2, { admissionNo: '202600001234' })], studentCtx())[0]!.status).toBe('new')
   })
 
   it('a row with its own admission number and another problem gets only that problem', () => {
@@ -551,6 +556,11 @@ describe('review fixes', () => {
       studentCtx(),
     )
     expect(r!.errors.map((e) => e.field)).toEqual(['gender'])
+    const [d] = validateStudentRows(
+      [good(2, { admissionNo: 'APS-2019-0001', firstName: 'Rahul', lastName: 'Sharma', dob: '31/02/2011' })],
+      studentCtx(),
+    )
+    expect(d!.errors.map((e) => e.field)).toEqual(['dob'])
   })
 
   it('neutralises formulas behind spaces and full-width signs', () => {

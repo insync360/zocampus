@@ -314,11 +314,12 @@ export interface ImportRowResult<R> {
 
 /**
  * An admission number or employee id School OS can store and continue: letters, digits and / . _ -, at most 30
- * characters, and no run of more than 9 digits (the series counts in plain numbers; a longer run would lose precision
+ * characters, and no run of more than 15 digits (the series counts in plain numbers; a longer run would lose precision
  * and hand out the same number twice).
  */
 const seriesSafe = (value: string) =>
-  value.length <= 30 && /^[A-Za-z0-9][A-Za-z0-9/._-]*$/.test(value) && !/\d{10}/.test(value)
+  value.length <= 30 && /^[A-Za-z0-9][A-Za-z0-9/._-]*$/.test(value) && !/[0-9]{16}/.test(value)
+const SERIES_RULE = 'letters, digits and / . _ - only, at most 30 characters and 15 digits in a row'
 
 const cellOf = (row: RawImportRow, key: string) => (row.cells[key] ?? '').trim()
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -444,10 +445,7 @@ function studentRow(row: RawImportRow, ctx: StudentImportContext): ImportRowResu
 
   const admissionRaw = cellOf(row, 'admissionNo')
   if (admissionRaw && !seriesSafe(admissionRaw)) {
-    problem(
-      'admissionNo',
-      `${admissionRaw} is not an admission number School OS can store (letters, digits, / . _ - only).`,
-    )
+    problem('admissionNo', `${admissionRaw} is not an admission number School OS can store (${SERIES_RULE}).`)
   }
 
   // The name: first and last, or one cell that is split at the last space.
@@ -650,10 +648,8 @@ export function validateStudentRows(
         ? [cellOf(cells, 'firstName'), cellOf(cells, 'lastName')].filter(Boolean).join(' ')
         : cellOf(cells, 'fullName')
       const rowDob = parseIndianDate(cellOf(cells, 'dob'), ctx.today)
-      const same =
-        nameKey(rowName) === nameKey([onFile.firstName, onFile.lastName].filter(Boolean).join(' ')) &&
-        rowDob.ok &&
-        rowDob.value === onFile.dob
+      const sameName = nameKey(rowName) === nameKey([onFile.firstName, onFile.lastName].filter(Boolean).join(' '))
+      const same = sameName && rowDob.ok && rowDob.value === onFile.dob
       if (same && !r.errors.length) {
         r.status = 'existing'
         r.matchId = onFile.id
@@ -661,22 +657,24 @@ export function validateStudentRows(
         return
       }
       // The row's own student with another problem: that problem is enough.
-      if (!same) {
+      // (A date of birth that can't be read has its own problem; the same name is enough not to add another.)
+      if (!same && !(sameName && !rowDob.ok)) {
         const who = [onFile.firstName, onFile.lastName].filter(Boolean).join(' ')
         r.errors.push({ field: 'admissionNo', message: `Admission no ${raw} already belongs to ${who}.`, value: raw })
       }
-    } else if (!raw && r.record && !r.errors.length) {
-      // No admission number: the same name and date of birth on file is the same student (a sheet imported twice).
+    } else if (r.record && !r.errors.length) {
+      // A student on file with the same name and date of birth, under another admission number or none: most likely
+      // the same child (a sheet imported twice, or renumbered), possibly a namesake. Never imported and never skipped
+      // silently: the person importing decides (use that admission number to skip the row, or correct the row).
       const record = r.record
       const name = [record.firstName, record.lastName].filter(Boolean).join(' ')
       const twin = byPerson.get(`${nameKey(name)}|${record.dob}`)
       if (twin) {
-        r.status = 'existing'
-        r.matchId = twin.id
-        r.notes.push(
-          `${name}, born ${record.dob}, is already on School OS (${twin.admissionNo}); this row will be left as it is.`,
-        )
-        return
+        r.errors.push({
+          field: 'admissionNo',
+          message: `${name}, born ${record.dob}, is already on School OS as ${twin.admissionNo}. Use that admission number to leave the row as it is, or check the row.`,
+          value: raw,
+        })
       }
     }
     if (r.record?.apaarId) {
@@ -782,7 +780,7 @@ function staffRow(
 
   const employeeId = cellOf(row, 'employeeId') || null
   if (employeeId && !seriesSafe(employeeId)) {
-    problem('employeeId', `${employeeId} is not an employee id School OS can store (letters, digits, / . _ - only).`)
+    problem('employeeId', `${employeeId} is not an employee id School OS can store (${SERIES_RULE}).`)
   }
   const name = collapse(cellOf(row, 'name'))
   if (!name) problem('name', 'The name is missing.')

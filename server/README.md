@@ -713,10 +713,11 @@ Mobile") → **dry run** (`validate`: apply the mapping, check every row, match 
   file (admission number, APAAR ID, roll number in a section, the same name and date of birth; staff: employee id,
   mobile, email) flag every row involved. Against the school's records: the same admission number for the same student
   (name and date of birth) is `existing` and left alone, any other clash an error; a guardian with the same name and
-  number already on file is linked, not created again, and siblings in the file share one guardian. A row with no
-  admission number that matches a student on file by name and date of birth (staff: no employee id, same name and
-  joining date) is `existing` too, so a sheet imported twice adds its people once. Numbers with a run of more than 9
-  digits are refused (the series counts in plain numbers). Blank admission
+  number already on file is linked, not created again, and siblings in the file share one guardian. A student row
+  matching a student on file by name and date of birth under another admission number, or none, is an error naming
+  that student (the same child imported twice or renumbered, or a namesake: the person importing decides); a staff row
+  without an employee id matching someone by name and joining date is `existing`. So a sheet imported twice never adds
+  its people again. Numbers with a run of more than 15 digits are refused (the series counts in plain numbers). Blank admission
   numbers, employee ids and roll numbers take the next in the school's series at commit.
 - **The commit checks again.** In its own transaction, under the `people.students` / `people.staff` series lock, it
   re-runs the rules over the stored rows against the records as they are then; if a row the dry run passed no longer

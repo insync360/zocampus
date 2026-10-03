@@ -501,6 +501,6 @@ describe('more things an undo must not throw away', () => {
     const first = await admin.commit(checked1)
     expect(first.created).toMatchObject({ students: 2 })
     const second = await admin.validate(await admin.upload('twice.csv', csv(rows)))
-    expect(second.counts).toMatchObject({ new: 0, existing: 2, errors: 0 })
+    expect(second.counts).toMatchObject({ new: 0, existing: 0, errors: 2 })
   })
 })

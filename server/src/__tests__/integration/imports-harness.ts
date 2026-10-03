@@ -46,7 +46,8 @@ export function studentRow(
   const values: Record<string, string> = {
     'Admission no': `${prefix}-${String(i).padStart(5, '0')}`,
     'First name': ['Asha', 'Bharat', 'Chitra', 'Dev', 'Esha'][i % 5]!,
-    'Last name': cap(letters(i + 1000)),
+    // The prefix in the surname: rows of different files never look like the same child (name and birth date).
+    'Last name': cap(letters(i + 1000)) + prefix.toLowerCase().replace(/[^a-z]/g, ''),
     'Date of birth (DD/MM/YYYY)': `${String((i % 27) + 1).padStart(2, '0')}/${String((i % 12) + 1).padStart(2, '0')}/2016`,
     'Gender (M/F/O)': i % 2 ? 'F' : 'M',
     Class: i % 2 ? '2' : '1',

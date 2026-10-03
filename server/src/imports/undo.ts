@@ -85,6 +85,15 @@ export async function lockRecords({ tx }: SchoolScope, records: BatchRecords): P
   for (const [table, ids] of records.ids) {
     await tx.execute(sql`SELECT 1 FROM ${ident(table)} WHERE id = ANY(${uuids(ids)}) FOR UPDATE`)
   }
+  // The links too: an edit to a link's relation either shows up in the check or waits for the undo.
+  if (records.links.length) {
+    await tx.execute(
+      sql`SELECT 1 FROM student_guardians r
+           JOIN unnest(${uuids(records.links.map((l) => l.studentId))}, ${uuids(records.links.map((l) => l.guardianId))})
+                AS mine(student_id, guardian_id) ON mine.student_id = r.student_id AND mine.guardian_id = r.guardian_id
+           FOR UPDATE OF r`,
+    )
+  }
 }
 
 interface ForeignKey {
