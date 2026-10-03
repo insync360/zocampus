@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, ImageUp } from 'lucide-react'
 import type { SchoolProfileData } from '@shared/onboarding'
 import { ApiError } from '@/lib/api'
-import { refreshSchoolStatus } from '@/lib/schoolStatus'
+import { applySchoolName } from '@/lib/schoolStatus'
 import { setupApi } from '@/lib/setupApi'
 import { academicYears, BOARDS, LANGUAGE_OPTIONS, type SchoolProfile } from '@/mock'
 import { useDataStore, useSession } from '@/store'
@@ -97,8 +97,8 @@ export function SchoolProfileForm({ submitLabel = 'Save profile', onSaved, leadi
           setRemote(next)
           update(Object.fromEntries(API_FIELDS.map((k) => [k, next[k]])) as Partial<SchoolProfile>)
           if (patch.academicYear) setAcademicYear(next.academicYear)
-          // The top bar shows the server's name: fetch it again.
-          void refreshSchoolStatus()
+          // The top bar shows the server's name: apply the saved one at once (no stale in-flight /school answer).
+          applySchoolName(next.name)
           saved()
           onSaved?.()
         })

@@ -88,6 +88,8 @@ export function useIsRealSchool(): boolean {
   const subdomain = useSession((s) => s.school?.subdomain)
   const status = useSchoolStatus()
   if (source !== 'server') return false
+  // Nothing known yet (no status, no school in the session): keep the default view rather than guess.
+  if (!status && !subdomain) return false
   return !(status?.isDemo ?? subdomain === DEMO_SCHOOL)
 }
 
@@ -98,4 +100,10 @@ export function useServerSchoolName(): string | null {
   const status = useSchoolStatus()
   if (source !== 'server') return null
   return status?.name ?? sessionName ?? null
+}
+
+/** After the school's profile is saved: its name everywhere the shell reads it, without waiting for /school. */
+export function applySchoolName(name: string): void {
+  useSchoolStatusStore.setState((s) => (s.status ? { status: { ...s.status, name } } : s))
+  useSession.setState((s) => (s.school ? { school: { ...s.school, name } } : s))
 }

@@ -27,6 +27,7 @@ import { AlertRow, DataTable, EmptyState, PageHeader, SectionCard, StatTileLight
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { visibleNav } from '@/components/shell/nav'
+import { useCan } from '@/lib/permissions'
 import { useIsRealSchool, useServerSchoolName } from '@/lib/schoolStatus'
 import { useServerSetup } from '@/lib/setupApi'
 import { FeeCollectionCard } from './FeeCollectionCard'
@@ -68,11 +69,10 @@ export default function AdminDashboard() {
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)
   const activeModules = useSession((s) => s.activeModules)
-  const serverRole = useSession((s) => s.serverRole)
   const server = useSession((s) => s.source === 'server')
   // Signed in (Prompt 8): the setup count is the school's own (admin and principal may read it), and a real school's
   // dashboard never shows the demo school's numbers.
-  const serverSetup = useServerSetup(serverRole === 'admin' || serverRole === 'principal')
+  const serverSetup = useServerSetup(useCan('settings.school.view'))
   const realSchool = useIsRealSchool()
   const serverName = useServerSchoolName()
   if (!role) return null
@@ -92,10 +92,29 @@ export default function AdminDashboard() {
   const setupBanner = showSetup && <SetupBanner done={setupDone} total={SETUP_STEPS.total} />
   const schoolName = serverName ?? school.name
 
+  const quickActionsMenu = quickActions.length > 0 && (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button>
+          Quick actions
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {quickActions.map((q) => (
+          <DropdownMenuItem key={q.label} onSelect={() => navigate(q.to)}>
+            <q.icon />
+            {q.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   if (realSchool) {
     return (
       <>
-        <PageHeader title="Dashboard" subtitle={`${formatDateLong(TODAY)} · ${schoolName}`} />
+        <PageHeader title="Dashboard" subtitle={`${formatDateLong(TODAY)} · ${schoolName}`} actions={quickActionsMenu} />
         <div className="flex flex-col gap-6">
           {setupBanner}
           <NewSchoolBody structure={serverSetup.status === 'ready' ? serverSetup.progress.structure : null} canOpen={canOpen} />
@@ -224,26 +243,7 @@ export default function AdminDashboard() {
       <PageHeader
         title="Dashboard"
         subtitle={`${formatDateLong(TODAY)} · ${schoolName}`}
-        actions={
-          quickActions.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button>
-                  Quick actions
-                  <ChevronDown />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {quickActions.map((q) => (
-                  <DropdownMenuItem key={q.label} onSelect={() => navigate(q.to)}>
-                    <q.icon />
-                    {q.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
-        }
+        actions={quickActionsMenu}
       />
 
       <div className="flex flex-col gap-6">
