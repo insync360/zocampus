@@ -63,3 +63,22 @@ Open `http://localhost:5199/sign-in?school=aarambh` and sign in as the office ad
 
 A dev-switcher session (`/switch`) still shows the demo's sample-file dialog on Students, unchanged, and no Import
 button on Staff.
+
+## Opening fee balances (Prompt 16)
+
+`opening-balances-with-errors.csv`: seven rows for the demo school (admission number, name, balance, as of, note).
+Rows 2–4 are good: Devika Kurup owes ₹4,500 from 2025-26, Teja Chowdary has a ₹1,200 advance ("1,200 Cr"), Nikhil
+Acharya owes ₹2,500. The rest are deliberate errors (a test checks this:
+`scripts/imports/__tests__/opening-sample.test.ts`):
+
+| Row | Problem                                                               |
+| --- | --------------------------------------------------------------------- |
+| 5   | the name (Karthik Rao) isn't the student's on file (Karthik Kulkarni) |
+| 6   | no student with admission number APS-2015-9999                        |
+| 7   | a ₹0 balance                                                          |
+| 8   | as of 31/12/2026, after today                                         |
+
+Sign in as the accountant, **Shalini Kamath** (the same demo password), open **Fees → Structure → Import opening
+balances** and drop the file: the preview shows 3 valid and 4 to fix, and the report lists rows 5–8. **Import 3** writes
+three `opening_balance` ledger entries (no receipts); **Undo** writes three reversals (the ledger keeps both) and is
+refused once any of those students' accounts has a later entry.

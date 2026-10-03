@@ -242,7 +242,8 @@ over the rest of the event (`beforeSend`).
   per-school settings columns, `holidays`, `message_templates`, `number_series`, `school_setup_steps`, platform-made
   invites and `create_school` / `invite_school_admin` / `platform_user_enabled` (see "Onboarding and school settings").
   **0012_timetable** adds the timetable tables (see "Timetable and substitutions"). **0015_attendance_office** adds
-  head counts, student leave and staff attendance (see "Attendance for the office and the parents").
+  head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0017_fees** adds
+  fee setup, fee accounts and the append-only ledger (see "Fees").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -673,7 +674,7 @@ max age 3000 s. See `docs/backend/deploy.md`. Staging's bucket deletes every fil
 ## Data imports (Prompt 10; PRD CORE-4)
 
 The onboarding team loads a school's existing data from a spreadsheet. Kinds now: **students with their guardians** (one
-sheet) and **staff**. The contract is `shared/imports.ts` (kinds, fields, header aliases, the template, API types), the
+sheet), **staff**, and **opening fee balances** (Prompt 16; see "Fees"). The contract is `shared/imports.ts` (kinds, fields, header aliases, the template, API types), the
 rules `shared/import-rules.ts` (pure, unit-tested), the server `src/imports/*` and `src/routes/imports.ts`, the app
 `src/pages/admin/imports/ServerImportDialog.tsx` (the Students list's Import dialog in an API session, and the Staff
 list's new Import button; a dev-switcher session keeps the demo's sample-file dialog unchanged).
@@ -762,9 +763,12 @@ runs replace them, an undo clears the records, the seed's `--reset` deletes a sc
 **Run `npm run db:migrate`** after pulling: it applies 0010 and creates the `import-batch` queue (until then the app
 works imports in the request).
 
-**Later kinds** (opening balances in Prompt 16, last year's marks in Prompt 25) add a kind definition in
-`shared/imports.ts`, rules in `shared/import-rules.ts`, a `KINDS` entry (`check` and `write`) in `src/imports/steps.ts`
-and their tables in `UNDOABLE_TABLES`; no change to the import tables.
+**Later kinds** (last year's marks in Prompt 25) add a kind definition in `shared/imports.ts`, its rules in `shared/`,
+a `KINDS` entry (`check` and `write`) in `src/imports/steps.ts` and their tables in `UNDOABLE_TABLES`; no change to the
+import tables. Opening balances (Prompt 16) did exactly that (`shared/opening-balance-rules.ts`,
+`src/imports/opening-balances.ts`); being ledger entries, their undo writes reversals instead of deleting (the routes
+branch on the kind, and `deleteRecords` refuses an append-only table). A kind's `check` gets the batch (its id and who
+commits it) for the records that carry them.
 
 **Trying it locally:** `docs/backend/import-samples/README.md` (ports, sign-in, and sample sheets with deliberate
 errors).
@@ -889,6 +893,100 @@ daily view's `latestOfDay`, `attendancePercent`, `sectionsMarked`, leave dates, 
   counts for 26 of them (9-C and 3-B still unmarked: 30 of 32 marked), the mock's four corrections, its three leave
   requests (Rahul's approved 27 Aug and pending 12 Aug, Kiara's approved 10–11 Sep) and 61 days of check-ins for the 36
   staff (Priya's today from the app at 8:21). A re-seed keeps what it finds.
+
+## Fees: setup, accounts and the ledger (Prompt 16; PRD FEE-1, FEE-2, CORE-4)
+
+The fee structures behind Fees → Structure, an account for every enrolled student, and the append-only ledger every
+later fee prompt (the counter, concessions, online payment, reports) writes to. The contract is `shared/fee-setup.ts`;
+the money rules are `shared/fee-ledger.ts` (pure, unit-tested); routes `src/routes/fees.ts` (zod schemas in
+`fees-schemas.ts`); queries `src/fees/setup.ts` and `src/fees/accounts.ts`, which take a `SchoolScope`. Amounts are
+integer paise everywhere (bigint columns with CHECKs, at most ₹1 crore an amount).
+
+| Endpoint                              | Permission                                | What                                                                                                                                                      |
+| ------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /fees/setup?year=`               | `finance.view`, whole school              | `ApiFeeSetup`: every class with a section this year and its latest structure, last year's heads, route fees with riders, one-time heads, the sibling rule |
+| `PUT /fees/structures/:classId`       | `finance.edit`, whole school              | `{ baseVersion, heads, instalments?, copiedFrom? }` → a new version (409 when `baseVersion` isn't the current one); audited                               |
+| `PUT /fees/route-fees/:id`            | `finance.edit`, whole school              | `{ amountPaise }`; audited `route_fee.update`                                                                                                             |
+| `POST /fees/accounts/generate`        | `finance.edit`, whole school              | `{ classId? }` → `{ created, existing, siblingDiscounts, missingStructure }`; audited `fee_accounts.generate`                                             |
+| `GET /fees/accounts/:studentId?year=` | `finance.view` + `fee_dues`, whole school | `ApiFeeAccount`: heads, concessions, instalments with what is paid and due, the balance and the ledger, read from the ledger every time                   |
+
+On the Structure tab (an API session, `finance.edit`): inline edits, "Add head", the instalment plan's Edit (a new
+version; a class with no structure yet keeps the plan until its first head is saved), "Copy from previous year",
+"Generate fee accounts" and "Import opening balances" (once accounts exist). By default the accountant edits (Finance
+view, edit, approve), the admin and the principal read; teachers and parents
+get 403 (parents' own fee screen is Prompt 20). Every write is one transaction with an `Idempotency-Key` and its audit
+entry (`fee_structure.update`, `fee_structure.copy`, `route_fee.update`, `fee_accounts.generate`).
+
+- **Structures are versioned per year and class.** An edit never changes a version: it writes the next one (every head
+  and the instalment plan copied, the change applied; the plan is kept unless the body sends one, and a class's first
+  structure must). An account names the version it was made from and its charges are already in the ledger, so
+  **changes apply to new accounts only** by construction. "Copy from previous year" is the same write with
+  `copiedFrom` (only the year before is accepted), recorded on the version (`source = 'copy_previous_year'`). Checks: at
+  most one tuition and one transport head, names unique, instalments falling due one after another within the year.
+- **Route fees** (`route_fees`) are a simple route → annual amount table for the year (the transport module stays
+  v1.1); `student_routes` says who rides which route this year (the demo's from the mock; a real school's assignments
+  arrive with transport or onboarding). A route's fee changes in place (audited); accounts keep the transport fee they
+  were made with (`fee_accounts.transport_paise`).
+- **Generating accounts** (`generateAccounts`): every student with an active enrolment this year and no account gets one
+  from their class's latest structure: transport only for bus users, at their route's fee; the **sibling rule**
+  (`concession_rules` keyed `sibling`, versioned per year, set per school: 10% of tuition capped at ₹3,000 for the demo)
+  for every child of a family but the eldest (a family is the students linked through any shared guardian; the eldest
+  is the earliest date of birth, then the higher class, then the admission number). The annual fee after concessions is
+  split into ₹100 parts with the rest on the last instalment (Ananya: ₹45,000 is three terms of ₹15,000); annual and
+  one-time heads go with the first. The ledger gets one `charge` per instalment and each concession's share of each
+  instalment (`concession`, naming its rule version), adding up to the heads, and the concessions to the concessions, to
+  the paisa. A class without a structure is reported (`missingStructure`) and its students get none. Serialised per
+  school; the one-account-per-student-per-year key is the last guard.
+- **The ledger** (`ledger_entries`) is **append-only**: statement-level triggers refuse UPDATE and TRUNCATE and a
+  row-level trigger refuses DELETE, for every role including the owner and superusers, `ENABLE ALWAYS` (so
+  `session_replication_role = replica` doesn't skip them); `app_user` has no UPDATE grant. Types: `charge`,
+  `concession`, `opening_balance` (imported, below), `imported_payment` (a payment made before School OS, loaded with a
+  school's records; **never a receipt**: receipts are Prompt 17's gapless series), and `reversal`, which names the entry
+  it cancels: a composite foreign key ties it to the same account, the exact amount and the entry's type (never a
+  reversal: a reversal is never reversed), a CHECK makes it the opposite sign with a reason, and a unique key lets an
+  entry be reversed once. A charge's or concession's instalment must belong to its account's structure (a composite
+  key through `structure_id`). `entry_no` (an identity, assigned at insert) is the order entries went in. **There is no balance column anywhere**: a
+  balance is the sum of the account's entries. `allocateLedger` reads an account back: reversals cancel their entry;
+  credits (payments, advances) go to the oldest dues first (an opening balance is the oldest); it checks its own figures
+  against the sum of the ledger before answering (a property test runs it over generated ledgers).
+- **Every fee table is a financial record.** The ledger's row-level DELETE guard is on all nine fee tables (structures,
+  heads, instalments, routes, riders, one-time heads, rules, accounts), and TRUNCATE is refused on each. So in a live
+  school nothing here is ever deleted: a later "change route" (transport) or "remove a one-time head" needs end-dated or
+  versioned rows, not DELETE.
+- **The one bypass of append-only, and the resets.** A DELETE of a ledger (or other fee) row is allowed only when the transaction has
+  set `app.ledger_purge` to that row's school and the school is the demo school, a training sandbox or a draft school
+  that hasn't started setup (fee data that isn't real money). The seed's `--reset` and the platform's demo reset
+  (`deleteSchoolRows` in `src/db/seed/load.ts`) set it for the fee tables alone (from the ledger to the rules, in that order), transaction-locally, and clear it;
+  `reset_training_sandbox` does the same inside the database (0017 replaces 0015's version; 0016_messaging did not replace it). A source scan
+  (`school-setting.test.ts`) keeps the setting to the seed's reset. Any role can set a custom setting, so the flag only
+  stops accidents; the school check is the guarantee: a school in setup, UAT, handover, live, suspended or offboarded
+  never loses a ledger row (a reset of such a school fails and rolls back whole). DDL (dropping a trigger) stays
+  possible for the owner, `migrator`, as for `audit_log`: migrations are reviewed.
+- **Writers lock the accounts they add to** (`lockAccounts`: advisory locks per account in id order, one statement; `app_user` has no
+  UPDATE on `fee_accounts`, so no row locks): the opening-balance import and its undo now, and the counter, concessions
+  and refunds (Prompts 17–18) must too, so a check made on an account still holds when the entries go in.
+- **Opening balances** are an import kind on Prompt 10's tooling (`opening_balances`: `finance.edit` plus the
+  `fee_dues` field rule; see "Data imports"): admission number (required), student name (checked when given), the
+  amount (₹; a minus sign, brackets or "Cr" for an advance held), as of (default today), a note. One live opening balance
+  per student: the same amount again is `existing`, a different one an error ("undo that import first"). Students need
+  a fee account this year (generate accounts first). The commit writes one `opening_balance` entry per row on the
+  student's account, tagged with the batch. **Undo writes reversals, never deletes** ("Opening balance import undone"),
+  and only while nothing depends on the batch: no other entry on any of its accounts since the commit (a payment, a
+  concession, a charge: any entry with a higher `entry_no` than the batch's, so a writer whose transaction began before the
+  commit still counts) and none of its entries already reversed. "Existing" needs the same amount and the same date. An undone batch can be checked and committed again.
+- **Migration 0017** (`0017_fees.sql`) adds `fee_structures`, `fee_heads`, `instalments`,
+  `route_fees`, `student_routes`, `one_time_heads`, `concession_rules`, `fee_accounts` and `ledger_entries`, school
+  tables with forced RLS, `school_id`-leading indexes for every foreign key, grants limited to what the code does (only
+  `route_fees.amount_paise` is ever updated), covered by the leak suite (`leak/fees-fixture.ts`). The seed's `--reset`,
+  the demo reset and `reset_training_sandbox` delete them.
+- **Seed:** Aarambh's fees come from the mock (`npm run seed:export`): Classes 1–10 this year and last (for "Copy from
+  previous year"), six routes with their 77 riders, the two one-time heads, the five concession rules (the sibling rule
+  10% of tuition capped at ₹3,000), and an account for each of the 160 students through `generateAccounts` itself, with
+  the three merit scholarships approved when the year opened; then the mock's 335 payments as `imported_payment`
+  entries ("Term 1 · paid before School OS"). Rahul: ₹60,000 a year, ₹40,000 paid (Terms 1 and 2), ₹20,000 due on
+  15 Sep; Ananya: ₹45,000 after the ₹3,000 sibling discount. `scripts/seed/fee-figures.ts` (run by the export test)
+  checks that the rules give all 160 accounts exactly the mock's figures; `seed.test.ts` checks the database's. A
+  re-seed adds only what is missing (a structure, rule or route fee the school changed stays).
 
 ## Timetable and substitutions (Prompt 12; PRD ATT-7)
 

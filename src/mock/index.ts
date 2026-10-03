@@ -159,7 +159,10 @@ import { weeklyPlanFor } from './data/timetableConsole'
 export { ONCE_A_DAY_SUBJECTS, SUBJECT_ROOMS, weeklyPlanFor } from './data/timetableConsole'
 // #endregion track-console imports and exports
 // #region track-ops imports and exports
-import { AY_START, CONCESSION_APPROVERS, previousYearHeads as opsPreviousYearHeads } from './data/fees'
+import { AY_START, CONCESSION_APPROVERS, oneTimeFees as opsOneTimeFees, previousYearHeads as opsPreviousYearHeads } from './data/fees'
+import { cachedDraftPlan, cachedFeeSetupView, EMPTY_FEE_SETUP, type FeeSetupView, type RouteFeeRow } from '@/data/fees/read'
+import type { LineItem as FeeLineItem, OneTimeFee } from './types'
+import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
 import { ATTENDANCE_NOT_LOCKED, ESI_WAGE_LIMIT, FORM16 as opsForm16, OTHER_DEDUCTIONS, PT_MONTHLY, STAFF_BANK } from './data/hr'
 import { AUDITED_ACCOUNTS, FEE_INCREASE_CAP, RTE_INCOME_CERTIFICATES_PENDING, RTE_REIMBURSEMENT_PER_CHILD, SCHOOL_CODES, UDISE_PROFILE_UPDATED } from './data/compliance'
@@ -2403,12 +2406,55 @@ export function getFeeDefaulters(): FeeDefaulter[] {
     .sort((a, b) => b.daysOverdue - a.daysOverdue || b.overdue - a.overdue)
 }
 
+/**
+ * Fee setup (Prompt 16): the mock store in a dev-switcher session; in an API session the fees cache once the setup has
+ * loaded; before that the mock for the demo school only, and nothing at all for any other school.
+ */
+function feeView(): FeeSetupView | null {
+  if (!api()) return null
+  return cachedFeeSetupView() ?? (demoFallback() ? null : EMPTY_FEE_SETUP)
+}
+
 export function getFeeSetup(className: string) {
+  const view = feeView()
+  if (view) return view.classes.find((f) => f.className === className)
   return live().feeSetup.find((f) => f.className === className)
 }
 
+/** The classes on the Structure tab, in class order. */
+export function getFeeSetupClasses(): string[] {
+  return (feeView()?.classes ?? live().feeSetup).map((f) => f.className)
+}
+
+/** A class's instalments (term and due date). Every class shares the mock's term dates. */
+export function getFeeInstalmentPlan(className: string): { name: string; dueDate: string }[] {
+  const view = feeView()
+  if (view) return view.plans[className]?.length ? view.plans[className]! : cachedDraftPlan(className)
+  return opsFeeStructures[0]!.instalments.map((i) => ({ name: i.name, dueDate: i.dueDate }))
+}
+
+/** Heads charged once to new admissions. */
+export function getOneTimeFees(): OneTimeFee[] {
+  return feeView()?.oneTimeFees ?? opsOneTimeFees
+}
+
+/** Last year's heads for a class ("Copy from previous year"). */
+export function getPreviousYearHeads(className: string): FeeLineItem[] {
+  const view = feeView()
+  return (view ? view.previous[className] : opsPreviousYearHeads[className]) ?? []
+}
+
+/** The academic year before this one ("2025-26"), or null when the school has none. */
+export function getPreviousFeeYear(): string | null {
+  const view = feeView()
+  if (view) return view.previousYear
+  return opsAcademicYears[opsAcademicYears.indexOf(opsSchool.academicYear) + 1] ?? opsAcademicYears[opsAcademicYears.length - 1] ?? null
+}
+
 /** Every bus route with its annual fee and how many students (sample sections) ride it. */
-export function getRouteFees() {
+export function getRouteFees(): RouteFeeRow[] {
+  const view = feeView()
+  if (view) return view.routeFees
   const { routeFees, students } = live()
   return routes.map((route) => ({
     route,

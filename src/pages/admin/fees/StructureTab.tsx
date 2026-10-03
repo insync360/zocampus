@@ -1,19 +1,27 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Copy, Info, Pencil } from 'lucide-react'
+import { Copy, Info, Pencil, Plus, Trash2, Upload, UserPlus } from 'lucide-react'
 import { formatDate, formatINR, parseISODate } from '@/lib/format'
 import {
-  academicYears,
-  feeStructures,
+  getFeeInstalmentPlan,
   getFeeSetup,
+  getFeeSetupClasses,
+  getOneTimeFees,
+  getPreviousFeeYear,
+  getPreviousYearHeads,
   getRouteFees,
-  oneTimeFees,
-  previousYearHeads,
-  school,
   TODAY_ISO,
   type FeeFrequency,
   type FeeHeadSetting,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { useLiveData } from '@/store'
+import { useCan, useServerFieldRule } from '@/lib/permissions'
+import { useDataSource } from '@/data/source'
+import { LoadGate } from '@/data/LoadGate'
+import { useFeeSetupLoader } from '@/data/fees/loaders'
+import { useFeeActions } from '@/data/fees/actions'
+import { useFeesCache } from '@/store/feesCache'
+import { actionErrorMessage } from '@/data/people/actions'
+import { ServerImportDialog } from '../imports/ServerImportDialog'
 import { ConfirmDialog, DataTable, MoneyText, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,65 +34,180 @@ const FREQUENCY_LABEL: Record<FeeFrequency, string> = {
   one_time: 'One time',
 }
 
-/** The academic year before this one ("2025-26"); academicYears is newest first. */
-const PREVIOUS_YEAR = academicYears[academicYears.indexOf(school.academicYear) + 1] ?? academicYears[academicYears.length - 1]
 const round100 = (n: number) => Math.round(n / 100) * 100
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 7)
 
-/** Term amounts from a set of heads: termly and monthly heads split in three, annual heads billed with Term 1. */
-function termAmounts(heads: FeeHeadSetting[]): [number, number, number] {
+/** Term amounts from a set of heads: termly and monthly heads split over the terms, annual heads billed with Term 1. */
+function termAmounts(heads: FeeHeadSetting[], terms = 3): number[] {
+  const n = Math.max(1, terms)
   const spread = heads.filter((h) => h.frequency === 'termly' || h.frequency === 'monthly').reduce((s, h) => s + h.amount, 0)
-  const withTerm1 = heads.filter((h) => h.frequency === 'annual').reduce((s, h) => s + h.amount, 0)
-  const part = round100(spread / 3)
-  return [part + withTerm1, part, spread - part * 2]
+  const withTerm1 = heads.filter((h) => h.frequency === 'annual' || h.frequency === 'one_time').reduce((s, h) => s + h.amount, 0)
+  const part = round100(spread / n)
+  return Array.from({ length: n }, (_, i) => (i < n - 1 ? part : spread - part * (n - 1)) + (i === 0 ? withTerm1 : 0))
+}
+
+type PlanRow = { name: string; dueDate: string }
+
+/** What is wrong with a plan being edited (null when it can be saved). */
+function planProblem(plan: PlanRow[]): string | null {
+  if (!plan.length) return 'Add at least one term.'
+  if (plan.some((t) => !t.name.trim())) return 'Give every term a name.'
+  if (plan.some((t) => !/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate))) return 'Give every term a due date.'
+  if (plan.some((t, i) => i > 0 && t.dueDate <= plan[i - 1]!.dueDate)) return 'Terms must fall due one after another.'
+  return null
 }
 
 type HeadRow = FeeHeadSetting & { index: number }
 type RouteRow = ReturnType<typeof getRouteFees>[number]
 
-/** Structure: heads per class (inline edit), instalment plan, transport fee per route, one-time heads. */
+/**
+ * Structure: heads per class (inline edit), instalment plan, transport fee per route, one-time heads. In a signed-in
+ * session it reads and saves through the API (Prompt 16): an edit is a new version of the class's structure, which
+ * applies to fee accounts made from now on.
+ */
 export function StructureTab() {
-  const updateFeeHead = useDataStore((s) => s.updateFeeHead)
-  const setFeeHeads = useDataStore((s) => s.setFeeHeads)
-  const updateRouteFee = useDataStore((s) => s.updateRouteFee)
-  const classes = useDataStore((s) => s.feeSetup).map((f) => f.className)
-  const [className, setClassName] = useState('10')
+  const loader = useFeeSetupLoader()
+  return (
+    <LoadGate loader={loader}>
+      <StructureTabView />
+    </LoadGate>
+  )
+}
+
+function StructureTabView() {
+  useLiveData()
+  const { updateFeeHead, setFeeHeads, updateRouteFee, setInstalmentPlan, generateFeeAccounts } = useFeeActions()
+  const onApi = useDataSource() === 'api'
+  const canEdit = useCan('finance.edit')
+  const seesDues = useServerFieldRule('fee_dues')
+  // Opening balances go on this year's fee accounts, so the import is offered once accounts have been generated.
+  const accountsMade = useFeesCache((st) => st.setup?.accounts.generated ?? 0)
+  const canImport = useDataSource() === 'api' && canEdit && seesDues === true && accountsMade > 0
+  const classes = getFeeSetupClasses()
+  const [picked, setClassName] = useState<string | null>(null)
+  const className = picked && classes.includes(picked) ? picked : classes.includes('10') ? '10' : (classes[0] ?? '10')
+  const [saving, setSaving] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   // `tried` shows the inline errors once Save has been pressed.
-  const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean; adding?: boolean } | null>(null)
   const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string; tried?: boolean } | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [planDraft, setPlanDraft] = useState<{ rows: PlanRow[]; tried?: boolean } | null>(null)
+  const [generating, setGenerating] = useState(false)
 
   const setup = getFeeSetup(className)
   const heads = setup?.heads ?? []
   const rows: HeadRow[] = heads.map((h, index) => ({ ...h, index }))
+  // "Add head": a new row at the end, edited in place like the others.
+  // An explicit flag, not the index: a refetch that adds a head must never turn the new row into an edit of it.
+  const adding = editing?.adding === true
+  const isEditingRow = (h: HeadRow) => editing !== null && (editing.adding ? h.index === heads.length : !adding && editing.index === h.index)
+  if (adding) rows.push({ name: '', amount: 0, frequency: 'termly', index: heads.length })
   const total = heads.reduce((s, h) => s + h.amount, 0)
-  const withBus = termAmounts(heads)
-  const withoutBus = termAmounts(heads.filter((h) => !h.busOnly))
-  // Every class shares the term dates.
-  const plan = feeStructures[0].instalments
-  const previous = previousYearHeads[className] ?? []
+  const plan = getFeeInstalmentPlan(className)
+  const withBus = termAmounts(heads, plan.length)
+  const withoutBus = termAmounts(heads.filter((h) => !h.busOnly), plan.length)
+  const previous = getPreviousYearHeads(className)
+  const previousYear = getPreviousFeeYear()
 
-  function saveHead() {
-    if (!editing) return
+  async function saveHead() {
+    if (!editing || saving) return
     const amount = Number(editing.amount || 0)
     if (!editing.name.trim() || !amount) {
       setEditing({ ...editing, tried: true })
       return
     }
-    updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
-    toast.success('Fee head saved', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
-    setEditing(null)
+    setSaving(true)
+    try {
+      if (editing.adding) {
+        await setFeeHeads(className, [...heads, { name: editing.name.trim(), amount, frequency: editing.frequency }])
+        toast.success('Fee head added', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
+      } else {
+        await updateFeeHead(className, editing.index, { name: editing.name.trim(), amount, frequency: editing.frequency })
+        toast.success('Fee head saved', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
+      }
+      setEditing(null)
+    } catch (error) {
+      toast.error('Fee head not saved', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function saveRoute(row: RouteRow) {
+  async function savePlan() {
+    if (!planDraft || saving) return
+    if (planProblem(planDraft.rows)) {
+      setPlanDraft({ ...planDraft, tried: true })
+      return
+    }
+    setSaving(true)
+    try {
+      const outcome = await setInstalmentPlan(className, planDraft.rows)
+      toast.success('Instalment plan saved', {
+        description: outcome === 'draft' ? `Class ${className} · add the first fee head to save the structure` : `Class ${className} · ${planDraft.rows.length} terms`,
+      })
+      setPlanDraft(null)
+    } catch (error) {
+      toast.error('Instalment plan not saved', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function generate() {
+    if (generating) return
+    setGenerating(true)
+    try {
+      const result = await generateFeeAccounts()
+      if (result) {
+        const parts = [`${result.created} new`, `${result.existing} already had one`]
+        if (result.siblingDiscounts) parts.push(`${result.siblingDiscounts} with the sibling discount`)
+        toast.success('Fee accounts generated', { description: parts.join(' · ') })
+        if (result.missingStructure.length) {
+          toast.info('Some classes have no fee structure yet', {
+            description: `No accounts for Class ${result.missingStructure.join(', ')}. Set up their heads, then generate again.`,
+          })
+        }
+      }
+    } catch (error) {
+      toast.error('Fee accounts not generated', { description: actionErrorMessage(error) })
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  async function saveRoute(row: RouteRow) {
+    if (saving) return
     const amount = Number(editingRoute?.amount || 0)
     if (!amount) {
       setEditingRoute((r) => r && { ...r, tried: true })
       return
     }
-    updateRouteFee(row.route.id, amount)
-    toast.success('Route fee saved', { description: `${row.route.name} · ${formatINR(amount)} a year` })
-    setEditingRoute(null)
+    setSaving(true)
+    try {
+      await updateRouteFee(row.route.id, amount)
+      toast.success('Route fee saved', { description: `${row.route.name} · ${formatINR(amount)} a year` })
+      setEditingRoute(null)
+    } catch (error) {
+      toast.error('Route fee not saved', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function copyPrevious() {
+    if (!previousYear) return
+    try {
+      await setFeeHeads(
+        className,
+        previous.map((p) => ({ ...(heads.find((h) => h.name === p.name) ?? { frequency: 'termly' as const }), name: p.name, amount: p.amount })),
+        { copiedFrom: previousYear },
+      )
+      setEditing(null)
+      toast.success(`Structure copied from ${previousYear}`, { description: `Class ${className} · ${formatINR(previous.reduce((s, h) => s + h.amount, 0))} a year` })
+    } catch (error) {
+      toast.error('Structure not copied', { description: actionErrorMessage(error) })
+    }
   }
 
   const editKeys = (save: () => void, cancel: () => void) => (e: KeyboardEvent) => {
@@ -101,14 +224,14 @@ export function StructureTab() {
       accessor: (h) => h.name,
       hideable: false,
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <div className="flex flex-col gap-0.5">
             <Input
               aria-label="Head name"
               value={editing.name}
               autoFocus
               onChange={(e) => setEditing({ ...editing, name: e.target.value.slice(0, 40) })}
-              onKeyDown={editKeys(saveHead, () => setEditing(null))}
+              onKeyDown={editKeys(() => void saveHead(), () => setEditing(null))}
               aria-invalid={(editing.tried && !editing.name.trim()) || undefined}
               className="h-9 w-44"
             />
@@ -127,14 +250,14 @@ export function StructureTab() {
       align: 'right',
       accessor: (h) => h.amount,
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <div className="flex flex-col items-end gap-0.5">
             <Input
               aria-label="Annual amount"
               inputMode="numeric"
               value={editing.amount}
               onChange={(e) => setEditing({ ...editing, amount: digits(e.target.value) })}
-              onKeyDown={editKeys(saveHead, () => setEditing(null))}
+              onKeyDown={editKeys(() => void saveHead(), () => setEditing(null))}
               aria-invalid={(editing.tried && !Number(editing.amount || 0)) || undefined}
               className="h-9 w-28 text-right tabular-nums"
             />
@@ -149,7 +272,7 @@ export function StructureTab() {
       header: 'Frequency',
       accessor: (h) => FREQUENCY_LABEL[h.frequency],
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <Select value={editing.frequency} onValueChange={(v) => setEditing({ ...editing, frequency: v as FeeFrequency })}>
             <SelectTrigger size="sm" aria-label="Frequency" className="w-48 bg-paper">
               <SelectValue />
@@ -179,16 +302,16 @@ export function StructureTab() {
       hideable: false,
       width: '150px',
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <span className="inline-flex gap-1">
             <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={saveHead}>
+            <Button size="sm" onClick={() => void saveHead()} disabled={saving}>
               Save
             </Button>
           </span>
-        ) : (
+        ) : canEdit ? (
           <Button
             size="sm"
             variant="ghost"
@@ -199,7 +322,7 @@ export function StructureTab() {
             <Pencil />
             Edit
           </Button>
-        ),
+        ) : null,
     },
   ]
 
@@ -232,7 +355,7 @@ export function StructureTab() {
               autoFocus
               value={editingRoute.amount}
               onChange={(e) => setEditingRoute({ ...editingRoute, amount: digits(e.target.value) })}
-              onKeyDown={editKeys(() => saveRoute(r), () => setEditingRoute(null))}
+              onKeyDown={editKeys(() => void saveRoute(r), () => setEditingRoute(null))}
               aria-invalid={(editingRoute.tried && !Number(editingRoute.amount || 0)) || undefined}
               className="h-9 w-28 text-right tabular-nums"
             />
@@ -254,11 +377,11 @@ export function StructureTab() {
             <Button size="sm" variant="ghost" onClick={() => setEditingRoute(null)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={() => saveRoute(r)}>
+            <Button size="sm" onClick={() => void saveRoute(r)} disabled={saving}>
               Save
             </Button>
           </span>
-        ) : (
+        ) : canEdit ? (
           <Button
             size="sm"
             variant="ghost"
@@ -269,7 +392,7 @@ export function StructureTab() {
             <Pencil />
             Edit
           </Button>
-        ),
+        ) : null,
     },
   ]
 
@@ -281,6 +404,7 @@ export function StructureTab() {
           onValueChange={(v) => {
             setClassName(v)
             setEditing(null)
+            setPlanDraft(null)
           }}
         >
           <SelectTrigger aria-label="Class" className="w-44 bg-paper font-semibold">
@@ -298,10 +422,28 @@ export function StructureTab() {
           <Info className="size-4 shrink-0" aria-hidden />
           Changes apply to new fee accounts. Current students' accounts don't change.
         </p>
-        <Button variant="outline" className="ml-auto" onClick={() => setCopyOpen(true)}>
-          <Copy />
-          Copy from previous year
-        </Button>
+        {(canImport || canEdit) && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            {canEdit && onApi && (
+              <Button variant="outline" disabled={generating} onClick={() => void generate()}>
+                <UserPlus />
+                Generate fee accounts
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <Upload />
+                Import opening balances
+              </Button>
+            )}
+            {canEdit && (
+              <Button variant="outline" disabled={!previousYear || previous.length === 0} onClick={() => setCopyOpen(true)}>
+                <Copy />
+                Copy from previous year
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -322,6 +464,18 @@ export function StructureTab() {
               controls={false}
               footerRow={{ name: 'Total', amount: <MoneyText amount={total} className="font-extrabold" /> }}
             />
+            {canEdit && !adding && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                disabled={editing !== null}
+                onClick={() => setEditing({ index: heads.length, name: '', amount: '', frequency: 'termly', adding: true })}
+              >
+                <Plus />
+                Add head
+              </Button>
+            )}
           </section>
 
           <section aria-labelledby="routes-title" className="flex flex-col gap-2">
@@ -336,7 +490,68 @@ export function StructureTab() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <SectionCard title="Instalment plan" aside="3 terms">
+          <SectionCard
+            title="Instalment plan"
+            aside={`${plan.length} ${plan.length === 1 ? 'term' : 'terms'}`}
+            action={
+              canEdit && onApi && !planDraft ? (
+                <Button size="sm" variant="ghost" aria-label="Edit instalment plan" onClick={() => setPlanDraft({ rows: plan.length ? plan.map((t) => ({ ...t })) : [{ name: 'Term 1', dueDate: '' }] })}>
+                  <Pencil />
+                  Edit
+                </Button>
+              ) : undefined
+            }
+          >
+            {planDraft && (
+              <div className="flex flex-col gap-2 px-5 py-3">
+                {planDraft.rows.map((t, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      aria-label={`Term ${i + 1} name`}
+                      value={t.name}
+                      onChange={(e) => setPlanDraft({ ...planDraft, rows: planDraft.rows.map((x, j) => (j === i ? { ...x, name: e.target.value.slice(0, 40) } : x)) })}
+                      className="h-9 w-32"
+                    />
+                    <Input
+                      type="date"
+                      aria-label={`Term ${i + 1} due date`}
+                      value={t.dueDate}
+                      onChange={(e) => setPlanDraft({ ...planDraft, rows: planDraft.rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)) })}
+                      className="h-9 w-40"
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove term ${i + 1}`}
+                      disabled={planDraft.rows.length === 1}
+                      onClick={() => setPlanDraft({ ...planDraft, rows: planDraft.rows.filter((_, j) => j !== i) })}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                ))}
+                {planDraft.tried && planProblem(planDraft.rows) && <p className="text-xs font-medium text-bad">{planProblem(planDraft.rows)}</p>}
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={planDraft.rows.length >= 12}
+                    onClick={() => setPlanDraft({ ...planDraft, rows: [...planDraft.rows, { name: `Term ${planDraft.rows.length + 1}`, dueDate: '' }] })}
+                  >
+                    <Plus />
+                    Add term
+                  </Button>
+                  <span className="ml-auto inline-flex gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setPlanDraft(null)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" disabled={saving} onClick={() => void savePlan()}>
+                      Save
+                    </Button>
+                  </span>
+                </div>
+              </div>
+            )}
             <table className="w-full text-sm">
               <caption className="sr-only">Instalment plan for Class {className}</caption>
               <thead>
@@ -383,7 +598,7 @@ export function StructureTab() {
 
           <SectionCard title="One-time heads" aside="New admissions">
             <ul className="divide-y divide-line">
-              {oneTimeFees.map((f) => (
+              {getOneTimeFees().map((f) => (
                 <li key={f.name} className="flex items-start justify-between gap-3 px-5 py-3">
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -407,18 +622,12 @@ export function StructureTab() {
       <ConfirmDialog
         open={copyOpen}
         onOpenChange={setCopyOpen}
-        title={`Copy the ${PREVIOUS_YEAR} structure for Class ${className}?`}
+        title={`Copy the ${previousYear ?? 'previous year’s'} structure for Class ${className}?`}
         description={`This replaces the heads above with last year's amounts: ${previous.map((h) => `${h.name} ${formatINR(h.amount)}`).join(', ')}. You can edit them after.`}
         confirmLabel="Copy structure"
-        onConfirm={() => {
-          setFeeHeads(
-            className,
-            previous.map((p) => ({ ...(heads.find((h) => h.name === p.name) ?? { frequency: 'termly' as const }), name: p.name, amount: p.amount })),
-          )
-          setEditing(null)
-          toast.success(`Structure copied from ${PREVIOUS_YEAR}`, { description: `Class ${className} · ${formatINR(previous.reduce((s, h) => s + h.amount, 0))} a year` })
-        }}
+        onConfirm={() => void copyPrevious()}
       />
+      {canImport && <ServerImportDialog kind="opening_balances" open={importOpen} onOpenChange={setImportOpen} />}
     </div>
   )
 }

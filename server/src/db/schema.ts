@@ -5,6 +5,7 @@ import { attendanceOfficeSchema } from './attendance-office-schema'
 import { attendanceSchema } from './attendance-schema'
 import { authSchema } from './auth-schema'
 import { coreSchema } from './core-schema'
+import { feesSchema } from './fees-schema'
 import { importsSchema } from './imports-schema'
 import { notificationsSchema } from './notifications-schema'
 import { onboardingSchema } from './onboarding-schema'
@@ -59,4 +60,5 @@ export const schema = {
   ...attendanceSchema,
   ...attendanceOfficeSchema,
   ...timetableSchema,
+  ...feesSchema,
 }

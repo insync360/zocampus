@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
 import { queryClient } from '@/data/queryClient'
 import { peopleKeys } from '@/data/people/loaders'
+import { feesKeys } from '@/data/fees/loaders'
 import { actionErrorMessage } from '@/data/people/actions'
 import { downloadText, importsApi } from '@/data/imports/api'
 import { ImportFlow, SIGNED_OUT_MESSAGE } from '@/data/imports/flow'
@@ -41,9 +42,20 @@ const PREVIEW: Record<ImportKind, { headers: string[]; name: (c: Record<string, 
     name: (c) => c.name ?? '',
     cells: (c) => [c.staffType ?? '', c.joiningDate ?? '', c.phone ?? '', c.email ?? '', c.employeeId ?? ''],
   },
+  opening_balances: {
+    headers: ['Row', 'Student', 'Adm no', 'Opening balance', 'As of', 'Note'],
+    name: (c) => c.studentName || c.admissionNo || '',
+    cells: (c) => [c.admissionNo ?? '', c.amount ?? '', c.asOf ?? '', c.note ?? ''],
+  },
 }
 
-const listKey = (kind: ImportKind) => (kind === 'students' ? peopleKeys.students : peopleKeys.staffList)
+/** What a commit or an undo changes, so its screens load again. */
+const LIST_KEYS: Record<ImportKind, readonly unknown[]> = {
+  students: peopleKeys.students,
+  staff: peopleKeys.staffList,
+  opening_balances: feesKeys.all,
+}
+const listKey = (kind: ImportKind) => LIST_KEYS[kind]
 
 /**
  * Import from Excel for a signed-in school (Prompt 10): the same three steps and look as the demo's dialog, on the API.
@@ -478,7 +490,13 @@ export function ServerImportDialog({
         open={Boolean(confirmUndo)}
         onOpenChange={(o) => !o && setConfirmUndo(null)}
         title={confirmUndo?.id === batch?.id ? 'Undo this import?' : 'Undo the last import?'}
-        description={confirmUndo ? `This removes the ${formatNumber(confirmUndo.created?.[kind] ?? 0)} ${def.noun.many} added from ${confirmUndo.fileName}.` : undefined}
+        description={
+          confirmUndo
+            ? kind === 'opening_balances'
+              ? `This reverses the ${formatNumber(confirmUndo.created?.[kind] ?? 0)} ${def.noun.many} added from ${confirmUndo.fileName}. The fee ledger keeps both entries.`
+              : `This removes the ${formatNumber(confirmUndo.created?.[kind] ?? 0)} ${def.noun.many} added from ${confirmUndo.fileName}.`
+            : undefined
+        }
         confirmLabel="Undo import"
         tone="destructive"
         onConfirm={() => confirmUndo && void undo(confirmUndo)}

@@ -52,6 +52,11 @@ const REFERENCE_REASONS: Record<string, (n: number) => string> = {
     `${n} staff ${n === 1 ? 'member reports' : 'members report'} to someone from this import.`,
   'staff_documents.staff_id': (n) => `${n} ${n === 1 ? 'document has' : 'documents have'} been added for these staff.`,
   'staff_invites.staff_id': (n) => `${n} sign-in ${n === 1 ? 'invite has' : 'invites have'} been sent to these staff.`,
+  // Fees (Prompt 16).
+  'fee_accounts.student_id': (n) =>
+    `${n} ${n === 1 ? 'student has a fee account' : 'students have fee accounts'} now; fee records are never deleted.`,
+  'student_routes.student_id': (n) =>
+    `${n} ${n === 1 ? 'student has been put on a bus route' : 'students have been put on bus routes'}.`,
 }
 
 export interface BatchRecords {
@@ -61,8 +66,22 @@ export interface BatchRecords {
   links: { studentId: string; guardianId: string }[]
 }
 
-/** The tables an undo may delete from: what this build's commits write. A later kind adds its tables here. */
-export const UNDOABLE_TABLES = ['students', 'guardians', 'student_guardians', 'enrolments', 'staff'] as const
+/**
+ * The tables a commit may write: what this build's commits write. A later kind adds its tables here. ledger_entries
+ * (opening balances, Prompt 16) is append-only: its undo writes reversals (src/imports/opening-balances.ts) and never
+ * comes through deleteRecords, which refuses it.
+ */
+export const UNDOABLE_TABLES = [
+  'students',
+  'guardians',
+  'student_guardians',
+  'enrolments',
+  'staff',
+  'ledger_entries',
+] as const
+
+/** Tables whose rows an undo never deletes. */
+const APPEND_ONLY = new Set(['ledger_entries'])
 
 export async function batchRecords(scope: SchoolScope, batchId: string): Promise<BatchRecords> {
   const ids = new Map<string, string[]>()
@@ -229,6 +248,9 @@ export async function undoBlockers(scope: SchoolScope, batchId: string, records:
 
 /** Deletes what the batch created, children first. Returns the rows deleted per table. */
 export async function deleteRecords({ tx }: SchoolScope, records: BatchRecords): Promise<Record<string, number>> {
+  for (const table of records.ids.keys()) {
+    if (APPEND_ONLY.has(table)) throw new Error(`an import undo tried to delete from the append-only ${table}`)
+  }
   const deleted: Record<string, number> = {}
   if (records.links.length) {
     const result = await tx.execute(

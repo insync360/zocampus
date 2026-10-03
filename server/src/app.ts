@@ -23,6 +23,7 @@ import { attendanceOfficeRoutes } from './routes/attendance-office'
 import { auditRoutes } from './routes/audit'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
+import { feeRoutes } from './routes/fees'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
@@ -119,6 +120,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', attendanceLeaveRoutes())
   v1.route('/', staffAttendanceRoutes())
   v1.route('/', timetableRoutes())
+  // Prompt 16: fee setup, fee accounts and the ledger (shared/fee-setup.ts).
+  v1.route('/', feeRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

@@ -23,6 +23,10 @@ import { fixedClock } from '../../lib/clock'
 import { isUuid } from '../../lib/uuid'
 import { LocalFileStore } from '../../storage/local'
 import { createTestSchema, type TestDatabase } from './test-db'
+import { readAccount } from '../../fees/accounts'
+import { feeYear } from '../../fees/setup'
+import { syntheticSchool } from '../../db/seed/synthetic'
+import { loadFeesFixture } from './leak/fees-fixture'
 
 let db: TestDatabase
 const app = () => createDatabase(db.appPool)
@@ -56,12 +60,24 @@ const AARAMBH_COUNTS = {
   attendance_corrections: 4,
   student_leave_requests: 3,
   staff_attendance: 2196,
+  // Fees (Prompt 16): Classes 1–10 this year and last (4 heads, 3 terms each), six routes and 77 riders, two one-time
+  // heads, five concession rules, an account per student; the ledger holds 3 charges each, the sibling discount for
+  // 4 younger children and 3 merit scholarships (3 instalments each), and the mock's 335 payments.
+  fee_structures: 20,
+  fee_heads: 80,
+  instalments: 60,
+  route_fees: 6,
+  student_routes: 77,
+  one_time_heads: 2,
+  concession_rules: 5,
+  fee_accounts: 160,
+  ledger_entries: 836,
 }
 
 async function tableCounts(schoolId: string) {
   const { rows } = await db.pool.query(
     `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
-       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','audit_log']) AS t`,
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','fee_structures','fee_heads','instalments','route_fees','student_routes','one_time_heads','concession_rules','fee_accounts','ledger_entries','audit_log']) AS t`,
     [schoolId],
   )
   return Object.fromEntries(rows.map((r) => [r.t, r.n]))
@@ -292,6 +308,99 @@ describe('db:seed', () => {
     const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
+  })
+})
+
+describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () => {
+  const schoolId = schoolIdFor('aarambh')
+  const student = (key: string) => seedId('aarambh', `student:${key}`)
+  /** The mock's today (10 Sep 2026), so Term 3 (15 Sep) is still due. */
+  const read = (key: string) =>
+    withSchool(app(), schoolId, async (scope) =>
+      readAccount(scope, student(key), (await feeYear(scope))!, '2026-09-10'),
+    )
+  const rupees = (n: number) => n * 100
+
+  it('Rahul: ₹60,000 a year (Tuition 40,000, Transport 10,000, Activities 5,000, Exam 5,000), ₹40,000 paid, ₹20,000 due on 15 Sep', async () => {
+    const rahul = (await read('stu-rahul'))!
+    expect(rahul.heads.map((h) => [h.name, h.amountPaise])).toEqual([
+      ['Tuition', rupees(40_000)],
+      ['Transport', rupees(10_000)],
+      ['Activities', rupees(5_000)],
+      ['Exam', rupees(5_000)],
+    ])
+    expect(rahul).toMatchObject({
+      annualFeePaise: rupees(60_000),
+      paidPaise: rupees(40_000),
+      balancePaise: rupees(20_000),
+    })
+    expect(rahul.concessions).toEqual([])
+    expect(rahul.instalments.map((i) => [i.name, i.dueDate, i.amountPaise, i.status, i.paidOn])).toEqual([
+      ['Term 1', '2026-06-10', rupees(20_000), 'paid', '2026-06-10'],
+      ['Term 2', '2026-07-10', rupees(20_000), 'paid', '2026-07-10'],
+      ['Term 3', '2026-09-15', rupees(20_000), 'due', null],
+    ])
+    // Paid before School OS: imported payments, labelled, never receipts.
+    expect(
+      rahul.ledger
+        .filter((e) => e.type === 'imported_payment')
+        .map((e) => [e.effectiveOn, e.amountPaise, e.description]),
+    ).toEqual([
+      ['2026-06-10', -rupees(20_000), 'Term 1 · paid before School OS'],
+      ['2026-07-10', -rupees(20_000), 'Term 2 · paid before School OS'],
+    ])
+  })
+
+  it('Ananya: ₹45,000 after the ₹3,000 sibling discount, in three terms of ₹15,000', async () => {
+    const ananya = (await read('stu-ananya'))!
+    expect(ananya.heads.reduce((s, h) => s + h.amountPaise, 0)).toBe(rupees(48_000))
+    expect(ananya.concessions).toEqual([{ name: 'Sibling discount', amountPaise: rupees(3_000) }])
+    expect(ananya.annualFeePaise).toBe(rupees(45_000))
+    expect(ananya.instalments.map((i) => i.amountPaise)).toEqual([rupees(15_000), rupees(15_000), rupees(15_000)])
+  })
+
+  it('the whole school matches the mock (₹78,43,000 a year, ₹54,75,400 paid, ₹23,67,600 due), and every balance is the sum of its ledger', async () => {
+    const { rows } = await db.pool.query<{ student_id: string }>(
+      `SELECT student_id FROM fee_accounts WHERE school_id = $1`,
+      [schoolId],
+    )
+    expect(rows).toHaveLength(160)
+    let annual = 0
+    let paid = 0
+    let due = 0
+    await withSchool(app(), schoolId, async (scope) => {
+      const year = (await feeYear(scope))!
+      for (const r of rows) {
+        const a = (await readAccount(scope, r.student_id, year, '2026-09-10'))!
+        annual += a.annualFeePaise
+        paid += a.paidPaise
+        due += a.balancePaise
+        expect(a.balancePaise).toBe(a.ledger.reduce((s, e) => s + e.amountPaise, 0))
+      }
+    })
+    expect({ annual, paid, due }).toEqual({
+      annual: rupees(78_43_000),
+      paid: rupees(54_75_400),
+      due: rupees(23_67_600),
+    })
+    const [sum] = (
+      await db.pool.query(`SELECT sum(amount_paise)::bigint AS s FROM ledger_entries WHERE school_id = $1`, [schoolId])
+    ).rows
+    expect(Number(sum.s)).toBe(due)
+  })
+
+  it('a reset of a school whose ledger is real money fails and changes nothing', async () => {
+    const live = await loadSchool(
+      app(),
+      platform(),
+      syntheticSchool({ key: 'fees-live', name: 'Fees Live', students: 4, lifecycleState: 'live' }),
+      { now: NOW },
+    )
+    await loadFeesFixture(app(), live.schoolId)
+    const before = await tableCounts(live.schoolId)
+    const error = await resetSchool(app(), live.schoolId).catch((e: unknown) => e)
+    expect((error as { cause?: { code?: string } }).cause?.code).toBe('23001')
+    expect(await tableCounts(live.schoolId)).toEqual(before)
   })
 })
 

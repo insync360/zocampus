@@ -33,6 +33,7 @@ import {
   type StudentImportRecord,
 } from '@shared/import-rules'
 import { audit } from '../audit/audit'
+import { findUserById } from '../auth/users'
 import { importBatches } from '../db/imports-schema'
 import type { Database } from '../db/pool'
 import { withSchool, type SchoolScope } from '../db/school-scope'
@@ -52,6 +53,8 @@ import {
   saveProgress,
   type BatchRow,
 } from './batches'
+import { validateOpeningBalanceRows, type OpeningBalanceRecord } from '@shared/opening-balance-rules'
+import { commitOpeningBalances, openingBalanceContext } from './opening-balances'
 import { readSheet, SheetError, type Sheet } from './sheet'
 import { commitStaff, staffContext } from './staff'
 import { commitStudents, studentContext } from './students'
@@ -89,6 +92,8 @@ interface KindHandler {
     scope: SchoolScope,
     today: string,
     rows: readonly RawImportRow[],
+    /** The batch (its id, who commits it and their account's name), for kinds whose records carry them. */
+    batch: Pick<BatchRow, 'id' | 'committedBy'> & { committedByName?: string | null },
   ): Promise<{ results: ImportRowResult<unknown>[]; write: Writer }>
 }
 type Writer = (
@@ -119,9 +124,28 @@ export const KINDS: Record<ImportKind, KindHandler> = {
       }
     },
   },
+  // Prompt 16: one opening_balance ledger entry per student. Undone by reversals (src/imports/opening-balances.ts).
+  opening_balances: {
+    series: 'fees.opening_balances',
+    async check(scope, today, rows, batch) {
+      const ctx = await openingBalanceContext(scope, today)
+      return {
+        results: validateOpeningBalanceRows(rows, ctx),
+        write: (results, options) => {
+          if (!batch.committedBy) throw new Error('an opening-balance commit without its committer')
+          return commitOpeningBalances(scope, results as ImportRowResult<OpeningBalanceRecord>[], {
+            ...options,
+            batchId: batch.id,
+            committedBy: batch.committedBy,
+            committedByName: batch.committedByName ?? null,
+          })
+        },
+      }
+    },
+  },
 }
 
-const DATE_FIELDS = new Set(['dob', 'joiningDate'])
+const DATE_FIELDS = new Set(['dob', 'joiningDate', 'asOf'])
 
 /** The sheet's rows as field → cell, by the mapping (fields left unmatched are absent). */
 export function rawRows(kind: ImportKind, sheet: Sheet, mapping: ImportMapping): RawImportRow[] {
@@ -257,7 +281,7 @@ async function validate(deps: ImportDeps, schoolId: string, batch: BatchRow, opt
     await lockBatch(scope, batch.id)
     const current = await findBatch(scope, batch.id)
     if (current?.status !== 'validating') return
-    const { results } = await KINDS[kind].check(scope, deps.clock.todayIST(), rows)
+    const { results } = await KINDS[kind].check(scope, deps.clock.todayIST(), rows, current)
     await replaceRows(
       scope,
       batch.id,
@@ -294,6 +318,9 @@ async function commit(deps: ImportDeps, schoolId: string, batch: BatchRow, optio
       await saveProgress(deps.db, schoolId, batch.id, 'committing', { phase: 'commit', done, total })
   }
   await progress(0)
+  // Who commits, by name, for the records that carry it (opening balances): read before the transaction, through the
+  // sign-in module (only it reads the identity tables).
+  const committedByName = batch.committedBy ? ((await findUserById(deps.db, batch.committedBy))?.name ?? null) : null
   await withSchool(deps.db, schoolId, async (scope) => {
     await lockBatch(scope, batch.id)
     const current = await findBatch(scope, batch.id)
@@ -302,7 +329,7 @@ async function commit(deps: ImportDeps, schoolId: string, batch: BatchRow, optio
     // The dry run's rows, checked again against the records as they are now, under the series lock.
     const checked = await checkedRows(scope, batch.id)
     const today = deps.clock.todayIST()
-    const { results, write } = await handler.check(scope, today, checked)
+    const { results, write } = await handler.check(scope, today, checked, { ...current, committedByName })
     const stale = results.filter((r, i) => checked[i]!.status === 'new' && r.status !== 'new')
     if (stale.length) {
       const list = stale

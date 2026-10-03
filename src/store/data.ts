@@ -3,6 +3,7 @@ import { usePeopleCache } from './peopleCache'
 import { useAttendanceCache } from './attendanceCache'
 import { useAttendanceOfficeCache } from './attendanceOfficeCache'
 import { useTimetableCache } from './timetableCache'
+import { useFeesCache } from './feesCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1501,5 +1502,7 @@ export function useLiveData() {
   // Prompt 14: days, leave, the console's Today and staff check-ins from the API.
   useAttendanceOfficeCache()
   useTimetableCache()
+  // Prompt 16: fee setup (Fees → Structure) from the API.
+  useFeesCache()
   return useDataStore()
 }

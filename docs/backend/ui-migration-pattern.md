@@ -168,3 +168,35 @@ parents again" and "Sync from device" are still the mock's (a real school's sync
 - Still on the mock: leave and staff check-ins (who is away; Prompt 14), the class plan of periods a week per subject
   (`weeklyPlanFor`, matched to a real school's subjects by code), the fixed bell schedule rows of the parent and Me
   grids, and the admin staff profile's and principal People's period counts outside a loaded timetable.
+
+## Fees setup (Prompt 16)
+
+The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data/fees/*`, `src/store/feesCache.ts`):
+
+- **Loader:** `useFeeSetupLoader()` fetches `GET /v1/fees/setup` (the current year: every class's latest structure,
+  last year's heads, route fees, one-time heads). Only the Structure tab is gated (`<LoadGate>` inside the tab); the
+  Counter, Concessions, Defaulters, Reports and Day-end tabs stay on the mock.
+- **Cache:** the API's answer as it came (paise, API ids); `src/data/fees/read.ts` turns it into the app's shapes
+  (rupees, `FeeHeadSetting.busOnly` for the transport head), memoized on the cache.
+- **Selectors keep their names:** `getFeeSetup(className)` and `getRouteFees()`. New ones replace what the tab read
+  straight from fixtures: `getFeeSetupClasses()`, `getFeeInstalmentPlan(className)`, `getOneTimeFees()`,
+  `getPreviousYearHeads(className)`, `getPreviousFeeYear()`. A dev-switcher session reads the mock as before; in an
+  API session the demo school falls back to the mock until the load answers, any other school gets nothing.
+- **Routes:** the demo school's route keys are the mock's route ids (`rt-3`), so its rows show the mock's route (area,
+  stops); a real school's rows are built from the API (name, area, no stops: transport is v1.1).
+- **Actions** (`useFeeActions`): `updateFeeHead`, `setFeeHeads(className, heads, { copiedFrom })` and `updateRouteFee`,
+  async. A structure save sends the whole heads list with each head's category and the version it was edited on
+  (`baseVersion`); the API answers with the new version (new accounts only), or 409 when someone saved first, which
+  reloads the setup. "Copy from previous year" is `setFeeHeads` with last year's heads and `copiedFrom`; "Add head"
+  is `setFeeHeads` with one more head. API sessions also get `setInstalmentPlan` (a new version with the heads as they
+  are; for a class with no structure yet the plan waits in the cache and goes with its first head, so a new school can
+  set up a class from nothing) and `generateFeeAccounts` (POST /fees/accounts/generate; the toast names the classes
+  that have no structure).
+- **Permissions in the UI:** Edit and "Copy from previous year" need `finance.edit` (the accountant by default; the
+  admin views). "Import opening balances" (the `opening_balances` kind of `ServerImportDialog`) shows in an API session
+  for `finance.edit` with the `fee_dues` field rule, once fee accounts exist. "Generate fee accounts", "Add head" and the
+  instalment plan's Edit need `finance.edit` too (the plan and generation in an API session only).
+
+Known gaps after Prompt 16: `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
+Prompts 17–20; route stops are the mock's, for the demo only; a real school's routes, riders and concession rules
+have no editor yet (transport is v1.1; rules are Prompt 18); a head can't be removed from the tab.
