@@ -1,0 +1,87 @@
+# Moving a screen from the mock to the API
+
+Prompt 9 moved Students and Staff onto the API. Every later module (timetable, attendance, fees, communication …)
+follows the same steps, so screens barely change and demos still run offline. The people module is the worked example:
+`src/data/people/*`, `src/store/peopleCache.ts`, and the people selectors in `src/mock/index.ts`.
+
+## The pieces
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Contract | `shared/<module>.ts` | Response and request types, constants and pure rules shared by the app and the server (no zod in `shared/`; the server mirrors the types in zod schemas). |
+| API | `server/src/routes/<module>.ts`, queries in `server/src/<module>/` | Every route starts with `permission(...)`; lists use `authorizeList`, records `authorize`; writes go through `withSchoolFor`, `idempotent()`, `completeIdempotentIn` and `audit(...)`; responses through `hideFields` for field rules. |
+| Data-source switch | `src/data/source.ts` | `'api'` for a real (signed-in) session, `'mock'` for a dev-switcher session or a build with `VITE_DATA_SOURCE=mock`. Plain functions (`isApiSource()`) for selectors, `useDataSource()` for components. |
+| Query client | `src/data/queryClient.ts` | One TanStack Query client (`@tanstack/react-query`, pinned). 30 s stale time, one retry except for 4xx, no refetch on focus. Both caches are cleared when the person, role or school changes. |
+| Client cache | `src/store/<module>Cache.ts` | A zustand store holding the module's records **in the app's shapes** (`src/mock/types.ts`), keyed by app id, plus `apiId`/`appId` maps and `loaded` flags. |
+| Normalizers | `src/data/<module>/normalize.ts` | API record → app shape. Pure; ids go through the demo bridge. |
+| Loaders | `src/data/<module>/loaders.ts` | Plain `load*()` functions (fetch, normalize, write the cache) wrapped in one hook per screen (`use<Screen>Loader()`), which returns a `Loader`. In a mock session they fetch nothing and return `READY`. |
+| Selectors | `src/mock/index.ts` | Keep their names. In an API session they read the cache (`src/data/<module>/read.ts`), in a mock session the mock store. |
+| Actions | `src/data/<module>/actions.ts` | The store actions' names, async. API session: call the API, put the answer in the cache, invalidate the affected queries. Mock session: run the store action. `use<Module>Actions()` picks the side. |
+| Gate | `src/data/LoadGate.tsx` | The existing `PageSkeleton` while a screen's first load runs, the existing `ErrorFallback` with "Try again" when it fails. |
+
+## Step by step
+
+1. **Contract first.** Add `shared/<module>.ts` with the response shapes, list query, request bodies and any pure rule
+   both sides need (people: `nextInSeries`, `toE164`). Mark properties a field rule removes as optional.
+2. **API, tests first.** Integration tests for: list pagination, filters and sort; get; create (persisted, audited,
+   idempotent replay); update; scope (a teacher sees only her sections, a parent only her children, 403 without
+   leaking existence); field rules (property absent, not null); the leak suite (new tables get fixture rows for both
+   schools; `src/__tests__/integration/leak/`). New tables follow the migration conventions in `server/README.md`.
+3. **Cache.** Hold the records the API owns. Fields owned by modules still on the mock stay with the mock: the selector
+   merges them in (people: attendance %, fee status and transport come from the mock store; for records the mock
+   doesn't know, from `studentExtras` / `staffExtras`).
+4. **Normalize and bridge.** Convert to the app's shapes so screens don't change. For the demo school, keep the mock's
+   ids where a natural key matches (`src/data/people/bridge.ts`): modules still on the mock key their data by those
+   ids. Any other school uses the API's ids. Field-rule-hidden values become empty, **never** the mock's value.
+5. **Loaders.** One hook per screen. A whole list sets a `loaded` flag; a profile loads the list first when it needs it
+   (siblings, or to map an app id to an API id after a reload), then the record. A record the API refuses or doesn't
+   have (403/404) loads as missing so the screen shows its own "not found" state; a part with its own permission
+   (people: office notes, documents) that is refused loads as empty. The parent portal waits for the parent's children
+   in `AppShell` (the same `LoadGate`), since every parent page shows the selected child.
+6. **Selectors.** Keep the names and signatures. Read the cache when `isApiSource()` and the relevant `loaded` flag is
+   set; otherwise the mock store. For the demo school only, lookups fall back to the mock until the list is loaded, so
+   screens still on the mock keep working in an API session (people: Teacher Today, Mark attendance, Fees); any other
+   school sees only what the API returned, never the demo's people. Records that moved with the
+   module (people: notes, health, documents) never fall back to the mock in an API session.
+7. **Re-render.** `useLiveData()` subscribes to the data store and the people cache; add a new module's cache to it.
+   A screen that memoizes on `data` must also depend on the cache (see `StudentsList`).
+   Loads write to the cache through a generation check: a load that answers after a sign-out or role switch is
+   dropped (`StaleLoadError`), never ingested into the next person's cache.
+8. **Screens.** Wrap the page's default export in its loader and `<LoadGate>`; the screen component itself stays as it
+   was. Replace `useDataStore((s) => s.addX)` with `const { addX } = use<Module>Actions()`, `await` it, show
+   `toast.error(..., { description: actionErrorMessage(error) })` on failure and keep the panel open, disable the
+   submit button while saving, and keep one idempotency key per opening of a create form (`newIdempotencyKey()`).
+   Send only the fields that changed (a role never writes what a field rule hides from it), and open fetched links
+   (signed downloads) with `openFetchedLink`, which opens the tab inside the click so popup blockers allow it.
+   No restyling: the same components, classes and copy.
+9. **Permissions in the UI.** `useCan(action)` hides controls by role (`src/lib/permissions.ts`); records are left to
+   the API, because the app's principal has no sections or children. Field rules come from `/api/v1/me`
+   (`useServerFieldRule`, or the session's `permissions.fields` in a selector such as `canSeeSalaries`).
+10. **Tests.** Server: integration as above. App: the `app` Vitest project (`src/data/**/*.test.ts`, Node, `@/` alias)
+    with a stub `ApiClient` (`createPeopleApi(stub)`): selectors read the cache in an API session and ignore it in a
+    mock session; hidden fields stay hidden; loaders fill the cache; actions send the right body, update the cache and
+    invalidate the right keys; the caches clear on a session change.
+11. **Docs.** Add the endpoints to `server/README.md` and anything a later module must know here.
+
+## Rules of thumb
+
+- Keep selector and store-action names. Screens change only to wrap the loader and to `await` actions.
+- Never read `useDataStore((s) => s.students)` (or any moved collection) directly in a screen; add a selector
+  (`getAllStudents`, `getNewStudentIds`).
+- Lists the screen filters and sorts on the client (DataTable) are loaded whole, a page of `MAX_PAGE_LIMIT` at a time
+  (`fetchAllPages`); the API still paginates, filters and sorts for callers that need a page.
+- Writes the mock did in one step but the API splits by module (a new student's fee account, a new staff member's salary
+  structure) keep the mock's part on the mock until that module moves; say so in the prompt's report.
+- Query keys: `['<module>', '<collection>', ...]`, so a mutation can invalidate the collection with one prefix.
+
+## Known gaps after Prompt 9 (for the modules that follow)
+
+- A teacher's scope is her class-teacher sections until the timetable's subject assignments arrive (Prompt 12), so
+  `/staff/students` in an API session shows 10-A for Priya where the mock showed 10-A, 9-B and 8-A.
+- Add student offers the sections set up on the server (the demo has four); fee accounts for new students arrive with
+  Fees (Prompts 16–20). Import from Excel in an API session waits for data import (Prompt 10).
+- A new staff member's salary structure (allowances), subjects and sections live in the session only until payroll and
+  the timetable move.
+- Teacher remarks (`studentRemarks`) and certificates are still on the mock store.
+- Uploads from the browser to S3 need CORS on the bucket for the app's origin (infrastructure).
+- Remove `src/data/people/bridge.ts` once no screen reads people-keyed data from the mock.

@@ -2,6 +2,7 @@
 // No database: the pool points at a closed port, so anything that touches it fails fast (as when Postgres is down).
 import { Writable } from 'node:stream'
 import { createApp, type CreateAppOptions } from '../app'
+import { createFileStore } from '../storage'
 import { createAuthDeps } from '../auth/deps'
 import { loadConfig, type Config } from '../config'
 import { dbConnection } from '../db/connection'
@@ -67,6 +68,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
     auth: createAuthDeps(config, log, clock, { hasher: { params: { ln: 10, r: 8, p: 1 } } }),
+    files: createFileStore(config, clock),
     ...overrides,
   }
   const app = createApp(deps, options)
@@ -78,7 +80,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     captured,
     stores,
     close: async () => {
-      await Promise.all([pool.end(), healthPool.end()])
+      await Promise.all([pool.end(), healthPool.end(), deps.files.close?.()])
     },
   }
 }

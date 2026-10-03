@@ -7,7 +7,7 @@ The API servers: a launch template and an Auto Scaling group behind the internal
 - **Instance role:** `AmazonSSMManagedInstanceCore` (Session Manager), `CloudWatchAgentServerPolicy`, plus an inline policy that grants:
   - reading `/school-os/<env>/*` in Parameter Store;
   - **`s3:GetObject` on `server/*` in the deploy bucket**;
-  - reading and writing objects in the files bucket;
+  - reading and writing objects in the files bucket (with `files_documents_only`, Prompt 9: only `s3:GetObject` + `s3:PutObject` on `schools/*`, no delete or listing);
   - **`rds-db:connect` for the `app_user` database user only** (`db_connect_arns`, `arn:aws:rds-db:<region>:<account>:dbuser:<DbiResourceId>/app_user`), so the API signs in to Postgres with IAM tokens; `platform_app` is added when the server uses it (Prompt 7). The variable refuses any other user, and a test checks `migrator` never appears;
   - nothing else: **no access to the RDS master-password secret, and no migrator rights**. Migrations run from the deploy workflow through an SSM tunnel (below).
   - Within the deploy bucket, `s3:ListBucket` is granted only with the condition `s3:prefix = "server/current"`, so the boot script can ask whether that one key exists.

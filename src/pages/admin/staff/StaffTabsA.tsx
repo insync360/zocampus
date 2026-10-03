@@ -25,6 +25,9 @@ import {
   type StaffDocumentFile,
 } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
+import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { openFetchedLink } from '@/data/openLink'
 import { AttachmentPreview, DataTable, EmptyState, SectionCard, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -131,7 +134,8 @@ function guessDocument(fileName: string) {
 
 export function DocumentsTab({ member }: { member: Staff }) {
   useLiveData()
-  const add = useDataStore((s) => s.addStaffDocumentFile)
+  const { addStaffDocumentFile: add, documentLink } = usePeopleActions()
+  const source = useDataSource()
   const [preview, setPreview] = useState<StaffDocumentFile | null>(null)
   const [dragging, setDragging] = useState(false)
   const target = useRef<string | null>(null)
@@ -139,16 +143,28 @@ export function DocumentsTab({ member }: { member: Staff }) {
   const order = (n: string) => (STAFF_DOCUMENT_TYPES.indexOf(n) < 0 ? 99 : STAFF_DOCUMENT_TYPES.indexOf(n))
   const docs = [...getStaffDocumentFiles(member.id)].sort((a, b) => order(a.name) - order(b.name))
 
-  function upload(files: File[]) {
+  async function upload(files: File[]) {
     if (!files.length) return
-    const names = files.map((f) => {
-      const name = target.current ?? guessDocument(f.name)
-      add({ staffId: member.id, name, fileName: f.name, uploadedOn: TODAY_ISO, masked: name === 'Aadhaar' ? 'XXXX XXXX ••••' : name === 'PAN card' ? 'XXXXX••••X' : undefined })
-      return name
-    })
+    const chosen = target.current
     target.current = null
+    const names: string[] = []
+    try {
+      for (const f of files) {
+        const name = chosen ?? guessDocument(f.name)
+        await add({ staffId: member.id, name, fileName: f.name, uploadedOn: TODAY_ISO, masked: name === 'Aadhaar' ? 'XXXX XXXX ••••' : name === 'PAN card' ? 'XXXXX••••X' : undefined }, f)
+        names.push(name)
+      }
+    } catch (error) {
+      toast.error(names.length ? `${names.length} of ${files.length} documents uploaded` : 'Document not uploaded', { description: actionErrorMessage(error) })
+      return
+    }
     toast.success(files.length === 1 ? 'Document uploaded' : `${files.length} documents uploaded`, { description: names.join(', ') })
   }
+  // An API session downloads the real file through a short-lived signed link; the mock has no files.
+  const download =
+    source === 'api' && preview
+      ? () => openFetchedLink(() => documentLink('staff', member.id, preview.id), (error) => toast.error('Download failed', { description: actionErrorMessage(error) }))
+      : undefined
 
   return (
     <div className="flex flex-col gap-4">
@@ -219,7 +235,7 @@ export function DocumentsTab({ member }: { member: Staff }) {
         onDrop={(e: DragEvent) => {
           e.preventDefault()
           setDragging(false)
-          upload([...e.dataTransfer.files])
+          void upload([...e.dataTransfer.files])
         }}
         onClick={() => (target.current = null)}
         className={cn(
@@ -237,7 +253,7 @@ export function DocumentsTab({ member }: { member: Staff }) {
           accept=".pdf,.jpg,.jpeg,.png"
           className="sr-only"
           onChange={(e) => {
-            upload([...(e.target.files ?? [])])
+            void upload([...(e.target.files ?? [])])
             e.target.value = ''
           }}
         />
@@ -249,6 +265,7 @@ export function DocumentsTab({ member }: { member: Staff }) {
         fileName={preview?.fileName ?? ''}
         title={preview ? `${preview.name} · ${member.name}` : ''}
         subtitle={preview?.uploadedOn ? `Uploaded on ${day(preview.uploadedOn)}` : undefined}
+        onDownload={download}
       />
     </div>
   )

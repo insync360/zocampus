@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { academicYears, bellSchedule, school, sections, subjects } from '@/mock/data/school'
 import { staff } from '@/mock/data/staff'
 import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
+import { studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
 import { guardians, students } from '@/mock/data/students'
 
 export const OUTPUT = fileURLToPath(new URL('../../server/db/seed/aarambh.json', import.meta.url))
@@ -101,6 +102,31 @@ export function buildAarambh() {
       hasWhatsApp: g.hasWhatsApp,
     })),
     studentGuardians: students.flatMap((s) => s.guardianIds.map((guardianKey) => ({ studentKey: s.id, guardianKey }))),
+    // The student file (Prompt 9): the office's notes and incidents, health records and documents.
+    studentNotes: studentNotes.map((n) => ({
+      key: n.id,
+      studentKey: n.studentId,
+      date: n.date,
+      kind: n.kind,
+      category: n.category,
+      text: n.text,
+      by: n.by,
+    })),
+    studentHealth: studentHealth.map((h) => ({
+      studentKey: h.studentId,
+      bloodGroup: h.bloodGroup,
+      allergies: h.allergies,
+      measurements: h.measurements,
+      emergencyContact: h.emergencyContact,
+    })),
+    studentDocuments: studentDocuments.map((d) => ({
+      key: d.id,
+      studentKey: d.studentId,
+      name: d.name,
+      fileName: d.fileName,
+      uploadedOn: d.uploadedOn,
+      masked: d.masked,
+    })),
   }
 }
 

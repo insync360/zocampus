@@ -41,8 +41,13 @@ export function isMatrixRole(role: string): role is MatrixRole {
 }
 
 /**
- * Actions that are not in the table: who may run the school's settings. Fixed by role, so no change to the table can
- * lock the school out of its own settings.
+ * Actions that are not in the table, fixed by role:
+ * - who may run the school's settings, so no change to the table can lock the school out of its own settings;
+ * - the sensitive parts of a student's file (Prompt 9), narrower than students.view: documents (Aadhaar, birth
+ *   certificates) for the office, the principal and a parent for their own children (DPDP right of access), and office
+ *   notes and incidents for the office, the principal and the counsellor (never parents; teachers' own remarks are a
+ *   separate module).
+ * With a record, a fixed action is also limited to the role's scope (a parent: own children only).
  */
 export const FIXED_ACTIONS = {
   'settings.permissions.view': ['admin', 'principal'],
@@ -54,8 +59,20 @@ export const FIXED_ACTIONS = {
   'settings.school.edit': ['admin', 'principal'],
   'audit.view': ['admin', 'principal'],
   'users.invite': ['admin', 'principal'],
+  'students.documents.view': ['admin', 'principal', 'front_office', 'parent'],
+  'students.documents.edit': ['admin', 'front_office'],
+  'students.notes.view': ['admin', 'principal', 'counsellor'],
+  'students.notes.edit': ['admin', 'principal', 'counsellor'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
+
+/** A fixed action that also needs a table action (for roles in the table). */
+const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
+  'students.documents.view': 'students.view',
+  'students.documents.edit': 'students.view',
+  'students.notes.view': 'students.view',
+  'students.notes.edit': 'students.view',
+}
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`
 export type Action = ModuleAction | FixedAction
@@ -182,6 +199,21 @@ export interface PermissionRecord {
   state?: RecordState
 }
 
+/**
+ * Module levels for roles without a column in the school's table, fixed like FIXED_ACTIONS (no edit to the table
+ * changes them). Front office does the office's student work, so it views students (whole school).
+ */
+export const FIXED_MODULE_LEVELS: Partial<Record<SchoolRole, ModuleLevels>> = {
+  front_office: { stu: ['view'] },
+}
+
+/** A role's module levels: its row of the school's table, or its fixed levels. */
+export function moduleLevelsOf(role: SchoolRole, tableRow: ModuleLevels): ModuleLevels {
+  if (isMatrixRole(role)) return tableRow
+  const fixed = FIXED_MODULE_LEVELS[role] ?? {}
+  return Object.fromEntries(Object.entries(fixed).map(([m, levels]) => [m, [...levels]])) as ModuleLevels
+}
+
 export function principalFor(
   role: SchoolRole,
   scope: RoleScope,
@@ -198,12 +230,18 @@ export function principalFor(
     }
     for (const f of FIELD_KEYS) flags[f] = fields[f][role]
   }
-  return { ...ids, role, scope, modules, fields: flags }
+  return { ...ids, role, scope, modules: moduleLevelsOf(role, modules), fields: flags }
 }
 
 export function can(principal: Principal, action: Action, record?: PermissionRecord): boolean {
   if (Object.hasOwn(FIXED_ACTIONS, action)) {
-    return (FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)
+    if (!(FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)) return false
+    // The student-file actions also need the school's Students view for a role in its table, so switching Students
+    // off for a role (Settings) switches these off too. Front office has no column and keeps its fixed grant.
+    const needs = FIXED_ACTION_NEEDS[action as FixedAction]
+    if (needs && isMatrixRole(principal.role) && !can(principal, needs, record)) return false
+    // A fixed action on a record is still limited to the role's scope (a parent: own children).
+    return !record || inScope(principal, record)
   }
   const parsed = parseAction(action)
   if (!parsed) return false

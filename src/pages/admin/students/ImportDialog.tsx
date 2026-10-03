@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/format'
 import { IMPORT_COLUMNS, IMPORT_FIELDS, IMPORT_FILE, importSample, validateImportRow, type ImportRow } from '@/mock'
 import { useDataStore } from '@/store'
+import { useDataSource } from '@/data/source'
 import { Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -18,6 +19,7 @@ const defaultMapping = () => Object.fromEntries(IMPORT_FIELDS.map((f) => [f.key,
 /** Import from Excel: upload (the sample file) → match columns → preview with row errors → import the valid rows. */
 export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const importStudents = useDataStore((s) => s.importStudents)
+  const source = useDataSource()
   const [step, setStep] = useState(0)
   const [file, setFile] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -74,6 +76,11 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   }
 
   function runImport() {
+    // Importing to the server is the data import tooling's job (Prompt 10); until then a real session can't import.
+    if (source === 'api') {
+      toast.error('Import isn’t available for this school yet', { description: 'Add students one at a time for now.' })
+      return
+    }
     const count = importStudents(valid)
     onOpenChange(false)
     if (count === 0) {

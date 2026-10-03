@@ -30,6 +30,10 @@ import {
   type StudentHealth,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { openFetchedLink } from '@/data/openLink'
 import { AttachmentPreview, DataTable, EmptyState, SectionCard, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -251,11 +255,13 @@ function MeasureCell({ value, unit, min, max, onSave, label }: { value: number |
 
 export function HealthTab({ student }: { student: Student }) {
   useLiveData()
-  const update = useDataStore((s) => s.updateStudentHealth)
+  const { updateStudentHealth: update } = usePeopleActions()
   const h = getStudentHealth(student.id)
   const save = (patch: Partial<Omit<StudentHealth, 'studentId'>>, what: string) => {
-    update(student.id, patch)
-    toast.success('Health record saved', { description: what })
+    update(student.id, patch).then(
+      () => toast.success('Health record saved', { description: what }),
+      (error: unknown) => toast.error('Health record not saved', { description: actionErrorMessage(error) }),
+    )
   }
   const setContact = (k: keyof StudentHealth['emergencyContact'], v: string, what: string) => save({ emergencyContact: { ...h.emergencyContact, [k]: v } }, what)
   const setMeasure = (term: string, k: 'heightCm' | 'weightKg', v: number | null) =>
@@ -331,7 +337,11 @@ function guessDocument(fileName: string) {
 
 export function DocumentsTab({ student }: { student: Student }) {
   useLiveData()
-  const add = useDataStore((s) => s.addStudentDocument)
+  const { addStudentDocument: add, documentLink } = usePeopleActions()
+  const source = useDataSource()
+  // Documents have their own permission (Prompt 9): uploading is the office's (admin, front office).
+  const canUpload = useCan('students.documents.edit')
+  const canView = useCan('students.documents.view')
   const [preview, setPreview] = useState<StudentDocument | null>(null)
   const [dragging, setDragging] = useState(false)
   const target = useRef<string | null>(null)
@@ -342,22 +352,36 @@ export function DocumentsTab({ student }: { student: Student }) {
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
   })
 
-  function upload(files: File[]) {
+  async function upload(files: File[]) {
     if (!files.length) return
-    const names = files.map((f) => {
-      const name = target.current ?? guessDocument(f.name)
-      add({ studentId: student.id, name, fileName: f.name, uploadedOn: TODAY_ISO, masked: name === 'Aadhaar' ? 'XXXX XXXX ••••' : undefined })
-      return name
-    })
+    const chosen = target.current
     target.current = null
+    const names: string[] = []
+    try {
+      for (const f of files) {
+        const name = chosen ?? guessDocument(f.name)
+        await add({ studentId: student.id, name, fileName: f.name, uploadedOn: TODAY_ISO, masked: name === 'Aadhaar' ? 'XXXX XXXX ••••' : undefined }, f)
+        names.push(name)
+      }
+    } catch (error) {
+      toast.error(names.length ? `${names.length} of ${files.length} documents uploaded` : 'Document not uploaded', { description: actionErrorMessage(error) })
+      return
+    }
     toast.success(files.length === 1 ? 'Document uploaded' : `${files.length} documents uploaded`, { description: names.join(', ') })
   }
+  // An API session downloads the real file through a short-lived signed link; the mock has no files.
+  const download =
+    source === 'api' && preview
+      ? () => openFetchedLink(() => documentLink('students', student.id, preview.id), (error) => toast.error('Download failed', { description: actionErrorMessage(error) }))
+      : undefined
   function onDrop(e: DragEvent) {
     e.preventDefault()
     setDragging(false)
-    upload([...e.dataTransfer.files])
+    void upload([...e.dataTransfer.files])
   }
 
+  if (!canView)
+    return <EmptyState module="stu" title="Documents are kept by the office" description="The admin, the principal and the front office can see a student's documents." />
   return (
     <div className="flex flex-col gap-4">
       <SectionCard title="Documents" aside={`${docs.filter((d) => d.uploadedOn).length} of ${docs.length} uploaded`}>
@@ -383,17 +407,19 @@ export function DocumentsTab({ student }: { student: Student }) {
                   <StatusPill variant="warn" size="sm">
                     Missing
                   </StatusPill>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      target.current = d.name
-                      inputRef.current?.click()
-                    }}
-                  >
-                    <Upload />
-                    Upload
-                  </Button>
+                  {canUpload && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        target.current = d.name
+                        inputRef.current?.click()
+                      }}
+                    >
+                      <Upload />
+                      Upload
+                    </Button>
+                  )}
                 </>
               )}
             </li>
@@ -401,35 +427,37 @@ export function DocumentsTab({ student }: { student: Student }) {
         </ul>
       </SectionCard>
 
-      <label
-        onDragOver={(e) => {
-          e.preventDefault()
-          setDragging(true)
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        onClick={() => (target.current = null)}
-        className={cn(
-          'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed px-6 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-role',
-          dragging ? 'border-role bg-role-tint' : 'border-line bg-paper hover:bg-paper2',
-        )}
-        aria-label="Upload documents"
-      >
-        <Upload className="size-6 text-ink3" aria-hidden />
-        <span className="text-sm font-semibold text-ink">Drop files here, or choose files</span>
-        <span className="text-xs text-ink3">PDF, JPG or PNG. Name the file after the document (e.g. “transfer-certificate.pdf”) and we'll file it.</span>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept=".pdf,.jpg,.jpeg,.png"
-          className="sr-only"
-          onChange={(e) => {
-            upload([...(e.target.files ?? [])])
-            e.target.value = ''
+      {canUpload && (
+        <label
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
           }}
-        />
-      </label>
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          onClick={() => (target.current = null)}
+          className={cn(
+            'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed px-6 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-role',
+            dragging ? 'border-role bg-role-tint' : 'border-line bg-paper hover:bg-paper2',
+          )}
+          aria-label="Upload documents"
+        >
+          <Upload className="size-6 text-ink3" aria-hidden />
+          <span className="text-sm font-semibold text-ink">Drop files here, or choose files</span>
+          <span className="text-xs text-ink3">PDF, JPG or PNG. Name the file after the document (e.g. “transfer-certificate.pdf”) and we'll file it.</span>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept=".pdf,.jpg,.jpeg,.png"
+            className="sr-only"
+            onChange={(e) => {
+              void upload([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      )}
 
       <AttachmentPreview
         open={preview !== null}
@@ -437,6 +465,7 @@ export function DocumentsTab({ student }: { student: Student }) {
         fileName={preview?.fileName ?? ''}
         title={preview ? `${preview.name} · ${fullName(student)}` : ''}
         subtitle={preview?.uploadedOn ? `Uploaded on ${day(preview.uploadedOn)}` : undefined}
+        onDownload={download}
       />
     </div>
   )
@@ -492,7 +521,10 @@ type TeacherCategory = (typeof TEACHER_REMARK_CATEGORIES)[number]['value']
 function AddEntryPanel({ open, onOpenChange, student }: { open: boolean; onOpenChange: (open: boolean) => void; student: Student }) {
   // Remarks go to the teachers' remarks (staff track) so class teachers see them; incidents stay on the school file.
   const addRemark = useDataStore((s) => s.addStudentRemark)
-  const addNote = useDataStore((s) => s.addStudentNote)
+  // Incidents are office notes, with their own permission (admin, principal, counsellor).
+  const canRecordIncident = useCan('students.notes.edit')
+  const { addStudentNote: addNote } = usePeopleActions()
+  const [saving, setSaving] = useState(false)
   const userId = useSession((s) => s.currentUser?.id ?? '')
   const by = useStaffName()
   const [kind, setKind] = useState<'remark' | 'incident'>('remark')
@@ -516,11 +548,21 @@ function AddEntryPanel({ open, onOpenChange, student }: { open: boolean; onOpenC
   const label = categories.find((c) => c.value === category)?.label ?? category
   const error = text.trim() ? '' : kind === 'incident' ? 'Describe what happened and what was done.' : 'Write the remark.'
 
-  function save() {
+  async function save() {
     setSubmitted(true)
-    if (error) return
+    if (error || saving) return
     if (kind === 'remark') addRemark({ studentId: student.id, category: category as TeacherCategory, text: text.trim(), by: userId, sharedWithParent: shared })
-    else addNote({ studentId: student.id, date, kind: 'incident', category: category as NoteCategory, text: text.trim(), by })
+    else {
+      setSaving(true)
+      try {
+        await addNote({ studentId: student.id, date, kind: 'incident', category: category as NoteCategory, text: text.trim(), by })
+      } catch (e) {
+        toast.error('Incident not recorded', { description: actionErrorMessage(e) })
+        return
+      } finally {
+        setSaving(false)
+      }
+    }
     onOpenChange(false)
     toast.success(kind === 'incident' ? 'Incident recorded' : 'Remark added', { description: `${fullName(student)} · ${label}` })
   }
@@ -536,13 +578,15 @@ function AddEntryPanel({ open, onOpenChange, student }: { open: boolean; onOpenC
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>{kind === 'incident' ? 'Record incident' : 'Add remark'}</Button>
+          <Button onClick={save} disabled={saving}>
+            {kind === 'incident' ? 'Record incident' : 'Add remark'}
+          </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-2">
-          {(['remark', 'incident'] as const).map((k) => (
+          {(canRecordIncident ? (['remark', 'incident'] as const) : (['remark'] as const)).map((k) => (
             <button
               key={k}
               type="button"

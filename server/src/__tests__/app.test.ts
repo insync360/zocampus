@@ -159,7 +159,7 @@ describe('CORS', () => {
 describe('typed errors', () => {
   it('404s unknown routes in both groups and elsewhere with the typed shape', async () => {
     const { app } = setup()
-    for (const path of ['/api/v1/students', '/api/platform/nowhere', '/api/nope', '/elsewhere']) {
+    for (const path of ['/api/v1/no-such-module', '/api/platform/nowhere', '/api/nope', '/elsewhere']) {
       const res = await app.request(path, { method: 'POST' })
       expect(res.status).toBe(404)
       expect(await res.json()).toEqual({ error: { code: 'not_found', message: `No route for POST ${path}` } })

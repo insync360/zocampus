@@ -4,6 +4,7 @@ import { CalendarClock, MessageSquare, Search } from 'lucide-react'
 import {
   fullName,
   getPendingStudentLeaves,
+  getScopedSectionIds,
   getSection,
   getStudent,
   getStudentsBySection,
@@ -13,6 +14,8 @@ import {
   type Student,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useTeacherStudentsLoader } from '@/data/people/loaders'
 import { useT } from '@/i18n'
 import { Avatar, EmptyState, MasterDetail, MasterListItem, PageHeader, StatusPill } from '@/components/app'
 import { Input } from '@/components/ui/input'
@@ -24,7 +27,17 @@ import { StudentProfile } from './StudentProfile'
 /** /staff/students (?section=) and /staff/students/:id (?tab=overview|remarks|requests): the teacher's students. */
 export default function TeacherStudents() {
   const role = useSession((s) => s.currentRole)
-  return role === 'teacher' ? <StudentsPage /> : <PlaceholderPage />
+  return role === 'teacher' ? <LoadedStudentsPage /> : <PlaceholderPage />
+}
+
+function LoadedStudentsPage() {
+  const { id } = useParams()
+  const loader = useTeacherStudentsLoader(id)
+  return (
+    <LoadGate loader={loader}>
+      <StudentsPage />
+    </LoadGate>
+  )
 }
 
 function StudentsPage() {
@@ -46,7 +59,8 @@ function StudentsPage() {
   }, [id])
 
   // The teacher's sections, highest class first. Their own class opens by default.
-  const sectionIds = [...new Set(getTeacherClassSubjects(teacherId).map((c) => c.sectionId))]
+  // An API session lists the sections the API gives her (her scope); the mock, the classes she teaches.
+  const sectionIds = getScopedSectionIds() ?? [...new Set(getTeacherClassSubjects(teacherId).map((c) => c.sectionId))]
   const ownClass = sectionIds.find((sid) => getSection(sid)?.classTeacherId === teacherId)
   const requested = id ? getStudent(id) : undefined
   const sectionParam = params.get('section')

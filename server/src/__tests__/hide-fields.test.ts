@@ -55,6 +55,10 @@ describe('AUDIT_FIELDS (auditFieldOf)', () => {
     ['arrears', 'fee_dues'],
     ['whatsapp', 'guardian_phones'],
     ['contactNumber', 'guardian_phones'],
+    // Emails are contact details too (Prompt 9): masked in the log, hidden without guardian_phones.
+    ['email', 'guardian_phones'],
+    ['guardianEmails', 'guardian_phones'],
+    ['mail', 'guardian_phones'],
   ])('%s → %s', (key, field) => {
     expect(auditFieldOf(key)).toBe(field)
   })

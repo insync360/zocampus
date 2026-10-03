@@ -31,7 +31,11 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, local.auth_params, var.extra_app_params)
+  }, local.auth_params, local.file_params, var.extra_app_params)
+
+  # Documents (Prompt 9; server/src/config.ts): the API stores them in the files bucket (FILES_BUCKET, AWS_REGION) and
+  # hands the browser presigned links. Written only with file_store_s3, a plan-time bool (it decides a for_each key).
+  file_params = var.file_store_s3 ? { FILE_STORE = "s3" } : {}
 
   # Sign-in (Prompt 5; server/README.md "Sign-in"). The keys of app_params are aws_ssm_parameter.app's for_each keys,
   # so they must be known at plan time: every key here is written always (booleans as "true"/"false") or depends only

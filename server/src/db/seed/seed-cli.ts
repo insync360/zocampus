@@ -22,6 +22,7 @@ import { PasswordHasher } from '../../auth/password'
 import { demoSignInsAllowed, seedSchools } from './demo'
 import { demoUsers } from './demo-users'
 import { loadSchool } from './load'
+import { placeholderFilesDir, writePlaceholderFiles } from './placeholder-files'
 import { seedSettings, type SeedSettings } from './seed-settings'
 import { seedPlatformUser, seedSchoolUsers } from './users'
 
@@ -77,11 +78,24 @@ async function main() {
       onRds: rows.length > 0,
       password: staffPassword,
     })
+    // Development: placeholder files for the seeded documents, so their downloads work (never on S3 or RDS).
+    const filesDir = placeholderFilesDir({
+      nodeEnv: process.env.NODE_ENV,
+      onRds: rows.length > 0,
+      remote: settings.remote,
+      fileStore: process.env.FILE_STORE || undefined,
+      filesBucket: process.env.FILES_BUCKET || undefined,
+      filesDir: process.env.FILES_DIR || undefined,
+    })
     for (const data of schools) {
       // With --reset, the delete and the reload are one transaction: a failed load leaves the school as it was.
       const { schoolId, counts, deleted } = await loadSchool(app, platform, data, { now: systemClock.now(), reset })
       if (deleted) log.info({ school: data.school.name, deleted }, 'reset: school rows deleted')
       log.info({ school: data.school.name, schoolId, counts }, 'seeded')
+      if (filesDir) {
+        const files = await writePlaceholderFiles(app, schoolId, filesDir)
+        log.info({ school: data.school.name, dir: filesDir, ...files }, 'placeholder document files ready')
+      }
       if (demo && data.school.key === 'aarambh' && staffPassword) {
         const people = demoUsers(data, staffPassword)
         await seedSchoolUsers(app, schoolId, people, { hasher })

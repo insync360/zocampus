@@ -98,6 +98,46 @@ export const seedDataSchema = z.object({
     }),
   ),
   studentGuardians: z.array(z.object({ studentKey: key, guardianKey: key })),
+  // The student file (Prompt 9): office notes, health records and documents. Optional, so older files still load.
+  studentNotes: z
+    .array(
+      z.object({
+        key,
+        studentKey: key,
+        date: isoDate,
+        kind: z.enum(['remark', 'incident']),
+        category: z.enum(['Academic', 'Behaviour', 'Sports', 'Health', 'Achievement', 'Discipline', 'Safety']),
+        text: z.string().min(1),
+        by: z.string().min(1),
+      }),
+    )
+    .default([]),
+  studentHealth: z
+    .array(
+      z.object({
+        studentKey: key,
+        bloodGroup: z.string(),
+        allergies: z.string(),
+        measurements: z.array(
+          z.object({ term: z.string(), heightCm: z.number().nullable(), weightKg: z.number().nullable() }),
+        ),
+        emergencyContact: z.object({ name: z.string(), relation: z.string(), phone: z.string() }),
+      }),
+    )
+    .default([]),
+  studentDocuments: z
+    .array(
+      z.object({
+        key,
+        studentKey: key,
+        name: z.string().min(1),
+        fileName: z.string().min(1),
+        uploadedOn: isoDate.optional(),
+        masked: z.string().optional(),
+      }),
+    )
+    .default([]),
 })
 
-export type SeedData = z.infer<typeof seedDataSchema>
+/** A seed file as written (the student-file arrays may be left out). */
+export type SeedData = z.input<typeof seedDataSchema>

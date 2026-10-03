@@ -4,6 +4,7 @@ import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'driz
 import { authSchema } from './auth-schema'
 import { coreSchema } from './core-schema'
 import { onboardingSchema } from './onboarding-schema'
+import { peopleSchema } from './people-schema'
 import { permissionsSchema } from './permissions-schema'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
@@ -47,4 +48,5 @@ export const schema = {
   ...authSchema,
   ...permissionsSchema,
   ...onboardingSchema,
+  ...peopleSchema,
 }

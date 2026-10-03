@@ -12,6 +12,7 @@ import type { PlatformDatabase } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import type { Logger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
+import type { FileStore } from '../storage/files'
 import type { ClaimRef, IdempotencyStore } from './idempotency'
 import type { RateLimitStore } from './rate-limit'
 
@@ -39,6 +40,8 @@ export interface AppDeps {
   reporter: ErrorReporter
   /** Sign-in: secrets, the password hasher, the code sender, the school lookup. */
   auth: AuthDeps
+  /** Document files (src/storage): S3 in production, local files in development and tests. */
+  files: FileStore
 }
 
 export interface AppVariables {
