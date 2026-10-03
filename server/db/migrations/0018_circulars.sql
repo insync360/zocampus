@@ -1,6 +1,5 @@
 -- 0018: circulars, templates and the school calendar (Prompt 22; PRD COM-1, COM-7).
--- Forward-only: never edit this file once merged; add a new numbered migration instead. (0017 is the fees
--- migration landing in parallel; the main session renumbers at merge if needed.)
+-- Forward-only: never edit this file once merged; add a new numbered migration instead.
 --
 -- 1. circulars: one row per circular the school sends (or schedules): its text, its audience (kind, value and the
 --    label people read), its channels (push always; WhatsApp and SMS optional), an optional attachment in the private

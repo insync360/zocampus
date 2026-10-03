@@ -1287,7 +1287,7 @@ module_unavailable`): transport isn't on the API yet.
   in their app (an account), or a paid message the provider took (`message_log` in the circular's batches, matched by
   the number's HMAC, not reported failed by a callback). Failed: neither, though a paid message was meant for them (a
   real delivery failure, which "Resend to failed" retries). Not reachable: no app account and no WhatsApp or SMS for
-  them (the school has them off, or no number); reported apart, never resent. The billed figure is the batches' `billed_paise`.
+  them (not chosen, switched off for the school, or no number); reported apart, never resent. The billed figure is the batches' `billed_paise`.
 - **Cost estimate.** `MessageGateway.estimate` runs the dispatch's own plan without sending (channels, test mode,
   staging, the cap against the month's spend and live holds, each message's quote plus the school's markup), so it is
   what the send bills while the quotes hold (`circulars.test.ts` checks it against the logged billing).
