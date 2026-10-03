@@ -1000,6 +1000,25 @@ export function canMessageNow(date: Date = TODAY, time: string = NOW_TIME): bool
   return date.getDay() !== 0 && !getHoliday(TODAY_ISO) && time >= MESSAGING_HOURS.start && time < MESSAGING_HOURS.end
 }
 
+/**
+ * The teacher a child's PTM slot is booked with: the class teacher of the child's section. In an API session the PTMs
+ * name their teachers with the class each is class teacher of (a parent's people cache knows the child's section but not
+ * its class teacher), so the teacher comes from there; the mock reads the section's class teacher.
+ */
+export function getPtmClassTeacher(child: Pick<Student, 'sectionId'>): { id: string; name: string } | undefined {
+  if (threadsFromApi('ptms')) {
+    const label = sectionLabel(child.sectionId)
+    for (const p of threadsCache().ptms) {
+      if (!p.sectionIds.includes(child.sectionId)) continue
+      const t = p.teachers.find((x) => x.classLabel === label)
+      if (t) return { id: t.id, name: t.name }
+    }
+    return undefined
+  }
+  const teacher = getStaff(getSection(child.sectionId)?.classTeacherId ?? '')
+  return teacher ? { id: teacher.id, name: teacher.name } : undefined
+}
+
 export function getPtmBooking(studentId: string, eventId: string = PTM.eventId) {
   if (threadsFromApi('ptms')) return threadsCache().ptms.find((p) => p.eventId === eventId)?.bookings.find((b) => b.studentId === studentId)
   return live().ptmBookings.find((b) => b.eventId === eventId && b.studentId === studentId)

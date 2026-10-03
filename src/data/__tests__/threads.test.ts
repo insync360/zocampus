@@ -25,6 +25,9 @@ import { clearCachesOnSessionChange, queryClient } from '@/data/queryClient'
 import { createThreadsApi } from '@/data/threads/api'
 import { apiActions } from '@/data/threads/actions'
 import { loadPtms, loadQueries, loadThreads } from '@/data/threads/loaders'
+import { createCommsApi } from '@/data/comms/api'
+import { loadCalendar } from '@/data/comms/loaders'
+import { getEventsOn, getPtmClassTeacher } from '@/mock'
 
 const U = (n: number) => `0199c000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const RAHUL = { id: U(1), admissionNo: 'APS-2017-0412', firstName: 'Rahul', lastName: 'Sharma', sectionLabel: '10-A' }
@@ -310,6 +313,51 @@ describe('PTM', () => {
     useThreadsCache.getState().reset()
     signInServer('pilot-one', 'admin')
     expect(getPtmSetups()).toEqual([])
+  })
+})
+
+describe('PTM booking on the parent calendar (the Chrome check: no "Book a slot" in an API session)', () => {
+  /** What CalendarTab does: the child's PTM class teacher, the PTMs it may book, the 12 Sep event, its slots. */
+  function bookable(child: { id: string; sectionId: string }) {
+    const teacher = getPtmClassTeacher(child)
+    const ptms = teacher ? getPtmSetups().filter((p) => p.sectionIds.includes(child.sectionId) && p.teacherIds.includes(teacher.id)) : []
+    const event = getEventsOn('2026-09-12').find((e) => e.type === 'ptm')
+    return { teacher, event, isBookable: Boolean(event && ptms.some((p) => p.eventId === event.id)), slots: teacher && event ? getPtmSlots(teacher.id, child.id, event.id) : [] }
+  }
+
+  const entry = { id: U(30), title: 'Parent-teacher meeting', date: '2026-09-12', endDate: null, type: 'ptm' as const, audience: 'Whole school', source: 'event' as const, addedHere: false, holidayKind: null }
+  const sections = (id: string) => ({ [id]: { id, className: '10', sectionName: 'A', classTeacherId: '', room: '' } })
+
+  it('the demo: the calendar’s 12 Sep PTM is bookable with Priya, and 10:30 is free', async () => {
+    signInServer()
+    // A parent's people cache: the child's section, but no class teacher on it (the children's API sends none).
+    usePeopleCache.setState({ sections: sections('sec-10a'), loaded: { ...usePeopleCache.getState().loaded, children: true } })
+    const comms = createCommsApi({ get: async () => [entry] } as unknown as ApiClient)
+    await loadCalendar({ from: '2026-04-01', to: '2027-03-31' }, comms)
+    const { api } = stub({ '/v1/ptm/family': [familyPtm({ start: '09:00', end: '12:30', taken: { [PRIYA.id]: ['09:00', '09:15', '09:45', '10:00', '11:15', '12:00'] } })] })
+    await loadPtms('family', api)
+    const r = bookable({ id: 'stu-rahul', sectionId: 'sec-10a' })
+    expect(r.teacher).toEqual({ id: 'stf-priya', name: 'Priya Sharma' })
+    expect(r.event?.id).toBe('ev-ptm')
+    expect(r.isBookable).toBe(true)
+    expect(r.slots).toHaveLength(14)
+    expect(r.slots.find((x) => x.time === '10:30')).toEqual({ time: '10:30', status: 'free' })
+    expect(r.slots.find((x) => x.time === '10:00')).toEqual({ time: '10:00', status: 'taken' })
+  })
+
+  it('a real school: the API’s ids all the way, bookable too', async () => {
+    signInServer('pilot-one')
+    const section = U(31)
+    usePeopleCache.setState({ sections: sections(section), loaded: { ...usePeopleCache.getState().loaded, children: true } })
+    const comms = createCommsApi({ get: async () => [entry] } as unknown as ApiClient)
+    await loadCalendar({ from: '2026-04-01', to: '2027-03-31' }, comms)
+    const { api } = stub({ '/v1/ptm/family': [familyPtm()] })
+    await loadPtms('family', api)
+    const r = bookable({ id: RAHUL.id, sectionId: section })
+    expect(r.teacher).toEqual({ id: PRIYA.id, name: 'Priya Sharma' })
+    expect(r.event?.id).toBe(U(30))
+    expect(r.isBookable).toBe(true)
+    expect(r.slots.map((x) => x.status)).toEqual(['taken', 'taken', 'free', 'free'])
   })
 })
 

@@ -8,10 +8,9 @@ import {
   getEventsOn,
   getHoliday,
   getPtmBooking,
+  getPtmClassTeacher,
   getPtmSetups,
   getPtmSlots,
-  getSection,
-  getStaff,
   sectionLabel,
   TODAY_ISO,
   type CalendarEvent,
@@ -54,7 +53,8 @@ export function CalendarTab({ child, initialDate }: { child: Student; initialDat
 
   const eventLabel = (k: EventTypeKey) => c(`event.${k}` as const)
 
-  const teacher = getStaff(getSection(child.sectionId)?.classTeacherId ?? '')
+  // Prompt 23: the class teacher from the PTMs themselves in an API session (the parent's people cache has no class teachers).
+  const teacher = getPtmClassTeacher(child)
   // PTMs this family can book: the 12 Sep PTM and any set up in Communication → PTM for the child's section and class teacher.
   const ptms = teacher ? getPtmSetups().filter((p) => p.sectionIds.includes(child.sectionId) && p.teacherIds.includes(teacher.id)) : []
   const isBookable = (eventId: string) => ptms.some((p) => p.eventId === eventId)
