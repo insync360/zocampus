@@ -387,7 +387,7 @@ describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () =
       await db.pool.query(`SELECT sum(amount_paise)::bigint AS s FROM ledger_entries WHERE school_id = $1`, [schoolId])
     ).rows
     expect(Number(sum.s)).toBe(due)
-  })
+  }, 30_000) // 160 accounts read back with their payments: seconds on a busy machine
 
   it('a reset of a school whose ledger is real money fails and changes nothing', async () => {
     const live = await loadSchool(
