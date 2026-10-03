@@ -7,12 +7,15 @@
 -- - field_permissions: field rules (salaries, fee dues, guardian phones, health notes) per role.
 -- Both are school tables with forced RLS (enable_school_isolation), so the leak suite covers them.
 --
--- Who may change them: the API checks can(principal, 'settings.permissions.edit') (admin and principal). The
--- database checks it again with a RESTRICTIVE policy on INSERT and UPDATE: the transaction's actor (app.actor_id and
--- app.actor_role, set by withSchool next to app.school_id) must hold admin or principal in this school
--- (user_roles), or be the system seeding a school's defaults. So a code path that forgets the API check, or runs a
--- teacher's request into a permission write, is refused by Postgres. A grant alone can't express "only admins": the
--- API is one database role for every person. app_user gets no DELETE at all, and may UPDATE only `allowed`.
+-- Who may change them: the API checks can(principal, 'settings.permissions.edit') (admin and principal). For
+-- app_user the database checks it again with a RESTRICTIVE policy on INSERT and UPDATE: the transaction's actor
+-- (app.actor_id and app.actor_role, set by withSchool next to app.school_id) must be an enabled person who holds admin
+-- or principal in this school (user_roles). This defends against code bugs (a route that forgets its check, a write
+-- run with the wrong actor), not against a compromised app_user, which can set any actor it likes; and it ties the
+-- actor to school membership, not to a live session. A grant alone can't express "only admins": the API is one
+-- database role for every person. app_user gets no DELETE at all, and may UPDATE only `allowed`.
+-- A school's defaults are written by platform_app (the seed and onboarding already create schools through it), which
+-- may INSERT, and UPDATE `allowed` (the demo school's reset), in any school; it never acts for a person.
 --
 -- audit_log gets entity_key: which cell of a table an entry is about ("teacher.fin", "fee_dues.teacher"), for
 -- entries whose entity has no uuid of its own. Nullable and without a default, so adding it rewrites nothing.
@@ -38,20 +41,17 @@ AS $$
   SELECT nullif(current_setting('app.actor_role', true), '')
 $$;
 
--- Whether this transaction may change the school's permissions: an admin or principal acting in that role (and
--- really holding it here), or the system writing a school's defaults (seed, onboarding; no person). SECURITY INVOKER:
--- it reads user_roles as app_user, through RLS, so only the current school's roles count.
+-- Whether this transaction may change the school's permissions: an enabled person acting as admin or principal and
+-- really holding that role here. There is no "system" actor for app_user: defaults are platform_app's job.
+-- SECURITY INVOKER: it reads user_roles as app_user, through RLS, so only the current school's roles count.
 CREATE FUNCTION app_may_manage_permissions() RETURNS boolean
 LANGUAGE sql STABLE
 AS $$
-  SELECT CASE
-    WHEN app_actor_role() = 'system' THEN app_actor_id() IS NULL
-    WHEN app_actor_role() IN ('admin', 'principal') THEN EXISTS (
-      SELECT 1 FROM user_roles ur
-      WHERE ur.school_id = app_school_id() AND ur.user_id = app_actor_id() AND ur.role = app_actor_role()
-    )
-    ELSE false
-  END
+  SELECT coalesce(app_actor_role() IN ('admin', 'principal'), false) AND EXISTS (
+    SELECT 1 FROM user_roles ur JOIN users u ON u.id = ur.user_id
+    WHERE ur.school_id = app_school_id() AND ur.user_id = app_actor_id() AND ur.role = app_actor_role()
+      AND u.disabled_at IS NULL
+  )
 $$;
 
 DO $$
@@ -90,6 +90,9 @@ CREATE TABLE field_permissions (
 -- The per-role read (all fields of one role).
 CREATE INDEX field_permissions_role_idx ON field_permissions (school_id, role);
 
+-- GET /api/v1/audit pages newest first with a row comparison on (occurred_at, id).
+CREATE INDEX audit_log_school_time_id_idx ON audit_log (school_id, occurred_at DESC, id DESC);
+
 CREATE TRIGGER role_permissions_updated_at BEFORE UPDATE ON role_permissions
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER field_permissions_updated_at BEFORE UPDATE ON field_permissions
@@ -110,7 +113,15 @@ CREATE POLICY field_permissions_manage_update ON field_permissions AS RESTRICTIV
 
 GRANT SELECT, INSERT ON role_permissions, field_permissions TO app_user;
 GRANT UPDATE (allowed) ON role_permissions, field_permissions TO app_user;
-GRANT SELECT ON role_permissions, field_permissions TO platform_app;
+GRANT SELECT, INSERT ON role_permissions, field_permissions TO platform_app;
+GRANT UPDATE (allowed) ON role_permissions, field_permissions TO platform_app;
+-- platform_app writes a school's defaults (seed, onboarding, the demo reset). On the leak suite's reviewed list.
+CREATE POLICY role_permissions_platform_insert ON role_permissions FOR INSERT TO platform_app WITH CHECK (true);
+CREATE POLICY role_permissions_platform_update ON role_permissions FOR UPDATE TO platform_app
+  USING (true) WITH CHECK (true);
+CREATE POLICY field_permissions_platform_insert ON field_permissions FOR INSERT TO platform_app WITH CHECK (true);
+CREATE POLICY field_permissions_platform_update ON field_permissions FOR UPDATE TO platform_app
+  USING (true) WITH CHECK (true);
 
 -- ── 3. audit_log.entity_key ─────────────────────────────────────────────────────────────────────────────────────────
 

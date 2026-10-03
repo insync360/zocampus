@@ -1,7 +1,7 @@
 // A school's starting permissions (shared/permissions.ts DEFAULT_PERMISSIONS and DEFAULT_FIELD_PERMISSIONS, the mock
-// school's table). Written for every school by the seed now and by onboarding later (Prompt 8 must call
-// writeDefaultPermissions when it creates a school), always as the system actor: the RESTRICTIVE policies of
-// migration 0005 allow a write without a person only then. A source scan keeps SYSTEM_ACTOR to this file and the seed.
+// school's table). Written by platform_app, which creates schools: the seed now, onboarding later (Prompt 8 must call
+// writeDefaultPermissions when it creates a school). app_user can't write them without an admin or principal actor
+// (migration 0005's RESTRICTIVE policies); there is no system actor for it.
 import { sql } from 'drizzle-orm'
 import {
   DEFAULT_FIELD_PERMISSIONS,
@@ -11,9 +11,8 @@ import {
   PERMISSION_LEVELS,
   PERMISSION_MODULES,
 } from '@shared/permissions'
-import type { Database } from '../db/pool'
 import { fieldPermissions, rolePermissions } from '../db/permissions-schema'
-import { SYSTEM_ACTOR, withSchool, type SchoolScope } from '../db/school-scope'
+import { withPlatform, type PlatformDatabase, type PlatformTx } from '../db/school-scope'
 
 /** Every cell of the default table, as rows (the table is complete: one row per role × module × level). */
 export function defaultRows(schoolId: string) {
@@ -35,20 +34,19 @@ export function defaultRows(schoolId: string) {
 }
 
 /**
- * Writes the defaults into a scope opened with SYSTEM_ACTOR. Cells that exist keep the school's own choice, unless
+ * Writes a school's defaults in a platform_app transaction. Cells that exist keep the school's own choice, unless
  * `reset` (the demo school's reset puts the defaults back).
  */
-export async function seedDefaultPermissions(scope: SchoolScope, { reset = false } = {}): Promise<void> {
-  if (scope.actor?.role !== SYSTEM_ACTOR.role) throw new Error('seedDefaultPermissions needs the system actor')
-  const { roles, fields } = defaultRows(scope.schoolId)
-  const roleInsert = scope.tx.insert(rolePermissions).values(roles)
+export async function seedDefaultPermissions(tx: PlatformTx, schoolId: string, { reset = false } = {}): Promise<void> {
+  const { roles, fields } = defaultRows(schoolId)
+  const roleInsert = tx.insert(rolePermissions).values(roles)
   await (reset
     ? roleInsert.onConflictDoUpdate({
         target: [rolePermissions.schoolId, rolePermissions.role, rolePermissions.module, rolePermissions.level],
         set: { allowed: sql`excluded.allowed` },
       })
     : roleInsert.onConflictDoNothing())
-  const fieldInsert = scope.tx.insert(fieldPermissions).values(fields)
+  const fieldInsert = tx.insert(fieldPermissions).values(fields)
   await (reset
     ? fieldInsert.onConflictDoUpdate({
         target: [fieldPermissions.schoolId, fieldPermissions.field, fieldPermissions.role],
@@ -58,6 +56,6 @@ export async function seedDefaultPermissions(scope: SchoolScope, { reset = false
 }
 
 /** For onboarding: a new school's defaults, in their own transaction. */
-export function writeDefaultPermissions(db: Database, schoolId: string): Promise<void> {
-  return withSchool(db, schoolId, (scope) => seedDefaultPermissions(scope), SYSTEM_ACTOR)
+export function writeDefaultPermissions(platformDb: PlatformDatabase, schoolId: string): Promise<void> {
+  return withPlatform(platformDb, (tx) => seedDefaultPermissions(tx, schoolId))
 }

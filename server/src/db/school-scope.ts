@@ -24,19 +24,17 @@ export type SchoolTx = Transaction & { readonly [schoolTxBrand]: true }
 export interface SchoolScope {
   readonly schoolId: string
   readonly tx: SchoolTx
-  /** Who the transaction acts for (app.actor_id / app.actor_role), when withSchool was given one. */
-  readonly actor?: SchoolActor
 }
 
 /**
- * Who a transaction acts for. Postgres reads it (app_actor_id(), app_actor_role()) where a write needs more than the
- * school: changing the school's permissions (migration 0005). A person acts in their session's active role; the
- * system (seed, onboarding) acts with no person. SYSTEM_ACTOR is for writing a school's defaults only (a source scan
- * keeps it to src/db/seed/** and src/permissions/defaults.ts).
+ * Who a transaction acts for: a person in their session's active role. Postgres reads it (app_actor_id(),
+ * app_actor_role()) where a write needs more than the school: changing the school's permissions (migration 0005).
+ * There is no system actor: work without a person (a school's default permissions) runs as platform_app.
  */
-export type SchoolActor = { userId: string; role: SchoolRole } | { userId: null; role: 'system' }
-
-export const SYSTEM_ACTOR: SchoolActor = Object.freeze({ userId: null, role: 'system' })
+export interface SchoolActor {
+  userId: string
+  role: SchoolRole
+}
 
 /** The platform_app database. A separate type so the app_user database can't be passed by mistake. */
 export type PlatformDatabase = Database & { readonly [platformDbBrand]: true }
@@ -65,7 +63,7 @@ export function withSchool<T>(
   if (db instanceof PgTransaction) {
     return Promise.reject(new SchoolScopeError('withSchool must not run inside another transaction'))
   }
-  if (actor && actor.userId !== null && !isUuid(actor.userId)) {
+  if (actor && !isUuid(actor.userId)) {
     return Promise.reject(new SchoolScopeError('withSchool needs the actor as a user id (a UUID)'))
   }
   return db.transaction(async (tx) => {
@@ -74,7 +72,7 @@ export function withSchool<T>(
       sql`SELECT set_config('app.school_id', ${schoolId}, true), set_config('app.actor_id', ${actor?.userId ?? ''}, true),
                  set_config('app.actor_role', ${actor?.role ?? ''}, true)`,
     )
-    return fn(actor ? { schoolId, tx: tx as SchoolTx, actor } : { schoolId, tx: tx as SchoolTx })
+    return fn({ schoolId, tx: tx as SchoolTx })
   })
 }
 

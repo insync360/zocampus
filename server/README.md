@@ -482,17 +482,33 @@ app to hide controls (hiding is never the protection). It checks, in order:
 
 Actions are `<module>.<level>` (`students.view`, `finance.approve`, ...) over the ten modules of the Settings table,
 plus the fixed ones. The table's roles are the six columns of Settings (principal, admin, accountant, teacher,
-counsellor, parent); non-teaching staff and front office have no row yet, so they reach no module (an open question).
+counsellor, parent). Non-teaching staff and front office get no columns: they reach no module through the table
+(front office will work in the admin console through its own fixed rules later; non-teaching staff only reach their
+own records).
 
 **Every route declares its permission** as its first handler: `permission('students.view')`, or explicitly
-`'public'`, `'signed_in'` or `'platform'` (`src/http/permission.ts`). `route-permissions.test.ts` walks every mounted
-route and fails if one has none. A declared action needs a session (401) and the role's permission (403
-`{ "error": { "code": "forbidden" } }`); scope and state need the record, so the route calls
-`authorize(c, action, record)` once it knows it. The principal (role, scope, the role's row, field flags, sections,
-children) is loaded once per request (`src/auth/principal.ts`, kept on `c.var.principal`).
+`'public'`, `'signed_in'` or `'platform'` (`src/http/permission.ts`). `route-permissions.test.ts` reads the app's
+route table back into registrations (`src/http/route-gates.ts`) and fails unless each one's first handler is exactly
+one permission gate, so validation, idempotency or the handler never run before the check; it has self-tests for the
+ways around it (no gate, a gate after another handler, a second registration of a path, an `ALL` route, a mounted
+sub-router). Endpoints are written as `(c) => ...`: one written as `(c, next)` directly followed by a second
+registration of the same path would read as one registration. A declared action needs a session (401) and the role's
+permission (403 `{ "error": { "code": "forbidden" } }`). The principal (role, scope, the role's row, field flags,
+sections, children) is loaded once per request (`src/auth/principal.ts`, kept on `c.var.principal`).
+
+**Scope can't be forgotten.** Scope and state need the record, so the route calls `authorize(c, action, record)` once
+it has it. For a principal whose scope isn't the whole school (a teacher, a parent, non-teaching staff), the gate
+marks the request unchecked; if the route then answers 2xx without `authorize(..., record)`, the gate replaces the
+response with a 500 and logs it at error (and reports it), in every environment, so a missed check never leaks
+another section's or family's data. A route with no record to check declares
+`permission(action, { scope: 'school-only' })` instead, which refuses non-school-scoped principals with 403 (the
+settings and audit routes do).
 
 **Field rules** (`field_permissions`: `salaries`, `fee_dues`, `guardian_phones`, `health_notes` × role): a response
-goes through `hideFields(principal, body, { basicPayPaise: 'salaries' })`, which removes those properties at any depth.
+goes through `hideFields(principal, body, { basicPayPaise: 'salaries' })`, which removes those properties at any depth
+(a test checks every rule key is a real property of an allowed response, so a rename can't silently stop stripping).
+The audit log's before/after use a key rule instead (`auditFieldOf`, AUDIT_FIELDS: pay and salary words → `salaries`,
+due and fee words → `fee_dues`, phone words → `guardian_phones`, health words → `health_notes`).
 Defaults: the mock's two switches (teachers don't see fee status; "HM can see salaries", which covers admin and
 principal), the accountant sees pay, parents their children's dues, phones and health notes, teachers and the
 counsellor guardian phones and health notes. `/api/v1/me` returns the active role's `permissions` (scope, modules,
@@ -509,35 +525,48 @@ refresh.
 
 **The tables** (migration 0005) are school tables with forced RLS, covered by the leak suite. `role_permissions` has
 one row per role × module × level with `allowed` (180 per school), so a change is an UPDATE and nothing is deleted.
-Every school gets the defaults from `shared/permissions.ts` (`seedDefaultPermissions`: `db:seed` now; onboarding must
-call `writeDefaultPermissions` when it creates a school); a re-seed keeps a school's choices, `--reset` restores the
-defaults. The app's mock table reads the same defaults.
+Every school gets the defaults from `shared/permissions.ts`, written by `platform_app` (which creates schools):
+`db:seed` now, through `seedDefaultPermissions` in the same `withPlatform` transaction as the `schools` row;
+onboarding (Prompt 8) calls `writeDefaultPermissions`; migration 0005 backfilled schools that already existed. A
+re-seed keeps a school's choices, `--reset` restores the defaults (each run, reset or not, adds one `seed.load`
+audit entry). `platform_app` may INSERT and UPDATE `allowed` on both tables (policies on the leak suite's reviewed
+list). The app's mock table reads the same defaults.
 
-**Who may change them, twice.** The route requires `settings.permissions.edit`. Postgres checks again: RESTRICTIVE
-`INSERT` and `UPDATE` policies require `app_may_manage_permissions()`, which is true only when the transaction's actor
-(`app.actor_id` / `app.actor_role`, set transaction-locally by `withSchool(db, school, fn, actor)` next to
-`app.school_id`) holds admin or principal in this school (`user_roles`, read through RLS), or is the system actor
-writing defaults. A grant alone couldn't say "only admins": the API is one database role for everyone. So a code path
-that forgets the route check, or carries a teacher's request into a permission write, is refused by the database
-(`42501`). `app_user` has no `DELETE` and may `UPDATE` only `allowed`. Source scans keep `app.actor_*` to
-`withSchool`, and `SYSTEM_ACTOR` to the seed and `src/permissions/defaults.ts`. The function is `SECURITY INVOKER`
-with a fixed `search_path`, so it isn't on the leak suite's `SECURITY DEFINER` allowlist.
+**Who may change them, twice.** The route requires `settings.permissions.edit`. For `app_user`, Postgres checks again:
+RESTRICTIVE `INSERT` and `UPDATE` policies require `app_may_manage_permissions()`, true only when the transaction's
+actor (`app.actor_id` / `app.actor_role`, set transaction-locally by `withSchool(db, school, fn, actor)` next to
+`app.school_id`) is an enabled person (`users.disabled_at` is null) who holds admin or principal in this school
+(`user_roles`, read through RLS). There is no system actor for `app_user`. A grant alone couldn't say "only admins":
+the API is one database role for everyone. **What this defends against, plainly:** code bugs, such as a route that
+forgets its check or a write run with the wrong actor (refused with `42501`). It does not defend against a
+compromised `app_user`, which can set any actor it likes; and it ties the actor to school membership, not to a live
+session. `app_user` has no `DELETE` and may `UPDATE` only `allowed`. A source scan keeps `app.actor_*` to
+`withSchool`. The function is `SECURITY INVOKER` with a fixed `search_path`, so it isn't on the leak suite's
+`SECURITY DEFINER` allowlist.
 
 **`audit(scope, ctx, action, entity, before, after)`** (`src/audit/audit.ts`) takes the write's `SchoolScope`, so the
 entry is in the same transaction: the change and its entry commit or roll back together, and an entry that fails
 undoes the change (tested both ways). The actor is the session's person (`auditContextOf(c)`), plus the request id;
 the time is the database's. before/after keep only the keys that changed; a no-op writes nothing. **Personal data is
-never stored as written:** phones keep the last 4 digits (`••••2187`), emails the first letter and domain
-(`s•••@gmail.com`), so an admin can tell which number changed; health notes, allergies, addresses, Aadhaar and other
-notes become `[redacted]` (the key still shows it changed); other text has phones, emails and Aadhaar numbers masked
-like the logs. Names are kept (the log is for the school's own admins). Changes are compared before masking.
+never stored as written:** phone and contact fields keep the last 4 digits (`••••2187`), emails the first letter and
+domain (`s•••@gmail.com`), so an admin can tell which number changed. Health, medical, allergies, conditions,
+addresses, date of birth, blood group, disability, religion, caste, bank and account details, IFSC, PAN, Aadhaar,
+APAAR, passport, notes, remarks, comments and counselling become `[redacted]`, including everything nested under such
+a key (the key still shows it changed). Other text and numbers have phones, emails and Aadhaar masked like the logs,
+and any run of 10 or more digits becomes `[number]`. Names are kept (the log is for the school's own admins). Changes
+are compared before masking. Sign-in events' details go through the same masker, and a sign-in event about an account
+with no role at the school is a system entry without the account's id (reason `unknown`), so the log can't tell a
+school about accounts elsewhere; GET `/api/v1/audit` names actors only if they belong to the school.
 Permission changes write one entry per changed cell: `permissions.module_changed` (`entity_key` `counsellor.com`,
 levels before and after) and `permissions.field_changed` (`fee_dues.teacher`, allowed before and after).
 
 **In the app:** Settings → Roles & permissions and Settings → Audit log read and write the API for a signed-in
 session (`src/lib/settingsApi.ts`), and the mock store for a dev-switcher session; controls are disabled with
-`useCan('settings.permissions.edit')` (`src/lib/permissions.ts`). The staff student profile's fee section follows
-`fee_dues` from `/api/v1/me`. The other screens move to the API in Prompt 9.
+`useCan('settings.permissions.edit')` (`src/lib/permissions.ts`), and while a save is in flight (saves run one at a
+time). The staff student profile's fee section follows `fee_dues` from `/api/v1/me`. The other screens move to the
+API in Prompt 9. The app's principal has no sections or children (`/me` doesn't send them), so a record-level
+`useCan(action, record)` for a scoped role fails closed (hides); use role-level checks to hide controls and leave
+records to the API.
 
 ## Seed: the demo school
 

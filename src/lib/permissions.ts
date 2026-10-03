@@ -58,7 +58,11 @@ export function usePrincipal(): Principal | null {
   }, [source, serverRole, permissions, role, userId, matrix, flags])
 }
 
-/** Whether the person may do this (to this record). */
+/**
+ * Whether the person may do this (to this record). The app's principal has no sections or children (/me doesn't send
+ * them), so a record check for a teacher or parent fails closed (false): hide controls with role-level checks and
+ * leave records to the API, which knows the scope.
+ */
 export function useCan(action: Action, record?: PermissionRecord): boolean {
   const principal = usePrincipal()
   return principal ? can(principal, action, record) : false

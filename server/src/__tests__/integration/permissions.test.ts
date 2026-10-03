@@ -10,7 +10,10 @@ import {
   type AuditPage,
   type PermissionSettings,
 } from '@shared/permissions'
+import { createApp, type App } from '../../app'
 import { withSchool, type SchoolActor } from '../../db/school-scope'
+import { authorize, permission } from '../../http/permission'
+import { SECTION_FIELDS, STAFF_FIELDS } from '../../routes/people'
 import { seedSchoolUsers } from '../../db/seed/users'
 import { applyPermissionChanges } from '../../permissions/store'
 import { pgCode } from './leak/leak-checks'
@@ -234,6 +237,31 @@ describe('the database checks who changes permissions too (RESTRICTIVE policies)
     expect(result).toMatchObject({ rowCount: 3 })
   })
 
+  it('has no system actor for app_user: a write without a person is refused', async () => {
+    const asSystem = await withSchool(h.appDb, h.a.id, async ({ tx }) => {
+      await tx.execute(sql`SELECT set_config('app.actor_role', 'system', true)`)
+      return tx.execute(sql`UPDATE role_permissions SET allowed = allowed WHERE role = 'teacher' AND module = 'fin'`)
+    }).catch((e: unknown) => e)
+    expect(pgCode(asSystem)).toBe('42501')
+  })
+
+  it('refuses a disabled person, even one who still holds the role', async () => {
+    await h.db.pool.query('UPDATE users SET disabled_at = now() WHERE id = $1', [people.principal.userId])
+    try {
+      expect(pgCode(await tryUpdate({ userId: people.principal.userId, role: 'principal' }))).toBe('42501')
+    } finally {
+      await h.db.pool.query('UPDATE users SET disabled_at = NULL WHERE id = $1', [people.principal.userId])
+    }
+    expect(await tryUpdate({ userId: people.principal.userId, role: 'principal' })).toMatchObject({ rowCount: 3 })
+  })
+
+  it('platform_app wrote every school’s defaults (as the seed and onboarding do)', async () => {
+    const { rows } = await h.db.pool.query(`SELECT count(*)::int AS n FROM role_permissions WHERE school_id = $1`, [
+      h.c.id,
+    ])
+    expect(rows[0].n).toBe(180) // written by loadSchool through withPlatform
+  })
+
   it('an admin of school A, acting as admin, still can’t reach school B’s table (the school policy, not just the actor)', async () => {
     const admin: SchoolActor = { userId: people.admin.userId, role: 'admin' }
     const update = await withSchool(
@@ -343,6 +371,17 @@ describe('scope and field rules on reads', () => {
     expect(unknown.status).toBe(403)
   })
 
+  it('every field rule key is a real property of an allowed response (a rename can’t silently stop stripping)', async () => {
+    const admin = await as('admin')
+    const section = await admin.get<{ students: { guardians: Record<string, unknown>[] }[] }>(
+      `/api/v1/sections/${ownSection}/students`,
+    )
+    const guardian = section.body.students[0]!.guardians[0]!
+    for (const key of Object.keys(SECTION_FIELDS)) expect(guardian, key).toHaveProperty(key)
+    const staffRecord = await admin.get<Record<string, unknown>>(`/api/v1/staff/${people.principal.staffId}`)
+    for (const key of Object.keys(STAFF_FIELDS)) expect(staffRecord.body, key).toHaveProperty(key)
+  })
+
   it('the admin reads any section; a missing one is 404', async () => {
     const admin = await as('admin')
     expect((await admin.get(`/api/v1/sections/${otherSection}/students`)).status).toBe(200)
@@ -411,6 +450,10 @@ describe('GET /api/v1/audit', () => {
     expect(future.body.entries).toEqual([])
     const bad = await admin.get('/api/v1/audit?cursor=not-a-cursor')
     expect(bad.status).toBe(400)
+    const impossible = Buffer.from(JSON.stringify(['2026-13-45T25:00:00.000000Z', all.body.entries[0]!.id])).toString(
+      'base64url',
+    )
+    expect((await admin.get(`/api/v1/audit?cursor=${impossible}`)).status).toBe(400)
   })
 
   it('names only people who belong to this school (a sign-in attempt can’t turn it into a name lookup)', async () => {
@@ -429,6 +472,40 @@ describe('GET /api/v1/audit', () => {
     expect(own.body.entries[0]!.actor.name).toEqual(expect.any(String))
   })
 
+  it('records a failed sign-in by someone with no role here as a system entry, without their id', async () => {
+    const { rows: before } = await h.db.pool.query('SELECT max(occurred_at) AS t FROM audit_log WHERE school_id = $1', [
+      h.a.id,
+    ])
+    const stranger = new Browser(h.app, 'auth-a')
+    await stranger.open()
+    await stranger.post('/api/v1/auth/password/sign-in', { identifier: schoolBAdmin.email, password: 'wrong again!!' })
+    const { rows } = await h.db.pool.query(
+      `SELECT actor_type, actor_id, entity_id, after FROM audit_log
+        WHERE school_id = $1 AND action = 'auth.sign_in_failed' AND occurred_at > $2`,
+      [h.a.id, before[0].t],
+    )
+    expect(rows).toEqual([
+      { actor_type: 'system', actor_id: null, entity_id: null, after: { method: 'password', reason: 'unknown' } },
+    ])
+  })
+
+  it('hides pay, dues, phones and health notes in before/after from a role whose flag is off', async () => {
+    await h.db.pool.query(
+      `INSERT INTO audit_log (id, school_id, actor_type, action, entity_type, before, after)
+       VALUES (gen_random_uuid(), $1, 'system', 'staff.update', 'staff', $2, $3)`,
+      [h.a.id, { basicPayPaise: 100, house: 'Blue' }, { basicPayPaise: 200, house: 'Red' }],
+    )
+    const admin = await as('admin')
+    const seen = await admin.get<AuditPage>('/api/v1/audit?action=staff.update')
+    expect(seen.body.entries[0]!.after).toEqual({ basicPayPaise: 200, house: 'Red' })
+    expect((await put(admin, { fields: { salaries: { principal: false } } })).status).toBe(200)
+    const principal = await as('principal')
+    const hidden = await principal.get<AuditPage>('/api/v1/audit?action=staff.update')
+    expect(hidden.body.entries[0]!.before).toEqual({ house: 'Blue' })
+    expect(hidden.body.entries[0]!.after).toEqual({ house: 'Red' })
+    expect((await put(admin, { fields: { salaries: { principal: true } } })).status).toBe(200)
+  })
+
   it('refuses a date that doesn’t exist', async () => {
     const admin = await as('admin')
     expect((await admin.get('/api/v1/audit?from=2026-02-30')).status).toBe(400)
@@ -436,9 +513,69 @@ describe('GET /api/v1/audit', () => {
 
   it('shows only the school’s own entries', async () => {
     const adminB = await as('admin', 'auth-b', schoolBAdmin.email)
-    const r = await adminB.get<AuditPage>('/api/v1/audit?action=permissions.*&limit=200')
-    expect(
-      r.body.entries.every((e) => e.actor.id !== people.admin.userId && e.actor.id !== people.principal.userId),
-    ).toBe(true)
+    // Both schools have permission entries by now (B changes one here; A's tests above made several).
+    expect((await put(adminB, { matrix: { counsellor: { ops: ['view'] } } })).status).toBe(200)
+    const r = await adminB.get<AuditPage>('/api/v1/audit?limit=200')
+    expect(r.body.entries.length).toBeGreaterThan(0)
+    const { rows } = await h.db.pool.query<{ id: string; school_id: string }>(
+      'SELECT id::text, school_id::text FROM audit_log WHERE id = ANY($1::uuid[])',
+      [r.body.entries.map((e) => e.id)],
+    )
+    expect(rows).toHaveLength(r.body.entries.length)
+    expect(new Set(rows.map((x) => x.school_id))).toEqual(new Set([h.b.id]))
+    const { rows: inA } = await h.db.pool.query(
+      `SELECT count(*)::int AS n FROM audit_log WHERE school_id = $1 AND action LIKE 'permissions.%'`,
+      [h.a.id],
+    )
+    expect(inA[0].n).toBeGreaterThan(0)
+  })
+})
+
+describe('scope can’t be forgotten', () => {
+  // Test-only routes on the real app: one that declares an action but never checks the record, one that declares it
+  // for whole-school roles only, and one that checks the record.
+  let app: App
+  beforeAll(() => {
+    app = createApp(h.runtime.deps, {
+      mount: ({ v1 }) => {
+        v1.get('/test/forgot-scope', permission('students.view'), (c) => c.json({ leaked: true }))
+        v1.get('/test/school-only', permission('students.view', { scope: 'school-only' }), (c) => c.json({ ok: true }))
+        v1.get('/test/checked/:id', permission('students.view'), async (c) => {
+          await authorize(c, 'students.view', { sectionId: c.req.param('id') })
+          return c.json({ ok: true })
+        })
+      },
+    })
+  })
+  const on = async (role: keyof typeof people) => {
+    const signedIn = await as(role)
+    const browser = new Browser(app, 'auth-a')
+    for (const [k, v] of signedIn.cookies) browser.cookies.set(k, v)
+    return browser
+  }
+
+  it('a scoped role gets 500, not the data, from a route that never checked the record, and it is logged', async () => {
+    const teacher = await on('teacher')
+    const r = await teacher.get('/api/v1/test/forgot-scope')
+    expect(r.status).toBe(500)
+    expect(r.body).toMatchObject({ error: { code: 'internal_error' } })
+    expect(JSON.stringify(r.body)).not.toContain('leaked')
+    expect(h.runtime.logs.some((l) => l.level === 'error' && String(l.msg).includes('scope'))).toBe(true)
+  })
+
+  it('a whole-school role is unaffected', async () => {
+    const admin = await on('admin')
+    expect((await admin.get('/api/v1/test/forgot-scope')).status).toBe(200)
+  })
+
+  it('a route that checks the record works for the scoped role', async () => {
+    const teacher = await on('teacher')
+    expect((await teacher.get(`/api/v1/test/checked/${ownSection}`)).status).toBe(200)
+    expect((await teacher.get(`/api/v1/test/checked/${otherSection}`)).status).toBe(403)
+  })
+
+  it('school-only routes refuse scoped roles with 403 and serve whole-school roles', async () => {
+    expect((await (await on('teacher')).get('/api/v1/test/school-only')).status).toBe(403)
+    expect((await (await on('admin')).get('/api/v1/test/school-only')).status).toBe(200)
   })
 })

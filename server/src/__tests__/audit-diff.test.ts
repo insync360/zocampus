@@ -72,3 +72,39 @@ describe('maskAuditValue', () => {
     expect(maskAuditValue('reason', 'Call 98450 22187 or a@b.in')).not.toMatch(/22187|a@b\.in/)
   })
 })
+
+describe('maskAuditValue: wider personal data', () => {
+  it.each([
+    'dob',
+    'dateOfBirth',
+    'birthPlace',
+    'bloodGroup',
+    'disability',
+    'religion',
+    'caste',
+    'bankName',
+    'accountNumber',
+    'ifsc',
+    'pan',
+    'remark',
+    'teacherComment',
+    'counsellingNotes',
+  ])('%s is redacted', (key) => {
+    expect(maskAuditValue(key, 'anything at all')).toBe('[redacted]')
+  })
+
+  it('does not take "pan" from inside another word', () => {
+    expect(maskAuditValue('company', 'Acme')).toBe('Acme')
+  })
+
+  it.each(['contact', 'contactNumber', 'tel', 'telephone', 'emergencyTel'])('%s is masked like a phone', (key) => {
+    expect(maskAuditValue(key, '+91 98450 22187')).toBe('••••2187')
+  })
+
+  it('masks numbers too: phone-like numbers and any 10+ digit number, in text or as a number', () => {
+    expect(maskAuditValue('reference', 9845022187)).not.toContain('9845022187')
+    expect(maskAuditValue('note_text', 'ref 123456789012345')).toBe('[redacted]')
+    expect(maskAuditValue('reason', 'cheque 123456789012345 bounced')).not.toContain('123456789012345')
+    expect(maskAuditValue('amountPaise', 4_000_000)).toBe(4_000_000)
+  })
+})

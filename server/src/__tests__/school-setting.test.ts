@@ -49,10 +49,8 @@ describe('app.school_id', () => {
 })
 
 // The transaction's actor (migration 0005) is read by the permission tables' RESTRICTIVE policies, so it gets the
-// same treatment: only withSchool sets it, and the system actor (which may write a school's default permissions
-// without a person) is used only where defaults are written.
+// same treatment: only withSchool sets it.
 const SETS_ACTOR = /\bSET\s+(SESSION\s+|LOCAL\s+)?"?app"?\s*\.\s*"?actor_|set_config\(\s*['"]app\.actor_/i
-const SYSTEM_ACTOR_USERS = [/^db\/school-scope\.ts$/, /^db\/seed\//, /^permissions\/defaults\.ts$/]
 
 describe('app.actor_id and app.actor_role', () => {
   it('are set only by withSchool', () => {
@@ -61,14 +59,6 @@ describe('app.actor_id and app.actor_role', () => {
     const offenders = sourceFiles(SRC)
       .map((file) => relative(SRC, file).split(sep).join('/'))
       .filter((file) => !ALLOWED.has(file) && SETS_ACTOR.test(readFileSync(join(SRC, file), 'utf8')))
-    expect(offenders).toEqual([])
-  })
-
-  it('the system actor is used only to write defaults (the seed and src/permissions/defaults.ts)', () => {
-    const offenders = sourceFiles(SRC)
-      .map((file) => relative(SRC, file).split(sep).join('/'))
-      .filter((file) => !SYSTEM_ACTOR_USERS.some((p) => p.test(file)))
-      .filter((file) => /\bSYSTEM_ACTOR\b|role:\s*['"]system['"]/.test(readFileSync(join(SRC, file), 'utf8')))
     expect(offenders).toEqual([])
   })
 })

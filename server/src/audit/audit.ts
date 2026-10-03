@@ -13,6 +13,7 @@
 //   kept: the log is for the school's own admins, and "who was renamed to what" is what they need from it.
 // Changes are compared before masking, so a new number that masks the same as the old one is still recorded.
 import type { Context } from 'hono'
+import type { FieldKey } from '@shared/permissions'
 import { auditLog } from '../db/core-schema'
 import type { SchoolScope } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
@@ -91,10 +92,24 @@ export function auditDiff(before: Json | null, after: Json | null): { before: Js
   return Object.keys(a).length || Object.keys(b).length ? { before: b, after: a } : null
 }
 
-const PHONE_KEY = /phone|mobile|whatsapp/i
+const PHONE_KEY = /phone|mobile|whatsapp|contact/i
 const EMAIL_KEY = /e-?mail/i
-// Free text or identifiers that are personal whatever they say.
-const SECRET_KEY = /health|medical|allerg|address|aadhaar|apaar|pan_?number|passport|password|note|condition/i
+// Free text or identifiers that are personal (or sensitive under the DPDP Act) whatever they say.
+const SECRET_KEY =
+  /health|medical|allerg|address|aadhaar|apaar|passport|password|note|condition|dob|birth|blood|disab|religion|caste|bank|account|ifsc|remark|comment|counsel/i
+// Any run of 10 or more digits: phone, account, Aadhaar or card numbers, whatever the key says.
+const LONG_NUMBER = /\d{10,}/g
+
+/** A key's words: "emergencyTel" → ["emergency", "tel"], "pan_number" → ["pan", "number"]. */
+function words(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+}
+const isSecret = (key: string) => SECRET_KEY.test(key) || words(key).includes('pan')
+const isPhone = (key: string) => PHONE_KEY.test(key) || words(key).some((w) => w === 'tel' || w === 'telephone')
 
 function maskObject(value: Json): Json {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskAuditValue(k, v)]))
@@ -104,10 +119,10 @@ function maskObject(value: Json): Json {
 export function maskAuditValue(key: string, value: unknown): unknown {
   if (value === null || value === undefined) return value ?? null
   // Before recursing: a personal key hides everything under it ({ address: { line1, city } }).
-  if (SECRET_KEY.test(key)) return REDACTED
+  if (isSecret(key)) return REDACTED
   if (Array.isArray(value)) return value.map((v) => maskAuditValue(key, v))
   if (typeof value === 'object') return maskObject(value as Json)
-  if (PHONE_KEY.test(key)) {
+  if (isPhone(key)) {
     const digits = String(value).replace(/\D/g, '')
     return digits.length >= 4 ? `••••${digits.slice(-4)}` : REDACTED
   }
@@ -115,5 +130,32 @@ export function maskAuditValue(key: string, value: unknown): unknown {
     const [local, domain] = String(value).split('@')
     return local && domain ? `${local[0]}•••@${domain}` : REDACTED
   }
-  return typeof value === 'string' ? redactText(value) : value
+  if (typeof value === 'number') {
+    const text = String(value)
+    return /\d{10,}/.test(text) ? maskText(text) : value
+  }
+  return typeof value === 'string' ? maskText(value) : value
+}
+
+function maskText(text: string): string {
+  return redactText(text).replace(LONG_NUMBER, '[number]')
+}
+
+/**
+ * AUDIT_FIELDS: which field rule guards a before/after key, so GET /api/v1/audit hides pay, dues, phones and health
+ * notes from a role whose flag is off (any record's fields can turn up in the log). By the key's words, so "payment"
+ * isn't pay and "procedure" isn't a due.
+ */
+export function auditFieldOf(key: string): FieldKey | undefined {
+  const w = words(key)
+  if (w.some((x) => x === 'salary' || x === 'salaries' || x === 'pay')) return 'salaries'
+  if (w.some((x) => x === 'due' || x === 'dues' || x === 'fee' || x === 'fees')) return 'fee_dues'
+  if (w.some((x) => x === 'phone' || x === 'phones' || x === 'mobile')) return 'guardian_phones'
+  if (w.some((x) => x.startsWith('health'))) return 'health_notes'
+  return undefined
+}
+
+/** An object's values masked by key, for audit details written elsewhere (sign-in events). */
+export function maskAuditDetail(value: Record<string, unknown>): Record<string, unknown> {
+  return maskObject(value)
 }

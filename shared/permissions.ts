@@ -197,7 +197,7 @@ export function principalFor(
 }
 
 export function can(principal: Principal, action: Action, record?: PermissionRecord): boolean {
-  if (action in FIXED_ACTIONS) {
+  if (Object.hasOwn(FIXED_ACTIONS, action)) {
     return (FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)
   }
   const parsed = parseAction(action)

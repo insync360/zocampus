@@ -26,14 +26,14 @@ const changes = z.strictObject({
 export function settingsRoutes() {
   const r = new Hono<AppEnv>()
 
-  r.get('/settings/permissions', permission('settings.permissions.view'), async (c) => {
+  r.get('/settings/permissions', permission('settings.permissions.view', { scope: 'school-only' }), async (c) => {
     const session = signedIn(c)
     return c.json(await withSchool(c.var.deps.db, session.schoolId, (scope) => loadPermissionSettings(scope)))
   })
 
   r.put(
     '/settings/permissions',
-    permission('settings.permissions.edit'),
+    permission('settings.permissions.edit', { scope: 'school-only' }),
     idempotent(),
     validate('json', changes),
     async (c) => {

@@ -200,8 +200,15 @@ export async function noSchoolLeaks(ctx: LeakContext, setting?: string): Promise
   return problems
 }
 
-/** platform_app's deliberate non-read policies on school tables (it records platform actions in the audit log). */
-const PLATFORM_EXTRA_POLICIES = new Set(['audit_log_platform_insert'])
+/** platform_app's deliberate non-read policies on school tables: platform audit entries and default permissions. */
+const PLATFORM_EXTRA_POLICIES = new Set([
+  'audit_log_platform_insert',
+  // A school's default permissions are written by platform_app (seed, onboarding, the demo reset; migration 0005).
+  'role_permissions_platform_insert',
+  'role_permissions_platform_update',
+  'field_permissions_platform_insert',
+  'field_permissions_platform_update',
+])
 
 const SCHOOL_PREDICATE = /^\(?school_id = \( SELECT app_school_id\(\) AS app_school_id\)\)?$/
 

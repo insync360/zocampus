@@ -58,6 +58,8 @@ export interface AppVariables {
   platformSession?: PlatformSessionRow
   /** Who is asking, for can(): loaded once per request by principalOf() (src/auth/principal.ts). */
   principal?: Principal
+  /** False while a scoped principal's route hasn't checked a record yet (src/http/permission.ts). */
+  scopeChecked?: boolean
   /** Set by idempotent() for completeIdempotentIn(). */
   idempotencyClaim?: ClaimRef
 }

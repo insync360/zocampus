@@ -7,7 +7,7 @@
 //   ?limit=1..200 (50)  ?cursor=<nextCursor>   keyset pages (occurred_at, id), so a page never repeats or skips rows
 //
 // RLS limits it to the session's school. Personal data was masked when the entries were written (src/audit/audit.ts).
-import { and, desc, eq, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, like, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AuditEntryDto, AuditPage } from '@shared/permissions'
@@ -16,7 +16,9 @@ import { userNames } from '../auth/users'
 import { userRoles } from '../db/auth-schema'
 import { auditLog } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
-import { permission } from '../http/permission'
+import { auditFieldOf } from '../audit/audit'
+import { principalOf } from '../auth/principal'
+import { hideFields, permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -54,7 +56,9 @@ function decodeCursor(cursor: string): { time: string; id: string } {
       typeof time === 'string' &&
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(time) &&
       typeof id === 'string' &&
-      isUuid(id)
+      isUuid(id) &&
+      // A real instant: round-trips through Date (so 2026-13-45T... is a 400 here, not a database error).
+      new Date(Date.parse(time)).toISOString().slice(0, 19) === time.slice(0, 19)
     ) {
       return { time, id }
     }
@@ -66,7 +70,7 @@ function decodeCursor(cursor: string): { time: string; id: string } {
 
 export function auditRoutes() {
   const r = new Hono<AppEnv>()
-  r.get('/audit', permission('audit.view'), validate('query', query), async (c) => {
+  r.get('/audit', permission('audit.view', { scope: 'school-only' }), validate('query', query), async (c) => {
     const session = signedIn(c)
     const q = c.req.valid('query')
     const where: SQL[] = []
@@ -85,12 +89,8 @@ export function auditRoutes() {
     }
     if (q.cursor) {
       const { time, id } = decodeCursor(q.cursor)
-      where.push(
-        or(
-          lt(auditLog.occurredAt, sql`${time}::timestamptz`),
-          and(eq(auditLog.occurredAt, sql`${time}::timestamptz`), lt(auditLog.id, id)),
-        )!,
-      )
+      // A row comparison, served by audit_log_school_time_id_idx (school_id, occurred_at DESC, id DESC).
+      where.push(sql`(${auditLog.occurredAt}, ${auditLog.id}) < (${time}::timestamptz, ${id}::uuid)`)
     }
     const { rows, members } = await withSchool(c.var.deps.db, session.schoolId, async ({ tx }) => {
       const found = await tx
@@ -125,6 +125,10 @@ export function auditRoutes() {
     })
     const page = rows.slice(0, q.limit)
     const names = await userNames(c.var.deps.db, members)
+    // Field rules apply inside before/after too (AUDIT_FIELDS): pay, dues, phones and health notes.
+    const principal = await principalOf(c)
+    const visible = (value: unknown) =>
+      value ? hideFields(principal, value as Record<string, unknown>, auditFieldOf) : null
     const entries: AuditEntryDto[] = page.map((e) => ({
       id: e.id,
       occurredAt: new Date(e.time).toISOString(),
@@ -137,8 +141,8 @@ export function auditRoutes() {
       entityType: e.entityType,
       entityId: e.entityId,
       entityKey: e.entityKey,
-      before: (e.before as Record<string, unknown> | null) ?? null,
-      after: (e.after as Record<string, unknown> | null) ?? null,
+      before: visible(e.before),
+      after: visible(e.after),
     }))
     const last = page.at(-1)
     const body: AuditPage = {

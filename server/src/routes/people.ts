@@ -22,8 +22,8 @@ import { AppError } from '../lib/errors'
 const byId = z.object({ id: z.uuid() })
 
 /** Response properties guarded by a field rule. */
-const SECTION_FIELDS: Record<string, FieldKey> = { phone: 'guardian_phones' }
-const STAFF_FIELDS: Record<string, FieldKey> = { basicPayPaise: 'salaries' }
+export const SECTION_FIELDS: Record<string, FieldKey> = { phone: 'guardian_phones' }
+export const STAFF_FIELDS: Record<string, FieldKey> = { basicPayPaise: 'salaries' }
 
 export function peopleRoutes() {
   const r = new Hono<AppEnv>()
