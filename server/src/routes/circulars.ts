@@ -42,6 +42,7 @@ import {
   isRecipient,
   listCirculars,
   listRecipients,
+  isSettled,
   markCircularRead,
   type Reader,
 } from '../circulars/store'
@@ -64,6 +65,8 @@ import {
 } from './circulars-schemas'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
+/** The first send plus resends a circular may have (migration 0018: batch_ids holds at most 50). */
+const MAX_SENDS = 50
 
 /** The deps the sending code needs, from the app's. */
 export function circularDeps(c: Context<AppEnv>): CircularDeps {
@@ -280,6 +283,10 @@ export function circularRoutes() {
         const row = await getCircularRow(scope, id, true)
         if (!row) throw new AppError('not_found', 'No such circular.')
         if (row.status !== 'sent') throw new AppError('conflict', 'Only a sent circular can be resent.')
+        // Not while messages are still on their way (they'd count as failed and be texted twice).
+        if (!isSettled(row)) throw new AppError('conflict', 'It is still being sent. Try again in a minute.')
+        if (row.batch_ids.length >= MAX_SENDS)
+          throw new AppError('conflict', 'It has been resent as often as it can be.')
         const failed = await failedRecipients(scope, id)
         if (!failed.some((f) => f.phone))
           throw new AppError('conflict', 'Nobody is waiting for it with a number to text.')

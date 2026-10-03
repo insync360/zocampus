@@ -21,7 +21,7 @@ import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import type { FileStore } from '../storage/files'
 import { verifiedAttachment } from './attachments'
-import { resolveAudience } from './audience'
+import { audienceOfRow, resolveAudience } from './audience'
 import { deliverCircular, dispatchCircular, normalizeChannels, type CircularDeps, type DispatchResult } from './send'
 import { getCircularRow, type CircularRow } from './store'
 import { findTemplate } from './templates'
@@ -148,7 +148,7 @@ export async function cancelScheduled(scope: SchoolScope, id: string): Promise<C
   return (await getCircularRow(scope, id))!
 }
 
-export type CircularJobResult = { skipped: 'cancelled' | 'missing' | 'early' | 'held' } | DispatchResult
+export type CircularJobResult = { skipped: 'cancelled' | 'missing' | 'early' | 'held' | 'unsendable' } | DispatchResult
 
 /**
  * The circular-send job: a scheduled circular whose time has come is sent (then dispatched); a sent one's messages and
@@ -171,6 +171,19 @@ export async function runCircularJob(
     if (due && due.getTime() > now.getTime() + 30_000) {
       await deps.enqueue(scope, 'circular-send', { circularId }, { startAfter: due })
       return 'early' as const
+    }
+    // An audience that no longer resolves (its section was removed): the circular can't go, so it is cancelled rather
+    // than retried for ever; the console shows it gone from the scheduled list and the log says why.
+    try {
+      await resolveAudience(scope, audienceOfRow(row), row.channels)
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error
+      await scope.tx.execute(sql`UPDATE circulars SET status = 'cancelled' WHERE id = ${circularId}`)
+      deps.log.warn(
+        { circularId, reason: error.message },
+        'scheduled circular cancelled: its audience no longer exists',
+      )
+      return 'unsendable' as const
     }
     await scope.tx.execute(sql`
       UPDATE circulars SET status = 'sent', sent_at = ${now.toISOString()}::timestamptz WHERE id = ${circularId}`)

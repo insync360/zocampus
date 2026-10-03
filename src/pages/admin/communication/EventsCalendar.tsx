@@ -6,6 +6,9 @@ import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
 import { getCalendarEvents, getCircularClasses, getEventAudience, getHolidaysToImport, isConsoleEvent, school, TODAY_ISO } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
 import { useCommsActions } from '@/data/comms/actions'
+import { useCircularEstimate } from '@/data/comms/audience'
+import { eventNoticeAudience } from '@shared/circulars'
+import { formatINRPaise } from '@/lib/format'
 import { actionErrorMessage } from '@/data/people/actions'
 import { ConfirmDialog, EmptyState, SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -224,6 +227,9 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
   }, [open])
 
   const staffOnly = audience === 'All staff'
+  // Prompt 22: the notice's billed estimate (WhatsApp), shown before it goes.
+  const estimate = useCircularEstimate(open && notify && !staffOnly ? eventNoticeAudience(audience) : null, ['push', 'whatsapp'], title)
+  const noticeCost = estimate.reach ? (estimate.reach.estimatedPaise > 0 ? ` About ${formatINRPaise(estimate.reach.estimatedPaise / 100)} for WhatsApp.` : ' Free: the app only.') : ''
   const errors = {
     title: title.trim() ? '' : 'Add a title.',
     from: from ? '' : 'Choose the date.',
@@ -310,7 +316,7 @@ function AddEventPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenC
         <div className="col-span-2 flex items-start justify-between gap-4 rounded-card bg-paper2 px-4 py-3.5">
           <label htmlFor="ev-notify">
             <span className="block text-sm font-semibold text-ink">Notify parents</span>
-            <span className="block text-sm text-ink3">{staffOnly ? 'Staff events are not sent to parents.' : 'Sends a circular in the app and on WhatsApp.'}</span>
+            <span className="block text-sm text-ink3">{staffOnly ? 'Staff events are not sent to parents.' : `Sends a circular in the app and on WhatsApp.${noticeCost}`}</span>
           </label>
           <Switch id="ev-notify" checked={notify && !staffOnly} disabled={staffOnly} onCheckedChange={setNotify} />
         </div>

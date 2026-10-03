@@ -168,60 +168,95 @@ export type DispatchResult =
   | { skipped: 'not_sent' | 'already_dispatched' }
   | { messages: number; delivered: number; billedPaise: number; pushed: number }
 
-/** Step 2 (see the header): the circular's paid messages and pushes, once. */
+/**
+ * Step 2 (see the header): the circular's paid messages and pushes. Each recipient's paid message is claimed once
+ * (paid_dispatched_at) just before its batch goes, so a job retried after a failure part-way sends the rest and never
+ * anyone twice; once everything has been handed over the circular is settled (dispatch_settled_at), and "Resend to
+ * failed" may run.
+ */
 export async function dispatchCircular(
   deps: CircularDeps,
   schoolId: string,
   circularId: string,
 ): Promise<DispatchResult> {
   const now = deps.clock.now()
-  type Claimed =
-    { skipped: 'not_sent' | 'already_dispatched' } | { messages: OutboundMessage[]; items: string[]; batchId: string }
-  const claimed = await withSchool<Claimed>(deps.db, schoolId, async (scope) => {
-    const { rows } = await scope.tx.execute<{ id: string }>(sql`
-      UPDATE circulars SET dispatched_at = ${now.toISOString()}::timestamptz
-       WHERE id = ${circularId} AND status = 'sent' AND dispatched_at IS NULL
-      RETURNING id`)
-    if (!rows.length) {
-      const row = await getCircularRow(scope, circularId)
-      return { skipped: row?.status === 'sent' ? ('already_dispatched' as const) : ('not_sent' as const) }
-    }
-    const row = (await getCircularRow(scope, circularId))!
-    const school = await schoolOf(scope, deps.config)
-    const { rows: people } = await scope.tx.execute<{
-      channel: 'app' | 'whatsapp' | 'sms'
-      phone: string | null
-      email: string | null
-      language: string | null
-    }>(sql`
-      SELECT r.channel, coalesce(r.phone, g.phone, st.phone) AS phone, coalesce(g.email, st.email) AS email,
-             g.language
-        FROM circular_recipients r
-        LEFT JOIN guardians g ON g.school_id = r.school_id AND g.id = r.guardian_id
-        LEFT JOIN staff st ON st.school_id = r.school_id AND st.id = r.staff_id
-       WHERE r.circular_id = ${circularId} AND r.channel <> 'app'
-       ORDER BY r.id`)
-    const { rows: items } = await scope.tx.execute<{ id: string }>(sql`
-      SELECT id FROM notifications WHERE dedupe_key = ${`circular:${circularId}`} AND pushed_at IS NULL`)
-    const messages = paidMessages(
-      people.map((p) => ({
-        paidChannel: p.channel === 'app' ? null : p.channel,
-        phone: p.phone,
-        email: p.email,
-        language: p.language ?? 'en',
-      })),
-      row,
-      school,
-    )
-    return { messages, items: items.map((i) => i.id), batchId: row.batch_ids[0] ?? uuidv7(now.getTime()) }
+  const at = now.toISOString()
+  type Started =
+    | { skipped: 'not_sent' | 'already_dispatched' }
+    | { row: CircularRow; school: { name: string; url: string }; batchId: string }
+  const started = await withSchool<Started>(deps.db, schoolId, async (scope) => {
+    const row = await getCircularRow(scope, circularId, true)
+    if (!row || row.status !== 'sent') return { skipped: 'not_sent' }
+    if (row.dispatch_settled_at) return { skipped: 'already_dispatched' }
+    await scope.tx.execute(sql`
+      UPDATE circulars SET dispatched_at = coalesce(dispatched_at, ${at}::timestamptz) WHERE id = ${circularId}`)
+    return { row, school: await schoolOf(scope, deps.config), batchId: row.batch_ids[0] ?? uuidv7(now.getTime()) }
   })
-  if ('skipped' in claimed) return { skipped: claimed.skipped }
-  const paid = await dispatchInBatches(deps, schoolId, claimed.messages, claimed.batchId)
-  // The pushes, through Prompt 15's sender (it claims each item once and logs to message_log as "circular").
-  let pushed = 0
-  if (claimed.items.length) {
+  if ('skipped' in started) return { skipped: started.skipped }
+
+  let messages = 0
+  let delivered = 0
+  let billed = 0
+  for (;;) {
+    // The next batch: claimed in a short transaction, sent outside it (the gateway holds no connection while sending).
+    const batch = await withSchool(deps.db, schoolId, async (scope) => {
+      const { rows } = await scope.tx.execute<{
+        id: string
+        channel: 'whatsapp' | 'sms'
+        phone: string | null
+        email: string | null
+        language: string | null
+      }>(sql`
+        WITH claimed AS (
+          UPDATE circular_recipients SET paid_dispatched_at = ${at}::timestamptz
+           WHERE id IN (SELECT id FROM circular_recipients
+                         WHERE circular_id = ${circularId} AND channel <> 'app' AND paid_dispatched_at IS NULL
+                           AND resend_batch IS NULL
+                         ORDER BY id LIMIT ${PAID_BATCH} FOR UPDATE SKIP LOCKED)
+          RETURNING id, channel, guardian_id, staff_id, phone
+        )
+        SELECT c.id, c.channel, coalesce(c.phone, g.phone, st.phone) AS phone, coalesce(g.email, st.email) AS email,
+               g.language
+          FROM claimed c
+          LEFT JOIN guardians g ON g.school_id = ${schoolId}::uuid AND g.id = c.guardian_id
+          LEFT JOIN staff st ON st.school_id = ${schoolId}::uuid AND st.id = c.staff_id
+         ORDER BY c.id`)
+      return rows
+    })
+    if (!batch.length) break
+    const outbound = paidMessages(
+      batch.map((p) => ({ paidChannel: p.channel, phone: p.phone, email: p.email, language: p.language ?? 'en' })),
+      started.row,
+      started.school,
+    )
+    let sent: { delivered: number; billedPaise: number }
     try {
-      pushed = (await pushNotifications(deps, schoolId, claimed.items)).delivered
+      sent = await dispatchInBatches(deps, schoolId, outbound, started.batchId)
+    } catch (error) {
+      // The gateway throws only before it sends (the school's policy, its spend lock): give the batch back, so the
+      // job's retry sends it.
+      await withSchool(deps.db, schoolId, ({ tx }) =>
+        tx.execute(sql`
+          UPDATE circular_recipients SET paid_dispatched_at = NULL
+           WHERE id = ANY(${sql.param(batch.map((b) => b.id))}::uuid[]) AND paid_dispatched_at = ${at}::timestamptz`),
+      )
+      throw error
+    }
+    messages += outbound.length
+    delivered += sent.delivered
+    billed += sent.billedPaise
+  }
+
+  // The pushes, through Prompt 15's sender (it claims each item once and logs to message_log as "circular").
+  const items = await withSchool(deps.db, schoolId, async ({ tx }) => {
+    const { rows } = await tx.execute<{ id: string }>(sql`
+      SELECT id FROM notifications WHERE dedupe_key = ${`circular:${circularId}`} AND pushed_at IS NULL`)
+    return rows.map((r) => r.id)
+  })
+  let pushed = 0
+  if (items.length) {
+    try {
+      pushed = (await pushNotifications(deps, schoolId, items)).delivered
     } catch (error) {
       // Transient push failures were released for another try; the paid messages above went and must not go again.
       deps.log.warn(
@@ -230,7 +265,12 @@ export async function dispatchCircular(
       )
     }
   }
-  return { messages: claimed.messages.length, ...paid, pushed }
+  await withSchool(deps.db, schoolId, ({ tx }) =>
+    tx.execute(sql`
+      UPDATE circulars SET dispatch_settled_at = ${deps.clock.now().toISOString()}::timestamptz
+       WHERE id = ${circularId} AND dispatch_settled_at IS NULL`),
+  )
+  return { messages, delivered, billedPaise: billed, pushed }
 }
 
 /**
@@ -302,6 +342,12 @@ export async function dispatchResend(
   })
   if (!claimed) return { messages: 0, delivered: 0, billedPaise: 0 }
   const paid = await dispatchInBatches(deps, schoolId, claimed.messages, batchId)
+  // This resend is settled: another may be asked for.
+  await withSchool(deps.db, schoolId, ({ tx }) =>
+    tx.execute(sql`
+      UPDATE circulars SET resend_settled_at = ${deps.clock.now().toISOString()}::timestamptz
+       WHERE id = ${circularId} AND batch_ids[array_length(batch_ids, 1)] = ${batchId}::uuid`),
+  )
   return { messages: claimed.messages.length, ...paid }
 }
 

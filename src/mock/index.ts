@@ -451,7 +451,8 @@ type RoleKey = 'parent' | 'teacher' | 'principal' | 'staff' | 'admin' | 'account
 export function getInbox(role: RoleKey): Announcement[] {
   if (api()) {
     const loaded = commsLoaded()
-    if (role === 'parent') {
+    if (role !== 'admin' && role !== 'accountant') {
+      // A parent's circulars, or a staff member's own notices.
       if (loaded.inbox || !demoFallback()) return cachedInbox()
     } else if (loaded.console || !demoFallback()) return cachedSent()
   }
@@ -1490,6 +1491,8 @@ export interface CircularStatsView {
   whatsapp: number
   sms: number
   cost?: number
+  /** Prompt 22: messages (or a resend) still on their way: the figures are moving and a resend waits. */
+  settling?: boolean
 }
 
 /** A circular's figures. Delivered and read come from the announcement; circulars sent before the console are sized from their audience. */

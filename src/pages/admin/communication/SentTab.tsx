@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CalendarClock, Paperclip, RotateCcw, Send } from 'lucide-react'
-import { formatDateTime, formatINR, formatNumber } from '@/lib/format'
+import { formatDateTime, formatINR, formatINRPaise, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import {
   getCircularRecipients,
@@ -67,7 +67,7 @@ export function SentTab() {
         delivered: a.delivered,
         read: a.read,
         failed,
-        stage: a.delivered === 0 && failed === 0 ? ('sending' as const) : failed > 0 ? ('failed' as const) : ('delivered' as const),
+        stage: (a.delivered === 0 && failed === 0) || st?.settling ? ('sending' as const) : failed > 0 ? ('failed' as const) : ('delivered' as const),
       }
     }),
   ]
@@ -309,7 +309,7 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button onClick={resendFailed} disabled={!st?.failed || saving}>
+          <Button onClick={resendFailed} disabled={!st?.failed || saving || st?.settling}>
             <RotateCcw />
             Resend to failed{st?.failed ? ` (${formatNumber(st.failed)})` : ''}
           </Button>
@@ -328,7 +328,7 @@ function CircularPanel({ row, open, onOpenChange, onSentNow }: { row: Row; open:
         {st && (
           <p className="text-sm text-ink2">
             {st.whatsapp ? `${formatNumber(st.whatsapp)} on WhatsApp` : 'No WhatsApp'} · {st.sms ? `${formatNumber(st.sms)} by SMS` : 'no SMS'} · everyone in the app
-            {st.cost != null ? ` · cost ${formatINR(Math.round(st.cost))}` : ''}
+            {st.cost != null ? ` · cost ${st.cost < 10 ? formatINRPaise(st.cost) : formatINR(Math.round(st.cost))}` : ''}
             {st.resent ? ' · failed ones resent by SMS' : ''}
           </p>
         )}

@@ -190,7 +190,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   // Prompt 22: in an API session, who the audience reaches now and what its paid messages would bill (the gateway's own
   // plan: the school's channels, its cap, and each message's quote plus the markup).
   const spec = audienceSpec(kind, value, numbers)
-  const estimate = useCircularEstimate(fromApi ? spec : null, channels)
+  const estimate = useCircularEstimate(fromApi ? spec : null, channels, title)
   const reach: AudienceReach | undefined = fromApi
     ? estimate.reach
       ? { recipients: estimate.reach.recipients, whatsapp: estimate.reach.whatsapp, sms: estimate.reach.sms, unit: estimate.reach.unit }
@@ -201,10 +201,8 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   const waCount = whatsapp && reach ? reach.whatsapp : 0
   const smsCount = sms && reach ? reach.sms : 0
   const perMessage = (ch: 'whatsapp' | 'sms') => (fromApi ? (estimate.reach?.perMessagePaise[ch] ?? null) : null)
-  const priceOf = (ch: 'whatsapp' | 'sms', n: number) => {
-    const paise = perMessage(ch)
-    return fromApi ? (paise === null ? 0 : (n * paise) / 100) : n * MESSAGE_RATES[ch]
-  }
+  // The API's billed estimate per channel (each message's own quote plus the markup), or the mock's rates.
+  const priceOf = (ch: 'whatsapp' | 'sms', n: number) => (fromApi ? (estimate.reach?.estimatedByChannel[ch] ?? 0) / 100 : n * MESSAGE_RATES[ch])
   const costParts = [
     waCount ? `${rupees(priceOf('whatsapp', waCount))} for ${formatNumber(waCount)} WhatsApp ${waCount === 1 ? 'message' : 'messages'}` : '',
     smsCount ? `${rupees(priceOf('sms', smsCount))} for ${formatNumber(smsCount)} SMS` : '',
@@ -214,7 +212,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     if (!fromApi) return `${formatINRPaise(MESSAGE_RATES[ch])} a message`
     if (!estimate.reach) return 'Billed per message'
     const paise = perMessage(ch)
-    return paise === null ? 'Not switched on for this school' : `${formatINRPaise(paise / 100)} a message`
+    return paise === null ? 'Not switched on for this school' : `About ${formatINRPaise(paise / 100)} a message`
   }
   const estimateError = fromApi && estimate.error ? actionErrorMessage(estimate.error) : ''
   const costLine = costParts.length ? `≈ ${costParts.join(' + ')}` : 'Push notifications in the app are free'

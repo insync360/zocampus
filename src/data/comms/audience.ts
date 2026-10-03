@@ -1,5 +1,6 @@
 // The audience text the screens choose ("All parents", "Class 10-A parents") as the API's exact audience
 // (shared/circulars.ts CircularAudience), and the live recipient count and cost Compose shows while it is written.
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { audienceLabel, type CircularAudience, type CircularChannel, type CircularReach } from '@shared/circulars'
 import { useDataSource } from '@/data/source'
@@ -27,12 +28,20 @@ export { audienceLabel }
 export function useCircularEstimate(
   audience: CircularAudience | null,
   channels: CircularChannel[],
+  title = '',
 ): { reach: CircularReach | null; error: unknown; loading: boolean } {
   const source = useDataSource()
   const enabled = source === 'api' && audience !== null
+  // The title is part of each SMS (its length sets the segments), so the estimate follows it, a moment after typing.
+  const [settledTitle, setSettledTitle] = useState(title.trim())
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettledTitle(title.trim()), 600)
+    return () => window.clearTimeout(t)
+  }, [title])
   const query = useQuery({
-    queryKey: ['comms', 'estimate', audience, [...channels].sort()],
-    queryFn: () => commsApi.estimate({ audience: audience!, channels }),
+    queryKey: ['comms', 'estimate', audience, [...channels].sort(), settledTitle],
+    queryFn: () => commsApi.estimate({ audience: audience!, channels, ...(settledTitle ? { title: settledTitle } : {}) }),
+    placeholderData: (previous) => previous,
     enabled,
     // The figures follow the audience as it is now; a few seconds is fresh enough while composing.
     staleTime: 10_000,

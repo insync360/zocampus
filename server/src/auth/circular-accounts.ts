@@ -24,11 +24,3 @@ export async function staffAccounts(
      WHERE st.id = ANY(${sql.param([...staffIds])}::uuid[])`)
   return rows.map((r) => ({ staffId: r.staff_id, userId: r.user_id }))
 }
-
-/** The phone of a signed-in person (a parent's guardian records are found by it), or null. */
-export async function accountPhone({ tx }: SchoolScope, userId: string): Promise<string | null> {
-  const { rows } = await tx.execute<{ phone: string | null }>(
-    sql`SELECT phone FROM users WHERE id = ${userId} AND disabled_at IS NULL`,
-  )
-  return rows[0]?.phone ?? null
-}

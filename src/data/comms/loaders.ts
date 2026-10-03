@@ -143,14 +143,16 @@ export function useCalendarLoader(): Loader {
 }
 
 /**
- * The caller's inbox, refreshed every minute (a new circular arrives without a reload): the parent's Inbox, and the
- * unread counts on the tab, the sidebar and the bottom tabs.
+ * The caller's inbox, refreshed every minute (a new circular arrives without a reload): a parent's circulars (the Inbox,
+ * and the unread counts on the tab, the sidebar and the bottom tabs), or a staff member's notices. The console's roles
+ * read the school's sent circulars instead.
  */
 export function useInboxLoader(enabled = true): Loader {
   const source = useDataSource()
   const role = useSession((s) => s.currentRole)
-  const inbox = useApiQuery(commsKeys.inbox, () => loadInbox(), enabled && role === 'parent', 60_000)
-  return source === 'api' && enabled && role === 'parent' ? fromQuery(inbox) : READY
+  const has = enabled && role !== null && role !== 'admin' && role !== 'accountant'
+  const inbox = useApiQuery(commsKeys.inbox, () => loadInbox(), has, 60_000)
+  return source === 'api' && has ? fromQuery(inbox) : READY
 }
 
 /** /admin/communication: the circulars, the templates, the classes and sections to send to, and the calendar. */

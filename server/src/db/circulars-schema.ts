@@ -25,7 +25,9 @@ export const circulars = pgTable('circulars', {
   scheduledFor: timestamptz('scheduled_for'),
   sentAt: timestamptz('sent_at'),
   dispatchedAt: timestamptz('dispatched_at'),
+  dispatchSettledAt: timestamptz('dispatch_settled_at'),
   resentAt: timestamptz('resent_at'),
+  resendSettledAt: timestamptz('resend_settled_at'),
   batchIds: uuid('batch_ids').array().notNull().default([]),
   createdBy: uuid('created_by'),
   sentByName: text('sent_by_name').notNull(),
@@ -53,6 +55,7 @@ export const circularRecipients = pgTable('circular_recipients', {
   resentAt: timestamptz('resent_at'),
   resendBatch: uuid('resend_batch'),
   resendDispatchedAt: timestamptz('resend_dispatched_at'),
+  paidDispatchedAt: timestamptz('paid_dispatched_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 

@@ -44,7 +44,9 @@ export interface CircularRow extends Record<string, unknown> {
   scheduled_for: string | Date | null
   sent_at: string | Date | null
   dispatched_at: string | Date | null
+  dispatch_settled_at: string | Date | null
   resent_at: string | Date | null
+  resend_settled_at: string | Date | null
   batch_ids: string[]
   created_by: string | null
   sent_by_name: string
@@ -72,7 +74,8 @@ export function attachmentOf(
 
 const CIRCULAR_COLUMNS = sql`c.id, c.title, c.body, c.audience_kind, c.audience_value, c.audience_label, c.custom_phones,
   c.channels, c.template_id, t.key AS template_key, c.template_vars, c.attachment_name, c.attachment_key,
-  c.attachment_type, c.attachment_size, c.status, c.scheduled_for, c.sent_at, c.dispatched_at, c.resent_at,
+  c.attachment_type, c.attachment_size, c.status, c.scheduled_for, c.sent_at, c.dispatched_at, c.dispatch_settled_at,
+  c.resent_at, c.resend_settled_at,
   c.batch_ids, c.created_by, c.sent_by_name, c.extra_recipients, c.extra_delivered, c.extra_read`
 
 /** One circular's row (the template's key joined), or null. */
@@ -141,6 +144,13 @@ async function recipientFacts(scope: SchoolScope, circularIds: readonly string[]
   return rows
 }
 
+/** Every message, and the latest resend's, has been handed to the gateway. */
+export function isSettled(row: Pick<CircularRow, 'dispatch_settled_at' | 'resent_at' | 'resend_settled_at'>): boolean {
+  if (!row.dispatch_settled_at) return false
+  if (!row.resent_at) return true
+  return row.resend_settled_at !== null && new Date(row.resend_settled_at) >= new Date(row.resent_at)
+}
+
 /** Figures for some sent circulars, by id. */
 async function statsFor(scope: SchoolScope, rows: readonly CircularRow[]): Promise<Map<string, CircularStats>> {
   const sent = rows.filter((r) => r.status === 'sent')
@@ -176,6 +186,7 @@ async function statsFor(scope: SchoolScope, rows: readonly CircularRow[]): Promi
       whatsapp: b?.whatsapp ?? 0,
       sms: b?.sms ?? 0,
       billedPaise: Number(b?.billed ?? 0),
+      settled: isSettled(row),
     })
   }
   return stats

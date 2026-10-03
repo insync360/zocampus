@@ -45,6 +45,7 @@ export async function estimateReach(
     sms: estimate.sending.sms,
     notReached: Object.values(estimate.held).reduce((n, x) => n + (x ?? 0), 0),
     estimatedPaise: estimate.billedPaise,
+    estimatedByChannel: { whatsapp: estimate.billedByChannel.whatsapp, sms: estimate.billedByChannel.sms },
     perMessagePaise: estimate.perMessagePaise,
   }
 }

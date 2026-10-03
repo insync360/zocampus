@@ -5,6 +5,8 @@ import { useCommsActions } from '@/data/comms/actions'
 import { useSendCircularLoader } from '@/data/comms/loaders'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
+import { audienceSpecOf, useCircularEstimate } from '@/data/comms/audience'
+import { formatINRPaise } from '@/lib/format'
 import { useT, type Key } from '@/i18n'
 import { SidePanel, toast } from '@/components/app'
 import { Input } from '@/components/ui/input'
@@ -42,6 +44,13 @@ export function SendCircularPanel({ open, onOpenChange, sentBy }: { open: boolea
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [tried, setTried] = useState(false)
+  // Prompt 22: what it will bill, before it goes (the gateway's own estimate; push and the app are free).
+  const estimate = useCircularEstimate(fromApi && open ? audienceSpecOf(audience) : null, ['push', 'whatsapp'], title)
+  const costLine = estimate.reach
+    ? estimate.reach.estimatedPaise > 0
+      ? t('circular.cost', { cost: formatINRPaise(estimate.reach.estimatedPaise / 100) })
+      : t('circular.costFree')
+    : ''
   const titleError = tried && !title.trim() ? t('circular.titleError') : undefined
   const bodyError = tried && !body.trim() ? t('circular.bodyError') : undefined
 
@@ -103,6 +112,7 @@ export function SendCircularPanel({ open, onOpenChange, sentBy }: { open: boolea
             </SelectContent>
           </Select>
         </Field>
+        {costLine && <p className="-mt-3 text-xs text-ink3">{costLine}</p>}
         <Field label={t('circular.titleLabel')} htmlFor="circular-title" error={titleError}>
           <Input id="circular-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('circular.titlePlaceholder')} aria-invalid={Boolean(titleError)} />
         </Field>

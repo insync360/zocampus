@@ -108,6 +108,8 @@ export interface CircularReach {
   notReached: number
   /** The billed estimate in paise: the provider's quote plus the school's markup, per message (Prompt 21). */
   estimatedPaise: number
+  /** The same, by channel (they add up to estimatedPaise). */
+  estimatedByChannel: { whatsapp: number; sms: number }
   /** What one message bills on each paid channel now (paise), or null when the school has the channel off. */
   perMessagePaise: { whatsapp: number | null; sms: number | null }
 }
@@ -136,6 +138,11 @@ export interface CircularStats {
   sms: number
   /** What the paid messages billed the school (paise), from message_log. */
   billedPaise: number
+  /**
+   * Every message (and the latest resend's) has been handed to the gateway. Until then the figures are still moving,
+   * and "Resend to failed" waits (it would otherwise text people whose message is on its way).
+   */
+  settled: boolean
 }
 
 /** A circular in the console (Sent, the dashboard). */
@@ -318,12 +325,14 @@ export interface CalendarEventBody {
 /** The circular audience that hears about a calendar event (null: nobody, e.g. a staff event). */
 export function eventNoticeAudience(audience: string): CircularAudience | null {
   if (audience === 'Whole school' || audience === 'All parents') return { kind: 'all_parents' }
-  const cls = /^Class (\w{1,10}) parents$/.exec(audience)
+  const cls = /^Class ([A-Za-z0-9]{1,10}) parents$/.exec(audience)
   if (cls) return { kind: 'class', className: cls[1]! }
   return null
 }
 
 /** Whether a calendar audience is one the console offers. */
 export function isCalendarAudience(audience: string): boolean {
-  return (CALENDAR_AUDIENCES as readonly string[]).includes(audience) || /^Class \w{1,10} parents$/.test(audience)
+  return (
+    (CALENDAR_AUDIENCES as readonly string[]).includes(audience) || /^Class [A-Za-z0-9]{1,10} parents$/.test(audience)
+  )
 }

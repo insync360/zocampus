@@ -96,7 +96,7 @@ const circular = (over: Partial<ApiCircular> = {}): ApiCircular => ({
   attachment: null,
   templateId: null,
   templateVars: {},
-  stats: { recipients: 290, delivered: 280, read: 120, failed: 10, failedAtSend: 10, resent: false, whatsapp: 200, sms: 0, billedPaise: 6000 },
+  stats: { recipients: 290, delivered: 280, read: 120, failed: 10, failedAtSend: 10, resent: false, whatsapp: 200, sms: 0, billedPaise: 6000, settled: true },
   expectedRecipients: null,
   ...over,
 })

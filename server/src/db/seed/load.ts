@@ -695,6 +695,7 @@ export async function loadSchool(
             sentAt: at(c.sentAt),
             // Seeded history: nothing is left to hand to the gateway.
             dispatchedAt: at(c.sentAt),
+            dispatchSettledAt: at(c.sentAt),
             batchIds: [],
             createdBy: null,
             sentByName: c.sentBy,

@@ -363,6 +363,8 @@ export class MessageGateway {
     sample?: OutboundMessage,
   ): Promise<{
     billedPaise: number
+    /** The billed estimate by the channel the messages would go on (paise). */
+    billedByChannel: Record<MessageChannel, number>
     /** Messages that would go, by the channel they would really go on. */
     sending: Record<MessageChannel, number>
     /** Messages that would not go (suppressed or failed), by status. */
@@ -385,10 +387,12 @@ export class MessageGateway {
       number
     >
     const held: Partial<Record<MessageStatus, number>> = {}
+    const billedByChannel = { ...sending }
     let billed = 0
     for (const p of plan) {
       if (p.status === 'send') {
         sending[p.message.channel]++
+        billedByChannel[p.message.channel] += p.estimatePaise ?? 0
         billed += p.estimatePaise ?? 0
       } else {
         held[p.status] = (held[p.status] ?? 0) + 1
@@ -410,6 +414,7 @@ export class MessageGateway {
     }
     return {
       billedPaise: billed,
+      billedByChannel,
       sending,
       held,
       perMessagePaise: { sms: priceOn('sms'), whatsapp: priceOn('whatsapp') },

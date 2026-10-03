@@ -6,7 +6,10 @@
 --    label people read), its channels (push always; WhatsApp and SMS optional), an optional attachment in the private
 --    file store (the key is made by the API from the upload, never taken from a request), the message template it was
 --    written from with its fixed values (so parents can "Translate" it), and its lifecycle: scheduled (a pg-boss job
---    sends it at scheduled_for), sent, or cancelled. dispatched_at: its paid messages and pushes were handed to the
+--    sends it at scheduled_for), sent, or cancelled. dispatch_settled_at: every paid message and push has been handed
+--    to the gateway (each recipient's paid message is claimed once, circular_recipients.paid_dispatched_at, so a
+--    retried job finishes the rest and never sends twice); resend_settled_at: the latest resend has been, too ("Resend to
+--    failed" waits for both). dispatched_at: its paid messages and pushes were first handed to the
 --    gateway (claimed once, so a retried job never sends twice). batch_ids: the message_log batches it went out in
 --    (the first send, then each resend), which the delivered figures are read from. custom_phones: a custom list's
 --    numbers, kept until it is sent. extra_*: the demo seed's whole-school figures for families outside its sample
@@ -60,7 +63,9 @@ CREATE TABLE circulars (
   scheduled_for timestamptz,
   sent_at timestamptz,
   dispatched_at timestamptz,
+  dispatch_settled_at timestamptz,
   resent_at timestamptz,
+  resend_settled_at timestamptz,
   batch_ids uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality(batch_ids) <= 50),
   -- The account that composed it (no foreign key: users are platform-level and the row outlives an account); the name
   -- people see ("Meera Nair", "Office").
@@ -80,7 +85,8 @@ CREATE TABLE circulars (
   CHECK (audience_kind IN ('all_parents', 'all_staff', 'custom') OR audience_value IS NOT NULL),
   CHECK (status <> 'scheduled' OR scheduled_for IS NOT NULL),
   CHECK ((status = 'sent') = (sent_at IS NOT NULL)),
-  CHECK (dispatched_at IS NULL OR status = 'sent')
+  CHECK (dispatched_at IS NULL OR status = 'sent'),
+  CHECK (dispatch_settled_at IS NULL OR dispatched_at IS NOT NULL)
 );
 -- Sent, newest first (the console's list), and what is waiting to go.
 CREATE INDEX circulars_sent_idx ON circulars (school_id, sent_at DESC, id DESC) WHERE status = 'sent';
@@ -112,6 +118,8 @@ CREATE TABLE circular_recipients (
   resent_at timestamptz,
   resend_batch uuid,
   resend_dispatched_at timestamptz,
+  -- Its first paid message was handed to the gateway (claimed once per recipient).
+  paid_dispatched_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
   FOREIGN KEY (school_id, circular_id) REFERENCES circulars (school_id, id),
@@ -172,9 +180,10 @@ SELECT enable_school_isolation('calendar_events', ARRAY['select', 'insert', 'del
 GRANT SELECT, INSERT, DELETE ON circulars, circular_recipients, calendar_events TO app_user;
 -- What changes after a circular is written: sending it (or cancelling a scheduled one), the dispatch claim, a resend
 -- and its batch. The text, audience and attachment never change.
-GRANT UPDATE (status, sent_at, dispatched_at, resent_at, batch_ids, sent_by_name, created_by) ON circulars TO app_user;
+GRANT UPDATE (status, sent_at, dispatched_at, dispatch_settled_at, resent_at, resend_settled_at, batch_ids)
+  ON circulars TO app_user;
 -- A recipient is opened (read_at), or resent to (its batch and claim, and the number it went to).
-GRANT UPDATE (read_at, resent_at, resend_batch, resend_dispatched_at, recipient_hash, channel)
+GRANT UPDATE (read_at, resent_at, resend_batch, resend_dispatched_at, paid_dispatched_at, recipient_hash, channel)
   ON circular_recipients TO app_user;
 GRANT SELECT ON circulars, circular_recipients, calendar_events TO platform_app;
 

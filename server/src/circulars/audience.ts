@@ -76,7 +76,7 @@ function sectionFilter(audience: CircularAudience) {
       return sql`cl.name = ${audience.className} AND sec.name = ${audience.sectionName}`
     case 'class_range':
       // Numbered classes ("6" to "10"): by number, so "10" sorts after "9".
-      return sql`cl.name ~ '^[0-9]{1,2}$' AND cl.name::int BETWEEN ${Number(audience.from)} AND ${Number(audience.to)}`
+      return sql`(CASE WHEN cl.name ~ '^[0-9]{1,2}$' THEN cl.name::int END) BETWEEN ${Number(audience.from)} AND ${Number(audience.to)}`
     default:
       return sql`FALSE`
   }
@@ -155,9 +155,16 @@ function oneCopyPerPerson(rows: GuardianRow[]): GuardianRow[] {
 export async function resolveAudience(
   scope: SchoolScope,
   audience: CircularAudience,
-  channels: readonly CircularChannel[],
+  chosen: readonly CircularChannel[],
 ): Promise<ResolvedAudience> {
   const value = await checkAudience(scope, audience)
+  // Only the paid channels the school has: with WhatsApp off, a parent on WhatsApp gets the SMS fallback (if chosen)
+  // rather than a message the gateway would turn away.
+  const { rows: school } = await scope.tx.execute<{ messaging_channels: string[] | null }>(
+    sql`SELECT messaging_channels FROM schools WHERE id = ${scope.schoolId}`,
+  )
+  const on = new Set(school[0]?.messaging_channels ?? [])
+  const channels = chosen.filter((c) => c === 'push' || on.has(c))
   const label = audienceLabel(audience)
 
   if (audience.kind === 'all_staff') {

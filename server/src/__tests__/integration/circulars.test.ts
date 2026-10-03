@@ -692,6 +692,141 @@ describe('the calendar on the one holiday list (COM-7)', () => {
   })
 })
 
+describe('review fixes: sending twice, channels the school has, partial dispatches, lost audiences', () => {
+  /** A circular written in the API's transaction but not yet dispatched (the job hasn't run). */
+  const written = (
+    title: string,
+    channels: ('push' | 'whatsapp' | 'sms')[],
+    audience = { kind: 'class', className: '1' } as const,
+  ) =>
+    withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      createCircular(
+        scope,
+        { ...writeDepsOf(), enqueue: recordingEnqueue([]) },
+        { title, body: 'x', audience, channels },
+        { userId: parentUserId, name: 'Office' },
+      ),
+    )
+
+  it('refuses "Resend to failed" while the circular is still being sent, so nobody is texted twice', async () => {
+    await setMessaging(['sms'], 1_000_000)
+    const { row } = await written('Not yet sent', ['push', 'sms'])
+    const admin = await p.as('admin')
+    expect((await stats(row.id)).settled).toBe(false)
+    const early = await admin.post(`/api/v1/circulars/${row.id}/resend`, {}, key())
+    expect(early.status).toBe(409)
+    // Once it has gone, the SMS reached them: nothing is left to resend, and each was texted once.
+    p.h.runtime.deps.messaging.outbox!.clear()
+    await dispatchCircular(circularDepsOf(), p.h.a.id, row.id)
+    expect((await stats(row.id)).settled).toBe(true)
+    expect((await admin.post(`/api/v1/circulars/${row.id}/resend`, {}, key())).status).toBe(409)
+    const texts = p.h.runtime.deps.messaging
+      .outbox!.list()
+      .filter((m) => m.channel === 'sms')
+      .map((m) => m.to)
+    expect(new Set(texts).size).toBe(texts.length)
+    await setMessaging([], 0)
+  })
+
+  it('a school with WhatsApp off sends its WhatsApp parents the SMS fallback', async () => {
+    await setMessaging(['sms'], 1_000_000)
+    const reach = await (
+      await p.as('admin')
+    ).post<CircularReach>('/api/v1/circulars/estimate', {
+      audience: { kind: 'class', className: '1' },
+      channels: ['push', 'whatsapp', 'sms'],
+    })
+    // Class 1: two fathers on WhatsApp and two mothers without: all four by SMS, none on WhatsApp.
+    expect(reach.body).toMatchObject({ whatsapp: 0, sms: 4, notReached: 0 })
+    await setMessaging([], 0)
+  })
+
+  it('a dispatch that fails part-way finishes the rest on retry, sending nobody twice', async () => {
+    await setMessaging(['sms'], 1_000_000)
+    const { row } = await written('Retry me', ['push', 'sms'])
+    let calls = 0
+    const sent: string[] = []
+    const flaky = new MessageGateway({
+      db: p.h.appDb,
+      transport: pricedTransport(0, sent),
+      channelTransports: { sms: pricedTransport(0, sent) },
+      log: p.h.runtime.deps.log,
+      now: () => p.h.runtime.clock.now(),
+      recipientKey: p.h.runtime.deps.messaging.recipientKey,
+    })
+    const realDispatch = flaky.dispatch.bind(flaky)
+    flaky.dispatch = (async (messages, options) => {
+      calls++
+      if (calls === 1) throw new Error('gateway down')
+      return realDispatch(messages, options)
+    }) as MessageGateway['dispatch']
+    const deps: CircularDeps = { ...circularDepsOf(), gateway: flaky }
+    await expect(dispatchCircular(deps, p.h.a.id, row.id)).rejects.toThrow('gateway down')
+    expect((await stats(row.id)).settled).toBe(false)
+    // The gateway refused before sending: the batch was given back, and the retry sends it, once each.
+    const retry = await dispatchCircular(deps, p.h.a.id, row.id)
+    expect(retry).toMatchObject({ messages: 4, delivered: 4 })
+    // Four SMS, one each (the parent's device also got its push).
+    const texts = sent.filter((m) => m.startsWith('sms:'))
+    expect(texts).toHaveLength(4)
+    expect(new Set(texts).size).toBe(4)
+    expect((await stats(row.id)).settled).toBe(true)
+    expect(await dispatchCircular(deps, p.h.a.id, row.id)).toEqual({ skipped: 'already_dispatched' })
+    await setMessaging([], 0)
+  })
+
+  it('a scheduled circular whose section is gone by its time is cancelled, not retried for ever', async () => {
+    const yearId = (
+      await one<{ id: string }>('SELECT id FROM academic_years WHERE school_id = $1 AND is_current', [p.h.a.id])
+    ).id
+    const classId = uuidv7()
+    const sectionId = uuidv7()
+    await pool().query(`INSERT INTO classes (id, school_id, name, sort_order) VALUES ($1, $2, 'LKG', 0)`, [
+      classId,
+      p.h.a.id,
+    ])
+    await pool().query(
+      `INSERT INTO sections (id, school_id, academic_year_id, class_id, name) VALUES ($1, $2, $3, $4, 'Z')`,
+      [sectionId, p.h.a.id, yearId, classId],
+    )
+    const now = p.h.runtime.clock.now()
+    const at = new Date(now.getTime() + 3600_000)
+    const { row } = await withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      createCircular(
+        scope,
+        { ...writeDepsOf(), enqueue: recordingEnqueue([]) },
+        {
+          title: 'LKG-Z',
+          body: 'x',
+          audience: { kind: 'section', className: 'LKG', sectionName: 'Z' },
+          channels: ['push'],
+          scheduledFor: at.toISOString(),
+        },
+        { userId: parentUserId, name: 'Office' },
+      ),
+    )
+    // A class range still works with a class that isn't a number in the school.
+    const range = await (
+      await p.as('admin')
+    ).post<CircularReach>('/api/v1/circulars/estimate', {
+      audience: { kind: 'class_range', from: '1', to: '2' },
+      channels: ['push'],
+    })
+    expect(range.status, JSON.stringify(range.body)).toBe(200)
+    await pool().query('DELETE FROM sections WHERE id = $1', [sectionId])
+    p.h.runtime.clock.set(at)
+    try {
+      const deps = { ...circularDepsOf(), files: p.h.runtime.deps.files, enqueue: recordingEnqueue([]) }
+      expect(await runCircularJob(deps, p.h.a.id, row.id)).toEqual({ skipped: 'unsendable' })
+      expect((await one<{ status: string }>('SELECT status FROM circulars WHERE id = $1', [row.id])).status).toBe(
+        'cancelled',
+      )
+    } finally {
+      p.h.runtime.clock.set(now)
+    }
+  })
+})
+
 describe('school B never reaches school A’s circulars', () => {
   it('reads, recipients, sends, cancels, resends and read receipts all answer 404 for another school’s circular', async () => {
     const c = await send(await p.as('admin'), { title: 'School A only', audience: { kind: 'all_parents' } })

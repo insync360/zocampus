@@ -34,8 +34,11 @@ export function CircularsTab({ child }: { child: Student }) {
 
   function markRead(a: Announcement) {
     // Prompt 22: an API session records the read on the server (the school's read figure, the bell); a failure only
-    // means it stays unread, so it is shown quietly.
-    markAnnouncementRead(a.id).catch((error: unknown) => toast.error(actionErrorMessage(error)))
+    // means it stays unread (and may be tried again).
+    markAnnouncementRead(a.id).catch((error: unknown) => {
+      readOnArrival.delete(a.id)
+      toast.error(actionErrorMessage(error))
+    })
   }
 
   function open(a: Announcement) {
