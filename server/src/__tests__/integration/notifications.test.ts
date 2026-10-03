@@ -15,8 +15,11 @@ import { MessageGateway } from '../../messaging/gateway'
 import { DeliveryGoneError, type Transmission, type Transport } from '../../messaging/transports'
 import { MemoryAbsenceSource } from '../../notifications/absence-source'
 import { enqueueAbsentAlert, runAbsentAlert } from '../../notifications/absent-alert'
-import { pushNotifications } from '../../notifications/push'
+import { pushNotifications, PushRetryError } from '../../notifications/push'
+import { MAX_DEVICES_PER_PERSON } from '../../notifications/store'
+import { deleteExpiredAuth } from '../../auth/cleanup'
 import { uuidv7 } from '../../lib/uuid'
+import { TEST_NOW } from '../helpers'
 import { Browser, createAuthHarness, lastCode, type Harness } from './auth-harness'
 import { messageLog, setState, setWhitelist } from './platform-harness'
 
@@ -49,6 +52,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   h.runtime.deps.auth.outbox?.clear()
+  h.runtime.clock.set(TEST_NOW)
   // Superuser: each test starts with no items, devices or log rows, every school live with no whitelist.
   await h.db.pool.query('DELETE FROM notifications')
   await h.db.pool.query('DELETE FROM push_subscriptions')
@@ -220,6 +224,72 @@ describe('push subscriptions', () => {
     expect((await parent.post('/api/v1/auth/sign-out')).status).toBe(200)
     const left = await h.db.pool.query('SELECT endpoint FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint])
     expect(left.rows).toEqual([])
+  })
+})
+
+describe('push subscriptions: takeover, limits and clean-up', () => {
+  it('the same browser (same keys) moves to whoever signs in on it; another person’s endpoint alone is refused', async () => {
+    const { guardians } = await family(d.id, 14)
+    const first = await signInParent('push-d', guardians[0]!.phone)
+    const second = await signInParent('push-d', guardians[1]!.phone)
+    const sub = device()
+    expect((await first.post('/api/v1/push/subscriptions', sub, idem())).status).toBe(201)
+    // Knowing the endpoint isn't enough: different keys are someone else's browser.
+    const stolen = await second.post('/api/v1/push/subscriptions', { ...sub, keys: device().keys }, idem())
+    expect(stolen.status).toBe(409)
+    const owner = async () =>
+      (await h.db.pool.query('SELECT user_id FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint])).rows[0]
+        ?.user_id
+    expect(await owner()).toBe(await userIdOf(guardians[0]!.phone))
+    // The same browser (same keys), now signed in as the other parent: it moves.
+    expect((await second.post('/api/v1/push/subscriptions', sub, idem())).status).toBe(201)
+    expect(await owner()).toBe(await userIdOf(guardians[1]!.phone))
+  })
+
+  it(`keeps a person's newest ${MAX_DEVICES_PER_PERSON} devices`, async () => {
+    const { guardians } = await family(d.id, 15)
+    const parent = await signInParent('push-d', guardians[0]!.phone)
+    for (let i = 0; i < MAX_DEVICES_PER_PERSON + 2; i++) {
+      h.runtime.clock.set(new Date(Date.parse('2026-09-10T03:00:00Z') + i * 1000))
+      expect((await parent.post('/api/v1/push/subscriptions', device(), idem())).status).toBe(201)
+    }
+    const userId = await userIdOf(guardians[0]!.phone)
+    const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM push_subscriptions WHERE user_id = $1', [
+      userId,
+    ])
+    expect(rows[0].n).toBe(MAX_DEVICES_PER_PERSON)
+  })
+
+  it('a person’s devices are invisible to another person’s transactions (database policy)', async () => {
+    const { guardians } = await family(d.id, 16)
+    const parent = await signInParent('push-d', guardians[0]!.phone)
+    await parent.post('/api/v1/push/subscriptions', device(), idem())
+    const other = await userIdOf(h.phoneA)
+    await withSchool(
+      h.appDb,
+      d.id,
+      async ({ tx }) => {
+        expect((await tx.execute(sql`SELECT id FROM push_subscriptions`)).rows).toEqual([])
+        expect((await tx.execute(sql`DELETE FROM push_subscriptions`)).rowCount).toBe(0)
+      },
+      { userId: other, role: 'parent' },
+    )
+    expect((await h.db.pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(1)
+  })
+
+  it('the hourly auth clean-up deleting an ended session deletes its devices (as app_user, through the cascade)', async () => {
+    const { guardians } = await family(d.id, 17)
+    const parent = await signInParent('push-d', guardians[0]!.phone)
+    const sub = device()
+    await parent.post('/api/v1/push/subscriptions', sub, idem())
+    await h.db.pool.query(
+      `UPDATE sessions SET revoked_at = '2020-01-01' WHERE id = (SELECT session_id FROM push_subscriptions WHERE endpoint = $1)`,
+      [sub.endpoint],
+    )
+    await deleteExpiredAuth(h.appDb, h.runtime.clock.now())
+    expect(
+      (await h.db.pool.query('SELECT 1 FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint])).rows,
+    ).toEqual([])
   })
 })
 
@@ -453,17 +523,47 @@ describe('the absent alert', () => {
     await parent.post('/api/v1/push/subscriptions', device(), idem())
     const registerId = uuidv7()
     absences.set(d.id, registerId, { date: '2026-09-10', studentIds: [fam.studentId] })
-    const failing = new MessageGateway({
+    // The gateway can't read the school (a crash stand-in): the job fails after writing the item.
+    const broken = { ...pushDeps(), gateway: { dispatch: () => Promise.reject(new Error('down')) } as never }
+    await expect(runAbsentAlert(broken, d.id, registerId)).rejects.toThrow('down')
+    expect(pushOutbox()).toHaveLength(0)
+    // The item was written the first time (notified 0 now), and is pushed now.
+    expect(await runAbsentAlert(pushDeps(), d.id, registerId)).toMatchObject({ notified: 0, items: 1, delivered: 1 })
+    expect(pushOutbox()).toHaveLength(1)
+  })
+
+  it('a push service error leaves the item to push again: the job fails and its retry delivers it', async () => {
+    const fam = await family(d.id, 18)
+    const parent = await signInParent('push-d', fam.guardians[0]!.phone)
+    await parent.post('/api/v1/push/subscriptions', device(), idem())
+    const registerId = uuidv7()
+    absences.set(d.id, registerId, { date: '2026-09-10', studentIds: [fam.studentId] })
+    const down = new MessageGateway({
       db: h.appDb,
       transport: { transmit: async () => undefined },
+      channelTransports: { push: { transmit: async () => Promise.reject(new Error('web push failed (503)')) } },
       log: h.runtime.deps.log,
       now: () => h.runtime.clock.now(),
     })
-    // The gateway can't read the school (a crash stand-in): the job fails after writing the item.
-    const broken = { ...pushDeps(failing), gateway: { dispatch: () => Promise.reject(new Error('down')) } as never }
-    await expect(runAbsentAlert(broken, d.id, registerId)).rejects.toThrow('down')
-    expect(pushOutbox()).toHaveLength(0)
-    expect(await runAbsentAlert(pushDeps(), d.id, registerId)).toMatchObject({ notified: 1, delivered: 1 })
+    await expect(runAbsentAlert(pushDeps(down), d.id, registerId)).rejects.toBeInstanceOf(PushRetryError)
+    const pending = await h.db.pool.query('SELECT pushed_at FROM notifications')
+    expect(pending.rows).toEqual([{ pushed_at: null }])
+    expect(await runAbsentAlert(pushDeps(), d.id, registerId)).toMatchObject({ notified: 0, items: 1, delivered: 1 })
+    expect(pushOutbox()).toHaveLength(1)
+  })
+
+  it('two runs at once push each item once', async () => {
+    const fam = await family(d.id, 19)
+    const parent = await signInParent('push-d', fam.guardians[0]!.phone)
+    await parent.post('/api/v1/push/subscriptions', device(), idem())
+    const registerId = uuidv7()
+    absences.set(d.id, registerId, { date: '2026-09-10', studentIds: [fam.studentId] })
+    await runAbsentAlert(pushDeps(), d.id, registerId).catch(() => undefined)
+    h.runtime.deps.auth.outbox?.clear()
+    await h.db.pool.query('UPDATE notifications SET pushed_at = NULL')
+    const ids = (await h.db.pool.query<{ id: string }>('SELECT id FROM notifications')).rows.map((r) => r.id)
+    const runs = await Promise.all([1, 2, 3].map(() => pushNotifications(pushDeps(), d.id, ids)))
+    expect(runs.reduce((n, r) => n + r.messages, 0)).toBe(1)
     expect(pushOutbox()).toHaveLength(1)
   })
 

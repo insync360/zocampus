@@ -15,12 +15,15 @@ export interface ParentAccount {
  * account by phone (as GET /me finds a parent's children); a guardian who has never signed in has no account, and no
  * bell or device to notify yet.
  */
-export async function parentAccountsByPhone({ tx }: SchoolScope, phones: readonly string[]): Promise<ParentAccount[]> {
+export async function parentAccountsByPhone(
+  { tx, schoolId }: SchoolScope,
+  phones: readonly string[],
+): Promise<ParentAccount[]> {
   if (!phones.length) return []
   const { rows } = await tx.execute<{ id: string; phone: string; email: string | null }>(sql`
     SELECT DISTINCT u.id, u.phone, u.email
       FROM users u
-      JOIN user_roles ur ON ur.user_id = u.id AND ur.role = 'parent'
+      JOIN user_roles ur ON ur.user_id = u.id AND ur.role = 'parent' AND ur.school_id = ${schoolId}
      WHERE u.phone = ANY(${sql.param([...phones])}::text[]) AND u.disabled_at IS NULL`)
   return rows.map((r) => ({ userId: r.id, phone: r.phone, email: r.email }))
 }

@@ -894,14 +894,14 @@ profile reads and saves the `schools` row and `settings.profile`. Both audited (
 Contract: `shared/notifications.ts`. Code: `src/notifications/` (queries, the push sender, the absent alert),
 `src/routes/notifications.ts`, `src/auth/push-recipients.ts` (the identity-table reads), migration 0014.
 
-| Endpoint (`/api/v1`, anyone signed in, for themselves)         | What                                                                              |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `GET /notifications?limit=1..50&cursor=`                       | the person's items, newest first (keyset pages), with `unread`                    |
-| `GET /notifications/unread-count`                              | `{ unread }`                                                                      |
-| `POST /notifications/:id/read`, `POST /notifications/read-all` | mark read (idempotent; another person's id is a 404)                              |
-| `GET /push/config`                                             | `{ publicKey }`: the VAPID public key, or `null` when this server has no push     |
-| `POST /push/subscriptions`                                     | this device's `PushSubscription.toJSON()`, for the person and their session (201) |
-| `POST /push/subscriptions/remove`                              | `{ endpoint }`: unsubscribe this device (only the person's own)                   |
+| Endpoint (`/api/v1`, anyone signed in, for themselves)         | What                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /notifications?limit=1..50&cursor=`                       | the person's items, newest first (keyset pages), with `unread`                                                                                                                                                                                                     |
+| `GET /notifications/unread-count`                              | `{ unread }`                                                                                                                                                                                                                                                       |
+| `POST /notifications/:id/read`, `POST /notifications/read-all` | mark read (idempotent; another person's id is a 404)                                                                                                                                                                                                               |
+| `GET /push/config`                                             | `{ publicKey }`: the VAPID public key, or `null` when this server has no push                                                                                                                                                                                      |
+| `POST /push/subscriptions`                                     | this device's `PushSubscription.toJSON()`, for the person and their session (201). The same browser (same keys) moves to whoever signs in on it; another person's endpoint with other keys is a 409. 20 an hour per person; a person keeps their newest 10 devices |
+| `POST /push/subscriptions/remove`                              | `{ endpoint }`: unsubscribe this device (only the person's own)                                                                                                                                                                                                    |
 
 - **Tables.** `notifications`: one row per person (`title_key` + `title_vars` translated by the reader, `params` ids, an
   app-path `link`, `module`, the person's `language` for the push, `read_at`, `pushed_at`, and a `dedupe_key` unique per
@@ -921,8 +921,13 @@ Contract: `shared/notifications.ts`. Code: `src/notifications/` (queries, the pu
 - **Who gets it.** Devices whose session is still live (active, not revoked, inside its idle and absolute limits).
   Sign-out deletes the session's devices; the hourly auth cleanup deleting an ended session deletes its devices too
   (`ON DELETE CASCADE`); a push service answering 404 or 410 deletes the device (the gateway returns it in `gone`).
-  Endpoints must be a browser push service over https (`isPushEndpoint`): the server POSTs to them, so nothing else
-  is accepted.
+  Endpoints must be one of the browsers' push service hosts over https (`isPushEndpoint`, exact hosts; the DB CHECK
+  mirrors it): the server POSTs to them, so nothing else is accepted.
+- **Delivery.** The sender claims items (`pushed_at` set in one `UPDATE ... RETURNING`, so concurrent runs never push
+  an item twice), the gateway sends pushes 8 at a time, and an item whose push failed for any reason but a dead
+  subscription is released and the job throws `PushRetryError`, so pg-boss retries just those items (a device that
+  already had it shows it once: same tag). A VAPID key rotation makes the push services answer 403 until the device
+  re-subscribes, which the app does on its next load for every device that already allowed notifications.
 
 **Absent alerts** (`src/notifications/absent-alert.ts`). The job `absent-alert` (`{ schoolId, registerId }`) reads the
 register's date and absent students through the `AbsenceSource` seam (`src/notifications/absence-source.ts`), finds

@@ -3,14 +3,16 @@
 // nothing here can reach a push service itself (messaging-boundary.test.ts).
 //
 // pushNotifications(deps, schoolId, ids):
-//   1. reads the items not pushed yet and their people's live devices (src/auth/push-recipients.ts: only devices whose
-//      session is still live), in one transaction;
+//   1. claims the items not pushed yet (sets pushed_at in one UPDATE ... RETURNING, so two runs at once never both
+//      push an item) and reads their people's live devices (src/auth/push-recipients.ts: only devices whose session
+//      is still live);
 //   2. renders each item in its person's language (shared/notifications.ts renderPush) and dispatches one push per
 //      item per device: title, one sentence and the app path, nothing else;
-//   3. marks the items pushed (a retried job never pushes them again) and deletes the subscriptions the push service
-//      said are gone (SendResult.gone: 404 or 410).
-// Between 2 and 3 a crash could push an item twice; the push carries the item's id as its tag, so the device shows
-// it once.
+//   3. deletes the subscriptions the push service said are gone (SendResult.gone: 404 or 410), and releases the items
+//      a delivery failed for otherwise (a push service error or timeout), then throws PushRetryError so the job is
+//      retried and only those items are pushed again. If the dispatch itself fails, every claim is released.
+// A retried item may reach a device that already has it; the push carries the item's id as its tag, so the device
+// shows it once.
 import { sql } from 'drizzle-orm'
 import { isNotificationKey, pushLanguageOf, renderPush, type NotificationKey } from '@shared/notifications'
 import type { MessagePurpose } from '@shared/uat'
@@ -43,6 +45,11 @@ export type PushOutcome = {
   removed: number
 }
 
+/** Some pushes failed for a reason other than a dead subscription: those items are left to push again. */
+export class PushRetryError extends Error {
+  override name = 'PushRetryError'
+}
+
 const NOTHING: PushOutcome = { items: 0, messages: 0, delivered: 0, suppressed: 0, failed: 0, removed: 0 }
 
 export async function pushNotifications(
@@ -52,6 +59,7 @@ export async function pushNotifications(
 ): Promise<PushOutcome> {
   if (!ids.length) return NOTHING
   const now = deps.clock.now()
+  const at = now.toISOString()
   const { pending, devices } = await withSchool(deps.db, schoolId, async (scope) => {
     const { rows } = await scope.tx.execute<{
       id: string
@@ -61,13 +69,20 @@ export async function pushNotifications(
       link: string
       language: string
     }>(sql`
-      SELECT id, user_id, title_key, title_vars, link, language FROM notifications
+      UPDATE notifications SET pushed_at = ${at}::timestamptz
        WHERE id = ANY(${sql.param([...ids])}::uuid[]) AND pushed_at IS NULL
-       ORDER BY created_at, id`)
+       RETURNING id, user_id, title_key, title_vars, link, language`)
     const users = [...new Set(rows.map((r) => r.user_id))]
     return { pending: rows, devices: await liveDevicesOf(scope, users, now) }
   })
   if (!pending.length) return NOTHING
+  /** Puts claimed items back to "not pushed" (only this run's claims). */
+  const release = (itemIds: string[]) =>
+    withSchool(deps.db, schoolId, ({ tx }) =>
+      tx.execute(sql`
+        UPDATE notifications SET pushed_at = NULL
+         WHERE id = ANY(${sql.param(itemIds)}::uuid[]) AND pushed_at = ${at}::timestamptz`),
+    )
 
   const byUser = new Map<string, LiveDevice[]>()
   for (const d of devices) byUser.set(d.userId, [...(byUser.get(d.userId) ?? []), d])
@@ -93,20 +108,28 @@ export async function pushNotifications(
     }
   }
 
-  const result = messages.length
-    ? await deps.gateway.dispatch(messages, { scope: { schools: [schoolId] } })
-    : { delivered: 0, suppressed: 0, failed: 0, gone: [] as string[] }
+  let result: { delivered: number; suppressed: number; failed: number; gone: string[]; failures: { tag?: string }[] }
+  try {
+    result = messages.length
+      ? await deps.gateway.dispatch(messages, { scope: { schools: [schoolId] } })
+      : { delivered: 0, suppressed: 0, failed: 0, gone: [], failures: [] }
+  } catch (error) {
+    await release(pending.map((p) => p.id))
+    throw error
+  }
 
+  const retry = [...new Set(result.failures.map((f) => f.tag).filter((t): t is string => Boolean(t)))]
   const removed = await withSchool(deps.db, schoolId, async ({ tx }) => {
-    await tx.execute(sql`
-      UPDATE notifications SET pushed_at = ${now.toISOString()}::timestamptz
-       WHERE id = ANY(${sql.param(pending.map((p) => p.id))}::uuid[]) AND pushed_at IS NULL`)
     if (!result.gone.length) return 0
     const deleted = await tx.execute(
       sql`DELETE FROM push_subscriptions WHERE id = ANY(${sql.param(result.gone)}::uuid[])`,
     )
     return deleted.rowCount ?? 0
   })
+  if (retry.length) {
+    await release(retry)
+    throw new PushRetryError(`${result.failures.length} push(es) failed; ${retry.length} item(s) left to push again`)
+  }
   return {
     items: pending.length,
     messages: messages.length,

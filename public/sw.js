@@ -100,7 +100,13 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       // An open window of the app: bring it forward and take it to the item; otherwise open one.
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin)
-      if (open) return open.focus().then((w) => (w || open).navigate(target))
+      // navigate() refuses a window this worker doesn't control: open a new one then.
+      if (open) {
+        return open
+          .focus()
+          .then((w) => (w || open).navigate(target))
+          .catch(() => self.clients.openWindow(target))
+      }
       return self.clients.openWindow(target)
     }),
   )

@@ -83,6 +83,7 @@ export async function runAbsentAlert(
       }
     }
     const keys = [...items.values()].map((i) => ({ ...i, dedupe: `absent:${register.date}:${i.studentId}` }))
+    let notified = 0
     if (keys.length) {
       const at = now.toISOString()
       const values = keys.map(
@@ -92,11 +93,13 @@ export async function runAbsentAlert(
                     ${absentAlertLink(i.studentId)}, 'att', ${pushLanguageOf(i.language)}, ${i.dedupe},
                     ${at}::timestamptz)`,
       )
-      await tx.execute(sql`
+      const inserted = await tx.execute(sql`
         INSERT INTO notifications (id, school_id, user_id, title_key, title_vars, params, link, module, language,
                                    dedupe_key, created_at)
         VALUES ${sql.join(values, sql`, `)}
         ON CONFLICT (school_id, user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`)
+      // New items only: a re-run notifies nobody again.
+      notified = inserted.rowCount ?? 0
     }
     // The items for these students and people not pushed yet: the new ones, and any an earlier run wrote but didn't
     // get to push (it failed in between).
@@ -107,7 +110,7 @@ export async function runAbsentAlert(
               ON n.user_id = k.user_id AND n.dedupe_key = k.dedupe
            WHERE n.pushed_at IS NULL`)
       : { rows: [] }
-    return { absent: studentIds.length, ids: pending.map((p) => p.id), notified: keys.length }
+    return { absent: studentIds.length, ids: pending.map((p) => p.id), notified }
   })
   if (written.skipped) return { skipped: written.skipped }
   const push = await pushNotifications(deps, schoolId, written.ids)

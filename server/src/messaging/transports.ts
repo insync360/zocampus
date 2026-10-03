@@ -128,8 +128,15 @@ export class WebPushTransport implements Transport {
     } catch (error) {
       const status = (error as { statusCode?: unknown }).statusCode
       if (status === 404 || status === 410) throw new DeliveryGoneError(`push subscription gone (${status})`)
-      // Never the endpoint or the push service's body in the error: the endpoint is the device's address.
-      throw new Error(`web push failed${typeof status === 'number' ? ` (${status})` : ''}`)
+      // Never the endpoint or the push service's body in the error (the endpoint is the device's address): the status,
+      // the size of the answer and the kind of failure are enough to tell a key mismatch (403) from an outage. A 403
+      // after a VAPID key rotation clears itself: the app re-subscribes signed-in devices with the new key on load.
+      const body = (error as { body?: unknown }).body
+      const detail = [
+        typeof status === 'number' ? String(status) : (error as { code?: unknown }).code,
+        typeof body === 'string' && body ? `${body.length}-byte answer` : undefined,
+      ].filter((x): x is string => typeof x === 'string')
+      throw new Error(`web push failed${detail.length ? ` (${detail.join(', ')})` : ''}`)
     }
   }
 }

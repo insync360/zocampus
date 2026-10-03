@@ -57,7 +57,14 @@ describe('push endpoints', () => {
       'https://10.0.0.5/x',
       'https://fcm.googleapis.com.evil.example/x',
       'https://evilfcm.googleapis.com/x',
-      'https://push.apple.com/x', // the suffix needs a host in front of it
+      'https://push.apple.com/x',
+      // Only the services' own hosts, not any subdomain of their domains.
+      'https://attacker.push.apple.com/x',
+      'https://internal.push.services.mozilla.com/x',
+      'https://evil.notify.windows.com/x',
+      'https://wns2-a.b.notify.windows.com/x',
+      'https://fcm.googleapis.com./x',
+      'https://[::1]/x',
       'https://user:pw@fcm.googleapis.com/x',
       'not a url',
       `https://fcm.googleapis.com/${'a'.repeat(1100)}`,

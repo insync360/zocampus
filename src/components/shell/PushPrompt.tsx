@@ -12,10 +12,14 @@ import {
   usePushPrompt,
 } from '@/data/notifications/device'
 
+/** Once per page load: a device with permission already is re-subscribed silently (new session, rotated key). */
+let syncedThisLoad = false
+
 /**
  * Prompt 15 (COM-2): right after a real sign-in, offer notifications on this device, once. Never on a plain page
  * load, and the browser's own permission prompt only opens when the person clicks "Turn on notifications". A device
- * that already allowed them is quietly subscribed again for the new session. Nothing in a demo (mock) session.
+ * that already allowed them is quietly subscribed again on each load of a signed-in session (never a prompt). Nothing
+ * in a demo (mock) session.
  */
 export function PushPrompt() {
   const t = useT('shell')
@@ -25,20 +29,25 @@ export function PushPrompt() {
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted'
+
   useEffect(() => {
-    if (!pending || source !== 'server' || !userId) return
+    if (source !== 'server' || !userId || !granted || (syncedThisLoad && !pending)) return
+    syncedThisLoad = true
     usePushPrompt.getState().clear()
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      void enableDevicePush({ ask: false })
-      return
-    }
+    void enableDevicePush({ ask: false })
+  }, [pending, source, userId, granted])
+
+  useEffect(() => {
+    if (!pending || source !== 'server' || !userId || granted) return
+    usePushPrompt.getState().clear()
     if (pushOfferDismissed(userId)) return
     let live = true
     void canOfferPush().then((ok) => live && ok && setVisible(true))
     return () => {
       live = false
     }
-  }, [pending, source, userId])
+  }, [pending, source, userId, granted])
 
   if (!visible || source !== 'server') return null
 

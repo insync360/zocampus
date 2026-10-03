@@ -96,16 +96,21 @@ export async function markAllRead({ tx }: SchoolScope, userId: string, now: Date
 
 // ── Push subscriptions ──────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A person's devices at one school: a new one past this many replaces their oldest. */
+export const MAX_DEVICES_PER_PERSON = 10
+
 /**
- * Saves this device's subscription for the person and their current session. The same browser subscribing again
- * (another sign-in, or another person on a shared device) takes the row over: a device belongs to whoever signed in on
- * it last, so the previous person's alerts stop reaching it.
+ * Saves this device's subscription for the person and their current session; null when the endpoint is already
+ * another person's with different keys. The same browser subscribing again (another sign-in, or another person on a
+ * shared device) takes the row over, so the previous person's alerts stop reaching it; a browser proves it is that
+ * browser by sending the same keys. Someone who only learnt another device's endpoint can't move it to themselves.
+ * Run without an actor (the takeover updates another person's row); every condition here names the person instead.
  */
 export async function saveSubscription(
   { tx, schoolId }: SchoolScope,
   input: { userId: string; sessionId: string; endpoint: string; p256dh: string; auth: string },
   now: Date,
-): Promise<{ id: string }> {
+): Promise<{ id: string } | null> {
   const at = now.toISOString()
   const { rows } = await tx.execute<{ id: string }>(sql`
     INSERT INTO push_subscriptions (id, school_id, user_id, session_id, endpoint, p256dh, auth, created_at, updated_at)
@@ -114,8 +119,18 @@ export async function saveSubscription(
     ON CONFLICT (school_id, endpoint) DO UPDATE
        SET user_id = excluded.user_id, session_id = excluded.session_id, p256dh = excluded.p256dh,
            auth = excluded.auth, updated_at = excluded.updated_at
+     WHERE push_subscriptions.user_id = excluded.user_id
+        OR (push_subscriptions.p256dh = excluded.p256dh AND push_subscriptions.auth = excluded.auth)
     RETURNING id`)
-  return { id: rows[0]!.id }
+  const row = rows[0]
+  if (!row) return null
+  // Keep the person's newest devices only: every push fans out to all of them.
+  await tx.execute(sql`
+    DELETE FROM push_subscriptions
+     WHERE user_id = ${input.userId}
+       AND id NOT IN (SELECT id FROM push_subscriptions WHERE user_id = ${input.userId}
+                       ORDER BY updated_at DESC, id DESC LIMIT ${MAX_DEVICES_PER_PERSON})`)
+  return { id: row.id }
 }
 
 /** Removes this device's subscription, only if it is the person's own. */

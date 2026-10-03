@@ -75,6 +75,15 @@ describe('WebPushTransport', () => {
     expect((error as Error).message).toBe('web push failed (500)')
   })
 
+  it('a 403 (a VAPID key mismatch after a rotation) is a failure to retry, not a dead subscription', async () => {
+    const { send } = recording(() =>
+      Promise.reject(Object.assign(new Error('Received unexpected response'), { statusCode: 403, body: 'bad jwt' })),
+    )
+    const error = await new WebPushTransport(VAPID, send).transmit(push()).catch((e: unknown) => e)
+    expect(error).not.toBeInstanceOf(DeliveryGoneError)
+    expect((error as Error).message).toBe('web push failed (403, 7-byte answer)')
+  })
+
   it('refuses anything but a push with its subscription', async () => {
     const { calls, send } = recording()
     const transport = new WebPushTransport(VAPID, send)

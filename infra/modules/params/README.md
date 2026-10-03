@@ -59,6 +59,7 @@ VAPID key is a P-256 key pair, which `random_password` can't make, so the operat
 (`npx web-push generate-vapid-keys`), sets `vapid_public_key` and `vapid_subject` in `infra/envs/<env>/terraform.tfvars`,
 and applies with the private key only in the environment: `TF_VAR_vapid_private_key=<key> terraform apply`. The
 variable is `ephemeral` and the parameter is written through `value_wo`, so the key never appears in a plan, in state,
-in tfvars or in git; with `vapid_public_key` set, a plan without it fails (a validation). Terraform writes it on create
-and when `vapid_key_version` changes: rotate by bumping the version together with a new public key (browsers subscribe
-again at their next sign-in).
+in tfvars or in git. Terraform writes it on create and when `vapid_key_version` changes, so only those applies need
+`TF_VAR_vapid_private_key` (creating the parameter without it fails in the provider). Rotate by bumping the version
+together with a new public key: until a device re-subscribes, the push service answers 403 for it, and the app
+re-subscribes every signed-in device that already allowed notifications with the new key on its next load (no prompt).

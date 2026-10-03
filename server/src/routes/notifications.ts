@@ -5,7 +5,9 @@
 //   POST /notifications/:id/read         marks one read                          → { id, readAt }; 404 if not theirs
 //   POST /notifications/read-all         marks all read                          → { updated }
 //   GET  /push/config                    the VAPID public key to subscribe with  → { publicKey } (null: no push here)
-//   POST /push/subscriptions             this device's PushSubscription          → 201 { id }
+//   POST /push/subscriptions             this device's PushSubscription          → 201 { id }; 409 if the endpoint is
+//                                        another person's with different keys; 20 an hour per person; a person keeps
+//                                        their newest 10 devices
 //   POST /push/subscriptions/remove      { endpoint }: unsubscribe this device   → { removed }
 //
 // Anyone signed in, for themselves only: the user always comes from the session, never the request, and every query
@@ -27,6 +29,7 @@ import type { SessionRow } from '../auth/sessions'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { permission } from '../http/permission'
+import { rateLimit } from '../http/rate-limit'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -109,29 +112,40 @@ export function notificationRoutes() {
     return c.json(body)
   })
 
-  r.post('/push/subscriptions', permission('signed_in'), idempotent(), validate('json', subscription), async (c) => {
-    const session = signedIn(c)
-    const input = c.req.valid('json')
-    if (!c.var.deps.messaging.pushPublicKey) {
-      throw new AppError('service_unavailable', 'Notifications to devices are not set up on this server.')
-    }
-    const body = await asPerson(c, session, async (scope) => {
-      const result = await saveSubscription(
-        scope,
-        {
-          userId: session.userId,
-          sessionId: session.id,
-          endpoint: input.endpoint,
-          p256dh: input.keys.p256dh,
-          auth: input.keys.auth,
-        },
-        c.var.deps.clock.now(),
-      )
-      await completeIdempotentIn(c, scope.tx, 201, result)
-      return result
-    })
-    return c.json(body, 201)
-  })
+  r.post(
+    '/push/subscriptions',
+    permission('signed_in'),
+    // A browser subscribes once per sign-in; this leaves room for retries and key changes, not for flooding.
+    rateLimit({ name: 'push-subscribe', limit: 20, windowSeconds: 3600, by: 'user' }),
+    idempotent(),
+    validate('json', subscription),
+    async (c) => {
+      const session = signedIn(c)
+      const input = c.req.valid('json')
+      if (!c.var.deps.messaging.pushPublicKey) {
+        throw new AppError('service_unavailable', 'Notifications to devices are not set up on this server.')
+      }
+      // Without an actor: taking over this browser's row from the person who used it before is allowed (keys match).
+      const body = await withSchool(c.var.deps.db, session.schoolId, async (scope) => {
+        const result = await saveSubscription(
+          scope,
+          {
+            userId: session.userId,
+            sessionId: session.id,
+            endpoint: input.endpoint,
+            p256dh: input.keys.p256dh,
+            auth: input.keys.auth,
+          },
+          c.var.deps.clock.now(),
+        )
+        // Another person's device (different keys): don't say more.
+        if (!result) throw new AppError('conflict', 'This device is already set up for notifications.')
+        await completeIdempotentIn(c, scope.tx, 201, result)
+        return result
+      })
+      return c.json(body, 201)
+    },
+  )
 
   r.post(
     '/push/subscriptions/remove',

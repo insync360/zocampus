@@ -118,7 +118,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
       <SuspendedBanner />
       <TestModeBanner />
       <PushPrompt />
-      {role === 'parent' && <InstallForAlerts />}
+      {role === 'parent' && source === 'server' && <InstallForAlerts />}
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

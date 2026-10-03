@@ -54,6 +54,7 @@ export default {
   nothingNew: 'Nothing new. Notices and approvals will appear here.',
   markAllRead: 'Mark all as read',
   markedRead: 'Notifications marked as read',
+  markReadFailed: 'Couldn’t mark as read. Try again.',
   viewAll: 'View all',
   unreadDot: 'Unread',
   'notice.leave': '{name} requested {type}',

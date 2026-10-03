@@ -2,8 +2,9 @@
 // registered only in production builds (staging included), so in `npm run dev` push is simply unavailable here.
 //
 // - After a sign-in (never on a plain page load) the shell offers notifications once (PushPrompt). Only the person's
-//   click asks the browser for permission. If permission was already given, the device is quietly subscribed again for
-//   the new session.
+//   click asks the browser for permission. A device that already has permission is quietly re-subscribed on each app
+//   load in a signed-in session (no prompt): after a sign-in it is tied to the new session, and after a VAPID key
+//   rotation it moves to the new key (the old subscription fails with 403 until then).
 // - Signing out unsubscribes the device here and on the server (the server also drops the session's devices itself).
 import { create } from 'zustand'
 import { notificationsApi, type NotificationsApi } from './api'
@@ -57,15 +58,18 @@ export async function enableDevicePush(
   { ask = true }: { ask?: boolean } = {},
   api: NotificationsApi = notificationsApi,
 ): Promise<EnableResult> {
+  if (!pushSupported()) return 'unavailable'
+  // Safari (iOS home-screen apps included) and Firefox honour a permission request only straight from the click, so
+  // it is made before anything else is awaited.
+  const asking = ask && Notification.permission === 'default' ? Notification.requestPermission() : null
   try {
+    const permission = asking ? await asking : Notification.permission
+    if (permission === 'denied') return 'blocked'
+    if (permission !== 'granted') return 'dismissed'
     const reg = await registration()
     if (!reg) return 'unavailable'
     const { publicKey } = await api.pushConfig()
     if (!publicKey) return 'unavailable'
-    let permission = Notification.permission
-    if (permission === 'default' && ask) permission = await Notification.requestPermission()
-    if (permission === 'denied') return 'blocked'
-    if (permission !== 'granted') return 'dismissed'
     const key = urlBase64ToUint8Array(publicKey)
     let subscription = await reg.pushManager.getSubscription()
     if (subscription && !sameKey(subscription, key)) {

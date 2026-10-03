@@ -5,7 +5,7 @@
 -- 1. push_subscriptions: one row per signed-in device that allowed notifications (the browser's PushSubscription:
 --    endpoint and keys), for one person at one school, tied to the session it was made in. Signing out deletes the
 --    session's rows, and a session that ends any other way (expired, revoked by a password reset) stops receiving at
---    once: the sender only uses rows whose session is still live (src/auth/push-devices.ts), and the hourly auth
+--    once: the sender only uses rows whose session is still live (src/auth/push-recipients.ts), and the hourly auth
 --    cleanup deleting the session deletes its rows (ON DELETE CASCADE). The endpoint is a browser push service's URL
 --    only (shared/notifications.ts isPushEndpoint, checked by the API; https here): the server POSTs to it. A device
 --    belongs to one person at a time: subscribing again from the same browser moves the row (UNIQUE (school_id,
@@ -30,7 +30,11 @@ CREATE TABLE push_subscriptions (
   user_id uuid NOT NULL REFERENCES users (id),
   -- The session the device subscribed in: its end ends the subscription (see above).
   session_id uuid NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
-  endpoint text NOT NULL CHECK (endpoint ~ '^https://[^/@[:space:]]+/' AND length(endpoint) <= 1024),
+  -- shared/notifications.ts isPushEndpoint: one of the browsers' push services, https, no user info or port.
+  endpoint text NOT NULL CHECK (
+    endpoint ~* '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|wns2-[a-z0-9]+\.notify\.windows\.com)/[!-~]*$'
+    AND length(endpoint) <= 1024
+  ),
   -- base64url, unpadded: the browser's P-256 key (65 bytes) and auth secret (16 bytes).
   p256dh text NOT NULL CHECK (p256dh ~ '^[A-Za-z0-9_-]{86,88}$'),
   auth text NOT NULL CHECK (auth ~ '^[A-Za-z0-9_-]{22,24}$'),
@@ -45,6 +49,13 @@ CREATE INDEX push_subscriptions_session_idx ON push_subscriptions (session_id);
 SELECT enable_school_isolation('push_subscriptions');
 GRANT SELECT, INSERT, UPDATE, DELETE ON push_subscriptions TO app_user;
 GRANT SELECT ON push_subscriptions TO platform_app;
+-- A person's own devices only, whenever the transaction names its actor (listing and unsubscribing do). Saving a
+-- subscription runs without an actor: the same browser signing in as someone else takes its row over, which the API
+-- allows only when the browser's keys match (src/notifications/store.ts saveSubscription).
+CREATE POLICY push_subscriptions_own_select ON push_subscriptions AS RESTRICTIVE FOR SELECT TO app_user
+  USING ((SELECT app_actor_id()) IS NULL OR user_id = (SELECT app_actor_id()));
+CREATE POLICY push_subscriptions_own_delete ON push_subscriptions AS RESTRICTIVE FOR DELETE TO app_user
+  USING ((SELECT app_actor_id()) IS NULL OR user_id = (SELECT app_actor_id()));
 
 -- ── 2. notifications ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -92,8 +103,10 @@ CREATE POLICY notifications_own_update ON notifications AS RESTRICTIVE FOR UPDAT
 -- ── 3. message_log: the absent alert ────────────────────────────────────────────────────────────────────────────────
 
 ALTER TABLE message_log DROP CONSTRAINT message_log_purpose_check;
+-- NOT VALID, then VALIDATE: the brief ACCESS EXCLUSIVE lock doesn't cover the scan of existing rows.
 ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check
-  CHECK (purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'absent_alert'));
+  CHECK (purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'absent_alert')) NOT VALID;
+ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
 -- ── 4. reset_training_sandbox: also notifications and push subscriptions ────────────────────────────────────────────
 

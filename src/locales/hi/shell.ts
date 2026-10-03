@@ -52,6 +52,7 @@ const hi: Translation<typeof en> = {
   unread: '{count} अपठित',
   allCaughtUp: 'सब पढ़ लिया',
   nothingNew: 'कुछ नया नहीं। सूचनाएँ और स्वीकृतियाँ यहाँ दिखेंगी।',
+  markReadFailed: 'पढ़ा हुआ नहीं किया जा सका। फिर कोशिश करें।',
   markAllRead: 'सभी को पढ़ा हुआ करें',
   markedRead: 'सूचनाएँ पढ़ी हुई मानी गईं',
   viewAll: 'सभी देखें',

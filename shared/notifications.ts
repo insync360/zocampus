@@ -85,13 +85,15 @@ export function absentAlertLink(studentId: string): string {
 /**
  * The browsers' push services. The server POSTs to a subscription's endpoint, so an endpoint anywhere else (an
  * internal address, the instance metadata service) is refused when it is saved: no request can be steered with it.
- * Exact hosts, or any host under a suffix that starts with a dot.
+ * Exact hosts only, plus Windows' numbered WNS hosts (wns2-<region>.notify.windows.com), so nobody can aim the server's
+ * requests at an arbitrary subdomain of a push provider. Migration 0014's CHECK on push_subscriptions.endpoint mirrors
+ * this.
  */
-export const PUSH_SERVICE_HOSTS: readonly string[] = [
+export const PUSH_SERVICE_HOSTS: readonly (string | RegExp)[] = [
   'fcm.googleapis.com', // Chrome, Edge on Android, Samsung Internet, Opera
-  '.push.services.mozilla.com', // Firefox
-  '.push.apple.com', // Safari (web.push.apple.com), iOS 16.4+ home-screen apps
-  '.notify.windows.com', // Edge on Windows
+  'updates.push.services.mozilla.com', // Firefox
+  'web.push.apple.com', // Safari, iOS 16.4+ home-screen apps
+  /^wns2-[a-z0-9]+\.notify\.windows\.com$/, // Edge on Windows
 ]
 
 export function isPushEndpoint(endpoint: string): boolean {
@@ -101,8 +103,7 @@ export function isPushEndpoint(endpoint: string): boolean {
   const match = /^https:\/\/([A-Za-z0-9.-]+)(\/[!-~]*)$/.exec(endpoint)
   if (!match) return false
   const host = match[1]!.toLowerCase()
-  if (host.startsWith('.') || host.endsWith('.') || host.includes('..')) return false
-  return PUSH_SERVICE_HOSTS.some((h) => (h.startsWith('.') ? host.endsWith(h) && host.length > h.length : host === h))
+  return PUSH_SERVICE_HOSTS.some((h) => (typeof h === 'string' ? host === h : h.test(host)))
 }
 
 /** base64url, unpadded: the P-256 public key (65 bytes → 87 characters) and the auth secret (16 bytes → 22). */

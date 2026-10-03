@@ -96,6 +96,8 @@ export interface SendResult {
   testModes: Record<string, TestMode | null>
   /** Addresses the channel says no longer exist (dead push subscriptions, by id): the sender deletes them. */
   gone: string[]
+  /** Every other failed delivery (address and push tag), so a sender can try those again later. */
+  failures: { to: string; tag: string | undefined }[]
 }
 
 interface SchoolPolicy {
@@ -125,6 +127,9 @@ function estimatedCostPaise(_message: OutboundMessage): number {
 }
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+/** Pushes in flight at once in one dispatch: each push service call may take up to its timeout. */
+const PUSH_CONCURRENCY = 8
 
 /** Rows per INSERT into message_log (9 parameters each, well under Postgres's 65,535). */
 const LOG_CHUNK = 500
@@ -187,6 +192,7 @@ export class MessageGateway {
       byStatus: Object.fromEntries(MESSAGE_STATUSES.map((s) => [s, 0])) as Record<MessageStatus, number>,
       testModes: Object.fromEntries(policies.map((p) => [p.schoolId, p.testMode])),
       gone: [],
+      failures: [],
     }
     const outcomes: { message: OutboundMessage; status: MessageStatus }[] = []
     // School messages name exactly one school (checked above). Without one, only system messages may go (the scope
@@ -205,6 +211,7 @@ export class MessageGateway {
       else if (status === 'failed') result.failed++
       else result.suppressed++
     }
+    const pushes = new Set<Promise<void>>()
     for (const original of messages) {
       // 1. The channel: a school message uses only channels the school has (system messages keep theirs).
       const routed = school ? routeMessage(original, school.channels) : { channel: original.channel, to: original.to }
@@ -237,32 +244,24 @@ export class MessageGateway {
         isPaidChannel(message.channel) &&
         !capAllows(school.capPaise, spent)
       let status: MessageStatus = overCap ? 'suppressed_cap' : 'suppressed_uat'
+      if (deliver && !overCap && message.channel === 'push') {
+        // Pushes go out PUSH_CONCURRENCY at a time (free, never capped: no running spend to keep in order). The outcome
+        // keeps the message's place in the log.
+        const slot = outcomes.length
+        outcomes.push({ message, status: 'failed' })
+        const sending: Promise<void> = this.transmitOne(message, result).then((sent) => {
+          outcomes[slot] = { message, status: sent }
+          count(sent)
+        })
+        pushes.add(sending)
+        void sending.finally(() => pushes.delete(sending))
+        if (pushes.size >= PUSH_CONCURRENCY) await Promise.race(pushes)
+        continue
+      }
       if (deliver && !overCap) {
-        try {
-          const transport = this.deps.channelTransports?.[message.channel] ?? this.deps.transport
-          await transport.transmit({
-            channel: message.channel,
-            to: message.to,
-            purpose: message.purpose,
-            code: message.code,
-            link: message.link,
-            text: message.text,
-            title: message.title,
-            tag: message.tag,
-            push: message.push,
-            schoolName: message.schoolName,
-          })
-          status = 'delivered'
-          if (school && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)) {
-            spent += estimatedCostPaise(message)
-          }
-        } catch (error) {
-          status = 'failed'
-          if (error instanceof DeliveryGoneError) result.gone.push(message.to)
-          this.deps.log[error instanceof DeliveryGoneError ? 'info' : 'error'](
-            { err: error, channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
-            'outbound message failed',
-          )
+        status = await this.transmitOne(message, result)
+        if (status === 'delivered' && school && !isSystemMessage(message.purpose) && isPaidChannel(message.channel)) {
+          spent += estimatedCostPaise(message)
         }
       } else {
         this.deps.log.info(
@@ -275,8 +274,38 @@ export class MessageGateway {
       count(status)
       outcomes.push({ message, status })
     }
+    await Promise.all(pushes)
     for (const policy of policies) await this.record(policy, outcomes, options.batchId ?? null)
     return result
+  }
+
+  /** Hands one message to its channel's transport. Never throws: a failure is logged and reported in `result`. */
+  private async transmitOne(message: OutboundMessage, result: SendResult): Promise<MessageStatus> {
+    try {
+      const transport = this.deps.channelTransports?.[message.channel] ?? this.deps.transport
+      await transport.transmit({
+        channel: message.channel,
+        to: message.to,
+        purpose: message.purpose,
+        code: message.code,
+        link: message.link,
+        text: message.text,
+        title: message.title,
+        tag: message.tag,
+        push: message.push,
+        schoolName: message.schoolName,
+      })
+      return 'delivered'
+    } catch (error) {
+      const gone = error instanceof DeliveryGoneError
+      if (gone) result.gone.push(message.to)
+      else result.failures.push({ to: message.to, tag: message.tag })
+      this.deps.log[gone ? 'info' : 'error'](
+        { err: error, channel: message.channel, recipient: maskForLog(message.to), purpose: message.purpose },
+        'outbound message failed',
+      )
+      return 'failed'
+    }
   }
 
   /** The school's policy, read as the school itself (RLS: its own row only). */

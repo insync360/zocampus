@@ -67,7 +67,7 @@ export function Notifications({ role }: { role: AppRole }) {
 
   function markRead(n: NotificationItem) {
     if (server) {
-      if (n.unread) server.markRead(n.id).catch(() => toast.error(t('push.failed')))
+      if (n.unread) server.markRead(n.id).catch(() => toast.error(t('markReadFailed')))
       return
     }
     if (n.kind === 'announcement') markAnnouncementRead(n.refId)
@@ -90,7 +90,7 @@ export function Notifications({ role }: { role: AppRole }) {
     if (server) {
       server.markAllRead().then(
         () => toast.success(t('markedRead')),
-        () => toast.error(t('push.failed')),
+        () => toast.error(t('markReadFailed')),
       )
       return
     }
