@@ -85,16 +85,39 @@ data "aws_iam_policy_document" "app" {
     }
   }
 
-  statement {
-    sid       = "FilesBucketObjects"
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${var.files_bucket_arn}/*"]
+  # Documents (Prompt 9; files_documents_only): the API signs presigned PUT and
+  # GET links and makes one signed HEAD (authorised by s3:GetObject), all on
+  # schools/<schoolId>/<students|staff>/... (server/src/storage/files.ts
+  # documentKey). Nothing else: no delete, no listing (a missing key answers
+  # 403, which the API reads as "not uploaded"). The bucket's aws/s3 KMS key
+  # lets any principal allowed to use S3 in this account encrypt and decrypt
+  # through S3, so no kms: grant is needed.
+  dynamic "statement" {
+    for_each = var.files_documents_only ? [1] : []
+    content {
+      sid       = "FilesBucketDocuments"
+      actions   = ["s3:GetObject", "s3:PutObject"]
+      resources = ["${var.files_bucket_arn}/schools/*"]
+    }
   }
 
-  statement {
-    sid       = "FilesBucketList"
-    actions   = ["s3:ListBucket"]
-    resources = [var.files_bucket_arn]
+  # Before documents: read, write and delete anywhere in the files bucket.
+  dynamic "statement" {
+    for_each = var.files_documents_only ? [] : [1]
+    content {
+      sid       = "FilesBucketObjects"
+      actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+      resources = ["${var.files_bucket_arn}/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.files_documents_only ? [] : [1]
+    content {
+      sid       = "FilesBucketList"
+      actions   = ["s3:ListBucket"]
+      resources = [var.files_bucket_arn]
+    }
   }
 
   # Sign in to Postgres as the app's own database roles with IAM tokens

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { usePeopleCache } from './peopleCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1486,7 +1487,11 @@ export const useDataStore = create<DataState>()((set, get) => ({
   reset: () => set(initial()),
 }))
 
-/** Subscribe a component to every store change. Call it once in a screen that reads live data through the '@/mock' selectors. */
+/**
+ * Subscribe a component to every store change. Call it once in a screen that reads live data through the '@/mock'
+ * selectors. It also follows the people cache (Prompt 9), which those selectors read in an API session.
+ */
 export function useLiveData() {
+  usePeopleCache()
   return useDataStore()
 }

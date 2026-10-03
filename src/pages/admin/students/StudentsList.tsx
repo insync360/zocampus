@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Award, Download, FileSpreadsheet, MessageSquare, UserPlus } from 'lucide-react'
 import { formatDate, formatNumber, parseISODate } from '@/lib/format'
-import { fullName, getGuardian, getLastRemarkDates, getStudentsBelow75, routes, schoolSections, STUDENTS_BELOW_75, TODAY_ISO, type Guardian, type Student } from '@/mock'
+import { fullName, getAllStudents, getGuardian, getSection, getLastRemarkDates, getNewStudentIds, getStudentsBelow75, routes, schoolSections, STUDENTS_BELOW_75, TODAY_ISO, type Guardian, type Student } from '@/mock'
 import { useLiveData } from '@/store'
+import { usePeopleCache } from '@/store/peopleCache'
+import { LoadGate } from '@/data/LoadGate'
+import { useStudentsListLoader } from '@/data/people/loaders'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { AddStudentPanel } from './AddStudentPanel'
@@ -27,7 +30,20 @@ const exportName = (suffix: string) => `students-${suffix}-${TODAY_ISO}.xlsx`
 
 /** /admin/students: every student on School OS, with filters, bulk actions, Add student and Import. */
 export default function StudentsList() {
+  const loader = useStudentsListLoader()
+  return (
+    <LoadGate loader={loader}>
+      <StudentsListScreen />
+    </LoadGate>
+  )
+}
+
+function StudentsListScreen() {
   const data = useLiveData()
+  // The people cache (an API session), which getAllStudents reads; the mock store otherwise.
+  const people = usePeopleCache()
+  const allStudents = getAllStudents()
+  const newStudentIds = getNewStudentIds()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   // ?filter=below75 (dashboard alert) starts with the attendance toggle on.
@@ -53,10 +69,10 @@ export default function StudentsList() {
   const lastRemarks = getLastRemarkDates()
 
   const rows: Row[] = useMemo(() => {
-    const isNew = new Set(data.newStudentIds)
-    const ordered = [...data.newStudentIds.map((id) => data.students.find((s) => s.id === id)).filter((s): s is Student => Boolean(s)), ...data.students.filter((s) => !isNew.has(s.id))]
+    const isNew = new Set(newStudentIds)
+    const ordered = [...newStudentIds.map((id) => allStudents.find((s) => s.id === id)).filter((s): s is Student => Boolean(s)), ...allStudents.filter((s) => !isNew.has(s.id))]
     return ordered.map((s) => {
-      const section = schoolSections.find((x) => x.id === s.sectionId)
+      const section = schoolSections.find((x) => x.id === s.sectionId) ?? getSection(s.sectionId)
       return {
         student: s,
         guardian: getGuardian(s.guardianIds[0]),
@@ -70,7 +86,7 @@ export default function StudentsList() {
     })
     // lastRemarks and guardians change with the store, which data covers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, withRecords])
+  }, [data, people, withRecords])
 
   const classes = [...new Set(rows.map((r) => r.className))].sort((a, b) => Number(b) - Number(a))
   const sectionLetters = [...new Set(rows.filter((r) => !filters.class || r.className === filters.class).map((r) => r.sectionName))].sort()
@@ -189,7 +205,7 @@ export default function StudentsList() {
     <>
       <PageHeader
         title="Students"
-        subtitle={`${formatNumber(data.students.length)} students in ${new Set(data.students.map((s) => s.sectionId)).size} sections on School OS`}
+        subtitle={`${formatNumber(allStudents.length)} students in ${new Set(allStudents.map((s) => s.sectionId)).size} sections on School OS`}
         module="stu"
         actions={
           <>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -7,6 +7,8 @@ import { useIsTablet } from '@/lib/responsive'
 import { fullName, getChildrenOf, getInbox, sectionLabel, type Student } from '@/mock'
 import { useLiveData, useSession, type AppRole } from '@/store'
 import { useT } from '@/i18n'
+import { useChildrenLoader } from '@/data/people/loaders'
+import { usePeopleCache } from '@/store/peopleCache'
 import { Avatar, toast } from '@/components/app'
 import {
   DropdownMenu,
@@ -200,8 +202,15 @@ export function ChildSwitcher({ collapsed = false, compact = false }: { collapse
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
   const selectChild = useSession((s) => s.selectChild)
+  // Prompt 9: an API session loads the parent's children from the API (every parent page has this switcher).
+  useChildrenLoader()
+  usePeopleCache((s) => s.childIds)
   const children = user ? getChildrenOf(user.id) : []
   const current = children.find((c) => c.id === selectedId) ?? children[0]
+  // A parent the mock doesn't know starts with no child selected: pick the first once the list arrives.
+  useEffect(() => {
+    if (current && current.id !== selectedId) selectChild(current.id)
+  }, [current, selectedId, selectChild])
   if (!current) return null
 
   const label = (s: Student) => `${s.firstName}, ${sectionLabel(s.sectionId)}`

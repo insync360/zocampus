@@ -103,6 +103,18 @@ describe('a suspended school is read-only', { timeout: 60_000 }, () => {
         'PUT /api/v1/settings/permissions',
         'POST /api/v1/auth/invites',
         'PUT /api/v1/settings/modules',
+        // Prompt 9's people writes.
+        'POST /api/v1/students',
+        'PATCH /api/v1/students/:id',
+        'PUT /api/v1/students/:id/enrolment',
+        'PATCH /api/v1/guardians/:id',
+        'POST /api/v1/students/:id/notes',
+        'PUT /api/v1/students/:id/health',
+        'POST /api/v1/students/:id/documents',
+        'POST /api/v1/students/:id/documents/:docId/complete',
+        'POST /api/v1/staff',
+        'PATCH /api/v1/staff/:id',
+        'POST /api/v1/staff/:id/documents',
       ]),
     )
     for (const route of refused) {

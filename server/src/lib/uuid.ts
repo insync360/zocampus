@@ -25,6 +25,18 @@ export function uuidv7(ms: number = Date.now()): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+let lastOrderedMs = 0
+
+/**
+ * A UUID v7 that sorts after every one this process made before: when the clock hasn't moved on (the same
+ * millisecond, or a fixed test clock) its timestamp is the previous one plus 1 ms. For ids whose order must follow the
+ * order they were issued in (document upload ids), at the cost of timestamps up to a few ms ahead under bursts.
+ */
+export function orderedUuidv7(ms: number): string {
+  lastOrderedMs = Math.max(ms, lastOrderedMs + 1)
+  return uuidv7(lastOrderedMs)
+}
+
 /** The creation time, in Unix milliseconds, of a UUID v7. */
 export function uuidv7Timestamp(id: string): number {
   return parseInt(id.replace(/-/g, '').slice(0, 12), 16)

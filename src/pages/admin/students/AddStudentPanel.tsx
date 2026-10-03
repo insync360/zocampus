@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { formatINR, formatDate, parseISODate } from '@/lib/format'
-import { ADMISSION_CLASSES, feeStructures, routes, school, schoolSections, TODAY_ISO, type Gender, type Guardian, type LineItem, type Student } from '@/mock'
-import { useDataStore } from '@/store'
+import { ADMISSION_CLASSES, feeStructures, getAllStudents, getScopedSectionIds, getSection, getStaff, routes, school, schoolSections, TODAY_ISO, type Gender, type Guardian, type LineItem, type Student } from '@/mock'
+import { useDataStore, useLiveData } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -78,8 +80,14 @@ const ageOn = (dob: string, on: string) => {
 
 /** Add student: a wide SidePanel with four validated steps. The student joins the list at the top with a "New" pill. */
 export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded?: (s: Student) => void }) {
-  const addStudent = useDataStore((s) => s.addStudent)
-  const students = useDataStore((s) => s.students)
+  useLiveData()
+  const { addStudent } = usePeopleActions()
+  const students = getAllStudents()
+  // An API session offers the sections set up on School OS (GET /v1/sections); the mock offers every section.
+  const onSchoolOs = getScopedSectionIds()
+  const [saving, setSaving] = useState(false)
+  // One key per opening of the panel: retrying a submission whose answer was lost can't add the student twice.
+  const [submissionKey, setSubmissionKey] = useState(newIdempotencyKey)
   const rules = useDataStore((s) => s.concessionRules)
   // The sibling rule is 10% of tuition up to its cap; the form offers the cap, as before.
   const siblingAmount = rules.find((r) => r.id === 'cr-sibling')?.cap ?? 0
@@ -93,6 +101,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
     setStep(0)
     setShown([false, false, false, false])
     setForm(blankForm())
+    setSubmissionKey(newIdempotencyKey())
   }, [open])
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
@@ -112,7 +121,14 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
   const net = gross - concessions.reduce((s, c) => s + c.amount, 0)
   const part = Math.round(net / 3 / 100) * 100
 
-  const sectionsOfClass = schoolSections.filter((s) => s.className === form.className)
+  // The demo's mock sections carry the class teacher's name; the API's carry the teacher's id.
+  const sectionOptions = onSchoolOs
+    ? onSchoolOs.flatMap((id) => {
+        const s = schoolSections.find((x) => x.id === id) ?? getSection(id)
+        return s ? [{ id, className: s.className, sectionName: s.sectionName, classTeacher: 'classTeacher' in s ? s.classTeacher : (getStaff(s.classTeacherId)?.name ?? '') }] : []
+      })
+    : schoolSections
+  const sectionsOfClass = sectionOptions.filter((s) => s.className === form.className)
   const route = routes.find((r) => r.id === form.routeId)
   const nextRoll = 1 + students.filter((s) => s.sectionId === form.sectionId).reduce((m, s) => Math.max(m, s.rollNo), 0)
 
@@ -149,34 +165,44 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
   const err = (i: number, key: string) => (shown[i] ? errors[i][key] : '')
   const stepValid = (i: number) => Object.values(errors[i]).every((e) => !e)
 
-  function next() {
+  async function next() {
     setShown((s) => s.map((v, i) => (i === step ? true : v)))
     if (!stepValid(step)) return
     if (step < STEPS.length - 1) {
       setStep(step + 1)
       return
     }
-    const student = addStudent({
-      firstName: form.firstName,
-      lastName: form.lastName,
-      dob: form.dob,
-      gender: form.gender as Gender,
-      house: form.house,
-      apaarId: digits(form.apaarId) || undefined,
-      sectionId: form.sectionId,
-      routeId: form.routeId === 'none' ? undefined : form.routeId,
-      stopName: form.routeId === 'none' ? undefined : form.stopName,
-      guardians: form.guardians.slice(0, form.secondGuardian ? 2 : 1).map((g) => ({
-        name: g.name.trim(),
-        relation: g.relation,
-        phone: `+91 ${digits(g.phone).slice(0, 5)} ${digits(g.phone).slice(5)}`,
-        email: g.email.trim() || undefined,
-        language: g.language,
-        hasWhatsApp: g.hasWhatsApp,
-      })),
-      concessions,
-    })
-    const label = schoolSections.find((s) => s.id === student.sectionId)
+    if (saving) return
+    setSaving(true)
+    let student: Student
+    try {
+      student = await addStudent({
+        firstName: form.firstName,
+        lastName: form.lastName,
+        dob: form.dob,
+        gender: form.gender as Gender,
+        house: form.house,
+        apaarId: digits(form.apaarId) || undefined,
+        sectionId: form.sectionId,
+        routeId: form.routeId === 'none' ? undefined : form.routeId,
+        stopName: form.routeId === 'none' ? undefined : form.stopName,
+        guardians: form.guardians.slice(0, form.secondGuardian ? 2 : 1).map((g) => ({
+          name: g.name.trim(),
+          relation: g.relation,
+          phone: `+91 ${digits(g.phone).slice(0, 5)} ${digits(g.phone).slice(5)}`,
+          email: g.email.trim() || undefined,
+          language: g.language,
+          hasWhatsApp: g.hasWhatsApp,
+        })),
+        concessions,
+      }, { idempotencyKey: submissionKey })
+    } catch (error) {
+      toast.error('Student not added', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
+    const label = schoolSections.find((s) => s.id === student.sectionId) ?? getSection(student.sectionId)
     toast.success('Student added', { description: `${student.firstName} ${student.lastName} · ${label?.className}-${label?.sectionName} · Roll ${student.rollNo} · ${student.admissionNo}` })
     onOpenChange(false)
     onAdded?.(student)
@@ -199,7 +225,7 @@ export function AddStudentPanel({ open, onOpenChange, onAdded }: { open: boolean
               Back
             </Button>
           )}
-          <Button onClick={next}>{step === STEPS.length - 1 ? 'Add student' : 'Next'}</Button>
+          <Button onClick={next} disabled={saving}>{step === STEPS.length - 1 ? 'Add student' : 'Next'}</Button>
         </>
       }
     >

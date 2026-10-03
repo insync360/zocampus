@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isUuid, uuidv7, uuidv7Timestamp } from '../lib/uuid'
+import { isUuid, orderedUuidv7, uuidv7, uuidv7Timestamp } from '../lib/uuid'
 
 describe('uuidv7', () => {
   it('produces an RFC 9562 version 7 UUID', () => {
@@ -46,5 +46,13 @@ describe('isUuid', () => {
     expect(isUuid('6f9619ff8b864d01b42d00c04fc964ff')).toBe(false)
     expect(isUuid('6f9619ff-8b86-4d01-b42d-00c04fc964ff ')).toBe(false)
     expect(isUuid('')).toBe(false)
+  })
+})
+
+describe('orderedUuidv7', () => {
+  it('sorts in the order issued, even within one millisecond (a fixed clock)', () => {
+    const ids = Array.from({ length: 50 }, () => orderedUuidv7(1_790_000_000_000))
+    expect([...ids].sort()).toEqual(ids)
+    expect(new Set(ids).size).toBe(50)
   })
 })

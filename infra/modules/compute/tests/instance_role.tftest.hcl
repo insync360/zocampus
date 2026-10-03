@@ -150,3 +150,42 @@ run "refuses_a_migrator_grant" {
 
   expect_failures = [var.db_connect_arns]
 }
+
+run "documents_grant_is_get_and_put_on_schools_only" {
+  command = plan
+
+  variables {
+    files_documents_only = true
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "FilesBucketDocuments"][0]
+      == "arn:aws:s3:::school-os-staging-files-111122223333/schools/*"
+      && toset(flatten([[for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Action if s.Sid == "FilesBucketDocuments"][0]]))
+      == toset(["s3:GetObject", "s3:PutObject"])
+    )
+    error_message = "documents: s3:GetObject and s3:PutObject on schools/* in the files bucket, nothing else"
+  }
+
+  assert {
+    condition = length([
+      for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s
+      if s.Sid != "FilesBucketDocuments" && anytrue([for r in flatten([s.Resource]) : startswith(r, "arn:aws:s3:::school-os-staging-files-111122223333")])
+    ]) == 0
+    error_message = "no other statement may touch the files bucket (no delete, no listing)"
+  }
+}
+
+run "files_grant_is_unchanged_without_documents" {
+  command = plan
+
+  assert {
+    condition = (
+      length([for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s if s.Sid == "FilesBucketDocuments"]) == 0
+      && [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "FilesBucketObjects"][0] == "arn:aws:s3:::school-os-staging-files-111122223333/*"
+      && [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "FilesBucketList"][0] == "arn:aws:s3:::school-os-staging-files-111122223333"
+    )
+    error_message = "files_documents_only = false must keep the earlier files-bucket statements"
+  }
+}

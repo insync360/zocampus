@@ -1,4 +1,4 @@
-// Typed client for the School OS API (server/). Not used by any screen yet: Prompt 9 moves the screens onto it.
+// Typed client for the School OS API (server/). The screens use it through the loaders and actions in src/data (Prompt 9).
 //
 // - Calls go to /api/... on the same origin, with the session cookie (credentials: 'include').
 // - Writes (POST/PUT/PATCH/DELETE) carry an Idempotency-Key, a fresh UUID per call. To retry the same write (an

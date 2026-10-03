@@ -3,6 +3,8 @@ import { cn } from '@/lib/utils'
 import { formatINR } from '@/lib/format'
 import { DEPARTMENTS, getAllStaff, salaryFromTemplate, school, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type SalaryTemplateId, type Staff } from '@/mock'
 import { useDataStore } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -57,7 +59,10 @@ const total = (items: { amount: number }[]) => items.reduce((s, i) => s + i.amou
  * template's rules and the basic pay make the salary on the staff record, and the template is assigned from the joining date.
  */
 export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded?: (s: Staff) => void }) {
-  const addStaff = useDataStore((s) => s.addStaff)
+  const { addStaff } = usePeopleActions()
+  const [saving, setSaving] = useState(false)
+  // One key per opening of the panel: retrying a submission whose answer was lost can't add the person twice.
+  const [submissionKey, setSubmissionKey] = useState(newIdempotencyKey)
   const assignSalaryTemplate = useDataStore((s) => s.assignSalaryTemplate)
   const templates = useDataStore((s) => s.salaryTemplates)
   const [step, setStep] = useState(0)
@@ -69,6 +74,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
     setStep(0)
     setShown([false, false, false])
     setForm(blank())
+    setSubmissionKey(newIdempotencyKey())
   }, [open])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -107,7 +113,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
     setForm((f) => ({ ...f, templateId: id as SalaryTemplateId, basic: f.basic || (t ? String(t.basicRange[0]) : '') }))
   }
 
-  function next() {
+  async function next() {
     setShown((s) => s.map((v, i) => (i === step ? true : v)))
     if (Object.values(errors[step]).some(Boolean)) return
     if (step < 2) {
@@ -115,24 +121,33 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
       setStep(step + 1)
       return
     }
-    if (!salary || !form.templateId) return
+    if (!salary || !form.templateId || saving) return
     const d = digits(form.phone)
-    const member = addStaff({
-      name: form.name,
-      gender: form.gender as Gender,
-      phone: `+91 ${d.slice(0, 5)} ${d.slice(5)}`,
-      email: form.email.trim() || undefined,
-      joiningDate: form.joiningDate,
-      employmentType: form.employmentType,
-      qualification: form.qualification,
-      type: form.type,
-      department: form.department,
-      designation: form.designation,
-      subjectIds: form.type === 'teaching' ? form.subjectIds : [],
-      sectionIds: form.type === 'teaching' ? form.sectionIds : [],
-      reportingTo: form.reportingTo || undefined,
-      salary,
-    })
+    setSaving(true)
+    let member: Staff
+    try {
+      member = await addStaff({
+        name: form.name,
+        gender: form.gender as Gender,
+        phone: `+91 ${d.slice(0, 5)} ${d.slice(5)}`,
+        email: form.email.trim() || undefined,
+        joiningDate: form.joiningDate,
+        employmentType: form.employmentType,
+        qualification: form.qualification,
+        type: form.type,
+        department: form.department,
+        designation: form.designation,
+        subjectIds: form.type === 'teaching' ? form.subjectIds : [],
+        sectionIds: form.type === 'teaching' ? form.sectionIds : [],
+        reportingTo: form.reportingTo || undefined,
+        salary,
+      }, { idempotencyKey: submissionKey })
+    } catch (error) {
+      toast.error('Staff not added', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
     assignSalaryTemplate(member.id, form.templateId, form.joiningDate)
     toast.success('Staff added', { description: `${member.name} · ${member.employeeId} · ${member.designation}` })
     onOpenChange(false)
@@ -156,7 +171,9 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
               Back
             </Button>
           )}
-          <Button onClick={next}>{step === 2 ? 'Add staff' : 'Next'}</Button>
+          <Button onClick={next} disabled={saving}>
+            {step === 2 ? 'Add staff' : 'Next'}
+          </Button>
         </>
       }
     >

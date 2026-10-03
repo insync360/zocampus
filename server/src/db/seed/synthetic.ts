@@ -132,5 +132,29 @@ export function syntheticSchool({
       { studentKey: s.key, guardianKey: `gdn-${i + 1}-f` },
       { studentKey: s.key, guardianKey: `gdn-${i + 1}-m` },
     ]),
+    // The student file (Prompt 9): one note, a health record and a birth certificate each.
+    studentNotes: studentRows.map((s) => ({
+      key: `note-${s.key}`,
+      studentKey: s.key,
+      date: '2026-07-01',
+      kind: 'remark' as const,
+      category: 'Academic' as const,
+      text: 'Settled in well this term.',
+      by: 'Teacher One',
+    })),
+    studentHealth: studentRows.map((s, i) => ({
+      studentKey: s.key,
+      bloodGroup: 'O+',
+      allergies: 'None',
+      measurements: [{ term: 'Term 1', heightCm: 120, weightKg: 22 }],
+      emergencyContact: { name: `Uncle ${s.lastName}`, relation: 'Uncle', phone: phone(5_000 + i) },
+    })),
+    studentDocuments: studentRows.map((s) => ({
+      key: `doc-${s.key}-birth`,
+      studentKey: s.key,
+      name: 'Birth certificate',
+      fileName: `${s.key}-birth-certificate.pdf`,
+      uploadedOn: '2026-06-01',
+    })),
   }
 }

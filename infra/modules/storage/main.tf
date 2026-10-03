@@ -74,6 +74,31 @@ resource "aws_s3_bucket_versioning" "deploy" {
 }
 
 # ---------------------------------------------------------------------------
+# Documents (Prompt 9): the browser PUTs a file straight to the files bucket
+# with a presigned URL the API signed for host, content-type and content-length
+# (server/src/storage/s3.ts presignPut). Content-Length is set by the browser
+# and is not a CORS request header, so content-type is the only one to allow.
+# Downloads are presigned GETs opened by navigation (no CORS); GET and HEAD are
+# allowed anyway so a fetch() of a download link also works. Only the app's
+# origin(s); no rule at all when files_cors_allowed_origins is empty.
+# ---------------------------------------------------------------------------
+
+resource "aws_s3_bucket_cors_configuration" "files" {
+  count = length(var.files_cors_allowed_origins) > 0 ? 1 : 0
+
+  bucket = aws_s3_bucket.this["files"].id
+
+  cors_rule {
+    id              = "app-document-uploads"
+    allowed_methods = ["PUT", "GET", "HEAD"]
+    allowed_origins = var.files_cors_allowed_origins
+    allowed_headers = ["content-type"]
+    expose_headers  = ["ETag"]
+    max_age_seconds = 3000
+  }
+}
+
+# ---------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------
 

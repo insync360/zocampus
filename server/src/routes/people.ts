@@ -3,7 +3,7 @@
 //
 //   GET /sections/:id/students   students.view, in scope: a teacher's own sections, the whole school for the office;
 //                                guardian phones only with the role's guardian_phones flag
-//   GET /staff/:id               hr.view; basic pay only with the role's salaries flag
+//   (GET /staff/:id is in routes/staff.ts since Prompt 9)
 //
 // Scope is checked before the lookup, so a teacher learns nothing about a section that isn't hers (403 whether it
 // exists or not); whole-school roles get 404 for an id that isn't there.
@@ -11,7 +11,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { FieldKey } from '@shared/permissions'
-import { classes, enrolments, guardians, sections, staff, studentGuardians, students } from '../db/core-schema'
+import { classes, enrolments, guardians, sections, studentGuardians, students } from '../db/core-schema'
 import { signedIn } from '../auth/middleware'
 import { withSchool } from '../db/school-scope'
 import { authorize, hideFields, permission } from '../http/permission'
@@ -23,7 +23,8 @@ const byId = z.object({ id: z.uuid() })
 
 /** Response properties guarded by a field rule. */
 export const SECTION_FIELDS: Record<string, FieldKey> = { phone: 'guardian_phones' }
-export const STAFF_FIELDS: Record<string, FieldKey> = { basicPayPaise: 'salaries' }
+// GET /staff/:id moved to routes/staff.ts with the rest of the staff API (Prompt 9).
+export { STAFF_FIELDS } from './staff'
 
 export function peopleRoutes() {
   const r = new Hono<AppEnv>()
@@ -98,31 +99,6 @@ export function peopleRoutes() {
       }
     })
     return c.json(hideFields(principal, body, SECTION_FIELDS))
-  })
-
-  r.get('/staff/:id', permission('hr.view'), validate('param', byId), async (c) => {
-    const session = signedIn(c)
-    const { id } = c.req.valid('param')
-    const principal = await authorize(c, 'hr.view', { staffId: id })
-    const [row] = await withSchool(c.var.deps.db, session.schoolId, ({ tx }) =>
-      tx
-        .select({
-          id: staff.id,
-          employeeId: staff.employeeId,
-          name: staff.name,
-          staffType: staff.staffType,
-          department: staff.department,
-          designation: staff.designation,
-          joiningDate: staff.joiningDate,
-          employmentType: staff.employmentType,
-          status: staff.status,
-          basicPayPaise: staff.basicPayPaise,
-        })
-        .from(staff)
-        .where(eq(staff.id, id)),
-    )
-    if (!row) throw new AppError('not_found', 'No such staff member.')
-    return c.json(hideFields(principal, row, STAFF_FIELDS))
   })
 
   return r

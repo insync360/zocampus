@@ -289,3 +289,14 @@ variable "demo_password_version" {
   type        = number
   default     = 1
 }
+
+# --- documents (Prompt 9)
+variable "enable_document_store" {
+  description = <<-EOT
+    Browser uploads of student and staff documents straight to the files bucket (server/src/storage/s3.ts): writes
+    FILE_STORE=s3, adds the bucket CORS rule for the app's origin, and narrows the instance role's files-bucket access
+    to s3:GetObject/s3:PutObject on schools/* (the keys the API presigns). false leaves all three as they were.
+  EOT
+  type        = bool
+  default     = false
+}

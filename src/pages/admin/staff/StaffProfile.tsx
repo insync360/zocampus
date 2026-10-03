@@ -3,6 +3,8 @@ import { ArrowLeft } from 'lucide-react'
 import { formatDate, parseISODate } from '@/lib/format'
 import { getStaff, getStaffLeaveRequests, getStaffProfile, isNewStaff } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useStaffProfileLoader } from '@/data/people/loaders'
 import { Avatar, EmptyState, PageHeader, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { AttendanceTab, DocumentsTab, OverviewTab, StaffLeaveTab } from './StaffTabsA'
 import { AppraisalTab, PayrollTab, TimetableTab } from './StaffTabsB'
@@ -20,8 +22,17 @@ const TABS = [
 
 /** /admin/staff/:id: a staff member's file, in tabs (?tab=). HR and payroll screens link here. */
 export default function StaffProfile() {
-  useLiveData()
   const { id = '' } = useParams()
+  const loader = useStaffProfileLoader(id)
+  return (
+    <LoadGate loader={loader}>
+      <StaffProfileScreen id={id} />
+    </LoadGate>
+  )
+}
+
+function StaffProfileScreen({ id }: { id: string }) {
+  useLiveData()
   const navigate = useNavigate()
   const [tab, setTab] = useTabParam('overview')
   const member = getStaff(id)

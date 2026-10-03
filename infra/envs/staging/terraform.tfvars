@@ -64,3 +64,7 @@ school_resolution    = "default"
 default_school       = "aarambh"
 auth_log_codes       = true
 create_demo_password = true
+
+# Documents (Prompt 9): FILE_STORE=s3, the files bucket's CORS rule for this app's origin (presigned browser PUTs), and
+# the instance role's files access narrowed to Get/Put on schools/*.
+enable_document_store = true
