@@ -24,6 +24,12 @@ export function maskPhone(phone: string): string {
   return `${phone.slice(0, 3)}${'*'.repeat(Math.max(0, phone.length - 7))}${phone.slice(-4)}`
 }
 
+/** a***@school.in: enough to tell addresses apart in a log, not to read one. */
+export function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@')
+  return `${local.slice(0, 1)}***@${domain}`
+}
+
 export function normalizeEmail(input: string): string | null {
   const email = input.trim().toLowerCase()
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && email.length <= 254 ? email : null

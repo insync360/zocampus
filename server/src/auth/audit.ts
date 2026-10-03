@@ -23,6 +23,12 @@ export type AuthAction =
   | 'auth.totp_enabled'
   | 'auth.invite_created'
   | 'auth.invite_accepted'
+  // A platform team member's enrolment (platform-enrolment.ts): the link's password step, the authenticator key shown,
+  // the code confirmed, and refusals (a bad link or a wrong code).
+  | 'auth.enrolment_password_set'
+  | 'auth.enrolment_totp_issued'
+  | 'auth.enrolment_completed'
+  | 'auth.enrolment_failed'
 
 export interface AuthEvent {
   action: AuthAction

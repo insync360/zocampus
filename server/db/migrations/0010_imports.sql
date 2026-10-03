@@ -1,6 +1,6 @@
--- 0009: data imports (Prompt 10; PRD CORE-4): import batches, their checked rows, and what each commit created.
--- Forward-only: never edit this file once merged; add a new numbered migration instead. (0008 is the parallel Prompt 8
--- branch's; the main session renumbers at merge if needed. Nothing here depends on 0008.)
+-- 0010: data imports (Prompt 10; PRD CORE-4): import batches, their checked rows, and what each commit created.
+-- Forward-only: never edit this file once merged; add a new numbered migration instead. (It follows 0008_onboarding and
+-- 0009_platform_enrolment; nothing here depends on either.)
 --
 -- Conventions of 0002 and 0007: owned by migrator, school_id first, composite foreign keys, forced RLS through
 -- enable_school_isolation (which also adds the read-only-school write policy of 0006; the leak suite finds the tables

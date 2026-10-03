@@ -22,6 +22,7 @@
     "db:migrate": "npm run db:migrate -w @school-os/server",
     "db:migrate:test": "npm run db:migrate -w @school-os/server -- --test",
     "db:seed": "npm run db:seed -w @school-os/server --",
+    "platform:owner": "npm run platform:owner -w @school-os/server --",
     "seed:export": "tsx --tsconfig scripts/seed/tsconfig.json scripts/seed/export-mock.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -42,6 +43,7 @@
     "recharts": "^3.10.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",
+    "uqr": "0.1.3",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

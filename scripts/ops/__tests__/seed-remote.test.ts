@@ -160,6 +160,9 @@ function run(
       DATABASE_URL: 'postgres://app_user:app_user_dev@localhost:5432/school_os',
       PLATFORM_DATABASE_URL: 'postgres://platform_app:platform_app_dev@localhost:5432/school_os',
       DEMO_STAFF_PASSWORD: 'local-dev-password',
+      // Nor the local demo platform owner: a real environment's first owner comes from create-platform-owner.sh.
+      DEMO_PLATFORM_PASSWORD: 'demo-platform-local-only',
+      DEMO_PLATFORM_TOTP_SECRET: 'JBSWY3DPEHPK3PXP',
       GITHUB_ACTIONS: '',
       ...env,
     },
@@ -266,6 +269,7 @@ describe.skipIf(!canRun)('seed-remote.sh', () => {
     ])
     const unexpected = (out.allVariables as string[]).filter((k) => !allowed.has(k) && !k.startsWith('='))
     expect(unexpected.filter((k) => /AWS|SECRET|TOKEN|KEY|PASS|DATABASE_URL/i.test(k))).toEqual([])
+    expect((out.allVariables as string[]).filter((k) => k.startsWith('DEMO_PLATFORM'))).toEqual([])
   }, 90_000)
 
   it('copes with CRLF output from the Windows AWS CLI: the password and tokens arrive clean', () => {

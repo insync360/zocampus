@@ -12,6 +12,7 @@
     "start": "node --enable-source-maps --env-file-if-exists=../.env dist/index.js",
     "db:migrate": "tsx --env-file-if-exists=../.env src/db/migrate-cli.ts",
     "db:seed": "tsx --env-file-if-exists=../.env src/db/seed/seed-cli.ts",
+    "platform:owner": "tsx --env-file-if-exists=../.env src/ops/platform-owner-cli.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-// The import tables (migration 0009): batches, their checked rows and the records a commit created. Every function
+// The import tables (migration 0010): batches, their checked rows and the records a commit created. Every function
 // takes a SchoolScope, so RLS limits it to the session's school.
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import type {

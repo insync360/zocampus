@@ -734,7 +734,7 @@ Mobile") → **dry run** (`validate`: apply the mapping, check every row, match 
   enrolment); a guardian also linked to a student from elsewhere (a later import); a class teacher, a reporting line, a
   document or an invite for imported staff; a parent who has signed in with an imported guardian's number (sign-in links
   by phone, so this is checked by name in `src/auth/users.ts`). Or (2) one of them was edited after the commit,
-  links included (0009 gives `student_guardians` an `updated_at`) (`updated_at >
+  links included (0010 gives `student_guardians` an `updated_at`) (`updated_at >
 committed_at`, compared in SQL, to the microsecond). The undo locks the records (`FOR UPDATE`) before checking,
   deletes children first, clears the batch's records and marks it `undone`; an undone batch can be checked and
   committed again. The foreign keys are the last guard.
@@ -748,13 +748,13 @@ committed_at`, compared in SQL, to the microsecond). The undo locks the records 
   never evaluated (a cell's stored value is used). Limits for both: 5 MB, 5,000 data rows, 60 columns, 500 characters
   a cell.
 
-**Migration 0009** (`0009_imports.sql`; 0008 is the parallel Prompt 8 branch's) adds `import_batches` (kind, status,
+**Migration 0010** (`0010_imports.sql`, after 0008_onboarding and 0009_platform_enrolment) adds `import_batches` (kind, status,
 file, mapping, counts, progress, problem, who and when for each step; `kind` already allows `opening_balances` and
 `marks`, and `params` holds a kind's own options), `import_rows` (each row's verdict, replaced by every dry run) and
 `import_records` (what a commit created, by table), and an `updated_at` (with its trigger) on `student_guardians`. School tables with forced RLS, `school_id`-leading keys, composite
 foreign keys to their batch, covered by the leak suite (fixture rows for both schools). `app_user` may delete rows (dry
 runs replace them, an undo clears the records, the seed's `--reset` deletes a school's); no route deletes a batch.
-**Run `npm run db:migrate`** after pulling: it applies 0009 and creates the `import-batch` queue (until then the app
+**Run `npm run db:migrate`** after pulling: it applies 0010 and creates the `import-batch` queue (until then the app
 works imports in the request).
 
 **Later kinds** (opening balances in Prompt 16, last year's marks in Prompt 25) add a kind definition in

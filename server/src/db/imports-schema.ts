@@ -1,4 +1,4 @@
-// Drizzle definitions of the import tables created by migration 0009 (Prompt 10). The migration is the source of truth
+// Drizzle definitions of the import tables created by migration 0010 (Prompt 10). The migration is the source of truth
 // (constraints, RLS, grants); these must match its columns. School tables: only reachable through withSchool. The
 // import code itself writes them with SQL (bulk rows through jsonb), so these serve the seed's reset and tests.
 import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'

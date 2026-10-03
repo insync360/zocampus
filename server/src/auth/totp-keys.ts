@@ -19,11 +19,12 @@ export async function missingTotpKeys(deps: Pick<AppDeps, 'db' | 'platformDb' | 
     sql`SELECT DISTINCT split_part(totp_secret, ':', 2) AS key_id FROM user_credentials
          WHERE totp_secret IS NOT NULL AND totp_enabled_at IS NOT NULL`,
   )
-  // The platform team always has TOTP: every row is enrolled.
+  // The platform team's enrolled authenticators (migration 0009: an account mid-enrolment has none confirmed yet).
   const platform = deps.platformDb
     ? await withPlatform(deps.platformDb, (tx) =>
         tx.execute<{ key_id: string }>(
-          sql`SELECT DISTINCT split_part(totp_secret, ':', 2) AS key_id FROM platform_users`,
+          sql`SELECT DISTINCT split_part(totp_secret, ':', 2) AS key_id FROM platform_users
+               WHERE totp_secret IS NOT NULL AND totp_enabled_at IS NOT NULL`,
         ),
       )
     : { rows: [] }

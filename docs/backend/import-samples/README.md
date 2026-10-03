@@ -39,7 +39,7 @@ checkout's defaults are port 3000 and `school_os`):
 
 ```sh
 npm run db:up                         # Postgres in Docker, if it isn't running
-npm run db:migrate                    # applies 0009_imports and creates the import-batch job queue
+npm run db:migrate                    # applies 0010_imports and creates the import-batch job queue
 npm run db:seed                       # the demo school (Aarambh) and its sign-ins
 npm run server:dev                    # the API on PORT from .env (3010 here)
 API_PORT=3010 npm run dev -- --port 5199
