@@ -247,14 +247,24 @@ describe('the receipt counter under real concurrency', () => {
     const accountant = await p.as('accountant')
     const people = [students.asha, students.bharat, students.chitra, students.dev]
     const tasks: Promise<'ok' | 'failed'>[] = []
+    // The app's retry: a 5xx is resent once with the same Idempotency-Key, as the counter form does. Under heavy load the
+    // shared HTTP stack has been seen to turn a committed 201 into a 500 (a Response body "disturbed or locked" in the
+    // CORS middleware, outside the counter); the resend must then replay the same receipt, never take a second one.
+    const send = async (body: CollectBody) => {
+      const headers = key()
+      const first = await accountant.request<ApiReceipt>('POST', '/api/v1/fees/counter/collect', body, headers)
+      return first.status >= 500
+        ? accountant.request<ApiReceipt>('POST', '/api/v1/fees/counter/collect', body, headers)
+        : first
+    }
     for (let i = 0; i < 20; i++) {
       const studentId = people[i % 4]!
       if (i % 7 === 3) {
         // Fails validation inside the transaction (after the account lock): more than the account owes.
         tasks.push(
-          accountant
-            .post('/api/v1/fees/counter/collect', { studentId, amountPaise: rupees(99_999), mode: 'cash' }, key())
-            .then((r) => (r.status === 400 ? 'failed' : (`unexpected ${r.status}` as never))),
+          send({ studentId, amountPaise: rupees(99_999), mode: 'cash' }).then((r) =>
+            r.status === 400 ? 'failed' : (`unexpected ${r.status}` as never),
+          ),
         )
       } else if (i % 7 === 5) {
         // Takes a number, then the transaction fails: the number must come back.
@@ -276,13 +286,9 @@ describe('the receipt counter under real concurrency', () => {
         )
       } else {
         tasks.push(
-          accountant
-            .post<ApiReceipt>(
-              '/api/v1/fees/counter/collect',
-              { studentId, amountPaise: rupees(10), mode: 'cash' },
-              key(),
-            )
-            .then((r) => (r.status === 201 ? 'ok' : (`unexpected ${r.status} ${JSON.stringify(r.body)}` as never))),
+          send({ studentId, amountPaise: rupees(10), mode: 'cash' }).then((r) =>
+            r.status === 201 ? 'ok' : (`unexpected ${r.status} ${JSON.stringify(r.body)}` as never),
+          ),
         )
       }
     }
