@@ -1,13 +1,13 @@
 // /api/dev/* exists only with NODE_ENV=development or test (app.ts mounts it only when the outbox exists, which
 // createAuthDeps makes only outside production).
-//   GET    /api/dev/outbox?to=+919845022187   the codes and invite links the log sender "sent", newest last
+//   GET    /api/dev/outbox?to=+919845022187   what the log transport "delivered" (codes, links, test messages), newest last
 //   DELETE /api/dev/outbox                    empties it
 //   PUT    /api/dev/files/<token>             the local file store's signed upload link (storage/local.ts)
 //   GET    /api/dev/files/<token>             its signed download link
 // The file routes are public like an S3 presigned URL: the signed, expiring token is the permission, and it names
 // exactly one key, method, type and size.
 import { Hono } from 'hono'
-import type { DevOutbox } from '../auth/otp-sender'
+import type { DevOutbox } from '../messaging/outbox'
 import { normalizeIdentifier } from '../auth/phone'
 import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'

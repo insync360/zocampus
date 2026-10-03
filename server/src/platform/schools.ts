@@ -26,9 +26,11 @@ import type {
   TransitionRequest,
   TransitionResponse,
 } from '@shared/platform'
-import { enabledAdmins, schoolAccounts } from '../auth/platform-directory'
+import { testModeOf, type PaymentMode } from '@shared/uat'
+import { accountNames, enabledAdmins, schoolAccounts } from '../auth/platform-directory'
 import type { PlatformTx } from '../db/school-scope'
 import { AppError, pgCodeOf } from '../lib/errors'
+import { platformHandoverView } from './handover'
 
 const ACTIVE_WINDOW_MS = 7 * 24 * 3600 * 1000
 
@@ -38,6 +40,7 @@ type SchoolRecord = {
   subdomain: string
   lifecycle_state: string
   is_demo: boolean
+  is_training: boolean
   plan: SchoolPlan | null
   monthly_price_paise: number | null
   students: number
@@ -59,6 +62,7 @@ function toRow(r: SchoolRecord): PlatformSchoolRow {
     subdomain: r.subdomain,
     lifecycleState: stateOf(r.lifecycle_state),
     isDemo: r.is_demo,
+    isTraining: r.is_training,
     plan: r.plan,
     monthlyPricePaise: r.monthly_price_paise,
     students: Number(r.students),
@@ -75,7 +79,7 @@ const containing = (text: string) => `%${text.replace(/[\\%_]/g, (ch) => `\\${ch
 /** The columns of a schools-list row; `where` filters schools s. */
 function schoolRows(tx: PlatformTx, since: Date, where = sql`true`, tail = sql``, onlySchool: string | null = null) {
   return tx.execute<SchoolRecord & { total: number }>(sql`
-    SELECT s.id, s.name, s.subdomain, s.lifecycle_state, s.is_demo, s.plan, s.monthly_price_paise,
+    SELECT s.id, s.name, s.subdomain, s.lifecycle_state, s.is_demo, s.is_training, s.plan, s.monthly_price_paise,
            (SELECT count(*) FROM students st WHERE st.school_id = s.id AND st.status = 'active')::int AS students,
            coalesce(a.active_users, 0)::int AS active_users, a.last_activity,
            s.go_live_on::text AS go_live_on, s.lifecycle_changed_at,
@@ -120,8 +124,15 @@ export async function listSchools(tx: PlatformTx, query: SchoolListQuery, now: D
 
 /** What the lifecycle checks need (shared/lifecycle.ts LifecycleFacts). */
 export async function lifecycleFacts(tx: PlatformTx, schoolId: string): Promise<LifecycleFacts> {
-  const { rows } = await tx.execute<{ plan_recorded: boolean; students: number; is_demo: boolean }>(sql`
-    SELECT (s.plan IS NOT NULL AND s.monthly_price_paise IS NOT NULL) AS plan_recorded, s.is_demo,
+  const { rows } = await tx.execute<{
+    plan_recorded: boolean
+    students: number
+    is_demo: boolean
+    is_training: boolean
+    handover_signed_at: Date | null
+  }>(sql`
+    SELECT (s.plan IS NOT NULL AND s.monthly_price_paise IS NOT NULL) AS plan_recorded, s.is_demo, s.is_training,
+           s.handover_signed_at,
            (SELECT count(*) FROM students st WHERE st.school_id = s.id AND st.status = 'active')::int AS students
       FROM schools s WHERE s.id = ${schoolId}`)
   const row = rows[0]
@@ -130,9 +141,11 @@ export async function lifecycleFacts(tx: PlatformTx, schoolId: string): Promise<
     planRecorded: row.plan_recorded,
     adminUsers: await enabledAdmins(tx, schoolId),
     activeStudents: row.students,
-    // The handover sign-off arrives with Prompt 11; until then nothing records it, so Handover → Live stays blocked.
-    handoverSignedAt: null,
+    // The school admin's sign-off (Prompt 11) moves the school to Live itself, so the console's Handover → Live
+    // stays blocked with this reason until then.
+    handoverSignedAt: row.handover_signed_at ? new Date(row.handover_signed_at).toISOString() : null,
     isDemo: row.is_demo,
+    isTraining: row.is_training,
   }
 }
 
@@ -165,9 +178,14 @@ export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date):
     created_at: Date
     modules: ModuleSwitches | null
     require_totp: boolean
+    payment_mode: PaymentMode
+    payment_mode_effective: PaymentMode
+    billing_starts_on: string | null
+    training_of: string | null
   }>(sql`
     SELECT board, city, state AS region, created_at, settings -> 'modules' AS modules,
-           coalesce(settings -> 'auth' ->> 'requireTotpForAdminAndAccountant' = 'true', false) AS require_totp
+           coalesce(settings -> 'auth' ->> 'requireTotpForAdminAndAccountant' = 'true', false) AS require_totp,
+           payment_mode, payment_mode_effective, billing_starts_on::text, training_of
       FROM schools WHERE id = ${schoolId}`)
   const more = extra[0]!
   const facts = await lifecycleFacts(tx, schoolId)
@@ -178,24 +196,44 @@ export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date):
     after: { state?: string } | null
     reason: string | null
     actor_id: string | null
+    actor_type: string
     actor_name: string | null
   }>(sql`
-    SELECT a.id, a.occurred_at, a.before, a.after, a.reason, a.actor_id, pu.name AS actor_name
+    SELECT a.id, a.occurred_at, a.before, a.after, a.reason, a.actor_id, a.actor_type, pu.name AS actor_name
       FROM platform_audit a LEFT JOIN platform_users pu ON pu.id = a.actor_id AND a.actor_type = 'platform'
      WHERE a.school_id = ${schoolId} AND a.action = 'school.lifecycle_changed'
      ORDER BY a.occurred_at DESC, a.id DESC
      LIMIT 100`)
   const asState = (value: unknown) => (typeof value === 'string' && isLifecycleState(value) ? value : null)
+  // The handover sign-off's move is the school admin's (actor_type user): named from the school's accounts.
+  const schoolActors = await accountNames(
+    tx,
+    events.filter((e) => e.actor_type === 'user' && e.actor_id).map((e) => e.actor_id!),
+  )
   const timeline: LifecycleEvent[] = events.map((e) => ({
     id: e.id,
     at: new Date(e.occurred_at).toISOString(),
     from: asState(e.before?.state),
     to: asState(e.after?.state),
     reason: e.reason,
-    actor: { id: e.actor_id, name: e.actor_name },
+    actor: {
+      id: e.actor_id,
+      name: e.actor_type === 'user' ? (schoolActors.get(e.actor_id ?? '') ?? null) : e.actor_name,
+    },
   }))
   const accounts = await schoolAccounts(tx, schoolId)
   const modules = effectiveModules(parseModuleSwitches(more.modules), school.isDemo)
+  const { rows: related } = await tx.execute<{
+    id: string
+    name: string
+    subdomain: string
+    lifecycle_state: string
+    is_parent: boolean
+  }>(sql`
+    SELECT id, name, subdomain, lifecycle_state, (id = ${more.training_of}::uuid) AS is_parent
+      FROM schools WHERE id = ${more.training_of}::uuid OR training_of = ${schoolId}`)
+  const parent = related.find((r) => r.is_parent)
+  const sandbox = related.find((r) => !r.is_parent)
   return {
     school: {
       ...school,
@@ -210,6 +248,21 @@ export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date):
     settings: { modules, requireTotpForAdminAndAccountant: more.require_totp },
     users: accounts.staff,
     parentUsers: accounts.parents,
+    testMode: testModeOf(school.lifecycleState, school.isTraining),
+    payment: { configured: more.payment_mode, effective: more.payment_mode_effective },
+    billingStartsOn: more.billing_starts_on,
+    handover: await platformHandoverView(tx, schoolId),
+    training: {
+      parent: parent ? { id: parent.id, name: parent.name, subdomain: parent.subdomain } : null,
+      sandbox: sandbox
+        ? {
+            id: sandbox.id,
+            name: sandbox.name,
+            subdomain: sandbox.subdomain,
+            lifecycleState: stateOf(sandbox.lifecycle_state),
+          }
+        : null,
+    },
   }
 }
 
@@ -267,6 +320,10 @@ export async function transitionSchool(
     if (code === 'LC002') throw new AppError('transition_not_allowed', 'That move is not allowed.')
     if (code === 'LC003') throw invalid('reason', 'Give a reason; it is kept in the platform audit.')
     if (code === 'LC004') throw new AppError('transition_blocked', 'The demo school is permanent.')
+    if (code === 'LC005') throw new AppError('transition_blocked', 'A training sandbox never goes live.')
+    if (code === 'LC006') {
+      throw new AppError('transition_blocked', 'Waiting for the school admin to sign the handover.')
+    }
     if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can change a school’s state.')
     throw error
   }

@@ -2,6 +2,7 @@
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
 import { deleteExpiredAuth } from './auth/cleanup'
 import { createAuthDeps } from './auth/deps'
+import { createMessaging } from './messaging'
 import type { Config } from './config'
 import { dbConnection, describeDb } from './db/connection'
 import { createDatabase, createPool } from './db/pool'
@@ -25,8 +26,8 @@ export interface RuntimeOptions {
   searchPath?: string
   /** Integration tests: pg-boss's schema. */
   jobsSchema?: string
-  /** Integration tests: faster password hashing, a recording sender. */
-  auth?: Parameters<typeof createAuthDeps>[3]
+  /** Integration tests: faster password hashing. */
+  auth?: Parameters<typeof createAuthDeps>[2]
 }
 
 export interface Runtime {
@@ -87,6 +88,7 @@ export function createRuntime({
     }),
     schema: jobsSchema,
   })
+  const messaging = createMessaging(config, log, clock, db)
   const deps: AppDeps = {
     config,
     clock,
@@ -100,7 +102,8 @@ export function createRuntime({
     jobs,
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
-    auth: createAuthDeps(config, log, clock, auth),
+    auth: createAuthDeps(config, messaging, auth),
+    messaging,
     files: createFileStore(config, clock),
   }
   return {

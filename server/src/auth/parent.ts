@@ -77,9 +77,14 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
   await limitCodeRequest(c, subject.hash)
   await assertNotLocked(db, subject, now)
 
-  const registered = school
+  // The schools this number belongs to: the request's school, or at the root address every school with a guardian
+  // holding it. The gateway checks the message against each (a school in UAT delivers only to its whitelist).
+  const schoolIds = school
     ? (await guardianName(db, school.id, phone)) !== undefined
-    : (await schoolsForPhone(db, phone)).length > 0
+      ? [school.id]
+      : []
+    : (await schoolsForPhone(db, phone)).map((s) => s.id)
+  const registered = schoolIds.length > 0
   const code = newCode()
   await db.transaction(async (tx) => {
     // A new code replaces any earlier one for this number.
@@ -106,7 +111,7 @@ export async function requestParentCode(c: Context<AppEnv>, phone: string): Prom
   if (registered) {
     // Not awaited: the response must not wait on (or reveal) the send.
     void auth.sender
-      .deliver({ channel: 'sms', to: phone, purpose: 'sign_in_code', code, schoolName: school?.name })
+      .deliver({ channel: 'sms', to: phone, purpose: 'sign_in_code', code, schoolName: school?.name, schoolIds })
       .catch((error: unknown) => c.var.log.error({ err: error, recipient: maskPhone(phone) }, 'sending a code failed'))
   }
   return { status: 'sent' }

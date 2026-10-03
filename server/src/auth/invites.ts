@@ -132,6 +132,7 @@ export async function createInvite(
       purpose: 'invite',
       link: inviteLink(c.var.deps.config.auth, c.var.deps.config.appOrigins, result.school.subdomain, token),
       schoolName: result.school.name,
+      schoolIds: [session.schoolId],
     })
     .catch((error: unknown) =>
       c.var.log.error({ err: error, recipient: maskPhone(result.to) }, 'sending an invite failed'),

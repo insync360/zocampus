@@ -1,0 +1,172 @@
+// UAT tools on the platform side (Prompt 11; PRD COM-5): "Send test message to all staff and guardians" and the
+// school's message log.
+//
+// The test message exists so the UAT guard can be shown before circulars do (Prompt 21 re-runs it with a real
+// circular): every staff member (with a phone, else an email) and every guardian of the school gets one message,
+// through the one outbound gateway, which delivers only to the whitelist and records the rest as suppressed (UAT).
+// It is refused outside test mode, so it can never message a live school's real people.
+import { sql } from 'drizzle-orm'
+import {
+  MESSAGE_STATUSES,
+  type MessageChannel,
+  type MessageLogEntry,
+  type MessageLogPage,
+  type MessagePurpose,
+  type MessageStatus,
+  type TestMessageResult,
+  type TestMode,
+} from '@shared/uat'
+import { isLifecycleState } from '@shared/lifecycle'
+import { testModeOf } from '@shared/uat'
+import type { PlatformTx } from '../db/school-scope'
+import { decodeCursor, encodeCursor } from '../http/cursor'
+import { AppError } from '../lib/errors'
+import { uuidv7 } from '../lib/uuid'
+import type { MessageGateway, OutboundMessage } from '../messaging/gateway'
+import { requireOwner } from './onboarding'
+
+export const DEFAULT_TEST_MESSAGE = 'This is a test message from {school} on School OS. Please ignore it.'
+
+export interface TestMessagePlan {
+  schoolName: string
+  testMode: TestMode
+  messages: OutboundMessage[]
+}
+
+/** Checks the school is in test mode and lists its staff and guardians as messages (as platform_app). */
+export async function planTestMessage(
+  tx: PlatformTx,
+  input: { schoolId: string; platformUserId: string; text: string | null },
+): Promise<TestMessagePlan> {
+  await requireOwner(tx, input.platformUserId, 'send a test message')
+  const { rows } = await tx.execute<{ name: string; lifecycle_state: string; is_training: boolean }>(
+    sql`SELECT name, lifecycle_state, is_training FROM schools WHERE id = ${input.schoolId}`,
+  )
+  const school = rows[0]
+  if (!school || !isLifecycleState(school.lifecycle_state)) throw new AppError('not_found', 'There is no such school.')
+  const testMode = testModeOf(school.lifecycle_state, school.is_training)
+  if (!testMode) {
+    throw new AppError(
+      'conflict',
+      'A test message goes out only while the school is in UAT, Handover or a training sandbox, never to a live school.',
+    )
+  }
+  const text = (input.text?.trim() || DEFAULT_TEST_MESSAGE).replaceAll('{school}', school.name)
+  // Staff who haven't left (a phone, else an email), and every guardian (a phone). One message per address.
+  const { rows: people } = await tx.execute<{ phone: string | null; email: string | null }>(sql`
+    SELECT phone, CASE WHEN phone IS NULL THEN email END AS email
+      FROM staff WHERE school_id = ${input.schoolId} AND status <> 'left' AND (phone IS NOT NULL OR email IS NOT NULL)
+    UNION
+    SELECT phone, NULL FROM guardians WHERE school_id = ${input.schoolId}`)
+  const seen = new Set<string>()
+  const messages: OutboundMessage[] = []
+  for (const p of people) {
+    const channel: MessageChannel = p.phone ? 'sms' : 'email'
+    const to = (p.phone ?? p.email)!
+    if (seen.has(to)) continue
+    seen.add(to)
+    messages.push({
+      channel,
+      to,
+      recipient: p.phone ? { phone: p.phone } : { email: p.email },
+      purpose: 'test_message',
+      text,
+      schoolName: school.name,
+    })
+  }
+  return { schoolName: school.name, testMode, messages }
+}
+
+/** Sends the planned messages through the gateway, as one batch. */
+export async function sendTestMessage(
+  gateway: MessageGateway,
+  schoolId: string,
+  plan: TestMessagePlan,
+  now: Date,
+): Promise<TestMessageResult> {
+  const batchId = uuidv7(now.getTime())
+  const sent = await gateway.dispatch(plan.messages, { schoolIds: [schoolId], batchId })
+  return {
+    batchId,
+    recipients: plan.messages.length,
+    delivered: sent.delivered,
+    suppressed: sent.suppressed,
+    failed: sent.failed,
+    testMode: sent.testModes[schoolId] ?? null,
+  }
+}
+
+/** The platform audit row for a test message (counts only). */
+export async function auditTestMessage(
+  tx: PlatformTx,
+  input: { schoolId: string; platformUserId: string; requestId: string; result: TestMessageResult },
+): Promise<void> {
+  const { result } = input
+  await tx.execute(sql`
+    INSERT INTO platform_audit (id, realm, actor_type, actor_id, action, entity_type, entity_id, school_id, after,
+                                request_id)
+    VALUES (gen_random_uuid(), 'platform', 'platform', ${input.platformUserId}, 'school.test_message_sent', 'school',
+            ${input.schoolId}, ${input.schoolId},
+            ${JSON.stringify({
+              batchId: result.batchId,
+              recipients: result.recipients,
+              delivered: result.delivered,
+              suppressed: result.suppressed,
+              failed: result.failed,
+              testMode: result.testMode,
+            })}::jsonb, ${input.requestId.slice(0, 128)})`)
+}
+
+export interface MessageLogQuery {
+  status?: MessageStatus
+  batch?: string
+  limit: number
+  cursor?: string
+}
+
+/** The school's message log, newest first (as platform_app). */
+export async function listMessageLog(tx: PlatformTx, schoolId: string, q: MessageLogQuery): Promise<MessageLogPage> {
+  const { rows: exists } = await tx.execute(sql`SELECT 1 FROM schools WHERE id = ${schoolId}`)
+  if (!exists.length) throw new AppError('not_found', 'There is no such school.')
+  const filter = [sql`m.school_id = ${schoolId}`]
+  if (q.batch) filter.push(sql`m.batch_id = ${q.batch}::uuid`)
+  const page = [...filter]
+  if (q.status) page.push(sql`m.status = ${q.status}`)
+  if (q.cursor) {
+    const { time, id } = decodeCursor(q.cursor)
+    page.push(sql`(m.created_at, m.id) < (${time}::timestamptz, ${id}::uuid)`)
+  }
+  const { rows } = await tx.execute<{
+    id: string
+    time: string
+    channel: MessageChannel
+    purpose: MessagePurpose
+    recipient_masked: string
+    status: MessageStatus
+    test_mode: TestMode | null
+    batch_id: string | null
+  }>(sql`
+    SELECT m.id, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS time, m.channel,
+           m.purpose, m.recipient_masked, m.status, m.test_mode, m.batch_id
+      FROM message_log m
+     WHERE ${sql.join(page, sql` AND `)}
+     ORDER BY m.created_at DESC, m.id DESC
+     LIMIT ${q.limit + 1}`)
+  const { rows: counted } = await tx.execute<{ status: MessageStatus; n: number }>(sql`
+    SELECT m.status, count(*)::int AS n FROM message_log m WHERE ${sql.join(filter, sql` AND `)} GROUP BY m.status`)
+  const counts = Object.fromEntries(MESSAGE_STATUSES.map((s) => [s, 0])) as Record<MessageStatus, number>
+  for (const c of counted) counts[c.status] = c.n
+  const shown = rows.slice(0, q.limit)
+  const entries: MessageLogEntry[] = shown.map((r) => ({
+    id: r.id,
+    at: new Date(r.time).toISOString(),
+    channel: r.channel,
+    purpose: r.purpose,
+    recipient: r.recipient_masked,
+    status: r.status,
+    testMode: r.test_mode,
+    batchId: r.batch_id,
+  }))
+  const last = shown.at(-1)
+  return { entries, counts, nextCursor: rows.length > q.limit && last ? encodeCursor(last.time, last.id) : null }
+}

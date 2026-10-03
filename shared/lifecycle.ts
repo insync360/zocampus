@@ -79,6 +79,8 @@ export interface LifecycleFacts {
   handoverSignedAt: string | null
   /** The demo school (Aarambh) is a permanent tenant (PLAT-8): never offboarded. */
   isDemo: boolean
+  /** A training sandbox (Prompt 11, PLAT-7): never billed (no plan needed), never goes live. */
+  isTraining: boolean
 }
 
 export type TransitionCheck = { ok: true } | { ok: false; code: 'not_allowed' | 'blocked'; reasons: string[] }
@@ -90,7 +92,7 @@ const testedOnRealData = (facts: LifecycleFacts) => [
 
 /** The checks per transition; a transition not listed has none. */
 const CHECKS: Partial<Record<`${LifecycleState}>${LifecycleState}`, (facts: LifecycleFacts) => string[]>> = {
-  'draft>setup': (f) => (f.planRecorded ? [] : ['Record the plan and monthly price first.']),
+  'draft>setup': (f) => (f.planRecorded || f.isTraining ? [] : ['Record the plan and monthly price first.']),
   'setup>uat': testedOnRealData,
   'uat>handover': testedOnRealData,
   'handover>live': (f) => (f.handoverSignedAt ? [] : ['Waiting for the school admin to sign the handover.']),
@@ -108,6 +110,10 @@ export function checkTransition(from: LifecycleState, to: LifecycleState, facts:
   // Suspending the demo school is reversible (and how a demo shows read-only mode); offboarding never is.
   if (facts.isDemo && to === 'offboarded') {
     return { ok: false, code: 'blocked', reasons: ["The demo school is permanent: it can't be offboarded."] }
+  }
+  // A training sandbox is never billed and never goes live (migration 0010 refuses it too: LC005).
+  if (facts.isTraining && (to === 'handover' || to === 'live')) {
+    return { ok: false, code: 'blocked', reasons: ['A training sandbox never goes live.'] }
   }
   const reasons = CHECKS[`${from}>${to}`]?.(facts) ?? []
   return reasons.length ? { ok: false, code: 'blocked', reasons } : { ok: true }

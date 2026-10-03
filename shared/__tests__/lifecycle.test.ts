@@ -17,6 +17,7 @@ const READY: LifecycleFacts = {
   activeStudents: 10,
   handoverSignedAt: '2026-10-01',
   isDemo: false,
+  isTraining: false,
 }
 
 // The whole matrix, written out once: from → the states it may move to. Anything else is refused.
@@ -119,6 +120,7 @@ describe('the checks on each transition', () => {
       activeStudents: 0,
       handoverSignedAt: null,
       isDemo: false,
+      isTraining: false,
     }
     for (const [from, to] of [
       ['uat', 'setup'],
@@ -142,6 +144,26 @@ describe('the demo school (PLAT-8: a permanent tenant)', () => {
       expect(checkTransition(from, 'offboarded', demo)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
     }
     expect(checkTransition('suspended', 'live', demo)).toEqual({ ok: true })
+  })
+})
+
+describe('a training sandbox (PLAT-7: never live, never billed)', () => {
+  const training = { ...READY, isTraining: true, planRecorded: false }
+
+  it('starts setup without a plan (it is never billed)', () => {
+    expect(checkTransition('draft', 'setup', training)).toEqual({ ok: true })
+  })
+
+  it('can never move towards go-live: no handover, no live', () => {
+    const reason = 'A training sandbox never goes live.'
+    expect(checkTransition('uat', 'handover', training)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
+    expect(checkTransition('handover', 'live', training)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
+  })
+
+  it('may still be tested and offboarded like any school', () => {
+    expect(checkTransition('setup', 'uat', training)).toEqual({ ok: true })
+    expect(checkTransition('uat', 'setup', training)).toEqual({ ok: true })
+    expect(checkTransition('setup', 'offboarded', training)).toEqual({ ok: true })
   })
 })
 

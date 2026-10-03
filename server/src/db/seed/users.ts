@@ -73,6 +73,49 @@ export async function seedSchoolUsers(
   return { userIds }
 }
 
+/**
+ * After a reset (the platform's demo-school reset, Prompt 11): links the people who already have accounts to their
+ * roles and staff records again. Never creates an account or touches a password (the demo sign-ins are made by db:seed
+ * with DEMO_STAFF_PASSWORD); people without an account are skipped. Returns how many were linked.
+ */
+export async function relinkExistingUsers(
+  app: Database,
+  schoolId: string,
+  people: SeedUser[],
+  { now = new Date() }: { now?: Date } = {},
+): Promise<number> {
+  let linked = 0
+  for (const person of people) {
+    const email = person.email?.toLowerCase() ?? null
+    const phone = person.phone ?? null
+    const found = await app
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`${users.phone} = ${phone} OR ${users.email} = ${email}`)
+    const userId = found[0]?.id
+    if (!userId) continue
+    await withSchool(app, schoolId, async ({ tx }) => {
+      if (person.roles.length) {
+        await tx
+          .insert(userRoles)
+          .values(
+            person.roles.map((role) => ({
+              id: uuidv7(now.getTime()),
+              schoolId,
+              userId,
+              role,
+              scope: DEFAULT_SCOPE[role],
+            })),
+          )
+          .onConflictDoNothing({ target: [userRoles.schoolId, userRoles.userId, userRoles.role] })
+      }
+      if (person.staffId) await tx.update(staff).set({ userId }).where(eq(staff.id, person.staffId))
+    })
+    linked++
+  }
+  return linked
+}
+
 export interface SeedPlatformUser {
   email: string
   name: string

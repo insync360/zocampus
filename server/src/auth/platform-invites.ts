@@ -126,6 +126,7 @@ export async function prepareAdminInvite(
           purpose: 'invite',
           link,
           schoolName: school.name,
+          schoolIds: [input.schoolId],
         })
         .catch((error: unknown) =>
           deps.log.error(

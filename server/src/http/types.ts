@@ -2,6 +2,7 @@
 import type { HttpBindings } from '@hono/node-server'
 import type { Pool } from 'pg'
 import type { AuthDeps } from '../auth/deps'
+import type { Messaging } from '../messaging'
 import type { PlatformSessionRow } from '../auth/platform'
 import type { SessionRow } from '../auth/sessions'
 import type { Action, Principal } from '@shared/permissions'
@@ -40,6 +41,8 @@ export interface AppDeps {
   reporter: ErrorReporter
   /** Sign-in: secrets, the password hasher, the code sender, the school lookup. */
   auth: AuthDeps
+  /** Every outbound message goes through messaging.gateway (src/messaging; the UAT guard and the message log). */
+  messaging: Messaging
   /** Document files (src/storage): S3 in production, local files in development and tests. */
   files: FileStore
 }

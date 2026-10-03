@@ -8,7 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase } from '../../db/pool'
 import { createPlatformDatabase, withSchool } from '../../db/school-scope'
 import { readAarambh, TEST_SCHOOL_B } from '../../db/seed/demo'
-import { loadSchool, resetSchool, schoolIdFor } from '../../db/seed/load'
+import { loadSchool, RESET_KEEPS, RESET_TABLES, resetSchool, schoolIdFor } from '../../db/seed/load'
+import { schoolTables } from './leak/leak-checks'
+import { loadOnboardingFixture } from './leak/onboarding-fixture'
 import { seedId } from '../../db/seed/ids'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
@@ -184,6 +186,31 @@ describe('db:seed', () => {
     const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
+  })
+})
+
+describe('reset covers every school table (found missing in Prompt 11)', () => {
+  it('a reset succeeds for a school with onboarding rows (holidays, templates, number series, setup steps)', async () => {
+    const { schoolId } = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW })
+    // What onboarding (create_school) and the school's own setup wizard leave behind, as the superuser.
+    await loadOnboardingFixture(db.pool, schoolId)
+    const reset = await loadSchool(app(), platform(), TEST_SCHOOL_B, { now: NOW, reset: true })
+    expect(reset.deleted).toMatchObject({ holidays: 2, message_templates: 1, number_series: 2, school_setup_steps: 2 })
+    for (const table of ['holidays', 'message_templates', 'number_series', 'school_setup_steps']) {
+      const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [schoolId])
+      expect(rows[0].n, table).toBe(0)
+    }
+    // The logs stay, like audit_log.
+    const { rows } = await db.pool.query('SELECT count(*)::int AS n FROM message_log WHERE school_id = $1', [schoolId])
+    expect(rows[0].n).toBe(2)
+  })
+
+  it('every school table is either reset or kept on purpose (a new table fails here until it is placed)', async () => {
+    const tables = await schoolTables(db.pool, db.schema)
+    const placed = new Set([...RESET_TABLES, ...Object.keys(RESET_KEEPS)])
+    expect(tables.filter((t) => !placed.has(t))).toEqual([])
+    // And nothing listed that doesn't exist (a renamed table).
+    expect([...placed].filter((t) => !tables.includes(t))).toEqual([])
   })
 })
 

@@ -681,7 +681,9 @@ describe('per-school settings (platform side)', () => {
       messagingCapPaise: 0,
       markupPct: 20,
       uatWhitelist: { phones: [], emails: [] },
+      paymentMode: 'test',
     })
+    expect(res.body).toMatchObject({ paymentModeEffective: 'test', isTraining: false })
     expect(res.body.adminInvite).toMatchObject({ name: 'Anil Kumar', channel: 'email', status: 'accepted' })
   })
 

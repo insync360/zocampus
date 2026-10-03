@@ -209,7 +209,15 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
   if (user && credentials?.passwordHash && !user.disabledAt) {
     const to = user.phone ?? user.email!
     void auth.sender
-      .deliver({ channel: user.phone ? 'sms' : 'email', to, purpose: 'reset_code', code, schoolName: school?.name })
+      .deliver({
+        channel: user.phone ? 'sms' : 'email',
+        to,
+        purpose: 'reset_code',
+        code,
+        schoolName: school?.name,
+        // At the root address no school can be named: the gateway then delivers (the person asked for their own reset).
+        schoolIds: school ? [school.id] : [],
+      })
       .catch((error: unknown) => c.var.log.error({ err: error, recipient: maskPhone(to) }, 'sending a code failed'))
   }
   return { status: 'sent' }

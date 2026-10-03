@@ -89,4 +89,10 @@ export default {
 
   'suspended.title': 'This school is read-only',
   'suspended.body': "The school's School OS account is suspended. You can view everything, but changes can't be saved until it is resumed.",
+
+  'testMode.title.uat': 'Test mode: this school is in UAT',
+  'testMode.title.handover': 'Test mode: this school is being handed over',
+  'testMode.title.training': 'Test mode: this is a training sandbox',
+  'testMode.body': 'Messages go only to the test list, and payments are test payments. Nothing here reaches parents or moves real money.',
+  'testMode.openHandover': 'Open the handover',
 } satisfies Dict

@@ -29,6 +29,8 @@ import { MAX_DOCUMENT_BYTES } from '@shared/people'
 import { platformAuthRoutes } from './routes/platform-auth'
 import { platformRoutes } from './routes/platform'
 import { platformOnboardingRoutes } from './routes/platform-onboarding'
+import { platformUatRoutes } from './routes/platform-uat'
+import { handoverRoutes } from './routes/handover'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
 import { settingsRoutes } from './routes/settings'
@@ -93,10 +95,14 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', schoolRoutes())
   // Prompt 8: the setup wizard and the school profile.
   v1.route('/', setupRoutes())
+  // Prompt 11: the handover sign-off.
+  v1.route('/', handoverRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.
   platform.route('/', platformOnboardingRoutes())
+  // Prompt 11: UAT (test message, message log), the go-live checklist, training sandboxes, the demo reset.
+  platform.route('/', platformUatRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })

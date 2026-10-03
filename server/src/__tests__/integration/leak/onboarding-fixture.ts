@@ -33,4 +33,23 @@ export async function loadOnboardingFixture(admin: pg.Pool, schoolId: string): P
      VALUES ($1, $2, 'profile', now(), '{}'), ($3, $2, 'year', now(), '{"terms": []}')`,
     [uuidv7(), schoolId, uuidv7()],
   )
+  // Prompt 11 (migration 0010): the message log and the go-live checklist (written by the gateway and by
+  // set_handover_item; here as the superuser, like ground truth).
+  await admin.query(
+    `INSERT INTO message_log (id, school_id, created_at, channel, purpose, recipient_masked, status, test_mode)
+     VALUES ($1, $2, now(), 'sms', 'sign_in_code', '••••2187', 'delivered', NULL),
+            ($3, $2, now(), 'email', 'test_message', 'a•••@school.in', 'suppressed_uat', 'uat')`,
+    [uuidv7(), schoolId, uuidv7()],
+  )
+  const { rows: owners } = await admin.query<{ id: string }>(
+    `INSERT INTO platform_users (id, email, name, role, password_hash, totp_secret)
+     VALUES ($1, $2, 'Leak Owner', 'owner', '$scrypt$test', 'v1:test') RETURNING id`,
+    [uuidv7(), `owner-${schoolId}@leak.test`],
+  )
+  await admin.query(
+    `INSERT INTO handover_checklist (id, school_id, item, ticked, changed_by, changed_at, note)
+     VALUES ($1, $2, 'data_verified', true, $4, now(), 'Checked with the office'),
+            ($3, $2, 'fees_reconciled', false, $4, now(), NULL)`,
+    [uuidv7(), schoolId, uuidv7(), owners[0]!.id],
+  )
 }

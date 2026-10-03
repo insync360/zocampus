@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, CircleAlert, CircleCheck, LayoutDashboard, PartyPopper, Printer, Rocket, TriangleAlert, UserPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -6,9 +6,11 @@ import { formatDateTime, formatNumber } from '@/lib/format'
 import { getAllStaff, getSetupChecklist, schoolSections, schoolStats, TODAY_ISO, type ComplianceCheck } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { useServerSetup } from '@/lib/setupApi'
+import { useSchoolStatus } from '@/lib/schoolStatus'
 import { AttachmentPreview, ConfirmDialog, EmptyState, PageHeader, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { SETUP_STEP_LABELS, StepBody } from './steps'
+import { HandoverSignOff } from './HandoverSignOff'
 
 const TOTAL = SETUP_STEP_LABELS.length
 
@@ -33,6 +35,14 @@ export default function SetupWizard() {
   const storeWentLiveOn = useDataStore((s) => s.setupDraft.wentLiveOn)
   const done = server ? server.progress.done : storeDone
   const wentLiveOn = serverSetup.status === 'off' ? storeWentLiveOn : undefined
+  // Prompt 11: a signed-in school in Handover signs off here (the last view), whatever its setup progress. It stays
+  // shown after the sign-off, so the admin sees the school go live.
+  const status = useSchoolStatus()
+  const [handover, setHandover] = useState(false)
+  useEffect(() => {
+    if (status?.lifecycleState === 'handover') setHandover(true)
+  }, [status?.lifecycleState])
+  const lastOpen = done >= TOTAL || (serverSetup.status !== 'off' && handover)
 
   if (serverSetup.status === 'loading' || serverSetup.status === 'error') {
     return (
@@ -47,11 +57,11 @@ export default function SetupWizard() {
     )
   }
 
-  const fallback = wentLiveOn ? 'done' : done >= TOTAL ? 'checklist' : String(done + 1)
+  const fallback = wentLiveOn ? 'done' : lastOpen ? 'checklist' : String(done + 1)
   const raw = params.get('step') ?? fallback
   const n = Number(raw)
   const view =
-    raw === 'done' ? (wentLiveOn ? 'done' : fallback) : raw === 'checklist' ? (done >= TOTAL ? 'checklist' : fallback) : Number.isInteger(n) && n >= 1 && n <= TOTAL ? String(Math.min(n, done + 1)) : fallback
+    raw === 'done' ? (wentLiveOn ? 'done' : fallback) : raw === 'checklist' ? (lastOpen ? 'checklist' : fallback) : Number.isInteger(n) && n >= 1 && n <= TOTAL ? String(Math.min(n, done + 1)) : fallback
   const go = (v: string) => setParams({ step: v })
   const step = Number(view)
 
@@ -64,13 +74,17 @@ export default function SetupWizard() {
       <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-paper2 ring-1 ring-line ring-inset" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={TOTAL} aria-valuenow={done}>
         <div className="h-full rounded-full bg-role transition-[width]" style={{ width: `${(done / TOTAL) * 100}%` }} />
       </div>
-      <Stepper done={done} live={Boolean(wentLiveOn)} view={view} onGo={go} />
+      <Stepper done={done} live={Boolean(wentLiveOn)} lastOpen={lastOpen} lastLabel={server && handover ? 'Handover' : 'Go-live checklist'} view={view} onGo={go} />
       <div className="mt-5">
         {view === 'done' ? (
           <LiveScreen onReview={() => go('1')} />
         ) : view === 'checklist' ? (
           server ? (
-            <SetupComplete onBack={() => go(String(TOTAL))} />
+            handover ? (
+              <HandoverSignOff />
+            ) : (
+              <SetupComplete onBack={() => go(String(TOTAL))} />
+            )
           ) : (
             <Checklist onBack={() => go(String(TOTAL))} onLive={() => go('done')} />
           )
@@ -82,8 +96,8 @@ export default function SetupWizard() {
   )
 }
 
-function Stepper({ done, live, view, onGo }: { done: number; live: boolean; view: string; onGo: (v: string) => void }) {
-  const items = [...SETUP_STEP_LABELS, 'Go-live checklist']
+function Stepper({ done, live, lastOpen, lastLabel, view, onGo }: { done: number; live: boolean; lastOpen: boolean; lastLabel: string; view: string; onGo: (v: string) => void }) {
+  const items = [...SETUP_STEP_LABELS, lastLabel]
   return (
     <ol className="flex flex-wrap items-center gap-y-2" aria-label="Setup steps">
       {items.map((label, i) => {
@@ -91,7 +105,7 @@ function Stepper({ done, live, view, onGo }: { done: number; live: boolean; view
         const isLive = n > TOTAL
         const complete = isLive ? live : n <= done
         const current = isLive ? view === 'checklist' || view === 'done' : view === String(n)
-        const reachable = isLive ? done >= TOTAL : n <= done + 1
+        const reachable = isLive ? lastOpen : n <= done + 1
         return (
           <li key={label} className="flex items-center" data-step={n}>
             <button

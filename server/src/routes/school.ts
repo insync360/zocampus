@@ -1,6 +1,7 @@
 // The signed-in person's school (Prompt 7; PLAT-3, PLAT-9).
 //
-//   GET /school              SchoolStatus: state, read-only, demo, which modules are on and which may be  anyone signed in
+//   GET /school              SchoolStatus: state, read-only, demo, test mode (Prompt 11), payment mode, which modules
+//                            are on and which may be                                                       anyone signed in
 //   PUT /settings/modules    { modules: { fin: false, ... } } → SchoolStatus                          admin, principal
 //
 // v1.1 modules (admissions, operations, Ask AI) can be switched on only in the demo school: anywhere else the PUT is
@@ -20,6 +21,7 @@ import {
   type ModuleSwitches,
 } from '@shared/modules'
 import type { SchoolStatus } from '@shared/platform'
+import { testModeOf, type PaymentMode } from '@shared/uat'
 import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { withSchool, type SchoolScope } from '../db/school-scope'
@@ -38,13 +40,16 @@ type SchoolRow = {
   subdomain: string
   lifecycle_state: string
   is_demo: boolean
+  is_training: boolean
+  payment_mode_effective: PaymentMode
   modules: ModuleSwitches | null
 }
 
 /** The school's row; `forUpdate` locks it, so two module changes at once apply one after the other. */
 async function loadSchool({ tx }: SchoolScope, forUpdate = false): Promise<SchoolRow> {
   const result = await tx.execute<SchoolRow>(
-    sql`SELECT name, subdomain, lifecycle_state, is_demo, settings -> 'modules' AS modules FROM schools
+    sql`SELECT name, subdomain, lifecycle_state, is_demo, is_training, payment_mode_effective,
+               settings -> 'modules' AS modules FROM schools
         ${forUpdate ? sql`FOR UPDATE` : sql``}`,
   )
   const row = result.rows[0]
@@ -60,6 +65,9 @@ function statusOf(row: SchoolRow): SchoolStatus {
     lifecycleState: row.lifecycle_state,
     readOnly: isReadOnly(row.lifecycle_state),
     isDemo: row.is_demo,
+    // Prompt 11: the "Test mode" banner, from the server's state (UAT, Handover, a training sandbox).
+    testMode: testModeOf(row.lifecycle_state, row.is_training),
+    paymentMode: row.payment_mode_effective,
     modules: effectiveModules(parseModuleSwitches(row.modules), row.is_demo),
     available: Object.fromEntries(MODULE_KEYS.map((k) => [k, moduleAvailable(k, row.is_demo)])) as Record<
       ModuleKey,

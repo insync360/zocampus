@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { LIFECYCLE_STATES } from '../lifecycle'
+import { effectivePaymentMode, outboundDecision, recipientWhitelisted, testModeOf, type Whitelist } from '../uat'
+import { checklistComplete, HANDOVER_ITEMS, signOffProblems } from '../handover'
+
+const WHITELIST: Whitelist = { phones: ['+919845022187'], emails: ['tester@school.in'] }
+
+describe('test mode (PLAT-3, COM-5): UAT, handover and training sandboxes', () => {
+  it('is on in UAT and Handover, off in every other state of a real school', () => {
+    expect(LIFECYCLE_STATES.filter((s) => testModeOf(s, false) !== null)).toEqual(['uat', 'handover'])
+    expect(testModeOf('uat', false)).toBe('uat')
+    expect(testModeOf('handover', false)).toBe('handover')
+  })
+
+  it('is always on in a training sandbox, whatever its state', () => {
+    for (const s of LIFECYCLE_STATES) expect(testModeOf(s, true)).toBe('training')
+  })
+})
+
+describe('the whitelist', () => {
+  it('matches SMS and WhatsApp by phone, email by address (any case), push by either', () => {
+    expect(recipientWhitelisted(WHITELIST, 'sms', { phone: '+919845022187' })).toBe(true)
+    expect(recipientWhitelisted(WHITELIST, 'whatsapp', { phone: '+919845022187' })).toBe(true)
+    expect(recipientWhitelisted(WHITELIST, 'sms', { phone: '+919845022188' })).toBe(false)
+    expect(recipientWhitelisted(WHITELIST, 'email', { email: 'Tester@School.in' })).toBe(true)
+    expect(recipientWhitelisted(WHITELIST, 'email', { email: 'other@school.in' })).toBe(false)
+    expect(recipientWhitelisted(WHITELIST, 'push', { email: 'tester@school.in' })).toBe(true)
+    expect(recipientWhitelisted(WHITELIST, 'push', { phone: '+919845022187' })).toBe(true)
+    expect(recipientWhitelisted(WHITELIST, 'push', {})).toBe(false)
+  })
+
+  it('never matches an SMS on an email address or an email on a phone', () => {
+    expect(recipientWhitelisted(WHITELIST, 'sms', { email: 'tester@school.in' })).toBe(false)
+    expect(recipientWhitelisted(WHITELIST, 'email', { phone: '+919845022187' })).toBe(false)
+  })
+})
+
+describe('the outbound decision', () => {
+  it('delivers everything when the school is not in test mode', () => {
+    expect(outboundDecision(null, WHITELIST, 'sms', { phone: '+919000000001' })).toBe('deliver')
+    expect(outboundDecision(null, { phones: [], emails: [] }, 'email', { email: 'a@b.in' })).toBe('deliver')
+  })
+
+  it('in test mode delivers only to the whitelist and suppresses the rest', () => {
+    for (const mode of ['uat', 'handover', 'training'] as const) {
+      expect(outboundDecision(mode, WHITELIST, 'sms', { phone: '+919845022187' })).toBe('deliver')
+      expect(outboundDecision(mode, WHITELIST, 'sms', { phone: '+919000000001' })).toBe('suppress')
+      expect(outboundDecision(mode, WHITELIST, 'email', { email: 'parent@gmail.com' })).toBe('suppress')
+    }
+  })
+
+  it('an empty whitelist in test mode suppresses everything', () => {
+    expect(outboundDecision('uat', { phones: [], emails: [] }, 'sms', { phone: '+919845022187' })).toBe('suppress')
+  })
+})
+
+describe('the payment gateway mode', () => {
+  it('is live only for a live (or suspended) real school configured live', () => {
+    expect(effectivePaymentMode('live', false, 'live')).toBe('live')
+    expect(effectivePaymentMode('suspended', false, 'live')).toBe('live')
+    expect(effectivePaymentMode('live', false, 'test')).toBe('test')
+  })
+
+  it('UAT, handover and every earlier state force test mode', () => {
+    for (const s of ['draft', 'setup', 'uat', 'handover', 'offboarded'] as const) {
+      expect(effectivePaymentMode(s, false, 'live')).toBe('test')
+    }
+  })
+
+  it('a training sandbox is always in test mode', () => {
+    for (const s of LIFECYCLE_STATES) expect(effectivePaymentMode(s, true, 'live')).toBe('test')
+  })
+})
+
+describe('the go-live checklist (PLAT-6)', () => {
+  const all = HANDOVER_ITEMS.map((item) => ({ item, ticked: true }))
+
+  it('has the six items, in order', () => {
+    expect(HANDOVER_ITEMS).toEqual([
+      'data_verified',
+      'fees_reconciled',
+      'staff_invited',
+      'gateway_live',
+      'templates_approved',
+      'support_contact',
+    ])
+  })
+
+  it('is complete only when every item is ticked', () => {
+    expect(checklistComplete(all)).toBe(true)
+    expect(checklistComplete(all.map((x, i) => (i === 3 ? { ...x, ticked: false } : x)))).toBe(false)
+    expect(checklistComplete(all.slice(1))).toBe(false)
+    expect(checklistComplete([])).toBe(false)
+  })
+
+  it('sign-off needs the Handover state, the whole checklist and the school admin', () => {
+    expect(signOffProblems({ state: 'handover', items: all, role: 'admin', signed: false })).toEqual([])
+    expect(signOffProblems({ state: 'uat', items: all, role: 'admin', signed: false })).toEqual([
+      'The school is not in Handover.',
+    ])
+    expect(signOffProblems({ state: 'handover', items: all.slice(2), role: 'admin', signed: false })).toEqual([
+      'The platform team hasn’t ticked every item on the go-live checklist yet.',
+    ])
+    expect(signOffProblems({ state: 'handover', items: all, role: 'principal', signed: false })).toEqual([
+      'Only the school’s admin can sign the handover.',
+    ])
+    expect(signOffProblems({ state: 'handover', items: all, role: 'admin', signed: true })).toEqual([
+      'The handover is already signed.',
+    ])
+  })
+})

@@ -9,6 +9,7 @@ import type { Database } from '../pool'
 import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '../school-scope'
 import * as t from '../core-schema'
 import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
+import { holidays, messageTemplates, numberSeries, schoolSetupSteps } from '../onboarding-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
@@ -440,6 +441,11 @@ const RESET_ORDER = [
   // users are linked again after a reset.
   staffInvites,
   userRoles,
+  // Onboarding and the school's own setup (Prompt 8): holidays reference academic_years, so before them.
+  schoolSetupSteps,
+  holidays,
+  messageTemplates,
+  numberSeries,
   studentNotes,
   studentHealth,
   studentDocuments,
@@ -483,3 +489,15 @@ async function countRows(tx: SchoolTx): Promise<Record<string, number>> {
 }
 
 const tableName = (table: PgTable) => getTableName(table)
+
+/** The tables a reset empties (seed.test.ts: every school table is here or in RESET_KEEPS). */
+export const RESET_TABLES: readonly string[] = RESET_ORDER.map((table) => getTableName(table))
+
+/** School tables a reset leaves alone, and why. */
+export const RESET_KEEPS: Record<string, string> = {
+  audit_log: 'append-only: the record of what happened, including the reset itself',
+  message_log: 'append-only: what the message gateway did (Prompt 11)',
+  role_permissions: 'the permission table: a reset puts the defaults back through write_default_permissions',
+  field_permissions: 'the permission table: as role_permissions',
+  handover_checklist: 'the platform team’s go-live checklist (Prompt 11): written only by set_handover_item',
+}
