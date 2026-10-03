@@ -20,7 +20,7 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 ```
 
 - Every parameter under `/app/` becomes an environment variable for the server. The instance boot script writes them, decrypted, to `/etc/school-os/env` (mode 0600). Secrets added later, such as provider keys, go under `/app/` as **SecureString**, created by hand or by CI, never in git or in tfvars. There is no database password to add: the API signs in with IAM tokens.
-- **No `DATABASE_URL`.** The server refuses `DATABASE_URL` together with `DB_AUTH=iam` (two sources for one connection), and `extra_app_params` refuses it too. `app_db_user` may only be `app_user`.
+- **`DATABASE_URL` stays for one release cycle**, unchanged (`postgres://app_user@<endpoint>:5432/school_os?sslmode=require`, no password), so the switch to IAM works in any order: a build from before IAM sign-in still finds it at boot, and the IAM build ignores it with a warning. Remove it (the TODO in `main.tf`) once every environment runs an IAM build and no rollback target predates it. `extra_app_params` may not set it. `app_db_user` may only be `app_user`.
 - The migrate step reads `DB_HOST`, `DB_PORT` and `DB_NAME` from here too (the deploy role may read just those three).
 - `/infra/` is infrastructure plumbing and is not loaded into the app's environment.
 - **The release pointer is not in Parameter Store.** It is `s3://<deploy bucket>/server/current`, per the release contract in `docs/backend/deploy.md`.

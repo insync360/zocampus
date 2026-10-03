@@ -11,8 +11,8 @@
 #
 # Usage: bash scripts/deploy/migrate-remote.sh <server-<sha>.tgz> <environment> [--as migrator|master]
 #
-#   --as migrator (default)  sign in as the `migrator` role with an RDS IAM token signed by the caller's AWS
-#                            credentials (the deploy role has rds-db:connect for migrator only).
+#   --as migrator (default)  sign in as the `migrator` role with an RDS IAM token that this script mints with the AWS
+#                            CLI (aws rds generate-db-auth-token; the deploy role has rds-db:connect for migrator only).
 #   --as master              the first migration only: sign in as the RDS master user with the password RDS keeps in
 #                            Secrets Manager (read with the caller's credentials; the deploy role cannot). Migration
 #                            0002 creates the roles, which needs CREATEROLE. See docs/backend/deploy.md.
@@ -23,7 +23,15 @@
 #
 # Needs: bash, tar, node 22, the AWS CLI v2 and the Session Manager plugin (session-manager-plugin).
 # Exit codes: 0 migrated (or already up to date), 1 failure, 2 bad usage, 3 no running app server to tunnel through.
+#
+# The release's code (dist/migrate.js and its node_modules) never gets the caller's AWS credentials: node runs with
+# an empty environment plus an explicit allowlist (no AWS_* variables, a throwaway HOME), and receives only the
+# database settings and a ready-made password: the IAM token (valid 15 minutes for new connections; a migration
+# opens its connections within the first minute, and open connections outlive the token) or the master password.
 set -euo pipefail
+# Git Bash (MSYS) rewrites arguments that look like POSIX paths, such as /school-os/staging/app/DB_HOST, into
+# C:/Program Files/Git/school-os/... before handing them to aws.exe. Turn that off for everything this script runs.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
 archive="${1:-}"
 env_name="${2:-}"
@@ -61,19 +69,34 @@ native_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else pri
 
 work="$(mktemp -d)"
 tunnel_pid=""
-cleanup() {
+session_id=""
+stop_tunnel() {
   if [[ -n "$tunnel_pid" ]] && kill -0 "$tunnel_pid" 2>/dev/null; then
-    # The AWS CLI runs session-manager-plugin as a child: stop that too, so the session closes now.
-    if command -v pkill >/dev/null; then pkill -TERM -P "$tunnel_pid" 2>/dev/null || true; fi
+    # Only the processes this script started: the AWS CLI and the session-manager-plugin it runs as a child.
+    if [[ -r "/proc/$tunnel_pid/winpid" ]] && command -v taskkill >/dev/null; then
+      # Git Bash: kill the native process tree (aws.exe and its plugin) by its Windows PID.
+      taskkill //F //T //PID "$(cat "/proc/$tunnel_pid/winpid")" >/dev/null 2>&1 || true
+    elif command -v pkill >/dev/null; then
+      pkill -TERM -P "$tunnel_pid" 2>/dev/null || true
+    fi
     kill "$tunnel_pid" 2>/dev/null || true
     wait "$tunnel_pid" 2>/dev/null || true
   fi
+  tunnel_pid=""
+  # Close the session on the SSM side too (best effort; it also times out on its own when idle).
+  if [[ -n "$session_id" ]]; then
+    aws ssm terminate-session --region "$region" --session-id "$session_id" >/dev/null 2>&1 || true
+    session_id=""
+  fi
+}
+cleanup() {
+  stop_tunnel
   rm -rf "$work"
 }
 trap cleanup EXIT
 
 # --- The release to migrate with: its own migrate.js, migrations (embedded) and CA bundle.
-mkdir -p "$work/release"
+mkdir -p "$work/release" "$work/home"
 tar -xzf "$archive" -C "$work/release"
 for f in dist/migrate.js certs/rds-global-bundle.pem package.json; do
   if [[ ! -f "$work/release/$f" ]]; then
@@ -96,28 +119,37 @@ while IFS=$'\t' read -r name value; do
     DB_NAME) db_name="$value" ;;
   esac
 done <<<"$params"
-if [[ -z "$db_host" || -z "$db_port" || -z "$db_name" ]]; then
+if [[ -z "$db_host" || ! "$db_port" =~ ^[0-9]+$ || -z "$db_name" ]]; then
   echo "missing DB_HOST, DB_PORT or DB_NAME under $param_root/app/ (apply infra/envs/$env_name first)" >&2
   exit 1
 fi
 
-# --- A running, healthy app server to tunnel through.
+# --- A running app server to tunnel through. InService is enough: the tunnel needs the SSM agent, not the API's
+# health (an instance whose API can't reach the database yet is exactly when a migration may be needed).
 instance="$(aws autoscaling describe-auto-scaling-groups --region "$region" --auto-scaling-group-names "$asg" \
-  --query "AutoScalingGroups[0].Instances[?LifecycleState=='InService' && HealthStatus=='Healthy'] | [0].InstanceId" \
-  --output text)"
+  --query "AutoScalingGroups[0].Instances[?LifecycleState=='InService'] | [0].InstanceId" --output text)"
 if [[ ! "$instance" =~ ^i-[0-9a-f]+$ ]]; then
   echo "no running app server in $asg to reach the database through (staging is off 21:00-09:00 IST, and so is its" >&2
   echo "database): run this again while the environment is up" >&2
   exit 3
 fi
 
-# --- The tunnel: 127.0.0.1:<port> -> (SSM, through the instance) -> the database's endpoint, 5432.
+# --- The tunnel: 127.0.0.1:<port> -> (SSM, through the instance) -> the database's endpoint.
 port_free() { node -e 'const s=require("net").createServer().once("error",()=>process.exit(1)).listen(+process.argv[1],"127.0.0.1",()=>s.close(()=>process.exit(0)))' "$1"; }
 port_open() { node -e 'const c=require("net").connect(+process.argv[1],"127.0.0.1").once("connect",()=>{c.destroy();process.exit(0)}).once("error",()=>process.exit(1))' "$1"; }
 port="${LOCAL_PORT:-}"
-if [[ -z "$port" ]]; then
+if [[ -n "$port" ]]; then
+  # Never connect to something else already listening there: the tunnel must be the only thing on the port.
+  if [[ ! "$port" =~ ^[0-9]+$ ]] || ! port_free "$port"; then
+    echo "LOCAL_PORT $port is not a free local port" >&2
+    exit 1
+  fi
+else
   for candidate in $(seq 15432 15532); do
-    if port_free "$candidate"; then port="$candidate"; break; fi
+    if port_free "$candidate"; then
+      port="$candidate"
+      break
+    fi
   done
 fi
 if [[ ! "$port" =~ ^[0-9]+$ ]]; then
@@ -138,45 +170,67 @@ for _ in $(seq 1 "$wait_seconds"); do
   if grep -q 'Waiting for connections' "$work/tunnel.log" && port_open "$port"; then break; fi
   sleep 1
 done
+session_id="$(sed -n 's/.*SessionId: \([A-Za-z0-9._:-]*\).*/\1/p' "$work/tunnel.log" | head -n 1)"
 if ! port_open "$port"; then
   echo "the tunnel did not open within ${wait_seconds}s:" >&2
   cat "$work/tunnel.log" >&2
   exit 1
 fi
 
-# --- Who signs in. Nothing secret is printed; the password (master only) reaches node through its environment.
-migrate_env=(
+# --- Who signs in: a password string handed to node, never AWS credentials. Nothing secret is printed.
+# Reads one field of the JSON on stdin; a malformed secret gets a fixed message, never its contents.
+json_field() {
+  node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{let v;try{v=JSON.parse(s)[process.argv[1]]}catch{}if(typeof v!=="string"||!v){console.error("the master-password secret is not the JSON RDS writes ({\"username\",\"password\"})");process.exit(1)}process.stdout.write(v)})' "$1"
+}
+if [[ "$mode" == "migrator" ]]; then
+  db_user=migrator
+  db_password="$(aws rds generate-db-auth-token --region "$region" --hostname "$db_host" --port "$db_port" \
+    --username migrator)"
+else
+  secret_arn="$(aws ssm get-parameter --region "$region" --name "$param_root/infra/db_master_secret_arn" \
+    --query Parameter.Value --output text)"
+  secret="$(aws secretsmanager get-secret-value --region "$region" --secret-id "$secret_arn" \
+    --query SecretString --output text)"
+  db_user="$(printf '%s' "$secret" | json_field username)"
+  db_password="$(printf '%s' "$secret" | json_field password)"
+  unset secret
+fi
+if [[ -z "$db_password" ]]; then
+  echo "no password or token to sign in with" >&2
+  exit 1
+fi
+
+# node gets an empty environment plus this allowlist: no AWS_* variables, no credential or config file paths, and a
+# throwaway HOME (so ~/.aws isn't found either). SYSTEMROOT/WINDIR/TEMP/TMP keep node working on Windows.
+node_env=(
+  "PATH=$PATH"
+  "HOME=$(native_path "$work/home")"
   NODE_ENV=production
   RELEASE_SHA="${revision:-unknown}"
-  AWS_REGION="$region"
   DB_HOST="$db_host"
   DB_PORT="$db_port"
   DB_NAME="$db_name"
   DB_SSL_CA="$(native_path "$work/release/certs/rds-global-bundle.pem")"
   DB_TUNNEL_HOST=127.0.0.1
   DB_TUNNEL_PORT="$port"
+  MIGRATION_DB_AUTH=password
+  MIGRATION_DB_USER="$db_user"
 )
-if [[ "$mode" == "migrator" ]]; then
-  migrate_env+=(MIGRATION_DB_AUTH=iam MIGRATION_DB_USER=migrator)
-  unset MIGRATION_DB_PASSWORD
-else
-  secret_arn="$(aws ssm get-parameter --region "$region" --name "$param_root/infra/db_master_secret_arn" \
-    --query Parameter.Value --output text)"
-  secret="$(aws secretsmanager get-secret-value --region "$region" --secret-id "$secret_arn" \
-    --query SecretString --output text)"
-  master_user="$(printf '%s' "$secret" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).username))')"
-  MIGRATION_DB_PASSWORD="$(printf '%s' "$secret" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).password))')"
-  unset secret
-  export MIGRATION_DB_PASSWORD
-  migrate_env+=(MIGRATION_DB_AUTH=password MIGRATION_DB_USER="$master_user")
-fi
+for name in SYSTEMROOT SystemRoot WINDIR TEMP TMP TMPDIR LANG; do
+  if [[ -n "${!name:-}" ]]; then node_env+=("$name=${!name}"); fi
+done
 
-# The release's own migrate.js, from the release directory so its node_modules resolve. env -u keeps a developer's
-# local URLs out of the way.
 status=0
-(cd "$work/release" && env -u DATABASE_URL -u MIGRATION_DATABASE_URL -u PLATFORM_DATABASE_URL -u DB_AUTH \
-  "${migrate_env[@]}" node dist/migrate.js) || status=$?
-unset MIGRATION_DB_PASSWORD
+# In a subshell: drop every exported variable, export only the allowlist, and run node. The password is exported
+# there too, so it reaches node's environment without ever being on a command line (as env -i VAR=... would put it).
+(
+  cd "$work/release"
+  while IFS= read -r name; do unset "$name" 2>/dev/null || true; done < <(compgen -e)
+  for assignment in "${node_env[@]}"; do export "$assignment"; done
+  export MIGRATION_DB_PASSWORD="$db_password"
+  exec node dist/migrate.js
+) || status=$?
+unset db_password
 if ((status != 0)); then
   echo "migrate.js failed (exit $status)" >&2
   exit 1

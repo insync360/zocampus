@@ -235,15 +235,17 @@ bash scripts/deploy/migrate-remote.sh release/server-<sha>.tgz <environment> --a
 ```
 
 1. It extracts the release archive on the runner and reads `DB_HOST`, `DB_PORT` and `DB_NAME` from `/school-os/<env>/app/`.
-2. It picks one `InService`, healthy instance of the Auto Scaling group and opens an **SSM port-forwarding session** through it with the Session document `school-os-<env>-db-tunnel` (`infra/modules/database`), whose destination is fixed to the database's endpoint on 5432: `127.0.0.1:<port>` on the runner reaches the database.
-3. It runs the release's own `dist/migrate.js` on the runner as **`migrator`**, signed in with an **RDS IAM token** signed by the deploy role (`MIGRATION_DB_AUTH=iam`). TLS is verified end to end against the database's real host name with the CA bundle from the archive (`DB_TUNNEL_HOST`/`DB_TUNNEL_PORT` move only the TCP connection), so the instance in the middle relays encrypted bytes and never sees the token.
-4. It closes the session. Exit 3 means no app server was running (staging outside 09:00–21:00 IST, when its database is stopped too): the deploy fails there, before `server/current` changes, and nothing was deployed. Re-run it during office hours.
+2. It picks one `InService` instance of the Auto Scaling group (the tunnel needs the SSM agent, not a healthy API: during the switch to IAM the API may not reach the database yet) and opens an **SSM port-forwarding session** through it with the Session document `school-os-<env>-db-tunnel` (`infra/modules/database`), whose destination is fixed to the database's endpoint on 5432: `127.0.0.1:<port>` on the runner reaches the database.
+3. It mints an **RDS IAM token** for `migrator` with `aws rds generate-db-auth-token` (signed locally by the deploy role; valid 15 minutes for new connections) and runs the release's own `dist/migrate.js` on the runner with that token as its password (`MIGRATION_DB_AUTH=password`). **The release's code never gets AWS credentials:** node runs with an allowlisted environment (no `AWS_*` variables, no credential or config file paths, a throwaway `HOME`). A migration opens its connections within its first minute, and open connections outlive the token, so 15 minutes is ample. TLS is verified end to end against the database's real host name with the CA bundle from the archive (`DB_TUNNEL_HOST`/`DB_TUNNEL_PORT` move only the TCP connection), so the instance in the middle relays encrypted bytes and never sees the token.
+4. It closes the session (kills the plugin it started, then `ssm:TerminateSession` on its own session). Exit 3 means no app server was running (staging outside 09:00–21:00 IST, when its database is stopped too): the deploy fails there, before `server/current` changes, and nothing was deployed. Re-run it during office hours.
 
 Rules:
 
 - Migrations must be expand-only for the release being deployed (expand, migrate, then contract in a later release), so the build still running, and any rollback target, keep working.
 - Rollbacks never run migrations backwards.
-- The runner needs Node 22 (the step sets it up) and the AWS Session Manager plugin, which the step checks for and fails without.
+- The runner needs Node 22 (the step sets it up) and the AWS Session Manager plugin, which the workflow installs pinned (1.2.835.0) and checks against a recorded sha256.
+- **Rollbacks never go to a build from before IAM sign-in**: `release.sh compatible` refuses any release whose archive lacks `certs/rds-global-bundle.pem` (it would have no way to sign in to the database).
+- On Git Bash, the script turns off MSYS path conversion (`MSYS_NO_PATHCONV=1`), which would otherwise turn `/school-os/...` parameter names into Windows paths. The other deploy scripts pass no `/`-prefixed names and run only on Linux runners.
 
 **Why this path, and its trade-off.** The app servers hold no migration rights at all: their role can sign in only as `app_user` (always under row-level security) and can't read the master password, so a compromised app server can't run DDL. The alternatives were a `migrator` login on the instance role, used by a one-shot systemd unit before the API starts (simplest, but then every app server could run DDL as the owner of every table, at any time), or SSM Run Command on an instance with credentials passed in for the run (the token or temporary keys would then sit on the instance and in the command's history). With the tunnel, the migration rights sit with the deploy role only: it may sign in as `migrator`, start sessions with the database-only document on this environment's app servers (never a shell: `ssm:SessionDocumentAccessCheck`, and no `ssm:SendCommand`), and read the three `DB_*` parameters. A stolen deploy-role session could therefore change the schema; that role could already ship arbitrary server code, it is trusted only by jobs in the GitHub environment (`main` only, production behind reviewers), and the tunnel only works while an app server runs.
 
@@ -265,14 +267,25 @@ bash scripts/deploy/migrate-remote.sh "release/server-$(git rev-parse HEAD).tgz"
 
 `--as master` reads the secret ARN from `/school-os/<env>/infra/db_master_secret_arn` and the password from Secrets Manager, passes it to `migrate.js` in its environment only (never printed or written), and signs in over the same verified TLS. 0002 grants `rds_iam` to the three roles (so from then on they can sign in only with IAM tokens) and makes the master user a member of `migrator`. Run it from the commit that is about to be deployed (or any later one); the deploy's own Migrate step then finds the database up to date.
 
-### Switching staging to IAM sign-in (the change that added all this)
+### Switching an environment to IAM sign-in (the change that added all this)
 
-Order matters, because instances read Parameter Store only at boot:
+The change is safe in any order: Parameter Store keeps the old `DATABASE_URL` for one release cycle (the old build still boots with it; the new build ignores it with a warning), and the new `DB_*` parameters mean nothing to the old build. What has to come first is the database: **IAM authentication must be on and the roles must exist** before the new build can sign in. Terraform can only modify RDS while the instance is running (staging: 09:00–21:00 IST).
 
-1. `terraform apply` in `infra/envs/staging`: IAM database authentication on, the `DB_*` parameters (and `DATABASE_URL` removed), `rds-db:connect` for `app_user` on the instance role, the tunnel document, and the deploy role's migrate permissions. The running instance keeps its old environment until it is replaced. An instance that **boots** the old release after this apply fails at startup (that release requires `DATABASE_URL`), so do steps 2 to 4 promptly, within the same office-hours day.
-2. The first migration, as above (`--as master`), then the check as `migrator`.
-3. Merge and push to `main`: `deploy-staging.yml` runs the Migrate step (up to date) and rolls the instances onto the new build, which signs in as `app_user` with IAM tokens.
+**Staging:**
+
+1. `terraform apply` in `infra/envs/staging` (`apply_immediately = true`): IAM database authentication on, the `DB_*` parameters, `rds-db:connect` for `app_user` on the instance role, the tunnel document, the deploy role's migrate permissions. Wait until `aws rds describe-db-instances --db-instance-identifier school-os-staging` shows `DBInstanceStatus: available`, `IAMDatabaseAuthenticationEnabled: true` and no `PendingModifiedValues`.
+2. The first migration (`--as master`, above), then the check as `migrator`.
+3. Push `main`: `deploy-staging.yml` runs the Migrate step (up to date) and rolls the instances onto the new build.
 4. Check `https://<staging domain>/api/health/ready`: `200` with `database`, `migrations` and `jobs` all `ok`.
+
+**Production runbook** (`apply_immediately = false`, so RDS changes wait for the maintenance window, Mon 02:30–03:00 IST; production applies need the user's approval):
+
+1. Apply `infra/envs/production`. The parameters, IAM policies and tunnel document take effect at once and are harmless to the running build. The RDS change is queued: `PendingModifiedValues` shows `IAMDatabaseAuthentication`.
+2. Wait for the maintenance window to apply it, then confirm `IAMDatabaseAuthenticationEnabled: true` and no `PendingModifiedValues`. (To do it sooner, run `aws rds modify-db-instance --db-instance-identifier school-os-production --enable-iam-database-authentication --apply-immediately` inside the deploy window; it needs no reboot, and Terraform's state then matches. That's the user's call.)
+3. The first migration against production (`--as master`), then the check as `migrator`, inside the deploy window.
+4. Promote the IAM build to production (it must be staging's verified build). Its Migrate step finds the database up to date.
+5. Check `/api/health/ready` on production. Do not roll back to a release from before this change (`release.sh compatible` refuses it). Note that the automatic rollback after a failed rollout (`recover-rollout.sh`) goes back to the previous release unconditionally, which for this first IAM promotion is a pre-IAM build: it boots (the kept `DATABASE_URL`) but can't sign in, so fix forward rather than relying on it.
+6. One release later, remove `DATABASE_URL` (the TODO in `infra/modules/params/main.tf`).
 
 ## Time limits
 

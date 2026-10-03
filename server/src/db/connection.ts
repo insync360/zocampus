@@ -5,7 +5,8 @@
 // "connect" request (valid 15 minutes) that the instance role's credentials sign locally (@aws-sdk/rds-signer; no API
 // call). RDS checks the role's rds-db:connect permission for that database user when the connection is opened, so an
 // open connection is unaffected by its token expiring. Each pool gets its own token provider, which reuses a token
-// for 10 minutes and then signs a new one.
+// for 2 minutes and then signs a new one, and drops it at once when Postgres rejects it (28P01/28000), so the next
+// connect signs afresh instead of retrying a bad token.
 //
 // TLS: RDS's certificates chain to Amazon's RDS root CAs, which are not in Node's trust store. The release ships AWS's
 // global CA bundle (server/certs/rds-global-bundle.pem, see the README there) and connections verify both the chain
@@ -15,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import type { ConnectionOptions } from 'node:tls'
 import { Signer } from '@aws-sdk/rds-signer'
+import pg from 'pg'
 
 /** Where and how to connect, as validated settings (src/config.ts, the migrate CLI). */
 export type DbSettings = UrlDbSettings | IamDbSettings | PasswordDbSettings
@@ -63,6 +65,8 @@ export type DbConnection =
       password: string | (() => Promise<string>)
       ssl: ConnectionOptions
       options?: string
+      /** IAM: a pg.Client that drops the cached token when sign-in is rejected (pg.Pool's `Client` option). */
+      Client?: typeof pg.Client
     }
 
 /** Signs IAM tokens; the real one is @aws-sdk/rds-signer's Signer. Injected in tests. */
@@ -70,8 +74,18 @@ export interface TokenSigner {
   getAuthToken(): Promise<string>
 }
 
-/** RDS IAM tokens are valid for 15 minutes; reusing one for 10 leaves a margin for clock skew and slow connects. */
-export const IAM_TOKEN_REUSE_MS = 10 * 60_000
+/**
+ * RDS IAM tokens are valid for 15 minutes. Reusing one for only 2 keeps signing cheap (a few a minute at most, per
+ * pool) while leaving a wide margin for clock skew, slow connects and credentials rotating underneath.
+ */
+export const IAM_TOKEN_REUSE_MS = 2 * 60_000
+
+/** A pg `password` function that can be told its token was rejected. */
+export interface TokenProvider {
+  (): Promise<string>
+  /** Forget the cached token: the next connection signs a new one. */
+  invalidate(): void
+}
 
 export interface TokenProviderOptions {
   signer: TokenSigner
@@ -88,10 +102,10 @@ export function createTokenProvider({
   signer,
   now = Date.now,
   reuseMs = IAM_TOKEN_REUSE_MS,
-}: TokenProviderOptions): () => Promise<string> {
+}: TokenProviderOptions): TokenProvider {
   let cached: { token: string; signedAt: number } | undefined
   let pending: Promise<string> | undefined
-  return () => {
+  const provider = () => {
     if (cached && now() - cached.signedAt < reuseMs) return Promise.resolve(cached.token)
     if (!pending) {
       const signedAt = now()
@@ -108,6 +122,49 @@ export function createTokenProvider({
     }
     return pending
   }
+  return Object.assign(provider, {
+    invalidate() {
+      cached = undefined
+    },
+  })
+}
+
+/** Postgres' "the password (here: the token) was wrong" codes: invalid_password, invalid_authorization (RDS PAM). */
+export function isAuthFailure(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  return code === '28P01' || code === '28000'
+}
+
+/**
+ * A pg.Client class that calls `onAuthFailure` when the server rejects the sign-in, so a token RDS refused (revoked
+ * role, clock skew, a policy change) isn't reused for the rest of its window. pg.Pool and pg-boss's pool create
+ * their clients with it through the `Client` option.
+ */
+export function clientDroppingRejectedTokens(onAuthFailure: () => void): typeof pg.Client {
+  type Callback = (err: Error | null, client?: pg.Client) => void
+  class TokenClient extends pg.Client {
+    override connect(): Promise<pg.Client>
+    override connect(callback: ((err: Error) => void) | ((err: null, c: pg.Client) => void)): void
+    override connect(
+      callback?: ((err: Error) => void) | ((err: null, c: pg.Client) => void),
+    ): Promise<pg.Client> | void {
+      if (callback) {
+        // pg-pool connects with a callback; both callback shapes take (err, client).
+        const done = callback as Callback
+        const wrapped: Callback = (err, client) => {
+          if (isAuthFailure(err)) onAuthFailure()
+          done(err, client)
+        }
+        super.connect(wrapped as (err: Error) => void)
+        return
+      }
+      return super.connect().catch((err: unknown) => {
+        if (isAuthFailure(err)) onAuthFailure()
+        throw err
+      })
+    }
+  }
+  return TokenClient
 }
 
 /** TLS options with libpq verify-full semantics: the chain must lead to one of `ca`, and the name must match. */
@@ -158,20 +215,16 @@ export function dbConnection(settings: DbSettings, deps: ConnectionDeps = {}): D
   }
   const target = settings.tunnel ?? { host: settings.host, port: settings.port }
   const servername = settings.tunnel ? settings.host : undefined
-  const password =
-    settings.kind === 'password'
-      ? settings.password
-      : createTokenProvider({
-          signer: (deps.createSigner ?? defaultSigner)(settings),
-        })
-  return {
+  const common = {
     host: target.host,
     port: target.port,
     database: settings.database,
     user: settings.user,
-    password,
     ssl: verifiedTls(readCa(settings.caPath), servername),
   }
+  if (settings.kind === 'password') return { ...common, password: settings.password }
+  const provider = createTokenProvider({ signer: (deps.createSigner ?? defaultSigner)(settings) })
+  return { ...common, password: provider, Client: clientDroppingRejectedTokens(provider.invalidate) }
 }
 
 function defaultSigner(settings: IamDbSettings): TokenSigner {

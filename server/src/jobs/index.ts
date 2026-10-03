@@ -86,14 +86,15 @@ export interface JobsOptions extends JobsTarget {
 
 export const DEFAULT_JOBS_SCHEMA = 'pgboss'
 
-function bossOptions(target: JobsTarget, schema: string, applicationName: string) {
+function bossOptions(target: JobsTarget, schema: string, applicationName: string, connectionTimeoutMs: number) {
   return {
     ...resolveTarget(target),
     schema,
     max: 4,
     application_name: applicationName,
-    // Fail fast when the database is down, like the app's own pool.
-    connectionTimeoutMillis: 2_000,
+    // The app fails fast when the database is down, like its own pool (2 s); the migrate step allows 15 s, since it
+    // connects through an SSM tunnel from outside AWS.
+    connectionTimeoutMillis: connectionTimeoutMs,
   }
 }
 
@@ -107,6 +108,7 @@ export async function migrateJobs({
   schema = DEFAULT_JOBS_SCHEMA,
   bamTimeoutMs = 10 * 60_000,
   createSchema = true,
+  connectionTimeoutMs = 15_000,
   ...target
 }: JobsTarget & {
   jobs: readonly JobSchedule[]
@@ -114,9 +116,11 @@ export async function migrateJobs({
   bamTimeoutMs?: number
   /** false when the caller has created the schema (src/db/jobs-schema.ts, which runs this as migrator). */
   createSchema?: boolean
+  /** New-connection limit for pg-boss's pool; 15 s by default (the migrate step runs through an SSM tunnel). */
+  connectionTimeoutMs?: number
 }): Promise<void> {
   const boss = new PgBoss({
-    ...bossOptions(target, schema, 'school-os-migrate'),
+    ...bossOptions(target, schema, 'school-os-migrate', connectionTimeoutMs),
     migrate: true,
     createSchema,
     supervise: false,
@@ -166,7 +170,7 @@ export function createJobs({
     // A fresh instance per attempt: one that failed to start is not reused. migrate: false, because the migrate step
     // owns pg-boss's schema; reindex: false, because rebuilding indexes needs ownership the app's user doesn't have.
     const instance = new PgBoss({
-      ...bossOptions(target, schema, 'school-os-jobs'),
+      ...bossOptions(target, schema, 'school-os-jobs', 2_000),
       migrate: false,
       reindex: false,
     })

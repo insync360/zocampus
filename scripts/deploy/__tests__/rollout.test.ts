@@ -114,7 +114,7 @@ function setup(opts: { current?: string; desired?: string; refreshStatus?: strin
     return existsSync(path) ? readFileSync(path, 'utf8') : null
   }
   const starts = () => (existsSync(join(state, 'starts')) ? Number(readFileSync(join(state, 'starts'), 'utf8')) : 0)
-  return { run, log, current, starts, object }
+  return { run, log, current, starts, object, state }
 }
 
 const isPointerWrite = (line: string) =>
@@ -307,5 +307,45 @@ describe.runIf(canRun)('smoke.sh release check', () => {
       SMOKE_ATTEMPTS: '1',
     })
     expect(r.code).toBe(1)
+  })
+})
+
+describe.runIf(canRun)('release.sh compatible (no rollback to a build from before IAM sign-in)', () => {
+  // Stores server-<sha>.tgz in the fake deploy bucket, with or without the RDS CA bundle.
+  function storeRelease(state: string, sha: string, withCerts: boolean) {
+    const pkg = join(state, `pkg-${sha.slice(0, 4)}`)
+    mkdirSync(join(pkg, 'dist'), { recursive: true })
+    writeFileSync(join(pkg, 'dist', 'index.js'), '')
+    if (withCerts) {
+      mkdirSync(join(pkg, 'certs'))
+      writeFileSync(join(pkg, 'certs', 'rds-global-bundle.pem'), '-----BEGIN CERTIFICATE-----\n')
+    }
+    const r = spawnSync(BASH, ['-c', `tar -czf s3/${BUCKET}/server/server-${sha}.tgz -C pkg-${sha.slice(0, 4)} .`], {
+      cwd: state,
+      encoding: 'utf8',
+    })
+    expect(r.status, r.stderr).toBe(0)
+  }
+
+  it('accepts a release that ships the RDS CA bundle', () => {
+    const t = setup()
+    storeRelease(t.state, NEW, true)
+    const r = t.run('release.sh', ['compatible', BUCKET, NEW])
+    expect(r.code, r.out).toBe(0)
+    expect(r.out).toContain('signs in to the database with IAM tokens')
+  })
+
+  it('refuses a release from before IAM sign-in (no certs/ in its archive)', () => {
+    const t = setup()
+    storeRelease(t.state, OLD, false)
+    const r = t.run('release.sh', ['compatible', BUCKET, OLD])
+    expect(r.code).toBe(1)
+    expect(r.out).toContain(`release ${OLD} predates RDS IAM sign-in`)
+  })
+
+  it('fails when the archive is missing, and on a malformed sha', () => {
+    const t = setup()
+    expect(t.run('release.sh', ['compatible', BUCKET, NEW]).code).toBe(1)
+    expect(t.run('release.sh', ['compatible', BUCKET, 'nope']).code).toBe(2)
   })
 })

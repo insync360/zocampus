@@ -10,11 +10,13 @@ import { fileURLToPath } from 'node:url'
 import { Signer } from '@aws-sdk/rds-signer'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { migrateJobs } from '../jobs'
 import {
   createTokenProvider,
   dbConnection,
   describeDb,
   IAM_TOKEN_REUSE_MS,
+  isAuthFailure,
   readCaBundle,
   verifiedTls,
   withOptions,
@@ -37,7 +39,7 @@ function countingSigner(tokens: string[] = []) {
 }
 
 describe('createTokenProvider', () => {
-  it('reuses a token for 10 minutes, then signs a new one', async () => {
+  it('reuses a token for 2 minutes, then signs a new one', async () => {
     let now = 1_000_000
     const signer = countingSigner(['first', 'second'])
     const token = createTokenProvider({ signer, now: () => now })
@@ -48,7 +50,24 @@ describe('createTokenProvider', () => {
     now += 1
     expect(await token()).toBe('second')
     expect(signer.calls()).toBe(2)
-    expect(IAM_TOKEN_REUSE_MS).toBe(600_000) // tokens are valid for 15 minutes
+    expect(IAM_TOKEN_REUSE_MS).toBe(120_000) // tokens are valid for 15 minutes; re-sign well before
+  })
+
+  it('signs again after invalidate() (a token Postgres rejected)', async () => {
+    const signer = countingSigner(['rejected', 'fresh'])
+    const token = createTokenProvider({ signer, now: () => 0 })
+    expect(await token()).toBe('rejected')
+    token.invalidate()
+    expect(await token()).toBe('fresh')
+    expect(signer.calls()).toBe(2)
+  })
+
+  it('recognises the sign-in rejections that should drop the token', () => {
+    expect(isAuthFailure({ code: '28P01' })).toBe(true) // invalid_password
+    expect(isAuthFailure({ code: '28000' })).toBe(true) // invalid_authorization (RDS: PAM authentication failed)
+    expect(isAuthFailure({ code: '57P03' })).toBe(false)
+    expect(isAuthFailure(new Error('ECONNREFUSED'))).toBe(false)
+    expect(isAuthFailure(null)).toBe(false)
   })
 
   it('signs once for concurrent connects', async () => {
@@ -141,6 +160,8 @@ describe('dbConnection', () => {
     expect(typeof connection.password).toBe('function')
     expect(await (connection.password as () => Promise<string>)()).toBe('iam-token')
     expect(signers).toEqual([iamSettings])
+    // pg.Pool (and pg-boss's pool) build clients with this class, which drops a rejected token.
+    expect(connection.Client && new connection.Client()).toBeInstanceOf(pg.Client)
   })
 
   it('gives each pool its own token provider', () => {
@@ -293,4 +314,27 @@ describe('node-postgres with these TLS options', () => {
     const result = await tryConnect({ ...base, host: 'db.school-os.test', tunnel: { host: '127.0.0.1', port } })
     expect(result.accepted).toBe(true)
   })
+
+  // pg-boss builds its own pg.Pool from the connection: the TLS options (CA, server name) must reach it too.
+  it('reaches pg-boss: its pool verifies TLS the same way', async () => {
+    const attempt = async (host: string) => {
+      const before = handshakes
+      const error = await migrateJobs({
+        connection: dbConnection({ ...base, host, tunnel: { host: '127.0.0.1', port } }),
+        jobs: [],
+        schema: 'pgboss_tls_probe',
+        connectionTimeoutMs: 5_000,
+      }).then(
+        () => undefined,
+        (e: NodeJS.ErrnoException) => e,
+      )
+      return { accepted: handshakes > before, error }
+    }
+    const good = await attempt('db.school-os.test')
+    expect(good.accepted).toBe(true)
+    expect(good.error).toBeDefined() // the fake server hangs up after the handshake
+    const wrongName = await attempt('other.school-os.test')
+    expect(wrongName.accepted).toBe(false)
+    expect(String(wrongName.error?.code ?? wrongName.error?.message)).toMatch(/ERR_TLS_CERT_ALTNAME_INVALID|altnames/)
+  }, 30_000)
 })

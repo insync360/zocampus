@@ -80,9 +80,8 @@ const schema = z
       for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_SSL_CA', 'AWS_REGION'] as const) {
         if (v[name] === undefined) problem(name, 'is required with DB_AUTH=iam')
       }
-      for (const name of ['DATABASE_URL', 'PLATFORM_DATABASE_URL'] as const) {
-        if (v[name] !== undefined) problem(name, 'must not be set with DB_AUTH=iam (use DB_USER / DB_PLATFORM_USER)')
-      }
+      // DATABASE_URL / PLATFORM_DATABASE_URL are ignored (with a warning) rather than refused: Parameter Store keeps
+      // the old DATABASE_URL for one release cycle, so the previous build can still boot during the switch.
       // The API never signs in as the role that owns the schema (it would bypass every RLS policy it owns).
       for (const name of ['DB_USER', 'DB_PLATFORM_USER'] as const) {
         if (v[name] === 'migrator') problem(name, 'must not be the migration role')
@@ -116,6 +115,8 @@ export interface Config {
   appOrigins: string[]
   trustedProxyHops: number
   ipHashSecret: string
+  /** Problems that don't stop the server, logged at startup (e.g. DATABASE_URL ignored with DB_AUTH=iam). */
+  warnings: string[]
 }
 
 export class ConfigError extends Error {
@@ -139,6 +140,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     appOrigins: v.APP_ORIGINS,
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
+    warnings: configWarnings(v),
   }
 }
 
@@ -159,4 +161,11 @@ function databaseSettings(v: z.output<typeof schema>): Pick<Config, 'database' |
     region: v.AWS_REGION!,
   })
   return { database: iam(v.DB_USER!), platformDatabase: v.DB_PLATFORM_USER ? iam(v.DB_PLATFORM_USER) : undefined }
+}
+
+function configWarnings(v: z.output<typeof schema>): string[] {
+  if (v.DB_AUTH !== 'iam') return []
+  return (['DATABASE_URL', 'PLATFORM_DATABASE_URL'] as const)
+    .filter((name) => v[name] !== undefined)
+    .map((name) => `${name} is ignored with DB_AUTH=iam (the server signs in with IAM tokens; see DB_USER)`)
 }

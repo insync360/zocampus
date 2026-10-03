@@ -17,6 +17,7 @@ describe('loadConfig', () => {
       appOrigins: [],
       trustedProxyHops: 0,
       ipHashSecret: DEV_IP_HASH_SECRET,
+      warnings: [],
     })
   })
 
@@ -132,13 +133,22 @@ describe('loadConfig with DB_AUTH=iam (AWS)', () => {
     expect(message).not.toContain('DATABASE_URL')
   })
 
-  it('refuses a second, conflicting source or an IP address as the host', () => {
-    expect(() => loadConfig({ ...iam, DATABASE_URL: 'postgres://app_user@h/db' })).toThrow(
-      /DATABASE_URL: must not be set with DB_AUTH=iam/,
-    )
-    expect(() => loadConfig({ ...iam, PLATFORM_DATABASE_URL: 'postgres://platform_app@h/db' })).toThrow(
-      /PLATFORM_DATABASE_URL/,
-    )
+  it('ignores a leftover DATABASE_URL with a warning (kept in Parameter Store for one release cycle)', () => {
+    const config = loadConfig({
+      ...iam,
+      DATABASE_URL: 'postgres://app_user@h/db?sslmode=require',
+      PLATFORM_DATABASE_URL: 'postgres://platform_app@h/db',
+    })
+    expect(config.database).toMatchObject({ kind: 'iam', user: 'app_user' })
+    expect(config.platformDatabase).toBeUndefined()
+    expect(config.warnings).toEqual([
+      'DATABASE_URL is ignored with DB_AUTH=iam (the server signs in with IAM tokens; see DB_USER)',
+      'PLATFORM_DATABASE_URL is ignored with DB_AUTH=iam (the server signs in with IAM tokens; see DB_USER)',
+    ])
+    expect(loadConfig(iam).warnings).toEqual([])
+  })
+
+  it('refuses an IP address as the host', () => {
     expect(() => loadConfig({ ...iam, DB_HOST: '10.20.1.5' })).toThrow(/DB_HOST: must be a host name/)
   })
 

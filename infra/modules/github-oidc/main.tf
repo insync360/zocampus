@@ -203,6 +203,17 @@ data "aws_iam_policy_document" "deploy" {
     }
   }
 
+  # Lets the migrate step close its own tunnel session (best effort; an idle session also times out). The resource
+  # pattern is AWS's documented "own sessions" form; Terraform's $${...} escape leaves the IAM variable literal.
+  dynamic "statement" {
+    for_each = each.value.migrate == null ? [] : [1]
+    content {
+      sid       = "MigrateEndOwnSessions"
+      actions   = ["ssm:TerminateSession"]
+      resources = ["arn:${local.partition}:ssm:*:*:session/$${aws:userid}-*"]
+    }
+  }
+
   dynamic "statement" {
     for_each = length(each.value.kms_key_arns) > 0 ? [1] : []
     content {

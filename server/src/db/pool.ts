@@ -27,6 +27,11 @@ export type PoolOptions = PoolTarget & {
   applicationName?: string
   /** Per-statement limit; 0 for none (the migration runner). Keeps a stuck query from holding a request forever. */
   statementTimeoutMs?: number
+  /**
+   * How long a new connection may take. 2 s for the API (fail fast when the database is down); the migrate step
+   * uses 15 s, since it connects through an SSM tunnel and signs in with TLS from outside AWS.
+   */
+  connectionTimeoutMs?: number
 }
 
 export function createPool({
@@ -35,6 +40,7 @@ export function createPool({
   searchPath,
   applicationName = 'school-os-api',
   statementTimeoutMs = 30_000,
+  connectionTimeoutMs = 2_000,
   ...target
 }: PoolOptions) {
   const connection = resolveTarget(target)
@@ -43,7 +49,7 @@ export function createPool({
     max,
     application_name: applicationName,
     // Fail fast when the database is unreachable instead of hanging requests (and /api/health/ready).
-    connectionTimeoutMillis: 2_000,
+    connectionTimeoutMillis: connectionTimeoutMs,
     idleTimeoutMillis: 30_000,
     statement_timeout: statementTimeoutMs,
   })

@@ -221,6 +221,8 @@ jobs:
               fi
             fi
             bash scripts/deploy/release.sh check "$DEPLOY_BUCKET" "$SHA"
+            # Never back to a build from before RDS IAM sign-in: it can't sign in to the database any more.
+            bash scripts/deploy/release.sh compatible "$DEPLOY_BUCKET" "$SHA"
             kind=rollback
           elif [[ "$MODE" == "build" || "$MODE" == "promote" ]]; then
             kind=deploy
@@ -311,6 +313,21 @@ jobs:
         with:
           node-version: 22
 
+      # The AWS Session Manager plugin, pinned: version 1.2.835.0 (AWS's "latest" on 3 Oct 2026) and the sha256 of its
+      # ubuntu_64bit .deb as downloaded that day. To upgrade, download the new version's .deb, check it, and update
+      # both values together.
+      - name: Install the Session Manager plugin (pinned, checksum-verified)
+        if: inputs.mode != 'rollback'
+        env:
+          SMP_VERSION: 1.2.835.0
+          SMP_SHA256: 7c6dcad12518571cc7959a713e6a8ae1bdf6ed66fd9bee37dc189e39ca58ae03
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/session-manager-plugin.deb" \
+            "https://s3.amazonaws.com/session-manager-downloads/plugin/$SMP_VERSION/ubuntu_64bit/session-manager-plugin.deb"
+          echo "$SMP_SHA256  $RUNNER_TEMP/session-manager-plugin.deb" | sha256sum --check --strict
+          sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          session-manager-plugin --version
+
       - name: Migrate the database
         if: inputs.mode != 'rollback'
         env:
@@ -318,11 +335,6 @@ jobs:
           TARGET: ${{ inputs.environment }}
           DB_TUNNEL_DOCUMENT: ${{ vars.DB_TUNNEL_DOCUMENT }}
         run: |
-          if ! command -v session-manager-plugin >/dev/null; then
-            echo "::error::The Session Manager plugin is not on this runner; the migrate step needs it for the SSM tunnel"
-            exit 1
-          fi
-          session-manager-plugin --version
           status=0
           bash scripts/deploy/migrate-remote.sh "release/server-$SHA.tgz" "$TARGET" --as migrator || status=$?
           if [[ "$status" == 3 ]]; then

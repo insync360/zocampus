@@ -4,14 +4,26 @@
 // that password auth through a URL still works alongside it. The TLS side is covered in db-connection.test.ts.
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTokenProvider, IAM_TOKEN_REUSE_MS } from '../../db/connection'
+import {
+  clientDroppingRejectedTokens,
+  createTokenProvider,
+  IAM_TOKEN_REUSE_MS,
+  type DbConnection,
+  type TokenSigner,
+} from '../../db/connection'
 import { credentialFromUrl, setLocalRolePasswords } from '../../db/roles'
+import { createJobs, migrateJobs, type RecurringJob } from '../../jobs'
+import { createLogger } from '../../lib/logger'
+import { captureLogs } from '../helpers'
 import { createTestSchema, TEST_APP_DATABASE_URL, TEST_DATABASE_URL, type TestDatabase } from './test-db'
 
 // app_user must exist with its local password. On a fresh database (CI, if this file runs first) that takes a full
 // test schema; otherwise just (re)set the password, which is much lighter on the shared test database.
 let db: TestDatabase | undefined
+// A throwaway schema for pg-boss (created empty; pg-boss installs itself into it).
+let jobsDb: TestDatabase
 beforeAll(async () => {
+  jobsDb = await createTestSchema({ migrated: false })
   const admin = new pg.Pool({ connectionString: TEST_DATABASE_URL, max: 1 })
   try {
     const { rows } = await admin.query(`SELECT 1 FROM pg_roles WHERE rolname = 'app_user'`)
@@ -21,7 +33,34 @@ beforeAll(async () => {
     await admin.end()
   }
 }, 30_000)
-afterAll(() => db?.drop())
+afterAll(async () => {
+  await db?.drop()
+  await jobsDb?.drop()
+})
+
+/** Host settings from a URL, with the password from `password` (an IAM-style provider). No TLS: local Postgres. */
+function hostConnection(urlText: string, password: () => Promise<string>, Client?: typeof pg.Client) {
+  const url = new URL(urlText)
+  // Local Postgres has no TLS; on AWS dbConnection() always sets `ssl` (covered in db-connection.test.ts).
+  return {
+    host: url.hostname,
+    port: Number(url.port || 5432),
+    database: url.pathname.slice(1),
+    user: decodeURIComponent(url.username),
+    password,
+    ...(Client ? { Client } : {}),
+  } as unknown as DbConnection
+}
+
+/** Hands out the given passwords in order, then the last one again; counts signings. */
+function scriptedSigner(passwords: string[]) {
+  let calls = 0
+  const signer: TokenSigner & { calls(): number } = {
+    calls: () => calls,
+    getAuthToken: async () => passwords[Math.min(calls++, passwords.length - 1)]!,
+  }
+  return signer
+}
 
 describe('a password function on the pool (how IAM tokens reach Postgres)', () => {
   it('signs once per reuse window across several new connections', async () => {
@@ -79,4 +118,63 @@ describe('a password function on the pool (how IAM tokens reach Postgres)', () =
       await pool.end()
     }
   })
+})
+
+describe('a rejected token is dropped (S2)', () => {
+  const realPassword = decodeURIComponent(new URL(TEST_APP_DATABASE_URL).password)
+
+  async function twoAttempts(withClient: boolean) {
+    const signer = scriptedSigner(['not-the-password', realPassword])
+    const provider = createTokenProvider({ signer, now: () => 0 }) // the clock never moves: only invalidate re-signs
+    const conn = hostConnection(
+      TEST_APP_DATABASE_URL,
+      provider,
+      withClient ? clientDroppingRejectedTokens(provider.invalidate) : undefined,
+    )
+    const pool = new pg.Pool({ ...conn, max: 1 })
+    try {
+      const first = await pool.query('SELECT 1').then(
+        () => undefined,
+        (e: NodeJS.ErrnoException) => e.code,
+      )
+      const second = await pool.query<{ u: string }>('SELECT current_user AS u').then(
+        (r) => r.rows[0]!.u,
+        (e: NodeJS.ErrnoException) => e.code,
+      )
+      return { first, second, signings: signer.calls() }
+    } finally {
+      await pool.end()
+    }
+  }
+
+  it('signs a new token on the next connect after Postgres rejects one (28P01)', async () => {
+    expect(await twoAttempts(true)).toEqual({ first: '28P01', second: 'app_user', signings: 2 })
+  })
+
+  it('without the client class the rejected token would be reused for its whole window', async () => {
+    expect(await twoAttempts(false)).toEqual({ first: '28P01', second: '28P01', signings: 1 })
+  })
+})
+
+describe('pg-boss with a password function (S5)', () => {
+  const log = createLogger({ level: 'silent', release: 'test', destination: captureLogs().destination })
+
+  it('installs (migrateJobs) and runs (createJobs) on connections whose password is a token provider', async () => {
+    const signer = scriptedSigner([decodeURIComponent(new URL(TEST_DATABASE_URL).password)])
+    const provider = createTokenProvider({ signer })
+    const connection = hostConnection(TEST_DATABASE_URL, provider, clientDroppingRejectedTokens(provider.invalidate))
+    const jobs: RecurringJob[] = [{ name: 'password-probe', cron: '0 0 1 1 *', run: async () => ({ ok: true }) }]
+
+    await migrateJobs({ connection, jobs, schema: jobsDb.jobsSchema })
+    const app = createJobs({ connection, log, jobs, schema: jobsDb.jobsSchema })
+    try {
+      await app.start()
+      expect(app.isRunning()).toBe(true)
+      expect(await app.boss()!.getQueue('password-probe')).toBeTruthy()
+    } finally {
+      await app.stop()
+    }
+    // Several connections across two pg-boss pools, one signing (inside the reuse window).
+    expect(signer.calls()).toBe(1)
+  }, 30_000)
 })

@@ -16,6 +16,8 @@
 #                                      server/verified
 #   verified-sums <bucket>             print server/verified.sha256 (empty when there is none)
 #   check     <bucket> <sha>           fail unless both artifacts for <sha> exist
+#   compatible <bucket> <sha>          fail unless <sha> can still sign in to the database: its archive ships the RDS CA
+#                                      bundle (certs/rds-global-bundle.pem), i.e. it is the IAM sign-in build or later
 #   record    <bucket> <sha> <kind>    point server/current at <sha> and append a line to server/history
 #   prune     <bucket> [keep]          delete artifacts except those of the newest <keep> (default 10) distinct shas
 #                                      in the history, plus the current sha
@@ -24,7 +26,7 @@ set -euo pipefail
 cmd="${1:-}"
 bucket="${2:-}"
 if [[ -z "$cmd" || -z "$bucket" ]]; then
-  sed -n '10,21p' "$0" >&2
+  sed -n '10,23p' "$0" >&2
   exit 2
 fi
 
@@ -105,6 +107,26 @@ case "$cmd" in
       fi
     done
     echo "Artifacts for $sha are present"
+    ;;
+
+  compatible)
+    # Releases from before RDS IAM sign-in authenticate with DATABASE_URL, which no longer works (the roles sign in
+    # with IAM tokens only), so they must never be rolled back to. They are recognised by the missing CA bundle.
+    sha="${3:-}"
+    is_sha "$sha" || { echo "::error::not a full git sha: '$sha'" >&2; exit 2; }
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    if ! aws s3 cp "s3://$bucket/server/server-$sha.tgz" "$tmp/server.tgz" --no-progress >/dev/null; then
+      echo "::error::s3://$bucket/server/server-$sha.tgz is missing" >&2
+      exit 1
+    fi
+    # The listing goes to a file: grep -q on a pipe would stop tar early (SIGPIPE) and fail under pipefail.
+    tar -tzf "$tmp/server.tgz" >"$tmp/list"
+    if ! grep -qE '^(\./)?certs/rds-global-bundle\.pem$' "$tmp/list"; then
+      echo "::error::release $sha predates RDS IAM sign-in (no certs/rds-global-bundle.pem in its archive): it can't sign in to the database, so it is not a rollback target. Roll back to a later release, or forward." >&2
+      exit 1
+    fi
+    echo "Release $sha signs in to the database with IAM tokens (it ships the RDS CA bundle)"
     ;;
 
   record)

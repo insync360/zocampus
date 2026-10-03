@@ -324,6 +324,14 @@ run "migrate_step_signs_in_as_migrator_through_the_database_tunnel_only" {
   }
 
   assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Resource if s.Sid == "MigrateEndOwnSessions"][0]
+      == "arn:aws:ssm:*:*:session/$${aws:userid}-*"
+    )
+    error_message = "the role may terminate only its own sessions"
+  }
+
+  assert {
     condition = length([
       for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s
       if anytrue([for a in flatten([s.Action]) : startswith(a, "secretsmanager:") || a == "ssm:SendCommand" || a == "ssm:*"])

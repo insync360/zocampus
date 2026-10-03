@@ -1,9 +1,10 @@
 // Runs migrate-remote.sh as the deploy workflow (and the first-migration operator) does, against a fake `aws` and a
 // fake `session-manager-plugin` first on PATH. The fake `aws ssm start-session` opens a real local TCP port (the
-// "tunnel"), and the release archive's dist/migrate.js is a fake that records the settings it was given. Checks: who
-// signs in (migrator with IAM, or the master user's password from Secrets Manager, never printed), that TLS is
-// pointed at the archive's CA bundle and the database's real host, that the tunnel goes through the named Session
-// document on a healthy instance and is closed afterwards, and the no-instance and failure exits.
+// "tunnel"), and the release archive's dist/migrate.js is a fake that records the environment it was given. Checks:
+// who signs in (migrator with a token the script minted, or the master user's password from Secrets Manager, never
+// printed), that the release's code gets no AWS credentials, that TLS is pointed at the archive's CA bundle and the
+// database's real host, that the tunnel goes through the named Session document and is closed afterwards, that
+// parameter names reach `aws` untouched on Git Bash (MSYS path conversion off), and the failure exits.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
@@ -24,9 +25,11 @@ const PREPEND_FAKES =
 const SHA = 'd'.repeat(40)
 const DB_HOST = 'school-os-test.abc.ap-south-1.rds.amazonaws.com'
 const MASTER_PASSWORD = 'Sup3r-secret-master-pw'
+const IAM_TOKEN = `${DB_HOST}:5432/?Action=connect&DBUser=migrator&X-Amz-Signature=fake`
 
 const FAKE_AWS = `#!/usr/bin/env bash
 echo "aws $*" >>"$FAKE_LOG"
+echo "msys: MSYS_NO_PATHCONV=\${MSYS_NO_PATHCONV:-} MSYS2_ARG_CONV_EXCL=\${MSYS2_ARG_CONV_EXCL:-}" >>"$FAKE_LOG"
 case "$1 $2" in
   "ssm get-parameters")
     printf '/school-os/test/app/DB_HOST\\t${DB_HOST}\\n/school-os/test/app/DB_NAME\\tschool_os\\n/school-os/test/app/DB_PORT\\t5432\\n'
@@ -35,42 +38,49 @@ case "$1 $2" in
   "ssm start-session")
     port=""
     for arg in "$@"; do case "$arg" in localPortNumber=*) port="\${arg#localPortNumber=}" ;; esac; done
-    echo "Starting session with SessionId: fake-123"
-    echo "Port $port opened for sessionId fake-123."
+    echo "Starting session with SessionId: gha-test-0abc123def"
+    echo "Port $port opened for sessionId gha-test-0abc123def."
     echo "Waiting for connections..."
     exec node -e 'require("net").createServer((s)=>s.end()).listen(+process.argv[1],"127.0.0.1")' "$port"
     ;;
+  "ssm terminate-session") ;;
+  "rds generate-db-auth-token") echo '${IAM_TOKEN}' ;;
   "ssm get-parameter") echo "arn:aws:secretsmanager:ap-south-1:111122223333:secret:rds!db-abc" ;;
-  "secretsmanager get-secret-value") echo '{"username":"school_os_admin","password":"${MASTER_PASSWORD}"}' ;;
+  "secretsmanager get-secret-value") echo "\${FAKE_SECRET:-{\\"username\\":\\"school_os_admin\\",\\"password\\":\\"${MASTER_PASSWORD}\\"}}" ;;
   *) echo "fake aws: unsupported: $*" >&2; exit 1 ;;
 esac
 `
 
-// Records the settings migrate.js got (never the password itself), checks the tunnel is open while it runs.
-const FAKE_MIGRATE = `
+// Records the environment migrate.js got (never the password itself), checks the tunnel is open while it runs. Its
+// environment is stripped by the script, so the output path and exit code are baked in at setup.
+function fakeMigrate(outFile: string, exitCode: number) {
+  return `
 import { writeFileSync } from 'node:fs'
 import net from 'node:net'
 const e = process.env
 const open = await new Promise((resolve) => {
   const c = net.connect(+e.DB_TUNNEL_PORT, e.DB_TUNNEL_HOST).once('connect', () => { c.destroy(); resolve(true) }).once('error', () => resolve(false))
 })
-const keys = ['NODE_ENV', 'RELEASE_SHA', 'AWS_REGION', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_SSL_CA', 'DB_TUNNEL_HOST',
-  'DB_TUNNEL_PORT', 'MIGRATION_DB_AUTH', 'MIGRATION_DB_USER', 'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'DB_AUTH']
-writeFileSync(e.FAKE_OUT, JSON.stringify({
+const keys = ['NODE_ENV', 'RELEASE_SHA', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_SSL_CA', 'DB_TUNNEL_HOST', 'DB_TUNNEL_PORT',
+  'MIGRATION_DB_AUTH', 'MIGRATION_DB_USER', 'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'DB_AUTH', 'HOME']
+writeFileSync(${JSON.stringify(outFile)}, JSON.stringify({
   ...Object.fromEntries(keys.map((k) => [k, e[k]])),
-  passwordGiven: e.MIGRATION_DB_PASSWORD !== undefined,
-  passwordMatches: e.MIGRATION_DB_PASSWORD === '${MASTER_PASSWORD}',
+  awsVariables: Object.keys(e).filter((k) => k.toUpperCase().startsWith('AWS_')),
+  allVariables: Object.keys(e),
+  password: e.MIGRATION_DB_PASSWORD === ${JSON.stringify(IAM_TOKEN)} ? 'token'
+    : e.MIGRATION_DB_PASSWORD === ${JSON.stringify(MASTER_PASSWORD)} ? 'master' : e.MIGRATION_DB_PASSWORD ? 'other' : 'none',
   tunnelOpen: open,
 }))
-process.exit(Number(e.FAKE_MIGRATE_EXIT || 0))
+process.exit(${exitCode})
 `
+}
 
 const dirs: string[] = []
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
 })
 
-function setup() {
+function setup({ migrateExit = 0 }: { migrateExit?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'migrate-remote-'))
   dirs.push(dir)
   const bin = join(dir, 'bin')
@@ -84,7 +94,7 @@ function setup() {
   mkdirSync(join(pkg, 'dist'), { recursive: true })
   mkdirSync(join(pkg, 'certs'))
   writeFileSync(join(pkg, 'package.json'), '{"type":"module"}\n')
-  writeFileSync(join(pkg, 'dist', 'migrate.js'), FAKE_MIGRATE)
+  writeFileSync(join(pkg, 'dist', 'migrate.js'), fakeMigrate(join(dir, 'out.json'), migrateExit))
   writeFileSync(
     join(pkg, 'certs', 'rds-global-bundle.pem'),
     '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n',
@@ -109,10 +119,16 @@ function run(
       ...process.env,
       FAKE_BIN: bin,
       FAKE_LOG: join(dir, 'log'),
-      FAKE_OUT: join(dir, 'out.json'),
       FAKE_INSTANCE: 'i-0abc123',
       TUNNEL_WAIT_SECONDS: '20',
-      // A developer's local URLs must not leak into the migration.
+      // The caller's AWS credentials (the deploy role on the runner, SSO locally) must not reach the release's code.
+      AWS_ACCESS_KEY_ID: 'AKIDCALLER',
+      AWS_SECRET_ACCESS_KEY: 'caller-secret',
+      AWS_SESSION_TOKEN: 'caller-session',
+      AWS_PROFILE: 'zocampus',
+      AWS_SHARED_CREDENTIALS_FILE: '/home/someone/.aws/credentials',
+      AWS_CONFIG_FILE: '/home/someone/.aws/config',
+      // Nor a developer's local URLs.
       DATABASE_URL: 'postgres://app_user:app_user_dev@localhost:5432/school_os',
       MIGRATION_DATABASE_URL: 'postgres://school_os:school_os_dev@localhost:5432/school_os',
       ...env,
@@ -136,7 +152,7 @@ function portIsClosed(port: number) {
 }
 
 describe.skipIf(!canRun)('migrate-remote.sh', () => {
-  it('migrates as migrator with IAM through the SSM tunnel, then closes it', async () => {
+  it('migrates as migrator with a minted IAM token through the SSM tunnel, then closes it', async () => {
     const ctx = setup()
     const result = run(ctx, [`server-${SHA}.tgz`, 'test'])
     expect(result.status, result.stderr).toBe(0)
@@ -145,57 +161,130 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
     expect(out).toMatchObject({
       NODE_ENV: 'production',
       RELEASE_SHA: SHA,
-      AWS_REGION: 'ap-south-1',
       DB_HOST,
       DB_PORT: '5432',
       DB_NAME: 'school_os',
       DB_TUNNEL_HOST: '127.0.0.1',
-      MIGRATION_DB_AUTH: 'iam',
+      MIGRATION_DB_AUTH: 'password',
       MIGRATION_DB_USER: 'migrator',
-      passwordGiven: false,
+      password: 'token',
       tunnelOpen: true,
     })
-    expect(out.DATABASE_URL).toBeUndefined()
-    expect(out.MIGRATION_DATABASE_URL).toBeUndefined()
+    // The token is minted by the AWS CLI for the real host and port; node only receives it.
+    expect(result.log).toContain(
+      `aws rds generate-db-auth-token --region ap-south-1 --hostname ${DB_HOST} --port 5432 --username migrator`,
+    )
     expect(String(out.DB_SSL_CA)).toMatch(/certs[\\/]rds-global-bundle\.pem$/)
-    // Through the fixed-destination Session document, on a healthy instance of the group.
+    // Through the fixed-destination Session document, on an InService instance of the group.
     expect(result.log).toMatch(
       /aws ssm start-session --region ap-south-1 --target i-0abc123 --document-name school-os-test-db-tunnel --parameters localPortNumber=\d+/,
     )
+    expect(result.log).toContain("Instances[?LifecycleState=='InService'] | [0].InstanceId")
+    expect(result.log).not.toContain('HealthStatus')
     expect(result.log).toContain('--auto-scaling-group-names school-os-test-app')
     expect(result.log).not.toContain('secretsmanager')
+    // The SSM session is terminated by id afterwards, and the local port is closed.
+    expect(result.log).toContain('aws ssm terminate-session --region ap-south-1 --session-id gha-test-0abc123def')
     expect(await portIsClosed(Number(out.DB_TUNNEL_PORT))).toBe(true)
   }, 90_000)
 
+  it('gives the release code no AWS credentials, config files or local URLs (an allowlisted environment)', () => {
+    const out = run(setup(), [`server-${SHA}.tgz`, 'test']).out!
+    expect(out.awsVariables).toEqual([])
+    expect(out.DATABASE_URL).toBeUndefined()
+    expect(out.MIGRATION_DATABASE_URL).toBeUndefined()
+    // A throwaway HOME, so ~/.aws can't be found either.
+    expect(String(out.HOME)).toMatch(/home$/)
+    expect(String(out.HOME)).not.toBe(process.env.HOME)
+    const allowed = new Set([
+      'PATH',
+      'HOME',
+      'NODE_ENV',
+      'RELEASE_SHA',
+      'DB_HOST',
+      'DB_PORT',
+      'DB_NAME',
+      'DB_SSL_CA',
+      'DB_TUNNEL_HOST',
+      'DB_TUNNEL_PORT',
+      'MIGRATION_DB_AUTH',
+      'MIGRATION_DB_USER',
+      'MIGRATION_DB_PASSWORD',
+      'SYSTEMROOT',
+      'SystemRoot',
+      'WINDIR',
+      'TEMP',
+      'TMP',
+      'TMPDIR',
+      'LANG',
+    ])
+    // Node and the OS may add a few of their own on Windows (e.g. =C: entries); none may carry credentials.
+    const unexpected = (out.allVariables as string[]).filter((k) => !allowed.has(k) && !k.startsWith('='))
+    expect(unexpected.filter((k) => /AWS|SECRET|TOKEN|KEY|PASS|DATABASE_URL/i.test(k))).toEqual([])
+  }, 90_000)
+
+  it('turns off MSYS path conversion, so parameter names reach aws unmodified on Git Bash', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'])
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.log).toContain(
+      'aws ssm get-parameters --region ap-south-1 --names /school-os/test/app/DB_HOST /school-os/test/app/DB_PORT /school-os/test/app/DB_NAME',
+    )
+    const msys = result.log.split('\n').filter((line) => line.startsWith('msys: '))
+    expect(msys.length).toBeGreaterThan(0)
+    expect(msys.every((line) => line === 'msys: MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL=*')).toBe(true)
+  }, 90_000)
+
   it('runs the first migration as the master user without ever printing the password', async () => {
-    const ctx = setup()
-    const result = run(ctx, [`server-${SHA}.tgz`, 'test', '--as', 'master'])
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master'])
     expect(result.status, result.stderr).toBe(0)
     expect(result.out).toMatchObject({
       MIGRATION_DB_AUTH: 'password',
       MIGRATION_DB_USER: 'school_os_admin',
-      passwordGiven: true,
-      passwordMatches: true,
+      password: 'master',
+      awsVariables: [],
     })
     expect(result.log).toContain(
       'aws ssm get-parameter --region ap-south-1 --name /school-os/test/infra/db_master_secret_arn',
     )
+    expect(result.log).not.toContain('generate-db-auth-token')
     expect(result.stdout + result.stderr).not.toContain(MASTER_PASSWORD)
     expect(await portIsClosed(Number(result.out!.DB_TUNNEL_PORT))).toBe(true)
   }, 90_000)
 
+  it('refuses a malformed master secret with a fixed message that never echoes it', () => {
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test', '--as', 'master'], {
+      FAKE_SECRET: 'not json, but leaks-this-value',
+    })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('the master-password secret is not the JSON RDS writes')
+    expect(result.stdout + result.stderr).not.toContain('leaks-this-value')
+    expect(result.out).toBeUndefined()
+  }, 90_000)
+
   it('stops with exit 3 when no app server is running (staging at night)', () => {
-    const ctx = setup()
-    const result = run(ctx, [`server-${SHA}.tgz`, 'test'], { FAKE_INSTANCE: 'None' })
+    const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { FAKE_INSTANCE: 'None' })
     expect(result.status).toBe(3)
     expect(result.stderr).toContain('no running app server')
     expect(result.log).not.toContain('start-session')
     expect(result.out).toBeUndefined()
   }, 90_000)
 
+  it('refuses a LOCAL_PORT that is already in use', async () => {
+    const busy = net.createServer()
+    await new Promise<void>((resolve) => busy.listen(0, '127.0.0.1', resolve))
+    const port = (busy.address() as net.AddressInfo).port
+    try {
+      const result = run(setup(), [`server-${SHA}.tgz`, 'test'], { LOCAL_PORT: String(port) })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(`LOCAL_PORT ${port} is not a free local port`)
+      expect(result.log).not.toContain('start-session')
+    } finally {
+      busy.close()
+    }
+  }, 90_000)
+
   it('fails when migrate.js fails, and still closes the tunnel', async () => {
-    const ctx = setup()
-    const result = run(ctx, [`server-${SHA}.tgz`, 'test'], { FAKE_MIGRATE_EXIT: '1' })
+    const result = run(setup({ migrateExit: 1 }), [`server-${SHA}.tgz`, 'test'])
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('migrate.js failed (exit 1)')
     expect(await portIsClosed(Number(result.out!.DB_TUNNEL_PORT))).toBe(true)

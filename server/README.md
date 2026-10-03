@@ -57,8 +57,8 @@ problem (never the values). Empty values count as unset.
 | Variable                                              | Default                                   | Meaning                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DB_AUTH`                                             | `password`                                | how the API signs in to Postgres: `password` uses `DATABASE_URL` (local, CI, tests); **`iam`** (AWS) uses RDS IAM tokens and the `DB_*` settings below, with no password anywhere                                                                                     |
-| `DATABASE_URL`                                        | required with `password`                  | `postgres://` connection string for **`app_user`** (the API and jobs; RLS applies). Refused with `DB_AUTH=iam`                                                                                                                                                        |
-| `PLATFORM_DATABASE_URL`                               | unset                                     | **`platform_app`**, for `/api/platform/*` (`withPlatform`) and `db:seed`. Optional until the platform console (Prompt 7). Refused with `DB_AUTH=iam` (use `DB_PLATFORM_USER`)                                                                                         |
+| `DATABASE_URL`                                        | required with `password`                  | `postgres://` connection string for **`app_user`** (the API and jobs; RLS applies). Ignored, with a warning, with `DB_AUTH=iam`                                                                                                                                       |
+| `PLATFORM_DATABASE_URL`                               | unset                                     | **`platform_app`**, for `/api/platform/*` (`withPlatform`) and `db:seed`. Optional until the platform console (Prompt 7). Ignored, with a warning, with `DB_AUTH=iam` (use `DB_PLATFORM_USER`)                                                                        |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`                       | required with `iam` (port `5432`)         | the RDS endpoint (a host name: TLS is verified against it, so never an IP), port and database                                                                                                                                                                         |
 | `DB_USER`, `DB_PLATFORM_USER`                         | required with `iam` / unset               | the roles the API signs in as with IAM tokens: `app_user`, and `platform_app` once the platform console needs it. `migrator` is refused                                                                                                                               |
 | `DB_SSL_CA`                                           | required with `iam`                       | the CA bundle the database's certificate must chain to: `/opt/school-os/current/certs/rds-global-bundle.pem` on the servers (`server/certs/`, shipped in every release)                                                                                               |
@@ -80,9 +80,11 @@ problem (never the values). Empty values count as unset.
 server refuses to start in production (staging included), and run the first migration. See `docs/backend/deploy.md`.
 
 **The migrate step's own settings** (`src/db/migration-settings.ts`, read by `db:migrate` and `dist/migrate.js` only):
-`MIGRATION_DATABASE_URL` locally; on AWS `MIGRATION_DB_AUTH=iam` with `MIGRATION_DB_USER=migrator` (an IAM token
-signed with the caller's AWS credentials), or `MIGRATION_DB_AUTH=password` with `MIGRATION_DB_USER` and
-`MIGRATION_DB_PASSWORD` for the RDS master user's one-time first migration. Both take the host from `DB_HOST`, `DB_PORT`,
+`MIGRATION_DATABASE_URL` locally; on AWS `MIGRATION_DB_AUTH=password` with `MIGRATION_DB_USER` and
+`MIGRATION_DB_PASSWORD`, which `scripts/deploy/migrate-remote.sh` fills with either an IAM token for `migrator` that
+it minted with `aws rds generate-db-auth-token` (so the release's code never sees AWS credentials) or the RDS master
+user's password for the one-time first migration. (`MIGRATION_DB_AUTH=iam` signs a token in-process with the
+process's own AWS credentials; the deploy workflow doesn't use it.) Both take the host from `DB_HOST`, `DB_PORT`,
 `DB_NAME` and `DB_SSL_CA`, and `DB_TUNNEL_HOST` / `DB_TUNNEL_PORT` when the TCP connection goes through a local SSM
 tunnel (TLS is still verified against `DB_HOST`). `scripts/deploy/migrate-remote.sh` sets all of these.
 
@@ -370,8 +372,10 @@ an S3 key, but there are no real files. Money is stored in paise (`basic_pay_pai
 - **IAM tokens, no passwords.** With `DB_AUTH=iam` the pool's `password` is a function that returns an RDS IAM token:
   a SigV4-presigned `connect` request (valid 15 minutes) signed locally by `@aws-sdk/rds-signer` with the instance
   role's credentials (no API call). Each pool (the API's, the health check's, pg-boss's, the platform pool) has its
-  own provider, which reuses a token for 10 minutes and then signs a new one; concurrent connects share one signing,
-  and a failed signing isn't cached. RDS checks `rds-db:connect` when a connection opens, so open connections are
+  own provider, which reuses a token for 2 minutes and then signs a new one; concurrent connects share one signing,
+  and a failed signing isn't cached. When Postgres rejects a token (`28P01`, or `28000` from RDS's PAM check) the
+  provider drops it, so the next connection signs afresh: the pools build their clients with a `pg.Client` subclass
+  (`clientDroppingRejectedTokens`, passed as pg's `Client` option, which pg-boss's pool honours too). RDS checks `rds-db:connect` when a connection opens, so open connections are
   unaffected by token expiry. `@aws-sdk/rds-signer` (pinned 3.1146.0) and its dependencies are pure JavaScript;
   `scripts/deploy/package-server.sh` fails if a native addon ever appears in the release.
 - **Verified TLS.** `ssl: { ca, rejectUnauthorized: true }` with `ca` from `DB_SSL_CA` (the RDS global bundle,
@@ -384,6 +388,8 @@ an S3 key, but there are no real files. Money is stored in paise (`basic_pay_pai
   grant and `DB_PLATFORM_USER` when the platform console (Prompt 7) uses it. Migrations run as `migrator` from the
   deploy workflow through an SSM tunnel (`scripts/deploy/migrate-remote.sh`, `docs/backend/deploy.md`); the first
   run of 0002 is by the RDS master user, once, by an operator. The app servers never hold migration rights.
+- **Connect timeouts:** 2 s for the API's pools and pg-boss in the app (fail fast when the database is down); 15 s
+  for the migrate step's pool and pg-boss's migrate pool, which connect through an SSM tunnel from outside AWS.
 - Locally nothing changes: `DB_AUTH` is unset and the URLs in `.env` carry the passwords.
 - pg-boss runs in the API with `reindex: false` (REINDEX needs ownership, which `app_user` doesn't have). Index
   upkeep for the job tables is a follow-up for the migrate step or an ops job, as `migrator`.

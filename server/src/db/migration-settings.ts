@@ -2,11 +2,13 @@
 // environment. Kept apart from src/config.ts: the API never reads the migration settings.
 //
 //   --test                   TEST_DATABASE_URL (the integration-test database)
-//   MIGRATION_DB_AUTH=iam    migrator with an RDS IAM token signed by the caller's AWS credentials (the deploy
-//                            workflow, through an SSM tunnel: scripts/deploy/migrate-remote.sh)
 //   MIGRATION_DB_AUTH=password
-//                            a password given at run time (MIGRATION_DB_PASSWORD): the RDS master user, for the
-//                            first migration only (it creates the roles)
+//                            a password given at run time (MIGRATION_DB_PASSWORD). scripts/deploy/migrate-remote.sh
+//                            uses this for both cases on AWS: migrator with an RDS IAM token it minted with the AWS
+//                            CLI (so this process never holds AWS credentials), or the RDS master user's password
+//                            for the first migration (it creates the roles)
+//   MIGRATION_DB_AUTH=iam    migrator with an IAM token this process signs itself with its own AWS credentials (not
+//                            used by the deploy workflow; kept for operators running migrate.js directly)
 //   MIGRATION_DATABASE_URL   a URL (local development: the Docker superuser)
 //   DATABASE_URL             last resort, with a warning (local only; refused with DB_AUTH=iam)
 //

@@ -24,6 +24,7 @@ environment's resources only:
 | Migrate (when `migrate` is set) | `rds-db:connect` | `migrate.db_user_arn`: the `migrator` database user only |
 | Migrate: the tunnel | `ssm:StartSession` (with `ssm:SessionDocumentAccessCheck`) | `migrate.tunnel_document_arn`, and instances tagged `migrate.instance_tags` |
 | Migrate: where the database is | `ssm:GetParameters` | `migrate.parameter_arns` (`DB_HOST`, `DB_PORT`, `DB_NAME`) |
+| Migrate: close its session | `ssm:TerminateSession` | `arn:aws:ssm:*:*:session/${aws:userid}-*` (its own sessions) |
 
 **The migrate step** (`scripts/deploy/migrate-remote.sh`) runs the release's `dist/migrate.js` on the runner as `migrator`, signed in with an IAM token this role signs, through an SSM port-forwarding session on one app server. Sessions can only use the Session document whose destination is fixed to the database: with `ssm:SessionDocumentAccessCheck`, a `StartSession` without a document (a shell, `SSM-SessionManagerRunShell`) would need its own grant, which the role doesn't have, and the role has no `ssm:SendCommand`. The role can never read the RDS master password; the first migration, which creates the roles, is run once by an operator (`docs/backend/deploy.md`). The variable's validation refuses a `db_user_arn` that isn't `.../migrator`.
 

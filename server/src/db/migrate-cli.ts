@@ -3,7 +3,7 @@
 //
 // Run it as the migration user (src/db/migration-settings.ts): a superuser locally (MIGRATION_DATABASE_URL); on AWS
 // the RDS master user the first time (it creates the roles) and migrator with an IAM token afterwards, both through
-// scripts/deploy/migrate-remote.sh. It applies the SQL migrations, then creates or upgrades pg-boss's schema, queues
+// scripts/deploy/migrate-remote.sh, which hands this process a ready-made password or token and no AWS credentials. It applies the SQL migrations, then creates or upgrades pg-boss's schema, queues
 // and schedules as migrator (src/db/jobs-schema.ts), and, with NODE_ENV=development or test only, gives the local
 // roles their passwords from the connection URLs (on RDS they use IAM auth instead).
 import { dbConnection, describeDb, type DbConnection } from './connection'
@@ -39,6 +39,8 @@ async function main() {
     max: 1,
     applicationName: 'school-os-migrate',
     statementTimeoutMs: 0,
+    // Through an SSM tunnel from outside AWS, with TLS and sign-in: allow more than the API's 2 s.
+    connectionTimeoutMs: 15_000,
   })
   try {
     const migrations = parseMigrations(readMigrationFiles())
