@@ -36,8 +36,8 @@ export function createThreadsApi(client: ApiClient = api) {
     ptms: () => client.get<ApiPtm[]>('/v1/ptm'),
     familyPtms: () => client.get<ApiFamilyPtm[]>('/v1/ptm/family'),
     createPtm: (body: CreatePtmBody, idempotencyKey?: string) => client.post<ApiPtm>('/v1/ptm', body, { idempotencyKey }),
-    sendInvites: (eventId: string, idempotencyKey?: string) =>
-      client.post<PtmInvitesResult>(`/v1/ptm/${eventId}/invites`, {}, { idempotencyKey }),
+    sendInvites: (eventId: string, resend: boolean, idempotencyKey?: string) =>
+      client.post<PtmInvitesResult>(`/v1/ptm/${eventId}/invites`, resend ? { resend: true } : {}, { idempotencyKey }),
     book: (eventId: string, body: BookPtmBody, idempotencyKey?: string) =>
       client.post<ApiFamilyPtm>(`/v1/ptm/${eventId}/bookings`, body, { idempotencyKey }),
   }

@@ -448,7 +448,8 @@ describe('parent queries (COM-6)', () => {
     )
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body).toMatchObject({ status: 'in_progress' })
-    expect(r.body.messages.at(-1)).toMatchObject({ from: 'school', author: 'Accounts office' })
+    // The answer carries only the reply (the stored replay holds no second copy of the conversation).
+    expect(r.body.messages).toEqual([expect.objectContaining({ from: 'school', author: 'Accounts office' })])
     const parentView = (await (await p.asParent()).get<ApiParentQuery[]>('/api/v1/queries')).body.find(
       (x) => x.id === q.id,
     )!
@@ -458,6 +459,31 @@ describe('parent queries (COM-6)', () => {
       [q.id],
     )
     expect(JSON.stringify(audit.after)).not.toContain('bank')
+  })
+
+  it('an academic query is with the class teacher, and the console answers it as "Class teacher", never in her name', async () => {
+    const raised = await (
+      await p.asParent()
+    ).post<ApiParentQuery>(
+      '/api/v1/queries',
+      { studentId: child, category: 'Academics', text: 'Could you share the revision plan?' },
+      key(),
+    )
+    expect(raised.status, JSON.stringify(raised.body)).toBe(201)
+    expect(raised.body.assignee).toMatchObject({ id: classTeacher })
+    const r = await (
+      await p.as('admin')
+    ).post<ApiParentQuery>(`/api/v1/queries/${raised.body.id}/replies`, { text: 'Shared in class.' }, key())
+    expect(r.body.messages).toEqual([expect.objectContaining({ from: 'school', author: 'Class teacher' })])
+    // The assignee can be cleared.
+    const cleared = await patch<ApiParentQuery>(
+      await p.as('admin'),
+      `/api/v1/queries/${raised.body.id}`,
+      { assigneeStaffId: null },
+      key(),
+    )
+    expect(cleared.status, JSON.stringify(cleared.body)).toBe(200)
+    expect(cleared.body).toMatchObject({ assignee: null, messages: [] })
   })
 
   it('status and assignee; a resolved query takes no more parent messages', async () => {
@@ -522,6 +548,13 @@ describe('PTM (COM-7)', () => {
     expect((await admin.post('/api/v1/ptm', { ...body, date: '2026-10-11' }, key())).status).toBe(400) // Sunday
     expect((await admin.post('/api/v1/ptm', { ...body, date: '2026-10-01' }, key())).status).toBe(400)
     expect((await admin.post('/api/v1/ptm', { ...body, end: '08:00' }, key())).status).toBe(400)
+    // Shorter than one slot: a clear 400, never the database's CHECK as a 500.
+    expect(
+      (await admin.post('/api/v1/ptm', { ...body, start: '10:00', end: '10:05', slotMinutes: 10 }, key())).status,
+    ).toBe(400)
+    expect(
+      (await admin.post('/api/v1/ptm', { ...body, start: '23:55', end: '23:59', slotMinutes: 10 }, key())).status,
+    ).toBe(400)
     expect((await (await asClassTeacher()).post('/api/v1/ptm', body, key())).status).toBe(403)
     const r = await admin.post<ApiPtm>('/api/v1/ptm', body, key())
     expect(r.status, JSON.stringify(r.body)).toBe(201)
@@ -696,6 +729,19 @@ describe('PTM (COM-7)', () => {
     ).toBe(404)
   })
 
+  it('on the day itself, a slot that has gone can’t be booked', async () => {
+    try {
+      clock().set(ist('2026-10-10T10:40'))
+      const r = await (
+        await p.asParent()
+      ).post(`/api/v1/ptm/${ptm.eventId}/bookings`, { studentId: child, staffId: classTeacher, time: '10:15' }, key())
+      expect(r.status).toBe(400)
+      expect(r.body).toMatchObject({ error: { message: 'That slot has already gone. Pick a later time.' } })
+    } finally {
+      clock().set(TEST_NOW)
+    }
+  })
+
   it('the console grid shows each booking with the family', async () => {
     await (
       await p.asParent()
@@ -729,6 +775,12 @@ describe('PTM (COM-7)', () => {
     })
     const grid = (await admin.get<ApiPtm[]>('/api/v1/ptm')).body.find((x) => x.eventId === ptm.eventId)!
     expect(grid.invitedAt).not.toBeNull()
+    // Once sent, they don't go again by accident (a double click, a second admin): only when asked for.
+    const again = await admin.post(`/api/v1/ptm/${ptm.eventId}/invites`, {}, key())
+    expect(again.status).toBe(409)
+    const resent = await admin.post<PtmInvitesResult>(`/api/v1/ptm/${ptm.eventId}/invites`, { resend: true }, key())
+    expect(resent.status, JSON.stringify(resent.body)).toBe(200)
+    expect(resent.body.audiences).toEqual([expect.stringMatching(/^Class \d+-A parents$/)])
   })
 })
 

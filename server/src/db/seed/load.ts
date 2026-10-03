@@ -766,13 +766,22 @@ export async function loadSchool(
             staffUnread: waiting,
           })
           .onConflictDoNothing()
+        // The child and teacher may have a thread already (written in the app before this thread was seeded): its
+        // messages go there.
+        const [existing] = await tx
+          .select({ id: messageThreads.id })
+          .from(messageThreads)
+          .where(
+            sql`${messageThreads.studentId} = ${id('student', thread.studentKey)} AND ${messageThreads.staffId} = ${id('staff', thread.staffKey)}`,
+          )
+        const threadId = existing?.id ?? id('thread', thread.key)
         await tx
           .insert(threadMessages)
           .values(
             thread.messages.map((m) => ({
               id: id('thread-message', m.key),
               schoolId,
-              threadId: id('thread', thread.key),
+              threadId,
               sender: m.sender,
               guardianId: m.sender === 'parent' ? id('guardian', m.authorKey) : null,
               staffId: m.sender === 'staff' ? id('staff', m.authorKey) : null,

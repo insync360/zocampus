@@ -54,7 +54,7 @@ export function PtmTab() {
     if (sending) return
     setSending(true)
     try {
-      const sent = await sendPtmInvites(setup.eventId)
+      const sent = await sendPtmInvites(setup.eventId, { resend: Boolean(setup.invitedAt) })
       toast.success('Invites sent', { description: `${formatNumber(sent.recipients)} parents · ${sent.audiences.join(', ')}` })
     } catch (error) {
       toast.error('Invites not sent', { description: actionErrorMessage(error) })

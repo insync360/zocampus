@@ -91,7 +91,7 @@ export interface ApiThread {
   staff: PersonStaff
   /** The guardian who started it (null until somebody writes). */
   guardian: PersonGuardian | null
-  /** Oldest first: the latest THREAD_MESSAGE_LIMIT. */
+  /** Oldest first: the latest THREAD_MESSAGE_LIMIT. A write's response carries only the message it wrote. */
   messages: ApiThreadMessage[]
   /** Messages from the other side the caller's side hasn't opened. */
   unread: number
@@ -108,7 +108,7 @@ export interface ThreadsPage {
 }
 
 /** The most recent messages GET /threads returns per thread. */
-export const THREAD_MESSAGE_LIMIT = 100
+export const THREAD_MESSAGE_LIMIT = 50
 
 /** POST /threads/messages: a parent's message to a child's teacher (starts the thread if there is none). */
 export interface NewThreadMessageBody {
@@ -209,7 +209,8 @@ export interface QueryReplyBody {
 /** PATCH /queries/:id (the console): a status, an assignee, or both. */
 export interface QueryUpdateBody {
   status?: QueryStatus
-  assigneeStaffId?: string
+  /** null clears it. */
+  assigneeStaffId?: string | null
 }
 
 // ── PTM ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

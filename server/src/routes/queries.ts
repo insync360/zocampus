@@ -40,14 +40,21 @@ import { byId, queryReplyBody, queryUpdateBody, raiseQueryBody } from './threads
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
 const RAISE_LIMIT = rateLimit({ name: 'parent-queries', limit: 20, windowSeconds: 3600, by: 'user' })
+/** A parent's follow-ups on their queries: a conversation's pace, apart from raising new ones. */
+const FOLLOW_UP_LIMIT = rateLimit({ name: 'parent-query-messages', limit: 30, windowSeconds: 60, by: 'user' })
 
 const notFound = () => new AppError('not_found', 'No such query.')
 
 /** One query as the caller sees it (after a write). */
-async function oneQuery(scope: SchoolScope, id: string, now: Date): Promise<ApiParentQuery> {
+/**
+ * One query as the caller sees it after a write, carrying only the message just written (none for a status change):
+ * the client adds it to the conversation it has, and the response kept for idempotent replays holds no second copy of
+ * the whole conversation.
+ */
+async function oneQuery(scope: SchoolScope, id: string, now: Date, messageId: string | null): Promise<ApiParentQuery> {
   const [query] = await listQueries(scope, { ids: [id] }, now)
   if (!query) throw notFound()
-  return query
+  return { ...query, messages: query.messages.filter((m) => m.id === messageId) }
 }
 
 /** What a parent may see of a query: everything but the guardian's phone (the console's field). */
@@ -101,7 +108,7 @@ export function queryRoutes() {
           studentId: input.studentId,
           length: input.text.length,
         })
-        const query = forParent(await oneQuery(scope, raised.id, now))
+        const query = forParent(await oneQuery(scope, raised.id, now, raised.messageId))
         await completeIdempotentIn(c, scope.tx, 201, query)
         return query
       })
@@ -112,7 +119,7 @@ export function queryRoutes() {
   r.post(
     '/queries/:id/messages',
     permission('communication.edit'),
-    RAISE_LIMIT,
+    FOLLOW_UP_LIMIT,
     idempotent(),
     validate('param', byId),
     validate('json', queryReplyBody),
@@ -131,7 +138,7 @@ export function queryRoutes() {
         const guardian = await guardianFor(scope, phone, row.student_id)
         if (!guardian) throw new AppError('forbidden', "You don't have permission to do that.")
         const now = await businessNow(scope, clock)
-        await addQueryMessage(scope, {
+        const messageId = await addQueryMessage(scope, {
           queryId: id,
           sender: 'parent',
           authorName: guardian.name,
@@ -144,7 +151,7 @@ export function queryRoutes() {
           ref: `Q-${row.number}`,
           length: text.length,
         })
-        const query = forParent(await oneQuery(scope, id, now))
+        const query = forParent(await oneQuery(scope, id, now, messageId))
         await completeIdempotentIn(c, scope.tx, 201, query)
         return query
       })
@@ -167,8 +174,8 @@ export function queryRoutes() {
         const row = await queryRow(scope, id, { lock: true })
         if (!row) throw notFound()
         const now = await businessNow(scope, clock)
-        const author = await schoolAuthor(scope, row)
-        await addQueryMessage(scope, {
+        const author = schoolAuthor(row)
+        const messageId = await addQueryMessage(scope, {
           queryId: id,
           sender: 'school',
           authorName: author,
@@ -190,7 +197,9 @@ export function queryRoutes() {
             length: text.length,
           },
         )
-        const query = hideFields(principal, await oneQuery(scope, id, now), { guardianPhone: 'guardian_phones' })
+        const query = hideFields(principal, await oneQuery(scope, id, now, messageId), {
+          guardianPhone: 'guardian_phones',
+        })
         await completeIdempotentIn(c, scope.tx, 201, query)
         return query
       })
@@ -213,6 +222,7 @@ export function queryRoutes() {
         const row = await queryRow(scope, id, { lock: true })
         if (!row) throw notFound()
         if (change.assigneeStaffId) {
+          // A new assignee must be on the staff; null clears it.
           const staff = (await staffById(scope, [change.assigneeStaffId])).get(change.assigneeStaffId)
           if (!staff?.active) throw new AppError('bad_request', 'Choose a member of staff.')
         }
@@ -226,10 +236,10 @@ export function queryRoutes() {
           { status: row.status, assigneeStaffId: row.assignee_staff_id },
           {
             status: change.status ?? row.status,
-            assigneeStaffId: change.assigneeStaffId ?? row.assignee_staff_id,
+            assigneeStaffId: change.assigneeStaffId === undefined ? row.assignee_staff_id : change.assigneeStaffId,
           },
         )
-        const query = hideFields(principal, await oneQuery(scope, id, now), { guardianPhone: 'guardian_phones' })
+        const query = hideFields(principal, await oneQuery(scope, id, now, null), { guardianPhone: 'guardian_phones' })
         await completeIdempotentIn(c, scope.tx, 200, query)
         return query
       })

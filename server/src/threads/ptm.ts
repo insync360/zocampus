@@ -9,6 +9,7 @@
 import { sql } from 'drizzle-orm'
 import {
   isPtmSlot,
+  ptmSlotTimes,
   PTM_TITLE,
   type ApiFamilyPtm,
   type ApiPtm,
@@ -230,6 +231,9 @@ export async function createPtm(
   now: Date,
 ): Promise<{ eventId: string; audience: string }> {
   const today = istParts(now).date
+  if (!ptmSlotTimes(input.start, input.end, input.slotMinutes).length) {
+    throw new AppError('bad_request', 'The end time must leave room for at least one slot.')
+  }
   if (input.date <= today) throw new AppError('bad_request', 'Pick a date after today.')
   if (new Date(`${input.date}T00:00:00Z`).getUTCDay() === 0)
     throw new AppError('bad_request', 'School is closed on Sundays.')
@@ -280,12 +284,16 @@ export async function bookSlot(
   if (!setup || !child?.sectionId || !setup.section_ids.includes(child.sectionId)) {
     throw new AppError('not_found', 'No such PTM for this child.')
   }
-  if (setup.starts_on < istParts(now).date) throw new AppError('bad_request', 'This PTM is over.')
+  const today = istParts(now)
+  if (setup.starts_on < today.date) throw new AppError('bad_request', 'This PTM is over.')
   if (!setup.teacher_ids.includes(input.staffId) || !(await teachesStudent(scope, input.staffId, input.studentId))) {
     throw new AppError('bad_request', "Book with your child's teacher at this PTM.")
   }
   if (!isPtmSlot(input.time, setup.base.start, setup.base.end, setup.slot_minutes)) {
     throw new AppError('bad_request', 'That is not one of the PTM’s slots.')
+  }
+  if (setup.starts_on === today.date && input.time <= today.time) {
+    throw new AppError('bad_request', 'That slot has already gone. Pick a later time.')
   }
   const id = uuidv7(now.getTime())
   const { rows } = await scope.tx.execute<{ id: string }>(sql`

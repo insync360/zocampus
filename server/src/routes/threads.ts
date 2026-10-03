@@ -157,7 +157,7 @@ export function threadRoutes() {
             notified: sent.notified,
           },
         )
-        const thread = await readThread(scope, { side: 'parent', childIds: principal.childIds }, threadId)
+        const thread = await readThread(scope, { side: 'parent', childIds: principal.childIds }, threadId, messageId)
         await completeIdempotentIn(c, scope.tx, 201, thread)
         return { body: thread, push: sent.push, messageId }
       })
@@ -225,7 +225,7 @@ export function threadRoutes() {
           length: text.length,
           notified: sent.notified,
         })
-        const fresh = await readThread(scope, reader, thread.id)
+        const fresh = await readThread(scope, reader, thread.id, messageId)
         await completeIdempotentIn(c, scope.tx, 201, fresh)
         return { body: fresh, push: sent.push, messageId }
       })

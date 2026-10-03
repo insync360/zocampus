@@ -26,7 +26,7 @@
 --    school was on School OS, the demo's other families).
 -- 7. notifications.title_key gains 'notice.message' and message_log.purpose gains 'message' (shared/uat.ts).
 -- 8. reset_training_sandbox: 0018's function (fees and circulars included), plus this migration's tables, emptied before
---    the guardians, students and staff they name. NOTE FOR THE MERGE: 0019 (the fee counter) replaces this function
+--    the guardians, students and staff they name, and the PTMs' own calendar events. NOTE FOR THE MERGE: 0019 (the fee counter) replaces this function
 --    too; whichever lands second must carry both sets of changes.
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys, an index for each foreign key,
@@ -225,8 +225,8 @@ ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
 -- ── 5. The training sandbox's reset deletes threads, queries and PTM bookings too ───────────────────────────────────
 -- 0018's function, with this migration's tables emptied before the guardians, students and staff they name (marked
--- below); everything else is unchanged. The PTM setups go with their bookings (they name staff the reset deletes);
--- their calendar events stay, like the rest of the calendar. CREATE OR REPLACE keeps the owner and the grants; the
+-- below); everything else is unchanged. The PTM setups go with their bookings (they name staff the reset deletes), and
+-- so do the PTMs' own calendar events; the rest of the calendar stays. CREATE OR REPLACE keeps the owner and the grants; the
 -- search_path setting is set again below.
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
@@ -241,6 +241,7 @@ DECLARE
   v_deleted jsonb := '{}'::jsonb;
   v_counts jsonb;
   n int;
+  v_ptm_events uuid[];
 BEGIN
   IF p_platform_user_id IS NULL OR p_now IS NULL OR NOT EXISTS (
     SELECT 1 FROM platform_users u WHERE u.id = p_platform_user_id AND u.disabled_at IS NULL AND u.role = 'owner'
@@ -282,8 +283,12 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('parent_queries', n);
   DELETE FROM ptm_bookings WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_bookings', n);
+  -- A PTM's calendar event goes with its setup (a PTM with no setup would show on the calendar but take no booking).
+  SELECT array_agg(p.event_id) INTO v_ptm_events FROM ptm_setups p WHERE p.school_id = p_school_id;
   DELETE FROM ptm_setups WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_setups', n);
+  DELETE FROM calendar_events WHERE school_id = p_school_id AND id = ANY(coalesce(v_ptm_events, '{}'::uuid[]));
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_calendar_events', n);
 
   -- Fees (0017) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
   -- documented bypass (this is a training sandbox, whose fee data is not real money), then what it refers to.

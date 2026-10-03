@@ -152,7 +152,7 @@ export async function parentThreads(scope: SchoolScope, childIds: readonly strin
 }
 
 /** The most threads a teacher's list returns (newest first). */
-export const STAFF_THREAD_LIMIT = 200
+export const STAFF_THREAD_LIMIT = 100
 
 /** A teacher's own threads, newest first. */
 export async function staffThreads(scope: SchoolScope, staffId: string): Promise<ApiThread[]> {
@@ -262,13 +262,17 @@ export async function markThreadRead(scope: SchoolScope, threadId: string, side:
   )
 }
 
-/** One thread as the reader sees it (after a write). */
-export async function readThread(scope: SchoolScope, reader: Reader, threadId: string): Promise<ApiThread> {
-  const list =
-    reader.side === 'parent' ? await parentThreads(scope, reader.childIds) : await staffThreads(scope, reader.staffId)
-  const found = list.find((t) => t.id === threadId)
-  if (found) return found
-  // Past the teacher's list limit: read it directly.
+/**
+ * One thread as the reader sees it after a write, carrying only the message just written (the client adds it to the
+ * conversation it has). The response is kept 24 hours for idempotent replays: it must not hold a second copy of the
+ * whole conversation.
+ */
+export async function readThread(
+  scope: SchoolScope,
+  reader: Reader,
+  threadId: string,
+  messageId: string,
+): Promise<ApiThread> {
   const { rows } = await scope.tx.execute<ThreadRow>(sql`
     SELECT ${THREAD_COLUMNS}
       FROM message_threads t JOIN guardians g ON g.school_id = t.school_id AND g.id = t.guardian_id
@@ -278,5 +282,6 @@ export async function readThread(scope: SchoolScope, reader: Reader, threadId: s
   const student = (await studentsById(scope, [row.student_id])).get(row.student_id)
   const staff = (await staffById(scope, [row.staff_id])).get(row.staff_id)
   if (!student || !staff) throw new AppError('not_found', 'No such conversation.')
-  return toThread(row, reader.side, student, staff, (await messagesOf(scope, [threadId])).get(threadId) ?? [])
+  const messages = ((await messagesOf(scope, [threadId])).get(threadId) ?? []).filter((m) => m.id === messageId)
+  return toThread(row, reader.side, student, staff, messages)
 }

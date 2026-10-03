@@ -31,10 +31,12 @@ import { AppError } from '../lib/errors'
 import { businessNow, guardianFor } from '../threads/context'
 import { bookSlot, consolePtms, coversWholeSchool, createPtm, familyPtms, markInvited, ptmSetup } from '../threads/ptm'
 import { circularDeps } from './circulars'
-import { bookPtmBody, byEventId, createPtmBody } from './threads-schemas'
+import { bookPtmBody, byEventId, createPtmBody, ptmInvitesBody } from './threads-schemas'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
 const BOOK_LIMIT = rateLimit({ name: 'ptm-bookings', limit: 30, windowSeconds: 60, by: 'user' })
+/** Invites are a paid send to every family of the PTM's classes. */
+const INVITE_LIMIT = rateLimit({ name: 'ptm-invites', limit: 10, windowSeconds: 3600, by: 'user' })
 
 export function ptmRoutes() {
   const r = new Hono<AppEnv>()
@@ -83,16 +85,22 @@ export function ptmRoutes() {
   r.post(
     '/ptm/:eventId/invites',
     permission('communication.circulars.manage', SCHOOL_ONLY),
+    INVITE_LIMIT,
     idempotent(),
     validate('param', byEventId),
+    validate('json', ptmInvitesBody),
     async (c) => {
       const { eventId } = c.req.valid('param')
+      const { resend } = c.req.valid('json')
       const session = signedIn(c)
       const { clock, files, jobs, messaging, db } = c.var.deps
       const name = (await findUserById(db, session.userId))?.name?.trim() || 'Office'
       const { body, sent } = await withSchoolFor(c, async (scope) => {
         const setup = await ptmSetup(scope, eventId)
         if (!setup) throw new AppError('not_found', 'No such PTM.')
+        // Once sent, they go again only when asked for (a double click or a second admin mustn't text every family twice).
+        if (setup.invited_at && !resend)
+          throw new AppError('conflict', 'The invites were already sent. Send them again?')
         const day = formatDate(parseISODate(setup.base.date))
         const when = `${day}, ${formatTime(setup.base.start)} to ${formatTime(setup.base.end)}`
         // The whole school: one circular to all parents. Otherwise one per class, so each family reads its own.

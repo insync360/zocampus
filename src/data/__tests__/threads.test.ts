@@ -175,6 +175,33 @@ describe('threads', () => {
     expect(getThreadsForGuardian('gdn-suresh').map((t) => t.id)).toEqual([U(13)])
     await actions.replyToThread(U(13), 'Thanks', 'stf-priya')
     expect(calls.at(-1)).toMatchObject({ path: `/v1/threads/${U(13)}/messages`, body: { text: 'Thanks' } })
+    // A write's answer carries only its message: the conversation the cache had is kept.
+    expect(getThreadsForGuardian('gdn-suresh')[0]!.messages.map((m) => m.id)).toEqual([U(11)])
+  })
+
+  it('a retried send reuses its idempotency key until it succeeds', async () => {
+    signInServer()
+    let fail = true
+    const keys: (string | undefined)[] = []
+    const client = {
+      get: async () => ({ threads: [thread()], canMessageNow: true }),
+      post: async (_path: string, _body: unknown, options?: { idempotencyKey?: string }) => {
+        keys.push(options?.idempotencyKey)
+        if (fail) throw new ApiError({ code: 'timeout', status: 0, message: 'timed out' })
+        return thread({ messages: [{ id: U(14), from: 'parent', authorId: SURESH.id, authorName: 'Suresh Sharma', text: 'Again', sentAt: '2026-09-10T07:40:00.000Z' }] })
+      },
+    } as unknown as ApiClient
+    const api = createThreadsApi(client)
+    await loadThreads(api)
+    const actions = apiActions(api, queryClient)
+    await expect(actions.sendMessage(U(10), 'Again', 'gdn-suresh')).rejects.toBeInstanceOf(ApiError)
+    fail = false
+    await actions.sendMessage(U(10), 'Again', 'gdn-suresh')
+    await actions.sendMessage(U(10), 'Again', 'gdn-suresh')
+    expect(keys[0]).toBe(keys[1])
+    expect(keys[2]).not.toBe(keys[1])
+    // The conversation keeps the earlier message and adds the new one once.
+    expect(getThreadsForGuardian('gdn-suresh')[0]!.messages.map((m) => m.id)).toEqual([U(11), U(14)])
   })
 
   it('opening a thread with unread messages reads it once', async () => {

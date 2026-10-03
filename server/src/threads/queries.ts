@@ -67,7 +67,7 @@ export async function raiseQuery(
     userId: string
     now: Date
   },
-): Promise<{ id: string; number: number }> {
+): Promise<{ id: string; number: number; messageId: string }> {
   const number = await takeQueryNumber(scope)
   const id = uuidv7()
   const at = input.now.toISOString()
@@ -77,7 +77,7 @@ export async function raiseQuery(
                                 raised_by, raised_at, last_activity_at)
     VALUES (${id}::uuid, ${scope.schoolId}::uuid, ${number}, ${input.studentId}::uuid, ${input.guardian.id}::uuid,
             ${input.category}, 'open', ${assignee}::uuid, ${input.userId}::uuid, ${at}::timestamptz, ${at}::timestamptz)`)
-  await addQueryMessage(scope, {
+  const messageId = await addQueryMessage(scope, {
     queryId: id,
     sender: 'parent',
     authorName: input.guardian.name,
@@ -85,7 +85,7 @@ export async function raiseQuery(
     text: input.text,
     now: input.now,
   })
-  return { id, number }
+  return { id, number, messageId }
 }
 
 export async function addQueryMessage(
@@ -191,12 +191,11 @@ export async function listQueries(
   })
 }
 
-/** The name a school reply goes out under: the team's, or for an academic query the assigned teacher's. */
-export async function schoolAuthor(scope: SchoolScope, row: Pick<QueryRow, 'category' | 'assignee_staff_id'>) {
-  if (row.category === 'Academics' && row.assignee_staff_id) {
-    const teacher = (await staffById(scope, [row.assignee_staff_id])).get(row.assignee_staff_id)
-    if (teacher) return teacher.name
-  }
+/**
+ * The name a school reply goes out under: the team's ("Accounts office", "Class teacher"). Never the assignee's own name:
+ * the reply is written from the console (by the admin or principal), and the audit log records who wrote it.
+ */
+export function schoolAuthor(row: Pick<QueryRow, 'category'>): string {
   return QUERY_TEAM_LABEL[row.category]
 }
 
@@ -222,7 +221,7 @@ export async function markSchoolReply({ tx }: SchoolScope, id: string, now: Date
 export async function updateQuery(
   { tx }: SchoolScope,
   row: QueryRow,
-  change: { status?: QueryStatus; assigneeStaffId?: string },
+  change: { status?: QueryStatus; assigneeStaffId?: string | null },
   now: Date,
 ): Promise<void> {
   const at = now.toISOString()
@@ -232,7 +231,7 @@ export async function updateQuery(
   await tx.execute(sql`
     UPDATE parent_queries
        SET status = ${status}, resolved_at = ${resolvedAt}::timestamptz,
-           assignee_staff_id = ${change.assigneeStaffId ?? row.assignee_staff_id}::uuid,
+           assignee_staff_id = ${change.assigneeStaffId === undefined ? row.assignee_staff_id : change.assigneeStaffId}::uuid,
            last_activity_at = ${change.status && change.status !== row.status ? sql`greatest(last_activity_at, ${at}::timestamptz)` : sql`last_activity_at`}
      WHERE id = ${row.id}::uuid`)
 }

@@ -5,6 +5,7 @@ import { formatDateTime } from '@/lib/format'
 import { getAllStaff, getQueryTickets, QUERY_TEAM, TODAY_ISO, type QueryStatus, type QueryTicket } from '@/mock'
 import { useLiveData } from '@/store'
 import { useThreadActions } from '@/data/threads/actions'
+import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { DataTable, EmptyState, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -19,8 +20,12 @@ type Ticket = QueryTicket
 const STATUSES: QueryStatus[] = ['open', 'in_progress', 'resolved']
 /** Who it is with: the API names them; the mock looks them up. */
 const assigneeOf = (t: Ticket) => t.assigneeName ?? teacherName(t.assigneeId)
-/** Replies go out under the team's name (as the fixture replies do); academic ones under the class teacher's. */
-const replyAuthor = (t: Ticket) => (t.query.category === 'Academics' ? assigneeOf(t) : QUERY_TEAM[t.query.category].label)
+/**
+ * Replies go out under the team's name (as the fixture replies do); in the mock, academic ones under the class
+ * teacher's. The API always uses the team's name ("Class teacher"): the console writes the reply, not the teacher.
+ */
+const replyAuthor = (t: Ticket, fromApi: boolean) =>
+  t.query.category === 'Academics' && !fromApi ? assigneeOf(t) : QUERY_TEAM[t.query.category].label
 
 function SlaPill({ t }: { t: Ticket }) {
   if (t.query.status === 'resolved') {
@@ -117,7 +122,7 @@ function QueryPanel({ ticket, open, onOpenChange }: { ticket: Ticket; open: bool
   const [saving, setSaving] = useState(false)
   const staffOptions = [...getAllStaff()].sort((a, b) => a.name.localeCompare(b.name))
   const q = ticket.query
-  const author = replyAuthor(ticket)
+  const author = replyAuthor(ticket, useDataSource() === 'api')
   const parent = ticket.guardianName ?? 'The parent'
 
   async function run(action: () => Promise<void>, done: string, description: string, failed: string) {

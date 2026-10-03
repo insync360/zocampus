@@ -1307,27 +1307,33 @@ Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 
 `src/threads/` (context and the school's clock, threads, notifications, queries, PTMs), `src/routes/threads.ts`,
 `queries.ts`, `ptm.ts` (schemas in `threads-schemas.ts`), migration 0020.
 
-| Endpoint (`/api/v1`)          | Who                                     | What                                                                                                          |
-| ----------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `GET /threads`                | `communication.view`                    | the caller's threads (a parent's children's, plus an empty one per child's class teacher; a teacher's own)    |
-| `POST /threads/messages`      | `communication.edit` (parents)          | 201 a parent writes to a child's class teacher or a teacher of the child's section (starts the thread)        |
-| `POST /threads/:id/messages`  | `communication.edit`                    | 201 either side writes in a thread they are a party to                                                        |
-| `POST /threads/:id/read`      | `communication.view`                    | the caller's side opened it (its unread count goes to 0; not audited, like read receipts elsewhere)           |
-| `GET /queries`                | `communication.view`                    | a parent's children's queries, or every query for the admin and principal, with the pills                     |
-| `POST /queries`               | `communication.edit` (parents)          | 201 a query about the parent's own child, numbered Q-1001 upwards per school                                  |
-| `POST /queries/:id/messages`  | `communication.edit` (parents)          | 201 the parent adds to their own query (409 once resolved)                                                    |
-| `POST /queries/:id/replies`   | `communication.queries.manage`          | 201 the school replies under the team's name; an open query moves to in progress                              |
-| `PATCH /queries/:id`          | `communication.queries.manage`          | status and/or assignee (resolving stamps `resolved_at`, reopening clears it)                                  |
-| `GET /ptm`                    | `communication.calendar.edit`           | every PTM: teachers × slots, each booking with the family                                                     |
-| `GET /ptm/family`             | `communication.view`                    | a parent's children's PTMs: the times other families took (never whose) and their own bookings                |
-| `POST /ptm`                   | `communication.calendar.edit`           | 201 a PTM: a `calendar_events` row (type `ptm`) and its setup                                                 |
-| `POST /ptm/:eventId/invites`  | `communication.circulars.manage`        | "Send invites": one circular to all parents (a whole-school PTM) or one per class, through the gateway        |
-| `POST /ptm/:eventId/bookings` | `communication.edit` (parents)          | 201 a slot for the parent's own child with one of its teachers at that PTM; 409 `slot_taken`/`already_booked` |
+| Endpoint (`/api/v1`)          | Who                              | What                                                                                                          |
+| ----------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `GET /threads`                | `communication.view`             | the caller's threads (a parent's children's, plus an empty one per child's class teacher; a teacher's own)    |
+| `POST /threads/messages`      | `communication.edit` (parents)   | 201 a parent writes to a child's class teacher or a teacher of the child's section (starts the thread)        |
+| `POST /threads/:id/messages`  | `communication.edit`             | 201 either side writes in a thread they are a party to                                                        |
+| `POST /threads/:id/read`      | `communication.view`             | the caller's side opened it (its unread count goes to 0; not audited, like read receipts elsewhere)           |
+| `GET /queries`                | `communication.view`             | a parent's children's queries, or every query for the admin and principal, with the pills                     |
+| `POST /queries`               | `communication.edit` (parents)   | 201 a query about the parent's own child, numbered Q-1001 upwards per school                                  |
+| `POST /queries/:id/messages`  | `communication.edit` (parents)   | 201 the parent adds to their own query (409 once resolved)                                                    |
+| `POST /queries/:id/replies`   | `communication.queries.manage`   | 201 the school replies under the team's name; an open query moves to in progress                              |
+| `PATCH /queries/:id`          | `communication.queries.manage`   | status and/or assignee (resolving stamps `resolved_at`, reopening clears it)                                  |
+| `GET /ptm`                    | `communication.calendar.edit`    | every PTM: teachers × slots, each booking with the family                                                     |
+| `GET /ptm/family`             | `communication.view`             | a parent's children's PTMs: the times other families took (never whose) and their own bookings                |
+| `POST /ptm`                   | `communication.calendar.edit`    | 201 a PTM: a `calendar_events` row (type `ptm`) and its setup                                                 |
+| `POST /ptm/:eventId/invites`  | `communication.circulars.manage` | "Send invites": one circular to all parents (a whole-school PTM) or one per class, through the gateway        |
+| `POST /ptm/:eventId/bookings` | `communication.edit` (parents)   | 201 a slot for the parent's own child with one of its teachers at that PTM; 409 `slot_taken`/`already_booked` |
 
 - **Who reads a thread.** The child's guardians (a parent sees every thread of their own children) and the teacher in it;
   nobody else, the school's admins and principal included unless they are that teacher. Every query filters by the
   session's children or staff record; another family's or teacher's thread is the same 404 as a missing one. A parent
   writes only to a child's class teacher or a subject teacher of the child's section (the timetable's subject teachers).
+- **Unread state is per side,** as the prompt asks: one count for the family (any guardian opening the thread reads it
+  for both) and one for the teacher. A write's response carries only the message it wrote (the client adds it to the
+  conversation), so the response kept for idempotent replays holds no second copy of the conversation; the list returns
+  each thread's latest 50 messages (a teacher's newest 100 threads).
+- **Invites** go once: a second "Send invites" is a 409 unless the body says `{ "resend": true }` (the console's "Send
+  invites again"), so a double click or a second admin never texts every family twice; 10 an hour per person.
 - **Messaging hours,** on the server: Monday to Saturday, not a holiday (the one holiday list), 9 AM up to 5 PM IST, for
   both sides (409 `messaging_closed`). **The demo school runs on the mock's clock** (`DEMO_NOW`: Thursday 10 September
   2026, 1:10 PM IST): its messaging hours, new messages' and queries' times and the queries' ages use it, so the demo
