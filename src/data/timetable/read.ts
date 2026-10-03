@@ -25,9 +25,9 @@ const cache = () => useTimetableCache.getState()
  */
 export function timetableTodayIso(now: Date = new Date()): string {
   if (!isApiSource() || useSession.getState().school?.subdomain === DEMO_SCHOOL) return TODAY_ISO
-  // The server's day (GET /me's `today`, kept as a whole-day offset), not a phone clock that may be off (Prompt 13).
-  const offset = useSession.getState().serverDayOffset ?? 0
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(now.getTime() + offset * 86_400_000))
+  // The server's clock (GET /me's `now`, kept as a skew), not a phone clock that may be off (Prompt 13).
+  const skew = useSession.getState().serverSkewMs ?? 0
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(now.getTime() + skew))
 }
 
 let key: TimetableCacheState | null = null

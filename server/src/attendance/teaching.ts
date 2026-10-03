@@ -5,20 +5,23 @@
 import { sql } from 'drizzle-orm'
 import type { SchoolScope } from '../db/school-scope'
 
-/** Whether `staffId` takes `period` of `sectionId` on `date`: her lesson that weekday (not covered by someone else), or her cover. */
+/**
+ * How `staffId` takes `period` of `sectionId` on `date`: 'cover' (a substitution that day), 'lesson' (her lesson that
+ * weekday in this year's timetable, unless someone covers it for her that day), or null.
+ */
 export async function takesPeriod(
   { tx }: SchoolScope,
   staffId: string,
   sectionId: string,
   date: string,
   period: number,
-): Promise<boolean> {
-  const { rows } = await tx.execute(sql`
-    SELECT 1 FROM substitutions
+): Promise<'cover' | 'lesson' | null> {
+  const { rows } = await tx.execute<{ how: 'cover' | 'lesson' }>(sql`
+    SELECT 'cover' AS how FROM substitutions
      WHERE section_id = ${sectionId} AND on_date = ${date}::date AND period = ${period} AND substitute_id = ${staffId}
     UNION ALL
-    SELECT 1 FROM timetable_slots t
-      JOIN sections s ON s.school_id = t.school_id AND s.id = t.section_id AND s.academic_year_id = t.academic_year_id
+    SELECT 'lesson' AS how FROM timetable_slots t
+      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.is_current
      WHERE t.section_id = ${sectionId} AND t.teacher_id = ${staffId} AND t.period = ${period}
        AND t.day = extract(isodow FROM ${date}::date)
        AND NOT EXISTS (
@@ -27,7 +30,13 @@ export async function takesPeriod(
             AND x.absent_teacher_id = ${staffId}
        )
     LIMIT 1`)
-  return rows.length > 0
+  return rows[0]?.how ?? null
+}
+
+/** Whether the school is the demo, which runs on the mock's fixed date (10 September 2026). */
+export async function isDemoSchool({ tx, schoolId }: SchoolScope): Promise<boolean> {
+  const { rows } = await tx.execute<{ is_demo: boolean }>(sql`SELECT is_demo FROM schools WHERE id = ${schoolId}`)
+  return rows[0]?.is_demo === true
 }
 
 /** Sections `staffId` teaches by this year's timetable (for the history list: their period registers). */

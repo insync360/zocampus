@@ -80,6 +80,8 @@ export interface MeResponse {
   session: { method: SignInMethod; expiresAt: string; idleExpiresAt: string }
   /** The server's date in India (YYYY-MM-DD), so a real school's dated records don't trust the device's clock (absent from an older server). */
   today?: string
+  /** The server's clock (ISO instant) when it answered: a real school's day follows it (absent from an older server). */
+  now?: string
 }
 
 /** Results of the sign-in steps. */

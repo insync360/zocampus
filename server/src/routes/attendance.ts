@@ -19,7 +19,6 @@
 // and audited in the write's transaction.
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { sql } from 'drizzle-orm'
 import { can, type Action, type PermissionRecord, type RecordState } from '@shared/permissions'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
@@ -32,7 +31,7 @@ import { validate } from '../http/validate'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { noApprovedLeave } from '../attendance/leave'
-import { takesPeriod, taughtSectionIds } from '../attendance/teaching'
+import { isDemoSchool, takesPeriod, taughtSectionIds } from '../attendance/teaching'
 import { attendanceActor, correctRegister, registerAuditView, submitRegister } from '../attendance/register-writes'
 import {
   getRegister,
@@ -80,7 +79,14 @@ async function slotRecord(
   const mine: PermissionRecord = { staffId: principal.staffId }
   if (slot.submittedByStaffId && slot.submittedByStaffId === principal.staffId) return mine
   if (slot.period === null) return bySection
-  if (await takesPeriod(scope, principal.staffId, slot.sectionId, slot.date, slot.period)) return mine
+  const how = await takesPeriod(scope, principal.staffId, slot.sectionId, slot.date, slot.period)
+  // A cover is for its date. A lesson is marked on its day: the timetable has no history, so it can't say who taught
+  // an earlier week's period (the demo runs on the mock's fixed date). Reading stays open, below.
+  if (how === 'cover') return mine
+  if (how === 'lesson') {
+    const today = c.var.deps.clock.todayIST()
+    if (action !== 'attendance.edit' || slot.date === today || (await isDemoSchool(scope))) return mine
+  }
   // Reading: any period register of a section she teaches (the history lists them).
   if (action === 'attendance.view' && (await taughtSectionIds(scope, principal.staffId)).includes(slot.sectionId)) {
     return mine
@@ -137,10 +143,12 @@ async function checkRegister(
  */
 async function correctionState(scope: SchoolScope, clock: Clock, ref: RegisterRef): Promise<RecordState> {
   if (ref.date >= clock.todayIST()) return 'open'
-  const { rows } = await scope.tx.execute<{ is_demo: boolean }>(
-    sql`SELECT is_demo FROM schools WHERE id = ${scope.schoolId}`,
-  )
-  return rows[0]?.is_demo ? 'open' : 'locked'
+  return (await isDemoSchool(scope)) ? 'open' : 'locked'
+}
+
+/** Whether the caller may mark this slot (a whole-school role, its class teacher, or her period that day). */
+async function mayMark(c: Context<AppEnv>, scope: SchoolScope, slot: Slot): Promise<boolean> {
+  return can(await principalOf(c), 'attendance.edit', await slotRecord(c, scope, 'attendance.edit', slot))
 }
 
 /** The name on the signed-in person's account (for someone with no staff record here). */
@@ -187,7 +195,11 @@ export function attendanceRoutes() {
           })
         }
         if (!section) throw new AppError('not_found', 'No such section.')
-        return openRegister(scope, section, query.date, period, noApprovedLeave)
+        // The morning register (who was absent or on leave) goes only to someone who may mark this register: a
+        // teacher reading a period of a section she teaches, but not hers, doesn't see the class teacher's morning.
+        const slot = { sectionId: query.sectionId, date: query.date, period }
+        const withMorning = period === null || (await mayMark(c, scope, slot))
+        return openRegister(scope, section, query.date, period, noApprovedLeave, withMorning)
       })
       return c.json(body)
     },
@@ -230,10 +242,13 @@ export function attendanceRoutes() {
       if (!key) throw new AppError('idempotency_key_required', 'Send an Idempotency-Key with every submission.')
       const accountName = await accountNameOf(c)
       const { register, created } = await withSchoolFor(c, async (scope) => {
+        // A resend of her own submission finds its register even if her timetable or cover changed since.
+        const existing = await registerAt(scope, input.sectionId, input.date, input.period)
         const section = await checkSection(c, scope, 'attendance.edit', {
           sectionId: input.sectionId,
           date: input.date,
           period: input.period,
+          submittedByStaffId: existing?.submittedByStaffId ?? null,
         })
         const actor = await attendanceActor(scope, auditContextOf(c).actorId, accountName)
         const result = await submitRegister(scope, clock, actor, section, input, key)

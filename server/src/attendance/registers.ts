@@ -284,10 +284,15 @@ function filterCondition(filter: RegisterFilter): SQL {
   if ('none' in filter) return sql`false`
   const bySection = filter.sectionIds.length ? sql`r.section_id = ANY(${uuidArray(filter.sectionIds)})` : sql`false`
   const byStaff = filter.staffId ? sql`r.submitted_by_staff_id = ${filter.staffId}` : sql`false`
+  // Periods she covered (someone else may have marked them).
+  const covered = filter.staffId
+    ? sql`EXISTS (SELECT 1 FROM substitutions x WHERE x.substitute_id = ${filter.staffId}
+              AND x.section_id = r.section_id AND x.on_date = r.register_date AND x.period = r.period)`
+    : sql`false`
   const taught = filter.taughtSectionIds?.length
     ? sql`(r.period IS NOT NULL AND r.section_id = ANY(${uuidArray(filter.taughtSectionIds)}))`
     : sql`false`
-  return sql`(${bySection} OR ${byStaff} OR ${taught})`
+  return sql`(${bySection} OR ${byStaff} OR ${taught} OR ${covered})`
 }
 
 export interface RegisterListOptions {
@@ -326,9 +331,11 @@ export async function openRegister(
   date: string,
   period: number | null,
   leaveSource: ApprovedLeaveSource = noApprovedLeave,
+  /** Include the morning register's marks (and carry them into the pre-fill): only for someone who may mark it. */
+  withMorning = true,
 ): Promise<ApiOpenRegister> {
   const current = await registerAt(scope, section.id, date, period)
-  const morningRef = period === null ? null : await registerAt(scope, section.id, date, null)
+  const morningRef = period === null || !withMorning ? null : await registerAt(scope, section.id, date, null)
   const enrolled = await rosterOn(scope, section.id, date)
   const register = current ? await getRegister(scope, current.id) : null
   const morningMarks = morningRef ? await marksOf(scope, morningRef.id) : null

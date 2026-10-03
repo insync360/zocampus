@@ -22,14 +22,13 @@ export function onRealClock(): boolean {
 }
 
 /**
- * The date registers are marked for today. A real school's follows the server's date (`today` on GET /me, kept as a
- * whole-day offset from this device's date, so a phone whose clock is off by a day, or that stays open past midnight,
- * still lands on the server's day).
+ * The date registers are marked for today. A real school's follows the server's clock (`now` on GET /me, kept as a
+ * skew from this device's clock), so a phone whose clock is wrong still lands on the server's day, and one left open
+ * past midnight moves on with it.
  */
 export function attendanceToday(now: Date = new Date()): string {
   if (!onRealClock()) return TODAY_ISO
-  const offset = useSession.getState().serverDayOffset ?? 0
-  return istToday(new Date(now.getTime() + offset * 86_400_000))
+  return istToday(new Date(now.getTime() + (useSession.getState().serverSkewMs ?? 0)))
 }
 
 /** The first day of the teacher's history: the last 30 school days. */

@@ -114,8 +114,8 @@ must survive a dropped connection. What later modules can reuse:
   actions are `submitAttendance` and `correctAttendance` (the mock side runs the old store actions).
 
 - **Today for real schools:** the UI's clock is the mock's (10 September 2026). Attendance uses
-  `attendanceToday()` (`src/data/attendance/today.ts`): the server's IST date (`today` on `GET /me`, kept as a
-  day offset) in an API session for any school but the demo, so a real school's registers carry the real date.
+  `attendanceToday()` (`src/data/attendance/today.ts`): the server's IST date (`now` on `GET /me`, kept as a
+  clock skew) in an API session for any school but the demo, so a real school's registers carry the real date.
   Teacher Today's periods and the timetable's "today" use it too. Other modules writing dated records should do the same.
 
 Known gaps after Prompt 13:

@@ -796,15 +796,17 @@ date, period)`) refuses a second register for the slot: the loser gets `409 conf
   register only, each once, needs a reason (≤ 200 characters) and must change something.
 - **Scope:** a teacher (own sections) marks and reads every register of her class-teacher sections. Elsewhere, by
   Prompt 12's timetable (`src/attendance/teaching.ts`), she marks and corrects the period register of a period she
-  takes that day: her lesson on that weekday (unless someone covers it for her that day) or a period she covers
-  (`substitutions`). She reads the period registers of sections she teaches and the registers she submitted. The
+  takes: her lesson on that weekday, today only (the timetable has no history; the demo school, on its fixed date,
+  is exempt), unless someone covers it for her that day, or a period she covers on its date (`substitutions`). She
+  reads the period registers of sections she teaches (without the morning marks unless she may mark the period),
+  the periods she covered and the registers she submitted. The
   morning register stays the class teacher's. Other modules' scopes are unchanged (`Principal.sectionIds` is still
   her class-teacher sections). A scoped role gets 403 for a section or register outside its scope whether or not it
   exists; whole-school roles get 404 for a missing one; parents see no registers (Prompt 14 gives them their
   children's days).
-- **Today for real schools:** `GET /me` returns `today`, the server's IST date; the app keeps it as a whole-day
-  offset from the device's date (`serverDayOffset`), so attendance and the timetable use the server's day, not a
-  wrong phone clock. The demo keeps the mock's 10 September 2026.
+- **Today for real schools:** `GET /me` returns `today` (the server's IST date) and `now` (its clock); the app keeps
+  the clock skew (`serverSkewMs`, not persisted), so attendance and the timetable use the server's day, not a wrong
+  phone clock. The demo keeps the mock's 10 September 2026.
 - **Opening her own register elsewhere** also returns that section's morning marks (the pre-fill needs them), though
   she can't open that morning register itself.
 - **Corrections of an earlier day are locked:** a register dated before today (IST, the injected clock) is a `locked`

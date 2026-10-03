@@ -420,17 +420,21 @@ describe('corrections and the mock session', () => {
 })
 
 describe("a real school's today", () => {
-  it("follows the server's date from /me (a phone a day behind, or open past midnight), the demo keeps 10 Sep", async () => {
-    const { dayOffsetFrom } = await import('@/store/session')
+  it("follows the server's clock from /me (a phone a day behind, or minutes off near midnight); the demo keeps 10 Sep", async () => {
+    const { clockSkewFrom } = await import('@/store/session')
     const { attendanceToday } = await import('@/data/attendance/today')
-    // The phone thinks it's 2 Oct (IST); the server says 3 Oct.
-    expect(dayOffsetFrom('2026-10-03', new Date('2026-10-02T10:00:00Z'))).toBe(1)
-    expect(dayOffsetFrom(undefined)).toBe(0)
+    expect(clockSkewFrom('2026-10-03T10:00:00Z', Date.parse('2026-10-02T10:00:00Z'))).toBe(86_400_000)
+    expect(clockSkewFrom(undefined)).toBe(0)
     signInServer('pilot-one')
-    useSession.setState({ serverDayOffset: 1 })
+    // The phone is a day behind.
+    useSession.setState({ serverSkewMs: 86_400_000 })
     expect(attendanceToday(new Date('2026-10-02T10:00:00Z'))).toBe('2026-10-03')
+    // The phone is 10 minutes fast and reads 23:55 IST: still the server's day, and the next morning the next day.
+    useSession.setState({ serverSkewMs: -10 * 60_000 })
+    expect(attendanceToday(new Date('2026-10-02T18:25:00Z'))).toBe('2026-10-02')
+    expect(attendanceToday(new Date('2026-10-03T06:00:00Z'))).toBe('2026-10-03')
     signInServer('aarambh')
     expect(attendanceToday(new Date('2026-10-02T10:00:00Z'))).toBe(TODAY_ISO)
-    useSession.setState({ serverDayOffset: 0 })
+    useSession.setState({ serverSkewMs: 0 })
   })
 })

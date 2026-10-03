@@ -472,14 +472,14 @@ describe('attendance on a re-seed (Prompt 13)', () => {
     const section = (key: string) => seedId('aarambh', `section:2026-27:${key}`)
     await withSchool(app(), schoolId, async (scope) => {
       const takes = (key: string, period: number) => takesPeriod(scope, priya, section(key), '2026-09-10', period)
-      expect(await takes('sec-9b', 2)).toBe(true)
-      expect(await takes('sec-8a', 3)).toBe(true)
-      expect(await takes('sec-10a', 6)).toBe(true)
-      expect(await takes('sec-9b', 7)).toBe(true)
-      expect(await takes('sec-8a', 8)).toBe(true)
-      expect(await takes('sec-9b', 1)).toBe(false)
-      expect(await takes('sec-6b', 7)).toBe(false)
-      expect(await takesPeriod(scope, priya, section('sec-9b'), '2026-09-11', 7)).toBe(false) // a Friday
+      expect(await takes('sec-9b', 2)).toBe('lesson')
+      expect(await takes('sec-8a', 3)).toBe('lesson')
+      expect(await takes('sec-10a', 6)).toBe('lesson')
+      expect(await takes('sec-9b', 7)).toBe('lesson')
+      expect(await takes('sec-8a', 8)).toBe('lesson')
+      expect(await takes('sec-9b', 1)).toBeNull()
+      expect(await takes('sec-6b', 7)).toBeNull()
+      expect(await takesPeriod(scope, priya, section('sec-9b'), '2026-09-11', 7)).toBeNull() // a Friday
     })
   })
 
