@@ -1,5 +1,6 @@
 // withSchool and withPlatform against the test database, as app_user and platform_app.
 import { sql } from 'drizzle-orm'
+import { uuidv7 } from '../../lib/uuid'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase, type Database } from '../../db/pool'
 import {
@@ -13,6 +14,7 @@ import {
 import { loadSchool } from '../../db/seed/load'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { createTestSchema, type TestDatabase } from './test-db'
+import { pgCode } from './leak/leak-checks'
 
 let db: TestDatabase
 let app: Database
@@ -118,11 +120,24 @@ describe('withPlatform', () => {
     ])
   })
 
-  it('can move a school through its lifecycle, which a school itself cannot', async () => {
-    await withPlatform(platform, (tx) =>
+  it('moves a school through its lifecycle only through transition_school (migration 0006), never directly', async () => {
+    const direct = await withPlatform(platform, (tx) =>
       tx.execute(sql`UPDATE schools SET lifecycle_state = 'uat' WHERE id = ${schoolA}`),
+    ).catch((e: unknown) => e)
+    expect(pgCode(direct)).toBe('42501')
+    const owner = uuidv7()
+    await db.pool.query(
+      `INSERT INTO platform_users (id, email, name, role, password_hash, totp_secret)
+       VALUES ($1, 'scope-owner@schoolos.test', 'Owner', 'owner', '$scrypt$test', 'v1:test')`,
+      [owner],
+    )
+    const { rows: before } = await db.pool.query('SELECT lifecycle_state FROM schools WHERE id = $1', [schoolA])
+    await withPlatform(platform, (tx) =>
+      tx.execute(
+        sql`SELECT * FROM transition_school(${schoolA}, ${before[0].lifecycle_state}, 'offboarded', ${owner}, 'Test', null, now())`,
+      ),
     )
     const { rows } = await db.pool.query('SELECT lifecycle_state FROM schools WHERE id = $1', [schoolA])
-    expect(rows[0].lifecycle_state).toBe('uat')
+    expect(rows[0].lifecycle_state).toBe('offboarded')
   })
 })

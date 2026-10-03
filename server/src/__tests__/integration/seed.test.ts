@@ -131,6 +131,31 @@ describe('db:seed', () => {
     expect(schools.rows.map((r) => r.subdomain)).toEqual(['aarambh', 'test-school-b'])
   })
 
+  it('Aarambh is the live demo school with a go-live date; Test School B is a Draft on a ₹10,000 plan (paise)', async () => {
+    const { rows } = await db.pool.query(
+      `SELECT subdomain, lifecycle_state, is_demo, go_live_on::text AS go_live_on, plan, monthly_price_paise
+         FROM schools ORDER BY subdomain`,
+    )
+    expect(rows).toEqual([
+      {
+        subdomain: 'aarambh',
+        lifecycle_state: 'live',
+        is_demo: true,
+        go_live_on: '2026-04-01',
+        plan: null,
+        monthly_price_paise: null,
+      },
+      {
+        subdomain: 'test-school-b',
+        lifecycle_state: 'draft',
+        is_demo: false,
+        go_live_on: null,
+        plan: 'monthly',
+        monthly_price_paise: 1_000_000,
+      },
+    ])
+  })
+
   it('a reset whose reload fails leaves the school exactly as it was', async () => {
     const schoolId = schoolIdFor('aarambh')
     const before = await tableCounts(schoolId)

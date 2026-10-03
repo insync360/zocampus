@@ -330,11 +330,11 @@ describe('rate limiting against Postgres', () => {
 
 describe('routing and request ids', () => {
   it('404s unknown routes with the typed shape and echoes the request id', async () => {
-    const res = await app.request('/api/platform/schools', { headers: { 'x-request-id': 'trace-12345678' } })
+    const res = await app.request('/api/platform/nope', { headers: { 'x-request-id': 'trace-12345678' } })
     expect(res.status).toBe(404)
     expect(res.headers.get('x-request-id')).toBe('trace-12345678')
     expect(await res.json()).toEqual({
-      error: { code: 'not_found', message: 'No route for GET /api/platform/schools' },
+      error: { code: 'not_found', message: 'No route for GET /api/platform/nope' },
     })
   })
 })

@@ -65,9 +65,6 @@ const hi: Translation<typeof EN> = {
   'platform.subtitle': 'School OS टीम के लिए। स्कूल स्टाफ़ और अभिभावक अपने स्कूल के पते पर साइन इन करते हैं।',
   'platform.email': 'ईमेल',
   'platform.continue': 'आगे बढ़ें',
-  'platform.home': 'प्लेटफ़ॉर्म कंसोल में साइन इन किया',
-  'platform.homeBody': 'कंसोल अगली रिलीज़ में आएगा। आपने {name} के रूप में साइन इन किया है।',
-  'platform.signOut': 'साइन आउट करें',
 
   'error.invalid_code': 'यह कोड गलत है या इसकी अवधि खत्म हो गई है।',
   'error.invalid_credentials': 'ईमेल, मोबाइल नंबर या पासवर्ड गलत है।',

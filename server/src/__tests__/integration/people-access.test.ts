@@ -167,7 +167,24 @@ describe('lastNoteOn', () => {
     expect(patched.body.lastNoteOn).toBe('2026-10-02')
     const teacher = await p.as('teacher')
     expect((await teacher.get<ApiStudent>(`/api/v1/students/${created.body.id}`)).body.lastNoteOn).toBeNull()
-    // Front office has no students.view at all (it isn't in the Students column of the table).
-    expect((await (await p.as('frontOffice')).get('/api/v1/students')).status).toBe(403)
+    // Front office views students (a fixed grant, not a column of the editable table): the whole school, no notes.
+    const frontOffice = await p.as('frontOffice')
+    const list = await frontOffice.get<{ total: number }>('/api/v1/students')
+    expect(list.status).toBe(200)
+    expect(list.body.total).toBeGreaterThan(0)
+    const one = await frontOffice.get<ApiStudent>(`/api/v1/students/${created.body.id}`)
+    expect(one.status).toBe(200)
+    expect(one.body.lastNoteOn).toBeNull()
+    // View only: no writes to students.
+    expect(
+      (
+        await frontOffice.request(
+          'PATCH',
+          `/api/v1/students/${created.body.id}`,
+          { house: 'Yamuna' },
+          { headers: { 'idempotency-key': p.key() } },
+        )
+      ).status,
+    ).toBe(403)
   })
 })

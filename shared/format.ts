@@ -136,7 +136,15 @@ export function formatINRShort(n: number): string {
   return formatINR(n)
 }
 
-/** 0.4 → "₹0.40"; 1234.5 → "₹1,234.50" (paise, e.g. per-message costs, which formatINR rounds away) */
+/**
+ * Money stored as integer paise (the API and the database), shown in whole rupees like formatINR:
+ * 1000000 → "₹10,000". Use this for any *Paise field; formatINR and formatINRPaise take rupees.
+ */
+export function formatRupeesFromPaise(paise: number): string {
+  return formatINR(Math.round(paise / 100))
+}
+
+/** 0.4 → "₹0.40"; 1234.5 → "₹1,234.50" (rupees with paise shown, e.g. per-message costs, which formatINR rounds away) */
 export function formatINRPaise(n: number): string {
   return `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }

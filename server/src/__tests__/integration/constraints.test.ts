@@ -413,7 +413,12 @@ describe('migrator and the platform', () => {
     expect(await run(entry, [uuidv7(), schoolA, 'user', uuidv7()])).toBe('42501')
     expect(await run(`UPDATE schools SET id = gen_random_uuid() WHERE id = $1`, [schoolA])).toBe('42501')
     expect(await run(`UPDATE schools SET created_at = now() WHERE id = $1`, [schoolA])).toBe('42501')
-    expect(await run(`UPDATE schools SET lifecycle_state = 'live' WHERE id = $1`, [schoolA])).toBe('ok')
+    // The lifecycle moves only through transition_school (migration 0006; lifecycle.test.ts).
+    expect(await run(`UPDATE schools SET lifecycle_state = 'live' WHERE id = $1`, [schoolA])).toBe('42501')
+    expect(await run(`UPDATE schools SET plan = 'annual', monthly_price_paise = 900000 WHERE id = $1`, [schoolA])).toBe(
+      'ok',
+    )
+    expect(await run(`UPDATE schools SET is_demo = true WHERE id = $1`, [schoolA])).toBe('42501')
   })
 
   it('enable_school_isolation refuses a command it does not know', async () => {

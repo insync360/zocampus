@@ -6,7 +6,14 @@
 import type { Context } from 'hono'
 import { and, eq, sql } from 'drizzle-orm'
 import { DEFAULT_SCOPE } from '@shared/auth'
-import { FIXED_ACTIONS, isMatrixRole, type FixedAction, type MyPermissions, type Principal } from '@shared/permissions'
+import {
+  FIXED_ACTIONS,
+  isMatrixRole,
+  moduleLevelsOf,
+  type FixedAction,
+  type MyPermissions,
+  type Principal,
+} from '@shared/permissions'
 import { academicYears, guardians, sections, staff, studentGuardians, students } from '../db/core-schema'
 import { userRoles } from '../db/auth-schema'
 import { withSchool } from '../db/school-scope'
@@ -72,7 +79,7 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
       staffId,
       sectionIds,
       childIds,
-      modules: table.modules,
+      modules: moduleLevelsOf(role, table.modules),
       fields: table.fields,
     }
     return p

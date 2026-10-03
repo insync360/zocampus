@@ -40,6 +40,8 @@ async function findPlatformSession(db: PlatformDatabase, token: string, now: Dat
           isNull(platformSessions.revokedAt),
           sql`${platformSessions.idleExpiresAt} > ${now}`,
           sql`${platformSessions.expiresAt} > ${now}`,
+          // A disabled team member's open sessions stop working at once.
+          sql`EXISTS (SELECT 1 FROM platform_users u WHERE u.id = ${platformSessions.platformUserId} AND u.disabled_at IS NULL)`,
         ),
       )
     if (row && row.state === 'active' && now.getTime() - row.lastSeenAt.getTime() >= 60_000) {

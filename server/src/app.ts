@@ -4,7 +4,7 @@
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
 //   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
 //                                                   and the modules
-//   /api/platform/*                                 platform console API: the team's sign-in, later the console
+//   /api/platform/*                                 platform console API: the team's sign-in and the console (Prompt 7)
 //   /api/dev/*                                      development and tests only: the code outbox
 //
 // Unknown routes get a typed 404. Route modules opt in to idempotent(), rateLimit() and validate() per route.
@@ -27,6 +27,9 @@ import { studentRoutes } from './routes/students'
 import { LOCAL_FILES_PATH, LocalFileStore } from './storage/local'
 import { MAX_DOCUMENT_BYTES } from '@shared/people'
 import { platformAuthRoutes } from './routes/platform-auth'
+import { platformRoutes } from './routes/platform'
+import { schoolRoutes } from './routes/school'
+import { readOnlyWhenSuspended } from './http/read-only'
 import { settingsRoutes } from './routes/settings'
 
 export type App = Hono<AppEnv>
@@ -72,6 +75,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   const v1 = new Hono<AppEnv>()
   const platform = new Hono<AppEnv>()
   v1.use('*', reviewedMiddleware('authenticate', authenticate()))
+  // Prompt 7: a suspended school is read-only (423 school_suspended on writes; src/http/read-only.ts).
+  v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
   v1.route('/auth', schoolAuthRoutes())
   v1.route('/', meRoutes())
@@ -83,7 +88,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', studentRoutes())
   v1.route('/', studentFileRoutes())
   v1.route('/', staffRoutes())
+  v1.route('/', schoolRoutes())
   platform.route('/', platformAuthRoutes())
+  platform.route('/', platformRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })

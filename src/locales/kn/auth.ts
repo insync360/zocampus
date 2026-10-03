@@ -65,9 +65,6 @@ const kn: Translation<typeof EN> = {
   'platform.subtitle': 'School OS ತಂಡಕ್ಕಾಗಿ. ಶಾಲಾ ಸಿಬ್ಬಂದಿ ಮತ್ತು ಪೋಷಕರು ತಮ್ಮ ಶಾಲೆಯ ವಿಳಾಸದಲ್ಲಿ ಸೈನ್ ಇನ್ ಮಾಡುತ್ತಾರೆ.',
   'platform.email': 'ಇಮೇಲ್',
   'platform.continue': 'ಮುಂದುವರಿಯಿರಿ',
-  'platform.home': 'ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಕನ್ಸೋಲ್‌ಗೆ ಸೈನ್ ಇನ್ ಆಗಿದೆ',
-  'platform.homeBody': 'ಕನ್ಸೋಲ್ ಮುಂದಿನ ಬಿಡುಗಡೆಯಲ್ಲಿ ಬರುತ್ತದೆ. ಸೈನ್ ಇನ್ ಆದವರು: {name}.',
-  'platform.signOut': 'ಸೈನ್ ಔಟ್ ಮಾಡಿ',
 
   'error.invalid_code': 'ಈ ಕೋಡ್ ತಪ್ಪಾಗಿದೆ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ.',
   'error.invalid_credentials': 'ಇಮೇಲ್, ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ.',

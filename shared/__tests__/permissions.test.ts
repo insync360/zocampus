@@ -10,6 +10,7 @@ import {
   FIELD_FLAGS,
   FIELD_KEYS,
   FIXED_ACTIONS,
+  FIXED_MODULE_LEVELS,
   isAction,
   isMatrixRole,
   MATRIX_ROLES,
@@ -55,7 +56,8 @@ describe('can(): the role level, every role × module × action', () => {
   for (const role of SCHOOL_ROLES) {
     for (const module of PERMISSION_MODULES) {
       for (const level of PERMISSION_LEVELS) {
-        const granted = isMatrixRole(role) && (DEFAULT_PERMISSIONS[role][module] ?? []).includes(level)
+        const levels = isMatrixRole(role) ? DEFAULT_PERMISSIONS[role][module] : FIXED_MODULE_LEVELS[role]?.[module]
+        const granted = (levels ?? []).includes(level)
         it(`${role} ${granted ? 'may' : 'may not'} ${actionOf(module, level)}`, () => {
           expect(can(principal(role), actionOf(module, level))).toBe(granted)
         })
@@ -163,12 +165,10 @@ describe('fields', () => {
 })
 
 describe('principalFor', () => {
-  it('roles outside the table (non-teaching staff, front office) get no module access', () => {
-    for (const role of ['staff', 'front_office'] as const) {
-      const p = principal(role)
-      expect(p.modules).toEqual({})
-      expect(p.fields).toEqual({})
-    }
+  it('roles outside the table get only their fixed module levels (front office: Students view) and no fields', () => {
+    expect(principal('staff').modules).toEqual({})
+    expect(principal('front_office').modules).toEqual({ stu: ['view'] })
+    for (const role of ['staff', 'front_office'] as const) expect(principal(role).fields).toEqual({})
   })
 
   it('copies the role’s row, so later edits to the matrix don’t change it', () => {
@@ -214,5 +214,19 @@ describe('can(): the student file actions (Prompt 9)', () => {
     expect(can(principal('counsellor', noStudents), 'students.notes.view', { studentId: 'stu-2' })).toBe(false)
     expect(can(principal('parent', { modules: {} }), 'students.documents.view', { studentId: 'stu-1' })).toBe(false)
     expect(can(principal('front_office'), 'students.documents.view', { studentId: 'stu-2' })).toBe(true)
+  })
+
+  it('front office views students through a fixed grant, whatever the table says, and nothing else in it', () => {
+    expect(can(principal('front_office'), 'students.view', { studentId: 'stu-2' })).toBe(true)
+    expect(can(principal('front_office'), 'students.edit')).toBe(false)
+    expect(can(principal('front_office'), 'finance.view')).toBe(false)
+    const emptyTable = principalFor(
+      'front_office',
+      'school',
+      {} as typeof DEFAULT_PERMISSIONS,
+      DEFAULT_FIELD_PERMISSIONS,
+      ids,
+    )
+    expect(emptyTable.modules).toEqual({ stu: ['view'] })
   })
 })

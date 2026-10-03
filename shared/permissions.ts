@@ -52,6 +52,8 @@ export function isMatrixRole(role: string): role is MatrixRole {
 export const FIXED_ACTIONS = {
   'settings.permissions.view': ['admin', 'principal'],
   'settings.permissions.edit': ['admin', 'principal'],
+  // Settings → Modules (Prompt 7): which modules the school uses.
+  'settings.modules.edit': ['admin', 'principal'],
   'audit.view': ['admin', 'principal'],
   'users.invite': ['admin', 'principal'],
   'students.documents.view': ['admin', 'principal', 'front_office', 'parent'],
@@ -194,6 +196,21 @@ export interface PermissionRecord {
   state?: RecordState
 }
 
+/**
+ * Module levels for roles without a column in the school's table, fixed like FIXED_ACTIONS (no edit to the table
+ * changes them). Front office does the office's student work, so it views students (whole school).
+ */
+export const FIXED_MODULE_LEVELS: Partial<Record<SchoolRole, ModuleLevels>> = {
+  front_office: { stu: ['view'] },
+}
+
+/** A role's module levels: its row of the school's table, or its fixed levels. */
+export function moduleLevelsOf(role: SchoolRole, tableRow: ModuleLevels): ModuleLevels {
+  if (isMatrixRole(role)) return tableRow
+  const fixed = FIXED_MODULE_LEVELS[role] ?? {}
+  return Object.fromEntries(Object.entries(fixed).map(([m, levels]) => [m, [...levels]])) as ModuleLevels
+}
+
 export function principalFor(
   role: SchoolRole,
   scope: RoleScope,
@@ -210,7 +227,7 @@ export function principalFor(
     }
     for (const f of FIELD_KEYS) flags[f] = fields[f][role]
   }
-  return { ...ids, role, scope, modules, fields: flags }
+  return { ...ids, role, scope, modules: moduleLevelsOf(role, modules), fields: flags }
 }
 
 export function can(principal: Principal, action: Action, record?: PermissionRecord): boolean {

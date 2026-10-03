@@ -13,12 +13,13 @@ import { randomInt } from 'node:crypto'
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { OTP_TTL_SECONDS, type SignInResult } from '@shared/auth'
+import { isLifecycleState, isReadOnly } from '@shared/lifecycle'
 import { otpChallenges } from '../db/auth-schema'
 import { guardians } from '../db/core-schema'
 import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
-import { AppError } from '../lib/errors'
+import { AppError, pgCodeOf } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { hashToken, newToken, type SubjectKey } from './crypto'
@@ -28,7 +29,7 @@ import { deviceOf, startSession } from './middleware'
 import { maskPhone } from './phone'
 import { assertOpen, schoolOfRequest, SIGN_IN_STATES, type SchoolInfo } from './school-context'
 import type { Device } from './sessions'
-import { findOrCreateUserByPhone, findUserById, grantRoles, type UserRow } from './users'
+import { findOrCreateUserByPhone, findUserById, grantRoles, rolesIn, type UserRow } from './users'
 
 export const MAX_CODE_ATTEMPTS = 5
 const TICKET_TTL_MS = 5 * 60_000
@@ -246,7 +247,19 @@ async function startParentSession(
 ): Promise<SignInResult> {
   const { db, clock } = c.var.deps
   if (user.disabledAt || !SIGN_IN_STATES.has(school.lifecycleState)) throw invalidCode()
-  await withSchool(db, school.id, (scope) => grantRoles(scope, user.id, ['parent'], clock.now()))
+  // A returning parent already holds the role: no write, so a suspended (read-only) school still lets them in. A
+  // first sign-in grants it, which a read-only school refuses (migration 0006's RESTRICTIVE policies).
+  // (The school's state can be a minute old here: a refusal from the database means the same thing.)
+  const granted = await withSchool(db, school.id, async (scope) => {
+    if ((await rolesIn(scope, user.id)).some((r) => r.role === 'parent')) return true
+    if (isLifecycleState(school.lifecycleState) && isReadOnly(school.lifecycleState)) return false
+    await grantRoles(scope, user.id, ['parent'], clock.now())
+    return true
+  }).catch((error: unknown) => {
+    if (pgCodeOf(error) === '42501') return false
+    throw error
+  })
+  if (!granted) throw new AppError('school_unavailable', 'Sign-in is not available for this school right now.')
   await startSession(c, {
     userId: user.id,
     schoolId: school.id,

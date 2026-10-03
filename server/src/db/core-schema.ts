@@ -6,6 +6,7 @@ import {
   boolean,
   date,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -15,6 +16,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { LIFECYCLE_STATES } from '@shared/lifecycle'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 const audit = {
@@ -23,7 +25,8 @@ const audit = {
 }
 const schoolId = () => uuid('school_id').notNull()
 
-export const SCHOOL_LIFECYCLE_STATES = ['draft', 'setup', 'uat', 'handover', 'live', 'suspended', 'offboarded'] as const
+/** shared/lifecycle.ts is the one list (migration 0002's CHECK has the same values). */
+export const SCHOOL_LIFECYCLE_STATES = LIFECYCLE_STATES
 
 export const schools = pgTable('schools', {
   id: uuid('id').primaryKey(),
@@ -36,6 +39,12 @@ export const schools = pgTable('schools', {
   state: text('state'),
   gstin: text('gstin'),
   settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  // Platform-controlled (migration 0006): never granted to app_user.
+  isDemo: boolean('is_demo').notNull().default(false),
+  plan: text('plan', { enum: ['monthly', 'annual'] }),
+  monthlyPricePaise: integer('monthly_price_paise'),
+  goLiveOn: date('go_live_on'),
+  lifecycleChangedAt: timestamptz('lifecycle_changed_at'),
   ...audit,
 })
 
