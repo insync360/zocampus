@@ -201,11 +201,8 @@ export function idempotent({
     } finally {
       if (succeeded) {
         try {
-          await stores.idempotency.complete(claim, {
-            status: c.res.status,
-            body: await c.res.clone().text(),
-            contentType: c.res.headers.get('content-type'),
-          })
+          const stored = await storedFrom(c)
+          await stores.idempotency.complete(claim, stored)
         } catch (error) {
           // The write went through but its response wasn't stored: the claim stays in_progress, so retries get 409
           // until it is treated as abandoned (IN_PROGRESS_TIMEOUT_MS), after which a retry would run again.
@@ -218,6 +215,31 @@ export function idempotent({
       }
     }
   }
+}
+
+/**
+ * The response as stored for replays, read without cloning, and c.res replaced by a fresh Response with the same body,
+ * status and headers. A clone would tee the body: undici registers a cloned Response with a FinalizationRegistry that
+ * cancels its stream once that Response is garbage-collected, and Hono sets a header on a finished response by wrapping
+ * the same stream in a new Response (CORS, the security headers and cookie refreshes all do), so a collection between
+ * two of those writes cancelled the body that was still to be sent: "Response body object should not be disturbed or
+ * locked", and a committed write answered 500 (seen at the fee counter under load). The fresh Response owns a body of
+ * its own that nothing else references.
+ */
+async function storedFrom(c: Context<AppEnv>): Promise<StoredResponse> {
+  const res = c.res
+  const body = await res.text()
+  const stored: StoredResponse = { status: res.status, body, contentType: res.headers.get('content-type') }
+  // A response without a body (204, 205, 304, c.body(null)) stays without one.
+  const next = new Response(res.body === null ? null : body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  })
+  // Unset first, so Hono's setter doesn't wrap the read body again (as permission.ts does).
+  c.res = undefined
+  c.res = next
+  return stored
 }
 
 /**

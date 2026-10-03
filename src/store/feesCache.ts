@@ -1,10 +1,10 @@
-// The client cache for fee setup from the API (Prompt 16, docs/backend/ui-migration-pattern.md). The Structure tab's
-// loader (src/data/fees/loaders.ts) fetches GET /v1/fees/setup and writes it here; the '@/mock' fee-setup selectors
-// (getFeeSetup, getRouteFees, getFeeSetupClasses …) read it in a real (API) session. A dev-switcher session never
-// touches it. It keeps the API's answer as it came (paise, API ids); src/data/fees/read.ts turns it into the app's
-// shapes (rupees, the demo's route ids).
+// The client cache for fees from the API (Prompts 16–17, docs/backend/ui-migration-pattern.md). Loaders
+// (src/data/fees/loaders.ts, counter-loaders.ts) fetch through TanStack Query and write here; the '@/mock' fee selectors
+// read it in a real (API) session. A dev-switcher session never touches it. It keeps the API's answers as they came
+// (paise, API ids); src/data/fees/read.ts and counter-read.ts turn them into the app's shapes (rupees, the app's ids).
 import { create } from 'zustand'
-import type { ApiClassFees, ApiFeeSetup, ApiInstalmentPlan, ApiRouteFee } from '@shared/fee-setup'
+import type { ApiClassFees, ApiFeeAccount, ApiFeeSetup, ApiInstalmentPlan, ApiRouteFee } from '@shared/fee-setup'
+import type { ApiDayClosing, ApiDayEnd, ApiReceipt } from '@shared/fee-counter'
 
 export interface FeesCacheState {
   /** Bumped by reset(): a load that started before a sign-out or role switch must not write into the new session. */
@@ -13,6 +13,14 @@ export interface FeesCacheState {
   setup: ApiFeeSetup | null
   /** An instalment plan set for a class that has no structure yet (saved with its first head), by class id. */
   draftPlans: Record<string, ApiInstalmentPlan[]>
+  /** Prompt 17: fee accounts read from the ledger, by the student's app id. */
+  accounts: Record<string, ApiFeeAccount>
+  /** Receipts opened or issued this session, by id. */
+  receipts: Record<string, ApiReceipt>
+  /** The counter's day (today's receipts and totals, its closing). */
+  dayEnd: ApiDayEnd | null
+  /** Past closings, newest first. */
+  closings: ApiDayClosing[] | null
 
   ingestSetup: (setup: ApiFeeSetup) => void
   /** One class after a structure save (its new version). */
@@ -20,18 +28,42 @@ export interface FeesCacheState {
   /** One route after its fee was saved. */
   putRoute: (route: ApiRouteFee) => void
   setDraftPlan: (classId: string, plan: ApiInstalmentPlan[]) => void
+  putAccount: (studentAppId: string, account: ApiFeeAccount) => void
+  putReceipt: (receipt: ApiReceipt) => void
+  putDayEnd: (day: ApiDayEnd) => void
+  putClosings: (closings: ApiDayClosing[]) => void
+  /** One closing after a deposit was matched to it. */
+  putClosing: (closing: ApiDayClosing) => void
   reset: () => void
 }
 
+const EMPTY = { setup: null, draftPlans: {}, accounts: {}, receipts: {}, dayEnd: null, closings: null }
+
 export const useFeesCache = create<FeesCacheState>()((set) => ({
   generation: 0,
-  setup: null,
-  draftPlans: {},
+  ...EMPTY,
   ingestSetup: (setup) => set({ setup }),
   putClass: (cls) =>
     set((s) => (s.setup ? { setup: { ...s.setup, classes: s.setup.classes.map((c) => (c.classId === cls.classId ? cls : c)) } } : {})),
   putRoute: (route) =>
     set((s) => (s.setup ? { setup: { ...s.setup, routeFees: s.setup.routeFees.map((r) => (r.id === route.id ? route : r)) } } : {})),
   setDraftPlan: (classId, plan) => set((s) => ({ draftPlans: { ...s.draftPlans, [classId]: plan } })),
-  reset: () => set((s) => ({ generation: s.generation + 1, setup: null, draftPlans: {} })),
+  putAccount: (studentAppId, account) => set((s) => ({ accounts: { ...s.accounts, [studentAppId]: account } })),
+  putReceipt: (receipt) =>
+    set((s) => ({
+      receipts: { ...s.receipts, [receipt.id]: receipt },
+      // The day's list shows the newest state of a receipt it has (a cancellation).
+      dayEnd: s.dayEnd && s.dayEnd.receipts.some((r) => r.id === receipt.id)
+        ? { ...s.dayEnd, receipts: s.dayEnd.receipts.map((r) => (r.id === receipt.id ? receipt : r)) }
+        : s.dayEnd,
+    })),
+  putDayEnd: (dayEnd) =>
+    set((s) => ({ dayEnd, receipts: { ...s.receipts, ...Object.fromEntries(dayEnd.receipts.map((r) => [r.id, r])) } })),
+  putClosings: (closings) => set({ closings }),
+  putClosing: (closing) =>
+    set((s) => ({
+      closings: s.closings?.map((c) => (c.id === closing.id ? closing : c)) ?? null,
+      dayEnd: s.dayEnd?.closing?.id === closing.id ? { ...s.dayEnd, closing } : s.dayEnd,
+    })),
+  reset: () => set((s) => ({ generation: s.generation + 1, ...EMPTY })),
 }))

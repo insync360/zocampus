@@ -1,11 +1,13 @@
 // Loads a seed school's fees (Prompt 16), inside loadSchool's withSchool transaction, through the same code the API
 // uses: structures through writeStructureVersion, accounts through generateAccounts (so the sibling rule is the API's),
 // then the payments made before School OS as imported_payment ledger entries (never receipts: those are Prompt 17's
-// gapless series). Ids derive from the seed's keys, so a re-seed finds what it loaded and adds only what is missing; a
-// structure, rule or route fee the school has changed since stays as the school left it.
+// gapless series, which goes on from the school's last receipt number: receiptSeries). Ids derive from the seed's
+// keys, so a re-seed finds what it loaded and adds only what is missing; a structure, rule or route fee the school has
+// changed since stays as the school left it.
 import { eq } from 'drizzle-orm'
 import type { ConcessionLine } from '@shared/fee-ledger'
 import { concessionRules, feeAccounts, ledgerEntries, oneTimeHeads, routeFees, studentRoutes } from '../fees-schema'
+import { numberSeries } from '../onboarding-schema'
 import type { SchoolScope } from '../school-scope'
 import { generateAccounts } from '../../fees/accounts'
 import { latestStructures, writeStructureVersion, type FeeActor } from '../../fees/setup'
@@ -144,6 +146,21 @@ export async function loadFees(
     approved,
     newId: (kind, key) => id(`fee-${kind}`, key),
   })
+
+  // The receipt series goes on from where the school's records left off (never rewound: a series row already there,
+  // which the counter may have moved on, is left as it is).
+  if (fees.receiptSeries) {
+    await tx
+      .insert(numberSeries)
+      .values({
+        id: id('number-series', `receipt:${fees.receiptSeries.financialYear}`),
+        schoolId,
+        kind: 'receipt',
+        financialYear: fees.receiptSeries.financialYear,
+        nextValue: fees.receiptSeries.lastNumber + 1,
+      })
+      .onConflictDoNothing()
+  }
 
   // Payments made before School OS: one imported_payment entry each, on the student's account this year.
   if (fees.priorPayments.length) {

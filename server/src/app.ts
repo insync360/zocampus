@@ -27,6 +27,7 @@ import { circularRoutes } from './routes/circulars'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
+import { feeCounterRoutes } from './routes/fees-counter'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
@@ -128,6 +129,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', calendarRoutes())
   // Prompt 16: fee setup, fee accounts and the ledger (shared/fee-setup.ts).
   v1.route('/', feeRoutes())
+  v1.route('/', feeCounterRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

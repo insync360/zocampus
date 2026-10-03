@@ -46,6 +46,7 @@ import { combineLoaders } from '@/data/loader'
 import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
 import { useCommsActions } from '@/data/comms/actions'
 import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
+import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { attendanceToday } from '@/data/attendance/today'
 import { BusPanel } from './BusPanel'
@@ -81,9 +82,16 @@ interface FeedItem {
 
 /** /parent: the selected child's day. Everything follows the child switcher in the sidebar. */
 export default function ParentHomePage() {
-  // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API. Prompt 22: the
-  // latest circular and the week strip's events.
-  const loader = combineLoaders(useChildAttendanceLoader(useSelectedChildId()), useInboxLoader(), useCalendarLoader())
+  // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API. Prompt 17: the
+  // child's fee account (the fees tile and the pay button) from the ledger. Prompt 22: the latest circular and the
+  // week strip's events.
+  const childId = useSelectedChildId()
+  const loader = combineLoaders(
+    useChildAttendanceLoader(childId),
+    useChildFeeAccountLoader(childId),
+    useInboxLoader(),
+    useCalendarLoader(),
+  )
   return (
     <LoadGate loader={loader}>
       <ParentHome />

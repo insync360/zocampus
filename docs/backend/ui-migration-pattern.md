@@ -225,6 +225,32 @@ The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data
   for `finance.edit` with the `fee_dues` field rule, once fee accounts exist. "Generate fee accounts", "Add head" and the
   instalment plan's Edit need `finance.edit` too (the plan and generation in an API session only).
 
-Known gaps after Prompt 16: `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
+Known gaps after Prompt 16 (some closed by Prompt 17, below): `getFeeAccount`, the ledger, the counter and the parent's fees stay on the mock until
 Prompts 17–20; route stops are the mock's, for the demo only; a real school's routes, riders and concession rules
 have no editor yet (transport is v1.1; rules are Prompt 18); a head can't be removed from the tab.
+
+## The fee counter (Prompt 17)
+
+Counter, Day-end, the receipt dialog, `/print/receipt/:id` and the parent's fee tiles on the API
+(`src/data/fees/counter-*.ts`, the fees cache's `accounts`, `receipts`, `dayEnd` and `closings`):
+
+- **Loaders:** `useCounterLoader(studentAppId)` (the students list for search and API ids, today's counter, the chosen
+  student's account), `useDayEndLoader()` (today plus past closings), `useReceiptLoader(id)` (the print page),
+  `useChildFeeAccountLoader(childId)` (parent Home and Fees). `useCounterDayStatus()` keeps the page header's "Counter
+  open / Day closed" current without holding the page.
+- **Selectors keep their names** and read the cache in an API session: `getFeeAccount`, `getPayments` (receipts and the
+  payments made before School OS, which have no receipt number), `getCollections` (the server's day: cancelled receipts
+  included, marked `cancelled`), `getDayClosing`, `getDayClosings` (frozen totals, `deposited`). New: `getPaymentById`
+  (the print page). The demo school falls back to the mock until each has loaded; any other school sees only the API's.
+- **The counter's day is the server's** (`feesToday()`): in an API session, for the demo school too, money records carry
+  the server's IST date (the UI's fixed 10 September is never sent).
+- **A receipt carries what it says** (`Payment.party`, `lines`, `balanceAfter`, `collectedByName`, `bank`, `cancelled`):
+  the dialog and print page need no student lookup (`receiptParty`).
+- **Actions** (`useCounterActions`): `collectAtCounter` (one Idempotency-Key per opening of the form), `closeDay`, and,
+  in an API session only, `cancelReceipt` (Finance approve; "Cancel receipt" in the dialog with a reason) and
+  `recordDeposit` ("Record bank deposit" on the deposit slip).
+
+Known gaps after Prompt 17: `student.feeStatus` (the counter search's pills, lists) is still the mock's; the parent's
+"Pay now" (`PayFeesDialog`) still pays into the mock store until Prompt 19; the parent's due-date pills still count from
+the mock's fixed day; Defaulters, Reports, the dashboard's fee tiles, the cheque register and the admin student profile's
+fee tab stay on the mock until Prompt 20; cheque clearance and bounces have no screen yet.

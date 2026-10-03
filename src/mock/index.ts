@@ -175,6 +175,16 @@ export { ONCE_A_DAY_SUBJECTS, SUBJECT_ROOMS, weeklyPlanFor } from './data/timeta
 // #region track-ops imports and exports
 import { AY_START, CONCESSION_APPROVERS, oneTimeFees as opsOneTimeFees, previousYearHeads as opsPreviousYearHeads } from './data/fees'
 import { cachedDraftPlan, cachedFeeSetupView, EMPTY_FEE_SETUP, type FeeSetupView, type RouteFeeRow } from '@/data/fees/read'
+import {
+  cachedCollections,
+  cachedDayClosing,
+  cachedDayClosings,
+  cachedDayEnd,
+  cachedFeeAccount,
+  cachedPayments,
+  cachedReceiptPayment,
+  feeAccountLoaded,
+} from '@/data/fees/counter-read'
 import type { LineItem as FeeLineItem, OneTimeFee } from './types'
 import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
@@ -372,15 +382,28 @@ export function getSyllabusProgress(plan: SyllabusPlan, todayISO: string = TODAY
   return { actualPct: Math.round(actualPct), expectedPct: Math.round(expectedPct) }
 }
 
+// Prompt 17: in an API session a fee account and its payments come from the ledger (the counter's and the parent's
+// loaders); the demo school falls back to the mock until the account has loaded, any other school sees nothing.
 export function getFeeAccount(studentId: string) {
+  if (api() && (feeAccountLoaded(studentId) || !demoFallback())) return cachedFeeAccount(studentId)
   return live().feeAccounts.find((a) => a.studentId === studentId)
 }
 
 /** A student's payments, newest first. */
 export function getPayments(studentId: string) {
+  if (api() && (feeAccountLoaded(studentId) || !demoFallback())) return cachedPayments(studentId) ?? []
   return live()
     .payments.filter((p) => p.studentId === studentId)
     .sort((a, b) => `${b.date}${b.time ?? ''}`.localeCompare(`${a.date}${a.time ?? ''}`) || b.receiptNo.localeCompare(a.receiptNo))
+}
+
+/** One payment (a receipt) by id: the print page. In an API session the receipt the API returned. */
+export function getPaymentById(id: string): Payment | undefined {
+  if (api()) {
+    const receipt = cachedReceiptPayment(id)
+    if (receipt || !demoFallback()) return receipt
+  }
+  return live().payments.find((p) => p.id === id)
 }
 
 export function getHomework(sectionId: string): Homework[] {
@@ -2155,7 +2178,7 @@ export function getFeeLedger(studentId: string): LedgerRow[] {
     ...acc.concessions.map((c, i) => ({ id: `conc-${i}`, date: raised, particulars: c.name, credit: c.amount })),
   ]
   const pays = getPayments(studentId)
-    .filter((p) => p.status === 'success')
+    .filter((p) => p.status === 'success' && !p.cancelled)
     .reverse()
   const viaReceipts = pays.reduce((s, p) => s + p.amount, 0)
   if (acc.paid > viaReceipts) {
@@ -2417,8 +2440,17 @@ export function paymentChannel(p: Payment): 'counter' | 'online' {
   return p.channel ?? (p.mode === 'cash' || p.mode === 'cheque' || p.mode === 'dd' ? 'counter' : 'online')
 }
 
-/** Successful payments on a date (default today), newest first. */
-export function getCollections(date: string = TODAY_ISO): Payment[] {
+/**
+ * Successful payments on a date (default today), newest first. In an API session: the counter's day from the API
+ * (the server's today), cancelled receipts included and marked (`cancelled`).
+ */
+export function getCollections(date?: string): Payment[] {
+  if (api()) {
+    const day = cachedDayEnd()
+    if (day && (date === undefined || date === day.date)) return cachedCollections() ?? []
+    if (day || !demoFallback()) return []
+  }
+  date ??= TODAY_ISO
   return successfulPayments()
     .filter((p) => p.date === date)
     .sort((a, b) => (b.time ?? '').localeCompare(a.time ?? '') || b.receiptNo.localeCompare(a.receiptNo))
@@ -2433,12 +2465,24 @@ export function totalsByMode(list: Payment[]): { mode: PaymentMode; count: numbe
   })
 }
 
-export function getDayClosing(date: string = TODAY_ISO): DayClosing | undefined {
-  return live().dayClosings.find((c) => c.date === date)
+export function getDayClosing(date?: string): DayClosing | undefined {
+  if (api()) {
+    const day = cachedDayEnd()
+    if (day) return date === undefined || date === day.date ? cachedDayClosing() : undefined
+    if (!demoFallback()) return undefined
+  }
+  return live().dayClosings.find((c) => c.date === (date ?? TODAY_ISO))
 }
 
-/** Counter closings, newest first, with the totals of the payments each one covered. */
+/**
+ * Counter closings, newest first, with the totals of the payments each one covered. In an API session: the closings'
+ * frozen totals and what was deposited against them.
+ */
 export function getDayClosings() {
+  if (api()) {
+    const closings = cachedDayClosings()
+    if (closings || !demoFallback()) return closings ?? []
+  }
   const all = successfulPayments()
   return [...live().dayClosings]
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -3239,7 +3283,7 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   // Inspection pack: the registers an inspector asks for, as they stand today.
   const registers = getSchoolRegisters()
   const unmarked = registers.filter((r) => r.present == null)
-  const closed = getDayClosing(TODAY_ISO)
+  const closed = getDayClosing()
   const overdue = getOverdueLoans()
   const season = getSeasonTotals()
   const published = exams.filter((e) => e.status === 'published')

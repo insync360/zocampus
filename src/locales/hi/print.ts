@@ -35,6 +35,7 @@ const hi: Translation<typeof en> = {
   'receipt.paidToDate': 'अब तक भुगतान',
   'receipt.balance': 'शेष देय',
   'receipt.cut': 'यहाँ से काटें',
+  'receipt.cancelled': 'रद्द · यह रसीद मान्य नहीं है',
 
   'payslip.doc': '{month} की पे-स्लिप',
   'payslip.employee': 'कर्मचारी',
