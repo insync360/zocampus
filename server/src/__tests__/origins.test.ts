@@ -79,6 +79,9 @@ describe('APP_ORIGINS entries', () => {
       'https://*.*.zocampus.in',
       '*.staging.zocampus.in',
       'https://*',
+      'https://*.cloudfront.net', // other people's distributions
+      'https://*.s3.amazonaws.com',
+      'https://*.co.in',
     ]) {
       expect(isWildcardOrigin(value), value).toBe(false)
     }

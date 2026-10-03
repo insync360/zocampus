@@ -15,6 +15,26 @@ const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 // At least two labels after the *: a wildcard over a whole top-level domain (https://*.in) is never meant.
 const DOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
 const WILDCARD_PREFIX = 'https://*.'
+// Domains where other people own the subdomains: a wildcard over one would trust strangers' sites.
+const SHARED_SUFFIXES = [
+  'cloudfront.net',
+  'amazonaws.com',
+  'amazonses.com',
+  'co.in',
+  'org.in',
+  'net.in',
+  'gov.in',
+  'ac.in',
+  'edu.in',
+  'co.uk',
+  'github.io',
+  'vercel.app',
+  'netlify.app',
+  'pages.dev',
+  'herokuapp.com',
+  'azurewebsites.net',
+  'appspot.com',
+]
 
 /** An exact origin as the browser sends it: http(s), host and optional port, nothing else. */
 export function isExactOrigin(value: string): boolean {
@@ -29,7 +49,8 @@ export function isExactOrigin(value: string): boolean {
 /** https://*.<domain>: one subdomain label of <domain>, https only. */
 export function isWildcardOrigin(value: string): boolean {
   if (!value.startsWith(WILDCARD_PREFIX)) return false
-  return DOMAIN.test(value.slice(WILDCARD_PREFIX.length))
+  const domain = value.slice(WILDCARD_PREFIX.length)
+  return DOMAIN.test(domain) && !SHARED_SUFFIXES.some((shared) => domain === shared || domain.endsWith(`.${shared}`))
 }
 
 /** Whether an Origin header is one of the APP_ORIGINS entries `allowed` (exact entries are looked up in a set). */

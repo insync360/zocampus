@@ -191,6 +191,11 @@ variable "ses_domain_name" {
   description = "Per-environment SES identity. Leave null: the account-wide zocampus.in identity (SES identities are per account and region) lives in infra/envs/shared-dns, with its DNS records."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.ses_domain_name == null ? true : !(var.ses_domain_name == "zocampus.in" || endswith(var.ses_domain_name, ".zocampus.in"))
+    error_message = "zocampus.in's SES identity is managed in infra/envs/shared-dns; a second one here would collide with it. Leave ses_domain_name null."
+  }
 }
 
 variable "dmarc_report_email" {

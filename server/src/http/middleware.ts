@@ -2,7 +2,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import { AppError, toErrorResponse } from '../lib/errors'
-import { originMatcher } from './origins'
+import { isWildcardOrigin } from './origins'
 import { uuidv7 } from '../lib/uuid'
 import type { AppDeps, AppEnv } from './types'
 
@@ -65,13 +65,16 @@ export function securityHeaders(): MiddlewareHandler<AppEnv> {
 }
 
 /**
- * CORS for our own app origins only (APP_ORIGINS, including https://*.<domain> for the school subdomains: http/origins.ts),
- * with cookies. In production the app and API share an origin anyway.
+ * CORS for our own app origins only, with cookies: the EXACT APP_ORIGINS entries. In production the app and API share an
+ * origin anyway (the SPA calls /api on its own host). A https://*.<domain> entry (the school subdomains) is deliberately
+ * not honoured here: every school's address is the same site, so its __Host- cookies would travel on a credentialed
+ * fetch from another school's page, and CORS would then let that page read the answer. The wildcard counts only for the
+ * CSRF Origin check (auth/middleware.ts), where the double-submit token still guards writes.
  */
 export function corsForOrigins(origins: string[]): MiddlewareHandler<AppEnv> {
-  const allowed = originMatcher(origins)
+  const allowed = new Set(origins.filter((origin) => !isWildcardOrigin(origin)))
   return cors({
-    origin: (origin) => (allowed(origin) ? origin : null),
+    origin: (origin) => (allowed.has(origin) ? origin : null),
     credentials: true,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['content-type', 'idempotency-key', 'x-request-id', 'x-csrf-token', 'x-school'],

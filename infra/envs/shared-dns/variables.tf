@@ -1,6 +1,12 @@
 variable "region" {
-  type    = string
-  default = "ap-south-1"
+  description = "Where the SES identity lives (the app sends from ap-south-1). Route 53 itself is global."
+  type        = string
+  default     = "ap-south-1"
+
+  validation {
+    condition     = var.region == "ap-south-1"
+    error_message = "The SES identity is in ap-south-1 (Mumbai), where the app sends from; moving it is a migration, not a variable change."
+  }
 }
 
 variable "domain_name" {

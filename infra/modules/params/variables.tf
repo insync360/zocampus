@@ -154,6 +154,14 @@ variable "app_origins" {
     ])
     error_message = "app_origins must be https origins (no path or port), each optionally starting with *. for one subdomain label."
   }
+
+  validation {
+    # A wildcard over a domain where other people own the subdomains would trust their sites (the server refuses these too).
+    condition = var.app_origins == null ? true : alltrue([
+      for o in var.app_origins : !startswith(o, "https://*.") || length(regexall("[.](cloudfront[.]net|amazonaws[.]com|co[.]in)$", o)) == 0
+    ])
+    error_message = "app_origins: no wildcard over a shared domain such as cloudfront.net or amazonaws.com."
+  }
 }
 
 variable "auth_log_codes" {

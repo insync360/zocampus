@@ -39,6 +39,7 @@ describe('requestedSubdomain', () => {
       'aarambh.zocampus.in', // production's address, not staging's
       'www.staging.zocampus.in', // reserved
       'platform.staging.zocampus.in',
+      'support.staging.zocampus.in', // reserved in shared/onboarding.ts
       '-x.staging.zocampus.in',
     ]) {
       expect(requestedSubdomain(host, undefined, staging), host).toBeUndefined()
