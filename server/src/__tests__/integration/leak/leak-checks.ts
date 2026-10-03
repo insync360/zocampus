@@ -337,6 +337,47 @@ export async function schoolsTableGaps(admin: pg.Pool, schema: string): Promise<
 }
 
 /**
+ * pg-boss's migrate step (as migrator) reads some job tables as code: bam.command is SQL it executes, queue.table_name
+ * and partition go into DDL, version.version picks the upgrades to run. app_user must not be able to write any of it.
+ */
+export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Promise<string[]> {
+  const checks: [table: string, privilege: string][] = [
+    ['bam', 'INSERT'],
+    ['bam', 'UPDATE'],
+    ['bam', 'DELETE'],
+    ['bam', 'TRUNCATE'],
+    ['version', 'INSERT'],
+    ['version', 'DELETE'],
+    ['version', 'TRUNCATE'],
+    ['queue', 'DELETE'],
+    ['queue', 'TRUNCATE'],
+  ]
+  const problems: string[] = []
+  for (const [table, privilege] of checks) {
+    const { rows } = await admin.query(`SELECT has_table_privilege('app_user', $1, $2) AS can`, [
+      `${jobsSchema}.${table}`,
+      privilege,
+    ])
+    if (rows[0].can) problems.push(`${jobsSchema}.${table}: app_user has ${privilege}`)
+  }
+  for (const [table, column] of [
+    ['bam', 'command'],
+    ['bam', 'status'],
+    ['version', 'version'],
+    ['queue', 'table_name'],
+    ['queue', 'partition'],
+    ['queue', 'name'],
+  ]) {
+    const { rows } = await admin.query(`SELECT has_column_privilege('app_user', $1, $2, 'UPDATE') AS can`, [
+      `${jobsSchema}.${table}`,
+      column,
+    ])
+    if (rows[0].can) problems.push(`${jobsSchema}.${table}.${column}: app_user may UPDATE it`)
+  }
+  return problems
+}
+
+/**
  * SECURITY DEFINER functions the app's roles may call, as name(args). Each must fix its search_path. None yet; add
  * one only with a review of what it lets a school reach.
  */
@@ -347,6 +388,9 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>()
  * (always computed by the owner), and SECURITY DEFINER functions. None may be reachable by app_user or platform_app,
  * apart from allowlisted functions with a fixed search_path.
  */
+// Postgres keeps the reloption as written: true, on, yes or 1 (any case) all mean on.
+const SECURITY_INVOKER_ON = /^security_invoker=(true|on|yes|1)$/i
+
 export async function rlsBypasses(admin: pg.Pool, schemas: string[]): Promise<string[]> {
   const problems: string[] = []
   const { rows: relations } = await admin.query<{
@@ -359,14 +403,14 @@ export async function rlsBypasses(admin: pg.Pool, schemas: string[]): Promise<st
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        CROSS JOIN unnest(ARRAY['app_user', 'platform_app']) AS r(role)
       WHERE n.nspname = ANY($1::text[]) AND c.relkind IN ('v', 'm')
-        AND has_table_privilege(r.role, c.oid, 'SELECT')
+        AND has_table_privilege(r.role, c.oid, 'SELECT,INSERT,UPDATE,DELETE') -- any of them
       ORDER BY 1, 4`,
     [schemas],
   )
   for (const r of relations) {
     if (r.relkind === 'm') problems.push(`${r.name}: a materialized view ${r.role} can read (it bypasses RLS)`)
-    else if (!(r.options ?? []).includes('security_invoker=true')) {
-      problems.push(`${r.name}: a view ${r.role} can read without security_invoker = true (it bypasses RLS)`)
+    else if (!(r.options ?? []).some((o) => SECURITY_INVOKER_ON.test(o))) {
+      problems.push(`${r.name}: a view ${r.role} can use without security_invoker = true (it bypasses RLS)`)
     }
   }
   const { rows: functions } = await admin.query<{ name: string; role: string; config: string[] | null }>(

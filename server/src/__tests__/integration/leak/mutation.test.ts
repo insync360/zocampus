@@ -34,7 +34,10 @@ async function reportsWhileBroken(mutate: string, restore: string) {
   }
 }
 
-describe('mutation check', () => {
+// Each check makes a few hundred database round trips (every table, every command, in savepoints): about 0.3 s on an
+// idle machine, but several times that when other test files (or another suite) load the same database. A budget
+// for a busy CI runner, not a retry.
+describe('mutation check', { timeout: 30_000 }, () => {
   it('starts clean', async () => {
     expect(await crossSchoolLeaks(ctx)).toEqual([])
     expect(await policyGaps(db.pool, db.schema)).toEqual([])
@@ -143,7 +146,13 @@ describe('mutation check', () => {
       'a view without security_invoker',
       `CREATE VIEW all_students AS SELECT * FROM students; GRANT SELECT ON all_students TO app_user`,
       `DROP VIEW all_students`,
-      /all_students: a view app_user can read without security_invoker = true/,
+      /all_students: a view app_user can use without security_invoker = true/,
+    ],
+    [
+      'a write-only view without security_invoker (writes go through as the owner)',
+      `CREATE VIEW student_inbox AS SELECT * FROM students; GRANT INSERT, UPDATE ON student_inbox TO app_user`,
+      `DROP VIEW student_inbox`,
+      /student_inbox: a view app_user can use without security_invoker = true/,
     ],
     [
       'a materialized view',
@@ -178,10 +187,10 @@ describe('mutation check', () => {
     expect(shape.some((p) => expected.test(p))).toBe(true)
   })
 
-  it('a view WITH (security_invoker = true) is fine, and RLS still applies through it', async () => {
+  it('a view WITH (security_invoker = on) is fine, and RLS still applies through it', async () => {
     await db.pool.query(
       `SET ROLE migrator;
-       CREATE VIEW invoker_students WITH (security_invoker = true) AS SELECT * FROM students;
+       CREATE VIEW invoker_students WITH (security_invoker = on) AS SELECT * FROM students;
        GRANT SELECT ON invoker_students TO app_user;
        RESET ROLE`,
     )

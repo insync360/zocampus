@@ -30,7 +30,7 @@ beforeAll(async () => {
     mount: ({ v1 }) => {
       // Stands in for Prompt 5's sign-in middleware.
       v1.use('*', async (c, next) => {
-        c.set('userId', c.req.header('x-test-user') ?? 'user-1')
+        if (!c.req.header('x-test-anonymous')) c.set('userId', c.req.header('x-test-user') ?? 'user-1')
         await next()
       })
       // A stand-in for a real write: validated, idempotent, one transaction that also stores the response.
@@ -55,6 +55,18 @@ beforeAll(async () => {
           return c.json({ id: row.id, amount }, 201)
         },
       )
+      // Before sign-in: scoped to the client IP, with the response stored in the write's transaction.
+      v1.post('/anon-payments', idempotent({ requireUser: false }), async (c) => {
+        const row = await withTransaction(c.var.deps.db, async (tx) => {
+          const result = await tx.execute<{ id: number }>(
+            sql`INSERT INTO test_payments (amount) VALUES (1) RETURNING id`,
+          )
+          await completeIdempotentIn(c, tx, 201, { id: result.rows[0]!.id })
+          return result.rows[0]!
+        })
+        return c.json({ id: row.id }, 201)
+      })
+      v1.post('/anon-pings', idempotent({ requireUser: false }), (c) => c.json({ pong: true }, 201))
       v1.post('/otp', rateLimit({ name: 'otp', limit: 2, windowSeconds: 60, by: 'ip' }), (c) => c.json({ sent: true }))
     },
   })
@@ -109,6 +121,34 @@ describe('health', () => {
     expect(runtime.logs.find((l) => l.msg === 'readiness: migrations not current')).toMatchObject({
       pending: ['9999_future'],
     })
+  })
+})
+
+describe('idempotent writes before sign-in (ip: scope) against Postgres', () => {
+  const anon = (path: string, key: string) =>
+    app.request(path, { method: 'POST', headers: { 'idempotency-key': key, 'x-test-anonymous': '1' } })
+  const stored = async (key: string) =>
+    (
+      await db.pool.query(`SELECT scope, status, response_status, response_body FROM idempotency_keys WHERE key = $1`, [
+        key,
+      ])
+    ).rows
+
+  it.each([
+    ['completeIn (in the write transaction)', '/api/v1/anon-payments', '0192f3a4-5b6c-7d8e-9f01-0000000a0001'],
+    ['complete (after the handler)', '/api/v1/anon-pings', '0192f3a4-5b6c-7d8e-9f01-0000000a0002'],
+  ])('%s stores no body, and a replay is 409 idempotency_already_processed', async (_label, path, key) => {
+    const before = await paymentCount()
+    expect((await anon(path, key)).status).toBe(201)
+    const rows = await stored(key)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ status: 'completed', response_status: 201, response_body: null })
+    expect(rows[0].scope).toMatch(/^ip:/)
+
+    const replay = await anon(path, key)
+    expect(replay.status).toBe(409)
+    expect(await replay.json()).toMatchObject({ error: { code: 'idempotency_already_processed' } })
+    expect(await paymentCount()).toBe(before + (path.endsWith('payments') ? 1 : 0))
   })
 })
 

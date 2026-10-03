@@ -97,9 +97,19 @@ BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA %I TO app_user, platform_app', current_schema());
   -- No temporary tables: a temp table named like a school table would shadow it for the rest of a pooled session.
   -- PUBLIC holds TEMPORARY on every database by default; this database's users are only our roles and the owner.
-  EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
   -- Postgres 15+ already keeps PUBLIC from creating objects in the public schema; say so explicitly anyway.
-  REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+  -- Both change one shared catalog row, and runs for different schemas (the integration tests) can run at once:
+  -- only when a change is still needed, and then under a database-wide lock held to commit, rechecking under it.
+  IF has_database_privilege('public', current_database(), 'TEMPORARY')
+    OR has_schema_privilege('public', 'public', 'CREATE') THEN
+    PERFORM pg_advisory_xact_lock(734029111);
+    IF has_database_privilege('public', current_database(), 'TEMPORARY') THEN
+      EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+    END IF;
+    IF has_schema_privilege('public', 'public', 'CREATE') THEN
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    END IF;
+  END IF;
 END
 $$;
 
@@ -435,7 +445,9 @@ CREATE INDEX audit_log_school_time_idx ON audit_log (school_id, occurred_at DESC
 CREATE INDEX audit_log_entity_idx ON audit_log (school_id, entity_type, entity_id);
 CREATE INDEX audit_log_actor_idx ON audit_log (school_id, actor_id);
 
--- The database's clock, not the caller's: an entry can't be back- or forward-dated.
+-- The database's clock, not the caller's: an entry can't be back- or forward-dated. An ordinary (not ALWAYS)
+-- trigger on purpose: logical replication and a data-only restore run with session_replication_role = replica,
+-- which skips it, so copied entries keep their original times.
 CREATE FUNCTION audit_log_stamp_time() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -465,7 +477,6 @@ CREATE TRIGGER audit_log_no_update_delete BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH STATEMENT EXECUTE FUNCTION audit_log_is_append_only();
 CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
   FOR EACH STATEMENT EXECUTE FUNCTION audit_log_is_append_only();
-ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_log_stamp_time;
 ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_log_no_update_delete;
 ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_log_no_truncate;
 

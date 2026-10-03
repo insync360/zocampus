@@ -264,6 +264,24 @@ describe('audit_log is append-only', () => {
     expect(rows[0].fresh).toBe(true)
   })
 
+  it('keeps the original time when replicated or restored (session_replication_role = replica)', async () => {
+    const id = uuidv7()
+    const client = await db.pool.connect()
+    try {
+      await client.query('SET session_replication_role = replica')
+      await client.query(
+        `INSERT INTO audit_log (id, school_id, occurred_at, actor_type, action, entity_type)
+         VALUES ($1, $2, '2026-04-01T10:00:00+05:30', 'system', 'x.y', 'x')`,
+        [id, schoolA],
+      )
+    } finally {
+      await client.query('RESET session_replication_role')
+      client.release()
+    }
+    const { rows } = await db.pool.query(`SELECT occurred_at FROM audit_log WHERE id = $1`, [id])
+    expect(rows[0].occurred_at.toISOString()).toBe('2026-04-01T04:30:00.000Z')
+  })
+
   it('a school cannot write entries posing as the platform', async () => {
     const entry = `INSERT INTO audit_log (id, school_id, actor_type, actor_id, action, entity_type)
                    VALUES ($1, $2, 'platform', $3, 'school.suspend', 'school')`
@@ -289,7 +307,7 @@ describe('audit_log is append-only', () => {
     expect(await asSchoolA(`UPDATE audit_log SET action = 'x'`)).toBe('42501')
     expect(await asSchoolA(`DELETE FROM audit_log`)).toBe('42501')
     const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE school_id = $1`, [schoolA])
-    expect(rows[0].n).toBe(3) // the seed's entry, the one stamped above, and this one
+    expect(rows[0].n).toBe(4) // the seed's entry, the two above, and this one
   })
 })
 
@@ -418,6 +436,10 @@ describe('idempotency_keys (migration 0003)', () => {
     expect(await row('ip:abc', '{"secret":1}')).toBe('23514')
     expect(await row('ip:abc', null)).toBe('ok')
     expect(await row('user:u1', '{"ok":1}')).toBe('ok')
+  })
+
+  it('only holds user: and ip: scopes', async () => {
+    expect(await row('weird', null)).toBe('23514')
   })
 
   it('has a nullable school_id for Prompt 5', async () => {

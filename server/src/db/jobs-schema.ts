@@ -3,9 +3,11 @@
 // The migrate step (Prompt 3's migrateJobs in src/jobs) installs or upgrades pg-boss and creates the queues and
 // schedules. installJobs runs it as migrator and gives app_user what working the queues needs, and nothing more:
 // USAGE on the schema and DML on its tables and sequences, including (through default privileges for migrator) the
-// tables a later pg-boss version or a new queue's partition adds; and EXECUTE only on the functions in
-// APP_JOB_FUNCTIONS. The rest (delete_queue, the job_table_* DDL helpers, anything a later pg-boss adds) is revoked
-// from app_user and from PUBLIC (which gets EXECUTE on new functions by default) on every run.
+// tables a later pg-boss version or a new queue's partition adds, except the tables pg-boss's migrate step reads as
+// code (JOB_CODE_TABLES: app_user writing bam.command would have migrator run its SQL); and EXECUTE only on the
+// functions in APP_JOB_FUNCTIONS. Everything else is revoked from app_user and from PUBLIC (which gets EXECUTE on new
+// functions by default) before and after every run, even a failed one. Before pg-boss runs as migrator,
+// refuseUntrustedWork stops the install if anything in those tables wasn't planned by pg-boss.
 // The API starts pg-boss with migrate: false and reindex: false, so app_user needs no DDL rights.
 import type pg from 'pg'
 import { JOB_SCHEDULES, migrateJobs, type JobSchedule } from '../jobs'
@@ -35,6 +37,8 @@ export interface InstallJobsOptions {
   connectionString: string
   schema?: string
   jobs?: readonly JobSchedule[]
+  /** Tests inject a failing migrate step; normally Prompt 3's migrateJobs. */
+  migrate?: typeof migrateJobs
 }
 
 export async function installJobs({
@@ -42,6 +46,7 @@ export async function installJobs({
   connectionString,
   schema = 'pgboss',
   jobs = Object.values(JOB_SCHEDULES),
+  migrate = migrateJobs,
 }: InstallJobsOptions): Promise<void> {
   if (!SAFE_IDENT.test(schema)) throw new Error(`Unsafe schema name: ${schema}`)
   const client = await admin.connect()
@@ -70,7 +75,8 @@ export async function installJobs({
       }
     }
 
-    // Before pg-boss creates anything, so every new table, sequence and function is app_user's to work.
+    // Before pg-boss creates anything, so every new table and sequence is app_user's to work (code tables are taken
+    // back below).
     await client.query(`SET ROLE ${ROLES.migrator}`)
     await client.query(`GRANT USAGE ON SCHEMA ${ident} TO ${ROLES.app}`)
     for (const statement of [
@@ -79,24 +85,122 @@ export async function installJobs({
     ]) {
       await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${ROLES.migrator} IN SCHEMA ${ident} ${statement}`)
     }
+    // Lock down first (an earlier build may have left app_user able to write code tables), then check nothing was
+    // planted, and only then let pg-boss run as migrator.
+    await lockDown(client, schema, ident)
+    await refuseUntrustedWork(client, schema, ident)
 
     // pg-boss's own install or upgrade, queues and schedules, as migrator. The schema exists by now.
-    await migrateJobs({ connectionString: asMigrator(connectionString), jobs, schema, createSchema: false })
-
-    // Objects from before the default privileges above (an install by an earlier build).
-    await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident} TO ${ROLES.app}`)
-    await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA ${ident} TO ${ROLES.app}`)
-    // Functions: nothing by default, then only what the app calls.
-    await client.query(`REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA ${ident} FROM PUBLIC, ${ROLES.app}`)
-    const { rows: fns } = await client.query<{ signature: string }>(
-      `SELECT p.oid::regprocedure::text AS signature FROM pg_proc p
-        WHERE p.pronamespace = $1::text::regnamespace AND p.proname = ANY($2::text[])`,
-      [schema, APP_JOB_FUNCTIONS],
-    )
-    for (const { signature } of fns) await client.query(`GRANT EXECUTE ON FUNCTION ${signature} TO ${ROLES.app}`)
+    try {
+      await migrate({ connectionString: asMigrator(connectionString), jobs, schema, createSchema: false })
+      // Objects from before the default privileges above (an install by an earlier build).
+      await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${ident} TO ${ROLES.app}`)
+      await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA ${ident} TO ${ROLES.app}`)
+    } finally {
+      // Always, even when the migrate failed half-way: whatever pg-boss created must not stay open to PUBLIC.
+      await lockDown(client, schema, ident)
+    }
   } finally {
     await client.query('RESET ROLE').catch(() => {})
     client.release()
+  }
+}
+
+/**
+ * pg-boss tables whose contents the migrate step (pg-boss as migrator) reads as code, and what app_user may still do
+ * with them. bam.command is SQL that pg-boss's background-migration runner executes; queue.table_name and partition
+ * are spliced into DDL by job_table_run (the index-name position is not quoted); version.version decides which
+ * upgrades run. The running app only reads bam, stamps version's timestamps and updates queue statistics, and its
+ * create_queue call inserts queue rows (pg-boss computes their table_name; refuseUntrustedWork checks it).
+ */
+export const JOB_CODE_TABLES = {
+  bam: { revoke: ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'], updatable: [] as string[] },
+  version: {
+    revoke: ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'],
+    updatable: ['cron_on', 'bam_on', 'flow_on', 'reindex_on', 'monitor_backoff_on'],
+  },
+  queue: { revoke: ['UPDATE', 'DELETE', 'TRUNCATE'], updatable: 'all but' as const },
+} as const
+/** queue columns app_user must never change (structure the migrate step builds DDL from). */
+export const QUEUE_STRUCTURE_COLUMNS = ['name', 'policy', 'partition', 'table_name', 'dead_letter']
+
+/** Revokes what app_user and PUBLIC must not have in the jobs schema. Idempotent; runs before and after pg-boss. */
+async function lockDown(client: pg.PoolClient, schema: string, ident: string) {
+  const { rows: tables } = await client.query<{ name: string }>(
+    `SELECT relname AS name FROM pg_class WHERE relnamespace = $1::text::regnamespace AND relkind IN ('r', 'p')`,
+    [schema],
+  )
+  const present = new Set(tables.map((t) => t.name))
+  for (const [table, rule] of Object.entries(JOB_CODE_TABLES)) {
+    if (!present.has(table)) continue
+    const target = `${ident}.${client.escapeIdentifier(table)}`
+    await client.query(`REVOKE ${rule.revoke.join(', ')} ON ${target} FROM PUBLIC, ${ROLES.app}`)
+    const columns =
+      rule.updatable === 'all but'
+        ? (
+            await client.query<{ name: string }>(
+              `SELECT attname AS name FROM pg_attribute
+                WHERE attrelid = $1::text::regclass AND attnum > 0 AND NOT attisdropped AND NOT attname = ANY($2::text[])`,
+              [`${schema}.${table}`, QUEUE_STRUCTURE_COLUMNS],
+            )
+          ).rows.map((r) => r.name)
+        : [...rule.updatable]
+    if (columns.length) {
+      const list = columns.map((c) => client.escapeIdentifier(c)).join(', ')
+      await client.query(`GRANT UPDATE (${list}) ON ${target} TO ${ROLES.app}`)
+    }
+  }
+  // Functions: nothing by default (PUBLIC gets EXECUTE on every new function), then only what the app calls.
+  await client.query(`REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA ${ident} FROM PUBLIC, ${ROLES.app}`)
+  const { rows: fns } = await client.query<{ signature: string }>(
+    `SELECT p.oid::regprocedure::text AS signature FROM pg_proc p
+      WHERE p.pronamespace = $1::text::regnamespace AND p.proname = ANY($2::text[])`,
+    [schema, APP_JOB_FUNCTIONS],
+  )
+  for (const { signature } of fns) await client.query(`GRANT EXECUTE ON FUNCTION ${signature} TO ${ROLES.app}`)
+}
+
+export class UntrustedJobWorkError extends Error {
+  override name = 'UntrustedJobWorkError'
+}
+
+/** The table names pg-boss itself gives queues: the shared table, or 'j' + sha224 of the queue name. */
+const QUEUE_TABLE_NAME = '^(job_common|j[0-9a-f]{56})$'
+
+/**
+ * Refuses to start pg-boss as migrator if the jobs schema holds work it didn't plan:
+ * - any background migration (bam) that hasn't finished. pg-boss queues these only inside the migrate step, which
+ *   waits for them, so a pending row at the start of a run was planted, or left by a run that timed out; either way a
+ *   person must look at the command before it runs as migrator. (Comparing against pg-boss's planned commands would
+ *   need its internals; refusing every unfinished row is simpler and safe.)
+ * - any queue whose table_name isn't one pg-boss generates.
+ */
+async function refuseUntrustedWork(client: pg.PoolClient, schema: string, ident: string) {
+  const { rows } = await client.query<{ bam: string | null; queue: string | null }>(
+    `SELECT to_regclass($1) AS bam, to_regclass($2) AS queue`,
+    [`${schema}.bam`, `${schema}.queue`],
+  )
+  if (rows[0]?.bam) {
+    const { rows: pending } = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM ${ident}.bam WHERE status NOT IN ('completed', 'failed')`,
+    )
+    if (pending[0]!.n) {
+      throw new UntrustedJobWorkError(
+        `${pending[0]!.n} unfinished pg-boss background migration(s) in ${schema}.bam: pg-boss would run them as ` +
+          'migrator. Check each command (status pending or in_progress), then delete or complete it, and migrate again.',
+      )
+    }
+  }
+  if (rows[0]?.queue) {
+    const { rows: odd } = await client.query<{ name: string }>(
+      `SELECT name FROM ${ident}.queue WHERE table_name !~ $1 LIMIT 5`,
+      [QUEUE_TABLE_NAME],
+    )
+    if (odd.length) {
+      throw new UntrustedJobWorkError(
+        `pg-boss queues with a table_name pg-boss doesn't generate in ${schema}.queue: ${odd.map((o) => o.name).join(', ')}`,
+      )
+    }
   }
 }
 

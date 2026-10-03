@@ -9,7 +9,7 @@
 //
 // A source scan (src/__tests__/job-enqueue.test.ts) fails if anything else calls boss.send/insert.
 import { sql } from 'drizzle-orm'
-import { fromDrizzle, type PgBoss, type SendOptions } from 'pg-boss'
+import { fromDrizzle, type PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import type { SchoolScope } from '../db/school-scope'
 
@@ -30,6 +30,23 @@ export const SCHOOL_QUEUES = {} satisfies QueueRegistry
 export const schoolJob = <P extends ReturnType<typeof idsOnly>>(payload: P) =>
   payload.extend({ schoolId: z.uuid() }).strict()
 
+/**
+ * The send options a caller may set. Everything else (the queue's retry policy, priority, dead letters) belongs to
+ * the queue, set by the migrate step. A singleton key ends up in the job row, so it must be an id too.
+ */
+export const enqueueOptionsSchema = z.strictObject({
+  startAfter: z.union([z.date(), z.number().int().nonnegative()]).optional(),
+  retryLimit: z.number().int().min(0).max(20).optional(),
+  retryDelay: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60 * 60)
+    .optional(),
+  singletonKey: z.uuid().optional(),
+})
+export type EnqueueOptions = z.input<typeof enqueueOptionsSchema>
+
 export class JobQueueNotRunningError extends Error {
   override name = 'JobQueueNotRunningError'
 }
@@ -40,14 +57,15 @@ export function createEnqueue<R extends QueueRegistry>(registry: R, boss: () => 
     scope: SchoolScope,
     queue: Q,
     payload: z.input<R[Q]>,
-    options: Omit<SendOptions, 'db'> = {},
+    options: EnqueueOptions = {},
   ): Promise<string> {
     const schema = registry[queue]
     if (!schema) throw new Error(`Unknown school queue: ${queue}`)
     const data = { ...schema.parse(payload), schoolId: scope.schoolId }
+    const sendOptions = enqueueOptionsSchema.parse(options)
     const instance = boss()
     if (!instance) throw new JobQueueNotRunningError('The job queue is not running')
-    const id = await instance.send(queue, data, { ...options, db: fromDrizzle(scope.tx, sql) })
+    const id = await instance.send(queue, data, { ...sendOptions, db: fromDrizzle(scope.tx, sql) })
     if (!id) throw new Error(`pg-boss did not create the job on ${queue}`)
     return id
   }

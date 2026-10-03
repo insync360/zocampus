@@ -193,12 +193,14 @@ over the rest of the event (`beforeSend`).
   throws.
 - **Migrations** are SQL files in `server/db/migrations/`, named `NNNN_name.sql`, **forward-only** and compatible
   with the previous release (expand, migrate, contract later). The runner (`src/db/migrator.ts`) takes an advisory
-  lock, applies each pending file in its own transaction and records it in `schema_migrations` with a checksum. It
+  lock per schema (`(class, hashtext(current_schema()))`: every run on the deployed schema queues behind the others,
+  while the integration tests, one throwaway schema per file, don't wait for each other), applies each pending file in its own transaction and records it in `schema_migrations` with a checksum. It
   refuses to run if an applied file was edited: never edit a merged migration, add a new one. Migration numbers are
   assigned by the main session at merge.
 - **0001_infrastructure** creates `idempotency_keys` and `rate_limit_counters`. **0002_core_schema** creates the
-  database roles, the core school tables and school isolation (below). **0003_idempotency_scope** forbids stored
-  bodies for `ip:` scopes and adds a nullable `idempotency_keys.school_id`. It is unused for now: Prompt 5 (sessions)
+  database roles, the core school tables and school isolation (below). **0003_idempotency_scope** clears and then
+  forbids stored bodies for `ip:` scopes, requires scopes to start `ip:` or `user:` (dropping any other row first),
+  and adds a nullable `idempotency_keys.school_id`. It is unused for now: Prompt 5 (sessions)
   fills it and makes it part of the scope and primary key, so a user who belongs to two schools gets separate key
   spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
   in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions.
@@ -210,7 +212,15 @@ over the rest of the event (`beforeSend`).
   (`src/db/jobs-schema.ts`). The app starts pg-boss with `migrate: false` and `reindex: false`, so `app_user` needs no
   DDL rights. `app_user` gets `USAGE` on the schema and DML on its tables and sequences, on the existing objects and,
   through `ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA pgboss`, on any table or partition a later pg-boss
-  version or a new queue adds. Functions are an allowlist (`APP_JOB_FUNCTIONS`): `job_now` and `create_queue` (pg-boss's
+  version or a new queue adds, **except the tables pg-boss's migrate step reads as code** (`JOB_CODE_TABLES`):
+  `bam` (its `command` is SQL that pg-boss runs as `migrator`; `app_user` may only read it), `version` (`app_user` may
+  only update the timestamp columns, never `version`), and `queue`'s structure (`name`, `policy`, `partition`,
+  `table_name`, `dead_letter`, which pg-boss splices into DDL; `app_user` may update the statistics columns and insert
+  rows through `create_queue`, but never delete). Before pg-boss runs as `migrator`, `installJobs` refuses to continue
+  if `bam` holds any unfinished row (pg-boss only queues them inside the migrate step, which waits for them, so one at
+  the start of a run was planted or left by a run that timed out: a person checks it first) or a queue has a
+  `table_name` pg-boss wouldn't generate. The grants are tightened before pg-boss runs and again afterwards, in a
+  `finally`, so even a failed migrate leaves nothing new open. Functions are an allowlist (`APP_JOB_FUNCTIONS`): `job_now` and `create_queue` (pg-boss's
   scheduler re-creates its internal queue on every start; for an ordinary queue that only adds a row, and a
   partitioned queue's `CREATE TABLE` fails for `app_user`, which has no `CREATE` on the schema). Every other function
   (`delete_queue`, the `job_table_*` DDL helpers, anything a later pg-boss adds) is revoked from `app_user` and from
@@ -262,7 +272,7 @@ which only `withSchool` creates. In the database, row-level security does the re
 - Composite foreign keys mean a row can never reference another school's row, even with RLS bypassed.
 - `audit_log` is append-only: `app_user` may only `SELECT` and `INSERT` (as `actor_type` `user` or `system`, a
   restrictive policy; only `platform_app` writes `platform` entries), a trigger stamps `occurred_at` with the
-  database clock, and statement-level triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for everyone, the owner and
+  database clock (an ordinary trigger, so replication and data-only restores keep the original times), and statement-level triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for everyone, the owner and
   superusers included. The triggers are `ENABLE ALWAYS`, so `session_replication_role = replica` doesn't skip them.
   DDL can still disable or drop a trigger; only the owner (`migrator`, and the RDS master as its member) can run DDL,
   so we rely on DDL going only through reviewed migrations, which are themselves recorded in `schema_migrations`.
@@ -289,8 +299,12 @@ which only `withSchool` creates. In the database, row-level security does the re
 - **Jobs:** pg-boss's tables have no RLS, so jobs go on a queue only through `enqueue(scope, queue, payload)`
   (`src/jobs/enqueue.ts`, made with `createEnqueue(registry, () => jobs.boss())`). It takes the school from the
   `SchoolScope`, inserts the job in the scope's own transaction (so it commits or rolls back with the write), and
-  accepts only payloads declared with `idsOnly(...)` (UUIDs, strict). A handler parses the data with `schoolJob(...)`
-  and loads what it needs inside `withSchool`. A source scan fails if anything else calls `boss.send` or `insert`.
+  accepts only payloads declared with `idsOnly(...)` (UUIDs, strict) and a small allowlist of send options
+  (`startAfter`, `retryLimit`, `retryDelay`, and a `singletonKey` that is a UUID). A handler parses the data with
+  `schoolJob(...)` and loads what it needs inside `withSchool`. Source scans (`job-enqueue.test.ts`) fail if `pg-boss`
+  is imported, or the running instance (`jobs.boss()`) used, outside `src/jobs/**` and `src/db/jobs-schema.ts`, or if
+  anything but `enqueue.ts` sends or publishes (in any spelling: aliasing, destructuring, element access) or writes a
+  job table in SQL.
 
 ```ts
 import { withPlatform, withSchool, type SchoolScope } from './db/school-scope'

@@ -31,6 +31,12 @@ async function main() {
   try {
     const { rows } = await appPool.query(`SELECT 1 FROM pg_roles WHERE rolname = 'rds_iam'`)
     const schools = seedSchools({ nodeEnv: process.env.NODE_ENV, onRds: rows.length > 0, demoSchoolOnly })
+    if (reset && process.env.NODE_ENV === 'production') {
+      log.warn(
+        { schools: schools.map((d) => d.school.name) },
+        'RESETTING IN PRODUCTION: deleting and reloading the demo school data (its schools row and audit log stay)',
+      )
+    }
     for (const data of schools) {
       // With --reset, the delete and the reload are one transaction: a failed load leaves the school as it was.
       const { schoolId, counts, deleted } = await loadSchool(app, platform, data, { now: systemClock.now(), reset })

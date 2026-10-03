@@ -11,6 +11,7 @@ import { syntheticSchool } from '../../../db/seed/synthetic'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
+  jobCodeTableWrites,
   noSchoolLeaks,
   pgCode,
   policyGaps,
@@ -53,7 +54,10 @@ afterAll(async () => {
   await db?.drop()
 }, 30_000)
 
-describe('the leak suite', () => {
+// Each check makes a few hundred database round trips (every table, every command, in savepoints): about 0.3 s on an
+// idle machine, but several times that when other test files (or another suite) load the same database. A budget
+// for a busy CI runner, not a retry.
+describe('the leak suite', { timeout: 30_000 }, () => {
   it('discovers every school table from information_schema', async () => {
     const tables = await schoolTables(db.pool, db.schema)
     console.info(`leak suite: ${tables.length} school tables: ${tables.join(', ')}`)
@@ -66,6 +70,10 @@ describe('the leak suite', () => {
 
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {
     expect(await policyGaps(db.pool, db.schema)).toEqual([])
+  })
+
+  it("app_user can't write any jobs-schema table pg-boss's migrate step reads as code", async () => {
+    expect(await jobCodeTableWrites(db.pool, db.jobsSchema)).toEqual([])
   })
 
   it('nothing the app roles can reach bypasses RLS (views, materialized views, SECURITY DEFINER), jobs schema included', async () => {
