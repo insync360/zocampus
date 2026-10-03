@@ -71,20 +71,11 @@ export async function loadSchool(
       })
       .onConflictDoUpdate({
         target: t.schools.id,
-        // The lifecycle state and the demo flag are set when the school is created and never by a re-seed: the
-        // lifecycle moves only through transition_school (migration 0006), and platform_app can't change is_demo.
+        // The lifecycle state, the demo flag, the plan and the price are set when the school is created and never by
+        // a re-seed: the lifecycle moves only through transition_school (migration 0006), platform_app can't change
+        // is_demo, and the plan is the platform's to change.
         set: {
-          ...incoming(t.schools, [
-            'name',
-            'subdomain',
-            'board',
-            'address',
-            'city',
-            'state',
-            'gstin',
-            'plan',
-            'monthlyPricePaise',
-          ]),
+          ...incoming(t.schools, ['name', 'subdomain', 'board', 'address', 'city', 'state', 'gstin']),
           // A reset also forgets the school's own settings.
           ...(reset ? { settings: {} } : {}),
         },

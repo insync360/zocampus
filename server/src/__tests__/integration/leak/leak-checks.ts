@@ -399,18 +399,18 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   parent's school picker; shown to the person only after the code for that phone was verified).
  * - write_default_permissions(uuid,boolean,uuid): platform_app only. Writes the default permission table of one
  *   existing school (and, on reset, an audit entry); nothing else, and returns nothing (leak.test.ts tests it).
- * - transition_school(uuid,text,text,uuid,text,text): platform_app only. Moves one school along an allowed lifecycle
+ * - transition_school(uuid,text,text,uuid,text,text,timestamp with time zone): platform_app only (an enabled owner). Moves one school along an allowed lifecycle
  *   transition under a row lock and writes its platform_audit row; returns the school's new state, change time and
  *   go-live date only (lifecycle.test.ts tests it).
- * - school_activity(timestamp with time zone): platform_app only. Per school: how many people had a session seen
+ * - school_activity(timestamp with time zone,uuid): platform_app only. Per school: how many people had a session seen
  *   since a time, and the last time; counts and times, never ids or token hashes (lifecycle.test.ts).
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
   'schools_for_phone(text)',
   'write_default_permissions(uuid,boolean,uuid)',
-  'transition_school(uuid,text,text,uuid,text,text)',
-  'school_activity(timestamp with time zone)',
+  'transition_school(uuid,text,text,uuid,text,text,timestamp with time zone)',
+  'school_activity(timestamp with time zone,uuid)',
 ])
 
 /**

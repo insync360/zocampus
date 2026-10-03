@@ -41,9 +41,11 @@ type SchoolRow = {
   modules: ModuleSwitches | null
 }
 
-async function loadSchool({ tx }: SchoolScope): Promise<SchoolRow> {
+/** The school's row; `forUpdate` locks it, so two module changes at once apply one after the other. */
+async function loadSchool({ tx }: SchoolScope, forUpdate = false): Promise<SchoolRow> {
   const result = await tx.execute<SchoolRow>(
-    sql`SELECT name, subdomain, lifecycle_state, is_demo, settings -> 'modules' AS modules FROM schools`,
+    sql`SELECT name, subdomain, lifecycle_state, is_demo, settings -> 'modules' AS modules FROM schools
+        ${forUpdate ? sql`FOR UPDATE` : sql``}`,
   )
   const row = result.rows[0]
   if (!row) throw new AppError('not_found', 'School not found.')
@@ -71,7 +73,7 @@ export function schoolRoutes() {
 
   r.get('/school', permission('signed_in'), async (c) => {
     const session = signedIn(c)
-    return c.json(statusOf(await withSchool(c.var.deps.db, session.schoolId, loadSchool)))
+    return c.json(statusOf(await withSchool(c.var.deps.db, session.schoolId, (scope) => loadSchool(scope))))
   })
 
   r.put(
@@ -87,7 +89,7 @@ export function schoolRoutes() {
         c.var.deps.db,
         session.schoolId,
         async (scope) => {
-          const row = await loadSchool(scope)
+          const row = await loadSchool(scope, true)
           const refused = refusedModules(requested, row.is_demo)
           if (refused.length) {
             throw new AppError('module_unavailable', 'These modules are coming in v1.1 and can’t be switched on yet.', {

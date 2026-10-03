@@ -77,6 +77,8 @@ export interface LifecycleFacts {
   activeStudents: number
   /** When the school admin signed the handover (Prompt 11); null until then. */
   handoverSignedAt: string | null
+  /** The demo school (Aarambh) is a permanent tenant (PLAT-8): never suspended or offboarded. */
+  isDemo: boolean
 }
 
 export type TransitionCheck = { ok: true } | { ok: false; code: 'not_allowed' | 'blocked'; reasons: string[] }
@@ -101,6 +103,13 @@ export function checkTransition(from: LifecycleState, to: LifecycleState, facts:
       ok: false,
       code: 'not_allowed',
       reasons: [`A school can't move from ${LIFECYCLE_LABEL[from]} to ${LIFECYCLE_LABEL[to]}.`],
+    }
+  }
+  if (facts.isDemo && (to === 'suspended' || to === 'offboarded')) {
+    return {
+      ok: false,
+      code: 'blocked',
+      reasons: ["The demo school is permanent: it can't be suspended or offboarded."],
     }
   }
   const reasons = CHECKS[`${from}>${to}`]?.(facts) ?? []

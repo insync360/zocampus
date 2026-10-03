@@ -25,14 +25,12 @@ export default function SchoolsList() {
   useEffect(() => {
     const id = window.setTimeout(() => {
       const next = { q: (values.q as string | undefined)?.trim() || undefined, state: values.state as string | undefined }
-      setQuery((prev) => {
-        if (prev.q === next.q && prev.state === next.state) return prev
-        setPage(1)
-        return next
-      })
+      if (next.q === query.q && next.state === query.state) return
+      setQuery(next)
+      setPage(1)
     }, 250)
     return () => window.clearTimeout(id)
-  }, [values])
+  }, [values, query])
 
   useEffect(() => {
     let live = true

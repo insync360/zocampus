@@ -29,19 +29,32 @@ export function applySchoolStatus(status: SchoolStatus): void {
   }
 }
 
-let inFlight: Promise<void> | null = null
+let inFlight: { userId: string; promise: Promise<void> } | null = null
 
-/** Loads the status again (a failure keeps the last one: the banner is a convenience, the API enforces). */
+const currentUserId = () => {
+  const s = useSession.getState()
+  return s.source === 'server' ? (s.currentUser?.id ?? null) : null
+}
+
+/**
+ * Loads the status again (a failure keeps the last one for the same person: the banner is a convenience, the API
+ * enforces). A response that arrives after the person changed (signed out, signed in elsewhere) is dropped.
+ */
 export function refreshSchoolStatus(): Promise<void> {
-  if (useSession.getState().source !== 'server') return Promise.resolve()
-  inFlight ??= api
+  const userId = currentUserId()
+  if (!userId) return Promise.resolve()
+  if (inFlight?.userId === userId) return inFlight.promise
+  const promise = api
     .get<SchoolStatus>('/v1/school')
-    .then(applySchoolStatus)
+    .then((status) => {
+      if (currentUserId() === userId) applySchoolStatus(status)
+    })
     .catch(() => undefined)
     .finally(() => {
-      inFlight = null
+      if (inFlight?.promise === promise) inFlight = null
     })
-  return inFlight
+  inFlight = { userId, promise }
+  return promise
 }
 
 /** The school's status for a server session (null for the dev switcher or until loaded); reloads on window focus. */
@@ -50,10 +63,9 @@ export function useSchoolStatus(): SchoolStatus | null {
   const userId = useSession((s) => s.currentUser?.id)
   const status = useSchoolStatusStore((s) => s.status)
   useEffect(() => {
-    if (source !== 'server') {
-      useSchoolStatusStore.getState().set(null)
-      return
-    }
+    // Another person (or no server session): never show the previous one's school.
+    useSchoolStatusStore.getState().set(null)
+    if (source !== 'server') return
     void refreshSchoolStatus()
     const onFocus = () => void refreshSchoolStatus()
     window.addEventListener('focus', onFocus)

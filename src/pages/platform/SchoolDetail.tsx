@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useOutletContext, useParams } from 'react-router-dom'
 import { CheckCircle2, CircleAlert, History, Users } from 'lucide-react'
 import { LIFECYCLE_LABEL } from '@shared/lifecycle'
 import { MODULE_KEYS } from '@shared/modules'
@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDay, formatInstant, StatePill } from './platformUi'
+import type { PlatformOutletContext } from './PlatformShell'
 
 type Tab = 'overview' | 'timeline' | 'users'
 
@@ -40,12 +41,20 @@ export default function SchoolDetail() {
   const [error, setError] = useState<{ status: number; message: string }>()
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState<TransitionOption | null>(null)
+  // Only an owner moves schools (the API refuses support with 403), so support isn't offered the buttons.
+  const { user } = useOutletContext<PlatformOutletContext>()
+  const canMove = user.role === 'owner'
 
+  // The school being shown: a response for another id (the user moved on) is dropped.
+  const shown = useRef(id)
   const load = useCallback(async () => {
     try {
-      setData(await platformApi.school(id))
+      const detail = await platformApi.school(id)
+      if (shown.current !== id) return
+      setData(detail)
       setError(undefined)
     } catch (e) {
+      if (shown.current !== id) return
       setError({
         status: e instanceof ApiError ? e.status : 0,
         message: e instanceof ApiError ? e.message : 'Could not load the school.',
@@ -54,8 +63,11 @@ export default function SchoolDetail() {
   }, [id])
 
   useEffect(() => {
+    shown.current = id
+    setData(null)
+    setError(undefined)
     void load()
-  }, [load])
+  }, [id, load])
 
   async function move(option: TransitionOption, reason?: string, confirm?: string) {
     setBusy(true)
@@ -107,7 +119,7 @@ export default function SchoolDetail() {
         }
         subtitle={`${school.subdomain}${school.isDemo ? ' · the demo school' : ''}`}
         back={{ to: '/platform/schools', label: 'Schools' }}
-        actions={transitions.map((t) => (
+        actions={(canMove ? transitions : []).map((t) => (
           <Button
             key={t.to}
             variant={t.to === 'offboarded' || t.to === 'suspended' ? 'outline' : 'default'}
@@ -120,7 +132,7 @@ export default function SchoolDetail() {
         ))}
       />
 
-      {blocked.length > 0 && (
+      {canMove && blocked.length > 0 && (
         <section aria-label="Blocked transitions" className="mb-6 space-y-2 rounded-card bg-paper p-4 ring-1 ring-line">
           {blocked.map((t) => (
             <div key={t.to} className="flex items-start gap-2 text-sm" data-testid={`blocked-${t.to}`}>

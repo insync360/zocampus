@@ -134,7 +134,7 @@ describe('withPlatform', () => {
     const { rows: before } = await db.pool.query('SELECT lifecycle_state FROM schools WHERE id = $1', [schoolA])
     await withPlatform(platform, (tx) =>
       tx.execute(
-        sql`SELECT * FROM transition_school(${schoolA}, ${before[0].lifecycle_state}, 'offboarded', ${owner}, 'Test', null)`,
+        sql`SELECT * FROM transition_school(${schoolA}, ${before[0].lifecycle_state}, 'offboarded', ${owner}, 'Test', null, now())`,
       ),
     )
     const { rows } = await db.pool.query('SELECT lifecycle_state FROM schools WHERE id = $1', [schoolA])

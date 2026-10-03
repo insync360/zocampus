@@ -11,7 +11,13 @@ import {
 } from '../lifecycle'
 
 // Every fact satisfied: a transition that is still refused with these is refused by the state machine itself.
-const READY: LifecycleFacts = { planRecorded: true, adminUsers: 1, activeStudents: 10, handoverSignedAt: '2026-10-01' }
+const READY: LifecycleFacts = {
+  planRecorded: true,
+  adminUsers: 1,
+  activeStudents: 10,
+  handoverSignedAt: '2026-10-01',
+  isDemo: false,
+}
 
 // The whole matrix, written out once: from → the states it may move to. Anything else is refused.
 const EXPECTED: Record<LifecycleState, LifecycleState[]> = {
@@ -107,7 +113,13 @@ describe('the checks on each transition', () => {
   })
 
   it('back-steps, suspend, resume and offboard have no data checks', () => {
-    const none: LifecycleFacts = { planRecorded: false, adminUsers: 0, activeStudents: 0, handoverSignedAt: null }
+    const none: LifecycleFacts = {
+      planRecorded: false,
+      adminUsers: 0,
+      activeStudents: 0,
+      handoverSignedAt: null,
+      isDemo: false,
+    }
     for (const [from, to] of [
       ['uat', 'setup'],
       ['handover', 'uat'],
@@ -118,6 +130,18 @@ describe('the checks on each transition', () => {
     ] as const) {
       expect(checkTransition(from, to, none), `${from} → ${to}`).toEqual({ ok: true })
     }
+  })
+})
+
+describe('the demo school (PLAT-8: a permanent tenant)', () => {
+  it('can never be suspended or offboarded', () => {
+    const demo = { ...READY, isDemo: true }
+    const reason = "The demo school is permanent: it can't be suspended or offboarded."
+    expect(checkTransition('live', 'suspended', demo)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
+    for (const from of ['draft', 'setup', 'uat', 'handover', 'live', 'suspended'] as const) {
+      expect(checkTransition(from, 'offboarded', demo)).toEqual({ ok: false, code: 'blocked', reasons: [reason] })
+    }
+    expect(checkTransition('suspended', 'live', demo)).toEqual({ ok: true })
   })
 })
 

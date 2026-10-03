@@ -51,6 +51,9 @@ ALTER TABLE schools ADD CONSTRAINT schools_v1_1_modules_demo_only CHECK (
 -- Only through transition_school from now on. The plan and price are the platform's to change (the contract).
 REVOKE UPDATE (lifecycle_state) ON schools FROM platform_app;
 GRANT UPDATE (plan, monthly_price_paise) ON schools TO platform_app;
+-- Creating a school keeps platform_app's table-wide INSERT for now: the seed creates Aarambh live, and Drizzle lists
+-- every column (DEFAULT included), so a column list would have to include them all anyway. Onboarding (Prompt 8)
+-- should create schools in Draft only (an open item there).
 
 -- ── 2. platform_audit: the school, before, after and the reason ─────────────────────────────────────────────────────
 
@@ -83,15 +86,19 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION lifecycle_transition_allowed(text, text) FROM PUBLIC;
 
--- transition_school(school, expected current state, new state, platform user, reason, request id).
+-- transition_school(school, expected current state, new state, platform user, reason, request id, now).
+-- `now` is the API's injected clock (CLAUDE.md "Time"): it stamps lifecycle_changed_at and, in IST, go_live_on. The
+-- platform_audit row keeps the database's own time (its trigger), like every audit entry.
 -- SECURITY DEFINER (runs as migrator, whose all-rows policies cover schools and platform_audit), fixed search_path,
 -- EXECUTE for platform_app only. Error codes the API maps (src/platform/schools.ts):
 --   LC001  the school is no longer in p_from (someone moved it meanwhile)     → 409 conflict
 --   LC002  the state machine doesn't allow p_from → p_to                       → 409 transition_not_allowed
 --   LC003  suspending or offboarding without a reason                           → 400 validation_failed
---   42501  no enabled platform user;  23503  no such school
+--   LC004  suspending or offboarding the demo school (a permanent tenant)       → 409 transition_blocked
+--   42501  no enabled platform owner (support may not move schools);  23503  no such school
 CREATE FUNCTION transition_school(
-  p_school_id uuid, p_from text, p_to text, p_platform_user_id uuid, p_reason text, p_request_id text
+  p_school_id uuid, p_from text, p_to text, p_platform_user_id uuid, p_reason text, p_request_id text,
+  p_now timestamptz
 )
 RETURNS TABLE (lifecycle_state text, lifecycle_changed_at timestamptz, go_live_on date)
 LANGUAGE plpgsql SECURITY DEFINER
@@ -99,14 +106,17 @@ AS $$
 #variable_conflict use_column
 DECLARE
   v_current text;
+  v_demo boolean;
   v_reason text := nullif(btrim(p_reason), '');
 BEGIN
-  IF p_platform_user_id IS NULL
-    OR NOT EXISTS (SELECT 1 FROM platform_users u WHERE u.id = p_platform_user_id AND u.disabled_at IS NULL) THEN
-    RAISE EXCEPTION 'transition_school: an enabled platform user is required' USING ERRCODE = 'insufficient_privilege';
+  -- Only an enabled owner moves schools; the support role helps schools without changing them (PRD).
+  IF p_platform_user_id IS NULL OR p_now IS NULL OR NOT EXISTS (
+    SELECT 1 FROM platform_users u WHERE u.id = p_platform_user_id AND u.disabled_at IS NULL AND u.role = 'owner'
+  ) THEN
+    RAISE EXCEPTION 'transition_school: an enabled platform owner is required' USING ERRCODE = 'insufficient_privilege';
   END IF;
   -- The row lock serialises transitions of one school: a second caller waits here and then sees the new state.
-  SELECT s.lifecycle_state INTO v_current FROM schools s WHERE s.id = p_school_id FOR UPDATE;
+  SELECT s.lifecycle_state, s.is_demo INTO v_current, v_demo FROM schools s WHERE s.id = p_school_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'transition_school: no such school' USING ERRCODE = 'foreign_key_violation';
   END IF;
@@ -116,17 +126,20 @@ BEGIN
   IF NOT lifecycle_transition_allowed(v_current, p_to) THEN
     RAISE EXCEPTION 'transition_school: % → % is not allowed', v_current, p_to USING ERRCODE = 'LC002';
   END IF;
+  IF v_demo AND p_to IN ('suspended', 'offboarded') THEN
+    RAISE EXCEPTION 'transition_school: the demo school is permanent' USING ERRCODE = 'LC004';
+  END IF;
   IF p_to IN ('suspended', 'offboarded') AND v_reason IS NULL THEN
     RAISE EXCEPTION 'transition_school: % needs a reason', p_to USING ERRCODE = 'LC003';
   END IF;
 
   UPDATE schools s
      SET lifecycle_state = p_to,
-         lifecycle_changed_at = now(),
+         lifecycle_changed_at = p_now,
          -- Going live from Handover, in IST. A resume (Suspended → Live) never sets or moves it, so a school seeded
          -- live (the demo school) doesn't get one invented.
          go_live_on = CASE WHEN v_current = 'handover' AND p_to = 'live' AND s.go_live_on IS NULL
-                           THEN (now() AT TIME ZONE 'Asia/Kolkata')::date ELSE s.go_live_on END
+                           THEN (p_now AT TIME ZONE 'Asia/Kolkata')::date ELSE s.go_live_on END
    WHERE s.id = p_school_id;
 
   INSERT INTO platform_audit (
@@ -187,8 +200,9 @@ BEGIN
   FOR t IN
     SELECT c.oid::regclass AS tbl,
            array_remove(ARRAY[
-             CASE WHEN has_table_privilege('app_user', c.oid, 'INSERT') THEN 'insert' END,
-             CASE WHEN has_table_privilege('app_user', c.oid, 'UPDATE') THEN 'update' END,
+             -- Column-level grants count (0005 grants UPDATE (allowed) only on the permission tables).
+             CASE WHEN has_any_column_privilege('app_user', c.oid, 'INSERT') THEN 'insert' END,
+             CASE WHEN has_any_column_privilege('app_user', c.oid, 'UPDATE') THEN 'update' END,
              CASE WHEN has_table_privilege('app_user', c.oid, 'DELETE') THEN 'delete' END
            ], NULL) AS commands
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -250,9 +264,10 @@ GRANT EXECUTE ON FUNCTION app_school_writable() TO app_user;
 
 -- ── 5. Activity per school, for the schools list ────────────────────────────────────────────────────────────────────
 
--- People with a session at the school seen since p_since, and the latest time any session there was seen. Counts and
--- times only: no token hashes, no user ids. SECURITY DEFINER because platform_app can't read sessions.
-CREATE FUNCTION school_activity(p_since timestamptz)
+-- People with a session at the school seen since p_since, and the latest time any session there was seen; every school,
+-- or one (p_school_id, for the detail page: the function isn't inlined, so the filter goes in here). Counts and times
+-- only: no token hashes, no user ids. SECURITY DEFINER because platform_app can't read sessions.
+CREATE FUNCTION school_activity(p_since timestamptz, p_school_id uuid DEFAULT NULL)
 RETURNS TABLE (school_id uuid, active_users bigint, last_activity timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER
 AS $$
@@ -260,6 +275,7 @@ AS $$
          count(DISTINCT s.user_id) FILTER (WHERE s.last_seen_at >= p_since),
          max(s.last_seen_at)
     FROM sessions s
+   WHERE p_school_id IS NULL OR s.school_id = p_school_id
    GROUP BY s.school_id
 $$;
 -- Serves the aggregate (sessions_school_idx alone would need a heap visit per row).
@@ -278,14 +294,14 @@ $$;
 DO $$
 BEGIN
   EXECUTE format(
-    'ALTER FUNCTION transition_school(uuid, text, text, uuid, text, text) SET search_path = pg_catalog, %I, pg_temp',
+    'ALTER FUNCTION transition_school(uuid, text, text, uuid, text, text, timestamptz) SET search_path = pg_catalog, %I, pg_temp',
     current_schema()
   );
-  EXECUTE format('ALTER FUNCTION school_activity(timestamptz) SET search_path = pg_catalog, %I, pg_temp', current_schema());
+  EXECUTE format('ALTER FUNCTION school_activity(timestamptz, uuid) SET search_path = pg_catalog, %I, pg_temp', current_schema());
   EXECUTE format('ALTER FUNCTION schools_for_phone(text) SET search_path = pg_catalog, %I, pg_temp', current_schema());
 END
 $$;
-REVOKE ALL ON FUNCTION transition_school(uuid, text, text, uuid, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION school_activity(timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION transition_school(uuid, text, text, uuid, text, text) TO platform_app;
-GRANT EXECUTE ON FUNCTION school_activity(timestamptz) TO platform_app;
+REVOKE ALL ON FUNCTION transition_school(uuid, text, text, uuid, text, text, timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION school_activity(timestamptz, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION transition_school(uuid, text, text, uuid, text, text, timestamptz) TO platform_app;
+GRANT EXECUTE ON FUNCTION school_activity(timestamptz, uuid) TO platform_app;

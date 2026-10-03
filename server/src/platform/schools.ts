@@ -28,7 +28,7 @@ import type {
 } from '@shared/platform'
 import { enabledAdmins, schoolAccounts } from '../auth/platform-directory'
 import type { PlatformTx } from '../db/school-scope'
-import { AppError } from '../lib/errors'
+import { AppError, pgCodeOf } from '../lib/errors'
 
 const ACTIVE_WINDOW_MS = 7 * 24 * 3600 * 1000
 
@@ -73,7 +73,7 @@ function toRow(r: SchoolRecord): PlatformSchoolRow {
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`
 
 /** The columns of a schools-list row; `where` filters schools s. */
-function schoolRows(tx: PlatformTx, since: Date, where = sql`true`, tail = sql``) {
+function schoolRows(tx: PlatformTx, since: Date, where = sql`true`, tail = sql``, onlySchool: string | null = null) {
   return tx.execute<SchoolRecord & { total: number }>(sql`
     SELECT s.id, s.name, s.subdomain, s.lifecycle_state, s.is_demo, s.plan, s.monthly_price_paise,
            (SELECT count(*) FROM students st WHERE st.school_id = s.id AND st.status = 'active')::int AS students,
@@ -81,7 +81,7 @@ function schoolRows(tx: PlatformTx, since: Date, where = sql`true`, tail = sql``
            s.go_live_on::text AS go_live_on, s.lifecycle_changed_at,
            count(*) OVER ()::int AS total
       FROM schools s
-      LEFT JOIN school_activity(${since.toISOString()}::timestamptz) a ON a.school_id = s.id
+      LEFT JOIN school_activity(${since.toISOString()}::timestamptz, ${onlySchool}::uuid) a ON a.school_id = s.id
      WHERE ${where}
      ORDER BY s.name, s.id
      ${tail}`)
@@ -120,8 +120,8 @@ export async function listSchools(tx: PlatformTx, query: SchoolListQuery, now: D
 
 /** What the lifecycle checks need (shared/lifecycle.ts LifecycleFacts). */
 export async function lifecycleFacts(tx: PlatformTx, schoolId: string): Promise<LifecycleFacts> {
-  const { rows } = await tx.execute<{ plan_recorded: boolean; students: number }>(sql`
-    SELECT (s.plan IS NOT NULL AND s.monthly_price_paise IS NOT NULL) AS plan_recorded,
+  const { rows } = await tx.execute<{ plan_recorded: boolean; students: number; is_demo: boolean }>(sql`
+    SELECT (s.plan IS NOT NULL AND s.monthly_price_paise IS NOT NULL) AS plan_recorded, s.is_demo,
            (SELECT count(*) FROM students st WHERE st.school_id = s.id AND st.status = 'active')::int AS students
       FROM schools s WHERE s.id = ${schoolId}`)
   const row = rows[0]
@@ -132,6 +132,7 @@ export async function lifecycleFacts(tx: PlatformTx, schoolId: string): Promise<
     activeStudents: row.students,
     // The handover sign-off arrives with Prompt 11; until then nothing records it, so Handover → Live stays blocked.
     handoverSignedAt: null,
+    isDemo: row.is_demo,
   }
 }
 
@@ -153,7 +154,7 @@ const notFound = () => new AppError('not_found', 'There is no such school.')
 
 export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date): Promise<PlatformSchoolDetail> {
   const since = new Date(now.getTime() - ACTIVE_WINDOW_MS)
-  const { rows } = await schoolRows(tx, since, sql`s.id = ${schoolId}`)
+  const { rows } = await schoolRows(tx, since, sql`s.id = ${schoolId}`, sql``, schoolId)
   const record = rows[0]
   if (!record) throw notFound()
   const school = toRow(record)
@@ -215,22 +216,16 @@ export async function schoolDetail(tx: PlatformTx, schoolId: string, now: Date):
 const invalid = (path: string, message: string) =>
   new AppError('validation_failed', message, { details: [{ path, message, code: 'custom' }] })
 
-/** Postgres's code on an error or its cause (drizzle wraps driver errors). */
-function pgCodeOf(error: unknown): string | undefined {
-  let current: unknown = error
-  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
-    const code = (current as { code?: unknown }).code
-    if (typeof code === 'string') return code
-    current = (current as { cause?: unknown }).cause
-  }
-  return undefined
-}
-
 export async function transitionSchool(
   tx: PlatformTx,
   input: { schoolId: string; request: TransitionRequest; platformUserId: string; requestId: string; now: Date },
 ): Promise<TransitionResponse> {
   const { schoolId, request } = input
+  // Only an owner moves schools; support helps schools without changing them (transition_school checks it too).
+  const { rows: who } = await tx.execute<{ role: string }>(
+    sql`SELECT role FROM platform_users WHERE id = ${input.platformUserId} AND disabled_at IS NULL`,
+  )
+  if (who[0]?.role !== 'owner') throw new AppError('forbidden', 'Only a platform owner can change a school’s state.')
   const { rows } = await tx.execute<{ lifecycle_state: string; subdomain: string }>(
     sql`SELECT lifecycle_state, subdomain FROM schools WHERE id = ${schoolId} FOR UPDATE`,
   )
@@ -238,7 +233,7 @@ export async function transitionSchool(
   if (!locked) throw notFound()
   const from = stateOf(locked.lifecycle_state)
   const since = new Date(input.now.getTime() - ACTIVE_WINDOW_MS)
-  const current = async () => toRow((await schoolRows(tx, since, sql`s.id = ${schoolId}`)).rows[0]!)
+  const current = async () => toRow((await schoolRows(tx, since, sql`s.id = ${schoolId}`, sql``, schoolId)).rows[0]!)
   // Already there (a repeated request, or two people pressing the same button): nothing to do.
   if (from === request.to) return { school: await current(), changed: false }
 
@@ -263,13 +258,16 @@ export async function transitionSchool(
   }
   try {
     await tx.execute(
-      sql`SELECT * FROM transition_school(${schoolId}, ${from}, ${request.to}, ${input.platformUserId}, ${reason}, ${input.requestId})`,
+      sql`SELECT * FROM transition_school(${schoolId}, ${from}, ${request.to}, ${input.platformUserId}, ${reason},
+                                          ${input.requestId}, ${input.now.toISOString()}::timestamptz)`,
     )
   } catch (error) {
     const code = pgCodeOf(error)
     if (code === 'LC001') throw new AppError('conflict', 'The school changed meanwhile. Reload and try again.')
     if (code === 'LC002') throw new AppError('transition_not_allowed', 'That move is not allowed.')
     if (code === 'LC003') throw invalid('reason', 'Give a reason; it is kept in the platform audit.')
+    if (code === 'LC004') throw new AppError('transition_blocked', 'The demo school is permanent.')
+    if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can change a school’s state.')
     throw error
   }
   return { school: await current(), changed: true }

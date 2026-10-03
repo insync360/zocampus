@@ -599,15 +599,17 @@ nothing irreversible has happened (whitelisted messages, test-mode payments), so
 UAT can go back and fix it; once Live it can only be suspended or offboarded. Checks, from facts the API loads:
 Draft → Setup needs the plan and monthly price; Setup → UAT and UAT → Handover need an enabled school admin and
 active students; Handover → Live needs the admin's handover sign-off (`handoverSignedAt`), which nothing records until
-Prompt 11, so the console shows that reason. Suspend needs a reason; Offboard a reason and the subdomain typed again.
+Prompt 11, so the console shows that reason. Suspend needs a reason; Offboard a reason and the subdomain typed again. The demo school is a permanent tenant
+(PLAT-8): it can never be suspended or offboarded (`LC004`). Only the `owner` role moves schools; `support` reads the
+console but gets 403 (the function checks the role too), and a disabled team member's open sessions stop at once.
 
 **One way to move a school:** `transition_school(school, expected state, new state, platform user, reason, request
-id)` (migration 0006), `SECURITY DEFINER`, `EXECUTE` for `platform_app` only, on the leak suite's allowlist.
+id, now)` (migration 0006), `SECURITY DEFINER`, `EXECUTE` for `platform_app` only, on the leak suite's allowlist.
 `platform_app` has no `UPDATE` on `lifecycle_state` any more. In one `withPlatform` transaction the API
 (`src/platform/schools.ts`) locks the school row (`FOR UPDATE`), loads the facts, checks with the shared rules, then
 calls the function, which locks the same row, refuses a stale expected state (`LC001` → 409 `conflict`), re-checks the
 pair against its SQL mirror of the state machine (`LC002`; `lifecycle.test.ts` compares all 49 pairs), requires the
-reason (`LC003`), stamps `lifecycle_changed_at` (and `go_live_on`, in IST, on Handover → Live only) and writes the
+reason (`LC003`), stamps `lifecycle_changed_at` (and `go_live_on`, in IST, on Handover → Live only) from the API's injected clock (`now`) and writes the
 `platform_audit` row (`school.lifecycle_changed`, before/after state, reason). Concurrent moves serialise on the row
 lock. The timeline is that audit (no second history table that could disagree with it).
 
@@ -622,6 +624,8 @@ lock. The timeline is that audit (no second history table that could disagree wi
   and `lifecycle.test.ts` fails if a writable school table lacks it.
 
 People still sign in to a suspended school (read-only, with a banner in the app); never to a Draft or Offboarded one.
+A parent who has signed in there before keeps working (no role row is written); one signing in for the first time while
+it is suspended gets 403 `school_unavailable`, since their parent role can't be recorded.
 `SchoolDirectory` caches a school's state for a minute per instance (the instance that moved it forgets it at once).
 
 **v1.1 modules** (admissions, operations = transport, library and gate, and Ask AI; `shared/modules.ts`) are off for

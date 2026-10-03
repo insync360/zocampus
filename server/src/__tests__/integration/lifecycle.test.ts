@@ -16,14 +16,15 @@ import { createTestSchema, TEST_PLATFORM_DATABASE_URL, type TestDatabase } from 
 let db: TestDatabase
 let platformUser: string
 let disabledUser: string
+let supportUser: string
 const schools: Record<string, string> = {}
 
-async function addPlatformUser(email: string, disabled = false) {
+async function addPlatformUser(email: string, disabled = false, role: 'owner' | 'support' = 'owner') {
   const id = uuidv7()
   await db.pool.query(
     `INSERT INTO platform_users (id, email, name, role, password_hash, totp_secret, disabled_at)
-     VALUES ($1, $2, 'Owner', 'owner', '$scrypt$test', 'v1:test', $3)`,
-    [id, email, disabled ? new Date() : null],
+     VALUES ($1, $2, 'Owner', $4, '$scrypt$test', 'v1:test', $3)`,
+    [id, email, disabled ? new Date() : null, role],
   )
   return id
 }
@@ -45,9 +46,18 @@ const call = (
   to: string,
   user: string | null = platformUser,
   reason: string | null = null,
+  now: Date = new Date(),
 ) =>
   pool
-    .query('SELECT * FROM transition_school($1, $2, $3, $4, $5, $6)', [schoolId, from, to, user, reason, 'req-1'])
+    .query('SELECT * FROM transition_school($1, $2, $3, $4, $5, $6, $7)', [
+      schoolId,
+      from,
+      to,
+      user,
+      reason,
+      'req-1',
+      now,
+    ])
     .catch((e: unknown) => e as Error)
 
 const stateOf = async (schoolId: string) =>
@@ -67,6 +77,7 @@ beforeAll(async () => {
   db = await createTestSchema()
   platformUser = await addPlatformUser('owner@schoolos.test')
   disabledUser = await addPlatformUser('gone@schoolos.test', true)
+  supportUser = await addPlatformUser('support@schoolos.test', false, 'support')
 }, 60_000)
 
 afterAll(async () => {
@@ -139,6 +150,35 @@ describe('transition_school', { timeout: 30_000 }, () => {
     expect(pgCode(await call(db.platformPool, id, 'draft', 'setup', uuidv7()))).toBe('42501')
     expect(pgCode(await call(db.platformPool, uuidv7(), 'draft', 'setup'))).toBe('23503')
     expect(await stateOf(id)).toBe('draft')
+  })
+
+  it('only the owner role moves schools; support may not', async () => {
+    const id = await school('lc-support', 'draft')
+    expect(pgCode(await call(db.platformPool, id, 'draft', 'setup', supportUser))).toBe('42501')
+    expect(await stateOf(id)).toBe('draft')
+  })
+
+  it('never suspends or offboards the demo school (a permanent tenant)', async () => {
+    const id = await school('lc-permanent', 'live')
+    await db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [id])
+    try {
+      expect(pgCode(await call(db.platformPool, id, 'live', 'suspended', platformUser, 'x'))).toBe('LC004')
+      expect(pgCode(await call(db.platformPool, id, 'live', 'offboarded', platformUser, 'x'))).toBe('LC004')
+      expect(await stateOf(id)).toBe('live')
+    } finally {
+      await db.pool.query('UPDATE schools SET is_demo = false WHERE id = $1', [id])
+    }
+  })
+
+  it('stamps the change and the go-live date from the caller’s clock (IST date)', async () => {
+    const id = await school('lc-clock', 'handover')
+    // 20:00 UTC on 1 June is 01:30 IST on 2 June.
+    await call(db.platformPool, id, 'handover', 'live', platformUser, null, new Date('2026-06-01T20:00:00Z'))
+    const { rows } = await db.pool.query(
+      'SELECT go_live_on::text AS d, lifecycle_changed_at AS at FROM schools WHERE id = $1',
+      [id],
+    )
+    expect(rows[0]).toEqual({ d: '2026-06-02', at: new Date('2026-06-01T20:00:00Z') })
   })
 
   it('sets the go-live date the first time a school goes live, and keeps it on resume', async () => {
@@ -253,16 +293,18 @@ describe('suspended schools are read-only in the database too', { timeout: 30_00
 
   it('every school table app_user may write has the read-only policy for each write it may do', async () => {
     const { rows } = await db.pool.query<{ problem: string }>(
-      `SELECT c.relname || ' ' || cmd AS problem
+      `SELECT c.relname || ' ' || w.command AS problem
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE']) AS cmd
+         CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE']) AS w(command)
         WHERE n.nspname = $1 AND c.relkind = 'r' AND c.relrowsecurity
           AND c.relname NOT IN ('audit_log', 'platform_audit')
-          AND has_table_privilege('app_user', c.oid, cmd)
+          -- Column-level grants count too (0005 grants UPDATE (allowed) only on the permission tables).
+          AND (has_table_privilege('app_user', c.oid, w.command)
+               OR (w.command <> 'DELETE' AND has_any_column_privilege('app_user', c.oid, w.command)))
           AND NOT EXISTS (
             SELECT 1 FROM pg_policies p
              WHERE p.schemaname = n.nspname AND p.tablename = c.relname AND p.permissive = 'RESTRICTIVE'
-               AND p.cmd = cmd AND 'app_user' = ANY (p.roles)
+               AND p.cmd = w.command AND 'app_user' = ANY (p.roles)
                AND coalesce(p.with_check, p.qual) LIKE '%app_school_writable()%')
         ORDER BY 1`,
       [db.schema],
@@ -304,6 +346,26 @@ describe('v1.1 modules and the demo school', { timeout: 30_000 }, () => {
   })
 })
 
+describe('re-seeding a school', { timeout: 30_000 }, () => {
+  it('keeps its lifecycle state, demo flag, plan and price (set when it was created)', async () => {
+    const app = createDatabase(db.appPool)
+    const platform = createPlatformDatabase(db.platformPool)
+    const data = syntheticSchool({ key: 'lc-reseed', name: 'Reseed', students: 1, lifecycleState: 'draft' })
+    const seeded = { ...data, school: { ...data.school, plan: 'monthly' as const, monthlyPricePaise: 1_000_000 } }
+    const { schoolId } = await loadSchool(app, platform, seeded)
+    await db.pool.query(
+      `UPDATE schools SET plan = 'annual', monthly_price_paise = 900000, lifecycle_state = 'setup' WHERE id = $1`,
+      [schoolId],
+    )
+    await loadSchool(app, platform, seeded)
+    const { rows } = await db.pool.query(
+      'SELECT plan, monthly_price_paise, lifecycle_state, is_demo FROM schools WHERE id = $1',
+      [schoolId],
+    )
+    expect(rows[0]).toEqual({ plan: 'annual', monthly_price_paise: 900000, lifecycle_state: 'setup', is_demo: false })
+  })
+})
+
 describe('school_activity (SECURITY DEFINER, platform_app only)', { timeout: 30_000 }, () => {
   it('gives per-school counts of people with a session seen since a time, and the last time; nothing else', async () => {
     const id = await school('lc-activity', 'live')
@@ -320,7 +382,7 @@ describe('school_activity (SECURITY DEFINER, platform_app only)', { timeout: 30_
     await session('2026-09-30T10:00:00Z')
     await session('2026-10-01T10:00:00Z')
     const { rows } = await db.platformPool.query(
-      `SELECT school_id::text, active_users::int, last_activity FROM school_activity($1) WHERE school_id = $2`,
+      `SELECT school_id::text, active_users::int, last_activity FROM school_activity($1, $2)`,
       ['2026-09-25T00:00:00Z', id],
     )
     expect(rows).toEqual([{ school_id: id, active_users: 1, last_activity: new Date('2026-10-01T10:00:00Z') }])

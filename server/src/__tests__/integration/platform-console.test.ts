@@ -134,7 +134,13 @@ describe('GET /api/platform/schools/:id', () => {
     const r = await owner.get<PlatformSchoolDetail>(`/api/platform/schools/${h.a.id}`)
     expect(r.status).toBe(200)
     expect(r.body.school).toMatchObject({ id: h.a.id, lifecycleState: 'live', city: 'Mysuru', region: 'Karnataka' })
-    expect(r.body.facts).toEqual({ planRecorded: false, adminUsers: 1, activeStudents: 4, handoverSignedAt: null })
+    expect(r.body.facts).toEqual({
+      planRecorded: false,
+      adminUsers: 1,
+      activeStudents: 4,
+      handoverSignedAt: null,
+      isDemo: false,
+    })
     expect(r.body.transitions.map((t) => [t.to, t.allowed])).toEqual([
       ['suspended', true],
       ['offboarded', true],
@@ -234,6 +240,66 @@ describe('POST /api/platform/schools/:id/transitions', () => {
 
   it('404 for an unknown school', async () => {
     expect((await transition('00000000-0000-4000-8000-000000000000', { to: 'setup' })).status).toBe(404)
+  })
+})
+
+describe('who may change what', () => {
+  async function signInPlatform(email: string, totpSecret: string) {
+    const b = new Browser(h.app)
+    await b.get('/api/platform/me')
+    expect((await b.post('/api/platform/auth/sign-in', { email, password: PASSWORD })).status).toBe(200)
+    const step = Math.floor(h.runtime.clock.now().getTime() / 1000 / TOTP_STEP_SECONDS)
+    expect((await b.post('/api/platform/auth/totp', { code: totpAt(base32Decode(totpSecret), step) })).status).toBe(200)
+    return b
+  }
+
+  it('the support role reads the console but cannot move a school (403)', async () => {
+    const supportSecret = newTotpSecret()
+    await seedPlatformUser(
+      h.platformDb,
+      {
+        email: 'support@schoolos.test',
+        name: 'Support',
+        role: 'support',
+        password: PASSWORD,
+        totpSecret: supportSecret,
+      },
+      { hasher: h.runtime.deps.auth.hasher, secrets: h.runtime.deps.auth.secrets },
+    )
+    const support = await signInPlatform('support@schoolos.test', supportSecret)
+    expect((await support.get('/api/platform/schools')).status).toBe(200)
+    const r = await transition(h.b.id, { to: 'suspended', reason: 'x' }, key(), support)
+    expect([r.status, r.body.error?.code]).toEqual([403, 'forbidden'])
+    expect((await owner.get<PlatformSchoolDetail>(`/api/platform/schools/${h.b.id}`)).body.school.lifecycleState).toBe(
+      'live',
+    )
+  })
+
+  it('the demo school can never be suspended or offboarded', async () => {
+    await h.db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [h.c.id])
+    try {
+      const r = await transition(h.c.id, { to: 'suspended', reason: 'x' })
+      expect(r.status).toBe(409)
+      expect(r.body.error).toMatchObject({ code: 'transition_blocked' })
+      const detail = await owner.get<PlatformSchoolDetail>(`/api/platform/schools/${h.c.id}`)
+      expect(detail.body.transitions.every((t) => !t.allowed)).toBe(true)
+    } finally {
+      await h.db.pool.query('UPDATE schools SET is_demo = false WHERE id = $1', [h.c.id])
+    }
+  })
+
+  it('a disabled platform user’s open session stops working at once', async () => {
+    const secret2 = newTotpSecret()
+    const id = await seedPlatformUser(
+      h.platformDb,
+      { email: 'leaver@schoolos.test', name: 'Leaver', role: 'owner', password: PASSWORD, totpSecret: secret2 },
+      { hasher: h.runtime.deps.auth.hasher, secrets: h.runtime.deps.auth.secrets },
+    )
+    const leaver = await signInPlatform('leaver@schoolos.test', secret2)
+    expect((await leaver.get('/api/platform/schools')).status).toBe(200)
+    await h.db.pool.query('UPDATE platform_users SET disabled_at = now() WHERE id = $1', [id])
+    expect((await leaver.get('/api/platform/schools')).status).toBe(401)
+    expect((await transition(h.b.id, { to: 'suspended', reason: 'x' }, key(), leaver)).status).toBe(401)
   })
 })
 

@@ -92,3 +92,14 @@ export function toErrorResponse(error: unknown): MappedError {
   }
   return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }
 }
+
+/** Postgres's code on an error or its cause (drizzle wraps driver errors). */
+export function pgCodeOf(error: unknown): string | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'string') return code
+    current = (current as { cause?: unknown }).cause
+  }
+  return undefined
+}

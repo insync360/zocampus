@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChartColumn, LifeBuoy, LogOut, ReceiptIndianRupee, School, ScrollText, type LucideIcon } from 'lucide-react'
 import type { PlatformMeResponse } from '@shared/auth'
 import { cn } from '@/lib/utils'
+import { ApiError } from '@/lib/api'
 import { authApi } from '@/lib/authApi'
 import { ErrorBoundary, PageSkeleton, useRoleAccent } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -26,23 +27,29 @@ export const PLATFORM_NAV: PlatformNavItem[] = [
   { label: 'Audit', to: '/platform/audit', icon: ScrollText },
 ]
 
+/** What the console's pages get from the shell (useOutletContext). */
+export interface PlatformOutletContext {
+  user: PlatformMeResponse['user']
+}
+
 export default function PlatformShell() {
   useRoleAccent('principal')
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const mainRef = useRef<HTMLElement>(null)
-  // undefined: still asking; null: no platform session.
-  const [me, setMe] = useState<PlatformMeResponse | null>()
+  // undefined: still asking; null: no platform session (401); 'error': the API couldn't be reached.
+  const [me, setMe] = useState<PlatformMeResponse | null | 'error'>()
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
     authApi
       .platformMe()
       .then((r) => live && setMe(r))
-      .catch(() => live && setMe(null))
+      .catch((e: unknown) => live && setMe(e instanceof ApiError && e.status === 401 ? null : 'error'))
     return () => {
       live = false
     }
-  }, [])
+  }, [attempt])
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
   }, [pathname])
@@ -55,6 +62,22 @@ export default function PlatformShell() {
     )
   }
   if (me === null) return <PlatformNotFound />
+  if (me === 'error') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-paper2 p-6 text-center">
+        <h1 className="text-lg font-bold text-ink">Can&apos;t reach School OS</h1>
+        <p className="max-w-sm text-sm text-ink2">Check the connection and try again.</p>
+        <Button
+          onClick={() => {
+            setMe(undefined)
+            setAttempt((n) => n + 1)
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    )
+  }
 
   const active = PLATFORM_NAV.filter((i) => pathname === i.to || pathname.startsWith(`${i.to}/`)).at(-1)
 
@@ -122,7 +145,7 @@ export default function PlatformShell() {
           <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-[1440px] p-4 lg:p-7">
               <ErrorBoundary key={pathname} homeHref="/platform/schools">
-                <Outlet />
+                <Outlet context={{ user: me.user } satisfies PlatformOutletContext} />
               </ErrorBoundary>
             </div>
           </main>

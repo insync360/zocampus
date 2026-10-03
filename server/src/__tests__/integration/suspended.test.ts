@@ -6,7 +6,7 @@ import type { SchoolStatus } from '@shared/platform'
 import { routeRegistrations } from '../../http/route-gates'
 import { SUSPENDED_ALLOWED_WRITES } from '../../http/read-only'
 import { seedSchoolUsers } from '../../db/seed/users'
-import { Browser, createAuthHarness, type Harness } from './auth-harness'
+import { Browser, createAuthHarness, lastCode, type Harness } from './auth-harness'
 
 let h: Harness
 const PASSWORD = 'correct horse battery'
@@ -53,7 +53,7 @@ async function signIn(k: 'a' | 'b' | 'c') {
 }
 
 const move = (schoolId: string, from: string, to: string, reason: string | null = 'Test') =>
-  h.db.platformPool.query('SELECT * FROM transition_school($1, $2, $3, $4, $5, null)', [
+  h.db.platformPool.query('SELECT * FROM transition_school($1, $2, $3, $4, $5, null, now())', [
     schoolId,
     from,
     to,
@@ -153,6 +153,39 @@ describe('a suspended school is read-only', { timeout: 60_000 }, () => {
       expect((await browser.get('/api/v1/me')).status).toBe(401)
     } finally {
       await move(h.b.id, 'suspended', 'live', null)
+    }
+  })
+})
+
+describe('parents at a suspended school', { timeout: 60_000 }, () => {
+  async function parentSignIn(subdomain: string, phone: string) {
+    const browser = new Browser(h.app, subdomain)
+    await browser.open()
+    expect((await browser.post('/api/v1/auth/otp/request', { phone })).status).toBe(202)
+    const r = await browser.post('/api/v1/auth/otp/verify', { phone, code: lastCode(h, phone)! })
+    return { browser, r }
+  }
+
+  it('a returning parent signs in by code, read-only; one who never signed in is told the school is unavailable', async () => {
+    const first = await parentSignIn('auth-a', h.phoneA)
+    expect(first.r.status, JSON.stringify(first.r.body)).toBe(200)
+    await move(h.a.id, 'live', 'suspended', 'Parent test')
+    try {
+      const again = await parentSignIn('auth-a', h.phoneA)
+      expect(again.r.status, JSON.stringify(again.r.body)).toBe(200)
+      expect((await again.browser.get<SchoolStatus>('/api/v1/school')).body.readOnly).toBe(true)
+      // A parent at the same school who has never signed in has no role row yet, and none can be written now.
+      const { rows } = await h.db.pool.query<{ phone: string }>(
+        'SELECT phone FROM guardians WHERE school_id = $1 AND phone <> $2 ORDER BY phone DESC LIMIT 1',
+        [h.a.id, h.phoneA],
+      )
+      const newcomer = await parentSignIn('auth-a', rows[0]!.phone)
+      expect([newcomer.r.status, (newcomer.r.body as { error?: { code?: string } }).error?.code]).toEqual([
+        403,
+        'school_unavailable',
+      ])
+    } finally {
+      await move(h.a.id, 'suspended', 'live', null)
     }
   })
 })

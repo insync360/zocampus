@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScrollText } from 'lucide-react'
 import type { PlatformAuditEntry, PlatformSchoolRow } from '@shared/platform'
@@ -75,11 +75,17 @@ export default function PlatformAudit() {
     }
   }, [query])
 
+  // The filters the list shows: an older page that arrives after the filters changed is dropped.
+  const current = useRef(query)
+  current.current = query
+
   async function more() {
     if (!cursor) return
+    const asked = query
     setLoadingMore(true)
     try {
-      const page = await platformApi.audit({ ...query, cursor })
+      const page = await platformApi.audit({ ...asked, cursor })
+      if (current.current !== asked) return
       setEntries((prev) => [...(prev ?? []), ...page.entries])
       setCursor(page.nextCursor)
     } catch (e) {
