@@ -9,17 +9,15 @@ import {
   getPeriodRegister,
   getSchoolRegisters,
   getStaff,
-  getStudentsBySection,
   getTodayAbsentees,
   sectionLabel,
-  sections,
   subjectShort,
   getSectionTimetable,
   getSubstitution,
-  TODAY,
-  TODAY_ISO,
   type SchoolRegisterRow,
 } from '@/mock'
+import { parseISODate } from '@/lib/format'
+import { attendanceToday } from '@/data/attendance/today'
 import { useLiveData } from '@/store'
 import { ConfirmDialog, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -46,10 +44,10 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
   const now = getCurrentPeriod()
   const nowPeriod = typeof now === 'number' ? now : undefined
 
-  const sampleIds = new Set(sections.map((s) => s.id))
+  // Sections whose students are on School OS get a card; sections still on paper (head counts) a compact tile.
   const show = (r: SchoolRegisterRow) => !unmarkedOnly || r.present == null
-  const sampleRows = registers.filter((r) => sampleIds.has(r.sectionId) && show(r))
-  const otherRows = registers.filter((r) => !sampleIds.has(r.sectionId) && show(r))
+  const sampleRows = registers.filter((r) => r.onSchoolOs && show(r))
+  const otherRows = registers.filter((r) => !r.onSchoolOs && show(r))
 
   return (
     <div className="flex flex-col gap-6">
@@ -99,7 +97,7 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
       </div>
 
       {sampleRows.length === 0 && otherRows.length === 0 && (
-        <EmptyState module="att" title="Every register is marked" description="All 32 sections have today's morning register. Turn off the filter to see them." action={{ label: 'Show all sections', onClick: () => onUnmarkedOnly(false) }} />
+        <EmptyState module="att" title="Every register is marked" description={`All ${registers.length} sections have today's morning register. Turn off the filter to see them.`} action={{ label: 'Show all sections', onClick: () => onUnmarkedOnly(false) }} />
       )}
 
       {sampleRows.length > 0 && (
@@ -151,10 +149,10 @@ export function TodayTab({ unmarkedOnly, onUnmarkedOnly, onOpen }: TodayTabProps
 }
 
 function SampleCard({ row, nowPeriod, onOpen }: { row: SchoolRegisterRow; nowPeriod?: number; onOpen: (sectionId: string, period?: number) => void }) {
-  const roster = getStudentsBySection(row.sectionId)
+  const today = attendanceToday()
   const absentees = getTodayAbsentees().filter((a) => a.student.sectionId === row.sectionId)
-  const slot = nowPeriod ? getSectionTimetable(row.sectionId).find((t) => t.day === TODAY.getDay() && t.period === nowPeriod) : undefined
-  const sub = slot ? getSubstitution(TODAY_ISO, row.sectionId, slot.period) : undefined
+  const slot = nowPeriod ? getSectionTimetable(row.sectionId).find((t) => t.day === parseISODate(today).getDay() && t.period === nowPeriod) : undefined
+  const sub = slot ? getSubstitution(today, row.sectionId, slot.period) : undefined
   const periodReg = slot ? getPeriodRegister(row.sectionId, nowPeriod) : undefined
   const isMarked = row.present != null
   const f = isMarked ? row.present! / row.total : 0
@@ -186,7 +184,7 @@ function SampleCard({ row, nowPeriod, onOpen }: { row: SchoolRegisterRow; nowPer
         </div>
       ) : (
         <div className="flex items-center justify-between gap-3 rounded-control bg-bad/[0.06] px-3 py-2">
-          <span className="text-sm font-semibold text-ink">Morning register not marked · {roster.length} students</span>
+          <span className="text-sm font-semibold text-ink">Morning register not marked · {row.total} students</span>
           <Button size="sm" onClick={() => onOpen(row.sectionId)}>
             Mark now
           </Button>

@@ -5,6 +5,8 @@ import { fullName, getStudent, getStudentTimeline, isNewStudent, routes, section
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useStudentProfileLoader } from '@/data/people/loaders'
+import { combineLoaders } from '@/data/loader'
+import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { Avatar, EmptyState, PageHeader, SidePanel, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -32,7 +34,9 @@ const apaar = (id: string) => (id ? id.replace(/(\d{4})(?=\d)/g, '$1 ') : 'Not g
 /** /admin/students/:id: the student's file, in tabs (?tab=). */
 export default function StudentProfile() {
   const { id = '' } = useParams()
-  const loader = useStudentProfileLoader(id)
+  const profile = useStudentProfileLoader(id)
+  // Prompt 14: the student's days and leave requests from the API, once the profile has placed the student.
+  const loader = combineLoaders(profile, useChildAttendanceLoader(id, profile.status === 'success'))
   return (
     <LoadGate loader={loader}>
       <StudentProfileScreen id={id} />

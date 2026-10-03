@@ -14,6 +14,7 @@ import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
 import { notifications, pushSubscriptions } from '../notifications-schema'
 import { attendanceCorrections, attendanceMarks, attendanceRegisters } from '../attendance-schema'
+import { sectionHeadcounts, staffAttendance, studentLeaveRequests } from '../attendance-office-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
@@ -472,6 +473,109 @@ export async function loadSchool(
       }
     }
 
+    // Prompt 14. Corrections the mock's history records (absent → late on a morning register), by the class teacher.
+    // Their marks are already as corrected. A re-seed adds missing ones only.
+    if (data.attendanceCorrections.length) {
+      const nameOf = new Map(data.staff.map((s) => [s.key, s.name]))
+      await tx
+        .insert(attendanceCorrections)
+        .values(
+          data.attendanceCorrections.map((k) => ({
+            id: id('attendance-correction', k.key),
+            schoolId,
+            registerId: id('attendance-register', `${k.sectionKey}:${k.date}:${k.period ?? 'day'}`),
+            reason: k.reason,
+            changes: k.changes.map((ch) => ({
+              studentId: id('student', ch.studentKey),
+              from: ch.before,
+              to: ch.after,
+            })),
+            correctedBy: null,
+            correctedByStaffId: id('staff', k.byKey),
+            correctedByName: nameOf.get(k.byKey) ?? 'Class teacher',
+            correctedAt: new Date(`${k.date}T${k.at}:00+05:30`),
+          })),
+        )
+        .onConflictDoNothing()
+    }
+    // Head counts of the sections still on paper. A re-count made through the API stays.
+    if (data.sectionHeadcounts.length) {
+      await tx
+        .insert(sectionHeadcounts)
+        .values(
+          data.sectionHeadcounts.map((h) => ({
+            id: id('headcount', `${h.sectionKey}:${h.date}`),
+            schoolId,
+            sectionId: sectionId(h.sectionKey),
+            headcountDate: h.date,
+            present: h.present,
+            total: h.total,
+            recordedBy: null,
+            recordedByStaffId: h.markedByKey ? id('staff', h.markedByKey) : null,
+            recordedByName: h.markedByName,
+            recordedAt: new Date(`${h.date}T${h.markedAt}:00+05:30`),
+          })),
+        )
+        .onConflictDoNothing()
+    }
+    // Parents' leave requests: applied in the morning, a decided one decided by the class teacher that evening. A
+    // decision made through the API stays.
+    if (data.studentLeaves.length) {
+      const guardianName = new Map(data.guardians.map((g) => [g.key, g.name]))
+      const sectionOfStudent = new Map(data.students.map((st) => [st.key, st.sectionKey]))
+      const teacherOf = new Map(data.sections.map((sec) => [sec.key, sec.classTeacherKey]))
+      const staffName = new Map(data.staff.map((st) => [st.key, st.name]))
+      await tx
+        .insert(studentLeaveRequests)
+        .values(
+          data.studentLeaves.map((l) => {
+            const teacher = teacherOf.get(sectionOfStudent.get(l.studentKey) ?? '')
+            const decided = l.status !== 'pending'
+            return {
+              id: id('student-leave', l.key),
+              schoolId,
+              studentId: id('student', l.studentKey),
+              fromDate: l.firstDay,
+              toDate: l.lastDay,
+              reason: l.reason,
+              note: l.note ?? null,
+              status: l.status,
+              appliedBy: null,
+              appliedByGuardianId: id('guardian', l.guardianKey),
+              appliedByName: guardianName.get(l.guardianKey) ?? 'Parent',
+              appliedAt: new Date(`${l.appliedOn}T08:00:00+05:30`),
+              decidedBy: null,
+              decidedByStaffId: decided && teacher ? id('staff', teacher) : null,
+              decidedByName: decided ? (teacher ? (staffName.get(teacher) ?? 'Class teacher') : 'Class teacher') : null,
+              decidedAt: decided ? new Date(`${l.appliedOn}T17:00:00+05:30`) : null,
+            }
+          }),
+        )
+        .onConflictDoNothing()
+    }
+    // Staff days from the devices and the app. A check-in or manual entry made through the API stays.
+    if (data.staffAttendance.length) {
+      const days = data.staffAttendance.map((d) => ({
+        schoolId,
+        staffId: id('staff', d.staffKey),
+        attendanceDate: d.date,
+        status: d.status,
+        checkIn: d.checkIn ?? null,
+        checkOut: d.checkOut ?? null,
+        source: d.source,
+        reason: null,
+        recordedBy: null,
+        recordedByName: null,
+        recordedAt: new Date(`${d.date}T${d.checkOut ?? d.checkIn ?? '09:00'}:00+05:30`),
+      }))
+      for (let i = 0; i < days.length; i += SEED_CHUNK) {
+        await tx
+          .insert(staffAttendance)
+          .values(days.slice(i, i + SEED_CHUNK))
+          .onConflictDoNothing()
+      }
+    }
+
     // The timetable (Prompt 12). Loaded only into a year that has none yet: once the office edits the week its lessons
     // have new ids, so a re-seed keeps the school's own timetable (like its permission table); --reset (above) emptied
     // it, so a reset loads the seed's week again.
@@ -551,6 +655,10 @@ const RESET_ORDER = [
   attendanceCorrections,
   attendanceMarks,
   attendanceRegisters,
+  // Prompt 14: head counts refer to sections, leave requests to students, guardians and staff, staff days to staff.
+  sectionHeadcounts,
+  studentLeaveRequests,
+  staffAttendance,
   // The timetable (Prompt 12) refers to sections, subjects, staff and the year.
   substitutions,
   timetableSlots,

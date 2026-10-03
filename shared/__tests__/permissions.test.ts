@@ -243,3 +243,24 @@ describe('can(): the student file actions (Prompt 9)', () => {
     expect(emptyTable.modules).toEqual({ stu: ['view'] })
   })
 })
+
+describe('can(): student leave and check-ins (Prompt 14)', () => {
+  it('a parent applies only for her own children; only the class teacher decides, for her own sections', () => {
+    expect(can(principal('parent'), 'attendance.leave.apply', { studentId: 'stu-1' })).toBe(true)
+    expect(can(principal('parent'), 'attendance.leave.apply', { studentId: 'stu-2' })).toBe(false)
+    expect(can(principal('teacher'), 'attendance.leave.decide', { sectionId: 'sec-10a' })).toBe(true)
+    expect(can(principal('teacher'), 'attendance.leave.decide', { sectionId: 'sec-9b' })).toBe(false)
+    for (const role of ['admin', 'principal', 'parent'] as const) {
+      expect(can(principal(role), 'attendance.leave.decide', { sectionId: 'sec-10a' }), role).toBe(false)
+    }
+    // Switching Attendance off for parents (Settings) switches applying off too.
+    expect(can(principal('parent', { modules: {} }), 'attendance.leave.apply', { studentId: 'stu-1' })).toBe(false)
+  })
+
+  it('every staff role checks in, only for their own record; parents never', () => {
+    expect(can(principal('teacher', { staffId: 'stf-1' }), 'attendance.checkin', { staffId: 'stf-1' })).toBe(true)
+    expect(can(principal('teacher', { staffId: 'stf-1' }), 'attendance.checkin', { staffId: 'stf-2' })).toBe(false)
+    expect(can(principal('staff', { staffId: 'stf-1' }), 'attendance.checkin', { staffId: 'stf-1' })).toBe(true)
+    expect(can(principal('parent'), 'attendance.checkin')).toBe(false)
+  })
+})

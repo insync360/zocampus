@@ -29,6 +29,8 @@ const hi: Translation<typeof en> = {
   'today.checkIn': 'चेक इन करें',
   'today.notCheckedIn': 'आपने अभी चेक इन नहीं किया है',
   'today.checkInHint': 'स्कूल पहुँचकर चेक इन करें।',
+  'today.checkInFailed': 'चेक-इन नहीं हुआ',
+  'today.checkOutFailed': 'चेक-आउट नहीं हुआ',
   'today.checkedIn': 'चेक इन हो गया',
   'today.checkedInAt': '{time} पर चेक इन',
   'today.insideSchool': 'स्कूल परिसर में',

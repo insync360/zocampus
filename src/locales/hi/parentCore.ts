@@ -209,6 +209,7 @@ const hi: Translation<typeof en> = {
   'leave.errReason': 'कारण चुनें।',
   'leave.errTo': 'आख़िरी दिन पहले दिन के बाद या उसी दिन होना चाहिए।',
   'leave.toast': 'छुट्टी की अर्ज़ी भेज दी गई',
+  'leave.failed': 'छुट्टी का अनुरोध नहीं भेजा गया',
   'leave.toastWaiting': '{name} की मंज़ूरी का इंतज़ार है।',
   'leave.theClassTeacher': 'कक्षा अध्यापक',
   'leave.for': '{name} के लिए',

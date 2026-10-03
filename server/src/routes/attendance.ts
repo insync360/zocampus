@@ -30,7 +30,7 @@ import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
-import { noApprovedLeave } from '../attendance/leave'
+import { approvedLeave, type ApprovedLeaveSource } from '../attendance/leave'
 import { isDemoSchool, takesPeriod, taughtSectionIds } from '../attendance/teaching'
 import { attendanceActor, correctRegister, registerAuditView, submitRegister } from '../attendance/register-writes'
 import { correctionNeedsAlert, enqueueRegisterAlert, submissionNeedsAlert } from '../attendance/absences'
@@ -200,7 +200,12 @@ export function attendanceRoutes() {
         // teacher reading a period of a section she teaches, but not hers, doesn't see the class teacher's morning.
         const slot = { sectionId: query.sectionId, date: query.date, period }
         const withMorning = period === null || (await mayMark(c, scope, slot))
-        return openRegister(scope, section, query.date, period, noApprovedLeave, withMorning)
+        // The family's own words (the leave note) go only to someone who may mark it, like the morning's marks; a
+        // teacher reading another teacher's period sees that the student is on leave, and why, not the note.
+        const leave: ApprovedLeaveSource = (await mayMark(c, scope, slot))
+          ? approvedLeave
+          : async (s, ids, d) => (await approvedLeave(s, ids, d)).map((l) => ({ ...l, note: null }))
+        return openRegister(scope, section, query.date, period, leave, withMorning)
       })
       return c.json(body)
     },

@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { formatDateLong } from '@/lib/format'
-import { getAllAttendanceCorrections, TODAY } from '@/mock'
+import { formatDateLong, parseISODate } from '@/lib/format'
+import { getAllAttendanceCorrections } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { combineLoaders } from '@/data/loader'
+import { useAttendanceTodayLoader, useCorrectionsLoader } from '@/data/attendance/office-loaders'
+import { attendanceToday } from '@/data/attendance/today'
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { CorrectionsTab } from './CorrectionsTab'
 import { MonthlyRegisterTab } from './MonthlyRegisterTab'
@@ -14,7 +18,17 @@ import { TodayTab } from './TodayTab'
  * /admin/attendance: Today | Monthly register | Corrections | Staff (?tab=).
  * ?section=<id> opens that section's register in the marking panel; ?filter=unmarked shows only unmarked sections.
  */
-export default function AdminAttendance() {
+export default function AdminAttendancePage() {
+  // Prompt 14: today's sections and registers, and the corrections (their count is on the tab), from the API.
+  const loader = combineLoaders(useAttendanceTodayLoader(), useCorrectionsLoader())
+  return (
+    <LoadGate loader={loader}>
+      <AdminAttendance />
+    </LoadGate>
+  )
+}
+
+function AdminAttendance() {
   useLiveData()
   const [tab, setTab] = useTabParam('today')
   const [params, setParams] = useSearchParams()
@@ -45,7 +59,7 @@ export default function AdminAttendance() {
 
   return (
     <>
-      <PageHeader title="Attendance" module="att" subtitle={`${formatDateLong(TODAY)} · registers, corrections and staff check-ins`} />
+      <PageHeader title="Attendance" module="att" subtitle={`${formatDateLong(parseISODate(attendanceToday()))} · registers, corrections and staff check-ins`} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="today">Today</TabsTrigger>

@@ -126,8 +126,29 @@ Known gaps after Prompt 13:
 - `/staff/attendance` → My classes lists her sections' registers plus the ones she submitted; the mock also listed the
   other teachers' registers in 9-B and 8-A.
 - The history's registers carry the time they were marked; the mock's history had none ("—").
-- My attendance (staff check-ins), the console's attendance and the parent's calendar are still on the mock
-  (Prompt 14). Absent alerts to parents are Prompt 15's push, so the toast's "Parents notified" is still the mock's copy.
+- My attendance (staff check-ins), the console's attendance and the parent's calendar moved in Prompt 14. Absent alerts to parents are Prompt 15's push, so the toast's "Parents notified" is still the mock's copy.
+## Attendance for the office and the parents (Prompt 14)
+
+`src/data/attendance/office-*.ts` and `src/store/attendanceOfficeCache.ts`, beside Prompt 13's register cache:
+
+- **Selectors keep their names** and read the office cache in an API session: `getDailyRecord` / `getDailyAttendance` /
+  `getTodayAttendance` (the parent's tile and calendar, the teacher's student profile), `getStudentLeaves` /
+  `getApprovedLeave`, `getSchoolRegisters` / `getTodayAbsentees` (Today, the dashboard, the principal),
+  `getAllAttendanceCorrections`, `getStaffToday` / `getStaffAttendanceDays` / `getStaffAttendanceEntries`. New:
+  `getRegisterSections`, `getMonthRoster`, `getSectionStrength`.
+- **No mock leave in an API session**, the demo included: the seed loads the mock's requests, so an unloaded screen
+  shows none rather than the mock's.
+- **Writes** (`useAttendanceOfficeActions`): `applyStudentLeave`, `setStudentLeaveStatus`, `recordSectionHeadcount`,
+  `checkIn` / `checkOut`, `recordStaffAttendance`, async, one idempotency key per opening of a form. The console marks
+  registers through Prompt 13's `useAttendanceActions`.
+- **Dates:** every attendance screen uses `attendanceToday()`, so a real school's calendar, Today and check-ins carry
+  the real date; months start at the academic year (`yearStartOf`).
+- The Home tile's percentage is written onto the student (`studentExtras.attendancePct`) when the child's days load.
+
+Known gaps after Prompt 14: the staff list's "on leave today" and the timetable's "away" still read the mock's
+check-ins outside the screens that load staff days; the principal's read-only student profile loads no leave; "Notify
+parents again" and "Sync from device" are still the mock's (a real school's sync says no device is connected).
+
 ## The timetable (Prompt 12)
 
 - `src/data/timetable/*` and `src/store/timetableCache.ts` follow the steps above. The cache keeps lessons in the mock's

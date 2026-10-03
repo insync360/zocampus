@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { LoadGate } from '@/data/LoadGate'
+import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
@@ -25,7 +27,17 @@ const greetingKey = (time: string): Key<'principal'> =>
   time < '12:00' ? 'today.greeting.morning' : time < '17:00' ? 'today.greeting.afternoon' : 'today.greeting.evening'
 
 /** /staff for the principal: school-wide tiles, the alerts, what's waiting for approval, and an Ask AI entry. */
-export default function PrincipalToday() {
+export default function PrincipalTodayPage() {
+  // Prompt 14: today's registers and head counts from the API, so the principal and the console agree.
+  const loader = useOverviewLoader()
+  return (
+    <LoadGate loader={loader}>
+      <PrincipalToday />
+    </LoadGate>
+  )
+}
+
+function PrincipalToday() {
   useLiveData()
   const t = useT('principal')
   const tc = useT('common')

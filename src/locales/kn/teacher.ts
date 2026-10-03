@@ -29,6 +29,8 @@ const kn: Translation<typeof en> = {
   'today.checkIn': 'ಚೆಕ್ ಇನ್ ಮಾಡಿ',
   'today.notCheckedIn': 'ನೀವು ಇನ್ನೂ ಚೆಕ್ ಇನ್ ಮಾಡಿಲ್ಲ',
   'today.checkInHint': 'ಶಾಲೆಗೆ ತಲುಪಿದಾಗ ಚೆಕ್ ಇನ್ ಮಾಡಿ.',
+  'today.checkInFailed': 'ಚೆಕ್-ಇನ್ ಆಗಲಿಲ್ಲ',
+  'today.checkOutFailed': 'ಚೆಕ್-ಔಟ್ ಆಗಲಿಲ್ಲ',
   'today.checkedIn': 'ಚೆಕ್ ಇನ್ ಆಗಿದೆ',
   'today.checkedInAt': '{time} ಕ್ಕೆ ಚೆಕ್ ಇನ್',
   'today.insideSchool': 'ಶಾಲೆಯ ಆವರಣದಲ್ಲಿ',

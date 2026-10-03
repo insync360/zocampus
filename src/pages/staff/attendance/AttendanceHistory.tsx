@@ -14,7 +14,6 @@ import {
   school,
   sectionLabel,
   subjectShort,
-  TODAY_ISO,
   type AttendanceStatus,
   type RegisterSummary,
 } from '@/mock'
@@ -38,6 +37,9 @@ import { Button } from '@/components/ui/button'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
 import { useAttendanceHistoryLoader } from '@/data/attendance/loaders'
+import { useMyStaffDaysLoader, yearStartOf } from '@/data/attendance/office-loaders'
+import { isApiSource } from '@/data/source'
+import { combineLoaders } from '@/data/loader'
 import { attendanceToday, historyFrom } from '@/data/attendance/today'
 
 const TABS = ['classes', 'mine'] as const
@@ -51,7 +53,9 @@ export default function AttendanceHistory() {
 
 /** Prompt 13: in an API session the last 30 school days of registers load first. */
 function LoadedTeacherAttendance() {
-  const loader = useAttendanceHistoryLoader()
+  const userId = useSession((s) => s.currentUser?.id)
+  // Prompt 14: My attendance (her check-ins this year) from the API too.
+  const loader = combineLoaders(useAttendanceHistoryLoader(), useMyStaffDaysLoader(userId))
   return (
     <LoadGate loader={loader}>
       <TeacherAttendance />
@@ -192,8 +196,6 @@ const DOT: Record<AttendanceStatus, string> = {
 }
 /** Monday first (0 = Sunday, as Date.getDay). */
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
-const FIRST_MONTH = HISTORY_DAYS[0].slice(0, 7)
-const CURRENT_MONTH = TODAY_ISO.slice(0, 7)
 
 function shiftMonth(month: string, n: number) {
   const [y, m] = month.split('-').map(Number)
@@ -204,6 +206,9 @@ function shiftMonth(month: string, n: number) {
 function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance: { CL: number; SL: number; EL: number } }) {
   const t = useT('teacher')
   const c = useT('common')
+  // The demo's history, or (signed in) this academic year, up to this month.
+  const CURRENT_MONTH = attendanceToday().slice(0, 7)
+  const FIRST_MONTH = (isApiSource() ? yearStartOf(attendanceToday()) : HISTORY_DAYS[0]).slice(0, 7)
   const [month, setMonth] = useState(CURRENT_MONTH)
   const today = getStaffToday(staffId)
   // The biometric history, today's live check-in, and any manual entry the office made (Staff console → Attendance).
@@ -257,7 +262,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
                   ]
                     .filter(Boolean)
                     .join(' · ')
-                : t(iso > TODAY_ISO ? 'history.upcoming' : d.getDay() === 0 ? 'history.sunday' : 'history.noRecord', { date: formatDate(d) })
+                : t(iso > attendanceToday() ? 'history.upcoming' : d.getDay() === 0 ? 'history.sunday' : 'history.noRecord', { date: formatDate(d) })
               return (
                 <div
                   key={iso}
@@ -267,7 +272,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
                     'flex h-14 flex-col items-center justify-center gap-1.5 rounded-control text-sm tabular-nums',
                     d.getDay() === 0 && 'bg-paper2/70',
                     rec ? 'font-semibold text-ink' : 'text-ink3/70',
-                    iso === TODAY_ISO && 'ring-2 ring-role ring-inset',
+                    iso === attendanceToday() && 'ring-2 ring-role ring-inset',
                   )}
                 >
                   {i + 1}

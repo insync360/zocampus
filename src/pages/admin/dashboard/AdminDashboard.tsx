@@ -33,6 +33,8 @@ import { useServerSetup } from '@/lib/setupApi'
 import { FeeCollectionCard } from './FeeCollectionCard'
 import { NewSchoolBody, SetupBanner } from './SchoolStart'
 import { AdmissionsFunnel, FLUSH_TABLE, HeaderLink, RecentCirculars } from './Widgets'
+import { LoadGate } from '@/data/LoadGate'
+import { useOverviewLoader } from '@/data/attendance/office-loaders'
 
 /** Where each "Needs attention" alert lands in the console, with its filter. */
 const ALERT_ROUTE: Record<AttentionKind, string> = {
@@ -64,7 +66,18 @@ function registerStatus(r: SchoolRegisterRow): { variant: StatusKey; label: stri
 const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'warn' : 'neutral')
 
 /** /admin for the admin and the accountant: today across the whole school. */
-export default function AdminDashboard() {
+export default function AdminDashboardPage() {
+  // Prompt 14: today's registers and head counts from the API, the same source as /admin/attendance, so the "sections
+  // marked" count is the registers' (a role that can't read them sees none).
+  const loader = useOverviewLoader()
+  return (
+    <LoadGate loader={loader}>
+      <AdminDashboard />
+    </LoadGate>
+  )
+}
+
+function AdminDashboard() {
   const data = useLiveData()
   const navigate = useNavigate()
   const role = useSession((s) => s.currentRole)
@@ -256,7 +269,7 @@ export default function AdminDashboard() {
             module="att"
             label="Attendance today"
             value={pct(schoolStats.studentAttendance)}
-            sub={unmarked.length ? `${unmarked.length} ${unmarked.length === 1 ? 'section' : 'sections'} not marked` : 'All registers marked'}
+            sub={unmarked.length ? `${unmarked.length} ${unmarked.length === 1 ? 'section' : 'sections'} not marked` : registers.length ? 'All registers marked' : 'Registers not available'}
             onClick={go('/admin/attendance')}
           />
           <StatTileLight
@@ -275,7 +288,7 @@ export default function AdminDashboard() {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <SectionCard
             title="Attendance by class"
-            aside={`Morning register · ${marked.length} of ${registers.length} marked`}
+            aside={registers.length ? `Morning register · ${marked.length} of ${registers.length} marked` : 'Morning register · not available'}
             action={canMark && <HeaderLink to="/admin/attendance">Open registers</HeaderLink>}
           >
             <DataTable

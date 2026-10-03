@@ -16,6 +16,8 @@ import {
 import { useLiveData, useSession } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useTeacherStudentsLoader } from '@/data/people/loaders'
+import { combineLoaders } from '@/data/loader'
+import { useTeacherAttendanceLoader } from '@/data/attendance/office-loaders'
 import { useT } from '@/i18n'
 import { Avatar, EmptyState, MasterDetail, MasterListItem, PageHeader, StatusPill } from '@/components/app'
 import { Input } from '@/components/ui/input'
@@ -32,7 +34,8 @@ export default function TeacherStudents() {
 
 function LoadedStudentsPage() {
   const { id } = useParams()
-  const loader = useTeacherStudentsLoader(id)
+  // Prompt 14: her class's leave requests and this month's days, from the API.
+  const loader = combineLoaders(useTeacherStudentsLoader(id), useTeacherAttendanceLoader())
   return (
     <LoadGate loader={loader}>
       <StudentsPage />

@@ -15,6 +15,9 @@ import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { seedId } from '../../db/seed/ids'
 import { takesPeriod } from '../../attendance/teaching'
+import { approvedLeave } from '../../attendance/leave'
+import { overviewOn } from '../../attendance/office'
+import { sectionsMarked } from '@shared/attendance-office'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
 import { isUuid } from '../../lib/uuid'
@@ -29,11 +32,12 @@ const NOW = new Date('2026-10-03T04:30:00.000Z')
 
 const AARAMBH_COUNTS = {
   academic_years: 3,
-  classes: 4,
+  classes: 10, // classes 1–10 (the sample sections are in 6, 8, 9 and 10; Prompt 14 adds the rest of the school)
   subjects: 10,
   bell_periods: 8,
   staff: 36,
-  sections: 4,
+  // The four sample sections, and the rest of the school on paper (Prompt 14: they take head counts).
+  sections: 32,
   students: 160,
   guardians: 299,
   student_guardians: 306, // every guardian link in the mock (most children have two; siblings share parents)
@@ -46,12 +50,18 @@ const AARAMBH_COUNTS = {
   // and P3 8-A today; one mark per student per register.
   attendance_registers: 246,
   attendance_marks: 9840,
+  // Prompt 14: today's head counts (every section on paper but 9-C and 3-B), four earlier corrections, three leave
+  // requests (Rahul's two, Kiara's), and 61 days of check-ins for 36 staff.
+  section_headcounts: 26,
+  attendance_corrections: 4,
+  student_leave_requests: 3,
+  staff_attendance: 2196,
 }
 
 async function tableCounts(schoolId: string) {
   const { rows } = await db.pool.query(
     `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
-       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','audit_log']) AS t`,
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','audit_log']) AS t`,
     [schoolId],
   )
   return Object.fromEntries(rows.map((r) => [r.t, r.n]))
@@ -183,6 +193,41 @@ describe('db:seed', () => {
     })
   })
 
+  it("carries the office's day and the families' leave (Prompt 14): 30 of 32 sections marked, Rahul, Kiara, Priya", async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const overview = await withSchool(app(), schoolId, (scope) => overviewOn(scope, '2026-09-10'))
+    expect(sectionsMarked(overview.sections)).toEqual({ marked: 30, total: 32 })
+    expect(overview.sections.filter((s) => !s.morning && !s.headcount).map((s) => s.section.label)).toEqual([
+      '3-B',
+      '9-C',
+    ])
+    // Ananya is absent today; the three 10-A streak students too.
+    expect(overview.absentees.map((a) => a.student.firstName)).toContain('Ananya')
+    await withSchool(app(), schoolId, async (scope) => {
+      const { rows } = await scope.tx.execute<{ name: string; from: string; status: string; by: string | null }>(sql`
+        SELECT s.first_name AS name, l.from_date::text AS from, l.status, l.decided_by_name AS by
+          FROM student_leave_requests l JOIN students s ON s.id = l.student_id ORDER BY l.from_date`)
+      expect(rows).toEqual([
+        { name: 'Rahul', from: '2026-08-12', status: 'pending', by: null },
+        { name: 'Rahul', from: '2026-08-27', status: 'approved', by: 'Priya Sharma' },
+        { name: 'Kiara', from: '2026-09-10', status: 'approved', by: 'Priya Sharma' },
+      ])
+      // Kiara's approved leave pre-fills Priya's period registers today (ATT-2), from the database now.
+      const leave = await approvedLeave(scope, [seedId('aarambh', 'student:stu-10a-22')], '2026-09-10')
+      expect(leave).toEqual([
+        {
+          studentId: seedId('aarambh', 'student:stu-10a-22'),
+          reason: 'Family function',
+          note: 'Family wedding in Hubballi',
+        },
+      ])
+      const priya = await scope.tx.execute<{ status: string; check_in: string; source: string }>(sql`
+        SELECT a.status, to_char(a.check_in, 'HH24:MI') AS check_in, a.source FROM staff_attendance a
+          JOIN staff st ON st.id = a.staff_id WHERE st.name = 'Priya Sharma' AND a.attendance_date = '2026-09-10'`)
+      expect(priya.rows).toEqual([{ status: 'present', check_in: '08:21', source: 'app' }])
+    })
+  })
+
   it('is idempotent: a second run changes no counts and adds only its audit entry', async () => {
     const schoolId = schoolIdFor('aarambh')
     const before = await tableCounts(schoolId)
@@ -270,6 +315,9 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
       attendance_registers: 1,
       attendance_marks: 1,
       attendance_corrections: 1,
+      section_headcounts: 1,
+      student_leave_requests: 1,
+      staff_attendance: 1,
     })
     // Import history goes with the people it created: no batch is left that an undo could act on.
     for (const table of [
@@ -282,6 +330,9 @@ describe('reset covers every school table (found missing in Prompt 11)', () => {
       'attendance_registers',
       'attendance_marks',
       'attendance_corrections',
+      'section_headcounts',
+      'student_leave_requests',
+      'staff_attendance',
     ]) {
       const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE school_id = $1`, [schoolId])
       expect(rows[0].n, table).toBe(0)

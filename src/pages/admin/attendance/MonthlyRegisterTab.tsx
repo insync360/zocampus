@@ -3,15 +3,19 @@ import { useNavigate } from 'react-router-dom'
 import { FileSpreadsheet, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { fullName, getStudentsBySection, HISTORY_DAYS, schoolSections, sectionLabel, TODAY_ISO } from '@/mock'
+import { fullName, getRegisterSections, HISTORY_DAYS, sectionLabel } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { isApiSource } from '@/data/source'
+import { useSectionMonthLoader, yearStartOf } from '@/data/attendance/office-loaders'
+import { attendanceToday } from '@/data/attendance/today'
 import { EmptyState, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { buildRegisterGrid, CELL, isSunday, LEGEND } from './registerGrid'
 
-const FIRST_MONTH = HISTORY_DAYS[0].slice(0, 7)
-const THIS_MONTH = TODAY_ISO.slice(0, 7)
+/** The register's months: the demo's history (or, signed in, the academic year) up to this month. */
+const firstMonth = () => (isApiSource() ? yearStartOf(attendanceToday()) : HISTORY_DAYS[0]).slice(0, 7)
 function monthsBetween(from: string, to: string) {
   const out: string[] = []
   const [y, m] = from.split('-').map(Number)
@@ -27,17 +31,17 @@ function monthsBetween(from: string, to: string) {
 export function MonthlyRegisterTab() {
   useLiveData()
   const navigate = useNavigate()
+  const today = attendanceToday()
+  const thisMonth = today.slice(0, 7)
   // Highest class first, so the register opens on 10-A.
-  const withStudents = schoolSections
-    .filter((s) => getStudentsBySection(s.id).length > 0)
-    .sort((a, b) => Number(b.className) - Number(a.className) || a.sectionName.localeCompare(b.sectionName))
-  const [sectionId, setSectionId] = useState(withStudents[0]?.id ?? 'sec-10a')
-  const [month, setMonth] = useState(THIS_MONTH)
-  const roster = getStudentsBySection(sectionId)
+  const withStudents = getRegisterSections()
+  const [sectionId, setSectionId] = useState(withStudents[0]?.id ?? '')
+  const [month, setMonth] = useState(thisMonth)
+  const loader = useSectionMonthLoader(sectionId, month)
   const label = sectionLabel(sectionId)
 
   // The same grid the print view renders (/print/register/:sectionId/:month).
-  const { days, grid, daily, schoolDay } = buildRegisterGrid(sectionId, month)
+  const { roster, days, grid, daily, schoolDay } = buildRegisterGrid(sectionId, month)
 
   return (
     <div className="flex flex-col gap-4">
@@ -50,7 +54,7 @@ export function MonthlyRegisterTab() {
           <SelectContent>
             {withStudents.map((s) => (
               <SelectItem key={s.id} value={s.id}>
-                {s.className}-{s.sectionName}
+                {s.label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -61,7 +65,7 @@ export function MonthlyRegisterTab() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {monthsBetween(FIRST_MONTH, THIS_MONTH).map((mo) => (
+            {monthsBetween(firstMonth(), thisMonth).map((mo) => (
               <SelectItem key={mo} value={mo}>
                 {formatMonthYear(mo)}
               </SelectItem>
@@ -80,6 +84,7 @@ export function MonthlyRegisterTab() {
         </div>
       </div>
 
+      <LoadGate loader={loader}>
       {roster.length === 0 ? (
         <EmptyState
           module="att"
@@ -104,7 +109,7 @@ export function MonthlyRegisterTab() {
                       className={cn(
                         'sticky top-0 z-20 w-8 min-w-8 px-0 py-2 text-center font-semibold shadow-[inset_0_-1px_0_var(--color-line)]',
                         isSunday(iso) ? 'bg-line/70 text-ink3' : 'bg-paper2 text-ink2',
-                        iso === TODAY_ISO && 'text-role',
+                        iso === today && 'text-role',
                       )}
                     >
                       <span className="block tabular-nums">{Number(iso.slice(8))}</span>
@@ -128,7 +133,7 @@ export function MonthlyRegisterTab() {
                     {g.codes.map((c, i) => (
                       <td
                         key={days[i]}
-                        className={cn('h-8 px-0 text-center shadow-[inset_0_-1px_0_var(--color-line)]', isSunday(days[i]) ? 'bg-line/40' : c ? CELL[c] : '', days[i] === TODAY_ISO && 'ring-1 ring-role/40 ring-inset')}
+                        className={cn('h-8 px-0 text-center shadow-[inset_0_-1px_0_var(--color-line)]', isSunday(days[i]) ? 'bg-line/40' : c ? CELL[c] : '', days[i] === today && 'ring-1 ring-role/40 ring-inset')}
                       >
                         {c}
                       </td>
@@ -173,6 +178,7 @@ export function MonthlyRegisterTab() {
           </ul>
         </>
       )}
+      </LoadGate>
     </div>
   )
 }

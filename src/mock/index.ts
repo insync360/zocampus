@@ -40,6 +40,19 @@ import {
 } from '@/data/attendance/read'
 import { attendanceToday } from '@/data/attendance/today'
 import {
+  cachedCorrections as cachedOfficeCorrections,
+  cachedDailyAttendance,
+  cachedDailyRecord,
+  cachedLeaveOf,
+  cachedMonthRoster,
+  cachedOverview,
+  cachedStaffDay,
+  cachedStaffDays,
+  daysKnown,
+  staffDayKnown,
+  staffDaysKnown,
+} from '@/data/attendance/office-read'
+import {
   cachedFreeTeachers,
   cachedTimetableSection,
   cachedTimetableSections,
@@ -539,6 +552,9 @@ export const subjectShort = (id: string) => {
  * morning one, a later period overrides an earlier one). So a period absence reaches the parent.
  */
 export function getDailyRecord(studentId: string, date: string): AttendanceRecord | undefined {
+  // Prompt 14: in an API session the days come from the API (the same rule, applied by the server); the demo school
+  // falls back to the mock for students not loaded, any other school never does.
+  if (api() && (daysKnown(studentId) || !demoFallback())) return cachedDailyRecord(studentId, date)
   return live()
     .attendance.filter((r) => r.studentId === studentId && r.date === date)
     .sort((a, b) => (a.period ?? 0) - (b.period ?? 0))
@@ -547,6 +563,7 @@ export function getDailyRecord(studentId: string, date: string): AttendanceRecor
 
 /** One record per day (the latest register that day), oldest first. month = "2026-09", or "" for all. */
 export function getDailyAttendance(studentId: string, month: string): AttendanceRecord[] {
+  if (api() && (daysKnown(studentId) || !demoFallback())) return cachedDailyAttendance(studentId, month)
   const byDate = new Map<string, AttendanceRecord>()
   for (const r of live().attendance) {
     if (r.studentId !== studentId || !r.date.startsWith(month)) continue
@@ -558,7 +575,20 @@ export function getDailyAttendance(studentId: string, month: string): Attendance
 
 /** Today's attendance for a student (latest register today), if marked. */
 export function getTodayAttendance(studentId: string): AttendanceRecord | undefined {
-  return getDailyRecord(studentId, TODAY_ISO)
+  const today = attendanceToday()
+  // A screen that loaded today's overview but not the student's days (the principal's People): the overview's
+  // absentees say who is absent today, in the same daily view.
+  if (api() && !daysKnown(studentId)) {
+    const overview = cachedOverview(today)
+    const absent = overview?.absentees.find((a) => a.studentId === studentId)
+    if (absent) return { id: `day-${studentId}-${today}`, studentId, date: today, status: 'absent', ...(absent.period ? { period: absent.period } : {}) }
+    // Not absent in a section whose morning register is in: present (late or a half day show once the days load).
+    const sectionId = getStudent(studentId)?.sectionId
+    const day = overview?.sections.find((s) => s.sectionId === sectionId)?.morning
+    if (overview && day) return { id: `day-${studentId}-${today}`, studentId, date: today, status: 'present', markedAt: day.markedAt }
+    if (overview || !demoFallback()) return undefined
+  }
+  return getDailyRecord(studentId, today)
 }
 
 /** Whether a notice is addressed to this student's parents, judged from its audience. */
@@ -621,6 +651,8 @@ export function getLatestExamMarks(studentId: string) {
 }
 
 export function getStudentLeaves(studentId: string): StudentLeaveRequest[] {
+  // Prompt 14: student leave is on the API (the demo's requests are seeded), so an API session reads only the cache.
+  if (api()) return cachedLeaveOf(studentId)
   return live().studentLeaves.filter((l) => l.studentId === studentId)
 }
 
@@ -774,13 +806,12 @@ export function getCorrections(sectionId: string, date: string, period?: number)
 }
 
 /**
- * Approved leave (parent request) covering a date for a student. Student leave is still on the mock store until
- * Prompt 14: an API session takes what the API reported with the register, then (demo school only) the mock's.
+ * Approved leave (parent request) covering a date for a student. An API session takes what the API reported with the
+ * register, then the requests loaded (Prompt 14); never the mock's.
  */
 export function getApprovedLeave(studentId: string, date: string = attendanceToday()): Pick<StudentLeaveRequest, 'reason' | 'note'> | undefined {
   if (api()) {
-    const reported = cachedApprovedLeave(studentId, date)
-    if (reported || !demoFallback()) return reported
+    return cachedApprovedLeave(studentId, date) ?? cachedLeaveOf(studentId).find((l) => l.status === 'approved' && l.from <= date && date <= l.to)
   }
   return live().studentLeaves.find((l) => l.studentId === studentId && l.status === 'approved' && l.from <= date && date <= l.to)
 }
@@ -828,6 +859,11 @@ export function getRegisterSummaries(sectionIds: string[], fromDate: string): Re
 
 /** Today's check-in record for a staff member. */
 export function getStaffToday(staffId: string) {
+  // Prompt 14: check-ins are on the API; the demo school falls back to the mock for a day not loaded.
+  if (api()) {
+    const today = attendanceToday()
+    if (staffDayKnown(staffId, today) || !demoFallback()) return cachedStaffDay(staffId, today)
+  }
   return live().staffToday.find((r) => r.staffId === staffId)
 }
 
@@ -1617,13 +1653,83 @@ export interface SchoolRegisterRow {
   markedAt?: string
   /** Display name of whoever submitted it. */
   markedBy?: string
+  /** The section's students are on School OS (marked by name); otherwise it takes a head count. */
+  onSchoolOs?: boolean
+}
+
+/** Sections on the console's Today from the API (Prompt 14): the morning register, else the head count. */
+function apiSchoolRegisters(): SchoolRegisterRow[] | undefined {
+  const overview = cachedOverview(attendanceToday())
+  if (overview === undefined) return demoFallback() ? undefined : []
+  return (overview?.sections ?? []).map((s) => {
+    const base = { sectionId: s.sectionId, label: s.label, classTeacher: s.classTeacher, classTeacherId: s.classTeacherId, onSchoolOs: s.enrolled > 0 }
+    const day = s.morning ?? s.headcount
+    return day ? { ...base, total: day.total, present: day.present, markedAt: day.markedAt, markedBy: day.markedBy } : { ...base, total: s.enrolled }
+  })
+}
+
+/** The strength of a section still on paper (a head count's class size): its last count, or the demo's fixture. */
+export function getSectionStrength(sectionId: string): number | undefined {
+  if (api()) {
+    const section = cachedOverview(attendanceToday())?.sections.find((s) => s.sectionId === sectionId)
+    const known = section?.headcount?.total ?? section?.lastTotal
+    if (known || !demoFallback()) return known
+  }
+  return schoolSections.find((s) => s.id === sectionId)?.strength
+}
+
+/** Sections whose students are on School OS (the monthly register's choice), highest class first. */
+export function getRegisterSections(): { id: string; label: string }[] {
+  const byClass = (a: { className: string; sectionName: string }, b: { className: string; sectionName: string }) =>
+    Number(b.className) - Number(a.className) || a.sectionName.localeCompare(b.sectionName)
+  if (api()) {
+    const overview = cachedOverview(attendanceToday())
+    if (overview !== undefined || !demoFallback()) {
+      return (overview?.sections ?? []).filter((s) => s.enrolled > 0).sort(byClass).map((s) => ({ id: s.sectionId, label: s.label }))
+    }
+  }
+  return schoolSections
+    .filter((s) => getStudentsBySection(s.id).length > 0)
+    .sort(byClass)
+    .map((s) => ({ id: s.id, label: `${s.className}-${s.sectionName}` }))
+}
+
+/** A student the API listed but the people cache doesn't hold (a roster or an absentee): enough to show a name. */
+function listedStudent(r: { id: string; admissionNo?: string; firstName: string; lastName: string; rollNo: number }, sectionId: string): Student {
+  return {
+    id: r.id,
+    admissionNo: r.admissionNo ?? '',
+    firstName: r.firstName,
+    lastName: r.lastName,
+    sectionId,
+    rollNo: r.rollNo,
+    dob: '',
+    gender: 'O' as Student['gender'],
+    house: '',
+    guardianIds: [],
+    siblingIds: [],
+    apaarId: '',
+    attendancePct: 0,
+    feeStatus: 'due' as const,
+  }
+}
+
+/** The monthly register's students, in roll order: the API's roster for that month, else the section's students. */
+export function getMonthRoster(sectionId: string, month: string): Student[] {
+  const roster = api() ? cachedMonthRoster(sectionId, month) : undefined
+  if (!roster) return api() && !demoFallback() ? [] : getStudentsBySection(sectionId)
+  return roster.map((r) => getStudent(r.id) ?? listedStudent(r, sectionId))
 }
 
 /** Today's morning register for every section in the school, in class order. The sample sections read the live store. */
 export function getSchoolRegisters(): SchoolRegisterRow[] {
+  if (api()) {
+    const rows = apiSchoolRegisters()
+    if (rows) return rows
+  }
   const headcounts = live().sectionHeadcounts.filter((h) => h.date === TODAY_ISO)
   return schoolSections.map((s) => {
-    const base = { sectionId: s.id, label: `${s.className}-${s.sectionName}`, classTeacher: s.classTeacher, classTeacherId: s.classTeacherId }
+    const base = { sectionId: s.id, label: `${s.className}-${s.sectionName}`, classTeacher: s.classTeacher, classTeacherId: s.classTeacherId, onSchoolOs: s.sample || getStudentsBySection(s.id).length > 0 }
     // A register marked on School OS (sample sections, or students imported / admitted this session).
     const reg = getPeriodRegister(s.id)
     if (reg) {
@@ -1640,6 +1746,15 @@ export function getSchoolRegisters(): SchoolRegisterRow[] {
 
 /** Students absent today in the daily view (their latest register today), in section and roll order. */
 export function getTodayAbsentees(): { student: Student; period?: number }[] {
+  if (api()) {
+    const overview = cachedOverview(attendanceToday())
+    if (overview !== undefined || !demoFallback()) {
+      return (overview?.absentees ?? []).map((a) => ({
+        student: getStudent(a.studentId) ?? listedStudent({ ...a, id: a.studentId }, a.sectionId),
+        period: a.period,
+      }))
+    }
+  }
   const latest = new Map<string, AttendanceRecord>()
   for (const r of live().attendance) {
     if (r.date !== TODAY_ISO) continue
@@ -1667,6 +1782,8 @@ export interface CorrectionRow {
   /** Display name */
   by: string
   at: string
+  /** The student's name as the API recorded it (they may not be among the caller's people). */
+  studentName?: string
 }
 
 /**
@@ -1674,6 +1791,11 @@ export interface CorrectionRow {
  * corrections from the Mark attendance screen that have no per-student detail. Newest first.
  */
 export function getAllAttendanceCorrections(): CorrectionRow[] {
+  // Prompt 14: the API's corrections, one row per student changed; the demo falls back to the mock until they load.
+  if (api()) {
+    const rows = cachedOfficeCorrections()
+    if (rows || !demoFallback()) return rows ?? []
+  }
   const { attendanceAudit, attendanceCorrections, students } = live()
   const sectionOf = new Map(students.map((s) => [s.id, s.sectionId]))
   const perStudent: CorrectionRow[] = attendanceAudit.map((a) => ({ ...a, sectionId: sectionOf.get(a.studentId) ?? '' }))
@@ -1983,6 +2105,11 @@ export function getStaffObservations(staffId: string) {
 
 /** Manual attendance entries for a staff member, newest first. */
 export function getStaffAttendanceEntries(staffId: string): StaffAttendanceEntry[] {
+  if (api() && (staffDaysKnown(staffId) || staffDayKnown(staffId, attendanceToday()) || !demoFallback())) {
+    return cachedStaffDays(staffId, '')
+      .flatMap((d) => (d.manual ? [d.manual] : []))
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }
   return live()
     .staffAttendanceEntries.filter((e) => e.staffId === staffId)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -1993,6 +2120,7 @@ export function getStaffAttendanceEntries(staffId: string): StaffAttendanceEntry
  * month = "2026-09", or "" for all. Oldest first.
  */
 export function getStaffAttendanceDays(staffId: string, month = ''): (ConsoleStaffAttendance & { manual?: StaffAttendanceEntry })[] {
+  if (api() && (staffDaysKnown(staffId) || !demoFallback())) return cachedStaffDays(staffId, month)
   const byDate = new Map<string, ConsoleStaffAttendance & { manual?: StaffAttendanceEntry }>()
   for (const r of consoleStaffDays) if (r.staffId === staffId && r.date !== TODAY_ISO && r.date.startsWith(month)) byDate.set(r.date, r)
   const today = getStaffToday(staffId)
@@ -2973,7 +3101,8 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   }
 
   // Inspection pack: the registers an inspector asks for, as they stand today.
-  const unmarked = getSchoolRegisters().filter((r) => r.present == null)
+  const registers = getSchoolRegisters()
+  const unmarked = registers.filter((r) => r.present == null)
   const closed = getDayClosing(TODAY_ISO)
   const overdue = getOverdueLoans()
   const season = getSeasonTotals()
@@ -2981,7 +3110,9 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   return [
     unmarked.length
       ? opsCheck('attendance', 'Attendance registers', 'missing', `Today's register not marked in ${unmarked.map((r) => r.label).join(' and ')}`, { label: 'Fix', to: '/admin/attendance?filter=unmarked' })
-      : opsCheck('attendance', 'Attendance registers', 'complete', `All ${schoolSections.length} registers marked today`),
+      : registers.length
+        ? opsCheck('attendance', 'Attendance registers', 'complete', `All ${registers.length} registers marked today`)
+        : opsCheck('attendance', 'Attendance registers', 'attention', "Today's registers haven't loaded. Open Attendance to check them.", { label: 'Open', to: '/admin/attendance' }),
     closed
       ? opsCheck('daybook', 'Fee receipts and day book', 'complete', "Today's counter is closed")
       : opsCheck('daybook', 'Fee receipts and day book', 'attention', "Today's counter isn't closed yet, so the day book ends yesterday", { label: 'Close the day', to: '/admin/fees?tab=day-end' }),

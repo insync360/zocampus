@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
-import { getDailyAttendance, getHoliday, getStudentLeaves, TODAY_ISO, type AttendanceRecord, type StudentLeaveRequest } from '@/mock'
+import { getDailyAttendance, getHoliday, getStudentLeaves, type AttendanceRecord, type StudentLeaveRequest } from '@/mock'
+import { attendanceToday } from '@/data/attendance/today'
 import { useT, type CommonKey } from '@/i18n'
 import { EmptyState, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -195,8 +196,9 @@ function DayCell({ iso, record, leave, holiday, open, onOpenChange, onAddReason 
   const reasonLabel = useLeaveReasonLabel()
   const d = parseISODate(iso)
   const sunday = d.getDay() === 0
-  const future = iso > TODAY_ISO
-  const isToday = iso === TODAY_ISO
+  const today = attendanceToday()
+  const future = iso > today
+  const isToday = iso === today
   const kind: DayKind | undefined = future ? undefined : record ? kindOf(record, leave) : holiday ? 'holiday' : undefined
   const base = 'flex h-16 flex-col items-center justify-center gap-1.5 rounded-control text-sm tabular-nums'
 

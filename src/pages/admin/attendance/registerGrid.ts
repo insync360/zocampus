@@ -1,5 +1,6 @@
 import { parseISODate as parse } from '@/lib/format'
-import { attendancePctOf, getApprovedLeave, getDailyAttendance, getHoliday, getStudentsBySection, TODAY_ISO, type AttendanceStatus, type Student } from '@/mock'
+import { attendancePctOf, getApprovedLeave, getDailyAttendance, getHoliday, getMonthRoster, type AttendanceStatus, type Student } from '@/mock'
+import { attendanceToday } from '@/data/attendance/today'
 
 export type Code = 'P' | 'A' | 'L' | 'H' | 'HD' | 'LV'
 
@@ -41,7 +42,9 @@ export interface RegisterRow {
  * with holidays and Sundays marked. Shared by the console's Monthly register tab and /print/register/:sectionId/:month.
  */
 export function buildRegisterGrid(sectionId: string, month: string) {
-  const roster = getStudentsBySection(sectionId)
+  // The month's roster (Prompt 14: from the API in a signed-in session, so a student who left mid-month stays).
+  const roster = getMonthRoster(sectionId, month)
+  const today = attendanceToday()
   const [y, m] = month.split('-').map(Number)
   const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)
 
@@ -50,7 +53,7 @@ export function buildRegisterGrid(sectionId: string, month: string) {
     const codes = days.map((iso): Code | '' => {
       const r = byDate.get(iso)
       if (r) return (r.status === 'absent' || r.status === 'leave') && getApprovedLeave(s.id, iso) ? 'LV' : CODE[r.status]
-      if (iso > TODAY_ISO || isSunday(iso)) return ''
+      if (iso > today || isSunday(iso)) return ''
       return getHoliday(iso) ? 'H' : ''
     })
     const records = [...byDate.values()]

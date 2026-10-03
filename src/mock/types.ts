@@ -172,6 +172,8 @@ export interface StudentLeaveRequest {
   appliedOn: ISODate
   /** Guardian id */
   appliedBy: string
+  /** The applicant's name as recorded (API requests, Prompt 14). */
+  appliedByName?: string
 }
 
 /** A class teacher's remarks for one student in one monthly report. */
@@ -201,6 +203,8 @@ export interface StaffAttendance {
   status: AttendanceStatus
   checkIn?: string
   checkOut?: string
+  /** Where the day came from (API records, Prompt 14): the person's app, a device, or the office's manual entry. */
+  source?: 'app' | 'device' | 'manual'
 }
 
 export type ChapterStatus = 'not_started' | 'in_progress' | 'completed'
