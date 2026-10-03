@@ -25,9 +25,15 @@ export const ERROR_STATUS = {
   totp_setup_required: 409,
   idempotency_in_progress: 409,
   idempotency_already_processed: 409,
+  // The school lifecycle and modules (Prompt 7).
+  transition_not_allowed: 409,
+  transition_blocked: 409,
+  module_unavailable: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
+  // A suspended or offboarded school is read-only for its people (Prompt 7).
+  school_suspended: 423,
   rate_limited: 429,
   account_locked: 429,
   internal_error: 500,
@@ -85,4 +91,15 @@ export function toErrorResponse(error: unknown): MappedError {
     return { status, body: { error: { code: codeForStatus(status), message: error.message } }, internal: false }
   }
   return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }
+}
+
+/** Postgres's code on an error or its cause (drizzle wraps driver errors). */
+export function pgCodeOf(error: unknown): string | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'string') return code
+    current = (current as { cause?: unknown }).cause
+  }
+  return undefined
 }

@@ -85,6 +85,9 @@ const kn: Translation<typeof en> = {
   'role.counsellor': 'ಸಲಹೆಗಾರರು',
   switchToRole: 'ಪಾತ್ರ ಬದಲಿಸಿ: {role}',
   roleSwitched: 'ಈಗಿನ ಪಾತ್ರ: {role}',
+
+  'suspended.title': 'ಈ ಶಾಲೆ ಸದ್ಯಕ್ಕೆ ನೋಡಲು ಮಾತ್ರ',
+  'suspended.body': 'ಶಾಲೆಯ School OS ಖಾತೆಯನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ. ನೀವು ಎಲ್ಲವನ್ನೂ ನೋಡಬಹುದು, ಆದರೆ ಖಾತೆ ಮತ್ತೆ ಆರಂಭವಾಗುವವರೆಗೆ ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲು ಆಗುವುದಿಲ್ಲ.',
 }
 
 export default kn

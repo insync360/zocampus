@@ -72,7 +72,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
   })
 
   it('treats only the reviewed tables as having a school_id but no school data', () => {
-    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual(['idempotency_keys', 'sessions', 'otp_challenges'])
+    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual(['idempotency_keys', 'sessions', 'otp_challenges', 'platform_audit'])
   })
 
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {

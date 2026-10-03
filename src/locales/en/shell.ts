@@ -86,4 +86,7 @@ export default {
   'role.counsellor': 'Counsellor',
   switchToRole: 'Switch to {role}',
   roleSwitched: 'Now working as: {role}',
+
+  'suspended.title': 'This school is read-only',
+  'suspended.body': "The school's School OS account is suspended. You can view everything, but changes can't be saved until it is resumed.",
 } satisfies Dict

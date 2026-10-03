@@ -150,6 +150,11 @@ export const platformAudit = pgTable('platform_audit', {
   entityId: uuid('entity_id'),
   detail: jsonb('detail').$type<Record<string, unknown>>(),
   requestId: text('request_id'),
+  // Migration 0006: which school a platform action was about, what changed and why.
+  schoolId: uuid('school_id'),
+  before: jsonb('before').$type<Record<string, unknown>>(),
+  after: jsonb('after').$type<Record<string, unknown>>(),
+  reason: text('reason'),
 })
 
 export const authSchema = {

@@ -36,6 +36,10 @@ export const NOT_SCHOOL_TABLES: Record<string, string> = {
   otp_challenges:
     'found by the HMAC of a phone or sign-in name before any school is known (school_id is NULL at the root address); ' +
     'holds no school data, only hashes; only src/auth/** reads it (auth-boundary.test.ts)',
+  platform_audit:
+    "the platform's own append-only log (0004, 0006): school_id says which school a platform action was about. " +
+    'app_user can never read it and may add only school-realm entries with school_id NULL (a RESTRICTIVE policy); ' +
+    'only platform_app reads it (leak.test.ts, lifecycle.test.ts)',
 }
 
 export async function schoolTables(admin: pg.Pool, schema: string): Promise<string[]> {
@@ -321,15 +325,18 @@ export async function schoolsTableGaps(admin: pg.Pool, schema: string): Promise<
   if (granted.join() !== 'select,update') problems.push(`schools: app_user may ${granted.join(', ')}`)
   const { rows: policies } = await admin.query<{
     policyname: string
+    permissive: string
     cmd: string
     qual: string | null
     with_check: string | null
   }>(
-    `SELECT policyname, cmd, qual, with_check FROM pg_policies
+    `SELECT policyname, permissive, cmd, qual, with_check FROM pg_policies
       WHERE schemaname = $1 AND tablename = 'schools' AND ('app_user' = ANY(roles) OR 'public' = ANY(roles))`,
     [schema],
   )
-  for (const p of policies) {
+  // Restrictive policies only narrow what a permissive one allows (0006's read-only rule), so only permissive ones
+  // must be limited to the school's own row.
+  for (const p of policies.filter((p) => p.permissive === 'PERMISSIVE')) {
     const ok =
       ['SELECT', 'UPDATE'].includes(p.cmd) &&
       [p.qual, p.with_check].every((q) => q === null || SCHOOL_ROW.test(q)) &&
@@ -392,11 +399,18 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   parent's school picker; shown to the person only after the code for that phone was verified).
  * - write_default_permissions(uuid,boolean,uuid): platform_app only. Writes the default permission table of one
  *   existing school (and, on reset, an audit entry); nothing else, and returns nothing (leak.test.ts tests it).
+ * - transition_school(uuid,text,text,uuid,text,text,timestamp with time zone): platform_app only (an enabled
+ *   owner). Moves one school along an allowed lifecycle transition under a row lock and writes its platform_audit
+ *   row; returns the school's new state, change time and go-live date only (lifecycle.test.ts tests it).
+ * - school_activity(timestamp with time zone,uuid): platform_app only. Per school: how many people had a session seen
+ *   since a time, and the last time; counts and times, never ids or token hashes (lifecycle.test.ts).
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
   'schools_for_phone(text)',
   'write_default_permissions(uuid,boolean,uuid)',
+  'transition_school(uuid,text,text,uuid,text,text,timestamp with time zone)',
+  'school_activity(timestamp with time zone,uuid)',
 ])
 
 /**

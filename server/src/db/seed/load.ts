@@ -65,11 +65,20 @@ export async function loadSchool(
         city: s.city ?? null,
         state: s.state ?? null,
         gstin: s.gstin ?? null,
+        isDemo: s.isDemo ?? false,
+        plan: s.plan ?? null,
+        monthlyPricePaise: s.monthlyPricePaise ?? null,
+        goLiveOn: s.goLiveOn ?? null,
       })
       .onConflictDoUpdate({
         target: t.schools.id,
+        // The lifecycle state and the demo flag are set when the school is created and never by a re-seed: the
+        // lifecycle moves only through transition_school (migration 0006), and platform_app can't change is_demo. A
+        // re-seed fills a missing plan or price but never overwrites one (the plan is the platform's to change).
         set: {
-          ...incoming(t.schools, ['name', 'subdomain', 'lifecycleState', 'board', 'address', 'city', 'state', 'gstin']),
+          ...incoming(t.schools, ['name', 'subdomain', 'board', 'address', 'city', 'state', 'gstin']),
+          plan: sql`coalesce(${t.schools.plan}, excluded.plan)`,
+          monthlyPricePaise: sql`coalesce(${t.schools.monthlyPricePaise}, excluded.monthly_price_paise)`,
           // A reset also forgets the school's own settings.
           ...(reset ? { settings: {} } : {}),
         },

@@ -107,7 +107,7 @@ tunnel (TLS is still verified against `DB_HOST`). `scripts/deploy/migrate-remote
 | `GET /api/health/ready` | **Readiness.** `200 {"status":"ok","checks":{"database":"ok","migrations":"ok","jobs":"ok"}}` when the database answers, every migration in this build is applied (and none was edited) and the job queue runs; otherwise `503` with `status: "unavailable"` and the failing checks as `fail`. Only ok/fail is public; details (which migration, the database error) are logged. Cached for 5 s; the checks run on their own one-connection pool with 2 s timeouts |
 | `GET /api/version`      | `{ release, startedAt }`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `/api/v1/*`             | the school API: sign-in (`/api/v1/auth/*`, `/api/v1/me`; see "Sign-in"); the modules from Prompt 9                                                                                                                                                                                                                                                                                                                                                                 |
-| `/api/platform/*`       | the platform console API: the team's sign-in (`/api/platform/auth/*`, `/api/platform/me`); the console from Prompt 7                                                                                                                                                                                                                                                                                                                                               |
+| `/api/platform/*`       | the platform console API: the team's sign-in (`/api/platform/auth/*`, `/api/platform/me`) and the console (Prompt 7; see "The platform console and the school lifecycle")                                                                                                                                                                                                                                                                                          |
 | `/api/dev/outbox`       | **development and tests only** (not mounted in production): the codes and invite links the log sender "sent". `GET ?to=+91...`; `DELETE` empties it                                                                                                                                                                                                                                                                                                                |
 
 Anything else is a typed `404`.
@@ -232,7 +232,9 @@ over the rest of the event (`beforeSend`).
   (`user:<id>@<school>`, so the primary key `(scope, key)` includes it): a user who belongs to two schools gets
   separate key spaces. The table has no RLS (rows are found by scope and key before a school is known), so the leak suite lists it
   in `NOT_SCHOOL_TABLES`, a pinned list of reviewed exceptions. **0005_permissions** adds the permission tables and
-  `audit_log.entity_key` (see "Permissions and the audit log").
+  `audit_log.entity_key` (see "Permissions and the audit log"). **0006_platform** adds the platform's columns on
+  `schools`, `platform_audit.school_id/before/after/reason`, `transition_school`, the read-only policies and the v1.1
+  module rule (see "The platform console and the school lifecycle").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -262,11 +264,11 @@ over the rest of the event (`beforeSend`).
 
 ## Database roles
 
-| Role           | Used by                                                                    | Can                                                                                                                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `migrator`     | migrations (locally the superuser acts as it; on AWS it signs in with IAM) | owns every table, function and type; runs migrations' DDL (`SET LOCAL ROLE migrator`). Has an all-rows policy on every school table, so data migrations and dumps see every school (as the owner it could drop any policy anyway). Not a superuser, no `BYPASSRLS` |
-| `app_user`     | the API and jobs (`DATABASE_URL`)                                          | DML on school tables, always through RLS; only `SELECT` and `INSERT` on `audit_log`; its own school's profile; DML on `idempotency_keys`, `rate_limit_counters` and pg-boss's tables; `SELECT` on `schema_migrations` (readiness). No DDL anywhere                 |
-| `platform_app` | `/api/platform/*` (`PLATFORM_DATABASE_URL`)                                | `SELECT` on every school table across schools; creates `schools` and updates their profile, subdomain and lifecycle (never `id` or `created_at`); adds `audit_log` entries marked `actor_type = 'platform'`. No other writes to school data                        |
+| Role           | Used by                                                                    | Can                                                                                                                                                                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `migrator`     | migrations (locally the superuser acts as it; on AWS it signs in with IAM) | owns every table, function and type; runs migrations' DDL (`SET LOCAL ROLE migrator`). Has an all-rows policy on every school table, so data migrations and dumps see every school (as the owner it could drop any policy anyway). Not a superuser, no `BYPASSRLS`                                                    |
+| `app_user`     | the API and jobs (`DATABASE_URL`)                                          | DML on school tables, always through RLS; only `SELECT` and `INSERT` on `audit_log`; its own school's profile; DML on `idempotency_keys`, `rate_limit_counters` and pg-boss's tables; `SELECT` on `schema_migrations` (readiness). No DDL anywhere                                                                    |
+| `platform_app` | `/api/platform/*` (`PLATFORM_DATABASE_URL`)                                | `SELECT` on every school table across schools; creates `schools` and updates their profile, subdomain, plan and price (never `id`, `created_at`, `is_demo` or the lifecycle, which moves only through `transition_school`); adds `audit_log` entries marked `actor_type = 'platform'`. No other writes to school data |
 
 Migration 0002 creates the three roles if they don't exist (roles are cluster-wide), refuses to continue if any of
 them is a superuser or has `BYPASSRLS`, and grants `rds_iam` to each only when that role exists (on RDS, not
@@ -311,7 +313,7 @@ which only `withSchool` creates. In the database, row-level security does the re
   so we rely on DDL going only through reviewed migrations, which are themselves recorded in `schema_migrations`.
 - **Views and `SECURITY DEFINER`:** both run with their owner's rights and so skip RLS. Views must be created
   `WITH (security_invoker = true)`; materialized views must never be readable by `app_user` or `platform_app`; a
-  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite: `school_by_subdomain(text)` and `schools_for_phone(text)`, see
+  `SECURITY DEFINER` function they can call must be on `SECURITY_DEFINER_ALLOWLIST` (in the leak suite: `school_by_subdomain(text)`, `schools_for_phone(text)`, `write_default_permissions`, and Prompt 7's `transition_school` and `school_activity`, see
   "Sign-in")
   and set its own `search_path`. The leak suite fails on anything else, in the app schema and the jobs schema.
 - Sections belong to an academic year (`sections.academic_year_id`; next year's 10-A is a new row), and an enrolment
@@ -589,12 +591,72 @@ API in Prompt 9. The app's principal has no sections or children (`/me` doesn't 
 `useCan(action, record)` for a scoped role fails closed (hides); use role-level checks to hide controls and leave
 records to the API.
 
+## The platform console and the school lifecycle (Prompt 7; PRD PLAT-2, PLAT-3, PLAT-8, PLAT-9)
+
+**The state machine** is `shared/lifecycle.ts`: Draft → Setup → UAT → Handover → Live, Live ⇄ Suspended, and any
+state but Offboarded → Offboarded (final). UAT → Setup and Handover → UAT are allowed back-steps: before go-live
+nothing irreversible has happened (whitelisted messages, test-mode payments), so a school that finds a data problem in
+UAT can go back and fix it; once Live it can only be suspended or offboarded. Checks, from facts the API loads:
+Draft → Setup needs the plan and monthly price; Setup → UAT and UAT → Handover need an enabled school admin and
+active students; Handover → Live needs the admin's handover sign-off (`handoverSignedAt`), which nothing records until
+Prompt 11, so the console shows that reason. Suspend needs a reason; Offboard a reason and the subdomain typed again.
+The demo school is a permanent tenant (PLAT-8): it can never be offboarded (`LC004`); suspending it is reversible and
+allowed (the demo of read-only mode), but resume it before `db:seed` or a reset, which write as the school and fail
+while it is read-only. Only the `owner` role moves schools; `support` reads the console but gets 403 (the function
+checks the role too), and a disabled team member's open sessions stop at once.
+
+**One way to move a school:** `transition_school(school, expected state, new state, platform user, reason, request
+id, now)` (migration 0006), `SECURITY DEFINER`, `EXECUTE` for `platform_app` only, on the leak suite's allowlist.
+`platform_app` has no `UPDATE` on `lifecycle_state` any more. In one `withPlatform` transaction the API
+(`src/platform/schools.ts`) locks the school row (`FOR UPDATE`), loads the facts, checks with the shared rules, then
+calls the function, which locks the same row, refuses a stale expected state (`LC001` → 409 `conflict`), re-checks the
+pair against its SQL mirror of the state machine (`LC002`; `lifecycle.test.ts` compares all 49 pairs), requires the
+reason (`LC003`), stamps `lifecycle_changed_at` (and `go_live_on`, in IST, on Handover → Live only) from the API's
+injected clock (`now`) and writes the `platform_audit` row (`school.lifecycle_changed`, before/after state, reason). Concurrent moves serialise on the row
+lock. The timeline is that audit (no second history table that could disagree with it).
+
+**Read-only schools.** Suspended and offboarded schools take no writes from their people, twice:
+
+- the API: `readOnlyWhenSuspended()` (`src/http/read-only.ts`, installed on every `/api/v1` route after sign-in)
+  answers every POST/PUT/PATCH/DELETE with 423 `{ "error": { "code": "school_suspended" } }`, reading the state
+  fresh; only the sign-in and session routes in `SUSPENDED_ALLOWED_WRITES` are exempt (pinned in
+  `suspended.test.ts`, which also sends every other write route in the app's route table and expects 423);
+- the database: a RESTRICTIVE policy on every `app_user` write to every school table (`app_school_writable()`, one
+  primary-key lookup per statement) except `audit_log`; `enable_school_isolation` adds it to tables created later,
+  and `lifecycle.test.ts` fails if a writable school table lacks it.
+
+People still sign in to a suspended school (read-only, with a banner in the app); never to a Draft or Offboarded one.
+A parent who has signed in there before keeps working (no role row is written); one signing in for the first time while
+it is suspended gets 403 `school_unavailable`, since their parent role can't be recorded.
+`SchoolDirectory` caches a school's state for a minute per instance (the instance that moved it forgets it at once).
+
+**v1.1 modules** (admissions, operations = transport, library and gate, and Ask AI; `shared/modules.ts`) are off for
+every school except the demo school (`schools.is_demo`, exactly one: Aarambh, set by the seed and backfilled by 0006).
+A CHECK on `schools` keeps `settings.modules` from switching them on elsewhere, and `PUT /api/v1/settings/modules`
+refuses with 409 `module_unavailable`.
+
+| Endpoint                                     | Permission              | What                                                                                               |
+| -------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/school`                         | `signed_in`             | the school's state, `readOnly`, `isDemo`, `modules` (on) and `available` (the shell and Settings)  |
+| `PUT /api/v1/settings/modules`               | `settings.modules.edit` | `{ modules: { fin: false } }`; idempotent; audited as `settings.modules_changed`                   |
+| `GET /api/platform/schools`                  | `platform`              | `?q=&state=&page=&pageSize=`: state, plan, students, active users (7 days), last activity, go-live |
+| `GET /api/platform/schools/:id`              | `platform`              | overview, facts, transitions with blocking reasons, timeline, settings, staff accounts             |
+| `POST /api/platform/schools/:id/transitions` | `platform`              | `{ to, reason?, confirm? }`; idempotent; 409 `transition_blocked` with `details.reasons`           |
+| `GET /api/platform/audit`                    | `platform`              | `?school=&actor=&action=&realm=&from=&to=&limit=&cursor=`, newest first                            |
+
+`school_activity(since)` (`SECURITY DEFINER`, `platform_app` only) gives the list its active users and last activity
+from `sessions` as counts and times only. The console reads names and roles of a school's accounts through
+`src/auth/platform-directory.ts` (the identity tables stay sign-in's). `platform_audit` now has a `school_id`, so the
+leak suite lists it in `NOT_SCHOOL_TABLES`: `app_user` never reads it and may only add entries with `school_id` NULL.
+
 ## Seed: the demo school
 
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,
 306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections (of 2026-27),
-10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students), a second
-school to test leaks against. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the
+10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students, Draft with a ₹10,000
+monthly plan and no admin, so the console's Setup → UAT shows its reason), a second school to test leaks against.
+Aarambh is the demo school (`is_demo`). A re-seed never changes a school's lifecycle state or demo flag (both are set
+when the row is created); the lifecycle moves only through the console. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the
 `rds_iam` role exists). `npm run db:seed -- --demo-school-only` loads Aarambh alone and may run anywhere, staging and
 production included: the permanent demo tenant (PLAT-8). The data comes from `server/db/seed/aarambh.json`, which `npm run seed:export`
 (`scripts/seed/export-mock.ts`, run with tsx and the app's `@/` alias) exports from `src/mock`. The server never

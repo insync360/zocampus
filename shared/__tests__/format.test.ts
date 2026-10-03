@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { amountInWords, formatINR, formatINRShort } from '../format'
+import { amountInWords, formatINR, formatINRShort, formatRupeesFromPaise } from '../format'
 
 describe('formatINR', () => {
   it('groups in lakhs and crores', () => {
@@ -67,5 +67,19 @@ describe('amountInWords', () => {
 describe('ICU', () => {
   it('has Indian grouping (fails on a Node build without full ICU)', () => {
     expect(new Intl.NumberFormat('en-IN').format(100000)).toBe('1,00,000')
+  })
+})
+
+describe('formatRupeesFromPaise (money stored in paise, shown in whole rupees)', () => {
+  it('divides by 100 and formats like formatINR', () => {
+    expect(formatRupeesFromPaise(1_000_000)).toBe('₹10,000')
+    expect(formatRupeesFromPaise(62_000_000)).toBe('₹6,20,000')
+    expect(formatRupeesFromPaise(0)).toBe('₹0')
+  })
+
+  it('rounds to whole rupees (no paise decimals) and keeps the sign', () => {
+    expect(formatRupeesFromPaise(1_000_050)).toBe('₹10,001')
+    expect(formatRupeesFromPaise(999)).toBe('₹10')
+    expect(formatRupeesFromPaise(-1_000_000)).toBe('-₹10,000')
   })
 })

@@ -9,6 +9,7 @@
 // without a school. Results are cached per process for a minute.
 import type { Context } from 'hono'
 import { sql } from 'drizzle-orm'
+import { LIFECYCLE_STATES, signInAllowed } from '@shared/lifecycle'
 import type { Database } from '../db/pool'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
@@ -21,8 +22,11 @@ export interface SchoolInfo {
   lifecycleState: string
 }
 
-/** States in which people may sign in (a draft school isn't set up; a suspended or offboarded one is closed). */
-export const SIGN_IN_STATES = new Set(['setup', 'uat', 'handover', 'live'])
+/**
+ * States in which people may sign in (shared/lifecycle.ts signInAllowed): not in Draft (not set up) or Offboarded
+ * (closed). A suspended school still lets its people in, read-only (src/http/read-only.ts refuses the writes).
+ */
+export const SIGN_IN_STATES: ReadonlySet<string> = new Set<string>(LIFECYCLE_STATES.filter(signInAllowed))
 
 const RESERVED = new Set(['www', 'api', 'app', 'admin', 'platform', 'static', 'assets', 'mail', 'staging'])
 const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
@@ -75,6 +79,11 @@ export class SchoolDirectory {
     this.cache.set(subdomain, { at: nowMs, school })
     if (this.cache.size > 1_000) this.cache.delete(this.cache.keys().next().value!)
     return school
+  }
+
+  /** Drops one school from this process's cache (after its lifecycle changed); other instances catch up in a minute. */
+  forget(subdomain: string): void {
+    this.cache.delete(subdomain)
   }
 }
 
