@@ -42,7 +42,7 @@ function signInServer(subdomain = 'aarambh', role: 'parent' | 'admin' | 'teacher
     serverRole: role,
     school: { name: 'School', subdomain },
     currentRole: role,
-    currentUser: { id: role === 'parent' ? 'gdn-suresh' : 'stf-ramesh', name: 'Someone', title: '', kind: role === 'parent' ? 'parent' : 'staff' },
+    currentUser: { id: role === 'parent' ? 'gdn-suresh' : 'stf-ramesh', name: 'Someone', title: '', kind: role === 'parent' ? 'guardian' : 'staff' },
     permissions: null,
   })
 }
