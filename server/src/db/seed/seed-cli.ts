@@ -4,12 +4,15 @@
 // --demo-school-only loads Aarambh alone and may run against staging or production (seedSchools in ./demo).
 //
 // It connects as the app's own roles (DATABASE_URL = app_user, PLATFORM_DATABASE_URL = platform_app), so the seed
-// goes through RLS like any request: the schools rows with withPlatform, everything else inside withSchool.
+// goes through RLS like any request: the schools rows with withPlatform, everything else inside withSchool. On AWS,
+// scripts/ops/seed-remote.sh runs the release's dist/seed.js with SEED_DB_AUTH=password instead: the same two users
+// with IAM tokens it minted, through an SSM tunnel, over verified TLS (./seed-settings).
 // With DEMO_STAFF_PASSWORD set it also creates the demo sign-ins (db/seed/demo-users.ts): locally, and on staging with
 // --demo-school-only (APP_ENV=staging); never in production. DEMO_PLATFORM_PASSWORD adds a platform owner, locally only.
 // Re-running is safe (upserts on stable ids). --reset deletes each seeded school's rows and loads them again in one
 // transaction (the schools row and the append-only audit_log stay): the demo school's reset (PLAT-8).
-import { createDatabase, createPool } from '../pool'
+import { dbConnection, describeDb, isAuthFailureInChain, type DbConnection } from '../connection'
+import { createDatabase, createPool, MIGRATE_CONNECT_TIMEOUT_MS } from '../pool'
 import { createPlatformDatabase } from '../school-scope'
 import { systemClock } from '../../lib/clock'
 import { createLogger } from '../../lib/logger'
@@ -19,20 +22,39 @@ import { PasswordHasher } from '../../auth/password'
 import { demoSignInsAllowed, seedSchools } from './demo'
 import { demoUsers } from './demo-users'
 import { loadSchool } from './load'
+import { seedSettings, type SeedSettings } from './seed-settings'
 import { seedPlatformUser, seedSchoolUsers } from './users'
 
 async function main() {
   const log = createLogger({ level: 'info', release: process.env.RELEASE_SHA || 'dev' })
-  const appUrl = process.env.DATABASE_URL
-  const platformUrl = process.env.PLATFORM_DATABASE_URL
-  if (!appUrl || !platformUrl) {
-    console.error('DATABASE_URL and PLATFORM_DATABASE_URL must be set (copy .env.example to .env).')
+  let settings: SeedSettings
+  let appConnection: DbConnection
+  let platformConnection: DbConnection
+  try {
+    settings = seedSettings(process.env)
+    // Reads the CA bundle now, so a bad path fails here with a clear message.
+    appConnection = dbConnection(settings.app)
+    platformConnection = dbConnection(settings.platform)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error)
     process.exit(1)
   }
   const demoSchoolOnly = process.argv.includes('--demo-school-only')
   const reset = process.argv.includes('--reset')
-  const appPool = createPool({ connectionString: appUrl, log, max: 1, applicationName: 'school-os-seed' })
-  const platformPool = createPool({ connectionString: platformUrl, log, max: 1, applicationName: 'school-os-seed' })
+  if (settings.remote) {
+    log.info({ app: describeDb(settings.app), platform: describeDb(settings.platform) }, 'seeding through the tunnel')
+  }
+  const pool = (connection: DbConnection) =>
+    createPool({
+      connection,
+      log,
+      max: 1,
+      applicationName: 'school-os-seed',
+      // Through an SSM tunnel from outside AWS, with TLS and sign-in: allow more than the API's 2 s.
+      ...(settings.remote ? { connectionTimeoutMs: MIGRATE_CONNECT_TIMEOUT_MS } : {}),
+    })
+  const appPool = pool(appConnection)
+  const platformPool = pool(platformConnection)
   const app = createDatabase(appPool)
   const platform = createPlatformDatabase(platformPool)
   const hasher = new PasswordHasher()
@@ -89,6 +111,13 @@ async function main() {
     }
   } catch (error) {
     log.error({ err: error }, 'seed failed')
+    if (settings.remote && isAuthFailureInChain(error)) {
+      log.error(
+        'the database rejected the sign-in (28P01/28000). Check: app_user and platform_app exist and are members of ' +
+          'rds_iam (migration 0002); the operator may rds-db:connect as both (the deploy role may not); the tokens ' +
+          'were minted for DB_HOST and DB_PORT exactly, less than 15 minutes ago.',
+      )
+    }
     process.exitCode = 1
   } finally {
     await appPool.end()

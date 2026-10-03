@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
@@ -161,9 +161,10 @@ function run(
   { dir, bin }: { dir: string; bin: string },
   args: string[],
   env: Record<string, string> = {},
+  { cwd = dir, script = join(DEPLOY_DIR, 'migrate-remote.sh') }: { cwd?: string; script?: string } = {},
 ): { status: number | null; stdout: string; stderr: string; log: string; out?: Record<string, unknown> } {
-  const result = spawnSync(BASH, ['-c', PREPEND_FAKES, join(DEPLOY_DIR, 'migrate-remote.sh'), ...args], {
-    cwd: dir,
+  const result = spawnSync(BASH, ['-c', PREPEND_FAKES, script, ...args], {
+    cwd,
     encoding: 'utf8',
     timeout: 60_000,
     env: {
@@ -436,6 +437,24 @@ describe.skipIf(!canRun)('migrate-remote.sh', () => {
       awsVariables: [],
     })
     expect(result.stdout + result.stderr).not.toContain(MASTER_PASSWORD)
+  }, 90_000)
+
+  // Regression: the deploy workflow runs it as `bash scripts/deploy/migrate-remote.sh` from the repo root, so the
+  // shared lib must be found from a relative, forward-slash path too (not only the absolute ones above).
+  it('finds its shared lib when invoked by a relative path from the repo root (as the deploy workflow does)', () => {
+    const ctx = setup()
+    const result = run(
+      ctx,
+      // Relative too: GNU tar reads "C:/..." as a remote host.
+      [relative(join(DEPLOY_DIR, '..', '..'), join(ctx.dir, `server-${SHA}.tgz`)).replace(/\\/g, '/'), 'test'],
+      {},
+      {
+        cwd: join(DEPLOY_DIR, '..', '..'),
+        script: 'scripts/deploy/migrate-remote.sh',
+      },
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.out).toMatchObject({ MIGRATION_DB_USER: 'migrator', password: 'token-file' })
   }, 90_000)
 
   it('rejects bad usage', () => {
