@@ -112,6 +112,15 @@ describe('GET /api/platform/schools', () => {
     expect(r.body.stateCounts).toMatchObject({ draft: 1, live: 3 })
   })
 
+  it('prices are integer paise in the API (₹10,000 a month is 1,000,000), never rupees', async () => {
+    const r = await owner.get<PlatformSchoolList>('/api/platform/schools?q=pc-draft')
+    const price = r.body.schools[0]!.monthlyPricePaise
+    expect(price).toBe(1_000_000)
+    expect(Number.isInteger(price)).toBe(true)
+    const detail = await owner.get<PlatformSchoolDetail>(`/api/platform/schools/${draftId}`)
+    expect(detail.body.school.monthlyPricePaise).toBe(1_000_000)
+  })
+
   it('filters by state, searches name and subdomain, and pages', async () => {
     const drafts = await owner.get<PlatformSchoolList>('/api/platform/schools?state=draft')
     expect(drafts.body.schools.map((s) => s.id)).toEqual([draftId])

@@ -16,7 +16,8 @@ export const TEST_SCHOOL_B: SeedData = (() => {
  */
 export function readAarambh(): SeedData {
   const data = seedDataSchema.parse(JSON.parse(readAarambhJson()))
-  return { ...data, school: { ...data.school, isDemo: true } }
+  // Live since the start of the 2026-27 academic year (the mock school's year).
+  return { ...data, school: { ...data.school, isDemo: true, goLiveOn: '2026-04-01' } }
 }
 
 export class SeedRefusedError extends Error {

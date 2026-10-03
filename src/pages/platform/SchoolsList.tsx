@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { School } from 'lucide-react'
 import { LIFECYCLE_LABEL, LIFECYCLE_STATES, isLifecycleState } from '@shared/lifecycle'
-import type { PlatformSchoolList, PlatformSchoolRow } from '@shared/platform'
-import { formatINRPaise, formatNumber } from '@/lib/format'
+import { planLabel, type PlatformSchoolList, type PlatformSchoolRow } from '@shared/platform'
+import { formatNumber } from '@/lib/format'
 import { ApiError } from '@/lib/api'
 import { platformApi } from '@/lib/platformApi'
 import { DataTable, EmptyState, FilterBar, PageHeader, Skeleton, type Column, type FilterValues } from '@/components/app'
@@ -79,15 +79,9 @@ export default function SchoolsList() {
         header: 'Plan',
         accessor: (s) => s.monthlyPricePaise ?? -1,
         sortable: true,
-        cell: (s) =>
-          s.plan && s.monthlyPricePaise !== null ? (
-            <span className="whitespace-nowrap">
-              {formatINRPaise(s.monthlyPricePaise)}
-              <span className="text-ink3"> / month · {s.plan === 'annual' ? 'Annual' : 'Monthly'}</span>
-            </span>
-          ) : (
-            <span className="text-ink3">{s.isDemo ? 'Demo' : 'Not recorded'}</span>
-          ),
+        cell: (s) => (
+          <span className={s.plan && s.monthlyPricePaise !== null ? 'whitespace-nowrap' : 'text-ink3'}>{planLabel(s)}</span>
+        ),
       },
       {
         id: 'students',

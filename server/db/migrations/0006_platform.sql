@@ -38,6 +38,9 @@ ALTER TABLE schools
 -- The demo school is the permanent tenant Aarambh (PLAT-8): at most one.
 CREATE UNIQUE INDEX schools_one_demo_idx ON schools ((true)) WHERE is_demo;
 UPDATE schools SET is_demo = true WHERE subdomain = 'aarambh';
+-- The demo school is seeded live: its go-live date is the start of its academic year (the seed sets the same).
+UPDATE schools SET go_live_on = DATE '2026-04-01'
+ WHERE is_demo AND lifecycle_state = 'live' AND go_live_on IS NULL;
 
 -- v1.1 modules (admissions, operations, Ask AI; shared/modules.ts V1_1_MODULES) can't be on outside the demo school.
 ALTER TABLE schools ADD CONSTRAINT schools_v1_1_modules_demo_only CHECK (

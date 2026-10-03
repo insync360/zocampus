@@ -68,6 +68,7 @@ export async function loadSchool(
         isDemo: s.isDemo ?? false,
         plan: s.plan ?? null,
         monthlyPricePaise: s.monthlyPricePaise ?? null,
+        goLiveOn: s.goLiveOn ?? null,
       })
       .onConflictDoUpdate({
         target: t.schools.id,

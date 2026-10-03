@@ -3,10 +3,10 @@ import { useOutletContext, useParams } from 'react-router-dom'
 import { CheckCircle2, CircleAlert, History, Users } from 'lucide-react'
 import { LIFECYCLE_LABEL } from '@shared/lifecycle'
 import { MODULE_KEYS } from '@shared/modules'
-import type { PlatformSchoolDetail, TransitionOption } from '@shared/platform'
+import { planPrice, type PlatformSchoolDetail, type TransitionOption } from '@shared/platform'
 import { cn } from '@/lib/utils'
 import { MODULES } from '@/lib/design'
-import { formatINRPaise, formatNumber } from '@/lib/format'
+import { formatNumber } from '@/lib/format'
 import { ApiError } from '@/lib/api'
 import { platformApi } from '@/lib/platformApi'
 import {
@@ -163,7 +163,7 @@ export default function SchoolDetail() {
             <StatTileLight label="Active users (7 days)" value={formatNumber(school.activeUsers7d)} module="com" />
             <StatTileLight
               label="Plan"
-              value={school.monthlyPricePaise !== null ? formatINRPaise(school.monthlyPricePaise) : '—'}
+              value={planPrice(school)}
               sub={school.plan ? `${school.plan === 'annual' ? 'Annual' : 'Monthly'} · per month` : 'Not recorded'}
               module="fin"
             />

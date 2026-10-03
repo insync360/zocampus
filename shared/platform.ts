@@ -2,6 +2,7 @@
 // platform.ts) and the app's /platform screens (src/pages/platform/). Plus the school's own status (GET /api/v1/school),
 // which the school app reads for the read-only banner and the modules.
 import type { SchoolRole } from './auth'
+import { formatRupeesFromPaise } from './format'
 import type { LifecycleFacts, LifecycleState, TransitionConfirm } from './lifecycle'
 import type { ModuleKey } from './modules'
 
@@ -129,4 +130,17 @@ export interface SchoolStatus {
   modules: Record<ModuleKey, boolean>
   /** Whether the school may switch each module on at all ("Coming in v1.1" when not). */
   available: Record<ModuleKey, boolean>
+}
+
+type PlanFields = Pick<PlatformSchoolRow, 'plan' | 'monthlyPricePaise' | 'isDemo'>
+
+/** The monthly price in whole rupees ("₹10,000"), or "—" when none is recorded. Prices are paise in the API. */
+export function planPrice(school: PlanFields): string {
+  return school.monthlyPricePaise === null ? '—' : formatRupeesFromPaise(school.monthlyPricePaise)
+}
+
+/** The console's Plan column: "₹10,000 / month · Monthly", "Demo" or "Not recorded". */
+export function planLabel(school: PlanFields): string {
+  if (!school.plan || school.monthlyPricePaise === null) return school.isDemo ? 'Demo' : 'Not recorded'
+  return `${planPrice(school)} / month · ${school.plan === 'annual' ? 'Annual' : 'Monthly'}`
 }
