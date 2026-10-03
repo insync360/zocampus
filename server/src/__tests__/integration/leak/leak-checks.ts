@@ -404,6 +404,16 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  *   row; returns the school's new state, change time and go-live date only (lifecycle.test.ts tests it).
  * - school_activity(timestamp with time zone,uuid): platform_app only. Per school: how many people had a session seen
  *   since a time, and the last time; counts and times, never ids or token hashes (lifecycle.test.ts).
+ * - create_school(uuid,uuid,text,jsonb,jsonb): platform_app only (an enabled owner). Creates one NEW school, always in
+ *   Draft and never the demo school, and seeds only that school's rows (year, classes, sections, subjects, holidays,
+ *   templates, number series, default permissions) with platform_audit rows; returns whether it created it
+ *   (onboarding.test.ts).
+ * - invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp
+ *   with time zone): platform_app only (an enabled owner). Writes one school's admin staff record (only while nobody
+ *   has claimed it) and an admin invite, revoking that school's earlier platform invites; returns nothing
+ *   (onboarding.test.ts).
+ * - platform_user_enabled(uuid): app_user only. Whether a platform user is enabled: a boolean, for accepting an
+ *   invite the platform sent (onboarding.test.ts).
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
@@ -411,6 +421,9 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'write_default_permissions(uuid,boolean,uuid)',
   'transition_school(uuid,text,text,uuid,text,text,timestamp with time zone)',
   'school_activity(timestamp with time zone,uuid)',
+  'create_school(uuid,uuid,text,jsonb,jsonb)',
+  'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone)',
+  'platform_user_enabled(uuid)',
 ])
 
 /**

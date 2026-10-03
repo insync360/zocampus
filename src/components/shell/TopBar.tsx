@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Menu, XIcon } from 'lucide-react'
 import { formatDate } from '@/lib/format'
+import { useServerSchoolName } from '@/lib/schoolStatus'
 import { academicYears, school, TODAY } from '@/mock'
 import { ROLE_PROFILES, useDataStore, useSession, type AppRole } from '@/store'
 import { isConsoleRole, useT } from '@/i18n'
@@ -30,9 +31,12 @@ export function TopBar({ role }: { role: AppRole }) {
   const [menuOpen, setMenuOpen] = useState(false)
   // Settings → School profile edits the name and logo shown here.
   const profile = useDataStore((s) => s.schoolProfile)
+  // Signed in, the school is the server's (never the demo profile's name); the dev switcher keeps the profile's.
+  const serverName = useServerSchoolName()
+  const schoolName = serverName ?? profile.name
 
   const active = findActiveItem(visibleNav(role, activeModules), pathname)
-  const pageTitle = active ? (active.labelKey ? t(active.labelKey) : active.label) : profile.name
+  const pageTitle = active ? (active.labelKey ? t(active.labelKey) : active.label) : schoolName
   const console = isConsoleRole(role)
 
   // A redirect (a switched-off module, say) changes the route without a click on a menu item.
@@ -59,7 +63,7 @@ export function TopBar({ role }: { role: AppRole }) {
             className="w-[280px] max-w-[85vw] gap-0 p-0 sm:max-w-[280px]"
           >
             <SheetHeader className="border-b border-line px-4 py-3 pr-12">
-              <SheetTitle className="truncate text-sm font-bold text-ink">{profile.name}</SheetTitle>
+              <SheetTitle className="truncate text-sm font-bold text-ink">{schoolName}</SheetTitle>
             </SheetHeader>
             <SidebarNav role={role} onNavigate={() => setMenuOpen(false)} />
             <SheetClose className="absolute top-3 right-3 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden">
@@ -73,7 +77,7 @@ export function TopBar({ role }: { role: AppRole }) {
       <div className="flex shrink-0 items-center gap-3">
         <Link to={ROLE_PROFILES[role].home} className="flex items-center gap-2.5 rounded-control">
           <img src={profile.logoUrl} alt="" className="size-8 object-contain" />
-          <span className="hidden text-sm font-bold whitespace-nowrap text-ink md:inline">{profile.name}</span>
+          <span className="hidden text-sm font-bold whitespace-nowrap text-ink md:inline">{schoolName}</span>
         </Link>
         <div className="hidden md:block">
           <Select

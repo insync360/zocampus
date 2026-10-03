@@ -3,6 +3,7 @@
 import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { authSchema } from './auth-schema'
 import { coreSchema } from './core-schema'
+import { onboardingSchema } from './onboarding-schema'
 import { peopleSchema } from './people-schema'
 import { permissionsSchema } from './permissions-schema'
 
@@ -46,5 +47,6 @@ export const schema = {
   ...coreSchema,
   ...authSchema,
   ...permissionsSchema,
+  ...onboardingSchema,
   ...peopleSchema,
 }
