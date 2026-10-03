@@ -6,6 +6,7 @@ import {
   fullName,
   getConcessionRegister,
   getConcessionRequests,
+  getConcessionRules,
   getFeeAccount,
   getStaff,
   getStudent,
@@ -14,7 +15,12 @@ import {
   type ConcessionRequest,
   type ConcessionRule,
 } from '@/mock'
-import { useDataStore, useSession } from '@/store'
+import { useLiveData, useSession } from '@/store'
+import { useCan } from '@/lib/permissions'
+import { LoadGate } from '@/data/LoadGate'
+import { useDataSource } from '@/data/source'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useConcessionActions, useConcessionsLoader } from '@/data/fees/concessions'
 import { Avatar, ConfirmDialog, DataTable, EmptyState, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -27,13 +33,45 @@ function ruleValue(r: ConcessionRule): string {
   return 'Amount set per request'
 }
 
-/** Concessions: approval queue, rules and the register of every concession on an account. */
+/**
+ * Concessions: approval queue, rules and the register of every concession on an account. In an API session (Prompt 18)
+ * it reads GET /fees/concessions; approving needs Finance approve and switching a rule Finance edit.
+ */
 export function ConcessionsTab() {
+  const loader = useConcessionsLoader()
+  return (
+    <LoadGate loader={loader}>
+      <ConcessionsTabBody />
+    </LoadGate>
+  )
+}
+
+function ConcessionsTabBody() {
+  useLiveData()
   const user = useSession((s) => s.currentUser)
-  const rules = useDataStore((s) => s.concessionRules)
-  const toggleRule = useDataStore((s) => s.toggleConcessionRule)
-  const decide = useDataStore((s) => s.decideConcession)
+  const rules = getConcessionRules()
+  const { decideConcession: decide, toggleConcessionRule: toggleRule } = useConcessionActions()
+  const source = useDataSource()
+  const approve = useCan('finance.approve')
+  const edit = useCan('finance.edit')
+  // A mock session keeps the demo's controls; an API session shows them to whoever the server would let use them.
+  const canDecide = source !== 'api' || approve
+  const canSwitch = source !== 'api' || edit
+  const [saving, setSaving] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<ConcessionRequest | null>(null)
+
+  async function run(id: string, action: () => Promise<void>, done: () => void, failed: string) {
+    if (saving) return
+    setSaving(id)
+    try {
+      await action()
+      done()
+    } catch (error) {
+      toast.error(failed, { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(null)
+    }
+  }
 
   const requests = getConcessionRequests()
   const pending = requests.filter((r) => r.status === 'pending')
@@ -66,10 +104,18 @@ export function ConcessionsTab() {
         <Switch
           checked={r.active}
           aria-label={`${r.name} active`}
-          onCheckedChange={() => {
-            toggleRule(r.id)
-            toast.success(r.active ? 'Rule paused' : 'Rule resumed', { description: r.active ? `No new ${r.name} requests can be raised.` : `${r.name} can be requested again.` })
-          }}
+          disabled={!canSwitch || saving === r.id}
+          onCheckedChange={() =>
+            void run(
+              r.id,
+              () => toggleRule(r.id),
+              () =>
+                toast.success(r.active ? 'Rule paused' : 'Rule resumed', {
+                  description: r.active ? `No new ${r.name} requests can be raised.` : `${r.name} can be requested again.`,
+                }),
+              r.active ? 'Could not pause the rule' : 'Could not resume the rule',
+            )
+          }
         />
       ),
     },
@@ -132,25 +178,32 @@ export function ConcessionsTab() {
                     </p>
                   </div>
                   {req.status === 'pending' ? (
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          decide(req.id, 'rejected', user?.id ?? '')
-                          toast.info('Concession rejected', { description: `${rule?.name} for ${fullName(s)}` })
-                        }}
-                      >
-                        <X />
-                        Reject
-                      </Button>
-                      <Button onClick={() => setConfirm(req)}>
-                        <Check />
-                        Approve
-                      </Button>
-                    </div>
+                    canDecide && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          disabled={saving === req.id}
+                          onClick={() =>
+                            void run(
+                              req.id,
+                              () => decide(req.id, 'rejected', user?.id ?? ''),
+                              () => toast.info('Concession rejected', { description: `${rule?.name} for ${fullName(s)}` }),
+                              'Could not reject the concession',
+                            )
+                          }
+                        >
+                          <X />
+                          Reject
+                        </Button>
+                        <Button disabled={saving === req.id} onClick={() => setConfirm(req)}>
+                          <Check />
+                          Approve
+                        </Button>
+                      </div>
+                    )
                   ) : (
                     <StatusPill variant={req.status === 'approved' ? 'good' : 'neutral'}>
-                      {req.status === 'approved' ? 'Approved' : 'Rejected'} by {getStaff(req.decidedBy ?? '')?.name ?? 'you'}
+                      {req.status === 'approved' ? 'Approved' : 'Rejected'} by {getStaff(req.decidedBy ?? '')?.name ?? req.decidedBy ?? 'you'}
                     </StatusPill>
                   )}
                 </li>
@@ -208,8 +261,18 @@ export function ConcessionsTab() {
         confirmLabel="Approve concession"
         onConfirm={() => {
           if (!confirm || !confirmStudent) return
-          decide(confirm.id, 'approved', user?.id ?? '')
-          toast.success('Concession approved', { description: `${formatINR(confirm.amount)} off for ${fullName(confirmStudent)}` })
+          const req = confirm
+          const student = confirmStudent
+          void run(
+            req.id,
+            () => decide(req.id, 'approved', user?.id ?? ''),
+            () => {
+              // What came off (never more than was unpaid), as the request now records it.
+              const applied = getConcessionRequests().find((r) => r.id === req.id)?.amount ?? req.amount
+              toast.success('Concession approved', { description: `${formatINR(applied)} off for ${fullName(student)}` })
+            },
+            'Could not approve the concession',
+          )
         }}
       />
     </div>

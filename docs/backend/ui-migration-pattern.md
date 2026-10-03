@@ -281,3 +281,31 @@ Known gaps after Prompt 17: `student.feeStatus` (the counter search's pills, lis
 "Pay now" (`PayFeesDialog`) still pays into the mock store until Prompt 19; the parent's due-date pills still count from
 the mock's fixed day; Defaulters, Reports, the dashboard's fee tiles, the cheque register and the admin student profile's
 fee tab stay on the mock until Prompt 20; cheque clearance and bounces have no screen yet.
+
+## Concessions, credits and refunds (Prompt 18)
+
+`src/data/fees/concessions.ts` and the fees cache's `concessions`; the counter's readers and actions grew too:
+
+- **Selectors keep their names** and read the cache in an API session: `getConcessionRequests` (the app's student id,
+  the rule by its key, the requester and approver by name, what came off once approved) and `getConcessionRegister`
+  (students as the people cache has them). New: `getConcessionRules()` replaces the tab's direct read of the store's
+  `concessionRules`; in an API session a rule's id is its key (`merit`), stable across its versions. The demo school
+  falls back to the mock until the tab loads; any other school never does.
+- **Loaders:** `useConcessionsLoader()` gates the Concessions tab (the students and `GET /v1/fees/concessions`);
+  `useConcessionsStatus()` fills the tab's pending count without holding the page. The admin student profile's Fees tab
+  now loads the student's account (`useChildFeeAccountLoader`), and `getFeeLedger` is the account's own ledger in an API
+  session (every entry as it went in, with a running balance).
+- **Actions** (`useConcessionActions`): `decideConcession` and `toggleConcessionRule`, async, with the same names; the
+  tab shows Approve / Reject to Finance approve and the switches to Finance edit in an API session. The counter's
+  `collectAtCounter` takes `payerGuardianId`; `requestRefund` and `decideRefund` are new (API sessions only) and read the
+  receipt back after each.
+- **Shapes:** `FeeAccount` gained `credit`, `lateFees` and `payerOptions` (the guardians for "Paid by");
+  `FeeInstalment` gained `paidBy`; `Payment` gained `payerName`, `refunded` and `refunds`. An instalment's late fees
+  arrive as a due of their own ("Term 3 late fee"), so the counter lists them with the terms.
+- **The counter** takes more than is due in an API session (the rest is held as credit; the mock still refuses it) and
+  says how much will be held; the account panel shows the credit and who paid each instalment.
+
+Known gaps after Prompt 18: the late-fee rule has no screen (it is set through `PUT /v1/fees/late-fee-rule`, and tried
+with `POST /v1/fees/late-fees/run`); "Request concession" has no form in the app (requests come through the API; the
+mock's queue is seeded); refunds paid out in cash don't change a closed day's frozen totals; the parent's own fee
+screen (Prompt 20) doesn't show payers or refunds yet.

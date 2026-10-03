@@ -7,6 +7,7 @@
 import type { ApiFeeAccount, ApiAccountPayment } from '@shared/fee-setup'
 import type { ApiDayClosing, ApiDayEnd, ApiReceipt } from '@shared/fee-counter'
 import type { DayClosing, FeeAccount, FeeInstalment, Payment, PaymentMode } from '@/mock/types'
+import type { LedgerRow } from '@/mock'
 import { TODAY_ISO } from '@/mock/data/school'
 import { useSession } from '@/store/session'
 import { useFeesCache } from '@/store/feesCache'
@@ -46,6 +47,7 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
       ...(i.paidPaise > 0 ? { paidAmount: toRupees(i.paidPaise) } : {}),
       ...(i.paidOn ? { paidOn: i.paidOn } : {}),
       ...(i.receiptNo ? { receiptNo: i.receiptNo } : {}),
+      ...(i.paidBy?.length ? { paidBy: i.paidBy.map((p) => ({ name: p.name, amount: toRupees(p.amountPaise) })) } : {}),
     }),
   )
   return {
@@ -56,6 +58,10 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
     due: toRupees(api.instalments.reduce((s, i) => s + i.remainingPaise, 0)),
     concessions: api.concessions.map((c) => ({ name: c.name, amount: toRupees(c.amountPaise) })),
     instalments,
+    // Prompt 18: credit held, late fees, and the guardians who may be named as the payer.
+    credit: toRupees(api.advancePaise ?? 0),
+    lateFees: toRupees(api.lateFeePaise ?? 0),
+    payerOptions: api.guardians ?? [],
   }
 }
 
@@ -76,6 +82,8 @@ export function accountPaymentOf(p: ApiAccountPayment, studentId: string): Payme
     ...(p.reference ? { reference: p.reference } : {}),
     ...(p.remarks ? { remarks: p.remarks } : {}),
     ...(p.status === 'cancelled' ? { cancelled: { reason: '', byName: '', at: '' } } : {}),
+    ...(p.payerName ? { payerName: p.payerName } : {}),
+    ...(p.refundedPaise ? { refunded: toRupees(p.refundedPaise) } : {}),
   }
 }
 
@@ -106,6 +114,25 @@ export function receiptPaymentOf(r: ApiReceipt): Payment {
       parent: r.student.guardianName,
     },
     ...(r.cancellation ? { cancelled: { ...r.cancellation, at: istDateTime(r.cancellation.at) } } : {}),
+    ...(r.payerName ? { payerName: r.payerName } : {}),
+    ...(r.refundedPaise ? { refunded: toRupees(r.refundedPaise) } : {}),
+    ...(r.refunds?.length
+      ? {
+          refunds: r.refunds.map((f) => ({
+            id: f.id,
+            amount: toRupees(f.amountPaise),
+            mode: f.mode,
+            ...(f.reference ? { reference: f.reference } : {}),
+            reason: f.reason,
+            requestedByName: f.requestedByName,
+            requestedOn: f.requestedOn,
+            status: f.status,
+            ...(f.decidedByName ? { decidedByName: f.decidedByName } : {}),
+            ...(f.decidedOn ? { decidedOn: f.decidedOn } : {}),
+            ...(f.note ? { note: f.note } : {}),
+          })),
+        }
+      : {}),
   }
 }
 
@@ -145,6 +172,28 @@ export function cachedFeeAccount(studentId: string): FeeAccount | undefined {
 }
 
 export const feeAccountLoaded = (studentId: string) => Boolean(cache().accounts[studentId])
+
+/**
+ * A student's fee ledger from the API (Prompt 18: the account ledger view): every entry as it went in, oldest first,
+ * charges and late fees as debits, payments, concessions and credits as credits, refunds as debits, with the running
+ * balance (which ends at the sum of the ledger: negative is credit held).
+ */
+export function cachedFeeLedger(studentId: string): LedgerRow[] | undefined {
+  const api = cache().accounts[studentId]
+  if (!api) return undefined
+  let balance = 0
+  return api.ledger.map((e) => {
+    balance += e.amountPaise
+    const extra = [e.payerName && `paid by ${e.payerName}`, e.reason || e.note].filter(Boolean).join(' · ')
+    return {
+      id: e.id,
+      date: e.effectiveOn,
+      particulars: extra ? `${e.description} · ${extra}` : e.description,
+      ...(e.amountPaise > 0 ? { debit: toRupees(e.amountPaise) } : { credit: toRupees(-e.amountPaise) }),
+      balance: toRupees(balance),
+    }
+  })
+}
 
 /** A student's payments from the API, newest first (receipts as the receipt cache knows them). */
 export function cachedPayments(studentId: string): Payment[] | undefined {

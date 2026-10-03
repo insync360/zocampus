@@ -34,6 +34,8 @@ import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
 import { openFetchedLink } from '@/data/openLink'
+import { LoadGate } from '@/data/LoadGate'
+import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { AttachmentPreview, DataTable, EmptyState, SectionCard, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -54,7 +56,17 @@ function instalmentStatus(i: FeeInstalment): { label: string; variant: StatusKey
   return { label: 'Due', variant: 'warn' }
 }
 
+/** The fee account and its ledger (Prompt 18: in an API session, the account's own ledger from the API). */
 export function FeesTab({ student }: { student: Student }) {
+  const loader = useChildFeeAccountLoader(student.id)
+  return (
+    <LoadGate loader={loader}>
+      <FeesTabBody student={student} />
+    </LoadGate>
+  )
+}
+
+function FeesTabBody({ student }: { student: Student }) {
   useLiveData()
   const navigate = useNavigate()
   const account = getFeeAccount(student.id)

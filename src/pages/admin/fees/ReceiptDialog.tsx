@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Ban, MessageCircle, Printer } from 'lucide-react'
+import { Ban, Check, MessageCircle, Printer, Undo2, X } from 'lucide-react'
 import { amountInWords, formatDate, formatDateTime, formatINR, formatTime, parseISODate } from '@/lib/format'
 import { PAYMENT_MODE_LABEL } from '@/lib/fees'
 import { newIdempotencyKey } from '@/lib/api'
@@ -11,9 +11,12 @@ import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useCounterActions } from '@/data/fees/counter-actions'
 import { COUNTER_LIMITS } from '@shared/fee-counter'
+import { CONCESSION_LIMITS, REFUND_MODES, type RefundMode } from '@shared/fee-concessions'
 import { Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 
 const REFERENCE_LABEL: Partial<Record<Payment['mode'], string>> = { cheque: 'Cheque no.', dd: 'DD no.', upi: 'UPI ref.', card: 'Approval code' }
@@ -61,6 +64,8 @@ interface ReceiptDialogProps {
 /**
  * A fee receipt: school header, student, particulars, amount in words, mode and cashier. Print opens the print page.
  * In an API session someone with Finance approve can cancel it, with a reason (Prompt 17): it stays, marked cancelled.
+ * Prompt 18: Finance edit can ask for money to be handed back from it (a refund, with a reason: the way after the day
+ * closed), and Finance approve approves or rejects it; an approved refund is a ledger entry naming this receipt.
  */
 export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDialogProps) {
   useLiveData()
@@ -80,6 +85,71 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
       ? `Give a reason of at least ${COUNTER_LIMITS.minReason} characters.`
       : ''
   const shownError = cancelling?.touched ? reasonError || cancelling.failed || '' : ''
+
+  // Prompt 18: refunds.
+  const { requestRefund, decideRefund } = useCounterActions()
+  const canAskRefund = useCan('finance.edit') && source === 'api'
+  const canDecideRefund = canCancel
+  const standing = (payment?.refunds ?? []).filter((f) => f.status !== 'rejected')
+  const refundable = payment ? payment.amount - standing.reduce((t, f) => t + f.amount, 0) : 0
+  const [refunding, setRefunding] = useState<{
+    amount: string
+    mode: RefundMode
+    reference: string
+    reason: string
+    key: string
+    touched: boolean
+    failed?: string
+  } | null>(null)
+  const refundAmount = Number(refunding?.amount || 0)
+  const refundError = !refunding
+    ? ''
+    : !refundAmount
+      ? 'Enter the amount to hand back.'
+      : refundAmount > refundable
+        ? `Only ${formatINR(refundable)} of this receipt can still be refunded.`
+        : refunding.reason.trim().length < CONCESSION_LIMITS.minReason
+          ? `Give a reason of at least ${CONCESSION_LIMITS.minReason} characters.`
+          : ''
+  const shownRefundError = refunding?.touched ? refundError || refunding.failed || '' : ''
+
+  async function confirmRefund() {
+    if (!payment || !refunding || saving) return
+    setRefunding({ ...refunding, touched: true, failed: undefined })
+    if (refundError) return
+    setSaving(true)
+    try {
+      await requestRefund(
+        payment.id,
+        { amount: refundAmount, mode: refunding.mode, reference: refunding.reference, reason: refunding.reason },
+        refunding.key,
+      )
+      toast.success('Refund asked for', { description: `${formatINR(refundAmount)} from ${payment.receiptNo} · waiting for approval` })
+      setRefunding(null)
+    } catch (error) {
+      setRefunding((r) => (r ? { ...r, touched: true, failed: actionErrorMessage(error) } : r))
+      toast.error('Could not ask for the refund', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function decide(refundId: string, decision: 'approved' | 'rejected') {
+    if (!payment || saving) return
+    setSaving(true)
+    try {
+      await decideRefund(payment.id, refundId, decision)
+      toast.success(decision === 'approved' ? 'Refund approved' : 'Refund rejected', {
+        description: decision === 'approved' ? 'It is in the ledger, against this receipt.' : payment.receiptNo,
+      })
+    } catch (error) {
+      toast.error(decision === 'approved' ? 'Could not approve the refund' : 'Could not reject the refund', {
+        description: actionErrorMessage(error),
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function confirmCancel() {
     if (!payment || !cancelling || saving) return
@@ -103,7 +173,10 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setCancelling(null)
+        if (!next) {
+          setCancelling(null)
+          setRefunding(null)
+        }
         onOpenChange(next)
       }}
       title={payment ? `Receipt ${payment.receiptNo}` : 'Receipt'}
@@ -116,7 +189,17 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
       }
       footer={
         payment &&
-        (cancelling ? (
+        (refunding ? (
+          <>
+            <Button variant="outline" onClick={() => setRefunding(null)} disabled={saving}>
+              Back
+            </Button>
+            <Button onClick={() => void confirmRefund()} disabled={saving}>
+              <Undo2 />
+              {saving ? 'Asking…' : 'Ask for refund'}
+            </Button>
+          </>
+        ) : cancelling ? (
           <>
             <Button variant="outline" onClick={() => setCancelling(null)} disabled={saving}>
               Keep receipt
@@ -128,7 +211,18 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
           </>
         ) : (
           <>
-            {canCancel && !payment.cancelled && (
+            {canAskRefund && !payment.cancelled && refundable > 0 && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setRefunding({ amount: String(refundable), mode: 'cash', reference: '', reason: '', key: newIdempotencyKey(), touched: false })
+                }
+              >
+                <Undo2 />
+                Refund
+              </Button>
+            )}
+            {canCancel && !payment.cancelled && standing.length === 0 && (
               <Button variant="outline" onClick={() => setCancelling({ reason: '', key: newIdempotencyKey(), touched: false })}>
                 <Ban />
                 Cancel receipt
@@ -175,6 +269,107 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 </span>
               )}
             </p>
+          )}
+          {payment.refunds && payment.refunds.length > 0 && (
+            <section aria-label="Refunds" className="flex flex-col divide-y divide-line rounded-control border border-line">
+              {payment.refunds.map((f) => (
+                <div key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                  <StatusPill variant={f.status === 'approved' ? 'good' : f.status === 'pending' ? 'warn' : 'neutral'} size="sm">
+                    {f.status === 'approved' ? 'Refunded' : f.status === 'pending' ? 'Refund waiting' : 'Refund rejected'}
+                  </StatusPill>
+                  <span className="font-semibold text-ink tabular-nums">{formatINR(f.amount)}</span>
+                  <span className="text-ink2">
+                    {PAYMENT_MODE_LABEL[f.mode]}
+                    {f.reference ? ` · ${f.reference}` : ''} · {f.reason}
+                  </span>
+                  <span className="text-xs text-ink3">
+                    Asked by {f.requestedByName}
+                    {f.decidedByName ? ` · ${f.status === 'approved' ? 'approved' : 'rejected'} by ${f.decidedByName}` : ''}
+                  </span>
+                  {f.status === 'pending' && canDecideRefund && (
+                    <span className="ml-auto flex gap-2">
+                      <Button size="sm" variant="outline" disabled={saving} onClick={() => void decide(f.id, 'rejected')}>
+                        <X />
+                        Reject
+                      </Button>
+                      <Button size="sm" disabled={saving} onClick={() => void decide(f.id, 'approved')}>
+                        <Check />
+                        Approve refund
+                      </Button>
+                    </span>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+          {refunding && (
+            <div className="grid grid-cols-2 gap-3 rounded-control border border-line p-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="refund-amount" className="text-ink2">
+                  Amount to hand back (₹)
+                </Label>
+                <Input
+                  id="refund-amount"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={refunding.amount}
+                  onChange={(e) => setRefunding({ ...refunding, amount: e.target.value.replace(/\D/g, '').slice(0, 7), failed: undefined })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="refund-mode" className="text-ink2">
+                  Handed back as
+                </Label>
+                <Select value={refunding.mode} onValueChange={(v) => setRefunding({ ...refunding, mode: v as RefundMode })}>
+                  <SelectTrigger id="refund-mode" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {REFUND_MODES.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {PAYMENT_MODE_LABEL[m]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {refunding.mode !== 'cash' && (
+                <div className="col-span-2 flex flex-col gap-1.5">
+                  <Label htmlFor="refund-ref" className="text-ink2">
+                    Reference <span className="font-normal text-ink3">(optional)</span>
+                  </Label>
+                  <Input
+                    id="refund-ref"
+                    autoComplete="off"
+                    value={refunding.reference}
+                    onChange={(e) => setRefunding({ ...refunding, reference: e.target.value.slice(0, CONCESSION_LIMITS.reference) })}
+                  />
+                </div>
+              )}
+              <div className="col-span-2 flex flex-col gap-1.5">
+                <Label htmlFor="refund-reason" className="text-ink2">
+                  Why is the money handed back?
+                </Label>
+                <Textarea
+                  id="refund-reason"
+                  rows={2}
+                  value={refunding.reason}
+                  onChange={(e) => setRefunding({ ...refunding, reason: e.target.value.slice(0, CONCESSION_LIMITS.reason), failed: undefined })}
+                  placeholder="e.g. Paid twice; the day was already closed"
+                  aria-invalid={Boolean(shownRefundError)}
+                  aria-describedby="refund-hint"
+                />
+                {shownRefundError ? (
+                  <p id="refund-hint" role="alert" className="text-xs font-medium text-bad">
+                    {shownRefundError}
+                  </p>
+                ) : (
+                  <p id="refund-hint" className="text-xs text-ink3">
+                    It waits for approval. Approved, it goes in the ledger against this receipt; nothing is deleted.
+                  </p>
+                )}
+              </div>
+            </div>
           )}
           {cancelling && (
             <div className="flex flex-col gap-1.5 rounded-control border border-line p-3">
@@ -263,6 +458,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 value={`${PAYMENT_MODE_LABEL[payment.mode]}${payment.reference ? ` · ${REFERENCE_LABEL[payment.mode] ?? 'Ref.'} ${payment.reference}` : ''}${payment.bank ? ` · ${payment.bank}` : ''}`}
               />
               <Field label="Cashier" value={cashierOf(payment)} />
+              {payment.payerName && <Field label="Paid by" value={payment.payerName} />}
               {payment.remarks && (
                 <div className="col-span-2">
                   <Field label="Remarks" value={payment.remarks} />

@@ -1,5 +1,5 @@
-// Calls for the fees API (Prompts 16–17). The contracts are shared/fee-setup.ts and shared/fee-counter.ts; the server is
-// server/src/routes/fees.ts and fees-counter.ts. Writes carry an Idempotency-Key (a fresh one per call unless the
+// Calls for the fees API (Prompts 16–18). The contracts are shared/fee-setup.ts, shared/fee-counter.ts and
+// shared/fee-concessions.ts; the server is server/src/routes/fees.ts, fees-counter.ts and fees-concessions.ts. Writes carry an Idempotency-Key (a fresh one per call unless the
 // caller passes one: the counter keeps one per opening of its form) and the CSRF header (src/lib/api.ts).
 import type {
   ApiClosingsPage,
@@ -20,6 +20,16 @@ import type {
   GenerateAccountsResult,
   RouteFeeBody,
 } from '@shared/fee-setup'
+import type {
+  ApiConcessionRequest,
+  ApiConcessionRule,
+  ApiConcessions,
+  ApiRefund,
+  ConcessionDecisionBody,
+  ConcessionRequestBody,
+  RefundBody,
+  RefundDecisionBody,
+} from '@shared/fee-concessions'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createFeesApi(client: ApiClient = api) {
@@ -39,6 +49,18 @@ export function createFeesApi(client: ApiClient = api) {
     closings: (before?: string) => client.get<ApiClosingsPage>('/v1/fees/day-closings', { query: { before, limit: 60 } }),
     recordDeposit: (closingId: string, body: DepositBody, idempotencyKey: string) =>
       client.post<ApiDayClosing>(`/v1/fees/day-closings/${closingId}/deposits`, body, { idempotencyKey }),
+    // Prompt 18: concessions and refunds.
+    concessions: () => client.get<ApiConcessions>('/v1/fees/concessions'),
+    requestConcession: (body: ConcessionRequestBody, idempotencyKey: string) =>
+      client.post<ApiConcessionRequest>('/v1/fees/concessions/requests', body, { idempotencyKey }),
+    decideConcession: (id: string, body: ConcessionDecisionBody, idempotencyKey: string) =>
+      client.post<ApiConcessionRequest>(`/v1/fees/concessions/requests/${id}/decide`, body, { idempotencyKey }),
+    setConcessionRuleActive: (key: string, active: boolean, idempotencyKey: string) =>
+      client.put<ApiConcessionRule>(`/v1/fees/concession-rules/${key}/active`, { active }, { idempotencyKey }),
+    requestRefund: (body: RefundBody, idempotencyKey: string) =>
+      client.post<ApiRefund>('/v1/fees/refunds', body, { idempotencyKey }),
+    decideRefund: (id: string, body: RefundDecisionBody, idempotencyKey: string) =>
+      client.post<ApiRefund>(`/v1/fees/refunds/${id}/decide`, body, { idempotencyKey }),
   }
 }
 

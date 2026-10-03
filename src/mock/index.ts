@@ -185,10 +185,17 @@ import {
   cachedDayClosings,
   cachedDayEnd,
   cachedFeeAccount,
+  cachedFeeLedger,
   cachedPayments,
   cachedReceiptPayment,
   feeAccountLoaded,
 } from '@/data/fees/counter-read'
+import {
+  cachedConcessionRegister,
+  cachedConcessionRequests,
+  cachedConcessionRules,
+  concessionsLoaded,
+} from '@/data/fees/concessions'
 import type { LineItem as FeeLineItem, OneTimeFee } from './types'
 import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
@@ -202,6 +209,7 @@ import { staffAttendance as staffAttendanceFixture } from './data/staff'
 import type {
   ChequeEntry,
   ConcessionRequest,
+  ConcessionRule,
   DayClosing,
   EnquirySource,
   FeeAccount,
@@ -2336,6 +2344,8 @@ export interface LedgerRow {
 
 /** Fee ledger: the annual demand and concessions, then every payment, with a running balance that ends at the amount due. */
 export function getFeeLedger(studentId: string): LedgerRow[] {
+  // Prompt 18: in an API session, the account's own ledger (the demo school falls back to the mock until it loads).
+  if (api() && (feeAccountLoaded(studentId) || !demoFallback())) return cachedFeeLedger(studentId) ?? []
   const acc = getFeeAccount(studentId)
   if (!acc) return []
   const raised = isNewStudent(studentId) ? TODAY_ISO : '2026-06-01'
@@ -2763,8 +2773,18 @@ export function getRouteFees(): RouteFeeRow[] {
   }))
 }
 
+/** Concessions from the API once loaded (Prompt 18); the demo school falls back to the mock until then. */
+const concessionsFromApi = () => api() && (concessionsLoaded() || !demoFallback())
+
+/** The concession rules (Fees → Concessions): in an API session their ids are the rules' keys. */
+export function getConcessionRules(): ConcessionRule[] {
+  if (concessionsFromApi()) return cachedConcessionRules() ?? []
+  return live().concessionRules
+}
+
 /** Pending first, then the most recently decided. */
 export function getConcessionRequests(): ConcessionRequest[] {
+  if (concessionsFromApi()) return cachedConcessionRequests() ?? []
   return [...live().concessionRequests].sort(
     (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || (b.decidedOn ?? b.requestedOn).localeCompare(a.decidedOn ?? a.requestedOn),
   )
@@ -2782,6 +2802,7 @@ export interface ConcessionRegisterRow {
 
 /** Every concession on a fee account, newest approval first. Those set up at the start of the year are dated 1 Apr. */
 export function getConcessionRegister(): ConcessionRegisterRow[] {
+  if (concessionsFromApi()) return cachedConcessionRegister() ?? []
   const { feeAccounts, concessionRequests, concessionRules } = live()
   return feeAccounts
     .flatMap((a) => {

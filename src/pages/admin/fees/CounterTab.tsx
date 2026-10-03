@@ -29,6 +29,8 @@ import { actionErrorMessage } from '@/data/people/actions'
 import { useCounterActions } from '@/data/fees/counter-actions'
 import { useCounterLoader } from '@/data/fees/counter-loaders'
 import { feesToday } from '@/data/fees/counter-read'
+import { useDataSource } from '@/data/source'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Avatar, EmptyState, MoneyText, SectionCard, StatusPill, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -391,6 +393,16 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
             </div>
           </dl>
 
+          {(account.credit ?? 0) > 0 && (
+            // Prompt 18: paid beyond every due; the next charge uses it up.
+            <p className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line px-3 py-2.5 text-sm text-ink2">
+              <span>
+                Credit held for the family: <span className="font-bold text-fin">{formatINR(account.credit ?? 0)}</span>
+              </span>
+              <span className="text-xs text-ink3">Used up by the next charge, or refunded from its receipt</span>
+            </p>
+          )}
+
           {next && nextPill ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line px-3 py-2.5">
               <p className="text-sm text-ink2">
@@ -420,6 +432,8 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
                     <span className="flex-1 text-ink3">
                       Due {dayMonth(i.dueDate)}
                       {part && ` · ${formatINR(i.paidAmount ?? 0)} paid`}
+                      {/* Prompt 18: who paid it, when the counter named the payers. */}
+                      {i.paidBy && i.paidBy.length > 0 && ` · ${i.paidBy.map((b) => `${b.name} ${formatINR(b.amount)}`).join(', ')}`}
                     </span>
                     <MoneyText amount={i.amount} className="font-medium" />
                     <StatusPill variant={pill.variant} size="sm" className="w-24 justify-center">
@@ -500,19 +514,24 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
   const [reference, setReference] = useState('')
   const [bank, setBank] = useState('')
   const [remarks, setRemarks] = useState('')
+  const [payer, setPayer] = useState('')
   const [touched, setTouched] = useState(false)
+  // In an API session (Prompt 18) more than is due is held as credit; the mock still refuses it.
+  const takesCredit = useDataSource() === 'api'
+  const payers = account.payerOptions ?? []
 
   const amount = Number(amountText || 0)
   const meta = MODES.find((m) => m.mode === mode)!
   const errors = {
-    amount: !amount ? 'Enter the amount to collect.' : amount > account.due ? `Only ${formatINR(account.due)} is due.` : '',
+    amount: !amount ? 'Enter the amount to collect.' : amount > account.due && !takesCredit ? `Only ${formatINR(account.due)} is due.` : '',
     // Keep acronyms as written: "Enter the DD number.", "Enter the UPI transaction ID.", "Enter the cheque number."
     reference: meta.reference && !reference.trim() ? `Enter the ${mode === 'dd' || mode === 'upi' ? meta.reference : meta.reference.toLowerCase()}.` : '',
     bank: meta.bank && !bank.trim() ? 'Enter the bank name.' : '',
   }
   const valid = !errors.amount && !errors.reference && !errors.bank
-  // More than is due is refused by the server too (no advances at the counter yet): say so as it's typed.
-  const overDue = amount > account.due
+  // A mock session refuses more than is due: say so as it's typed. An API session holds the rest as credit.
+  const overDue = amount > account.due && !takesCredit
+  const credit = takesCredit && amount > account.due ? amount - account.due : 0
   const chips: [string, number][] = next && nextAmount !== account.due ? [[next.name, nextAmount], ['Full due', account.due]] : [['Full due', account.due]]
 
   async function submit(e: FormEvent) {
@@ -521,7 +540,10 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
     if (!valid || saving) return
     setSaving(true)
     try {
-      const payment = await collectAtCounter({ studentId: student.id, amount, mode, reference, bank, remarks, collectedBy: user?.id ?? '' }, idempotencyKey)
+      const payment = await collectAtCounter(
+        { studentId: student.id, amount, mode, reference, bank, remarks, collectedBy: user?.id ?? '', ...(payer ? { payerGuardianId: payer } : {}) },
+        idempotencyKey,
+      )
       if (!payment) {
         toast.error('Could not collect', { description: 'Nothing is due on this account.' })
         return
@@ -565,6 +587,11 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
           <p id="collect-amount-hint" className="min-h-4 text-xs text-ink3">
             {(touched || overDue) && errors.amount ? <span className="font-medium text-bad">{errors.amount}</span> : amount ? amountInWords(amount) : ''}
           </p>
+          {credit > 0 && (
+            <p className="text-xs font-medium text-ink2">
+              {formatINR(credit)} more than is due will be held as credit for the family.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {chips.map(([label, value]) => (
               <button
@@ -644,6 +671,29 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
                 {touched && errors.bank && <p className="text-xs font-medium text-bad">{errors.bank}</p>}
               </div>
             )}
+          </div>
+        )}
+
+        {payers.length > 0 && (
+          // Prompt 18: who paid, when more than one guardian pays towards the fees.
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="collect-payer" className="text-ink2">
+              Paid by <span className="font-normal text-ink3">(optional)</span>
+            </Label>
+            <Select value={payer || 'none'} onValueChange={(v) => setPayer(v === 'none' ? '' : v)}>
+              <SelectTrigger id="collect-payer" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Not named</SelectItem>
+                {payers.map((g) => (
+                  <SelectItem key={g.id} value={g.id}>
+                    {g.name}
+                    {g.relation ? ` (${g.relation})` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
 

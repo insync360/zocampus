@@ -1,10 +1,11 @@
 // The counter's store actions as API mutations (Prompt 17). Same names as the mock store's (collectAtCounter,
 // closeDay), but async; plus cancelReceipt and recordDeposit, which only an API session has (the mock never cancelled
-// a receipt or matched a deposit). In an API session each one writes through the API, puts the answer in the fees
+// a receipt or matched a deposit), and Prompt 18's requestRefund and decideRefund (API sessions only). In an API session each one writes through the API, puts the answer in the fees
 // cache and refreshes the fee queries; in a mock session the first two run the store action, as before.
 import { useMemo } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { CounterMode } from '@shared/fee-counter'
+import type { RefundMode } from '@shared/fee-concessions'
 import type { DayClosing, Payment, PaymentMode } from '@/mock/types'
 import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { useDataStore } from '@/store/data'
@@ -28,6 +29,16 @@ export interface CollectInput {
   remarks?: string
   /** The cashier's staff id (the mock records it; the API knows who is signed in). */
   collectedBy: string
+  /** The guardian who paid (API sessions, Prompt 18): one of the student's guardians, by the API's id. */
+  payerGuardianId?: string
+}
+
+export interface RefundInput {
+  /** Rupees. */
+  amount: number
+  mode: RefundMode
+  reference?: string
+  reason: string
 }
 
 export interface CounterActions {
@@ -46,6 +57,15 @@ export interface CounterActions {
     input: { depositedOn: string; amount: number; reference: string; note?: string },
     idempotencyKey?: string,
   ) => Promise<void>
+  /** Asks for a refund against a receipt (API sessions; Finance edit). It waits for approval. */
+  requestRefund: (receiptId: string, input: RefundInput, idempotencyKey?: string) => Promise<Payment>
+  /** Approves or rejects a refund (API sessions; Finance approve). Approving writes it to the ledger. */
+  decideRefund: (
+    receiptId: string,
+    refundId: string,
+    decision: 'approved' | 'rejected',
+    idempotencyKey?: string,
+  ) => Promise<Payment>
 }
 
 class CounterUnavailableError extends Error {
@@ -62,6 +82,8 @@ function mockActions(): CounterActions {
     closeDay: async (by) => store().closeDay(by),
     cancelReceipt: unavailable,
     recordDeposit: unavailable,
+    requestRefund: unavailable,
+    decideRefund: unavailable,
   }
 }
 
@@ -79,6 +101,7 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
         ...(input.reference?.trim() ? { reference: input.reference.trim() } : {}),
         ...(input.bank?.trim() ? { bank: input.bank.trim() } : {}),
         ...(input.remarks?.trim() ? { remarks: input.remarks.trim() } : {}),
+        ...(input.payerGuardianId ? { payerGuardianId: input.payerGuardianId } : {}),
       }
       const receipt = await api.collect(body, idempotencyKey).catch(async (error: unknown) => {
         // Someone closed the day meanwhile: show the counter closed.
@@ -122,6 +145,31 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
       )
       live().putClosing(closing)
       await refresh()
+    },
+    requestRefund: async (receiptId, input, idempotencyKey = newIdempotencyKey()) => {
+      const live = loadCache()
+      await api.requestRefund(
+        {
+          receiptId,
+          amountPaise: toPaise(input.amount),
+          mode: input.mode,
+          ...(input.reference?.trim() ? { reference: input.reference.trim() } : {}),
+          reason: input.reason.trim(),
+        },
+        idempotencyKey,
+      )
+      const receipt = await api.receipt(receiptId)
+      live().putReceipt(receipt)
+      await refresh()
+      return receiptPaymentOf(receipt)
+    },
+    decideRefund: async (receiptId, refundId, decision, idempotencyKey = newIdempotencyKey()) => {
+      const live = loadCache()
+      await api.decideRefund(refundId, { decision }, idempotencyKey)
+      const receipt = await api.receipt(receiptId)
+      live().putReceipt(receipt)
+      await refresh()
+      return receiptPaymentOf(receipt)
     },
   }
 }
