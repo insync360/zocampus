@@ -101,6 +101,16 @@ const jobs = async () =>
     )
   ).rows.map((r) => r.data)
 
+const alertLog = async () =>
+  (
+    await h.db.pool.query<{ status: string }>(
+      `SELECT status FROM message_log WHERE school_id = $1 AND purpose = 'absent_alert'`,
+      [schoolId],
+    )
+  ).rows
+
+const pushCount = () => (h.runtime.deps.auth.outbox?.list() ?? []).filter((e) => e.channel === 'push').length
+
 async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
   const deadline = Date.now() + 20_000
   let value = await read()
@@ -138,18 +148,15 @@ describe('the absent alert on a submitted register', () => {
     // One job, ids only, for this register.
     expect(await jobs()).toEqual([{ registerId, schoolId }])
 
-    // The job runs: Suresh's bell item, in Hindi, linking to Ananya's attendance.
-    const items = await until(
-      async () =>
-        (
-          await h.db.pool.query(
-            `SELECT n.title_key, n.title_vars, n.link, n.language, n.pushed_at IS NOT NULL AS pushed
-               FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.school_id = $1 AND u.phone = $2`,
-            [schoolId, SURESH],
-          )
-        ).rows,
-      (rows) => rows.length > 0 && rows.every((r) => r.pushed),
-    )
+    // The job runs to the end (its push logged), then: Suresh's bell item, in Hindi, linking to Ananya's attendance.
+    await until(alertLog, (rows) => rows.length > 0)
+    const items = (
+      await h.db.pool.query(
+        `SELECT n.title_key, n.title_vars, n.link, n.language, n.pushed_at IS NOT NULL AS pushed
+           FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.school_id = $1 AND u.phone = $2`,
+        [schoolId, SURESH],
+      )
+    ).rows
     expect(items).toEqual([
       {
         title_key: 'notice.absent',
@@ -173,11 +180,7 @@ describe('the absent alert on a submitted register', () => {
         link: `/parent/attendance?child=${ananya}`,
       },
     ])
-    const log = await h.db.pool.query(
-      `SELECT status FROM message_log WHERE school_id = $1 AND purpose = 'absent_alert'`,
-      [schoolId],
-    )
-    expect(log.rows).toEqual([{ status: 'delivered' }])
+    expect(await alertLog()).toEqual([{ status: 'delivered' }])
     // Kavita has no account yet: nobody else was notified.
     expect(
       (await h.db.pool.query('SELECT count(*)::int AS n FROM notifications WHERE school_id = $1', [schoolId])).rows[0]
@@ -227,5 +230,22 @@ describe('the absent alert on a submitted register', () => {
       { registerId, schoolId },
       { registerId, schoolId },
     ])
+    // The second job runs: Ananya was told already today (no second item or push), and the classmate's guardians
+    // have no accounts.
+    const done = await until(
+      async () =>
+        (
+          await h.db.pool.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM ${h.db.jobsSchema}.job WHERE name = 'absent-alert' AND state = 'completed'`,
+          )
+        ).rows[0]!.n,
+      (n) => n === 2,
+    )
+    expect(done).toBe(2)
+    expect(
+      (await h.db.pool.query('SELECT count(*)::int AS n FROM notifications WHERE school_id = $1', [schoolId])).rows[0]
+        .n,
+    ).toBe(1)
+    expect(pushCount()).toBe(1)
   }, 60_000)
 })
