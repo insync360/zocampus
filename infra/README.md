@@ -19,6 +19,7 @@ infra/
 │   ├── email/            # SES domain identity (off until there is a domain)
 │   └── github-oidc/      # the GitHub OIDC provider (bootstrap) and one deploy role per environment (has terraform tests)
 └── envs/
+    ├── shared-dns/       # the Route 53 public zone for zocampus.in, shared by every environment (own state key)
     ├── staging/          # main.tf is identical in both envs; values differ in terraform.tfvars
     └── production/
 ```
@@ -127,7 +128,7 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
   - its security group admits only CloudFront's service-managed `CloudFront-VPCOrigins-Service-SG`;
   - so there is no origin-secret header and no public prefix-list rule.
 - **CloudFront → ALB is HTTP on port 80**, privately inside AWS. **Switch to HTTPS to the origin** once a domain and certificate exist (steps in `modules/edge/README.md`).
-- **Not created yet:** an SES identity, an ACM certificate and a Route 53 zone. They are wired behind variables that default to `null`.
+- **Not created yet:** an SES identity and an ACM certificate. They are wired behind variables that default to `null`. The Route 53 zone exists, in its own root (`envs/shared-dns`, below).
 
 ## Rolling a new AMI
 
@@ -150,12 +151,40 @@ Roll about monthly, and at once for critical CVEs. `use_latest_ami = true` is an
 - **Service roles** (backup, flow logs, scheduler) trust their service only when `aws:SourceAccount` is this account.
 - **GitHub OIDC.** Both GitHub environments must exist before any workflow runs, restricted to `main`. The roles can additionally be pinned to `deploy.yml@refs/heads/main` (`github_subject_mode = "workflow_ref"`), after the one-time `gh api` call described in `docs/backend/deploy.md`. That call is the user's to run.
 
+## Shared DNS: the zocampus.in zone
+
+The product domain, `zocampus.in`, is registered at GoDaddy; its DNS is served by a Route 53 public hosted zone (about $0.50 a month) in `infra/envs/shared-dns`.
+
+- **Its own root and state key** (`envs/shared-dns/terraform.tfstate`), not inside staging or production: both environments add records to it, and destroying an environment must never take the domain with it. A re-created zone gets four new nameservers, which means another change at GoDaddy and another propagation wait. The zone also has `prevent_destroy`.
+- **The only record Terraform puts there now is a CAA record** at the apex: only Amazon (`amazon.com`, `amazontrust.com`, i.e. ACM) may issue certificates for the domain and its subdomains, wildcards included. Route 53 adds the zone's own NS and SOA records.
+- **The environments find the zone by name**, with `data "aws_route53_zone" { name = "zocampus.in", private_zone = false }`; there is no SSM parameter or remote-state link between the roots.
+- Outputs: `zone_id` and `name_servers`. Test: `terraform -chdir=infra/envs/shared-dns init -backend=false && terraform -chdir=infra/envs/shared-dns test` (plan only, no AWS calls).
+
+```bash
+cd infra/envs/shared-dns
+terraform init -backend-config="bucket=school-os-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan                    # first time: 2 to add (the zone and the CAA record)
+terraform apply
+terraform output name_servers
+```
+
+**Applied 3 Oct 2026.** Zone `Z038277367HXAF2ECN4V`, nameservers:
+
+```
+ns-1255.awsdns-28.org
+ns-1894.awsdns-44.co.uk
+ns-373.awsdns-46.com
+ns-819.awsdns-38.net
+```
+
+**One-time step at GoDaddy (the user's to do).** Sign in to GoDaddy, open **My Products > zocampus.in > DNS > Nameservers > Change nameservers**, choose **"I'll use my own nameservers"**, enter the four names above (no trailing dot), and save. GoDaddy's own DNS records stop being served once the change goes through. The delegation usually takes effect within an hour, and can take up to 48 hours. Check it with `nslookup -type=NS zocampus.in 8.8.8.8` (or `dig NS zocampus.in +short`): it should list the four `awsdns` names. Until it does, ACM DNS validation and SES verification for `zocampus.in` cannot succeed.
+
 ## Switching on a domain later
 
 1. **Certificates and email.** Set these in each environment's `terraform.tfvars` and apply. This creates the ACM certificate (`<domain>` + `*.<domain>`, in us-east-1) and the SES identity.
    - production: `domain_name = "<domain>"` and `ses_domain_name = "<domain>"`;
    - staging: `domain_name = "staging.<domain>"` and `ses_domain_name = "staging.<domain>"`. SES identities are per account and region, so the two environments need different names.
-2. **DNS.** Add the `acm_validation_records` and `ses_dns_records` outputs (DKIM CNAMEs, the MAIL FROM MX and SPF records, DMARC), plus `<domain>` / `*.<domain>` → `cloudfront_domain_name`.
+2. **DNS**, in the `zocampus.in` zone (`envs/shared-dns`). Add the `acm_validation_records` and `ses_dns_records` outputs (DKIM CNAMEs, the MAIL FROM MX and SPF records, DMARC), plus `<domain>` / `*.<domain>` → `cloudfront_domain_name`.
 3. Set `attach_domain = true` and apply.
 4. Switch the origin to HTTPS (`modules/edge/README.md`).
 5. Ask AWS to move SES out of the sandbox before production sends real email.
