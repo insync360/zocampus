@@ -288,7 +288,12 @@ describe('the receipt counter under real concurrency', () => {
     }
     const results = await Promise.all(tasks)
     const ok = results.filter((r) => r === 'ok').length
-    expect(results.filter((r) => r !== 'ok' && r !== 'failed')).toEqual([])
+    // On a surprise, say why: the server's error logs.
+    const errors = p.h.runtime.logs.filter((l) => l.level === 'error' || l.level === 'fatal').map((l) => JSON.stringify(l.err ?? l.msg))
+    expect(
+      results.filter((r) => r !== 'ok' && r !== 'failed'),
+      errors.join(' | '),
+    ).toEqual([])
     expect(ok).toBe(14)
     // Every number from 1 to the last, once each; the series' next number follows the last.
     const all = await seqs()
