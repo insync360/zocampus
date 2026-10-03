@@ -60,6 +60,7 @@ const receiptForAudit = (r: ApiReceipt) => ({
   mode: r.mode,
   head: r.head,
   status: r.status,
+  ...(r.payerName ? { payer: r.payerName } : {}),
   ...(r.cancellation ? { reason: r.cancellation.reason } : {}),
 })
 

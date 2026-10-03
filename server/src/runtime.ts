@@ -23,6 +23,7 @@ import { runAbsentAlert } from './notifications/absent-alert'
 import { pushMessage } from './threads/notify'
 import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
+import { runLateFeeJob } from './fees/late-fee-job'
 
 export interface RuntimeOptions {
   config: Config
@@ -112,6 +113,8 @@ export function createRuntime({
           )
         return deleteExpiredAuth(db, now, platformDb)
       },
+      // Late fees (Prompt 18): daily, every school with an active rule.
+      lateFees: () => runLateFeeJob({ db, clock, log }),
     }),
     // Data imports (Prompt 10): a large file's inspect, dry run or commit (src/imports/steps.ts).
     workers: [

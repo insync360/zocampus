@@ -30,6 +30,7 @@ import { threadRoutes } from './routes/threads'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
+import { feeConcessionRoutes } from './routes/fees-concessions'
 import { feeCounterRoutes } from './routes/fees-counter'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
@@ -136,6 +137,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 16: fee setup, fee accounts and the ledger (shared/fee-setup.ts).
   v1.route('/', feeRoutes())
   v1.route('/', feeCounterRoutes())
+  // Prompt 18: concessions, late fees and refunds (shared/fee-concessions.ts).
+  v1.route('/', feeConcessionRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

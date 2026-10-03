@@ -54,6 +54,11 @@ export interface CollectBody {
   /** Cheques and DDs. */
   bank?: string
   remarks?: string
+  /**
+   * Who paid (Prompt 18): one of the student's guardians. Two guardians may each pay part of one instalment; the
+   * account shows what each paid.
+   */
+  payerGuardianId?: string
 }
 
 export interface CancelReceiptBody {
@@ -81,6 +86,22 @@ export interface ApiReceiptLine {
  */
 export type InstrumentStatus = 'received' | 'in_clearing'
 
+/** A refund against a receipt (Prompt 18; the full record is shared/fee-concessions.ts ApiRefund). */
+export interface ApiReceiptRefund {
+  id: string
+  amountPaise: number
+  /** How the money is handed back. */
+  mode: PaymentMode
+  reference: string | null
+  reason: string
+  requestedByName: string
+  requestedOn: string
+  status: 'pending' | 'approved' | 'rejected'
+  decidedByName: string | null
+  decidedOn: string | null
+  note: string | null
+}
+
 export interface ApiReceipt {
   id: string
   /** "AY26-0336" */
@@ -107,11 +128,20 @@ export interface ApiReceipt {
   bank: string | null
   remarks: string | null
   collectedByName: string
-  /** What it paid, as issued: "Term 2, Term 3 (part)". */
+  /** The guardian who paid, when the counter named one (Prompt 18). */
+  payerName: string | null
+  /** What it paid, as issued: "Term 2, Term 3 (part)", "Advance (credit)" for what was more than was owed. */
   head: string
   lines: ApiReceiptLine[]
-  /** What was still owed on the account right after it (removed without the fee_dues field rule). */
+  /**
+   * What was still owed on the account right after it (removed without the fee_dues field rule); negative when the
+   * account holds credit (Prompt 18).
+   */
   balanceAfterPaise?: number
+  /** Handed back from it so far through approved refunds (Prompt 18). */
+  refundedPaise: number
+  /** Refunds asked for against it (Prompt 18), oldest first: waiting for approval, approved or rejected. */
+  refunds: ApiReceiptRefund[]
   status: 'issued' | 'cancelled'
   cancellation: { reason: string; byName: string; at: string } | null
   /** Cheques and DDs only. */

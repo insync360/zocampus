@@ -6,7 +6,16 @@
 // changed since stays as the school left it.
 import { eq } from 'drizzle-orm'
 import type { ConcessionLine } from '@shared/fee-ledger'
-import { concessionRules, feeAccounts, ledgerEntries, oneTimeHeads, routeFees, studentRoutes } from '../fees-schema'
+import {
+  concessionRequests,
+  concessionRules,
+  feeAccounts,
+  lateFeeRules,
+  ledgerEntries,
+  oneTimeHeads,
+  routeFees,
+  studentRoutes,
+} from '../fees-schema'
 import { numberSeries } from '../onboarding-schema'
 import type { SchoolScope } from '../school-scope'
 import { generateAccounts } from '../../fees/accounts'
@@ -103,10 +112,13 @@ export async function loadFees(
   }
   const ruleId = (key: string) => id('concession-rule', `${ctx.currentYear.label}:${key}:1`)
   if (fees.concessionRules.length) {
+    // One millisecond apart, so the Concessions tab lists the rules in the file's order (a switch's new version keeps
+    // its rule's place: the tab orders rules by when they were first made).
+    const made = Date.parse(`${ctx.currentYear.startsOn}T00:00:00+05:30`)
     await tx
       .insert(concessionRules)
       .values(
-        fees.concessionRules.map((r) => ({
+        fees.concessionRules.map((r, i) => ({
           id: ruleId(r.key),
           schoolId,
           academicYearId: currentYearId,
@@ -124,6 +136,7 @@ export async function loadFees(
           active: r.active,
           createdBy: null,
           createdByName: SEED_FEE_ACTOR.name,
+          createdAt: new Date(made + i),
         })),
       )
       .onConflictDoNothing()
@@ -146,6 +159,57 @@ export async function loadFees(
     approved,
     newId: (kind, key) => id(`fee-${kind}`, key),
   })
+
+  // Prompt 18: the late-fee rule (version 1) and the concession requests waiting for approval (a re-seed adds only
+  // what is missing; a request decided since stays decided: decisions are rows of their own).
+  if (fees.lateFeeRule) {
+    const rule = fees.lateFeeRule
+    await tx
+      .insert(lateFeeRules)
+      .values({
+        id: id('late-fee-rule', `${ctx.currentYear.label}:1`),
+        schoolId,
+        academicYearId: currentYearId,
+        version: 1,
+        kind: rule.kind,
+        amountPaise: rule.kind === 'fixed' ? paise(rule.value) : null,
+        percentBp: rule.kind === 'percent' ? Math.round(rule.value * 100) : null,
+        per: rule.per,
+        graceDays: rule.graceDays,
+        capPaise: rule.cap ? paise(rule.cap) : null,
+        active: rule.active,
+        effectiveFrom: rule.effectiveFrom,
+        createdBy: null,
+        createdByName: SEED_FEE_ACTOR.name,
+      })
+      .onConflictDoNothing()
+  }
+  if (fees.concessionRequests?.length) {
+    const accounts = await tx
+      .select({ id: feeAccounts.id, studentId: feeAccounts.studentId })
+      .from(feeAccounts)
+      .where(eq(feeAccounts.academicYearId, currentYearId))
+    const accountOf = new Map(accounts.map((a) => [a.studentId, a.id]))
+    const rows = fees.concessionRequests.flatMap((q) => {
+      const accountId = accountOf.get(id('student', q.studentKey))
+      if (!accountId) return []
+      return [
+        {
+          id: id('concession-request', q.key),
+          schoolId,
+          accountId,
+          ruleId: ruleId(q.ruleKey),
+          amountPaise: paise(q.amount),
+          reason: q.reason,
+          requestedOn: q.requestedOn,
+          requestedAt: new Date(`${q.requestedOn}T10:00:00+05:30`),
+          requestedBy: null,
+          requestedByName: q.requestedByName,
+        },
+      ]
+    })
+    if (rows.length) await tx.insert(concessionRequests).values(rows).onConflictDoNothing()
+  }
 
   // The receipt series goes on from where the school's records left off (never rewound: a series row already there,
   // which the counter may have moved on, is left as it is).

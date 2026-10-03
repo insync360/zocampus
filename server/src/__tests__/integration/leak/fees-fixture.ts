@@ -1,13 +1,18 @@
 // Rows in the fee tables (Prompt 16: fee_structures, fee_heads, instalments, route_fees, student_routes,
 // one_time_heads, concession_rules, fee_accounts, ledger_entries; Prompt 17: fee_payments, fee_receipts,
-// fee_receipt_cancellations, day_closings, bank_deposits, and a receipt series in number_series) for a leak-suite
-// school, written as the API writes them: inside withSchool, as app_user, through the fee repositories.
+// fee_receipt_cancellations, day_closings, bank_deposits, and a receipt series in number_series; Prompt 18:
+// concession_requests, concession_decisions, late_fee_rules, fee_refunds, fee_refund_decisions, and late-fee, refund
+// and request-named concession entries) for a leak-suite school, written as the API writes them: inside withSchool, as
+// app_user, through the fee repositories.
 import { sql } from 'drizzle-orm'
 import { concessionRules, oneTimeHeads, routeFees, studentRoutes } from '../../../db/fees-schema'
 import type { Database } from '../../../db/pool'
 import { withSchool } from '../../../db/school-scope'
 import { generateAccounts } from '../../../fees/accounts'
+import { decideConcession, requestConcession } from '../../../fees/concessions'
 import { cancelReceipt, collectPayment } from '../../../fees/counter'
+import { runLateFees, writeLateFeeRule } from '../../../fees/late-fees'
+import { decideRefund, requestRefund } from '../../../fees/refunds'
 import { closeDay, recordDeposit } from '../../../fees/day-end'
 import { feeYear, writeStructureVersion } from '../../../fees/setup'
 import { uuidv7 } from '../../../lib/uuid'
@@ -76,6 +81,21 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       active: true,
       createdByName: 'Leak Fixture',
     })
+    await tx.insert(concessionRules).values({
+      id: uuidv7(),
+      schoolId,
+      academicYearId: year.id,
+      ruleKey: 'merit',
+      version: 1,
+      name: 'Merit scholarship',
+      kind: 'fixed',
+      amountPaise: 500_000,
+      appliesTo: 'all',
+      eligibility: 'Top performers',
+      approverRole: 'principal',
+      active: true,
+      createdByName: 'Leak Fixture',
+    })
     await generateAccounts(scope, { year, effectiveOn: '2026-06-01', actor })
   })
   // The counter: two receipts (one cancelled), the day closed and its cash deposited.
@@ -86,9 +106,20 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       sql`SELECT student_id FROM fee_accounts ORDER BY student_id LIMIT 1`,
     )
     const studentId = rows[0]!.student_id
+    const { rows: guardians } = await scope.tx.execute<{ guardian_id: string }>(
+      sql`SELECT guardian_id FROM student_guardians WHERE student_id = ${studentId} ORDER BY guardian_id LIMIT 1`,
+    )
     const pay = (amountPaise: number) =>
-      collectPayment(scope, { studentId, amountPaise, mode: 'cash', actor, idempotencyKey: uuidv7(), now })
-    await pay(100_000)
+      collectPayment(scope, {
+        studentId,
+        amountPaise,
+        mode: 'cash',
+        actor,
+        idempotencyKey: uuidv7(),
+        now,
+        payerGuardianId: guardians[0]?.guardian_id ?? null,
+      })
+    const { receipt: kept } = await pay(100_000)
     const { receipt } = await pay(50_000)
     await cancelReceipt(scope, { receiptId: receipt.id, reason: 'Leak fixture cancellation', actor, now })
     const day = await closeDay(scope, { actor, now })
@@ -99,5 +130,32 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       actor,
       now,
     })
+    // Prompt 18: a concession asked for and approved, the late-fee rule and a run, a refund asked for and approved.
+    const { request } = await requestConcession(scope, {
+      studentId,
+      ruleKey: 'merit',
+      reason: 'Leak fixture merit',
+      actor,
+      idempotencyKey: uuidv7(),
+      now,
+    })
+    await decideConcession(scope, { requestId: request.id, decision: 'approved', actor, now })
+    await writeLateFeeRule(scope, {
+      body: { baseVersion: null, kind: 'fixed', amountPaise: 5_000, per: 'day', graceDays: 0, active: true },
+      actor,
+      today: '2026-10-02',
+      now,
+    })
+    await runLateFees(scope, { today: '2026-10-02', actor, now })
+    const { refund } = await requestRefund(scope, {
+      receiptId: kept.id,
+      amountPaise: 10_000,
+      mode: 'cash',
+      reason: 'Leak fixture refund',
+      actor,
+      idempotencyKey: uuidv7(),
+      now,
+    })
+    await decideRefund(scope, { refundId: refund.id, decision: 'approved', actor, now })
   })
 }

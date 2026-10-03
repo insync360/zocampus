@@ -45346,6 +45346,44 @@
         "amount": 5000
       }
     ],
+    "concessionRequests": [
+      {
+        "key": "crq-1",
+        "studentKey": "stu-6b-06",
+        "ruleKey": "staff",
+        "amount": 15000,
+        "reason": "Mother joined the school as a lab assistant on 1 Sep",
+        "requestedByName": "Ramesh Pai",
+        "requestedOn": "2026-09-07"
+      },
+      {
+        "key": "crq-2",
+        "studentKey": "stu-9b-01",
+        "ruleKey": "merit",
+        "amount": 5000,
+        "reason": "State-level winner, Karnataka Science Olympiad",
+        "requestedByName": "Meera Nair",
+        "requestedOn": "2026-09-08"
+      },
+      {
+        "key": "crq-3",
+        "studentKey": "stu-10a-02",
+        "ruleKey": "mgmt",
+        "amount": 8000,
+        "reason": "Father lost his job in August; the family asked for relief on Term 3",
+        "requestedByName": "Priya Sharma",
+        "requestedOn": "2026-09-09"
+      }
+    ],
+    "lateFeeRule": {
+      "kind": "fixed",
+      "value": 50,
+      "per": "day",
+      "graceDays": 7,
+      "cap": 500,
+      "active": false,
+      "effectiveFrom": "2026-04-01"
+    },
     "receiptSeries": {
       "financialYear": "2026-27",
       "lastNumber": 335

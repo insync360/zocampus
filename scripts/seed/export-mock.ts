@@ -31,7 +31,14 @@ import {
   studentLeaveRequests,
   students,
 } from '@/mock/data/students'
-import { concessionRules, feeSetup, oneTimeFees, previousYearHeads, routeFees } from '@/mock/data/fees'
+import {
+  concessionRequests,
+  concessionRules,
+  feeSetup,
+  oneTimeFees,
+  previousYearHeads,
+  routeFees,
+} from '@/mock/data/fees'
 import { staffAttendance } from '@/mock/data/staff'
 import { schoolSections } from '@/mock/data/console'
 import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendanceConsole'
@@ -317,6 +324,29 @@ export function buildFees() {
         .filter((c) => c.name !== 'Sibling discount')
         .map((c) => ({ studentKey: a.studentId, ruleKey: ruleOfName.get(c.name)!, amount: c.amount })),
     ),
+    // Prompt 18: the three requests waiting for approval (Staff ward, Merit, Management ₹8,000).
+    concessionRequests: concessionRequests
+      .filter((q) => q.status === 'pending')
+      .map((q) => ({
+        key: q.id,
+        studentKey: q.studentId,
+        ruleKey: ruleKey(q.ruleId),
+        amount: q.amount,
+        reason: q.reason,
+        requestedByName: staff.find((s) => s.id === q.requestedBy)?.name ?? 'School office',
+        requestedOn: q.requestedOn,
+      })),
+    // Prompt 18: a late-fee rule the office can switch on (₹50 a day after 7 days' grace, at most ₹500 an instalment).
+    // Off, so the demo's figures only move when someone switches it on.
+    lateFeeRule: {
+      kind: 'fixed' as const,
+      value: 50,
+      per: 'day' as const,
+      graceDays: 7,
+      cap: 500,
+      active: false,
+      effectiveFrom: `${school.academicYear.slice(0, 4)}-04-01`,
+    },
     // The counter (Prompt 17) goes on from the mock's last receipt number: AY26-0335 → AY26-0336.
     receiptSeries: {
       financialYear: school.academicYear,

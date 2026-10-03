@@ -8,6 +8,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import {
   accountHeads,
+  ADVANCE_LABEL,
   allocateLedger,
   instalmentLines,
   MAX_AMOUNT_PAISE,
@@ -308,7 +309,34 @@ export async function readAccount(
         .where(inArray(concessionRules.id, ruleIds))
     : []
   const seqOf = new Map(plan.map((p) => [p.id, p.seq]))
-  const { payments, receiptOfInstalment } = await accountPayments(scope, account.id, entries)
+  const { payments, receiptOfInstalment, payerOfPayment, receiptOfPayment, receiptOfRefund } = await accountPayments(
+    scope,
+    account.id,
+    entries,
+  )
+  const paymentOfEntry = new Map(entries.flatMap((e) => (e.paymentId ? [[e.id, e.paymentId] as const] : [])))
+  // Who paid each due, as the ledger reads (oldest dues first): School OS payments by their payer.
+  const paidBy = (from: { entryId: string; amountPaise: number }[]) => {
+    const out = new Map<string, number>()
+    for (const f of from) {
+      const paymentId = paymentOfEntry.get(f.entryId)
+      if (!paymentId) continue
+      const name = payerOfPayment.get(paymentId) ?? NOT_NAMED
+      out.set(name, (out.get(name) ?? 0) + f.amountPaise)
+    }
+    return [...out].map(([name, amountPaise]) => ({ name, amountPaise }))
+  }
+  const { rows: guardians } = await tx.execute<{ id: string; name: string; relation: string | null }>(sql`
+    SELECT g.id, g.name, sg.relation FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+     WHERE sg.student_id = ${studentId} ORDER BY sg.is_primary DESC, g.name, g.id`)
+  const payers = new Map<string, { guardianId: string | null; name: string; paidPaise: number }>()
+  for (const p of payments) {
+    if (p.kind !== 'receipt' || p.status !== 'issued') continue
+    const key = p.payerGuardianId ?? ''
+    const was = payers.get(key) ?? { guardianId: p.payerGuardianId, name: p.payerName ?? NOT_NAMED, paidPaise: 0 }
+    was.paidPaise += p.amountPaise - p.refundedPaise
+    payers.set(key, was)
+  }
   return {
     id: account.id,
     studentId,
@@ -324,10 +352,14 @@ export async function readAccount(
     openingBalancePaise: reading.openingBalancePaise,
     paidPaise: reading.paidPaise,
     advancePaise: reading.advancePaise,
+    lateFeePaise: reading.lateFeePaise,
+    refundedPaise: reading.refundedPaise,
     balancePaise: reading.balancePaise,
-    instalments: reading.instalments.map(({ id, ...i }) => ({
+    instalments: reading.instalments.map(({ id, paidFrom, ...i }) => ({
       ...i,
-      receiptNo: receiptOfInstalment.get(id ?? '') ?? null,
+      receiptNo:
+        i.kind === 'instalment' || i.kind === 'brought_forward' ? (receiptOfInstalment.get(id ?? '') ?? null) : null,
+      paidBy: paidBy(paidFrom),
     })),
     ledger: entries.map((e) => ({
       id: e.id,
@@ -339,12 +371,23 @@ export async function readAccount(
       note: e.note,
       reason: e.reason,
       reversesEntryId: e.reversesEntryId,
+      receiptNo: e.paymentId
+        ? (receiptOfPayment.get(e.paymentId) ?? null)
+        : e.refundId
+          ? (receiptOfRefund.get(e.refundId) ?? null)
+          : null,
+      payerName: e.paymentId ? (payerOfPayment.get(e.paymentId) ?? null) : null,
       createdAt: e.createdAt.toISOString(),
       createdByName: e.createdByName,
     })),
-    payments,
+    payments: payments.map(({ payerGuardianId: _, ...p }) => p),
+    guardians: guardians.map((g) => ({ id: g.id, name: g.name, relation: g.relation })),
+    payers: [...payers.values()].sort((a, b) => b.paidPaise - a.paidPaise || a.name.localeCompare(b.name)),
   }
 }
+
+/** A payment whose payer the counter didn't name. */
+const NOT_NAMED = 'Not named'
 
 /**
  * An account's payments, newest first: its School OS receipts (cancelled ones included, marked) and the payments made
@@ -355,7 +398,13 @@ async function accountPayments(
   { tx }: SchoolScope,
   accountId: string,
   entries: readonly (typeof ledgerEntries.$inferSelect)[],
-): Promise<{ payments: ApiAccountPayment[]; receiptOfInstalment: Map<string, string> }> {
+): Promise<{
+  payments: (ApiAccountPayment & { payerGuardianId: string | null })[]
+  receiptOfInstalment: Map<string, string>
+  payerOfPayment: Map<string, string>
+  receiptOfPayment: Map<string, string>
+  receiptOfRefund: Map<string, string>
+}> {
   const { rows } = await tx.execute<{
     receipt_id: string
     receipt_no: string
@@ -368,24 +417,35 @@ async function accountPayments(
     collected_by_name: string
     reference: string | null
     remarks: string | null
+    payer_guardian_id: string | null
+    payer_name: string | null
+    refunded_paise: string
     cancelled: boolean
   }>(sql`
     SELECT r.id AS receipt_id, r.receipt_no, p.id AS payment_id, r.issued_on::text AS issued_on, p.collected_at,
-           p.amount_paise, p.mode, r.head, p.collected_by_name, p.reference, p.remarks,
+           p.amount_paise, p.mode, r.head, p.collected_by_name, p.reference, p.remarks, p.payer_guardian_id,
+           p.payer_name,
+           (SELECT coalesce(sum(f.amount_paise), 0) FROM fee_refunds f
+              JOIN fee_refund_decisions d ON d.refund_id = f.id AND d.decision = 'approved'
+             WHERE f.receipt_id = r.id) AS refunded_paise,
            EXISTS (SELECT 1 FROM fee_receipt_cancellations x WHERE x.receipt_id = r.id) AS cancelled
       FROM fee_payments p JOIN fee_receipts r ON r.payment_id = p.id
      WHERE p.account_id = ${accountId}`)
+  const { rows: refundRows } = await tx.execute<{ id: string; receipt_no: string }>(sql`
+    SELECT f.id, r.receipt_no FROM fee_refunds f JOIN fee_receipts r ON r.id = f.receipt_id
+     WHERE f.account_id = ${accountId}`)
   const reversed = new Set(entries.flatMap((e) => (e.reversesEntryId ? [e.reversesEntryId] : [])))
   const receiptOfPayment = new Map(rows.filter((r) => !r.cancelled).map((r) => [r.payment_id, r.receipt_no]))
   const receiptOfInstalment = new Map<string, string>()
-  // Entries come oldest first: the last live one wins.
+  // Entries come oldest first: the last live one wins. (Late fees and an advance have no instalment receipt.)
   for (const e of entries) {
     if (e.entryType !== 'payment' || !e.paymentId || reversed.has(e.id)) continue
+    if (e.description.includes(' late fee') || e.description.startsWith(ADVANCE_LABEL)) continue
     const no = receiptOfPayment.get(e.paymentId)
     if (no) receiptOfInstalment.set(e.instalmentId ?? '', no)
   }
-  const payments: ApiAccountPayment[] = [
-    ...rows.map((r): ApiAccountPayment => ({
+  const payments: (ApiAccountPayment & { payerGuardianId: string | null })[] = [
+    ...rows.map((r): ApiAccountPayment & { payerGuardianId: string | null } => ({
       id: r.receipt_id,
       kind: 'receipt',
       receiptNo: r.receipt_no,
@@ -398,10 +458,13 @@ async function accountPayments(
       collectedByName: r.collected_by_name,
       reference: r.reference,
       remarks: r.remarks,
+      payerName: r.payer_name,
+      payerGuardianId: r.payer_guardian_id,
+      refundedPaise: Number(r.refunded_paise),
     })),
     ...entries
       .filter((e) => e.entryType === 'imported_payment' && !reversed.has(e.id))
-      .map((e): ApiAccountPayment => ({
+      .map((e): ApiAccountPayment & { payerGuardianId: string | null } => ({
         id: e.id,
         kind: 'imported',
         receiptNo: null,
@@ -414,12 +477,21 @@ async function accountPayments(
         collectedByName: null,
         reference: null,
         remarks: null,
+        payerName: null,
+        payerGuardianId: null,
+        refundedPaise: 0,
       })),
   ]
   payments.sort(
     (a, b) => `${b.date}${b.time ?? ''}`.localeCompare(`${a.date}${a.time ?? ''}`) || b.id.localeCompare(a.id),
   )
-  return { payments, receiptOfInstalment }
+  return {
+    payments,
+    receiptOfInstalment,
+    payerOfPayment: new Map(rows.flatMap((r) => (r.payer_name ? [[r.payment_id, r.payer_name] as const] : []))),
+    receiptOfPayment: new Map(rows.map((r) => [r.payment_id, r.receipt_no])),
+    receiptOfRefund: new Map(refundRows.map((r) => [r.id, r.receipt_no])),
+  }
 }
 
 /** "11:05": the time of an instant in India. */
