@@ -74,6 +74,8 @@ problem (never the values). Empty values count as unset.
 | `AUTH_SECRET_PREVIOUS`                                | unset                                     | comma-separated old `AUTH_SECRET`s during a rotation, so TOTP secrets encrypted under them still decrypt                                                                                                                                                              |
 | `SCHOOL_BASE_DOMAIN`                                  | unset                                     | `<school>.<SCHOOL_BASE_DOMAIN>` picks the school before sign-in. **Required in production.** Unset locally, where `?school=` or `X-School` does (development and tests only)                                                                                          |
 | `AUTH_LOG_CODES`                                      | unset                                     | `true` lets the log sender write codes and invite links to the log in production (staging only, until Prompt 21's adapters). Always on in development and tests                                                                                                       |
+| `SCHOOL_RESOLUTION`, `DEFAULT_SCHOOL`                 | `subdomain`                               | `default` serves `DEFAULT_SCHOOL` on any host (staging, until a domain); production then needs `DEFAULT_SCHOOL` instead of `SCHOOL_BASE_DOMAIN`                                                                                                                       |
+| `APP_BASE_URL`                                        | unset                                     | `https://...` of the app, for invite links when schools have no addresses                                                                                                                                                                                             |
 | `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only, development only: the local demo sign-ins (see "Sign-in")                                                                                                                                                                                             |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
@@ -349,12 +351,12 @@ stores session tokens and phone codes in plain text, has one global session life
 No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TOTP. The contract the app uses is
 `shared/auth.ts`.
 
-| Who                | How                                                                                                                                                                                            | Session (idle / absolute)                                              |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Parents            | mobile number, then a 6-digit code (`/api/v1/auth/otp/*`)                                                                                                                                      | 180 days sliding / 365 days                                            |
-| Staff              | email or mobile + password (`/api/v1/auth/password/sign-in`), set from an invite; reset with a code                                                                                            | desktop 12 h / 12 h; phone or "remember this device" 30 days / 90 days |
-| Staff, when needed | then an authenticator code (`/totp/setup`, `/totp/verify`): when they have one, or when the school's `settings.auth.requireTotpForAdminAndAccountant` is true and they are admin or accountant | 10 minutes while the code is pending                                   |
-| Platform team      | email + password + authenticator code, always (`/api/platform/auth/*`)                                                                                                                         | 2 h / 8 h                                                              |
+| Who                | How                                                                                                                                                                                            | Session (idle / absolute)                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Parents            | mobile number, then a 6-digit code (`/api/v1/auth/otp/*`)                                                                                                                                      | 180 days sliding / 365 days                                                                             |
+| Staff              | email or mobile + password (`/api/v1/auth/password/sign-in`), set from an invite; reset with a code                                                                                            | 12 h / 12 h; only an explicit "remember this device": 30 days / 90 days (the device type never matters) |
+| Staff, when needed | then an authenticator code (`/totp/setup`, `/totp/verify`): when they have one, or when the school's `settings.auth.requireTotpForAdminAndAccountant` is true and they are admin or accountant | 10 minutes while the code is pending                                                                    |
+| Platform team      | email + password + authenticator code, always (`/api/platform/auth/*`)                                                                                                                         | 2 h / 8 h                                                                                               |
 
 - **School first.** `<school>.<SCHOOL_BASE_DOMAIN>` (locally `?school=<subdomain>` or `X-School`) picks the school
   through `school_by_subdomain(text)`. At the root address, a parent whose number is at two schools verifies the code
@@ -363,6 +365,12 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   Staff sign in at their school's address only. A session counts only at its own school's address; with school
   addresses (production) the root address holds no school session, so even a single school's parent finishes at the
   school's address with a ticket.
+- **One host, one school** (`SCHOOL_RESOLUTION=default`, `DEFAULT_SCHOOL`): every request is for that school and
+  there is no root address. Staging runs this way on its `*.cloudfront.net` host until it has a domain; invite links
+  then use `APP_BASE_URL`. Behind CloudFront the API never sees the viewer's `Host` (the origin request policy is
+  AllViewerExceptHostHeader), so with subdomains the edge must pass it as `X-Forwarded-Host` (read only when
+  `TRUSTED_PROXY_HOPS` > 0): a CloudFront Function for the domain work, not done yet. For the same reason the CSRF
+  Origin check also accepts the browser's own `Sec-Fetch-Site: same-origin`.
 - **Still entitled, every request.** A session stops working on the next request when its person is disabled, no
   longer holds the role it is in, or is admin or accountant at a school that now requires an authenticator the session
   didn't pass (switching into such a role is refused the same way). Signing in again ends the browser's previous
@@ -396,7 +404,8 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
 - **Roles (AUTH-5):** `user_roles (school_id, user_id, role, scope)`, a school table: parent, teacher, principal,
   staff (non-teaching), admin, accountant, front_office, counsellor. A code proves only a phone, so a code session may
   use the parent role only; a password session may switch among every role the person holds there (`/switch-role`).
-  Invites (`POST /api/v1/auth/invites`; admin or principal until Prompt 6's `can()`) go by phone or email. The account
+  Invites (`POST /api/v1/auth/invites`; until Prompt 6's `can()`, the admin may give any staff role and the principal
+  any but admin and principal) go by phone or email. The account
   is found or created by the address the link was sent to, and only while the staff record still has that address.
 - **Which tables are school data.** `user_roles`, `staff_invites` and `staff.user_id` are school data with forced RLS,
   covered by the leak suite. `users`, `user_credentials`, `sessions`, `otp_challenges` and `auth_lockouts` are
@@ -409,6 +418,9 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
   are logged only with `AUTH_LOG_CODES=true` ("code from the log" on staging); otherwise nothing is delivered and the
   log says so, because whoever reads logs could otherwise sign in as anyone. The WhatsApp and SMS adapters arrive in
   Prompt 21.
+- **Staging demo sign-ins:** `db:seed -- --demo-school-only` with `DEMO_STAFF_PASSWORD` (a SecureString only staging
+  has, `create_demo_password` in Terraform) and `APP_ENV=staging` gives the five demo staff that password; in
+  production a set `DEMO_STAFF_PASSWORD` stops the seed. (Staging has no path to run the seed yet: an open item.)
 - **Local demo sign-ins** (`npm run db:seed` with the `.env.example` values): Priya, Meera, Ramesh (admin and
   counsellor), Shalini and Mary with their email from `server/db/seed/aarambh.json` and `DEMO_STAFF_PASSWORD`; Suresh
   with `+91 98450 22187` and the code from the log or the outbox; the platform owner `DEMO_PLATFORM_EMAIL` with

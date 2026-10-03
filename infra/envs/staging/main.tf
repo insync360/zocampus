@@ -61,6 +61,17 @@ module "params" {
   db_master_secret_arn = module.database.master_user_secret_arn
 
   ip_hash_secret_version = var.ip_hash_secret_version
+
+  # Sign-in (Prompt 5).
+  auth_secret_version = var.auth_secret_version
+  school_resolution   = var.school_resolution
+  school_base_domain  = var.school_base_domain
+  default_school      = var.default_school
+  # Invite links point here when schools have no addresses of their own.
+  app_base_url          = var.attach_domain && var.domain_name != null ? "https://${var.domain_name}" : "https://${module.edge.cloudfront_domain_name}"
+  auth_log_codes        = var.auth_log_codes
+  create_demo_password  = var.create_demo_password
+  demo_password_version = var.demo_password_version
 }
 
 module "edge" {

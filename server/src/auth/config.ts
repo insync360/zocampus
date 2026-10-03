@@ -5,6 +5,12 @@
 //   AUTH_SECRET_PREVIOUS   comma-separated older secrets, kept during a rotation so TOTP secrets still decrypt.
 //   SCHOOL_BASE_DOMAIN     e.g. schoolos.in: <school>.schoolos.in picks the school. Unset locally (use ?school= or the
 //                          X-School header, which only development and tests accept). Required in production.
+//   SCHOOL_RESOLUTION      subdomain (default): the address picks the school. default: every request is for
+//                          DEFAULT_SCHOOL, for a deployment on one host with no school addresses yet (staging on its
+//                          *.cloudfront.net host until it has a domain). In production, subdomain needs
+//                          SCHOOL_BASE_DOMAIN and default needs DEFAULT_SCHOOL.
+//   DEFAULT_SCHOOL         the subdomain of the school SCHOOL_RESOLUTION=default serves.
+//   APP_BASE_URL           https://... where the app is, for invite links when there are no school addresses.
 //   AUTH_LOG_CODES         true: the log sender writes codes and invite links to the log (development and tests
 //                          always; staging sets it, "code from the log"). Production must not: until the WhatsApp/SMS
 //                          adapters (Prompt 21), anyone who can read the logs could sign in as any parent.
@@ -17,6 +23,11 @@ export interface AuthConfig {
   previousSecrets: string[]
   /** Lowercase, no leading dot. */
   schoolBaseDomain: string | undefined
+  /** How a request finds its school: its address (subdomain), or always the one default school. */
+  schoolResolution: 'subdomain' | 'default'
+  defaultSchool: string | undefined
+  /** Where the app is, for invite links without school addresses. */
+  appBaseUrl: string | undefined
   /** Production: `__Host-` cookies with Secure. Locally plain names (http://localhost). */
   secureCookies: boolean
   /** Development and tests: ?school= and X-School pick the school, and /api/dev/outbox exists. */
@@ -32,6 +43,11 @@ export const authEnvSchema = z.object({
   AUTH_SECRET: optional(z.string()),
   AUTH_SECRET_PREVIOUS: optional(z.string()),
   AUTH_LOG_CODES: optional(z.enum(['true', 'false'])),
+  SCHOOL_RESOLUTION: optional(z.enum(['subdomain', 'default'])),
+  DEFAULT_SCHOOL: optional(z.string().regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be a school subdomain')),
+  APP_BASE_URL: optional(
+    z.string().refine((v) => /^https?:\/\/[^/\s]+$/.test(v), 'must be an origin like https://app.example (no path)'),
+  ),
   SCHOOL_BASE_DOMAIN: optional(
     z
       .string()
@@ -51,7 +67,10 @@ export function authConfigProblems(env: AuthEnv, nodeEnv: string): [string, stri
   if (nodeEnv === 'production') {
     if (env.AUTH_SECRET === undefined) problems.push(['AUTH_SECRET', 'is required in production'])
     else if (env.AUTH_SECRET === DEV_AUTH_SECRET) problems.push(['AUTH_SECRET', 'must not be the development key'])
-    if (env.SCHOOL_BASE_DOMAIN === undefined) {
+    if (env.SCHOOL_RESOLUTION === 'default') {
+      if (env.DEFAULT_SCHOOL === undefined)
+        problems.push(['DEFAULT_SCHOOL', 'is required with SCHOOL_RESOLUTION=default'])
+    } else if (env.SCHOOL_BASE_DOMAIN === undefined) {
       problems.push(['SCHOOL_BASE_DOMAIN', 'is required in production (schools sign in at <school>.<domain>)'])
     }
   }
@@ -69,6 +88,9 @@ export function toAuthConfig(env: AuthEnv, nodeEnv: 'development' | 'test' | 'pr
       .map((s) => s.trim())
       .filter(Boolean),
     schoolBaseDomain: env.SCHOOL_BASE_DOMAIN,
+    schoolResolution: env.SCHOOL_RESOLUTION ?? 'subdomain',
+    defaultSchool: env.DEFAULT_SCHOOL,
+    appBaseUrl: env.APP_BASE_URL,
     secureCookies: nodeEnv === 'production',
     devSchoolOverride: nodeEnv !== 'production',
     logCodes: nodeEnv !== 'production' || env.AUTH_LOG_CODES === 'true',

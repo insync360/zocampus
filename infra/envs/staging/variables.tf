@@ -245,3 +245,47 @@ variable "ip_hash_secret_version" {
   type        = number
   default     = 1
 }
+
+# ── Sign-in (Prompt 5; modules/params) ──────────────────────────────────────────────────────────────────────────────
+
+variable "auth_secret_version" {
+  description = "Version of the generated AUTH_SECRET. Bump to rotate (copy the old value to AUTH_SECRET_PREVIOUS first)."
+  type        = number
+  default     = 1
+}
+
+variable "school_resolution" {
+  description = "subdomain (<school>.<school_base_domain>) or default (one host serves default_school, until there is a domain)."
+  type        = string
+  default     = "subdomain"
+}
+
+variable "school_base_domain" {
+  description = "Domain schools live under (SCHOOL_BASE_DOMAIN), with school_resolution = subdomain."
+  type        = string
+  default     = null
+}
+
+variable "default_school" {
+  description = "Subdomain of the school served with school_resolution = default."
+  type        = string
+  default     = null
+}
+
+variable "auth_log_codes" {
+  description = "Log sign-in codes and invite links (staging only, until the SMS/WhatsApp adapters)."
+  type        = bool
+  default     = false
+}
+
+variable "create_demo_password" {
+  description = "Create DEMO_STAFF_PASSWORD for the demo school's staff sign-ins (staging only)."
+  type        = bool
+  default     = false
+}
+
+variable "demo_password_version" {
+  description = "Bump to rotate DEMO_STAFF_PASSWORD."
+  type        = number
+  default     = 1
+}

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { MeResponse } from '@shared/auth'
 import { base32Decode, newTotpSecret, totpAt, TOTP_STEP_SECONDS } from '../../auth/crypto'
+import { deleteExpiredAuth } from '../../auth/cleanup'
 import { withSchool } from '../../db/school-scope'
 import { seedPlatformUser, seedSchoolUsers } from '../../db/seed/users'
 import { TEST_NOW } from '../helpers'
@@ -128,29 +129,28 @@ describe('staff sign-in with a password', () => {
     expect((await signIn(browser, officeEmail)).body).toMatchObject({ status: 'signed_in' })
   })
 
-  it('12 hours on a desktop; 30 days idle with "remember this device" or on a phone; absolute limits hold', async () => {
-    const desktop = new Browser(h.app, 'auth-a')
-    await signIn(desktop, principalEmail, PASSWORD, { device: 'desktop' })
-    h.runtime.clock.advance(11 * 3600_000)
-    expect((await desktop.get('/api/v1/me')).status).toBe(200)
-    h.runtime.clock.advance(1 * 3600_000 + 1_000)
-    expect((await desktop.get('/api/v1/me')).status).toBe(401) // 12 h absolute, even though it was just used
+  it('12 hours by default, on any device; 30 days idle only with "remember this device"; absolute limits hold', async () => {
+    // The device the client reports never lengthens a session: a "phone" without remember gets 12 hours too.
+    for (const device of ['desktop', 'phone']) {
+      const browser = new Browser(h.app, 'auth-a')
+      await signIn(browser, principalEmail, PASSWORD, { device })
+      h.runtime.clock.advance(11 * 3600_000)
+      expect((await browser.get('/api/v1/me')).status, device).toBe(200)
+      h.runtime.clock.advance(1 * 3600_000 + 1_000)
+      expect((await browser.get('/api/v1/me')).status, device).toBe(401) // 12 h absolute, even though just used
+    }
 
     const remembered = new Browser(h.app, 'auth-a')
     await signIn(remembered, principalEmail, PASSWORD, { device: 'desktop', remember: true })
-    const phone = new Browser(h.app, 'auth-a')
-    await signIn(phone, principalEmail, PASSWORD, { device: 'phone' })
     for (let i = 0; i < 3; i++) {
       h.runtime.clock.advance(25 * DAY_MS)
       expect((await remembered.get('/api/v1/me')).status).toBe(200) // slides
-      expect((await phone.get('/api/v1/me')).status).toBe(200)
     }
     h.runtime.clock.advance(20 * DAY_MS) // 95 days: past the 90-day absolute limit
     expect((await remembered.get('/api/v1/me')).status).toBe(401)
-    expect((await phone.get('/api/v1/me')).status).toBe(401)
 
     const idle = new Browser(h.app, 'auth-a')
-    await signIn(idle, principalEmail, PASSWORD, { device: 'phone' })
+    await signIn(idle, principalEmail, PASSWORD, { remember: true })
     h.runtime.clock.advance(31 * DAY_MS)
     expect((await idle.get('/api/v1/me')).status).toBe(401)
   })
@@ -397,6 +397,25 @@ describe('invites', () => {
       await h.db.pool.query(`UPDATE staff SET email = $2 WHERE id = $1`, [other, principalEmail])
     }
   })
+
+  it("a principal can't hand out admin or principal; an admin can", async () => {
+    const principal = new Browser(h.app, 'auth-a')
+    await signIn(principal, principalEmail)
+    const staffId = await staffIdByEmployee(h, h.a.id, 'T-001')
+    const send = (b: Browser, roles: string[], key: string) =>
+      b.post('/api/v1/auth/invites', { staffId, roles, channel: 'email' }, { headers: { 'idempotency-key': key } })
+    for (const [roles, key] of [
+      [['admin'], '0192f3a4-5b6c-7d8e-9f01-23456789ac01'],
+      [['principal'], '0192f3a4-5b6c-7d8e-9f01-23456789ac02'],
+      [['teacher', 'admin'], '0192f3a4-5b6c-7d8e-9f01-23456789ac03'],
+    ] as const) {
+      expect((await send(principal, [...roles], key)).status, roles.join()).toBe(403)
+    }
+    expect((await send(principal, ['teacher', 'accountant'], '0192f3a4-5b6c-7d8e-9f01-23456789ac04')).status).toBe(201)
+    const admin = new Browser(h.app, 'auth-a')
+    await signIn(admin, officeEmail)
+    expect((await send(admin, ['admin'], '0192f3a4-5b6c-7d8e-9f01-23456789ac05')).status).toBe(201)
+  })
 })
 
 describe('authenticator codes (TOTP)', () => {
@@ -519,6 +538,18 @@ describe('the platform team', () => {
     expect((await again.get('/api/platform/me')).status).toBe(401)
     const { rows } = await h.db.pool.query(`SELECT realm, action FROM platform_audit WHERE realm = 'platform'`)
     expect(rows.map((r) => r.action)).toContain('auth.sign_in')
+  })
+
+  it('the cleanup job deletes platform sessions a day after they ended', async () => {
+    const browser = new Browser(h.app)
+    await browser.get('/api/platform/me')
+    await browser.post('/api/platform/auth/sign-in', { email: 'owner@schoolos.test', password: PASSWORD })
+    const count = async () => (await h.db.pool.query('SELECT count(*)::int AS n FROM platform_sessions')).rows[0].n
+    expect(await count()).toBeGreaterThan(0)
+    const later = new Date(h.runtime.clock.now().getTime() + 2 * DAY_MS)
+    const result = await deleteExpiredAuth(h.runtime.deps.db, later, h.runtime.deps.platformDb)
+    expect(result.platformSessions).toBeGreaterThan(0)
+    expect(await count()).toBe(0)
   })
 
   it('a wrong code is refused and 5 lock the account', async () => {

@@ -22,6 +22,9 @@ describe('loadConfig', () => {
         secret: DEV_AUTH_SECRET,
         previousSecrets: [],
         schoolBaseDomain: undefined,
+        schoolResolution: 'subdomain',
+        defaultSchool: undefined,
+        appBaseUrl: undefined,
         secureCookies: false,
         devSchoolOverride: true,
         logCodes: true,
@@ -157,6 +160,9 @@ describe('loadConfig in production', () => {
       secret: 'q'.repeat(32),
       previousSecrets: ['r'.repeat(32), 's'.repeat(32)],
       schoolBaseDomain: 'schoolos.in',
+      schoolResolution: 'subdomain',
+      defaultSchool: undefined,
+      appBaseUrl: undefined,
       secureCookies: true,
       devSchoolOverride: false,
       // Codes stay out of production logs unless staging asks for them.
@@ -165,6 +171,19 @@ describe('loadConfig in production', () => {
     expect(loadConfig({ ...prod, AUTH_LOG_CODES: 'true' }).auth.logCodes).toBe(true)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: 'not a domain' })).toThrow(/SCHOOL_BASE_DOMAIN/)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: undefined })).toThrow(/SCHOOL_BASE_DOMAIN: is required/)
+    // One host, one school (staging on *.cloudfront.net): no base domain, a default school instead.
+    const single = { ...prod, SCHOOL_BASE_DOMAIN: undefined, SCHOOL_RESOLUTION: 'default' }
+    expect(() => loadConfig(single)).toThrow(/DEFAULT_SCHOOL: is required with SCHOOL_RESOLUTION=default/)
+    expect(
+      loadConfig({ ...single, DEFAULT_SCHOOL: 'aarambh', APP_BASE_URL: 'https://d8zot4p44kvdn.cloudfront.net' }).auth,
+    ).toMatchObject({
+      schoolResolution: 'default',
+      defaultSchool: 'aarambh',
+      appBaseUrl: 'https://d8zot4p44kvdn.cloudfront.net',
+    })
+    expect(() => loadConfig({ ...single, DEFAULT_SCHOOL: 'aarambh', APP_BASE_URL: 'https://x.example/path' })).toThrow(
+      /APP_BASE_URL/,
+    )
   })
 
   it('never echoes the secret in the error', () => {

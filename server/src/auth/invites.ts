@@ -19,6 +19,7 @@ import { limitVerify } from './limits'
 import { clearFailures, reserveAttempt } from './lockout'
 import { deviceOf, signedIn, startSession } from './middleware'
 import { maskPhone } from './phone'
+import type { AuthConfig } from './config'
 import { requireOpenSchool } from './school-context'
 import type { Device } from './sessions'
 import { schoolRequiresTotp } from './staff'
@@ -26,18 +27,31 @@ import { credentialsOf, findUserBy, grantRoles, landingRole, rolesIn, setPasswor
 import { users } from '../db/auth-schema'
 
 export const INVITE_TTL_MS = 7 * 24 * 3600 * 1000
-const INVITERS: readonly SchoolRole[] = ['admin', 'principal']
+/**
+ * Who may invite, and which roles they may hand out (until Prompt 6's can()): the admin any staff role; the principal
+ * any except admin and principal, so nobody can create someone more powerful than themselves.
+ */
+export const GRANTABLE: Partial<Record<SchoolRole, readonly SchoolRole[]>> = {
+  admin: ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  principal: ['teacher', 'staff', 'accountant', 'front_office', 'counsellor'],
+}
 
 const badInvite = () =>
   new AppError('invalid_code', 'This invite link has expired or was already used. Ask the school office for a new one.')
 
-function inviteLink(c: Context<AppEnv>, subdomain: string, token: string): string {
-  const { config } = c.var.deps
+export function inviteLink(
+  auth: Pick<AuthConfig, 'schoolBaseDomain' | 'schoolResolution' | 'appBaseUrl'>,
+  appOrigins: string[],
+  subdomain: string,
+  token: string,
+): string {
   // The token goes in the fragment, which browsers never send to a server (or put in access logs).
-  if (config.auth.schoolBaseDomain) {
-    return `https://${subdomain}.${config.auth.schoolBaseDomain}/sign-in/invite#token=${token}`
+  if (auth.schoolResolution === 'subdomain' && auth.schoolBaseDomain) {
+    return `https://${subdomain}.${auth.schoolBaseDomain}/sign-in/invite#token=${token}`
   }
-  const origin = config.appOrigins[0] ?? 'http://localhost:5173'
+  const origin = auth.appBaseUrl ?? appOrigins[0] ?? 'http://localhost:5173'
+  // One host, one school: the address already says which; otherwise (locally) ?school= does.
+  if (auth.schoolResolution === 'default') return `${origin}/sign-in/invite#token=${token}`
   return `${origin}/sign-in/invite?school=${subdomain}#token=${token}`
 }
 
@@ -47,8 +61,11 @@ export async function createInvite(
 ): Promise<{ inviteId: string; expiresAt: string }> {
   const { db, clock, auth } = c.var.deps
   const session = signedIn(c)
-  if (!INVITERS.includes(session.activeRole)) throw new AppError('forbidden', 'Only the office can invite staff.')
+  const grantable = GRANTABLE[session.activeRole]
+  if (!grantable) throw new AppError('forbidden', 'Only the office can invite staff.')
   if (input.roles.includes('parent')) throw new AppError('validation_failed', 'Parents sign in with their phone.')
+  const beyond = input.roles.filter((r) => !grantable.includes(r))
+  if (beyond.length) throw new AppError('forbidden', `You can't give the role: ${beyond.join(', ')}.`)
   const now = clock.now()
   const token = newToken()
   const result = await withSchool(db, session.schoolId, async ({ tx, schoolId }) => {
@@ -82,7 +99,7 @@ export async function createInvite(
       channel: input.channel === 'phone' ? 'sms' : 'email',
       to: result.to,
       purpose: 'invite',
-      link: inviteLink(c, result.school.subdomain, token),
+      link: inviteLink(c.var.deps.config.auth, c.var.deps.config.appOrigins, result.school.subdomain, token),
       schoolName: result.school.name,
     })
     .catch((error: unknown) =>

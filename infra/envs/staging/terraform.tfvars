@@ -57,3 +57,10 @@ github_subject_mode = "environment"
 # Used only in workflow_ref mode: the deploy job and promote-production's
 # "read staging's verified build" job both run in the staging environment.
 github_allowed_workflows = ["deploy.yml", "promote-production.yml"]
+
+# Sign-in (Prompt 5). No domain yet, so one host serves the demo school (no school subdomains); codes and invite links
+# go to the server log ("code from the log"); the demo school's staff get sign-ins with DEMO_STAFF_PASSWORD.
+school_resolution    = "default"
+default_school       = "aarambh"
+auth_log_codes       = true
+create_demo_password = true

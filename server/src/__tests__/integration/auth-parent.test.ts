@@ -273,6 +273,51 @@ describe('parent sign-in with a code', () => {
   })
 })
 
+describe('the origin check behind CloudFront', () => {
+  it("accepts the browser's own same-origin signal when the Host is the origin's, and refuses cross-site", async () => {
+    const browser = new Browser(h.app, 'auth-a')
+    await browser.open()
+    const viewer = { origin: 'https://d8zot4p44kvdn.cloudfront.net', host: 'internal-alb.example' }
+    const same = await browser.post(
+      '/api/v1/auth/otp/request',
+      { phone: h.phoneA },
+      { headers: { ...viewer, 'sec-fetch-site': 'same-origin' } },
+    )
+    expect(same.status).toBe(202)
+    const cross = await browser.post(
+      '/api/v1/auth/otp/request',
+      { phone: h.phoneA },
+      { headers: { ...viewer, 'sec-fetch-site': 'cross-site' } },
+    )
+    expect(cross.body).toMatchObject({ error: { code: 'csrf_failed' } })
+  })
+})
+
+describe('one host, one school (SCHOOL_RESOLUTION=default)', () => {
+  it('every request is for the default school, without any address or header', async () => {
+    const auth = h.runtime.deps.config.auth
+    const saved = { ...auth }
+    Object.assign(auth, { schoolResolution: 'default', defaultSchool: 'auth-b', devSchoolOverride: false })
+    try {
+      const browser = new Browser(h.app)
+      expect((await browser.get('/api/v1/auth/school')).body).toEqual({
+        school: { name: 'Auth School B', subdomain: 'auth-b' },
+      })
+      // ?school= and X-School mean nothing here.
+      expect((await browser.get('/api/v1/auth/school?school=auth-a', { school: 'auth-a' })).body).toMatchObject({
+        school: { subdomain: 'auth-b' },
+      })
+      await signInParent(browser, h.phoneB)
+      expect((await browser.get<MeResponse>('/api/v1/me')).body.school.subdomain).toBe('auth-b')
+      // A school-A parent asking here gets the usual answer and nothing is sent.
+      await browser.post('/api/v1/auth/otp/request', { phone: h.phoneA })
+      expect(lastCode(h, h.phoneA)).toBeUndefined()
+    } finally {
+      Object.assign(auth, saved)
+    }
+  })
+})
+
 describe('in parallel', () => {
   it('ten wrong codes at once get no more than five tries, and then the number is locked', async () => {
     const browser = new Browser(h.app, 'auth-a')

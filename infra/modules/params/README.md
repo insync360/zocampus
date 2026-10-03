@@ -11,6 +11,13 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 /school-os/<env>/app/DATABASE_URL     postgres://app_user@<rds endpoint>:5432/school_os?sslmode=require   (no password)
 /school-os/<env>/app/TRUSTED_PROXY_HOPS  2   (CloudFront VPC origin -> internal ALB -> EC2; the API refuses to start in production without it)
 /school-os/<env>/app/IP_HASH_SECRET      SecureString, 64 random characters (generated; never in plan or state)
+/school-os/<env>/app/AUTH_SECRET         SecureString, 64 random characters (sign-in keys; generated like IP_HASH_SECRET)
+/school-os/<env>/app/SCHOOL_RESOLUTION   subdomain | default   (staging: default; one host, no domain yet)
+/school-os/<env>/app/SCHOOL_BASE_DOMAIN  <domain>               (with subdomain; production, once decided)
+/school-os/<env>/app/DEFAULT_SCHOOL      aarambh                (with default)
+/school-os/<env>/app/APP_BASE_URL        https://<cloudfront domain or domain_name>   (invite links)
+/school-os/<env>/app/AUTH_LOG_CODES      true                   (staging only: sign-in codes in the log)
+/school-os/<env>/app/DEMO_STAFF_PASSWORD SecureString, staging only (create_demo_password): demo staff sign-ins
 /school-os/<env>/infra/db_master_secret_arn  Secrets Manager ARN of the RDS master password
 ```
 
@@ -24,3 +31,11 @@ SSM Parameter Store layout for one environment. Standard-tier parameters and Sec
 - Terraform writes the value only when the version changes, so editing it by hand in Parameter Store sticks until the next bump.
 
 Outputs: `path_prefix`, `app_path`.
+
+**Sign-in (Prompt 5; `server/README.md`, "Sign-in").** `AUTH_SECRET` is generated and rotated exactly like
+`IP_HASH_SECRET` (`auth_secret_version`); before bumping it, copy the current value to
+`/school-os/<env>/app/AUTH_SECRET_PREVIOUS` by hand so enrolled authenticator apps keep working. The other settings
+come from `school_resolution`, `school_base_domain`, `default_school`, `app_base_url` (set by the env root from the
+domain or the CloudFront domain) and `auth_log_codes`. `create_demo_password` (staging only; a validation refuses it,
+and `auth_log_codes`, in production) makes `DEMO_STAFF_PASSWORD`, which `db:seed -- --demo-school-only` uses to give
+the demo school's staff sign-ins; read it from Parameter Store to sign in as Priya, Meera, Ramesh, Shalini or Mary.

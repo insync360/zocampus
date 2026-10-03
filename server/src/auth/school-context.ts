@@ -31,9 +31,11 @@ const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 export function requestedSubdomain(
   host: string | undefined,
   override: string | undefined,
-  auth: Pick<AuthConfig, 'schoolBaseDomain' | 'devSchoolOverride'>,
+  auth: Pick<AuthConfig, 'schoolBaseDomain' | 'devSchoolOverride' | 'schoolResolution' | 'defaultSchool'>,
 ): string | undefined {
   if (auth.devSchoolOverride && override) return override.trim().toLowerCase()
+  // One host, one school (staging until it has a domain): there is no root address.
+  if (auth.schoolResolution === 'default') return auth.defaultSchool
   const base = auth.schoolBaseDomain
   if (!base || !host) return undefined
   const name = host.toLowerCase().replace(/:\d+$/, '')
@@ -41,6 +43,16 @@ export function requestedSubdomain(
   const label = name.slice(0, -(base.length + 1))
   if (!SUBDOMAIN.test(label) || RESERVED.has(label)) return undefined
   return label
+}
+
+/**
+ * The host the browser asked for. Behind CloudFront and the load balancer the request's own Host is the origin's, so
+ * the viewer's host must arrive as X-Forwarded-Host (set at the edge; see server/README.md, "Sign-in"); it is only
+ * trusted when TRUSTED_PROXY_HOPS says there are proxies in front.
+ */
+export function viewerHost(c: Context<AppEnv>): string | undefined {
+  const forwarded = c.var.deps.config.trustedProxyHops > 0 ? c.req.header('x-forwarded-host') : undefined
+  return forwarded?.split(',')[0]?.trim() || c.req.header('host')
 }
 
 const TTL_MS = 60_000
@@ -67,7 +79,7 @@ export class SchoolDirectory {
 export async function schoolOfRequest(c: Context<AppEnv>): Promise<SchoolInfo | null> {
   const { config, db, clock, auth } = c.var.deps
   const override = c.req.query('school') ?? c.req.header('x-school')
-  const subdomain = requestedSubdomain(c.req.header('host'), override, config.auth)
+  const subdomain = requestedSubdomain(viewerHost(c), override, config.auth)
   if (!subdomain) return null
   const school = await auth.schools.bySubdomain(db, subdomain, clock.now().getTime())
   if (!school) throw new AppError('school_not_found', 'There is no school at this address.')

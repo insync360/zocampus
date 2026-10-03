@@ -4,8 +4,8 @@
 // | Who                                   | Idle (slides with use) | Absolute |
 // | ------------------------------------- | ---------------------- | -------- |
 // | Parent (code)                         | 180 days               | 365 days |
-// | Staff on a phone, or "remember me"    | 30 days                | 90 days  |
-// | Staff on a desktop                    | 12 hours               | 12 hours |
+// | Staff who ticked "remember this device" | 30 days              | 90 days  |
+// | Staff otherwise                       | 12 hours               | 12 hours |
 // | Waiting for an authenticator code     | 10 minutes             | 10 min   |
 // | Platform team (platform-sessions.ts)  | 2 hours                | 8 hours  |
 //
@@ -38,9 +38,13 @@ export const LIFETIMES = {
 
 export type Device = 'phone' | 'desktop'
 
-export function lifetimeFor(method: SignInMethod, device: Device, remember: boolean): Lifetime {
+/**
+ * Only the person's explicit "remember this device" lengthens a staff session; the device type (which the client
+ * reports) never does.
+ */
+export function lifetimeFor(method: SignInMethod, remember: boolean): Lifetime {
   if (method === 'otp') return LIFETIMES.parent
-  return device === 'phone' || remember ? LIFETIMES.staffLong : LIFETIMES.staffDesktop
+  return remember ? LIFETIMES.staffLong : LIFETIMES.staffDesktop
 }
 
 /** Sliding writes at most once a minute per session, not on every request. */
@@ -63,8 +67,7 @@ const plus = (now: Date, seconds: number) => new Date(now.getTime() + seconds * 
 
 export async function createSession(db: Database, input: NewSession): Promise<{ token: string; row: SessionRow }> {
   const token = newToken()
-  const life =
-    input.state === 'mfa_pending' ? LIFETIMES.mfaPending : lifetimeFor(input.method, input.device, input.remember)
+  const life = input.state === 'mfa_pending' ? LIFETIMES.mfaPending : lifetimeFor(input.method, input.remember)
   const [row] = await db
     .insert(sessions)
     .values({
@@ -134,7 +137,7 @@ export async function rotateSession(
   const set: Partial<SessionRow> = { tokenHash: hashToken(token), lastSeenAt: now }
   if (patch.activeRole) set.activeRole = patch.activeRole
   if (patch.activate) {
-    const life = lifetimeFor(row.method, row.device as Device, row.remember)
+    const life = lifetimeFor(row.method, row.remember)
     Object.assign(set, {
       state: 'active',
       mfaVerifiedAt: now,

@@ -8,7 +8,7 @@ import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { clearCookie, readCookie, writeCookie } from './cookies'
 import { newToken, sameHash } from './crypto'
-import { schoolOfRequest, SIGN_IN_STATES } from './school-context'
+import { schoolOfRequest, SIGN_IN_STATES, viewerHost } from './school-context'
 import { createSession, findSession, revokeSession, touchSession, type Device, type SessionRow } from './sessions'
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -52,7 +52,10 @@ export function csrfProtection(): MiddlewareHandler<AppEnv> {
 function originAllowed(c: Context<AppEnv>, origin: string): boolean {
   const { config } = c.var.deps
   if (config.appOrigins.includes(origin)) return true
-  const host = c.req.header('host')
+  // The browser itself says the request comes from the page's own origin (a header pages can't set). Needed behind
+  // CloudFront, which doesn't pass the viewer's Host on to us, so the next check can't see our own origin there.
+  if (c.req.header('sec-fetch-site') === 'same-origin') return true
+  const host = viewerHost(c)
   if (!host) return false
   const scheme = config.auth.secureCookies ? 'https' : 'http'
   return origin === `${scheme}://${host}`

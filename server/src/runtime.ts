@@ -64,11 +64,12 @@ export function createRuntime({
         applicationName: 'school-os-platform',
       })
     : undefined
+  const platformDb = platformPool ? createPlatformDatabase(platformPool) : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const jobs = createJobs({
     connectionString: config.databaseUrl,
     log,
-    jobs: recurringJobs({ clock, stores, authCleanup: (now) => deleteExpiredAuth(db, now) }),
+    jobs: recurringJobs({ clock, stores, authCleanup: (now) => deleteExpiredAuth(db, now, platformDb) }),
     schema: jobsSchema,
   })
   const deps: AppDeps = {
@@ -79,7 +80,7 @@ export function createRuntime({
     pool,
     healthPool,
     db,
-    platformDb: platformPool ? createPlatformDatabase(platformPool) : undefined,
+    platformDb,
     stores,
     jobs,
     migrations: parseMigrations(readMigrationFiles()),

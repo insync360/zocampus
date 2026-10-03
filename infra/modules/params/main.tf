@@ -15,7 +15,16 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, var.extra_app_params)
+  }, local.auth_params, var.extra_app_params)
+
+  # Sign-in (Prompt 5; server/README.md "Sign-in"). Only the settings this environment uses are written.
+  auth_params = { for k, v in {
+    SCHOOL_RESOLUTION  = var.school_resolution
+    SCHOOL_BASE_DOMAIN = var.school_base_domain
+    DEFAULT_SCHOOL     = var.default_school
+    APP_BASE_URL       = var.app_base_url
+    AUTH_LOG_CODES     = var.auth_log_codes ? "true" : null
+  } : k => v if v != null }
 }
 
 resource "aws_ssm_parameter" "app" {
@@ -48,5 +57,39 @@ resource "aws_ssm_parameter" "ip_hash_secret" {
   type             = "SecureString" # AWS-managed aws/ssm key: free, and the instance role needs no KMS grant
   value_wo         = ephemeral.random_password.ip_hash_secret.result
   value_wo_version = var.ip_hash_secret_version
+  tier             = "Standard"
+}
+
+# AUTH_SECRET: the API's sign-in key (code and phone HMACs, TOTP-secret encryption); the API refuses to start in
+# production without it. Generated and written like IP_HASH_SECRET: never in plan or state; bump auth_secret_version to
+# rotate (move the old value to AUTH_SECRET_PREVIOUS first, by hand, so enrolled authenticators keep working).
+ephemeral "random_password" "auth_secret" {
+  length  = 64
+  special = false
+}
+
+resource "aws_ssm_parameter" "auth_secret" {
+  name             = "${local.root}/app/AUTH_SECRET"
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.auth_secret.result
+  value_wo_version = var.auth_secret_version
+  tier             = "Standard"
+}
+
+# DEMO_STAFF_PASSWORD: staging only (create_demo_password). `db:seed -- --demo-school-only` reads it to give the demo
+# school's staff (Priya, Meera, Ramesh, Shalini, Mary) sign-ins; read the value from Parameter Store to sign in. Never
+# created in production (a validation refuses it), and the seed refuses it there too.
+ephemeral "random_password" "demo_staff_password" {
+  count   = var.create_demo_password ? 1 : 0
+  length  = 20
+  special = false
+}
+
+resource "aws_ssm_parameter" "demo_staff_password" {
+  count            = var.create_demo_password ? 1 : 0
+  name             = "${local.root}/app/DEMO_STAFF_PASSWORD"
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.demo_staff_password[0].result
+  value_wo_version = var.demo_password_version
   tier             = "Standard"
 }
