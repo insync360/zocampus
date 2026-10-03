@@ -1,5 +1,7 @@
 // Idempotency logic against the in-memory store. The Postgres store gets the same scenarios in
 // integration/api.test.ts.
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   completeIdempotentIn,
@@ -418,5 +420,63 @@ describe('idempotent() options', () => {
     )
     cleanup.push(built.close)
     expect((await built.app.request('/api/v1/x', { method: 'POST' })).status).toBe(500)
+  })
+})
+
+// Regression (Prompt 17): a committed write answered 500 under load. undici registers a Response whose body was
+// cloned with a FinalizationRegistry that cancels the body's stream when that Response is garbage-collected; Hono sets a
+// header on a finished response by wrapping its body in a new Response, so the cloned one became garbage while its
+// stream lived on in the new one, and a later header (CORS, security headers) threw "Response body object should not
+// be disturbed or locked". Here a garbage collection is forced between the outer middlewares' header writes.
+describe('idempotent() and the response it stores', () => {
+  const gc = (() => {
+    setFlagsFromString('--expose_gc')
+    return runInNewContext('gc') as () => void
+  })()
+
+  function gcApp() {
+    const built = buildTestApp(
+      {},
+      {
+        mount: ({ v1 }) => {
+          v1.use('*', async (c, next) => {
+            c.set('userId', 'u-test')
+            await next()
+            // A header after the response is finished (as sign-in's cookie refresh or CORS does), then a collection.
+            c.header('x-after', '1')
+            gc()
+            await new Promise((r) => setTimeout(r, 20))
+            gc()
+            await new Promise((r) => setTimeout(r, 20))
+          })
+          v1.post('/collect', idempotent({ requireUser: false }), async (c) => c.json({ receiptNo: 'AY26-0336' }, 201))
+        },
+      },
+    )
+    cleanup.push(built.close)
+    return built
+  }
+
+  it('keeps every committed answer a 2xx: concurrent writes never turn into 500s after the response is stored', async () => {
+    const { app, stores } = gcApp()
+    const keys = Array.from({ length: 12 }, (_, i) => `0192f3a4-5b6c-7d8e-9f01-${String(i).padStart(12, '0')}`)
+    const answers = await Promise.all(
+      keys.map((key) =>
+        app.request('/api/v1/collect', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'idempotency-key': key },
+          body: '{}',
+        }),
+      ),
+    )
+    expect(answers.map((r) => r.status)).toEqual(keys.map(() => 201))
+    for (const r of answers) {
+      expect(await r.json()).toEqual({ receiptNo: 'AY26-0336' })
+      expect(r.headers.get('x-after')).toBe('1')
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff')
+    }
+    // What was stored is what was sent.
+    const stored = [...stores.idempotency.rows.values()]
+    expect(stored.map((s) => s.response?.body)).toEqual(keys.map(() => '{"receiptNo":"AY26-0336"}'))
   })
 })

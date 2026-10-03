@@ -247,16 +247,10 @@ describe('the receipt counter under real concurrency', () => {
     const accountant = await p.as('accountant')
     const people = [students.asha, students.bharat, students.chitra, students.dev]
     const tasks: Promise<'ok' | 'failed'>[] = []
-    // The app's retry: a 5xx is resent once with the same Idempotency-Key, as the counter form does. Under heavy load the
-    // shared HTTP stack has been seen to turn a committed 201 into a 500 (a Response body "disturbed or locked" in the
-    // CORS middleware, outside the counter); the resend must then replay the same receipt, never take a second one.
-    const send = async (body: CollectBody) => {
-      const headers = key()
-      const first = await accountant.request<ApiReceipt>('POST', '/api/v1/fees/counter/collect', body, headers)
-      return first.status >= 500
-        ? accountant.request<ApiReceipt>('POST', '/api/v1/fees/counter/collect', body, headers)
-        : first
-    }
+    // Strict: every collection answers once, and no committed one may answer 5xx (idempotency.test.ts has the
+    // regression for the 500 a committed write used to give under load).
+    const send = (body: CollectBody) =>
+      accountant.request<ApiReceipt>('POST', '/api/v1/fees/counter/collect', body, key())
     for (let i = 0; i < 20; i++) {
       const studentId = people[i % 4]!
       if (i % 7 === 3) {
