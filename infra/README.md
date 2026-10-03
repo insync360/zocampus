@@ -198,7 +198,7 @@ What staging's `terraform.tfvars` sets, and what that creates (`modules/edge`, `
   - Route 53 A and AAAA alias records for both names, pointing at the distribution. They live in the shared zone but in **staging's** state.
 - `school_resolution = "subdomain"` and `school_base_domain = "staging.zocampus.in"`: the API reads the school from `<school>.staging.zocampus.in` (`server/src/auth/school-context.ts`). `default_school` is still set, but subdomain resolution ignores it. It was kept so the apply removed no parameter.
 - `APP_BASE_URL` is `https://staging.zocampus.in`. `APP_ORIGINS` is `https://staging.zocampus.in,https://*.staging.zocampus.in,https://d8zot4p44kvdn.cloudfront.net`.
-  - The API matches `https://*.<domain>` as exactly one DNS label, over https only (`server/src/http/origins.ts`).
+  - The API matches `https://*.<domain>` as exactly one DNS label, over https only (`server/src/http/origins.ts`), and only in the CSRF Origin check. Credentialed CORS honours the exact entries only, so one school's page can never read another school's (or the console's) API responses. Wildcards over shared domains (`*.cloudfront.net`, `*.amazonaws.com`, `*.co.in`, …) are refused.
   - So it refuses `evil-staging.zocampus.in`, `….staging.zocampus.in.attacker.com`, nested names, http and ports.
 - The files bucket's CORS rule allows the same three origins (S3 understands the `*`).
 - Cookies are unchanged: `__Host-` cookies with no `Domain`, so each school's address keeps its own session and CSRF cookies.
