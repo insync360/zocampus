@@ -376,8 +376,11 @@ No new runtime dependency: `node:crypto` does the hashing, HMACs, AES-GCM and TO
 same-origin`.
 - **Rotating `AUTH_SECRET`:** move the old value to `AUTH_SECRET_PREVIOUS`, then bump `auth_secret_version`. Codes,
   lockouts and invite addresses are checked under the current and every previous key; authenticator secrets are
-  re-sealed under the current key when used. At startup (once the database answers) the server exits, naming the key
-  ids, if a stored authenticator secret's key isn't loaded; drop an old key only after that check passes without it.
+  re-sealed under the current key when used. After starting (once the database answers), if an enrolled authenticator
+  secret's key isn't loaded, the server logs the key ids at error, answers `/api/health` with 503
+  (`auth_key_missing`) and refuses authenticator sign-in, re-checking until it can read them again (it doesn't exit:
+  systemd would restart it in a loop). Pending, never-confirmed secrets don't count. Drop an old key only once no
+  enrolled secret needs it.
 - **Still entitled, every request.** A session stops working on the next request when its person is disabled, no
   longer holds the role it is in, or is admin or accountant at a school that now requires an authenticator the session
   didn't pass (switching into such a role is refused the same way). Signing in again ends the browser's previous

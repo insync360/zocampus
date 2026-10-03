@@ -54,9 +54,15 @@ export async function setPendingTotp(db: Database, userId: string, sealed: strin
     })
 }
 
-/** Replaces an enrolled authenticator secret with the same secret sealed under the current key (rotation). */
-export async function resealTotp(db: Database, userId: string, sealed: string): Promise<void> {
-  await db.update(userCredentials).set({ totpSecret: sealed }).where(eq(userCredentials.userId, userId))
+/**
+ * Replaces an enrolled authenticator secret with the same secret sealed under the current key (rotation), only if it
+ * is still the one just verified: a re-enrolment in between is never overwritten with the old secret.
+ */
+export async function resealTotp(db: Database, userId: string, verified: string, sealed: string): Promise<void> {
+  await db
+    .update(userCredentials)
+    .set({ totpSecret: sealed })
+    .where(and(eq(userCredentials.userId, userId), eq(userCredentials.totpSecret, verified)))
 }
 
 /**

@@ -17,17 +17,22 @@ locals {
     TRUSTED_PROXY_HOPS = "2"
   }, local.auth_params, var.extra_app_params)
 
-  # Sign-in (Prompt 5; server/README.md "Sign-in"). Only the settings this environment uses are written.
-  auth_params = { for k, v in {
-    SCHOOL_RESOLUTION  = var.school_resolution
-    SCHOOL_BASE_DOMAIN = var.school_base_domain
-    DEFAULT_SCHOOL     = var.default_school
-    APP_BASE_URL       = var.app_base_url
-    # The app's own origin, for the API's CORS/CSRF Origin check (CloudFront doesn't pass the viewer Host on).
-    APP_ORIGINS          = var.app_base_url
-    TRUST_FORWARDED_HOST = var.trust_forwarded_host ? "true" : null
-    AUTH_LOG_CODES       = var.auth_log_codes ? "true" : null
-  } : k => v if v != null }
+  # Sign-in (Prompt 5; server/README.md "Sign-in"). The keys of app_params are aws_ssm_parameter.app's for_each keys,
+  # so they must be known at plan time: every key here is written always (booleans as "true"/"false") or depends only
+  # on a tfvars value (school_base_domain, default_school), never on another resource's attribute. Values may be
+  # unknown until apply (app_base_url comes from the CloudFront distribution).
+  auth_params = merge(
+    {
+      SCHOOL_RESOLUTION = var.school_resolution
+      APP_BASE_URL      = var.app_base_url
+      # The app's own origin, for the API's CORS/CSRF Origin check (CloudFront doesn't pass the viewer Host on).
+      APP_ORIGINS          = var.app_base_url
+      TRUST_FORWARDED_HOST = var.trust_forwarded_host ? "true" : "false"
+      AUTH_LOG_CODES       = var.auth_log_codes ? "true" : "false"
+    },
+    var.school_base_domain == null ? {} : { SCHOOL_BASE_DOMAIN = var.school_base_domain },
+    var.default_school == null ? {} : { DEFAULT_SCHOOL = var.default_school },
+  )
 }
 
 resource "aws_ssm_parameter" "app" {

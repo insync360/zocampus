@@ -43,8 +43,9 @@ async function main() {
     )
   })
   runtime.jobs.startInBackground()
-  // AUTH_SECRET rotation safety: exits if any stored authenticator secret's key isn't loaded (src/auth/totp-keys.ts).
-  const totpKeys = checkTotpKeysInBackground({ deps: runtime.deps, log, exit: (code) => process.exit(code) })
+  // AUTH_SECRET rotation safety: unhealthy while an enrolled authenticator secret's key isn't loaded
+  // (src/auth/totp-keys.ts).
+  const totpKeys = checkTotpKeysInBackground({ deps: runtime.deps, log })
 
   const shutdown = createShutdown({
     http,

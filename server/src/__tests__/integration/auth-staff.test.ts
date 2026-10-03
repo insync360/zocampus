@@ -456,6 +456,41 @@ describe('invites', () => {
       })
     }
   })
+
+  it("a disabled inviter's links stop working", async () => {
+    const admin = new Browser(h.app, 'auth-a')
+    await signIn(admin, officeEmail)
+    const { rows } = await h.db.pool.query(
+      `INSERT INTO staff (id, school_id, employee_id, name, staff_type, email, joining_date)
+       VALUES (gen_random_uuid(), $1, 'T-098', 'Second Fresh', 'teaching', 'second.fresh@auth-a.example.com', '2026-06-01')
+       RETURNING id, email`,
+      [h.a.id],
+    )
+    await admin.post(
+      '/api/v1/auth/invites',
+      { staffId: rows[0].id, roles: ['teacher'], channel: 'email' },
+      { headers: { 'idempotency-key': '0192f3a4-5b6c-7d8e-9f01-23456789ac07' } },
+    )
+    const token = lastLink(h, rows[0].email)!.split('#token=')[1]!
+    await h.db.pool.query('UPDATE users SET disabled_at = now() WHERE email = $1', [officeEmail])
+    try {
+      const invitee = new Browser(h.app, 'auth-a')
+      await invitee.open()
+      expect(
+        (await invitee.post('/api/v1/auth/invites/accept', { token, password: 'invitee password 2' })).status,
+      ).toBe(401)
+    } finally {
+      await h.db.pool.query('UPDATE users SET disabled_at = NULL WHERE email = $1', [officeEmail])
+    }
+    // Re-enabled, the same link works (nothing was consumed by the refusal).
+    const invitee = new Browser(h.app, 'auth-a')
+    await invitee.open()
+    expect(
+      (await invitee.post('/api/v1/auth/invites/accept', { token, password: 'invitee password 2' })).body,
+    ).toMatchObject({
+      status: 'signed_in',
+    })
+  })
 })
 
 describe('authenticator codes (TOTP)', () => {

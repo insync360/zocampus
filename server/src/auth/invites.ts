@@ -7,7 +7,7 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { isSchoolRole, rolesAllowedFor, TOTP_ELIGIBLE_ROLES, type SchoolRole, type SignInResult } from '@shared/auth'
-import { staffInvites } from '../db/auth-schema'
+import { staffInvites, userRoles } from '../db/auth-schema'
 import { schools, staff } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
@@ -23,7 +23,16 @@ import type { AuthConfig } from './config'
 import { requireOpenSchool } from './school-context'
 import type { Device } from './sessions'
 import { schoolRequiresTotp } from './staff'
-import { credentialsOf, findUserBy, grantRoles, landingRole, rolesIn, setPasswordHash, type UserRow } from './users'
+import {
+  credentialsOf,
+  findUserBy,
+  findUserById,
+  grantRoles,
+  landingRole,
+  rolesIn,
+  setPasswordHash,
+  type UserRow,
+} from './users'
 import { users } from '../db/auth-schema'
 
 export const INVITE_TTL_MS = 7 * 24 * 3600 * 1000
@@ -92,7 +101,10 @@ export async function createInvite(
           isNull(staffInvites.revokedAt),
           // A new invite replaces only pending ones the inviter could have sent: a principal can't cancel an
           // admin's invite that hands out admin.
-          sql`${staffInvites.roles} <@ ${sql.raw(`ARRAY[${grantable.map((r) => `'${r}'`).join(',')}]::text[]`)}`,
+          sql`${staffInvites.roles} <@ ARRAY[${sql.join(
+            grantable.map((r) => sql`${r}`),
+            sql`, `,
+          )}]::text[]`,
         ),
       )
     const id = uuidv7(now.getTime())
@@ -237,6 +249,8 @@ export async function acceptInvite(
   const person = user
 
   const granted = (row.invite.roles as string[]).filter(isSchoolRole)
+  // A disabled inviter's links stop working too.
+  const inviterDisabled = Boolean((await findUserById(db, row.invite.createdBy))?.disabledAt)
   const { held, requiresTotp } = await withSchool(db, school.id, async (scope) => {
     // Single use: only one acceptance can find the invite still open.
     const claimed = await scope.tx
@@ -246,8 +260,13 @@ export async function acceptInvite(
       .returning({ id: staffInvites.id })
     if (!claimed.length) throw badInvite()
     // The inviter must still be able to hand these roles out (they may have lost the role since sending the link).
-    const inviterRoles = (await rolesIn(scope, row.invite.createdBy)).map((r) => r.role)
-    if (!mayGrant(inviterRoles, granted)) throw badInvite()
+    // Their role rows are locked FOR SHARE, so a removal can't slip in between this check and the commit.
+    const inviterRoles = await scope.tx
+      .select({ role: userRoles.role })
+      .from(userRoles)
+      .where(eq(userRoles.userId, row.invite.createdBy))
+      .for('share')
+    if (inviterDisabled || !mayGrant(inviterRoles.map((r) => r.role).filter(isSchoolRole), granted)) throw badInvite()
     const linked = await scope.tx
       .update(staff)
       .set({ userId: person.id })

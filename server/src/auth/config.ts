@@ -76,7 +76,11 @@ export function authConfigProblems(env: AuthEnv, nodeEnv: string): [string, stri
   if (nodeEnv === 'production') {
     if (env.AUTH_SECRET === undefined) problems.push(['AUTH_SECRET', 'is required in production'])
     else if (env.AUTH_SECRET === DEV_AUTH_SECRET) problems.push(['AUTH_SECRET', 'must not be the development key'])
-    const realProduction = env.APP_ENV === 'production'
+    // Which deployment this is decides what is allowed, so it must be stated, and spelled right (fail closed).
+    if (env.APP_ENV !== 'staging' && env.APP_ENV !== 'production') {
+      problems.push(['APP_ENV', 'must be staging or production when NODE_ENV=production'])
+    }
+    const realProduction = env.APP_ENV !== 'staging'
     if (env.SCHOOL_RESOLUTION === 'default') {
       if (realProduction) problems.push(['SCHOOL_RESOLUTION', 'default is for staging only (one host, one school)'])
       if (env.DEFAULT_SCHOOL === undefined) {
@@ -120,6 +124,6 @@ export function toAuthConfig(env: AuthEnv, nodeEnv: 'development' | 'test' | 'pr
     trustForwardedHost: env.TRUST_FORWARDED_HOST === 'true',
     secureCookies: nodeEnv === 'production',
     devSchoolOverride: nodeEnv !== 'production',
-    logCodes: nodeEnv !== 'production' || (env.AUTH_LOG_CODES === 'true' && env.APP_ENV !== 'production'),
+    logCodes: nodeEnv !== 'production' || (env.AUTH_LOG_CODES === 'true' && env.APP_ENV === 'staging'),
   }
 }

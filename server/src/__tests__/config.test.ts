@@ -111,6 +111,7 @@ describe('loadConfig in production', () => {
     AUTH_SECRET: 'q'.repeat(32),
     SCHOOL_BASE_DOMAIN: 'schoolos.in',
     TRUST_FORWARDED_HOST: 'true',
+    APP_ENV: 'production',
   }
 
   it('accepts a complete production configuration', () => {
@@ -171,13 +172,16 @@ describe('loadConfig in production', () => {
       // Codes stay out of production logs unless staging asks for them.
       logCodes: false,
     })
-    expect(loadConfig({ ...prod, AUTH_LOG_CODES: 'true' }).auth.logCodes).toBe(true)
+    expect(loadConfig({ ...prod, APP_ENV: 'staging', AUTH_LOG_CODES: 'true' }).auth.logCodes).toBe(true)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: 'not a domain' })).toThrow(/SCHOOL_BASE_DOMAIN/)
     expect(() => loadConfig({ ...prod, SCHOOL_BASE_DOMAIN: undefined })).toThrow(/SCHOOL_BASE_DOMAIN: is required/)
     // Subdomains in production need the edge to pass the viewer's host (TRUST_FORWARDED_HOST, set with the function).
     expect(() => loadConfig({ ...prod, TRUST_FORWARDED_HOST: undefined })).toThrow(
       /TRUST_FORWARDED_HOST: is required with SCHOOL_RESOLUTION=subdomain in production/,
     )
+    // Which deployment: required and spelled right.
+    expect(() => loadConfig({ ...prod, APP_ENV: undefined })).toThrow(/APP_ENV: must be staging or production/)
+    expect(() => loadConfig({ ...prod, APP_ENV: 'prod' })).toThrow(/APP_ENV: must be staging or production/)
     // Codes never go to production's logs, whatever AUTH_LOG_CODES says.
     expect(() => loadConfig({ ...prod, APP_ENV: 'production', AUTH_LOG_CODES: 'true' })).toThrow(
       /AUTH_LOG_CODES: must not be true in production/,

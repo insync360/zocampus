@@ -51,8 +51,8 @@ variable "extra_app_params" {
   validation {
     # Generated SecureStrings and the sign-in settings have their own variables.
     condition = length(setintersection(keys(var.extra_app_params), [
-      "AUTH_SECRET", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN", "DEFAULT_SCHOOL", "APP_BASE_URL",
-      "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST",
+      "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN",
+      "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST",
     ])) == 0
     error_message = "Sign-in settings and secrets have their own variables in this module; don't set them in extra_app_params."
   }
@@ -105,13 +105,13 @@ variable "trust_forwarded_host" {
 }
 
 variable "school_base_domain" {
-  description = "Domain schools live under, e.g. schoolos.in (SCHOOL_BASE_DOMAIN). Needed with school_resolution = subdomain."
+  description = "Domain schools live under, e.g. schoolos.in (SCHOOL_BASE_DOMAIN). Needed with school_resolution = subdomain. A tfvars value (it decides a for_each key, so it must be known at plan time)."
   type        = string
   default     = null
 }
 
 variable "default_school" {
-  description = "Subdomain of the school a single-host deployment serves (DEFAULT_SCHOOL). Needed with school_resolution = default."
+  description = "Subdomain of the school a single-host deployment serves (DEFAULT_SCHOOL). Needed with school_resolution = default. A tfvars value (it decides a for_each key)."
   type        = string
   default     = null
 
@@ -122,9 +122,8 @@ variable "default_school" {
 }
 
 variable "app_base_url" {
-  description = "https://... where the app is (APP_BASE_URL), for invite links when schools have no addresses."
+  description = "https://... where the app is (APP_BASE_URL, and APP_ORIGINS for the API's Origin check). Required: always written."
   type        = string
-  default     = null
 }
 
 variable "auth_log_codes" {

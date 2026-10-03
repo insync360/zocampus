@@ -14,6 +14,8 @@ export interface AuthDeps {
   /** Development and tests only: the messages the log sender "sent" (GET /api/dev/outbox). */
   outbox: DevOutbox | undefined
   schools: SchoolDirectory
+  /** Set by the startup TOTP key check (totp-keys.ts): key ids enrolled secrets need but this process lacks. */
+  keyState: { missingTotpKeyIds: string[] }
 }
 
 export function createAuthDeps(
@@ -29,5 +31,6 @@ export function createAuthDeps(
     sender: options.sender ?? new LogOtpSender(log, outbox, () => clock.now(), config.auth.logCodes),
     outbox,
     schools: new SchoolDirectory(),
+    keyState: { missingTotpKeyIds: [] },
   }
 }

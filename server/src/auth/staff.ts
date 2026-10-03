@@ -9,6 +9,7 @@ import { schools } from '../db/core-schema'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
+import { totpUnavailable } from './totp-keys'
 import { uuidv7 } from '../lib/uuid'
 import { auditAuth } from './audit'
 import { decryptSecret, encryptSecret, keyIdOfSealed, newTotpSecret, totpUri, verifyTotp } from './crypto'
@@ -124,6 +125,9 @@ export async function setUpTotp(c: Context<AppEnv>): Promise<{ secret: string; u
 /** The authenticator step: a right code activates the session (with a new token) for its full lifetime. */
 export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise<SignInResult> {
   const { db, clock, auth } = c.var.deps
+  if (totpUnavailable(c.var.deps)) {
+    throw new AppError('service_unavailable', 'Authenticator sign-in is unavailable right now. Please try again later.')
+  }
   const session = pending(c)
   const now = clock.now()
   await limitVerify(c)
@@ -148,7 +152,7 @@ export async function verifyStaffTotp(c: Context<AppEnv>, code: string): Promise
   // Sealed under a key from before a rotation: re-seal it under the current one, so the old key can be retired.
   if (keyIdOfSealed(credentials.totpSecret) !== auth.secrets.keyId) {
     const plain = decryptSecret(auth.secrets, credentials.totpSecret)
-    await resealTotp(db, session.userId, encryptSecret(auth.secrets, plain))
+    await resealTotp(db, session.userId, credentials.totpSecret, encryptSecret(auth.secrets, plain))
   }
   const { token, row } = await rotateSession(db, session, now, { activate: true })
   setSessionCookie(c, token, row)

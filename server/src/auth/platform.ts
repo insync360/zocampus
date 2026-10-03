@@ -9,6 +9,7 @@ import { platformSessions, platformUsers } from '../db/auth-schema'
 import { withPlatform, type PlatformDatabase } from '../db/school-scope'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
+import { totpUnavailable } from './totp-keys'
 import { uuidv7 } from '../lib/uuid'
 import { auditPlatform } from './audit'
 import { clearCookie, readCookie, writeCookie } from './cookies'
@@ -137,6 +138,9 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
   const session = c.var.platformSession
   if (!session || session.state !== 'mfa_pending')
     throw new AppError('unauthorized', 'Sign in with your password first.')
+  if (totpUnavailable(c.var.deps)) {
+    throw new AppError('service_unavailable', 'Authenticator sign-in is unavailable right now. Please try again later.')
+  }
   await limitVerify(c)
   const now = clock.now()
   const subject = auth.secrets.subject(`platform-totp:${session.platformUserId}`)
@@ -176,7 +180,10 @@ export async function platformVerifyTotp(c: Context<AppEnv>, code: string) {
   if (user && keyIdOfSealed(user.totpSecret) !== auth.secrets.keyId) {
     const resealed = encryptSecret(auth.secrets, decryptSecret(auth.secrets, user.totpSecret))
     await withPlatform(db, (tx) =>
-      tx.update(platformUsers).set({ totpSecret: resealed }).where(eq(platformUsers.id, user.id)),
+      tx
+        .update(platformUsers)
+        .set({ totpSecret: resealed })
+        .where(and(eq(platformUsers.id, user.id), eq(platformUsers.totpSecret, user.totpSecret))),
     )
   }
   // A new token for the full session.
