@@ -198,6 +198,7 @@ export async function resetTrainingSandbox(
     const code = pgCodeOf(error)
     if (code === 'TS003') throw new AppError('conflict', 'Only a training sandbox can be reset.')
     if (code === 'TS004') throw new AppError('conflict', 'The sandbox has no current academic year.')
+    if (code === 'TS005') throw new AppError('conflict', 'An import is running in the sandbox. Reset once it finishes.')
     if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can reset a training sandbox.')
     throw error
   }

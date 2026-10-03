@@ -36,6 +36,12 @@ export async function resetDemoSchool(
     if (school.lifecycle_state === 'suspended' || school.lifecycle_state === 'offboarded') {
       throw new AppError('conflict', 'Resume the demo school first: a suspended school is read-only.')
     }
+    // Not while an import is running: its job would write records for rows the reload deletes.
+    const { rows: running } = await tx.execute(sql`
+      SELECT 1 FROM import_batches WHERE school_id = ${input.schoolId}
+         AND status IN ('uploading', 'inspecting', 'validating', 'committing') LIMIT 1`)
+    if (running.length)
+      throw new AppError('conflict', 'An import is running in the demo school. Reset once it finishes.')
   })
   // Loaded lazily: the demo school's seed data (src/mock, ~450 KB) is needed only here and by db:seed.
   const [{ readAarambh }, { loadSchool, schoolIdFor }, { demoUsers }, { relinkExistingUsers }] = await Promise.all([

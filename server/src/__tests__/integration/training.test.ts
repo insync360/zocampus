@@ -291,6 +291,18 @@ describe('resetting a sandbox', () => {
     ).toEqual([{ action: 'school.training_sandbox_reset' }])
   })
 
+  it('is refused while an import is running in the sandbox', async () => {
+    const [st] = await one(`SELECT user_id FROM staff WHERE school_id = $1 AND user_id IS NOT NULL LIMIT 1`, [
+      SANDBOX_ID,
+    ])
+    const { batchId } = await loadImportFixture(h.appDb, SANDBOX_ID, st.user_id)
+    await h.db.pool.query(`UPDATE import_batches SET status = 'committing' WHERE id = $1`, [batchId])
+    expect((await p.owner.post(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())).status).toBe(
+      409,
+    )
+    await h.db.pool.query(`UPDATE import_batches SET status = 'committed' WHERE id = $1`, [batchId])
+  })
+
   it('an offboarded sandbox is never reset, and frees the slot for a new one', async () => {
     await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'offboarded' WHERE id = $1`, [SANDBOX_ID])
     expect((await p.owner.post(`/api/platform/schools/${SANDBOX_ID}/training-sandbox/reset`, {}, idem())).status).toBe(

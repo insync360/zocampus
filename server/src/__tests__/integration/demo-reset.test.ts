@@ -108,6 +108,13 @@ describe('reset the demo school', () => {
     expect(audit).toEqual([{ actor_id: p.ownerId }])
   })
 
+  it('refuses while an import is running in the demo school', async () => {
+    const { batchId } = await loadImportFixture(h.appDb, DEMO, p.ownerId)
+    await h.db.pool.query(`UPDATE import_batches SET status = 'committing' WHERE id = $1`, [batchId])
+    expect((await reset(DEMO)).status).toBe(409)
+    await h.db.pool.query(`UPDATE import_batches SET status = 'committed' WHERE id = $1`, [batchId])
+  })
+
   it('refuses a suspended demo school (read-only) until it is resumed', async () => {
     await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'suspended' WHERE id = $1`, [DEMO])
     try {

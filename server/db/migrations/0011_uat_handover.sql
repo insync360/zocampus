@@ -564,6 +564,11 @@ BEGIN
   IF NOT v_training OR v_state = 'offboarded' THEN
     RAISE EXCEPTION 'reset_training_sandbox: not a training sandbox' USING ERRCODE = 'TS003';
   END IF;
+  -- Not while an import is running: its job would write records for people this reset deletes.
+  IF EXISTS (SELECT 1 FROM import_batches b WHERE b.school_id = p_school_id
+              AND b.status IN ('uploading', 'inspecting', 'validating', 'committing')) THEN
+    RAISE EXCEPTION 'reset_training_sandbox: an import is running' USING ERRCODE = 'TS005';
+  END IF;
 
   -- Import history goes with the people it created (0010): a batch whose records are deleted here must never be
   -- undone afterwards, so the batch itself goes too.
