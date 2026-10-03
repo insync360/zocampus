@@ -30,6 +30,7 @@ variables {
   files_bucket_arn      = "arn:aws:s3:::school-os-staging-files-111122223333"
   app_log_group_name    = "/school-os/staging/app"
   system_log_group_name = "/school-os/staging/system"
+  db_connect_arns       = ["arn:aws:rds-db:ap-south-1:111122223333:dbuser:db-ABCDEFGHIJKL0123456789/app_user"]
 }
 
 run "instance_role_has_no_secret_or_key_access" {
@@ -109,4 +110,43 @@ run "requires_a_pinned_ami_or_the_opt_in" {
   }
 
   expect_failures = [var.ami_id]
+}
+
+run "signs_in_to_the_database_as_app_user_only" {
+  command = plan
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Action if s.Sid == "ConnectToDatabaseAsAppRoles"][0] == "rds-db:connect"
+      && [for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s.Resource if s.Sid == "ConnectToDatabaseAsAppRoles"][0] == "arn:aws:rds-db:ap-south-1:111122223333:dbuser:db-ABCDEFGHIJKL0123456789/app_user"
+    )
+    error_message = "the instance role must have rds-db:connect for app_user, on exactly one dbuser ARN"
+  }
+
+  assert {
+    condition = length([
+      for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : s
+      if anytrue([for a in flatten([s.Action]) : startswith(a, "rds-db:") || startswith(a, "rds:")]) && s.Sid != "ConnectToDatabaseAsAppRoles"
+    ]) == 0
+    error_message = "no other statement may grant RDS or rds-db actions"
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(data.aws_iam_policy_document.app.json).Statement : [
+        for r in flatten([s.Resource]) : !endswith(r, "/migrator")
+      ]
+    ]))
+    error_message = "the app servers must never be able to sign in as migrator"
+  }
+}
+
+run "refuses_a_migrator_grant" {
+  command = plan
+
+  variables {
+    db_connect_arns = ["arn:aws:rds-db:ap-south-1:111122223333:dbuser:db-ABCDEFGHIJKL0123456789/migrator"]
+  }
+
+  expect_failures = [var.db_connect_arns]
 }

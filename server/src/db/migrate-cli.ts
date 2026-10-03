@@ -1,15 +1,17 @@
 // `npm run db:migrate` (dev database) and `npm run db:migrate:test` (test database).
 // In a release archive the same code runs as `node dist/migrate.js`, with the migrations embedded in the bundle.
 //
-// Run it as the migration user (MIGRATION_DATABASE_URL; TEST_DATABASE_URL with --test): a superuser locally, the RDS
-// master user or migrator on AWS. It applies the SQL migrations, then creates or upgrades pg-boss's schema, queues
+// Run it as the migration user (src/db/migration-settings.ts): a superuser locally (MIGRATION_DATABASE_URL); on AWS
+// the RDS master user the first time (it creates the roles) and migrator with an IAM token afterwards, both through
+// scripts/deploy/migrate-remote.sh. It applies the SQL migrations, then creates or upgrades pg-boss's schema, queues
 // and schedules as migrator (src/db/jobs-schema.ts), and, with NODE_ENV=development or test only, gives the local
 // roles their passwords from the connection URLs (on RDS they use IAM auth instead).
-// Until the infrastructure follow-up sets MIGRATION_DATABASE_URL on AWS it falls back to DATABASE_URL, with a warning.
+import { dbConnection, describeDb, type DbConnection } from './connection'
 import { createPool } from './pool'
 import { installJobs } from './jobs-schema'
 import { readMigrationFiles } from './migration-files'
 import { migrate, parseMigrations } from './migrator'
+import { migrationSettings, type MigrationSettings } from './migration-settings'
 import { credentialFromUrl, setLocalRolePasswords, type RoleCredential } from './roles'
 import { createLogger } from '../lib/logger'
 import { JOB_SCHEDULES } from '../jobs'
@@ -19,19 +21,20 @@ async function main() {
   const log = createLogger({ level: 'info', release: process.env.RELEASE_SHA || 'dev' })
   const env = (name: string) => process.env[name] || undefined
 
-  let variable = useTest ? 'TEST_DATABASE_URL' : 'MIGRATION_DATABASE_URL'
-  let connectionString = env(variable)
-  if (!connectionString && !useTest && env('DATABASE_URL')) {
-    log.warn('MIGRATION_DATABASE_URL is not set; migrating with DATABASE_URL')
-    variable = 'DATABASE_URL'
-    connectionString = env('DATABASE_URL')
-  }
-  if (!connectionString) {
-    console.error(`${variable} is not set (copy .env.example to .env for local development).`)
+  let resolved: MigrationSettings
+  let connection: DbConnection
+  try {
+    resolved = migrationSettings(process.env, useTest)
+    // Reads the CA bundle (and sets up IAM tokens) now, so a bad path fails here with a clear message.
+    connection = dbConnection(resolved.settings)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error)
     process.exit(1)
   }
+  if (resolved.warning) log.warn(resolved.warning)
+  log.info({ database: describeDb(resolved.settings), source: resolved.source }, 'migrating')
   const pool = createPool({
-    connectionString,
+    connection,
     log,
     max: 1,
     applicationName: 'school-os-migrate',
@@ -41,12 +44,12 @@ async function main() {
     const migrations = parseMigrations(readMigrationFiles())
     const result = await migrate(pool, migrations, (message) => log.info(message))
     log.info(
-      { database: variable, applied: result.applied, known: migrations.length },
+      { source: resolved.source, applied: result.applied, known: migrations.length },
       result.applied.length ? `applied ${result.applied.length} migration(s)` : 'database is up to date',
     )
 
     // pg-boss's schema, queues and schedules, as migrator, so the app's database user needs no DDL rights.
-    await installJobs({ admin: pool, connectionString })
+    await installJobs({ admin: pool, connection })
     log.info({ queues: Object.values(JOB_SCHEDULES).map((j) => j.name) }, 'job queue schema and queues are up to date')
 
     // Only when NODE_ENV says development or test explicitly (the local .env and CI do); never by default.

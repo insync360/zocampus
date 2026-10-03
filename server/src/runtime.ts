@@ -1,6 +1,7 @@
 // Wires the real dependencies together: pool, Drizzle, stores, jobs, migrations list, error reporter. Used by
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
 import type { Config } from './config'
+import { dbConnection, describeDb } from './db/connection'
 import { createDatabase, createPool } from './db/pool'
 import { readMigrationFiles } from './db/migration-files'
 import { parseMigrations } from './db/migrator'
@@ -38,10 +39,13 @@ export function createRuntime({
   searchPath,
   jobsSchema,
 }: RuntimeOptions): Runtime {
-  // app_user: every school request and job (through withSchool), plus the infrastructure stores.
-  const pool = createPool({ connectionString: config.databaseUrl, log, searchPath })
+  // app_user: every school request and job (through withSchool), plus the infrastructure stores. Each pool gets its
+  // own connection, so on AWS each has its own IAM token provider (dbConnection reads the CA bundle now: a missing
+  // file stops the server at startup).
+  log.info({ database: describeDb(config.database) }, 'database connection settings')
+  const pool = createPool({ connection: dbConnection(config.database), log, searchPath })
   const healthPool = createPool({
-    connectionString: config.databaseUrl,
+    connection: dbConnection(config.database),
     log,
     searchPath,
     max: 1,
@@ -50,9 +54,9 @@ export function createRuntime({
   })
   const db = createDatabase(pool)
   // platform_app: /api/platform/* only. A small pool; the platform console is a handful of people.
-  const platformPool = config.platformDatabaseUrl
+  const platformPool = config.platformDatabase
     ? createPool({
-        connectionString: config.platformDatabaseUrl,
+        connection: dbConnection(config.platformDatabase),
         log,
         searchPath,
         max: 3,
@@ -61,7 +65,7 @@ export function createRuntime({
     : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const jobs = createJobs({
-    connectionString: config.databaseUrl,
+    connection: dbConnection(config.database),
     log,
     jobs: recurringJobs({ clock, stores }),
     schema: jobsSchema,

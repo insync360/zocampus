@@ -120,6 +120,9 @@ module "compute" {
   app_log_group_name    = module.observability.app_log_group_name
   system_log_group_name = module.observability.system_log_group_name
   tags                  = local.tags
+  # The API signs in as app_user with IAM tokens. platform_app is added here when the server starts using it
+  # (Prompt 7); migrator never (the migrate step runs from the deploy workflow).
+  db_connect_arns = ["${module.database.dbuser_arn_prefix}/app_user"]
 }
 
 module "scheduler" {
@@ -180,6 +183,16 @@ module "github_oidc" {
       # The app and deploy buckets use SSE-S3, so no KMS keys are needed.
       allowed_workflows        = var.github_allowed_workflows
       promote_from_bucket_name = local.promote_from_bucket
+      # The migrate step: migrator with IAM, through the database-only SSM tunnel on this environment's app servers.
+      migrate = {
+        db_user_arn         = "${module.database.dbuser_arn_prefix}/migrator"
+        tunnel_document_arn = module.database.tunnel_document_arn
+        instance_tags       = { Environment = var.environment, Role = "app" }
+        parameter_arns = [
+          for name in ["DB_HOST", "DB_PORT", "DB_NAME"] :
+          "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${module.params.app_path}/${name}"
+        ]
+      }
     }
   }
 

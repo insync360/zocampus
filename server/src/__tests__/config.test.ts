@@ -9,8 +9,8 @@ describe('loadConfig', () => {
     expect(config).toEqual({
       nodeEnv: 'development',
       port: 3000,
-      databaseUrl: base.DATABASE_URL,
-      platformDatabaseUrl: undefined,
+      database: { kind: 'url', url: base.DATABASE_URL },
+      platformDatabase: undefined,
       logLevel: 'info',
       releaseSha: 'dev',
       sentryDsn: undefined,
@@ -34,7 +34,7 @@ describe('loadConfig', () => {
       PLATFORM_DATABASE_URL: 'postgres://platform_app@db.internal:5432/school_os',
     })
     expect(config).toMatchObject({
-      platformDatabaseUrl: 'postgres://platform_app@db.internal:5432/school_os',
+      platformDatabase: { kind: 'url', url: 'postgres://platform_app@db.internal:5432/school_os' },
       nodeEnv: 'test',
       port: 8080,
       logLevel: 'warn',
@@ -86,6 +86,76 @@ describe('loadConfig', () => {
   it('rejects an out-of-range port and an unknown log level', () => {
     expect(() => loadConfig({ ...base, PORT: '70000' })).toThrow(/PORT/)
     expect(() => loadConfig({ ...base, LOG_LEVEL: 'loud' })).toThrow(/LOG_LEVEL/)
+  })
+})
+
+describe('loadConfig with DB_AUTH=iam (AWS)', () => {
+  const iam = {
+    DB_AUTH: 'iam',
+    DB_HOST: 'school-os-staging.cd2owigs0eeh.ap-south-1.rds.amazonaws.com',
+    DB_NAME: 'school_os',
+    DB_USER: 'app_user',
+    DB_SSL_CA: '/opt/school-os/current/certs/rds-global-bundle.pem',
+    AWS_REGION: 'ap-south-1',
+  }
+
+  it('builds IAM settings for app_user (no password anywhere)', () => {
+    const config = loadConfig(iam)
+    expect(config.database).toEqual({
+      kind: 'iam',
+      host: iam.DB_HOST,
+      port: 5432,
+      database: 'school_os',
+      user: 'app_user',
+      caPath: iam.DB_SSL_CA,
+      region: 'ap-south-1',
+    })
+    expect(config.platformDatabase).toBeUndefined()
+  })
+
+  it('adds platform_app on the same host when DB_PLATFORM_USER is set', () => {
+    const config = loadConfig({ ...iam, DB_PLATFORM_USER: 'platform_app', DB_PORT: '6543' })
+    expect(config.platformDatabase).toMatchObject({ kind: 'iam', user: 'platform_app', port: 6543 })
+    expect(config.database).toMatchObject({ user: 'app_user', port: 6543 })
+  })
+
+  it('names every missing setting', () => {
+    let message = ''
+    try {
+      loadConfig({ DB_AUTH: 'iam' })
+    } catch (error) {
+      message = (error as Error).message
+    }
+    for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_SSL_CA', 'AWS_REGION']) {
+      expect(message).toContain(`${name}: is required with DB_AUTH=iam`)
+    }
+    expect(message).not.toContain('DATABASE_URL')
+  })
+
+  it('refuses a second, conflicting source or an IP address as the host', () => {
+    expect(() => loadConfig({ ...iam, DATABASE_URL: 'postgres://app_user@h/db' })).toThrow(
+      /DATABASE_URL: must not be set with DB_AUTH=iam/,
+    )
+    expect(() => loadConfig({ ...iam, PLATFORM_DATABASE_URL: 'postgres://platform_app@h/db' })).toThrow(
+      /PLATFORM_DATABASE_URL/,
+    )
+    expect(() => loadConfig({ ...iam, DB_HOST: '10.20.1.5' })).toThrow(/DB_HOST: must be a host name/)
+  })
+
+  it('never signs the API in as migrator', () => {
+    expect(() => loadConfig({ ...iam, DB_USER: 'migrator' })).toThrow(/DB_USER: must not be the migration role/)
+    expect(() => loadConfig({ ...iam, DB_PLATFORM_USER: 'migrator' })).toThrow(/DB_PLATFORM_USER/)
+  })
+
+  it('rejects an unknown DB_AUTH, and DB_PLATFORM_USER without iam', () => {
+    expect(() => loadConfig({ ...base, DB_AUTH: 'kerberos' })).toThrow(/DB_AUTH/)
+    expect(() => loadConfig({ ...base, DB_PLATFORM_USER: 'platform_app' })).toThrow(/DB_PLATFORM_USER/)
+  })
+
+  it('is accepted in production', () => {
+    expect(
+      loadConfig({ ...iam, NODE_ENV: 'production', TRUSTED_PROXY_HOPS: '2', IP_HASH_SECRET: 'p'.repeat(32) }).database,
+    ).toMatchObject({ kind: 'iam' })
   })
 })
 

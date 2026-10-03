@@ -9,9 +9,16 @@ locals {
     PORT         = tostring(var.app_port)
     AWS_REGION   = var.region
     FILES_BUCKET = var.files_bucket_name
-    # No password here: the app's database password is a separate SecureString
-    # (PGPASSWORD) added when the app_user role is created (Prompt 4).
-    DATABASE_URL = "postgres://${var.app_db_user}@${var.db_address}:${var.db_port}/${var.db_name}?sslmode=require"
+    # The database, signed in to with RDS IAM tokens: no password exists anywhere
+    # (server/src/db/connection.ts). TLS is verified (chain and host name)
+    # against the RDS CA bundle the release ships at certs/. The server
+    # refuses DATABASE_URL alongside DB_AUTH=iam, so there is none here.
+    DB_AUTH   = "iam"
+    DB_HOST   = var.db_address
+    DB_PORT   = tostring(var.db_port)
+    DB_NAME   = var.db_name
+    DB_USER   = var.app_db_user
+    DB_SSL_CA = "/opt/school-os/current/certs/rds-global-bundle.pem"
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"

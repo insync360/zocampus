@@ -4,8 +4,14 @@
 // Locally the variables come from .env (Node's --env-file-if-exists in the dev and start scripts). On the servers
 // they come from /etc/school-os/env, written from Parameter Store at boot.
 import { z } from 'zod'
+import type { DbSettings } from './db/connection'
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
+
+// A DNS name (RDS endpoints are), not an IP address: the TLS certificate is checked against it.
+const HOST_NAME = /^(?=.{1,253}$)(?!\d+(\.\d+){3}$)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/
+// Unquoted Postgres identifiers only; anything else is a typo or worse.
+const PG_NAME = /^[a-z_][a-z0-9_]{0,62}$/
 
 /** An origin as the browser sends it: scheme, host and optional port, nothing else. */
 function isOrigin(value: string): boolean {
@@ -25,14 +31,26 @@ const schema = z
   .object({
     NODE_ENV: optional(z.enum(['development', 'test', 'production'])).transform((v) => v ?? 'development'),
     PORT: optional(z.coerce.number().int().min(1).max(65535)).transform((v) => v ?? 3000),
-    DATABASE_URL: z
-      .string({ error: 'is required' })
-      .min(1, 'is required')
-      .refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgres:// connection string'),
+    // How the API signs in to Postgres: "password" (default) uses DATABASE_URL, which carries the password (local,
+    // CI, tests); "iam" uses RDS IAM tokens and the DB_* settings below (AWS; no password exists).
+    DB_AUTH: optional(z.enum(['password', 'iam'])).transform((v) => v ?? 'password'),
+    // app_user. Required with DB_AUTH=password; not allowed with iam (a second, conflicting source).
+    DATABASE_URL: optional(
+      z.string().refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgres:// connection string'),
+    ),
     // platform_app, for /api/platform/* only. Optional until the platform console (Prompt 7) needs it.
     PLATFORM_DATABASE_URL: optional(
       z.string().refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgres:// connection string'),
     ),
+    // DB_AUTH=iam: the RDS endpoint (a host name: TLS is verified against it), port, database, the role the API signs
+    // in as (app_user), optionally platform_app's role, the CA bundle and the region tokens are signed for.
+    DB_HOST: optional(z.string().regex(HOST_NAME, 'must be a host name')),
+    DB_PORT: optional(z.coerce.number().int().min(1).max(65535)).transform((v) => v ?? 5432),
+    DB_NAME: optional(z.string().regex(PG_NAME, 'must be a plain database name')),
+    DB_USER: optional(z.string().regex(PG_NAME, 'must be a plain role name')),
+    DB_PLATFORM_USER: optional(z.string().regex(PG_NAME, 'must be a plain role name')),
+    DB_SSL_CA: optional(z.string()),
+    AWS_REGION: optional(z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'must be an AWS region such as ap-south-1')),
     LOG_LEVEL: optional(z.enum(LOG_LEVELS)).transform((v) => v ?? 'info'),
     RELEASE_SHA: optional(z.string()).transform((v) => v ?? 'dev'),
     SENTRY_DSN: optional(z.url({ protocol: /^https?$/, error: 'must be a Sentry DSN URL' })),
@@ -54,8 +72,23 @@ const schema = z
     IP_HASH_SECRET: optional(z.string()),
   })
   .superRefine((v, ctx) => {
-    if (v.NODE_ENV !== 'production') return
     const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    if (v.DB_AUTH === 'password') {
+      if (v.DATABASE_URL === undefined) problem('DATABASE_URL', 'is required')
+      if (v.DB_PLATFORM_USER !== undefined) problem('DB_PLATFORM_USER', 'is only used with DB_AUTH=iam')
+    } else {
+      for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_SSL_CA', 'AWS_REGION'] as const) {
+        if (v[name] === undefined) problem(name, 'is required with DB_AUTH=iam')
+      }
+      for (const name of ['DATABASE_URL', 'PLATFORM_DATABASE_URL'] as const) {
+        if (v[name] !== undefined) problem(name, 'must not be set with DB_AUTH=iam (use DB_USER / DB_PLATFORM_USER)')
+      }
+      // The API never signs in as the role that owns the schema (it would bypass every RLS policy it owns).
+      for (const name of ['DB_USER', 'DB_PLATFORM_USER'] as const) {
+        if (v[name] === 'migrator') problem(name, 'must not be the migration role')
+      }
+    }
+    if (v.NODE_ENV !== 'production') return
     if (v.TRUSTED_PROXY_HOPS === undefined) problem('TRUSTED_PROXY_HOPS', 'is required in production (2 on AWS)')
     if (v.IP_HASH_SECRET === undefined) problem('IP_HASH_SECRET', 'is required in production')
     else if (Buffer.byteLength(v.IP_HASH_SECRET) < 32) problem('IP_HASH_SECRET', 'must be at least 32 bytes')
@@ -74,9 +107,9 @@ export interface Config {
   nodeEnv: 'development' | 'test' | 'production'
   port: number
   /** app_user: every school request and job, through withSchool. */
-  databaseUrl: string
+  database: DbSettings
   /** platform_app: cross-school reads for /api/platform/*. */
-  platformDatabaseUrl: string | undefined
+  platformDatabase: DbSettings | undefined
   logLevel: LogLevel
   releaseSha: string
   sentryDsn: string | undefined
@@ -99,8 +132,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     nodeEnv: v.NODE_ENV,
     port: v.PORT,
-    databaseUrl: v.DATABASE_URL,
-    platformDatabaseUrl: v.PLATFORM_DATABASE_URL,
+    ...databaseSettings(v),
     logLevel: v.LOG_LEVEL,
     releaseSha: v.RELEASE_SHA,
     sentryDsn: v.SENTRY_DSN,
@@ -108,4 +140,23 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
   }
+}
+
+function databaseSettings(v: z.output<typeof schema>): Pick<Config, 'database' | 'platformDatabase'> {
+  if (v.DB_AUTH === 'password') {
+    return {
+      database: { kind: 'url', url: v.DATABASE_URL! },
+      platformDatabase: v.PLATFORM_DATABASE_URL ? { kind: 'url', url: v.PLATFORM_DATABASE_URL } : undefined,
+    }
+  }
+  const iam = (user: string): DbSettings => ({
+    kind: 'iam',
+    host: v.DB_HOST!,
+    port: v.DB_PORT,
+    database: v.DB_NAME!,
+    user,
+    caPath: v.DB_SSL_CA!,
+    region: v.AWS_REGION!,
+  })
+  return { database: iam(v.DB_USER!), platformDatabase: v.DB_PLATFORM_USER ? iam(v.DB_PLATFORM_USER) : undefined }
 }

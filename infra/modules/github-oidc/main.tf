@@ -147,6 +147,62 @@ data "aws_iam_policy_document" "deploy" {
     }
   }
 
+  # The migrate step (scripts/deploy/migrate-remote.sh): sign in to the database as migrator with an IAM token, through
+  # an SSM port-forwarding session on one of this environment's app servers, using only the Session document whose
+  # destination is fixed to the database. SessionDocumentAccessCheck makes a StartSession without a document (a shell
+  # on the instance, SSM-SessionManagerRunShell) need its own grant, which this role doesn't have. The role never
+  # gets the master password (Secrets Manager); the first migration, which creates the roles, is run by an operator.
+  dynamic "statement" {
+    for_each = each.value.migrate == null ? [] : [1]
+    content {
+      sid       = "MigrateSignInAsMigrator"
+      actions   = ["rds-db:connect"]
+      resources = [each.value.migrate.db_user_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.migrate == null ? [] : [1]
+    content {
+      sid       = "MigrateTunnelDocument"
+      actions   = ["ssm:StartSession"]
+      resources = [each.value.migrate.tunnel_document_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.migrate == null ? [] : [1]
+    content {
+      sid       = "MigrateTunnelThroughAppServers"
+      actions   = ["ssm:StartSession"]
+      resources = ["arn:${local.partition}:ec2:${local.region}:${local.account_id}:instance/*"]
+
+      dynamic "condition" {
+        for_each = each.value.migrate.instance_tags
+        content {
+          test     = "StringEquals"
+          variable = "ssm:resourceTag/${condition.key}"
+          values   = [condition.value]
+        }
+      }
+
+      condition {
+        test     = "BoolIfExists"
+        variable = "ssm:SessionDocumentAccessCheck"
+        values   = ["true"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.migrate == null ? [] : [1]
+    content {
+      sid       = "MigrateReadDatabaseSettings"
+      actions   = ["ssm:GetParameters"]
+      resources = each.value.migrate.parameter_arns
+    }
+  }
+
   dynamic "statement" {
     for_each = length(each.value.kms_key_arns) > 0 ? [1] : []
     content {

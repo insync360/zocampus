@@ -275,3 +275,94 @@ run "promotion_reads_only_the_source_release_archives" {
     error_message = "staging gets no cross-environment access"
   }
 }
+
+run "migrate_step_signs_in_as_migrator_through_the_database_tunnel_only" {
+  command = plan
+
+  variables {
+    environments = {
+      staging = {
+        app_bucket_name            = "school-os-staging-app"
+        deploy_bucket_name         = "school-os-staging-deploy"
+        asg_name                   = "school-os-staging-api"
+        cloudfront_distribution_id = "E2STAGING"
+        migrate = {
+          db_user_arn         = "arn:aws:rds-db:ap-south-1:111122223333:dbuser:db-ABC123/migrator"
+          tunnel_document_arn = "arn:aws:ssm:ap-south-1:111122223333:document/school-os-staging-db-tunnel"
+          instance_tags       = { Environment = "staging", Role = "app" }
+          parameter_arns      = ["arn:aws:ssm:ap-south-1:111122223333:parameter/school-os/staging/app/DB_HOST"]
+        }
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Resource if s.Sid == "MigrateSignInAsMigrator"][0]
+      == "arn:aws:rds-db:ap-south-1:111122223333:dbuser:db-ABC123/migrator"
+    )
+    error_message = "the deploy role signs in as migrator only"
+  }
+
+  assert {
+    condition = (
+      [for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s.Resource if s.Sid == "MigrateTunnelDocument"][0]
+      == "arn:aws:ssm:ap-south-1:111122223333:document/school-os-staging-db-tunnel"
+    )
+    error_message = "sessions may use only the database tunnel document"
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement :
+      s.Condition.StringEquals["ssm:resourceTag/Environment"] == "staging"
+      && s.Condition.StringEquals["ssm:resourceTag/Role"] == "app"
+      && s.Condition.BoolIfExists["ssm:SessionDocumentAccessCheck"] == "true"
+      if s.Sid == "MigrateTunnelThroughAppServers"
+    ])
+    error_message = "sessions only on this environment's app servers, with the document access check (no default shell)"
+  }
+
+  assert {
+    condition = length([
+      for s in jsondecode(data.aws_iam_policy_document.deploy["staging"].json).Statement : s
+      if anytrue([for a in flatten([s.Action]) : startswith(a, "secretsmanager:") || a == "ssm:SendCommand" || a == "ssm:*"])
+    ]) == 0
+    error_message = "the deploy role must never read the master secret or run commands on instances"
+  }
+}
+
+run "no_migrate_permissions_without_migrate" {
+  command = plan
+
+  assert {
+    condition = length([
+      for s in jsondecode(data.aws_iam_policy_document.deploy["production"].json).Statement : s
+      if startswith(s.Sid, "Migrate")
+    ]) == 0
+    error_message = "migrate permissions only when configured"
+  }
+}
+
+run "migrate_must_name_migrator" {
+  command = plan
+
+  variables {
+    environments = {
+      staging = {
+        app_bucket_name            = "school-os-staging-app"
+        deploy_bucket_name         = "school-os-staging-deploy"
+        asg_name                   = "school-os-staging-api"
+        cloudfront_distribution_id = "E2STAGING"
+        migrate = {
+          db_user_arn         = "arn:aws:rds-db:ap-south-1:111122223333:dbuser:db-ABC123/school_os_admin"
+          tunnel_document_arn = "arn:aws:ssm:ap-south-1:111122223333:document/school-os-staging-db-tunnel"
+          instance_tags       = { Environment = "staging" }
+          parameter_arns      = []
+        }
+      }
+    }
+  }
+
+  expect_failures = [var.environments]
+}

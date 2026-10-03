@@ -5,6 +5,8 @@
 // Every queue retries with exponential backoff, and finished jobs, failed ones included, stay in pgboss.job for
 // 30 days so a failure can be inspected.
 import { PgBoss } from 'pg-boss'
+import type { DbConnection } from '../db/connection'
+import { resolveTarget } from '../db/pool'
 import type { IdempotencyStore } from '../http/idempotency'
 import type { RateLimitStore } from '../http/rate-limit'
 import type { Clock } from '../lib/clock'
@@ -67,8 +69,13 @@ export interface Jobs {
   boss(): PgBoss | undefined
 }
 
-export interface JobsOptions {
-  connectionString: string
+/** A URL (tests, local) or a connection from dbConnection() (RDS IAM tokens and verified TLS on AWS). */
+export interface JobsTarget {
+  connectionString?: string
+  connection?: DbConnection
+}
+
+export interface JobsOptions extends JobsTarget {
   log: Logger
   jobs: RecurringJob[]
   /** pg-boss's schema; "pgboss" by default, a throwaway one in integration tests. */
@@ -79,9 +86,9 @@ export interface JobsOptions {
 
 export const DEFAULT_JOBS_SCHEMA = 'pgboss'
 
-function bossOptions(connectionString: string, schema: string, applicationName: string) {
+function bossOptions(target: JobsTarget, schema: string, applicationName: string) {
   return {
-    connectionString,
+    ...resolveTarget(target),
     schema,
     max: 4,
     application_name: applicationName,
@@ -96,13 +103,12 @@ function bossOptions(connectionString: string, schema: string, applicationName: 
  * app starts pg-boss with migrate: false and only works the queues.
  */
 export async function migrateJobs({
-  connectionString,
   jobs,
   schema = DEFAULT_JOBS_SCHEMA,
   bamTimeoutMs = 10 * 60_000,
   createSchema = true,
-}: {
-  connectionString: string
+  ...target
+}: JobsTarget & {
   jobs: readonly JobSchedule[]
   schema?: string
   bamTimeoutMs?: number
@@ -110,7 +116,7 @@ export async function migrateJobs({
   createSchema?: boolean
 }): Promise<void> {
   const boss = new PgBoss({
-    ...bossOptions(connectionString, schema, 'school-os-migrate'),
+    ...bossOptions(target, schema, 'school-os-migrate'),
     migrate: true,
     createSchema,
     supervise: false,
@@ -144,11 +150,11 @@ export async function migrateJobs({
 }
 
 export function createJobs({
-  connectionString,
   log,
   jobs,
   schema = DEFAULT_JOBS_SCHEMA,
   startWaitMs = 3_000,
+  ...target
 }: JobsOptions): Jobs {
   const jobLog = log.child({ component: 'jobs' })
   let boss: PgBoss | undefined
@@ -160,7 +166,7 @@ export function createJobs({
     // A fresh instance per attempt: one that failed to start is not reused. migrate: false, because the migrate step
     // owns pg-boss's schema; reindex: false, because rebuilding indexes needs ownership the app's user doesn't have.
     const instance = new PgBoss({
-      ...bossOptions(connectionString, schema, 'school-os-jobs'),
+      ...bossOptions(target, schema, 'school-os-jobs'),
       migrate: false,
       reindex: false,
     })

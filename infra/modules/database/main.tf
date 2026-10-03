@@ -1,5 +1,12 @@
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+data "aws_region" "current" {}
+
 locals {
   name = "school-os-${var.environment}"
+
+  # rds-db:connect resources are arn:<partition>:rds-db:<region>:<account>:dbuser:<DbiResourceId>/<database user>.
+  dbuser_arn_prefix = "arn:${data.aws_partition.current.partition}:rds-db:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:dbuser:${aws_db_instance.this.resource_id}"
 }
 
 resource "aws_db_subnet_group" "this" {
@@ -88,6 +95,11 @@ resource "aws_db_instance" "this" {
   # never in Terraform state or in git.
   manage_master_user_password = true
 
+  # The app servers (app_user) and the migrate step (migrator) sign in with RDS IAM tokens: no database password
+  # exists for them anywhere. Roles granted rds_iam (migration 0002) can only sign in this way. Turning it on is an
+  # online modification (no reboot); with apply_immediately = false (production) it waits for the maintenance window.
+  iam_database_authentication_enabled = true
+
   db_subnet_group_name   = aws_db_subnet_group.this.name
   vpc_security_group_ids = [aws_security_group.db.id]
   parameter_group_name   = aws_db_parameter_group.this.name
@@ -114,4 +126,37 @@ resource "aws_db_instance" "this" {
   tags = { Name = local.name }
 
   depends_on = [aws_cloudwatch_log_group.postgresql]
+}
+
+# The only way into the database from outside the VPC: an SSM port-forwarding session through an app server that can
+# reach nothing but this instance's endpoint on 5432 (the destination is fixed here, not a parameter). The deploy
+# workflow's migrate step and the first-migration operator use it (scripts/deploy/migrate-remote.sh); IAM grants
+# ssm:StartSession on this document, never on the AWS-StartPortForwardingSessionToRemoteHost one, which can reach any
+# host. TLS runs end to end through it, so the instance relays encrypted bytes only.
+resource "aws_ssm_document" "db_tunnel" {
+  name            = "${local.name}-db-tunnel"
+  document_type   = "Session"
+  document_format = "JSON"
+
+  content = jsonencode({
+    schemaVersion = "1.0"
+    description   = "Port forwarding to the ${var.environment} database (${aws_db_instance.this.address}:5432) only"
+    sessionType   = "Port"
+    parameters = {
+      localPortNumber = {
+        type           = "String"
+        description    = "Local port on the caller's machine"
+        allowedPattern = "^([1-9][0-9]{0,4})$"
+        default        = "15432"
+      }
+    }
+    properties = {
+      type            = "LocalPortForwarding"
+      host            = aws_db_instance.this.address
+      portNumber      = tostring(aws_db_instance.this.port)
+      localPortNumber = "{{ localPortNumber }}"
+    }
+  })
+
+  tags = { Name = "${local.name}-db-tunnel" }
 }

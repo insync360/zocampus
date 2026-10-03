@@ -5,7 +5,8 @@
 # Every AWS value comes from the GitHub environment's variables (no account ids in this file):
 #   AWS_DEPLOY_ROLE_ARN, AWS_REGION (optional, default ap-south-1), APP_BUCKET, DEPLOY_BUCKET, ASG_NAME,
 #   CLOUDFRONT_DISTRIBUTION_ID, CLOUDFRONT_DOMAIN, PROMOTE_FROM_BUCKET (production: staging's deploy bucket),
-#   SKIP_API_SMOKE (optional, emergency only: 'true' skips /api/health, and the deploy is then never marked verified).
+#   SKIP_API_SMOKE (optional, emergency only: 'true' skips /api/health, and the deploy is then never marked verified),
+#   DB_TUNNEL_DOCUMENT (optional: the SSM Session document for the migrate step; default school-os-<env>-db-tunnel).
 name: Deploy
 
 on:
@@ -298,13 +299,36 @@ jobs:
           tar -xzf "release/app-$SHA.tgz" -C app-dist
           test -f app-dist/index.html
 
-      # MIGRATE (no-op until Prompts 3 and 4). Migrations will run here, before any server switches to the new build,
-      # and must stay expand-only so the build still running keeps working. The database is private, so this step
-      # will run them inside the VPC (for example SSM Run Command on an app instance); its IAM permissions are added
-      # to infra/modules/github-oidc in the same change. A rollback never runs migrations backwards.
-      - name: Migrate (no-op until Prompt 3/4)
+      # MIGRATE: before any server switches to the new build (migrations are expand-only, so the build still running
+      # keeps working). The database is private, so scripts/deploy/migrate-remote.sh opens an SSM port-forwarding
+      # session through one running app server, using the Session document whose destination is fixed to the
+      # database, and runs this release's dist/migrate.js here as `migrator`, signed in with an RDS IAM token from this
+      # role (TLS verified end to end against the RDS CA bundle in the archive). The app servers never hold migration
+      # rights. The first migration (which creates the roles) is run once by an operator as the master user:
+      # docs/backend/deploy.md, "The first migration". A rollback never runs migrations backwards.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         if: inputs.mode != 'rollback'
-        run: echo "::notice::No database migrations yet. Prompt 3/4 fills in this step."
+        with:
+          node-version: 22
+
+      - name: Migrate the database
+        if: inputs.mode != 'rollback'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          TARGET: ${{ inputs.environment }}
+          DB_TUNNEL_DOCUMENT: ${{ vars.DB_TUNNEL_DOCUMENT }}
+        run: |
+          if ! command -v session-manager-plugin >/dev/null; then
+            echo "::error::The Session Manager plugin is not on this runner; the migrate step needs it for the SSM tunnel"
+            exit 1
+          fi
+          session-manager-plugin --version
+          status=0
+          bash scripts/deploy/migrate-remote.sh "release/server-$SHA.tgz" "$TARGET" --as migrator || status=$?
+          if [[ "$status" == 3 ]]; then
+            echo "::error::No running app server to reach the database through (staging runs 09:00-21:00 IST). Nothing was deployed; re-run this deploy while the environment is up."
+          fi
+          exit "$status"
 
       - name: Upload the app's hashed assets (not live until index.html changes)
         run: bash scripts/deploy/publish-app.sh assets app-dist "$APP_BUCKET"

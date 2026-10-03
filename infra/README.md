@@ -92,7 +92,7 @@ To plan without touching the remote backend (in CI, or before bootstrap exists):
 
 Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
 
-- **Artifacts:** `s3://<deploy bucket>/server/server-<sha>.tgz`, a flat archive containing `package.json`, `dist/`, production `node_modules/` and `REVISION`.
+- **Artifacts:** `s3://<deploy bucket>/server/server-<sha>.tgz`, a flat archive containing `package.json`, `dist/`, `certs/rds-global-bundle.pem` (the RDS CA bundle), production `node_modules/` (pure JavaScript; packaging fails on a native addon) and `REVISION`.
 - **Live pointer:** `server/current` (one sha). `server/history` and `server/verified` are maintained by the workflow.
 - **Instances** read `server/current` **only at boot**, extract the archive and run `node dist/index.js` with `RELEASE_SHA` in the environment.
   - They first check that `server/current` exists with a listing; the role may list only that key. When there is no `server/current` yet, they run a placeholder that answers `/api/health` with `"release":"placeholder"`.
@@ -101,7 +101,7 @@ Full detail is in `docs/backend/deploy.md` and `modules/compute/README.md`.
 - **Promotion** copies the exact archives staging verified. The production role has read-only access to staging's `server/server-*.tgz` and `app/app-*.tgz`; nothing is rebuilt.
 - **Failure:** a failed or cancelled rollout points `server/current` back at the previous release _before_ cancelling the refresh. Production then refreshes back onto that release automatically.
 - **Rollout:** an ASG instance refresh, launch before terminate. MinHealthyPercentage is 100 and MaxHealthyPercentage is 200 in both environments; staging's max size is 2 to leave room for this. AWS doesn't allow 50/200, because max − min must be ≤ 100.
-- **No SSM release pointer, and deploys do not use SSM Run Command.** In the deploy bucket, the instance role can only `s3:GetObject` on `server/*` and list `server/current`. Session Manager and Run Command stay available, through `AmazonSSMManagedInstanceCore`, for operators and for the future migration step.
+- **No SSM release pointer, and deploys do not use SSM Run Command.** In the deploy bucket, the instance role can only `s3:GetObject` on `server/*` and list `server/current`. Session Manager and Run Command stay available, through `AmazonSSMManagedInstanceCore`, for operators; the migrate step uses Session Manager port forwarding (below).
 
 ## Environments
 
@@ -141,8 +141,9 @@ Roll about monthly, and at once for critical CVEs. `use_latest_ami = true` is an
 
 ## Security notes, and what to revisit before launch
 
-- **No master password on the app servers.** The instance role cannot read the RDS master-password secret. Migrations will run under a separate, migration-only role, decided in Prompt 4.
-- **TLS to the database:** `DATABASE_URL` uses `sslmode=require` today. Prompt 4 should switch to `sslmode=verify-full` with the RDS CA bundle.
+- **Database sign-in: IAM tokens, no passwords.** RDS has IAM database authentication on. The API signs in as `app_user` with tokens signed by the instance role (`rds-db:connect` on `dbuser:<DbiResourceId>/app_user`, nothing else); `/school-os/<env>/app/DB_*` say where (`DB_AUTH=iam`; there is no `DATABASE_URL`).
+- **TLS to the database is verified:** the release ships the RDS global CA bundle (`server/certs/`), and the server checks the chain and the host name (libpq's `verify-full`).
+- **No master password and no migration rights on the app servers.** The instance role cannot read the RDS master-password secret or sign in as `migrator`. **Migrations run from the deploy workflow** (`scripts/deploy/migrate-remote.sh`): the runner opens an SSM port-forwarding session through one app server, with a Session document that can only reach the database (`modules/database`), and runs the release's `dist/migrate.js` as `migrator` with an IAM token from the deploy role. TLS is end to end, so the instance relays encrypted bytes only. The deploy role gets `rds-db:connect` for `migrator`, `ssm:StartSession` with that document on this environment's app servers, and read access to three parameters (`modules/github-oidc`). The first migration, which creates the database roles, is run once by an operator as the master user (`docs/backend/deploy.md`, "The first migration").
 - **`/api/health` must not depend on the database (Prompt 3).** The load balancer uses it to decide whether instances live. A slow or stopped database must not make the ASG replace healthy servers, and staging's database is stopped at night.
 - **CloudFront's default `*.cloudfront.net` certificate** allows viewers down to TLSv1, and the minimum can't be raised without a custom certificate. With a domain, the distribution uses `TLSv1.2_2021`.
 - **No AWS WAF yet, and no CloudFront or ALB access logging** (both cost money). Revisit before the first school goes live, together with the external security test (VAPT).
