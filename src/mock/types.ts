@@ -939,6 +939,11 @@ export interface DayClosing {
   slipNo: string
   /** Payments locked by this closing (set for closings made in the app). */
   paymentIds?: string[]
+  /** API closings (Prompt 17): who closed it, by name, and what was deposited against it so far. */
+  closedByName?: string
+  id?: string
+  deposited?: number
+  toDeposit?: number
 }
 
 /**

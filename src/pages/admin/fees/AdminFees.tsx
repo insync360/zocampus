@@ -1,6 +1,7 @@
 import { formatDateLong, formatTime } from '@/lib/format'
 import { getConcessionRequests, getDayClosing, getFeeDefaulters, school, TODAY } from '@/mock'
 import { useLiveData } from '@/store'
+import { useCounterDayStatus } from '@/data/fees/counter-loaders'
 import { PageHeader, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { CounterTab } from './CounterTab'
 import { StructureTab } from './StructureTab'
@@ -17,6 +18,8 @@ const TABS = ['counter', 'structure', 'concessions', 'defaulters', 'reports', 'd
  */
 export default function AdminFees() {
   useLiveData()
+  // API sessions (Prompt 17): whether today's counter is closed, for the header.
+  useCounterDayStatus()
   const [param, setTab] = useTabParam('counter')
   const tab = TABS.includes(param) ? param : 'counter'
   const closing = getDayClosing()

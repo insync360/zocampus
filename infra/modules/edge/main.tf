@@ -2,6 +2,8 @@ locals {
   name       = "school-os-${var.environment}"
   use_domain = var.domain_name != null && var.attach_domain
   aliases    = local.use_domain ? [var.domain_name, "*.${var.domain_name}"] : []
+  # Route 53 records (certificate validation, aliases) are written here only when the zone is named.
+  manage_dns = var.domain_name != null && var.dns_zone_name != null
 }
 
 # ---------------------------------------------------------------------------
@@ -112,13 +114,39 @@ resource "aws_acm_certificate" "this" {
   }
 }
 
-# Waits until the DNS validation records (output `acm_validation_records`) are
-# published and ACM has issued the certificate.
+# The shared public zone (infra/envs/shared-dns), found by name: no remote-state link between the roots. With
+# dns_zone_name set, this module writes the certificate's validation record and the alias records itself.
+data "aws_route53_zone" "this" {
+  count        = local.manage_dns ? 1 : 0
+  name         = var.dns_zone_name
+  private_zone = false
+}
+
+# <domain> and *.<domain> share one validation CNAME (ACM validates a wildcard through its base name), so the options
+# are grouped by that name and written once. The keys are the domain names, known at plan time.
+resource "aws_route53_record" "acm_validation" {
+  for_each = local.manage_dns ? {
+    for name, options in {
+      for o in aws_acm_certificate.this[0].domain_validation_options : trimprefix(o.domain_name, "*.") => o...
+    } : name => options[0]
+  } : {}
+
+  zone_id         = data.aws_route53_zone.this[0].zone_id
+  name            = each.value.resource_record_name
+  type            = each.value.resource_record_type
+  ttl             = 300
+  records         = [each.value.resource_record_value]
+  allow_overwrite = false
+}
+
+# Waits until ACM has issued the certificate: through the validation records above when this module manages DNS,
+# else once the `acm_validation_records` output has been published at the DNS host by hand.
 resource "aws_acm_certificate_validation" "this" {
   count    = local.use_domain ? 1 : 0
   provider = aws.us_east_1
 
-  certificate_arn = aws_acm_certificate.this[0].arn
+  certificate_arn         = aws_acm_certificate.this[0].arn
+  validation_record_fqdns = local.manage_dns ? [for r in aws_route53_record.acm_validation : r.fqdn] : null
 }
 
 # ---------------------------------------------------------------------------
@@ -327,4 +355,25 @@ data "aws_iam_policy_document" "app_bucket" {
 resource "aws_s3_bucket_policy" "app" {
   bucket = var.app_bucket_name
   policy = data.aws_iam_policy_document.app_bucket.json
+}
+
+# ---------------------------------------------------------------------------
+# DNS: <domain> and *.<domain> -> this distribution (IPv4 and IPv6), in the shared zone. Written only once the aliases
+# are on the distribution (attach_domain), so a name never points at a distribution that would refuse it.
+# ---------------------------------------------------------------------------
+
+resource "aws_route53_record" "alias" {
+  for_each = local.manage_dns && local.use_domain ? {
+    for pair in setproduct(local.aliases, ["A", "AAAA"]) : "${pair[0]} ${pair[1]}" => { name = pair[0], type = pair[1] }
+  } : {}
+
+  zone_id = data.aws_route53_zone.this[0].zone_id
+  name    = each.value.name
+  type    = each.value.type
+
+  alias {
+    name                   = aws_cloudfront_distribution.this.domain_name
+    zone_id                = aws_cloudfront_distribution.this.hosted_zone_id
+    evaluate_target_health = false
+  }
 }

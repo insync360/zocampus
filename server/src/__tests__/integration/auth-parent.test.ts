@@ -291,6 +291,30 @@ describe('the origin check behind CloudFront', () => {
     )
     expect(cross.body).toMatchObject({ error: { code: 'csrf_failed' } })
   })
+
+  it('accepts a school subdomain through an https://*.<domain> APP_ORIGINS entry, and refuses look-alikes', async () => {
+    const config = h.runtime.deps.config
+    const saved = config.appOrigins
+    config.appOrigins = ['https://staging.zocampus.in', 'https://*.staging.zocampus.in']
+    try {
+      const browser = new Browser(h.app, 'auth-a')
+      await browser.open()
+      // A route that doesn't exist: past the Origin check it is a 404, refused there a 403 (no rate limit is spent).
+      const from = (origin: string) =>
+        browser.post('/api/v1/no-such-route', {}, { headers: { origin, 'sec-fetch-site': 'same-site' } })
+      expect((await from('https://aarambh.staging.zocampus.in')).status).toBe(404)
+      for (const origin of [
+        'https://evil-staging.zocampus.in',
+        'https://aarambh.staging.zocampus.in.attacker.com',
+        'http://aarambh.staging.zocampus.in',
+        'https://a.b.staging.zocampus.in',
+      ]) {
+        expect((await from(origin)).body, origin).toMatchObject({ error: { code: 'csrf_failed' } })
+      }
+    } finally {
+      config.appOrigins = saved
+    }
+  })
 })
 
 describe('the viewer host behind CloudFront (TRUST_FORWARDED_HOST)', () => {

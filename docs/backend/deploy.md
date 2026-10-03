@@ -190,7 +190,7 @@ The fake-CLI tests in `scripts/deploy/__tests__/prune.test.ts` feed CRLF output 
 | `DEPLOY_BUCKET` | `deploy_bucket` |
 | `ASG_NAME` | `asg_name` |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `cloudfront_distribution_id` |
-| `CLOUDFRONT_DOMAIN` | `cloudfront_domain` (host name only, e.g. `d123.cloudfront.net` or the staging domain) |
+| `CLOUDFRONT_DOMAIN` | `cloudfront_domain` (host name only). Staging's output has been `staging.zocampus.in` since 3 Oct 2026; the old `d8zot4p44kvdn.cloudfront.net` still works for the smoke test (`/` and `/api/health` don't depend on the host), so updating the variable is optional but recommended. |
 | `AWS_REGION` | optional, defaults to `ap-south-1` |
 | `SKIP_API_SMOKE` | **emergency only**, normally unset. `true` skips the `/api/health` release check; a deploy made that way is never marked verified, so it can't be promoted. |
 | `DB_TUNNEL_DOCUMENT` | optional, defaults to `school-os-<environment>-db-tunnel` (Terraform output `db_tunnel_document`), the SSM Session document the Migrate step tunnels through. |
@@ -323,7 +323,7 @@ The change is safe in any order: Parameter Store keeps the old `DATABASE_URL` fo
 1. `terraform apply` in `infra/envs/staging` (`apply_immediately = true`): IAM database authentication on, the `DB_*` parameters, `rds-db:connect` for `app_user` on the instance role, the tunnel document, the deploy role's migrate permissions. Wait until `aws rds describe-db-instances --db-instance-identifier school-os-staging` shows `DBInstanceStatus: available`, `IAMDatabaseAuthenticationEnabled: true` and no `PendingModifiedValues`.
 2. The first migration (`--as master`, above), then the check as `migrator`.
 3. Push `main`: `deploy-staging.yml` runs the Migrate step (up to date) and rolls the instances onto the new build.
-4. Check `https://<staging domain>/api/health/ready`: `200` with `database`, `migrations` and `jobs` all `ok`.
+4. Check `https://staging.zocampus.in/api/health/ready`: `200` with `database`, `migrations` and `jobs` all `ok`.
 
 **Production runbook** (`apply_immediately = false`, so RDS changes wait for the maintenance window, Mon 02:30–03:00 IST; production applies need the user's approval):
 
@@ -336,7 +336,7 @@ The change is safe in any order: Parameter Store keeps the old `DATABASE_URL` fo
 
 ## Seeding staging
 
-Staging's database starts with no schools (`GET /api/v1/auth/school` → 404 `school_not_found` while `DEFAULT_SCHOOL=aarambh`). An operator loads the demo school, **Aarambh Public School**, and the five demo staff sign-ins (Priya, Meera, Ramesh, Shalini, Mary) with `scripts/ops/seed-remote.sh`, from their own machine:
+Staging's database starts with no schools (`GET https://aarambh.staging.zocampus.in/api/v1/auth/school` → 404 `school_not_found`). An operator loads the demo school, **Aarambh Public School**, and the five demo staff sign-ins (Priya, Meera, Ramesh, Shalini, Mary) with `scripts/ops/seed-remote.sh`, from their own machine:
 
 ```sh
 # Needs what the first migration needs: bash (Git Bash on Windows), Node 22, the AWS CLI v2, the Session Manager plugin.
@@ -345,7 +345,7 @@ npm ci && npm run server:build
 bash scripts/deploy/package-server.sh "$(git rev-parse HEAD)" release      # release/server-<sha>.tgz
 # While staging is up (09:00-21:00 IST), with the migrations applied (the deploy did that):
 bash scripts/ops/seed-remote.sh "release/server-$(git rev-parse HEAD).tgz" staging
-# Check: GET https://<staging domain>/api/v1/auth/school -> 200 with Aarambh
+# Check: GET https://aarambh.staging.zocampus.in/api/v1/auth/school -> 200 with Aarambh
 ```
 
 - **What runs.** The release's own `dist/seed.js --demo-school-only` (the seed CLI, bundled by `server/scripts/build.mjs` with `server/db/seed/aarambh.json` embedded, as the migrations are), through the same SSM tunnel, verified TLS and allowlisted node environment as the migrate step (`scripts/deploy/lib/tunnel.sh`, shared with `migrate-remote.sh`). It loads the `schools` row as `platform_app` (`withPlatform`) and everything else as `app_user` (`withSchool`, through RLS), exactly as the API would.
@@ -425,4 +425,9 @@ The blackout check runs when the deploy job starts. A production rollout started
 - **The S3 behaviour uses the managed `CachingOptimized` policy**, which honours the `Cache-Control` the deploy sets: `immutable` on hashed assets, `no-cache` on `index.html` and the other unhashed files.
 - **`/api/*`** goes through a CloudFront VPC origin to an internal load balancer in private subnets, with no public IP. Caching is off, and all viewer headers, cookies and query strings are forwarded.
 - **The instance refresh** relies on the Auto Scaling group's ELB health checks (`/api/health`, 300 s grace period). The percentages in the workflows must match `refresh_{min,max}_healthy_percentage` in `infra/envs/<env>/terraform.tfvars`, which Terraform uses for the refreshes it starts itself (a new AMI or new user data).
+- **Staging's addresses** (since 3 Oct 2026; `infra/README.md`, "Staging on zocampus.in"):
+  - `https://staging.zocampus.in` is the root address. It serves the parent's school picker and the platform console at `/platform`.
+  - `https://<school>.staging.zocampus.in` is each school.
+  - The old `https://d8zot4p44kvdn.cloudfront.net` still answers, as a root address.
+  - The certificate, aliases and DNS records are Terraform (`modules/edge` with `dns_zone_name`). The app learns the domain from Parameter Store (`APP_BASE_URL`, `APP_ORIGINS`, `SCHOOL_RESOLUTION=subdomain`, `SCHOOL_BASE_DOMAIN=staging.zocampus.in`) when an instance boots, so a change to them takes effect at the next deploy or the next 09:00 IST start.
 - **Terraform outputs** for the GitHub environment variables: `deploy_role_arn`, `app_bucket`, `deploy_bucket`, `asg_name`, `cloudfront_distribution_id`, `cloudfront_domain`, and `promote_from_bucket` for production. See `infra/README.md`.

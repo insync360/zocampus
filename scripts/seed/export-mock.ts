@@ -261,7 +261,7 @@ const categoryOf = (name: string): 'tuition' | 'transport' | 'other' =>
  * Fees (Prompt 16): this year's structures (Classes 1–10, as the Structure tab sets them up), last year's (for "Copy
  * from previous year"), route fees and riders, one-time heads, the concession rules, the merit scholarships approved
  * when the year opened, and every payment the mock records, which the seed loads as payments made before School OS
- * (ledger entries, never receipts). The sibling discount isn't exported: account generation applies the rule.
+ * (ledger entries, never receipts), with the receipt number the counter goes on from. The sibling discount isn't exported: account generation applies the rule.
  */
 export function buildFees() {
   const plan = feeStructures[0]!.instalments
@@ -317,6 +317,11 @@ export function buildFees() {
         .filter((c) => c.name !== 'Sibling discount')
         .map((c) => ({ studentKey: a.studentId, ruleKey: ruleOfName.get(c.name)!, amount: c.amount })),
     ),
+    // The counter (Prompt 17) goes on from the mock's last receipt number: AY26-0335 → AY26-0336.
+    receiptSeries: {
+      financialYear: school.academicYear,
+      lastNumber: payments.reduce((max, p) => Math.max(max, Number(p.receiptNo.split('-')[1]) || 0), 0),
+    },
     priorPayments: payments
       .filter((p) => p.status === 'success')
       .map((p) => ({

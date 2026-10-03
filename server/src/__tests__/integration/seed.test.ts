@@ -308,7 +308,7 @@ describe('db:seed', () => {
     const again = await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(again.deleted).toMatchObject({ students: 160, guardians: 299 })
     expect(again.counts).toMatchObject({ ...AARAMBH_COUNTS, audit_log: 4 })
-  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
+  }, 30_000) // resets and re-seeds the whole demo school (fees, the counter, circulars): seconds on a busy machine
 })
 
 describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () => {
@@ -387,7 +387,7 @@ describe('fees (Prompt 16): the demo school’s accounts are the mock’s', () =
       await db.pool.query(`SELECT sum(amount_paise)::bigint AS s FROM ledger_entries WHERE school_id = $1`, [schoolId])
     ).rows
     expect(Number(sum.s)).toBe(due)
-  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
+  }, 30_000) // 160 accounts read back with their payments: seconds on a busy machine
 
   it('a reset of a school whose ledger is real money fails and changes nothing', async () => {
     const live = await loadSchool(
@@ -502,7 +502,7 @@ describe('the permission table (Prompt 6)', () => {
     expect(await teacherFeeDues(schoolId)).toBe(true)
     await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect(await teacherFeeDues(schoolId)).toBe(false)
-  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
+  }, 30_000) // resets and re-seeds the whole demo school (fees, the counter, circulars): seconds on a busy machine
 })
 
 describe('the timetable (Prompt 12)', () => {
@@ -547,7 +547,7 @@ describe('the timetable (Prompt 12)', () => {
     expect((await lessonAt(schoolId))?.room).toBe('Hall')
     await loadSchool(app(), platform(), aarambh, { now: NOW, reset: true })
     expect((await lessonAt(schoolId))?.room).toBe('Room 204')
-  }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
+  }, 30_000) // resets and re-seeds the whole demo school (fees, the counter, circulars): seconds on a busy machine
 })
 
 describe('demo sign-ins (Prompt 5)', () => {

@@ -8,6 +8,7 @@ import {
   boolean,
   date,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   smallint,
@@ -147,12 +148,106 @@ export const ledgerEntries = pgTable('ledger_entries', {
   reversesEntryId: uuid('reverses_entry_id'),
   reversedAmountPaise: paise('reversed_amount_paise'),
   reversedEntryType: text('reversed_entry_type', {
-    enum: ['charge', 'concession', 'opening_balance', 'imported_payment'],
+    enum: ['charge', 'concession', 'opening_balance', 'imported_payment', 'payment'],
   }),
   reason: text('reason'),
   importBatchId: uuid('import_batch_id'),
+  /** Payment entries (0019): the payment (of the same account) this is a share of. */
+  paymentId: uuid('payment_id'),
   createdBy: uuid('created_by'),
   createdByName: text('created_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+// ── The counter (migration 0019, Prompt 17): append-only like the ledger; a change of state is a new row ────────────
+
+export const PAYMENT_CHANNELS = ['counter', 'online'] as const
+
+export const feePayments = pgTable('fee_payments', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  amountPaise: paise('amount_paise').notNull(),
+  mode: text('mode', { enum: PAYMENT_MODES }).notNull(),
+  channel: text('channel', { enum: PAYMENT_CHANNELS }).notNull(),
+  reference: text('reference'),
+  bank: text('bank'),
+  remarks: text('remarks'),
+  /** The IST day it was taken. */
+  paidOn: date('paid_on').notNull(),
+  collectedAt: timestamptz('collected_at').notNull(),
+  collectedBy: uuid('collected_by'),
+  collectedByName: text('collected_by_name').notNull(),
+  idempotencyKey: uuid('idempotency_key'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export interface ReceiptLineRow {
+  label: string
+  amountPaise: number
+}
+
+export const feeReceipts = pgTable('fee_receipts', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  financialYear: text('financial_year').notNull(),
+  seq: bigint('seq', { mode: 'number' }).notNull(),
+  receiptNo: text('receipt_no').notNull(),
+  issuedOn: date('issued_on').notNull(),
+  lines: jsonb('lines').$type<ReceiptLineRow[]>().notNull(),
+  head: text('head').notNull(),
+  balanceAfterPaise: paise('balance_after_paise').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const feeReceiptCancellations = pgTable('fee_receipt_cancellations', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  receiptId: uuid('receipt_id').notNull(),
+  reason: text('reason').notNull(),
+  cancelledOn: date('cancelled_on').notNull(),
+  cancelledAt: timestamptz('cancelled_at').notNull(),
+  cancelledBy: uuid('cancelled_by'),
+  cancelledByName: text('cancelled_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export interface ModeTotalRow {
+  mode: (typeof PAYMENT_MODES)[number]
+  count: number
+  amountPaise: number
+}
+
+export const dayClosings = pgTable('day_closings', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  closedOn: date('closed_on').notNull(),
+  closedAt: timestamptz('closed_at').notNull(),
+  closedBy: uuid('closed_by'),
+  closedByName: text('closed_by_name').notNull(),
+  slipNo: text('slip_no').notNull(),
+  receiptCount: integer('receipt_count').notNull(),
+  totalPaise: paise('total_paise').notNull(),
+  cashPaise: paise('cash_paise').notNull(),
+  cashCount: integer('cash_count').notNull(),
+  instrumentsPaise: paise('instruments_paise').notNull(),
+  instrumentCount: integer('instrument_count').notNull(),
+  digitalPaise: paise('digital_paise').notNull(),
+  byMode: jsonb('by_mode').$type<ModeTotalRow[]>().notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const bankDeposits = pgTable('bank_deposits', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  closingId: uuid('closing_id').notNull(),
+  depositedOn: date('deposited_on').notNull(),
+  amountPaise: paise('amount_paise').notNull(),
+  reference: text('reference').notNull(),
+  note: text('note'),
+  recordedBy: uuid('recorded_by'),
+  recordedByName: text('recorded_by_name').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
@@ -166,4 +261,9 @@ export const feesSchema = {
   concessionRules,
   feeAccounts,
   ledgerEntries,
+  feePayments,
+  feeReceipts,
+  feeReceiptCancellations,
+  dayClosings,
+  bankDeposits,
 }

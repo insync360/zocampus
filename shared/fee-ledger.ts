@@ -7,6 +7,8 @@
 //   instalmentLines       the annual fee split into instalments, as the ledger's charge and concession entries
 //   allocateLedger        the ledger read back: each instalment's due, paid and remaining (payments go to the oldest
 //                         dues first), the balance (always the sum of the ledger) and any advance held as credit
+//   allocatePayment       a counter payment split over what is still owed, oldest dues first (Prompt 17): the
+//                         payment's ledger entries and the receipt's particulars
 //
 // The ledger (ledger_entries) is append-only: a mistake is undone by a reversal entry that cancels the entry it names.
 // A balance is never stored; it is the sum of the account's entries, and allocateLedger checks its own figures against
@@ -22,13 +24,22 @@ export const FEE_HEAD_CATEGORIES = ['tuition', 'transport', 'other'] as const
 /** Tuition is what the sibling rule takes its percentage of; transport is charged to bus users only. */
 export type FeeHeadCategory = (typeof FEE_HEAD_CATEGORIES)[number]
 
-export const LEDGER_ENTRY_TYPES = ['charge', 'concession', 'opening_balance', 'imported_payment', 'reversal'] as const
+export const LEDGER_ENTRY_TYPES = [
+  'charge',
+  'concession',
+  'opening_balance',
+  'imported_payment',
+  'payment',
+  'reversal',
+] as const
 /**
  * charge            the fee for one instalment (positive)
  * concession        an approved concession on one instalment (negative), naming its rule
  * opening_balance   owed from before School OS (positive), or an advance held (negative); one per student, imported
  * imported_payment  a payment made before School OS, loaded with the school's records (negative). Not a receipt:
  *                   receipts are numbered by the counter (Prompt 17) and never invented for old payments
+ * payment           a School OS payment's share of one due (negative; Prompt 17): one entry per instalment (or the
+ *                   brought-forward balance) the payment went to when it was taken, naming the payment and its receipt
  * reversal          cancels the entry it names, with a reason (the same amount, the other sign)
  */
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number]
@@ -343,7 +354,9 @@ export function allocateLedger(
       if (e.amountPaise > 0) {
         dues.push({ id: null, seq: 0, name: 'Brought forward', dueDate: e.effectiveOn, amount: e.amountPaise })
       } else credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id })
-    } else if (e.type === 'imported_payment') {
+    } else if (e.type === 'imported_payment' || e.type === 'payment') {
+      // A payment is a credit like any other: whatever instalment it was taken for, the money goes to the oldest dues
+      // first, so cancelling an earlier receipt moves a later payment back onto the older due (FEE-2).
       if (e.amountPaise >= 0) throw new FeeRuleError('A payment must reduce what is owed.')
       credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id })
     } else {
@@ -408,3 +421,52 @@ export function allocateLedger(
     balancePaise: balance,
   }
 }
+
+// ── A payment at the counter ─────────────────────────────────────────────────────────────────────────────────────────
+
+export interface PaymentPart {
+  /** The instalment it pays (null: the brought-forward balance). */
+  instalmentId: string | null
+  seq: number
+  name: string
+  amountPaise: number
+  /** Less than the due's remainder: the receipt says "(part)". */
+  part: boolean
+}
+
+/**
+ * Splits a payment over what an account still owes, oldest dues first (the order allocateLedger keeps): each part is
+ * one ledger entry and one line of the receipt. Refuses an amount that isn't whole paise, nothing, or more than the
+ * account owes in all (an overpayment would be an advance, which Prompt 18 brings with credits and refunds).
+ */
+export function allocatePayment(reading: Pick<LedgerReading, 'instalments'>, amountPaise: number): PaymentPart[] {
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    throw new FeeRuleError('A payment must be a whole amount in paise, more than nothing.')
+  }
+  const owed = sum(reading.instalments.map((i) => i.remainingPaise))
+  if (owed <= 0) throw new FeeRuleError('Nothing is due on this account.')
+  if (amountPaise > owed) {
+    throw new FeeRuleError(
+      `Only ${rupeesOfPaise(owed)} is due on this account. Collect that or less: advances and credits aren’t taken at the counter yet.`,
+    )
+  }
+  const parts: PaymentPart[] = []
+  let left = amountPaise
+  for (const due of reading.instalments) {
+    if (!left) break
+    if (due.remainingPaise <= 0) continue
+    const take = Math.min(left, due.remainingPaise)
+    left -= take
+    parts.push({
+      instalmentId: due.id,
+      seq: due.seq,
+      name: due.name,
+      amountPaise: take,
+      part: take < due.remainingPaise,
+    })
+  }
+  return parts
+}
+
+/** A part as the receipt and the ledger name it: "Term 3", "Term 3 (part)". */
+export const paymentPartLabel = (p: Pick<PaymentPart, 'name' | 'part'>) => (p.part ? `${p.name} (part)` : p.name)

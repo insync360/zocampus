@@ -25,9 +25,8 @@
 --    (UNIQUE (school_id, ptm_id, student_id)). booked_by: the parent's account (null: a booking recorded before the
 --    school was on School OS, the demo's other families).
 -- 7. notifications.title_key gains 'notice.message' and message_log.purpose gains 'message' (shared/uat.ts).
--- 8. reset_training_sandbox: 0018's function (fees and circulars included), plus this migration's tables, emptied before
---    the guardians, students and staff they name, and the PTMs' own calendar events. NOTE FOR THE MERGE: 0019 (the fee counter) replaces this function
---    too; whichever lands second must carry both sets of changes.
+-- 8. reset_training_sandbox: 0019's function (fees, circulars and the counter's records included), plus this migration's
+--    tables, emptied before the guardians, students and staff they name, and the PTMs' own calendar events.
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys, an index for each foreign key,
 -- forced RLS through enable_school_isolation, explicit grants. app_user gets DELETE only for the seed's --reset, which
@@ -224,7 +223,8 @@ ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check CHECK (
 ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
 -- ── 5. The training sandbox's reset deletes threads, queries and PTM bookings too ───────────────────────────────────
--- 0018's function, with this migration's tables emptied before the guardians, students and staff they name (marked
+-- 0019's function (0017's fees, 0018's circulars, 0019's counter records under the ledger purge), with this migration's
+-- tables emptied before the guardians, students and staff they name (marked
 -- below); everything else is unchanged. The PTM setups go with their bookings (they name staff the reset deletes), and
 -- so do the PTMs' own calendar events; the rest of the calendar stays. CREATE OR REPLACE keeps the owner and the grants; the
 -- search_path setting is set again below.
@@ -272,6 +272,7 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circular_recipients', n);
   DELETE FROM circulars WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circulars', n);
+
   -- 0020: messages, queries and PTM bookings name the students, guardians and staff deleted below (children first).
   DELETE FROM thread_messages WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('thread_messages', n);
@@ -295,6 +296,17 @@ BEGIN
   PERFORM set_config('app.ledger_purge', p_school_id::text, true);
   DELETE FROM ledger_entries WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ledger_entries', n);
+  -- The counter's records (0019), under the same purge: what the ledger names, before the accounts they name.
+  DELETE FROM fee_receipt_cancellations WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_receipt_cancellations', n);
+  DELETE FROM fee_receipts WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_receipts', n);
+  DELETE FROM bank_deposits WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('bank_deposits', n);
+  DELETE FROM day_closings WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('day_closings', n);
+  DELETE FROM fee_payments WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_payments', n);
   DELETE FROM fee_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_accounts', n);
   DELETE FROM student_routes WHERE school_id = p_school_id;

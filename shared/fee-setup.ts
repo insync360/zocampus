@@ -8,9 +8,11 @@
 //   PUT  /v1/fees/route-fees/:id                  RouteFeeBody → the route's annual fee (new accounts only)
 //   POST /v1/fees/accounts/generate               GenerateAccountsBody → an account for every enrolled student who
 //                                                 has none this year
-//   GET  /v1/fees/accounts/:studentId?year=       ApiFeeAccount: the student's account, read from the ledger
+//   GET  /v1/fees/accounts/:studentId?year=       ApiFeeAccount: the student's account, read from the ledger (since
+//                                                 Prompt 17 a parent may read their own children's, and it lists the
+//                                                 payments with their receipts)
 import type { FeeFrequency, FeeHeadCategory, LedgerEntryType } from './fee-ledger'
-import type { FeeStatus } from './types/fees'
+import type { FeeStatus, PaymentMode } from './types/fees'
 
 export interface ApiFeeHead {
   name: string
@@ -153,6 +155,30 @@ export interface ApiFeeAccountInstalment {
   remainingPaise: number
   status: FeeStatus
   paidOn: string | null
+  /** The latest receipt that paid towards it (Prompt 17), if any. */
+  receiptNo: string | null
+}
+
+/**
+ * A payment on the account (Prompt 17): a School OS receipt (counter), or a payment made before School OS (imported
+ * with the school's records: no receipt number, never a receipt).
+ */
+export interface ApiAccountPayment {
+  /** The receipt's id; for an imported payment, its ledger entry's id. */
+  id: string
+  kind: 'receipt' | 'imported'
+  receiptNo: string | null
+  date: string
+  /** "11:05" (IST) for receipts. */
+  time: string | null
+  amountPaise: number
+  mode: PaymentMode | null
+  /** What it paid: "Term 3", "Term 1 · paid before School OS". */
+  head: string
+  status: 'issued' | 'cancelled'
+  collectedByName: string | null
+  reference: string | null
+  remarks: string | null
 }
 
 export interface ApiFeeAccount {
@@ -174,6 +200,8 @@ export interface ApiFeeAccount {
   instalments: ApiFeeAccountInstalment[]
   /** Oldest first. */
   ledger: ApiLedgerEntry[]
+  /** Newest first (Prompt 17). */
+  payments: ApiAccountPayment[]
 }
 
 /** Limits the API checks (and the app's inline edits respect). */

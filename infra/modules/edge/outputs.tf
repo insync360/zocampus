@@ -55,3 +55,13 @@ output "forwards_viewer_host" {
   # would be unknown until apply, and params uses it to decide which parameters exist, which must be known at plan.)
   value = true
 }
+
+output "cloudfront_hosted_zone_id" {
+  description = "CloudFront's Route 53 zone id, for alias records."
+  value       = aws_cloudfront_distribution.this.hosted_zone_id
+}
+
+output "aliases" {
+  description = "Host names attached to the distribution (empty without a domain)."
+  value       = local.aliases
+}

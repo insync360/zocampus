@@ -169,21 +169,33 @@ variable "alb_deletion_protection" {
 }
 
 variable "domain_name" {
-  description = "Custom domain for CloudFront. null until the product domain is bought."
+  description = "Custom domain for CloudFront: the certificate covers it and *.<it>. staging: staging.zocampus.in; production: zocampus.in. null = the *.cloudfront.net name only."
   type        = string
   default     = null
 }
 
 variable "attach_domain" {
-  type    = bool
-  default = false
+  description = "Attach domain_name and *.domain_name to CloudFront (and, with dns_zone_name, point them at it in Route 53)."
+  type        = bool
+  default     = false
+}
+
+variable "dns_zone_name" {
+  description = "The shared Route 53 zone (infra/envs/shared-dns), looked up by name. Set: Terraform writes the certificate validation and alias records there. null: publish them by hand."
+  type        = string
+  default     = null
 }
 
 # --- email
 variable "ses_domain_name" {
-  description = "SES sending domain. null until there is a domain. Staging should use a subdomain (e.g. staging.<domain>)."
+  description = "Per-environment SES identity. Leave null: the account-wide zocampus.in identity (SES identities are per account and region) lives in infra/envs/shared-dns, with its DNS records."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.ses_domain_name == null ? true : !(var.ses_domain_name == "zocampus.in" || endswith(var.ses_domain_name, ".zocampus.in"))
+    error_message = "zocampus.in's SES identity is managed in infra/envs/shared-dns; a second one here would collide with it. Leave ses_domain_name null."
+  }
 }
 
 variable "dmarc_report_email" {

@@ -45,6 +45,7 @@ export type ApiErrorCode =
   | 'slot_taken'
   | 'already_booked'
   | 'already_invited'
+  | 'counter_closed'
   | 'school_suspended'
   | 'payload_too_large'
   | 'unsupported_media_type'

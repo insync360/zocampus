@@ -436,6 +436,14 @@ export const seedDataSchema = z.object({
        * Payments made before School OS (the demo's history), loaded as ledger entries of type imported_payment:
        * never as receipts, which only the counter numbers (Prompt 17).
        */
+      /**
+       * The receipt series the school's records left off at (Prompt 17): the counter's next receipt in that financial
+       * year is `lastNumber + 1` (the demo's mock numbered its payments AY26-0001 to AY26-0335, so its counter goes on
+       * from AY26-0336). Optional: a school without it starts its series at 1.
+       */
+      receiptSeries: z
+        .object({ financialYear: yearLabel, lastNumber: z.number().int().min(0).max(9_999_999) })
+        .optional(),
       priorPayments: z.array(
         z.object({
           key,

@@ -38,6 +38,8 @@ export const ERROR_STATUS = {
   slot_taken: 409,
   already_booked: 409,
   already_invited: 409,
+  // The fee counter (Prompt 17): today's counter is closed, so it takes no more collections today.
+  counter_closed: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

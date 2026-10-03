@@ -1,4 +1,5 @@
-# Route 53 is a global service; the region only sets where the API calls are signed.
+# Route 53 is global, but the region also places the SES identity (zocampus.in, Mumbai) and its MAIL FROM MX
+# (feedback-smtp.<region>): changing it would create a second identity elsewhere. variables.tf pins it.
 provider "aws" {
   region = var.region
 

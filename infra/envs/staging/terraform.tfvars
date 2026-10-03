@@ -46,9 +46,13 @@ alarm_emails              = ["ganesh.palli@utilitarianlabs.com"]
 enable_office_hours_schedule = true
 enable_dr_backup             = false
 
-# No domain yet: served on *.cloudfront.net. Later: domain_name = "staging.<domain>".
-domain_name     = null
-attach_domain   = false
+# The domain: staging.zocampus.in and *.staging.zocampus.in (school addresses) on CloudFront, with an ACM certificate in
+# us-east-1 and the validation and alias records in the shared zocampus.in zone (infra/envs/shared-dns), looked up by
+# name. The *.cloudfront.net name keeps working. The SES identity is the account-wide zocampus.in one in shared-dns, so
+# ses_domain_name stays null here.
+domain_name     = "staging.zocampus.in"
+attach_domain   = true
+dns_zone_name   = "zocampus.in"
 ses_domain_name = null
 
 # Deploy role trusted only by repo:insync360/zocampus:environment:staging.
@@ -58,9 +62,13 @@ github_subject_mode = "environment"
 # "read staging's verified build" job both run in the staging environment.
 github_allowed_workflows = ["deploy.yml", "promote-production.yml"]
 
-# Sign-in (Prompt 5). No domain yet, so one host serves the demo school (no school subdomains); codes and invite links
-# go to the server log ("code from the log"); the demo school's staff get sign-ins with DEMO_STAFF_PASSWORD.
-school_resolution    = "default"
+# Sign-in (Prompt 5). Schools sign in at <school>.staging.zocampus.in (aarambh.staging.zocampus.in for the demo school);
+# staging.zocampus.in itself is the root address (the parent's school picker, and the platform console at /platform).
+# Codes and invite links go to the server log ("code from the log"); the demo school's staff get sign-ins with
+# DEMO_STAFF_PASSWORD. default_school is ignored with subdomain resolution; it stays set so the apply removes no
+# parameter (drop it in a later change).
+school_resolution    = "subdomain"
+school_base_domain   = "staging.zocampus.in"
 default_school       = "aarambh"
 auth_log_codes       = true
 create_demo_password = true
