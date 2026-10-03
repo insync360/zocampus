@@ -4,6 +4,7 @@ import SignIn from '@/pages/auth/SignIn'
 import ForgotPassword from '@/pages/auth/ForgotPassword'
 import AcceptInvite from '@/pages/auth/AcceptInvite'
 import PlatformSignIn from '@/pages/auth/PlatformSignIn'
+import PlatformEnrol from '@/pages/auth/PlatformEnrol'
 // Prompt 7: the platform console.
 import PlatformShell from '@/pages/platform/PlatformShell'
 import SchoolsList from '@/pages/platform/SchoolsList'
@@ -171,6 +172,8 @@ export default function App() {
       <Route path="/sign-in/forgot" element={<ForgotPassword />} />
       <Route path="/sign-in/invite" element={<AcceptInvite />} />
       <Route path="/platform/sign-in" element={<PlatformSignIn />} />
+      {/* A one-time enrolment link (scripts/ops/create-platform-owner.sh): password, then an authenticator. */}
+      <Route path="/platform/enrol" element={<PlatformEnrol />} />
       {/* The platform console (Prompt 7): a platform session only; anyone else gets its 404. */}
       <Route path="/platform" element={<PlatformShell />}>
         <Route index element={<Navigate to="/platform/schools" replace />} />

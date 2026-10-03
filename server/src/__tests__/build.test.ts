@@ -85,24 +85,27 @@ describe('server build', () => {
     expect(seedCode).not.toContain('readdirSync')
   })
 
-  it('dist/seed.js imports only node built-ins, its runtime dependencies and its own chunks (no src/)', () => {
-    const serverPackage = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as {
-      dependencies: Record<string, string>
-    }
-    const dependencies = Object.keys(serverPackage.dependencies)
-    const specifiers = [...reachableFiles('seed.js')].flatMap((file) =>
-      importsOf(readFileSync(join(outdir, file), 'utf8')),
-    )
-    expect(specifiers.length).toBeGreaterThan(0)
-    const unexpected = specifiers.filter(
-      (s) =>
-        !s.startsWith('node:') &&
-        !/^\.\.?\/(chunks\/)?[\w.-]+\.js$/.test(s) &&
-        !dependencies.some((d) => s === d || s.startsWith(`${d}/`)),
-    )
-    expect(unexpected).toEqual([])
-    expect(specifiers.filter((s) => /(^|\/)src\//.test(s))).toEqual([])
-  })
+  it.each(['seed.js', 'platform-owner.js'])(
+    'dist/%s imports only node built-ins, its runtime dependencies and its own chunks (no src/)',
+    (entry) => {
+      const serverPackage = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as {
+        dependencies: Record<string, string>
+      }
+      const dependencies = Object.keys(serverPackage.dependencies)
+      const specifiers = [...reachableFiles(entry)].flatMap((file) =>
+        importsOf(readFileSync(join(outdir, file), 'utf8')),
+      )
+      expect(specifiers.length).toBeGreaterThan(0)
+      const unexpected = specifiers.filter(
+        (s) =>
+          !s.startsWith('node:') &&
+          !/^\.\.?\/(chunks\/)?[\w.-]+\.js$/.test(s) &&
+          !dependencies.some((d) => s === d || s.startsWith(`${d}/`)),
+      )
+      expect(unexpected).toEqual([])
+      expect(specifiers.filter((s) => /(^|\/)src\//.test(s))).toEqual([])
+    },
+  )
 
   it('bundles Sentry into a lazily loaded chunk and imports no @sentry package at runtime', () => {
     const files = readdirSync(outdir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.js'))

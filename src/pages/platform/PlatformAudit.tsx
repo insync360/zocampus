@@ -12,6 +12,7 @@ const ACTIONS = [
   { value: 'school.*', label: 'Lifecycle changes' },
   { value: 'auth.*', label: 'Sign-ins and sign-outs' },
   { value: 'auth.sign_in_failed', label: 'Failed sign-ins' },
+  { value: 'platform.*', label: 'Team accounts and enrolment links' },
 ]
 
 const ACTION_LABEL: Record<string, string> = {
@@ -20,6 +21,14 @@ const ACTION_LABEL: Record<string, string> = {
   'auth.sign_out': 'Signed out',
   'auth.sign_in_failed': 'Sign-in failed',
   'auth.lockout': 'Locked out',
+  'auth.totp_enabled': 'Authenticator enrolled',
+  'auth.enrolment_password_set': 'Enrolment: password set',
+  'auth.enrolment_totp_issued': 'Enrolment: authenticator key shown',
+  'auth.enrolment_completed': 'Enrolment completed',
+  'auth.enrolment_failed': 'Enrolment refused',
+  'platform.owner_created': 'Owner created (ops)',
+  'platform.enrolment_issued': 'Enrolment link issued (ops)',
+  'platform.enrolment_revoked': 'Enrolment link revoked (ops)',
 }
 
 /** "state: draft → setup" for a before/after pair. */

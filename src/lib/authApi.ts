@@ -56,6 +56,15 @@ export const authApi = {
     write<{ status: 'totp_required' }>('/platform/auth/sign-in', { email, password }, '/platform/me'),
   platformTotp: (code: string) => write<{ status: 'signed_in' }>('/platform/auth/totp', { code }, '/platform/me'),
   platformSignOut: () => write<{ status: 'signed_out' }>('/platform/auth/sign-out', undefined, '/platform/me'),
+  // The first owner's (and any team member's) one-time enrolment link: /platform/enrol#token=…
+  platformEnrolPreview: (token: string) =>
+    write<{ name: string; email: string }>('/platform/enrol/preview', { token }, '/platform/me'),
+  platformEnrolPassword: (token: string, password: string) =>
+    write<{ status: 'totp_setup_required' }>('/platform/enrol/password', { token, password }, '/platform/me'),
+  platformEnrolTotpSetup: () =>
+    write<{ secret: string; uri: string }>('/platform/enrol/totp/setup', undefined, '/platform/me'),
+  platformEnrolTotpConfirm: (code: string) =>
+    write<{ status: 'signed_in' }>('/platform/enrol/totp/confirm', { code }, '/platform/me'),
 }
 
 /**

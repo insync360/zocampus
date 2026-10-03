@@ -42,40 +42,8 @@ export function seedSettings(env: Record<string, string | undefined>): SeedSetti
   if (auth !== 'password') throw new SeedSettingsError('SEED_DB_AUTH must be "password" (or unset, for the URLs)')
 
   const problems: string[] = []
-  const forRole = (role: 'APP' | 'PLATFORM'): DbSettings | undefined => {
-    const userVar = `SEED_${role}_DB_USER`
-    const fileVar = `SEED_${role}_DB_PASSWORD_FILE`
-    if (!value(fileVar)) {
-      problems.push(`${fileVar}: is required with SEED_DB_AUTH=password`)
-      return undefined
-    }
-    // Only the host settings and this role's user and file: nothing else from the environment (a stray
-    // MIGRATION_DB_PASSWORD, say) can change how the seed signs in.
-    const scoped: Record<string, string | undefined> = Object.fromEntries(HOST_VARIABLES.map((n) => [n, env[n]]))
-    try {
-      return migrationSettings(
-        {
-          ...scoped,
-          MIGRATION_DB_AUTH: 'password',
-          MIGRATION_DB_USER: env[userVar],
-          MIGRATION_DB_PASSWORD_FILE: env[fileVar],
-        },
-        false,
-      ).settings
-    } catch (error) {
-      if (!(error instanceof MigrationSettingsError)) throw error
-      // The migration settings' messages name variables (never values); rename them to the seed's.
-      for (const line of error.message.split('\n').slice(1)) {
-        problems.push(
-          line
-            .replace(/^\s*-\s*/, '')
-            .replaceAll('MIGRATION_DB_USER', userVar)
-            .replaceAll('MIGRATION_DB_PASSWORD_FILE', fileVar),
-        )
-      }
-      return undefined
-    }
-  }
+  const forRole = (role: 'APP' | 'PLATFORM') =>
+    remoteRoleSettings(env, `SEED_${role}_DB_USER`, `SEED_${role}_DB_PASSWORD_FILE`, 'SEED_DB_AUTH', problems)
   const app = forRole('APP')
   const platform = forRole('PLATFORM')
   if (!app || !platform || problems.length) {
@@ -83,4 +51,47 @@ export function seedSettings(env: Record<string, string | undefined>): SeedSetti
     throw new SeedSettingsError(`Invalid seed settings:\n${unique.map((p) => `  - ${p}`).join('\n')}`)
   }
   return { app, platform, remote: true }
+}
+
+/**
+ * One database user reached through the tunnel with an IAM token in a file (the seed's SEED_*_DB_USER and
+ * SEED_*_DB_PASSWORD_FILE, the platform-owner command's OPS_PLATFORM_DB_*). Problems are added to `problems`.
+ */
+export function remoteRoleSettings(
+  env: Record<string, string | undefined>,
+  userVar: string,
+  fileVar: string,
+  authVar: string,
+  problems: string[],
+): DbSettings | undefined {
+  if (!env[fileVar]) {
+    problems.push(`${fileVar}: is required with ${authVar}=password`)
+    return undefined
+  }
+  // Only the host settings and this role's user and file: nothing else from the environment (a stray
+  // MIGRATION_DB_PASSWORD, say) can change how it signs in.
+  const scoped: Record<string, string | undefined> = Object.fromEntries(HOST_VARIABLES.map((n) => [n, env[n]]))
+  try {
+    return migrationSettings(
+      {
+        ...scoped,
+        MIGRATION_DB_AUTH: 'password',
+        MIGRATION_DB_USER: env[userVar],
+        MIGRATION_DB_PASSWORD_FILE: env[fileVar],
+      },
+      false,
+    ).settings
+  } catch (error) {
+    if (!(error instanceof MigrationSettingsError)) throw error
+    // The migration settings' messages name variables (never values); rename them to the caller's.
+    for (const line of error.message.split('\n').slice(1)) {
+      problems.push(
+        line
+          .replace(/^\s*-\s*/, '')
+          .replaceAll('MIGRATION_DB_USER', userVar)
+          .replaceAll('MIGRATION_DB_PASSWORD_FILE', fileVar),
+      )
+    }
+    return undefined
+  }
 }
