@@ -60,6 +60,8 @@ export const cancelBody = z.strictObject({
 
 export const dayQuery = z.object({ date: isoDate.optional() })
 
+export const closeBody = z.strictObject({ date: isoDate.optional() })
+
 export const closingsQuery = z.object({
   before: isoDate.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),

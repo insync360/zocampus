@@ -236,6 +236,8 @@ describe('collecting at the counter', () => {
     await q(`DELETE FROM idempotency_keys WHERE key = $1`, [headers.headers['idempotency-key']])
     const other = await collect({ ...body, amountPaise: rupees(3_000) }, headers)
     expect(other.status).toBe(422)
+    const otherRef = await collect({ ...body, reference: 'UPI-78' }, headers)
+    expect(otherRef.status).toBe(422)
   })
 })
 
@@ -324,6 +326,35 @@ describe('the receipt counter under real concurrency', () => {
     expect((await at('2027-04-01T05:00:00.000Z')).receipt.receiptNo).toBe('AY27-0002')
     expect(await seqs('2027-28')).toEqual([1, 2])
     expect(await nextValue('2026-27')).toBe(last + 1)
+  })
+
+  it('a receipt format without the year repeats its printed numbers each year, never within one', async () => {
+    await q(`UPDATE schools SET number_formats = jsonb_set(number_formats, '{receipt}', '"R-{SEQ4}"') WHERE id = $1`, [
+      p.h.a.id,
+    ])
+    try {
+      const at = (iso: string) =>
+        withSchool(p.h.appDb, p.h.a.id, (scope) =>
+          collectPayment(scope, {
+            studentId: students.chitra,
+            amountPaise: rupees(10),
+            mode: 'cash',
+            actor: { userId: null, name: 'Format' },
+            idempotencyKey: null,
+            now: new Date(iso),
+          }),
+        )
+      expect((await at('2028-04-03T05:00:00.000Z')).receipt.receiptNo).toBe('R-0001')
+      expect((await at('2029-04-03T05:00:00.000Z')).receipt).toMatchObject({
+        receiptNo: 'R-0001',
+        financialYear: '2029-30',
+      })
+    } finally {
+      await q(
+        `UPDATE schools SET number_formats = jsonb_set(number_formats, '{receipt}', '"AY{YY}-{SEQ4}"') WHERE id = $1`,
+        [p.h.a.id],
+      )
+    }
   })
 
   it('a series only moves one step forward: no role can rewind it, skip numbers or start a live school past 1', async () => {
@@ -516,6 +547,38 @@ describe('day-end', () => {
     expect((await accountant.post('/api/v1/fees/day-end/close', {}, key())).status).toBe(409)
     const audit = await q(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'day.close'`, [p.h.a.id])
     expect(audit).toHaveLength(1)
+  })
+
+  it('after the close only a bounced cheque or DD can be cancelled (cash handed back is a refund); totals stay frozen', async () => {
+    const accountant = await p.as('accountant')
+    const before = (await accountant.get<ApiDayEnd>('/api/v1/fees/day-end')).body
+    const cash = before.receipts.find((x) => x.mode === 'cash' && x.status === 'issued')!
+    const refused = await accountant.post(
+      `/api/v1/fees/receipts/${cash.id}/cancel`,
+      { reason: 'Parent asked back' },
+      key(),
+    )
+    expect(refused.status).toBe(409)
+    expect(JSON.stringify(refused.body)).toMatch(/refund/)
+    const cheque = before.receipts.find((x) => x.mode === 'cheque')!
+    const bounced = await accountant.post<ApiReceipt>(
+      `/api/v1/fees/receipts/${cheque.id}/cancel`,
+      { reason: 'Cheque returned unpaid' },
+      key(),
+    )
+    expect(bounced.status, JSON.stringify(bounced.body)).toBe(200)
+    expect(bounced.body.status).toBe('cancelled')
+    const after = (await accountant.get<ApiDayEnd>('/api/v1/fees/day-end')).body
+    expect(after.totals).toEqual(before.totals)
+  })
+
+  it('an earlier day nobody closed can still be closed; a future day can’t', async () => {
+    const accountant = await p.as('accountant')
+    const missed = await accountant.post<ApiDayEnd>('/api/v1/fees/day-end/close', { date: '2026-10-01' }, key())
+    expect(missed.status, JSON.stringify(missed.body)).toBe(200)
+    expect(missed.body).toMatchObject({ date: '2026-10-01', open: false, closing: { slipNo: 'DS-261001' } })
+    expect((await accountant.post('/api/v1/fees/day-end/close', { date: '2026-10-01' }, key())).status).toBe(409)
+    expect((await accountant.post('/api/v1/fees/day-end/close', { date: '2026-10-03' }, key())).status).toBe(400)
   })
 
   it('bank deposits are matched to the closing, never more than it had to deposit, dated from the closing to today', async () => {

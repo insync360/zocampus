@@ -13,6 +13,7 @@ import {
   getStudent,
   SCHOOL_BANK,
   totalsByMode,
+  type DayClosing,
   type Payment,
 } from '@/mock'
 import { useSession } from '@/store'
@@ -52,7 +53,8 @@ function DayEndScreen() {
   const { closeDay } = useCounterActions()
   const [, setTab] = useTabParam('counter')
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [depositOpen, setDepositOpen] = useState(false)
+  // The closing a bank deposit is being recorded against (today's, or an earlier one banked later; API sessions).
+  const [depositFor, setDepositFor] = useState<DayClosing | null>(null)
   const [receipt, setReceipt] = useState<{ open: boolean; payment?: Payment }>({ open: false })
 
   const todayISO = feesToday()
@@ -137,6 +139,26 @@ function DayEndScreen() {
     { id: 'by', header: 'Closed by', accessor: (c) => getStaff(c.closedBy)?.name ?? c.closedBy },
     { id: 'at', header: 'Closed at', accessor: (c) => c.closedAt, cell: (c) => formatTime(c.closedAt) },
     { id: 'slip', header: 'Slip no.', accessor: (c) => c.slipNo, cell: (c) => <span className="tabular-nums">{c.slipNo}</span> },
+    // API closings: cash is usually banked the next morning, so any closing still short takes its deposit here.
+    {
+      id: 'bank',
+      header: '',
+      hideable: false,
+      cell: (c) =>
+        c.id && c.toDeposit !== undefined && (c.deposited ?? 0) < c.toDeposit ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              setDepositFor(c)
+            }}
+          >
+            <Landmark />
+            Record deposit
+          </Button>
+        ) : null,
+    },
   ]
 
   async function confirmClose() {
@@ -314,7 +336,7 @@ function DayEndScreen() {
                       Deposited {formatINR(closing.deposited ?? 0)} of {formatINR(closing.toDeposit)}
                     </span>
                     {(closing.deposited ?? 0) < closing.toDeposit && (
-                      <Button variant="outline" size="sm" onClick={() => setDepositOpen(true)}>
+                      <Button variant="outline" size="sm" onClick={() => setDepositFor(closing)}>
                         <Landmark />
                         Record bank deposit
                       </Button>
@@ -368,14 +390,14 @@ function DayEndScreen() {
         onConfirm={confirmClose}
       />
       <ReceiptDialog open={receipt.open} payment={receipt.payment} onOpenChange={(open) => setReceipt((r) => ({ ...r, open }))} />
-      {closing?.id && closing.toDeposit !== undefined && (
+      {depositFor?.id && depositFor.toDeposit !== undefined && (
         <DepositDialog
-          open={depositOpen}
-          onOpenChange={setDepositOpen}
-          closingId={closing.id}
-          slipNo={closing.slipNo}
-          closedOn={closing.date}
-          left={closing.toDeposit - (closing.deposited ?? 0)}
+          open
+          onOpenChange={(open) => !open && setDepositFor(null)}
+          closingId={depositFor.id}
+          slipNo={depositFor.slipNo}
+          closedOn={depositFor.date}
+          left={depositFor.toDeposit - (depositFor.deposited ?? 0)}
         />
       )}
     </div>

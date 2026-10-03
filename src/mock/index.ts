@@ -2088,7 +2088,7 @@ export function getFeeLedger(studentId: string): LedgerRow[] {
     ...acc.concessions.map((c, i) => ({ id: `conc-${i}`, date: raised, particulars: c.name, credit: c.amount })),
   ]
   const pays = getPayments(studentId)
-    .filter((p) => p.status === 'success')
+    .filter((p) => p.status === 'success' && !p.cancelled)
     .reverse()
   const viaReceipts = pays.reduce((s, p) => s + p.amount, 0)
   if (acc.paid > viaReceipts) {
@@ -3193,7 +3193,7 @@ export function getComplianceChecks(id: ComplianceReportId): ComplianceCheck[] {
   // Inspection pack: the registers an inspector asks for, as they stand today.
   const registers = getSchoolRegisters()
   const unmarked = registers.filter((r) => r.present == null)
-  const closed = getDayClosing(TODAY_ISO)
+  const closed = getDayClosing()
   const overdue = getOverdueLoans()
   const season = getSeasonTotals()
   const published = exams.filter((e) => e.status === 'published')

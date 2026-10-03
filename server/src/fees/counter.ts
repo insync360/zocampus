@@ -50,9 +50,9 @@ export async function lockCounterDay({ tx, schoolId }: SchoolScope, day: string,
 }
 
 /** The day's closing, if the counter has closed it. */
-export async function closingOn({ tx }: SchoolScope, day: string) {
+export async function closingOn({ tx, schoolId }: SchoolScope, day: string) {
   const { rows } = await tx.execute<{ id: string; closed_at: Date | string; closed_by_name: string }>(
-    sql`SELECT id, closed_at, closed_by_name FROM day_closings WHERE closed_on = ${day}`,
+    sql`SELECT id, closed_at, closed_by_name FROM day_closings WHERE school_id = ${schoolId} AND closed_on = ${day}`,
   )
   return rows[0] ?? null
 }
@@ -82,7 +82,8 @@ async function takeReceiptNumber(
     VALUES (${uuidv7()}, ${schoolId}, 'receipt', ${financialYear}, 1)
     ON CONFLICT (school_id, kind, financial_year) DO NOTHING`)
   const { rows } = await tx.execute<{ id: string; next_value: string }>(sql`
-    SELECT id, next_value FROM number_series WHERE kind = 'receipt' AND financial_year = ${financialYear} FOR UPDATE`)
+    SELECT id, next_value FROM number_series
+     WHERE school_id = ${schoolId} AND kind = 'receipt' AND financial_year = ${financialYear} FOR UPDATE`)
   const series = rows[0]
   if (!series) throw new Error('takeReceiptNumber: the series row is missing after its insert')
   await tx.execute(sql`UPDATE number_series SET next_value = next_value + 1 WHERE id = ${series.id}`)
@@ -94,16 +95,20 @@ async function takeReceiptNumber(
 }
 
 /** A payment's receipt, by the payment's Idempotency-Key. */
-async function receiptOfKey({ tx }: SchoolScope, key: string) {
+async function receiptOfKey({ tx, schoolId }: SchoolScope, key: string) {
   const { rows } = await tx.execute<{
     receipt_id: string
     student_id: string
     amount_paise: string
     mode: PaymentMode
+    reference: string | null
+    bank: string | null
+    cancelled: boolean
   }>(sql`
-    SELECT r.id AS receipt_id, a.student_id, p.amount_paise, p.mode
+    SELECT r.id AS receipt_id, a.student_id, p.amount_paise, p.mode, p.reference, p.bank,
+           EXISTS (SELECT 1 FROM fee_receipt_cancellations x WHERE x.receipt_id = r.id) AS cancelled
       FROM fee_payments p JOIN fee_receipts r ON r.payment_id = p.id JOIN fee_accounts a ON a.id = p.account_id
-     WHERE p.idempotency_key = ${key}`)
+     WHERE p.school_id = ${schoolId} AND p.idempotency_key = ${key}`)
   return rows[0] ?? null
 }
 
@@ -116,21 +121,29 @@ export async function collectPayment(
   input: CollectInput,
 ): Promise<{ receipt: ApiReceipt; replayed: boolean }> {
   const { tx, schoolId } = scope
+  const reference = blankToNull(input.reference)
+  const bank = blankToNull(input.bank)
   if (input.idempotencyKey) {
     const earlier = await receiptOfKey(scope, input.idempotencyKey)
     if (earlier) {
       if (
         earlier.student_id !== input.studentId ||
         Number(earlier.amount_paise) !== input.amountPaise ||
-        earlier.mode !== input.mode
+        earlier.mode !== input.mode ||
+        earlier.reference !== reference ||
+        earlier.bank !== bank
       ) {
         throw new AppError('idempotency_key_reused', 'This Idempotency-Key was already used for a different payment.')
+      }
+      if (earlier.cancelled) {
+        throw new AppError(
+          'conflict',
+          'This payment was taken and its receipt has since been cancelled. Collect it again.',
+        )
       }
       return { receipt: (await readReceipt(scope, earlier.receipt_id))!, replayed: true }
     }
   }
-  const reference = blankToNull(input.reference)
-  const bank = blankToNull(input.bank)
   const remarks = blankToNull(input.remarks)
   checkMode(input.mode, reference, bank)
 
@@ -237,6 +250,16 @@ export async function cancelReceipt(
     SELECT p.id AS payment_id, p.account_id FROM fee_receipts r JOIN fee_payments p ON p.id = r.payment_id
      WHERE r.id = ${input.receiptId}`)
   const { payment_id: paymentId, account_id: accountId } = rows[0]!
+  // The receipt's counter day, shared (as a collection holds it): a cancellation never slips in while that day closes.
+  await lockCounterDay(scope, before.issuedOn, false)
+  // Once its day is closed the day's money is counted and banked: only a cheque or DD can still be cancelled (it
+  // bounced). Cash, UPI and card handed back after the close are a refund (Prompt 18).
+  if ((await closingOn(scope, before.issuedOn)) && before.mode !== 'cheque' && before.mode !== 'dd') {
+    throw new AppError(
+      'conflict',
+      `Receipt ${before.receiptNo}'s day is closed and its money counted. Only a bounced cheque or DD can be cancelled now; money given back is a refund.`,
+    )
+  }
   await lockAccounts(scope, [accountId])
   // Under the account's lock: a cancellation that committed meanwhile is seen here.
   const { rows: done } = await tx.execute<{ n: number }>(

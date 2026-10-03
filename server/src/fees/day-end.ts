@@ -106,9 +106,9 @@ async function withDeposits({ tx }: SchoolScope, rows: readonly ClosingRow[]): P
   })
 }
 
-async function closingRowOn({ tx }: SchoolScope, day: string): Promise<ClosingRow | null> {
+async function closingRowOn({ tx, schoolId }: SchoolScope, day: string): Promise<ClosingRow | null> {
   const { rows } = await tx.execute<ClosingRow>(
-    sql`SELECT ${CLOSING_COLUMNS} FROM day_closings WHERE closed_on = ${day}`,
+    sql`SELECT ${CLOSING_COLUMNS} FROM day_closings WHERE school_id = ${schoolId} AND closed_on = ${day}`,
   )
   return rows[0] ?? null
 }
@@ -127,21 +127,31 @@ export async function readDayEnd(scope: SchoolScope, day: string, today: string)
   }
 }
 
-/** Closes today's counter: 409 when it is already closed. Returns the day as closed. */
-export async function closeDay(scope: SchoolScope, input: { actor: FeeActor; now: Date }): Promise<ApiDayEnd> {
+/**
+ * Closes a counter day: today, or an earlier day nobody closed (its collections are over, so its totals can still be
+ * frozen and its cash matched to a deposit). 409 when the day is already closed. Returns the day as closed.
+ */
+export async function closeDay(
+  scope: SchoolScope,
+  input: { actor: FeeActor; now: Date; date?: string },
+): Promise<ApiDayEnd> {
   const { tx, schoolId } = scope
   const today = istDateOf(input.now)
-  await lockCounterDay(scope, today, true)
-  if (await closingRowOn(scope, today)) throw new AppError('conflict', 'Today’s counter is already closed.')
-  const totals = dayTotals(await receiptsOn(scope, today))
+  const day = input.date ?? today
+  if (day > today) throw new AppError('bad_request', 'A day can’t be closed before it has started.')
+  await lockCounterDay(scope, day, true)
+  if (await closingRowOn(scope, day)) {
+    throw new AppError('conflict', day === today ? 'Today’s counter is already closed.' : 'That day is already closed.')
+  }
+  const totals = dayTotals(await receiptsOn(scope, day))
   await tx.insert(dayClosings).values({
     id: uuidv7(input.now.getTime()),
     schoolId,
-    closedOn: today,
+    closedOn: day,
     closedAt: input.now,
     closedBy: input.actor.userId,
     closedByName: input.actor.name,
-    slipNo: slipNoOf(today),
+    slipNo: slipNoOf(day),
     receiptCount: totals.count,
     totalPaise: totals.totalPaise,
     cashPaise: totals.cashPaise,
@@ -151,7 +161,7 @@ export async function closeDay(scope: SchoolScope, input: { actor: FeeActor; now
     digitalPaise: totals.digitalPaise,
     byMode: totals.byMode.map((m) => ({ mode: m.mode, count: m.count, amountPaise: m.amountPaise })),
   })
-  return readDayEnd(scope, today, today)
+  return readDayEnd(scope, day, today)
 }
 
 /** Closings newest first, before a day (exclusive), a page at a time. */
@@ -159,10 +169,10 @@ export async function listClosings(
   scope: SchoolScope,
   input: { before?: string; limit: number },
 ): Promise<ApiClosingsPage> {
-  const { tx } = scope
+  const { tx, schoolId } = scope
   const { rows } = await tx.execute<ClosingRow>(sql`
     SELECT ${CLOSING_COLUMNS} FROM day_closings
-     ${input.before ? sql`WHERE closed_on < ${input.before}` : sql``}
+     WHERE school_id = ${schoolId} ${input.before ? sql`AND closed_on < ${input.before}` : sql``}
      ORDER BY closed_on DESC LIMIT ${input.limit + 1}`)
   const page = rows.slice(0, input.limit)
   return {
@@ -183,7 +193,7 @@ export async function recordDeposit(
   const { tx, schoolId } = scope
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fees.deposit:${schoolId}`}), hashtext(${closingId}))`)
   const { rows } = await tx.execute<ClosingRow>(
-    sql`SELECT ${CLOSING_COLUMNS} FROM day_closings WHERE id = ${closingId}`,
+    sql`SELECT ${CLOSING_COLUMNS} FROM day_closings WHERE school_id = ${schoolId} AND id = ${closingId}`,
   )
   if (!rows[0]) throw new AppError('not_found', 'No such day closing.')
   const [before] = await withDeposits(scope, rows)

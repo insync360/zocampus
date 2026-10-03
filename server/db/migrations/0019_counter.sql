@@ -114,9 +114,10 @@ CREATE TABLE fee_receipts (
   UNIQUE (school_id, id),
   -- One receipt per payment; also the index for the payment foreign key.
   CONSTRAINT fee_receipts_one_per_payment UNIQUE (school_id, payment_id),
-  -- A number is given once in its series, and once as printed.
+  -- A number is given once in its series, and once as printed within the year (a school's format may leave the year
+  -- out, "R-{SEQ4}": the series starts again at 1 each April, so the printed number repeats across years).
   CONSTRAINT fee_receipts_one_per_number UNIQUE (school_id, financial_year, seq),
-  CONSTRAINT fee_receipts_one_per_receipt_no UNIQUE (school_id, receipt_no),
+  CONSTRAINT fee_receipts_one_per_receipt_no UNIQUE (school_id, financial_year, receipt_no),
   FOREIGN KEY (school_id, payment_id) REFERENCES fee_payments (school_id, id)
 );
 CREATE INDEX fee_receipts_day_idx ON fee_receipts (school_id, issued_on);

@@ -197,6 +197,7 @@ export default {
   'pay.errEnter': 'Enter the amount to pay.',
   'pay.errMax': 'The most you can pay now is {amount}.',
   'pay.failed': 'Payment failed',
+  'pay.atCounter': 'Online payment isn’t switched on yet. Pay at the school’s fees counter; the receipt shows here.',
   'pay.nothingDue': 'Nothing is due right now.',
   'pay.pay': 'Pay',
   'pay.fullDue': 'Full due',

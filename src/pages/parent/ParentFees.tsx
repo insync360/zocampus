@@ -20,6 +20,7 @@ import { useLiveData, useSession } from '@/store'
 import { useT } from '@/i18n'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
+import { feesToday } from '@/data/fees/counter-read'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { DataTable, EmptyState, MoneyText, PageHeader, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,7 @@ const PAYMENT_STATUS: Record<Payment['status'], StatusKey> = {
   failed: 'bad',
 }
 
-const daysUntil = (iso: string) => Math.round((parseISODate(iso).getTime() - parseISODate(TODAY_ISO).getTime()) / 86_400_000)
+const daysUntil = (iso: string) => Math.round((parseISODate(iso).getTime() - parseISODate(feesToday()).getTime()) / 86_400_000)
 const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 
 /**
@@ -77,7 +78,7 @@ function ParentFees() {
 
   /** Warn within 7 days, bad when overdue, nothing further out. */
   const duePill = (inst: FeeInstalment): { variant: StatusKey; label: string } | undefined => {
-    if (inst.dueDate < TODAY_ISO) return { variant: 'bad', label: c('fee.overdue') }
+    if (inst.dueDate < feesToday()) return { variant: 'bad', label: c('fee.overdue') }
     const d = daysUntil(inst.dueDate)
     if (d === 0) return { variant: 'warn', label: t('fees.dueToday') }
     if (d <= 7) return { variant: 'warn', label: t('fees.dueIn', { count: d }) }

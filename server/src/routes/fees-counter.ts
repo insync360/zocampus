@@ -8,7 +8,8 @@
 //   POST /fees/receipts/:id/cancel           finance.approve, whole school  { reason }: reversal entries; the receipt
 //                                                                           stays, cancelled
 //   GET  /fees/day-end?date=                 finance.view, whole school     the day's receipts and totals
-//   POST /fees/day-end/close                 finance.edit, whole school     closes today's counter, totals frozen
+//   POST /fees/day-end/close                 finance.edit, whole school     { date? }: closes today's counter (or an
+//                                                                           earlier day nobody closed), totals frozen
 //   GET  /fees/day-closings?before=&limit=   finance.view, whole school     past closings with their deposits
 //   POST /fees/day-closings/:id/deposits     finance.edit, whole school     a bank deposit matched to a closing
 //
@@ -32,6 +33,7 @@ import { rupeesOfPaise } from '@shared/fee-ledger'
 import {
   cancelBody,
   closingParam,
+  closeBody,
   closingsQuery,
   collectBody,
   dayQuery,
@@ -96,7 +98,7 @@ export function feeCounterRoutes() {
         await completeIdempotentIn(c, scope.tx, 201, receipt)
         return receipt
       })
-      return c.json(body, 201)
+      return c.json(hideFields(await principalOf(c), body, RECEIPT_FIELDS), 201)
     },
   )
 
@@ -149,7 +151,7 @@ export function feeCounterRoutes() {
         await completeIdempotentIn(c, scope.tx, 200, after)
         return after
       })
-      return c.json(body)
+      return c.json(hideFields(await principalOf(c), body, RECEIPT_FIELDS))
     },
   )
 
@@ -160,29 +162,37 @@ export function feeCounterRoutes() {
     async (c) => {
       const today = c.var.deps.clock.todayIST()
       const { date = today } = c.req.valid('query')
-      return c.json(await readSchool(c, (scope) => readDayEnd(scope, date, today)))
+      const day = await readSchool(c, (scope) => readDayEnd(scope, date, today))
+      return c.json(hideFields(await principalOf(c), day, RECEIPT_FIELDS))
     },
   )
 
-  r.post('/fees/day-end/close', permission('finance.edit', { scope: 'school-only' }), idempotent(), async (c) => {
-    const ctx = auditContextOf(c)
-    const actorOf = await actorFor(c)
-    const body = await withSchoolFor(c, async (scope) => {
-      const day = await closeDay(scope, { actor: await actorOf(scope), now: c.var.deps.clock.now() })
-      const closing = day.closing!
-      await audit(scope, ctx, 'day.close', { type: 'day_closing', id: closing.id, key: closing.slipNo }, null, {
-        date: day.date,
-        receipts: closing.totals.count,
-        total: rupeesOfPaise(closing.totals.totalPaise),
-        cash: rupeesOfPaise(closing.totals.cashPaise),
-        chequesAndDds: rupeesOfPaise(closing.totals.instrumentsPaise),
-        digital: rupeesOfPaise(closing.totals.digitalPaise),
+  r.post(
+    '/fees/day-end/close',
+    permission('finance.edit', { scope: 'school-only' }),
+    idempotent(),
+    validate('json', closeBody),
+    async (c) => {
+      const { date } = c.req.valid('json')
+      const ctx = auditContextOf(c)
+      const actorOf = await actorFor(c)
+      const body = await withSchoolFor(c, async (scope) => {
+        const day = await closeDay(scope, { actor: await actorOf(scope), now: c.var.deps.clock.now(), date })
+        const closing = day.closing!
+        await audit(scope, ctx, 'day.close', { type: 'day_closing', id: closing.id, key: closing.slipNo }, null, {
+          date: day.date,
+          receipts: closing.totals.count,
+          total: rupeesOfPaise(closing.totals.totalPaise),
+          cash: rupeesOfPaise(closing.totals.cashPaise),
+          chequesAndDds: rupeesOfPaise(closing.totals.instrumentsPaise),
+          digital: rupeesOfPaise(closing.totals.digitalPaise),
+        })
+        await completeIdempotentIn(c, scope.tx, 200, day)
+        return day
       })
-      await completeIdempotentIn(c, scope.tx, 200, day)
-      return day
-    })
-    return c.json(body)
-  })
+      return c.json(hideFields(await principalOf(c), body, RECEIPT_FIELDS))
+    },
+  )
 
   r.get(
     '/fees/day-closings',

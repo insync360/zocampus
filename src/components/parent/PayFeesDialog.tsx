@@ -1,3 +1,4 @@
+import { isApiSource } from '@/data/source'
 import { useEffect, useState } from 'react'
 import { CircleCheck, CreditCard, Download, Landmark, LoaderCircle, Smartphone, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -83,7 +84,14 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
 
   function submit() {
     setTouched(true)
-    if (!error) setStep(1)
+    if (error) return
+    // Online payment arrives with Prompt 19 (the school's gateway); until then a real session pays at the counter, and
+    // nothing is recorded here (the mock's payment would never reach the school's ledger).
+    if (isApiSource()) {
+      toast.info(translate('parentCore', 'pay.atCounter'))
+      return
+    }
+    setStep(1)
   }
 
   const chips: [string, number][] = [[t('pay.fullDue'), due]]
