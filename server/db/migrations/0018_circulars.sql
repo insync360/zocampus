@@ -119,7 +119,9 @@ CREATE TABLE circular_recipients (
   resend_batch uuid,
   resend_dispatched_at timestamptz,
   -- Its first paid message was claimed for a batch (once per recipient), and that batch came back from the gateway.
-  -- A circular settles only when no claimed batch is still with the gateway (another run may be sending it).
+  -- A circular settles only when no claimed batch is still with the gateway (another run may be sending it). A run that
+  -- crashed between the two leaves its claims open: the circular then counts as settled an hour after it was first
+  -- dispatched (server/src/circulars/store.ts SETTLE_STALE_MS), and those recipients count as failed.
   paid_dispatched_at timestamptz,
   paid_handed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),

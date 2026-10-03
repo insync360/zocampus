@@ -232,12 +232,6 @@ export async function dispatchCircular(
     let sent: { delivered: number; billedPaise: number }
     try {
       sent = await dispatchInBatches(deps, schoolId, outbound, started.batchId)
-      // Back from the gateway (its message_log rows are written): this batch no longer holds the circular unsettled.
-      await withSchool(deps.db, schoolId, ({ tx }) =>
-        tx.execute(sql`
-          UPDATE circular_recipients SET paid_handed_at = ${deps.clock.now().toISOString()}::timestamptz
-           WHERE id = ANY(${sql.param(batch.map((b) => b.id))}::uuid[])`),
-      )
     } catch (error) {
       // The gateway throws only before it sends (the school's policy, its spend lock): give the batch back, so the
       // job's retry sends it.
@@ -247,6 +241,23 @@ export async function dispatchCircular(
            WHERE id = ANY(${sql.param(batch.map((b) => b.id))}::uuid[]) AND paid_dispatched_at = ${at}::timestamptz`),
       )
       throw error
+    }
+    // Back from the gateway (its message_log rows are written): this batch no longer holds the circular unsettled. The
+    // batch went, so a failure here never gives it back (that would send it twice): it is tried again, then logged, and
+    // the circular settles by the stale rule (store.ts SETTLE_STALE_MS).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await withSchool(deps.db, schoolId, ({ tx }) =>
+          tx.execute(sql`
+            UPDATE circular_recipients SET paid_handed_at = ${deps.clock.now().toISOString()}::timestamptz
+             WHERE id = ANY(${sql.param(batch.map((b) => b.id))}::uuid[])`),
+        )
+        break
+      } catch (error) {
+        if (attempt < 3) continue
+        deps.log.error({ err: error, circularId }, 'circular batch sent, but not marked as handed over')
+        break
+      }
     }
     messages += outbound.length
     delivered += sent.delivered

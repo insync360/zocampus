@@ -297,7 +297,7 @@ export function circularRoutes() {
           throw new AppError('conflict', 'It is still being sent. Try again in a minute.')
         if (row.batch_ids.length >= MAX_SENDS)
           throw new AppError('conflict', 'It has been resent as often as it can be.')
-        const failed = await failedRecipients(scope, id)
+        const failed = await failedRecipients(scope, id, c.var.deps.clock.now())
         if (!failed.some((f) => f.phone))
           throw new AppError('conflict', 'Nobody is waiting for it with a number to text.')
         const resent = await resendCircular(scope, { clock: c.var.deps.clock, recipientKey }, id, failed)

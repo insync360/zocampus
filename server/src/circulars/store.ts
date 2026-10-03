@@ -283,9 +283,18 @@ export async function listRecipients(scope: SchoolScope, id: string): Promise<Ap
 export async function failedRecipients(
   scope: SchoolScope,
   id: string,
+  now: Date,
 ): Promise<{ id: string; phone: string | null }[]> {
   const facts = await recipientFacts(scope, [id])
   const failed = new Set(facts.filter((f) => !f.read && !f.in_app && !f.paid_any).map((f) => f.id))
+  if (!failed.size) return []
+  // Not anyone whose message a run claimed recently and may still be sending (no message_log row yet): a resend would
+  // text them twice. A claim older than the stale window was abandoned.
+  const { rows: inFlight } = await scope.tx.execute<{ id: string }>(sql`
+    SELECT id FROM circular_recipients
+     WHERE circular_id = ${id} AND paid_dispatched_at IS NOT NULL AND paid_handed_at IS NULL
+       AND paid_dispatched_at > ${new Date(now.getTime() - SETTLE_STALE_MS).toISOString()}::timestamptz`)
+  for (const r of inFlight) failed.delete(r.id)
   if (!failed.size) return []
   // Each one's current number: a custom list's own, else the guardian's or staff member's on their record.
   const { rows } = await scope.tx.execute<{ id: string; phone: string | null }>(sql`
