@@ -2,6 +2,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import { AppError, toErrorResponse } from '../lib/errors'
+import { originMatcher } from './origins'
 import { uuidv7 } from '../lib/uuid'
 import type { AppDeps, AppEnv } from './types'
 
@@ -63,11 +64,14 @@ export function securityHeaders(): MiddlewareHandler<AppEnv> {
   }
 }
 
-/** CORS for our own app origins only, with cookies. In production the app and API share an origin anyway. */
+/**
+ * CORS for our own app origins only (APP_ORIGINS, including https://*.<domain> for the school subdomains: http/origins.ts),
+ * with cookies. In production the app and API share an origin anyway.
+ */
 export function corsForOrigins(origins: string[]): MiddlewareHandler<AppEnv> {
-  const allowed = new Set(origins)
+  const allowed = originMatcher(origins)
   return cors({
-    origin: (origin) => (allowed.has(origin) ? origin : null),
+    origin: (origin) => (allowed(origin) ? origin : null),
     credentials: true,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['content-type', 'idempotency-key', 'x-request-id', 'x-csrf-token', 'x-school'],

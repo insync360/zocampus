@@ -54,8 +54,9 @@ locals {
     {
       SCHOOL_RESOLUTION = var.school_resolution
       APP_BASE_URL      = var.app_base_url
-      # The app's own origin, for the API's CORS/CSRF Origin check (CloudFront doesn't pass the viewer Host on).
-      APP_ORIGINS          = var.app_base_url
+      # The app's origins, for the API's CORS/CSRF Origin check: app_origins (the app, https://*.<domain> for the school
+      # subdomains, the *.cloudfront.net name), else just APP_BASE_URL.
+      APP_ORIGINS          = join(",", coalesce(var.app_origins, [var.app_base_url]))
       TRUST_FORWARDED_HOST = var.trust_forwarded_host ? "true" : "false"
       AUTH_LOG_CODES       = var.auth_log_codes ? "true" : "false"
     },

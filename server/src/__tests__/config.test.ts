@@ -253,6 +253,19 @@ describe('loadConfig in production', () => {
     expect(loadConfig({ ...prod, APP_ORIGINS: 'https://a.example' }).appOrigins).toEqual(['https://a.example'])
   })
 
+  it('accepts https://*.<domain> for the school subdomains, and refuses a broad or non-https wildcard', () => {
+    const staging = 'https://staging.zocampus.in,https://*.staging.zocampus.in,https://d8zot4p44kvdn.cloudfront.net'
+    expect(loadConfig({ ...prod, APP_ORIGINS: staging }).appOrigins).toEqual([
+      'https://staging.zocampus.in',
+      'https://*.staging.zocampus.in',
+      'https://d8zot4p44kvdn.cloudfront.net',
+    ])
+    for (const bad of ['https://*.in', 'https://*.staging.zocampus.in:443', 'https://*', 'https://a*.zocampus.in']) {
+      expect(() => loadConfig({ ...prod, APP_ORIGINS: bad }), bad).toThrow(/APP_ORIGINS/)
+    }
+    expect(() => loadConfig({ ...prod, APP_ORIGINS: 'http://*.staging.zocampus.in' })).toThrow(/APP_ORIGINS/)
+  })
+
   it('requires an AUTH_SECRET of at least 32 bytes, never the development one, and uses __Host- cookies', () => {
     expect(() => loadConfig({ ...prod, AUTH_SECRET: undefined })).toThrow(/AUTH_SECRET: is required in production/)
     expect(() => loadConfig({ ...prod, AUTH_SECRET: 'short' })).toThrow(/AUTH_SECRET: must be at least 32 bytes/)

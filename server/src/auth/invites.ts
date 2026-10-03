@@ -11,6 +11,7 @@ import { staffInvites, userRoles } from '../db/auth-schema'
 import { schools, staff } from '../db/core-schema'
 import type { Database } from '../db/pool'
 import { withSchool } from '../db/school-scope'
+import { firstExactOrigin } from '../http/origins'
 import type { AppEnv } from '../http/types'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
@@ -68,7 +69,7 @@ export function inviteLink(
   if (auth.schoolResolution === 'subdomain' && auth.schoolBaseDomain) {
     return `https://${subdomain}.${auth.schoolBaseDomain}/sign-in/invite#token=${token}`
   }
-  const origin = auth.appBaseUrl ?? appOrigins[0] ?? 'http://localhost:5173'
+  const origin = auth.appBaseUrl ?? firstExactOrigin(appOrigins) ?? 'http://localhost:5173'
   // One host, one school: the address already says which; otherwise (locally) ?school= does.
   if (auth.schoolResolution === 'default') return `${origin}/sign-in/invite#token=${token}`
   return `${origin}/sign-in/invite?school=${subdomain}#token=${token}`

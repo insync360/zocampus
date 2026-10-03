@@ -40,3 +40,17 @@ run "caa_allows_only_amazon" {
     error_message = "the CAA record must allow only amazon.com and amazontrust.com to issue"
   }
 }
+
+run "ses_identity_and_apex_spf" {
+  command = plan
+
+  assert {
+    condition     = module.email.identity == "zocampus.in"
+    error_message = "the account-wide SES identity is zocampus.in"
+  }
+
+  assert {
+    condition     = aws_route53_record.apex_spf[0].name == "zocampus.in" && aws_route53_record.apex_spf[0].records == toset(["v=spf1 -all"])
+    error_message = "nothing but SES (through mail.zocampus.in) sends as @zocampus.in, so the apex SPF allows no sender"
+  }
+}
