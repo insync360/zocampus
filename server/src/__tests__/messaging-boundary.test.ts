@@ -31,7 +31,7 @@ const RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
   },
   {
     name: 'constructs a transport or the gateway',
-    pattern: /\bnew\s+(LogTransport|MessageGateway)\b/,
+    pattern: /\bnew\s+(LogTransport|WebPushTransport|MessageGateway)\b/,
     allowed: ['messaging/index.ts'],
   },
   {
@@ -114,6 +114,8 @@ describe('the outbound message gateway is the only way out', () => {
       'routes/circulars.ts: constructs a transport or the gateway',
     ])
     expect(bad(`const t = new LogTransport(log)`)).toHaveLength(1)
+    expect(bad(`const t = new WebPushTransport(vapid)`)).toHaveLength(1)
+    expect(bad(`import webpush from 'web-push'`)).toHaveLength(1)
     expect(bad(`import { SESv2Client } from '@aws-sdk/client-sesv2'`)).toEqual([
       'routes/circulars.ts: imports a messaging vendor SDK',
     ])

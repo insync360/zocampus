@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { authConfigProblems, authEnvSchema, toAuthConfig, type AuthConfig } from './auth/config'
 import type { DbSettings } from './db/connection'
+import { pushConfigProblems, pushEnvSchema, toPushConfig, type PushConfig } from './messaging/push-config'
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
 
@@ -81,9 +82,12 @@ const schema = z
   })
   // Sign-in (Prompt 5): AUTH_SECRET, AUTH_SECRET_PREVIOUS, SCHOOL_BASE_DOMAIN, in their own module.
   .extend(authEnvSchema.shape)
+  // Web push (Prompt 15): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, PUSH_DELIVERY, in their own module.
+  .extend(pushEnvSchema.shape)
   .superRefine((v, ctx) => {
     const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     for (const [path, message] of authConfigProblems(v, v.NODE_ENV)) problem(path, message)
+    for (const [path, message] of pushConfigProblems(v, v.NODE_ENV)) problem(path, message)
     if (v.DB_AUTH === 'password') {
       if (v.DATABASE_URL === undefined) problem('DATABASE_URL', 'is required')
       if (v.DB_PLATFORM_USER !== undefined) problem('DB_PLATFORM_USER', 'is only used with DB_AUTH=iam')
@@ -134,6 +138,8 @@ export interface Config {
   ipHashSecret: string
   /** Sign-in (src/auth/config.ts). */
   auth: AuthConfig
+  /** Web push (src/messaging/push-config.ts). */
+  push: PushConfig
   /** Where documents are stored (src/storage). */
   files: { kind: 's3'; bucket: string; region: string } | { kind: 'local'; dir: string | undefined } | { kind: 'none' }
   /** Problems that don't stop the server, logged at startup (e.g. DATABASE_URL ignored with DB_AUTH=iam). */
@@ -162,6 +168,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
     auth: toAuthConfig(v, v.NODE_ENV),
+    push: toPushConfig(v, v.NODE_ENV),
     files: fileSettings(v),
     warnings: configWarnings(v),
   }

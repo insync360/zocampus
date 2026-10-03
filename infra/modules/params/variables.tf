@@ -58,6 +58,7 @@ variable "extra_app_params" {
     condition = length(setintersection(keys(var.extra_app_params), [
       "AUTH_SECRET", "AUTH_SECRET_PREVIOUS", "DEMO_STAFF_PASSWORD", "SCHOOL_RESOLUTION", "SCHOOL_BASE_DOMAIN",
       "DEFAULT_SCHOOL", "APP_BASE_URL", "APP_ORIGINS", "AUTH_LOG_CODES", "TRUST_FORWARDED_HOST", "FILE_STORE",
+      "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
     ])) == 0
     error_message = "Sign-in settings, FILE_STORE and secrets have their own variables in this module; don't set them in extra_app_params."
   }
@@ -165,4 +166,59 @@ variable "file_store_s3" {
   description = "Write FILE_STORE=s3: student and staff documents go to the files bucket (FILES_BUCKET) through presigned links."
   type        = bool
   default     = false
+}
+
+# ── Web push (Prompt 15) ────────────────────────────────────────────────────────────────────────────────────────────
+
+variable "vapid_public_key" {
+  description = "The VAPID public key (base64url, from `npx web-push generate-vapid-keys`). Set it to switch web push on; null leaves push off (no VAPID parameters are written)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.vapid_public_key == null || can(regex("^[A-Za-z0-9_-]{86,88}$", var.vapid_public_key))
+    error_message = "vapid_public_key must be a base64url P-256 public key (87 characters)."
+  }
+}
+
+variable "vapid_subject" {
+  description = "A contact the browsers' push services can reach (VAPID_SUBJECT): mailto:... or https://..."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = (var.vapid_subject == null) == (var.vapid_public_key == null)
+    error_message = "vapid_subject goes with vapid_public_key: set both, or neither."
+  }
+
+  validation {
+    condition     = var.vapid_subject == null || can(regex("^(mailto:[^@ ]+@[^@ ]+|https://[^ ]+)$", var.vapid_subject))
+    error_message = "vapid_subject must be a mailto: or https: address."
+  }
+}
+
+variable "vapid_private_key" {
+  description = "The VAPID private key (base64url, 32 bytes) matching vapid_public_key. With push on, pass it as TF_VAR_vapid_private_key on every plan and apply (the provider needs a value for the parameter, though it writes it only on create and when vapid_key_version changes): ephemeral, so it never enters a plan or state."
+  type        = string
+  default     = null
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    # Required whenever push is on: aws_ssm_parameter needs one of value / value_wo on every plan, and failing here
+    # says why (the provider's own error wouldn't).
+    condition     = var.vapid_public_key == null || (var.vapid_private_key != null && can(regex("^[A-Za-z0-9_-]{42,44}$", var.vapid_private_key)))
+    error_message = "With vapid_public_key set, pass the matching private key as TF_VAR_vapid_private_key (base64url, 43 characters)."
+  }
+}
+
+variable "vapid_key_version" {
+  description = "Bump (with a new vapid_public_key) to rotate the VAPID keys: Terraform then writes the new private key."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.vapid_key_version >= 1 && floor(var.vapid_key_version) == var.vapid_key_version
+    error_message = "vapid_key_version must be a whole number, 1 or more."
+  }
 }

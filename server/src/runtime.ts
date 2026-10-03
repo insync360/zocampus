@@ -17,6 +17,9 @@ import type { Logger } from './lib/logger'
 import { type ErrorReporter, noopReporter } from './lib/sentry'
 import { createFileStore } from './storage'
 import { runImportBatch } from './imports/steps'
+import { registerAbsenceSource } from './attendance/absences'
+import type { AbsenceSource } from './notifications/absence-source'
+import { runAbsentAlert } from './notifications/absent-alert'
 
 export interface RuntimeOptions {
   config: Config
@@ -29,6 +32,11 @@ export interface RuntimeOptions {
   jobsSchema?: string
   /** Integration tests: faster password hashing. */
   auth?: Parameters<typeof createAuthDeps>[2]
+  /**
+   * Where the absent alert finds a register's absent students (src/notifications/absence-source.ts): Prompt 13's
+   * registers by default; tests may pass an in-memory source.
+   */
+  absenceSource?: AbsenceSource
 }
 
 export interface Runtime {
@@ -46,6 +54,7 @@ export function createRuntime({
   searchPath,
   jobsSchema,
   auth,
+  absenceSource = registerAbsenceSource,
 }: RuntimeOptions): Runtime {
   // app_user: every school request and job (through withSchool), plus the infrastructure stores. Each pool gets its
   // own connection, so on AWS each has its own IAM token provider (dbConnection reads the CA bundle now: a missing
@@ -74,6 +83,8 @@ export function createRuntime({
   const platformDb = platformPool ? createPlatformDatabase(platformPool) : undefined
   const stores = { idempotency: new PgIdempotencyStore(db), rateLimit: new PgRateLimitStore(db) }
   const files = createFileStore(config, clock)
+  // Built before the jobs: the absent-alert worker pushes through the gateway.
+  const messaging = createMessaging(config, log, clock, db)
   const jobs = createJobs({
     connection: dbConnection(config.database),
     log,
@@ -96,10 +107,19 @@ export function createRuntime({
           await runImportBatch({ db, files, clock, log, reporter }, schoolId, batchId as string, { progress: true })
         },
       },
+      // The absent alert (Prompt 15): the bell item and the push for each absent student's parents.
+      {
+        queue: 'absent-alert',
+        handle: async ({ schoolId, registerId }) =>
+          runAbsentAlert(
+            { db, clock, gateway: messaging.gateway, absences: absenceSource },
+            schoolId,
+            registerId as string,
+          ),
+      },
     ],
     schema: jobsSchema,
   })
-  const messaging = createMessaging(config, log, clock, db)
   const deps: AppDeps = {
     config,
     clock,

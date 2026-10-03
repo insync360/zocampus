@@ -18,3 +18,8 @@ export function maskForLog(to: string): string {
   if (to.length < 7) return '***'
   return `${to.slice(0, 3)}${'*'.repeat(Math.max(0, to.length - 7))}${to.slice(-4)}`
 }
+
+/** A push subscription in message_log: its id's last 4 characters (push ••••3f2a), never the device's endpoint. */
+export function maskPushAddress(id: string): string {
+  return `push ••••${id.slice(-4)}`
+}

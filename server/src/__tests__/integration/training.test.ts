@@ -338,6 +338,8 @@ describe('resetting a sandbox', () => {
   it('every school table is either reset or deliberately kept by reset_training_sandbox', async () => {
     // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
     const RESET = [
+      'notifications', // Prompt 15: about the people reset; devices subscribe again at the next sign-in
+      'push_subscriptions',
       'import_records', // import history goes with the people it created
       'import_rows',
       'import_batches',

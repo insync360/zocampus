@@ -27,6 +27,9 @@ export type QueueRegistry = Record<string, ReturnType<typeof idsOnly>>
 export const SCHOOL_QUEUES = {
   // Data imports (Prompt 10): the next step of a batch (inspect, dry run or commit, from the batch's status).
   'import-batch': idsOnly({ batchId: z.uuid() }),
+  // The absent alert (Prompt 15): after a register is submitted, notify the parents of its absent students
+  // (src/notifications/absent-alert.ts).
+  'absent-alert': idsOnly({ registerId: z.uuid() }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

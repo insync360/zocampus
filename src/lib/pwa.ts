@@ -48,6 +48,18 @@ export function isStandalone(): boolean {
   )
 }
 
+/**
+ * iPhone or iPad Safari (Prompt 15): no install prompt there, so the parent portal shows the "Add to Home Screen"
+ * steps instead. Web push works on iOS 16.4+ only once the app is installed. Chrome, Firefox and Edge on iOS say so
+ * in their user agent (CriOS, FxiOS, EdgiOS) and can't install web apps the same way.
+ */
+export function isIosSafari(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  return ios && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)
+}
+
 /** Shows the browser's install prompt. Returns true if the user accepted, false if there was nothing to show. */
 export async function promptInstall(): Promise<boolean> {
   if (!deferred) return false

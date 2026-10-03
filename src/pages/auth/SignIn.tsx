@@ -5,6 +5,7 @@ import { authApi, schoolAddress } from '@/lib/authApi'
 import { isDevMode } from '@/lib/dev'
 import { useT, type TFunction } from '@/i18n'
 import { homeForCurrentRole, refreshServerSession, useSession } from '@/store'
+import { usePushPrompt } from '@/data/notifications/device'
 import { Tabs, TabsList, TabsTrigger, toast, useRoleAccent } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -71,6 +72,8 @@ export async function finish(t: TFunction<'auth'>, navigate: ReturnType<typeof u
     return
   }
   toast.success(t('signedIn', { name: useSession.getState().currentUser?.name ?? me.user.name }))
+  // Prompt 15: the shell offers notifications on this device now (a sign-in, not a page load).
+  usePushPrompt.getState().markSignedIn()
   navigate(homeForCurrentRole(), { replace: true })
 }
 

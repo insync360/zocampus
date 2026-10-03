@@ -31,11 +31,20 @@ locals {
     # Proxies that append to X-Forwarded-For in front of the app: CloudFront (VPC origin), then the internal ALB.
     # The API reads the client IP from that position (rate limits) and refuses to start in production without it.
     TRUSTED_PROXY_HOPS = "2"
-  }, local.auth_params, local.file_params, var.extra_app_params)
+  }, local.auth_params, local.file_params, local.push_params, var.extra_app_params)
 
   # Documents (Prompt 9; server/src/config.ts): the API stores them in the files bucket (FILES_BUCKET, AWS_REGION) and
   # hands the browser presigned links. Written only with file_store_s3, a plan-time bool (it decides a for_each key).
   file_params = var.file_store_s3 ? { FILE_STORE = "s3" } : {}
+
+  # Web push (Prompt 15; server/src/messaging/push-config.ts): the VAPID public key and contact, plain Strings (browsers
+  # receive the public key anyway). The private key is the SecureString below. Written only when vapid_public_key is
+  # set in tfvars (a plan-time value: it decides for_each keys and the count below). Production NODE_ENV with the keys
+  # set means real web push (PUSH_DELIVERY defaults to webpush there).
+  push_params = var.vapid_public_key == null ? {} : {
+    VAPID_PUBLIC_KEY = var.vapid_public_key
+    VAPID_SUBJECT    = var.vapid_subject
+  }
 
   # Sign-in (Prompt 5; server/README.md "Sign-in"). The keys of app_params are aws_ssm_parameter.app's for_each keys,
   # so they must be known at plan time: every key here is written always (booleans as "true"/"false") or depends only
@@ -120,5 +129,20 @@ resource "aws_ssm_parameter" "demo_staff_password" {
   type             = "SecureString"
   value_wo         = ephemeral.random_password.demo_staff_password[0].result
   value_wo_version = var.demo_password_version
+  tier             = "Standard"
+}
+
+# VAPID_PRIVATE_KEY (Prompt 15): the server's web push signing key. A P-256 key can't come from random_password, so the
+# operator generates the pair locally (`npx web-push generate-vapid-keys`), puts the public key in tfvars
+# (vapid_public_key) and passes the private key only on the command line or environment (TF_VAR_vapid_private_key),
+# an ephemeral variable written through a write-only argument: it never appears in a plan, in state or in the repo.
+# Terraform writes it on create and whenever vapid_key_version changes; bump the version together with a new
+# vapid_public_key to rotate (every browser then subscribes again at its next sign-in).
+resource "aws_ssm_parameter" "vapid_private_key" {
+  count            = var.vapid_public_key == null ? 0 : 1
+  name             = "${local.root}/app/VAPID_PRIVATE_KEY"
+  type             = "SecureString"
+  value_wo         = var.vapid_private_key
+  value_wo_version = var.vapid_key_version
   tier             = "Standard"
 }

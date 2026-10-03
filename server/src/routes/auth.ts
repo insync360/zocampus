@@ -13,7 +13,7 @@
 //   POST /auth/invites/preview      the invite link's details       { token }
 //   POST /auth/invites/accept       set a password from an invite   { token, password, remember?, device? }
 //   POST /auth/switch-role          { role } among the person's real roles here
-//   POST /auth/sign-out
+//   POST /auth/sign-out             ends the session and removes its devices' push subscriptions
 //   GET  /me                        the signed-in person, their roles, staff record and children
 //
 // The sign-in routes take no Idempotency-Key: they write no school data a retry could duplicate (a repeated code
@@ -31,6 +31,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../auth/password'
 import { normalizePhone } from '../auth/phone'
 import { schoolOfRequest } from '../auth/school-context'
 import { revokeSession, rotateSession } from '../auth/sessions'
+import { removeSessionSubscriptions } from '../notifications/store'
 import {
   requestPasswordReset,
   resetPassword,
@@ -188,6 +189,9 @@ export function schoolAuthRoutes() {
     const session = c.var.session ?? c.var.pendingSession
     if (session) {
       await revokeSession(db, session.id, clock.now())
+      // Prompt 15: this session's devices stop receiving pushes (the sender also skips any session that has ended).
+      // At a suspended school the read-only policy keeps the rows; the ended session already silences them.
+      await withSchool(db, session.schoolId, (scope) => removeSessionSubscriptions(scope, session.id))
       await auditAuth(c, { action: 'auth.sign_out', schoolId: session.schoolId, userId: session.userId })
     }
     endSessionCookie(c)

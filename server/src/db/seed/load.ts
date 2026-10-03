@@ -12,6 +12,7 @@ import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { holidays, messageTemplates, schoolSetupSteps } from '../onboarding-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { importBatches, importRecords, importRows } from '../imports-schema'
+import { notifications, pushSubscriptions } from '../notifications-schema'
 import { attendanceCorrections, attendanceMarks, attendanceRegisters } from '../attendance-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { substitutions, subjectTeachers, timetableSettings, timetableSlots } from '../timetable-schema'
@@ -538,6 +539,10 @@ const SEED_CHUNK = 500
 
 // Children before parents, so every foreign key is satisfied as rows go.
 const RESET_ORDER = [
+  // Notifications (Prompt 15): the bell's items are about the people deleted below; devices subscribe again at the
+  // next sign-in.
+  notifications,
+  pushSubscriptions,
   // Imports first (their rows refer to their batch; nothing refers to them).
   importRecords,
   importRows,

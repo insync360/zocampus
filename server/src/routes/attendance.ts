@@ -33,6 +33,7 @@ import { AppError } from '../lib/errors'
 import { noApprovedLeave } from '../attendance/leave'
 import { isDemoSchool, takesPeriod, taughtSectionIds } from '../attendance/teaching'
 import { attendanceActor, correctRegister, registerAuditView, submitRegister } from '../attendance/register-writes'
+import { correctionNeedsAlert, enqueueRegisterAlert, submissionNeedsAlert } from '../attendance/absences'
 import {
   getRegister,
   listRegisters,
@@ -261,6 +262,10 @@ export function attendanceRoutes() {
             null,
             registerAuditView(result.register),
           )
+          // Prompt 15 (ATT-8): the absent alert, in this transaction. A resend (created false) queues nothing again.
+          if (submissionNeedsAlert(input.marks)) {
+            await enqueueRegisterAlert(c.var.deps, c.var.log, scope, result.register.id)
+          }
         }
         await completeIdempotentIn(c, scope.tx, result.created ? 201 : 200, result.register)
         return result
@@ -298,6 +303,8 @@ export function attendanceRoutes() {
             period: result.register.period,
           },
         )
+        // Prompt 15: someone newly marked absent gets the alert (the job's daily dedupe skips anyone already told).
+        if (correctionNeedsAlert(result.changes)) await enqueueRegisterAlert(c.var.deps, c.var.log, scope, id)
         await completeIdempotentIn(c, scope.tx, 200, result.register)
         return result.register
       })

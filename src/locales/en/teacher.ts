@@ -90,7 +90,8 @@ export default {
   'mark.allPresentToast': 'Everyone marked present',
   'mark.allPresentToastDesc': 'Students on approved leave stay on leave.',
   'mark.done': 'Attendance marked',
-  'mark.doneNotified': { one: 'Parents of {count} absent student notified', other: 'Parents of {count} absent students notified' },
+  // Prompt 15: the absent alert goes out as a background job after the register is saved.
+  'mark.doneNotified': { one: 'Parents of {count} absent student will be notified', other: 'Parents of {count} absent students will be notified' },
   'mark.doneAll': 'All {count} students accounted for',
   'mark.noChanges': 'No changes to save',
   'mark.changesSaved': 'Changes saved',
