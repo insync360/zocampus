@@ -259,6 +259,7 @@ export function meRoutes() {
           expiresAt: session.expiresAt.toISOString(),
           idleExpiresAt: session.idleExpiresAt.toISOString(),
         },
+        today: c.var.deps.clock.todayIST(),
       }
       return me
     })

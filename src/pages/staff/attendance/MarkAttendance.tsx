@@ -17,7 +17,7 @@ import {
   getRegisterRecords,
   getSection,
   getStaff,
-  getStudentsBySection,
+  getRegisterStudents,
   NOW_TIME,
   sectionLabel,
   subjectShort,
@@ -114,7 +114,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
   const tableRef = useRef<HTMLDivElement>(null)
 
   const section = getSection(sectionId)
-  const roster = getStudentsBySection(sectionId)
+  const roster = getRegisterStudents(sectionId, date, period)
   const existing = getRegisterRecords(sectionId, date, period)
   const submitted = existing.size > 0
   const register = getPeriodRegister(sectionId, period, date)

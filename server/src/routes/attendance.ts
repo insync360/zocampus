@@ -10,10 +10,11 @@
 //                                                                  submission gets the register back
 //   POST /attendance/registers/:id/corrections  attendance.edit   correct with a reason: ApiRegister (audited)
 //
-// Scope: a teacher (own sections) marks and reads the registers of her sections. Until the timetable's subject
-// assignments (Prompt 12) reach her scope she is the class teacher of those sections; the registers she submitted
-// elsewhere (the demo's P2 9-B and P3 8-A) she can read and correct, as her own records. A scoped role gets 403 for a
-// section or register outside its scope whether or not it exists; whole-school roles get 404 for a missing one.
+// Scope: a teacher (own sections) marks and reads every register of her class-teacher sections. Elsewhere she marks
+// and corrects the period registers of periods she takes that day (her lessons by the timetable, or her cover:
+// src/attendance/teaching.ts), reads the period registers of sections she teaches, and reads and corrects the
+// registers she submitted; the morning register is the class teacher's only. A scoped role gets 403 for a section or
+// register outside its scope whether or not it exists; whole-school roles get 404 for a missing one.
 // Writes are idempotent (the Idempotency-Key is also kept on the register, so a phone's late resend still finds it)
 // and audited in the write's transaction.
 import type { Context } from 'hono'
@@ -31,6 +32,7 @@ import { validate } from '../http/validate'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { noApprovedLeave } from '../attendance/leave'
+import { takesPeriod, taughtSectionIds } from '../attendance/teaching'
 import { attendanceActor, correctRegister, registerAuditView, submitRegister } from '../attendance/register-writes'
 import {
   getRegister,
@@ -52,27 +54,56 @@ import {
   submitRegisterBody,
 } from './attendance-schemas'
 
-/**
- * What a register is for the scope check: its section, or, for a register outside the caller's sections that she
- * submitted herself, her own record. Prompt 12 widens a teacher's sections to the ones she teaches.
- */
-async function registerRecord(c: Context<AppEnv>, action: Action, ref: RegisterRef): Promise<PermissionRecord> {
-  const bySection: PermissionRecord = { sectionId: ref.sectionId }
-  if (!ref.submittedByStaffId) return bySection
-  const principal = await principalOf(c)
-  if (can(principal, action, bySection)) return bySection
-  return principal.staffId === ref.submittedByStaffId ? { staffId: ref.submittedByStaffId } : bySection
+/** A register's place: its section, date and period, and who submitted it if it was. */
+interface Slot {
+  sectionId: string
+  date: string
+  period: number | null
+  submittedByStaffId?: string | null
 }
 
-/** Checks `action` on a section (403 for a scoped role either way), then 404s a missing one. */
+/**
+ * What a register is for the scope check. Its section, for whole-school roles and a class teacher. For a teacher
+ * outside her class-teacher sections, her own record when the register is hers: one she submitted, or a period she
+ * takes that day (her lesson by the timetable, or her cover; `src/attendance/teaching.ts`). The morning register is
+ * the class teacher's only.
+ */
+async function slotRecord(
+  c: Context<AppEnv>,
+  scope: SchoolScope,
+  action: Action,
+  slot: Slot,
+): Promise<PermissionRecord> {
+  const bySection: PermissionRecord = { sectionId: slot.sectionId }
+  const principal = await principalOf(c)
+  if (can(principal, action, bySection) || !principal.staffId || principal.scope !== 'own_sections') return bySection
+  const mine: PermissionRecord = { staffId: principal.staffId }
+  if (slot.submittedByStaffId && slot.submittedByStaffId === principal.staffId) return mine
+  if (slot.period === null) return bySection
+  if (await takesPeriod(scope, principal.staffId, slot.sectionId, slot.date, slot.period)) return mine
+  // Reading: any period register of a section she teaches (the history lists them).
+  if (action === 'attendance.view' && (await taughtSectionIds(scope, principal.staffId)).includes(slot.sectionId)) {
+    return mine
+  }
+  return bySection
+}
+
+const slotOf = (ref: RegisterRef): Slot => ({
+  sectionId: ref.sectionId,
+  date: ref.date,
+  period: ref.period,
+  submittedByStaffId: ref.submittedByStaffId,
+})
+
+/** Checks `action` on a register slot of a section (403 for a scoped role either way), then 404s a missing section. */
 async function checkSection(
   c: Context<AppEnv>,
   scope: SchoolScope,
   action: Action,
-  sectionId: string,
+  slot: Slot,
 ): Promise<RegisterSectionInfo> {
-  const section = await registerSection(scope, sectionId)
-  await authorize(c, action, { sectionId })
+  const section = await registerSection(scope, slot.sectionId)
+  await authorize(c, action, await slotRecord(c, scope, action, slot))
   if (!section) throw new AppError('not_found', 'No such section.')
   return section
 }
@@ -94,7 +125,7 @@ async function checkRegister(
     await authorize(c, action, { sectionId: null })
     throw new AppError('not_found', 'No such register.')
   }
-  const record = await registerRecord(c, action, ref)
+  const record = await slotRecord(c, scope, action, slotOf(ref))
   await authorize(c, action, state ? { ...record, state: await state(ref) } : record)
   return ref
 }
@@ -117,10 +148,14 @@ async function accountNameOf(c: Context<AppEnv>): Promise<string> {
   return (await findUserById(c.var.deps.db, auditContextOf(c).actorId))?.name ?? ''
 }
 
-async function registerFilter(c: Context<AppEnv>, scope: ListScope): Promise<RegisterFilter> {
+async function registerFilter(c: Context<AppEnv>, db: SchoolScope, scope: ListScope): Promise<RegisterFilter> {
   if ('all' in scope) return { all: true }
   const principal = await principalOf(c)
-  if ('sectionIds' in scope) return { sectionIds: scope.sectionIds, staffId: principal.staffId }
+  if ('sectionIds' in scope) {
+    // Her class-teacher sections, the registers she submitted, and the period registers of sections she teaches.
+    const taught = principal.staffId ? await taughtSectionIds(db, principal.staffId) : []
+    return { sectionIds: scope.sectionIds, staffId: principal.staffId, taughtSectionIds: taught }
+  }
   if ('staffId' in scope) return { sectionIds: [], staffId: scope.staffId }
   // Parents see attendance through their children's days (Prompt 14), not registers.
   return { none: true }
@@ -142,10 +177,14 @@ export function attendanceRoutes() {
         const existing = await registerAt(scope, query.sectionId, query.date, period)
         let section: RegisterSectionInfo | null
         if (existing) {
-          await authorize(c, 'attendance.view', await registerRecord(c, 'attendance.view', existing))
+          await authorize(c, 'attendance.view', await slotRecord(c, scope, 'attendance.view', slotOf(existing)))
           section = await registerSection(scope, query.sectionId)
         } else {
-          section = await checkSection(c, scope, 'attendance.view', query.sectionId)
+          section = await checkSection(c, scope, 'attendance.view', {
+            sectionId: query.sectionId,
+            date: query.date,
+            period,
+          })
         }
         if (!section) throw new AppError('not_found', 'No such section.')
         return openRegister(scope, section, query.date, period, noApprovedLeave)
@@ -156,13 +195,13 @@ export function attendanceRoutes() {
 
   r.get('/attendance/registers', permission('attendance.view'), validate('query', registerListQuery), async (c) => {
     const query = c.req.valid('query')
-    const filter = await registerFilter(c, await authorizeList(c, 'attendance.view'))
-    const page = await readSchool(c, (scope) =>
+    const listScope = await authorizeList(c, 'attendance.view')
+    const page = await readSchool(c, async (scope) =>
       listRegisters(scope, {
         from: query.from,
         to: query.to,
         sectionId: query.sectionId,
-        filter,
+        filter: await registerFilter(c, scope, listScope),
         page: query.page,
         limit: query.limit,
       }),
@@ -191,7 +230,11 @@ export function attendanceRoutes() {
       if (!key) throw new AppError('idempotency_key_required', 'Send an Idempotency-Key with every submission.')
       const accountName = await accountNameOf(c)
       const { register, created } = await withSchoolFor(c, async (scope) => {
-        const section = await checkSection(c, scope, 'attendance.edit', input.sectionId)
+        const section = await checkSection(c, scope, 'attendance.edit', {
+          sectionId: input.sectionId,
+          date: input.date,
+          period: input.period,
+        })
         const actor = await attendanceActor(scope, auditContextOf(c).actorId, accountName)
         const result = await submitRegister(scope, clock, actor, section, input, key)
         if (result.created) {

@@ -78,6 +78,8 @@ export interface MeResponse {
   /** The active role's permissions here (Prompt 6): the app hides what can() refuses; the API enforces it. */
   permissions: MyPermissions
   session: { method: SignInMethod; expiresAt: string; idleExpiresAt: string }
+  /** The server's date in India (YYYY-MM-DD), so a real school's dated records don't trust the device's clock (absent from an older server). */
+  today?: string
 }
 
 /** Results of the sign-in steps. */

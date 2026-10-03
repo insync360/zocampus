@@ -1,4 +1,5 @@
-import { getTodayPeriods, TODAY } from '@/mock'
+import { getTodayPeriods } from '@/mock'
+import { parseISODate } from '@/lib/format'
 import { useSession } from '@/store'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
@@ -28,8 +29,9 @@ function TeacherTodayLoaded() {
   const loader = useTodayRegistersLoader()
   const teacherId = useSession((s) => s.currentUser?.id ?? '')
   // So a register opened after the phone loses the network still opens (and its submission waits on the phone).
-  // The same periods Teacher Today lists (its timetable and clock are the app's), each register for today's date.
-  usePrefetchRegisters(attendanceToday(), getTodayPeriods(teacherId, TODAY), loader.status === 'success')
+  // The same periods Teacher Today lists, for the same day.
+  const today = attendanceToday()
+  usePrefetchRegisters(today, getTodayPeriods(teacherId, parseISODate(today)), loader.status === 'success')
   return (
     <LoadGate loader={loader}>
       <TeacherToday />

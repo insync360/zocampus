@@ -475,6 +475,79 @@ describe('scope', () => {
   })
 })
 
+describe('scope from the timetable (Prompt 12)', () => {
+  // The teacher (class teacher of 1-A) teaches 2-A period 2 on Tuesdays, and covers 2-A period 1 on Wed 23 Sep for the
+  // other teacher. 22 Sep 2026 is a Tuesday.
+  let yearId: string
+  let subjectId: string
+
+  beforeAll(async () => {
+    const a = p.h.a.id
+    const one = async (sql: string) => (await p.h.db.pool.query<{ id: string }>(sql, [a])).rows[0]!.id
+    yearId = await one('SELECT id FROM academic_years WHERE school_id = $1 AND is_current')
+    subjectId = await one('SELECT id FROM subjects WHERE school_id = $1 ORDER BY code LIMIT 1')
+    await p.h.db.pool.query(
+      `INSERT INTO timetable_slots (id, school_id, academic_year_id, section_id, day, period, subject_id, teacher_id)
+       VALUES ('0192f000-0000-7000-8000-00000000b001', $1, $2, $3, 2, 2, $4, $5),
+              ('0192f000-0000-7000-8000-00000000b002', $1, $2, $3, 3, 1, $4, $6)`,
+      [a, yearId, p.sections.other, subjectId, p.staffIds.teacher, p.staffIds.otherTeacher],
+    )
+    await p.h.db.pool.query(
+      `INSERT INTO substitutions (id, school_id, academic_year_id, on_date, section_id, period, subject_id,
+                                  absent_teacher_id, substitute_id, assigned_at)
+       VALUES ('0192f000-0000-7000-8000-00000000b003', $1, $2, '2026-09-23', $3, 1, $4, $5, $6, now())`,
+      [a, yearId, p.sections.other, subjectId, p.staffIds.otherTeacher, p.staffIds.teacher],
+    )
+  })
+
+  const submit = async (who: Parameters<PeopleHarness['as']>[0], date: string, period: number | null) =>
+    (await p.as(who)).post<ApiRegister>(REGISTERS, body(p.sections.other, date, [], period), {
+      headers: { 'idempotency-key': p.key() },
+    })
+
+  it('she marks a period she teaches by the timetable, on its weekday', async () => {
+    expect((await (await p.as('teacher')).get(openUrl(p.sections.other, '2026-09-22', 2))).status).toBe(200)
+    const r = await submit('teacher', '2026-09-22', 2)
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    // She can correct it today only; it's an earlier day, so not here. She can read it.
+    expect((await (await p.as('teacher')).get(`${REGISTERS}/${r.body.id}`)).status).toBe(200)
+  })
+
+  it('not the same period on another weekday, nor another period of that section', async () => {
+    expect((await submit('teacher', '2026-09-24', 2)).status).toBe(403) // a Thursday
+    expect((await submit('teacher', '2026-09-22', 3)).status).toBe(403)
+    expect(await registersAt(p.sections.other, '2026-09-24')).toBe(0)
+  })
+
+  it('she marks a period she covers, only on that date', async () => {
+    expect((await submit('teacher', '2026-09-23', 1)).status).toBe(201)
+    // The same period a week later, without cover: the other teacher's lesson.
+    expect((await submit('teacher', '2026-09-30', 1)).status).toBe(403)
+  })
+
+  it('not her own lesson on a day someone covers it for her', async () => {
+    await p.h.db.pool.query(
+      `INSERT INTO substitutions (id, school_id, academic_year_id, on_date, section_id, period, subject_id,
+                                  absent_teacher_id, substitute_id, assigned_at)
+       VALUES ('0192f000-0000-7000-8000-00000000b004', $1, $2, '2026-09-29', $3, 2, $4, $5, $6, now())`,
+      [p.h.a.id, yearId, p.sections.other, subjectId, p.staffIds.teacher, p.staffIds.otherTeacher],
+    )
+    expect((await submit('teacher', '2026-09-29', 2)).status).toBe(403) // a Tuesday
+  })
+
+  it('the morning register stays with the class teacher', async () => {
+    expect((await submit('teacher', '2026-09-22', null)).status).toBe(403)
+    expect((await (await p.as('teacher')).get(openUrl(p.sections.other, '2026-09-22'))).status).toBe(403)
+  })
+})
+
+describe("the server's date", () => {
+  it("GET /me says what day it is in India, by the server's clock", async () => {
+    const me = await (await p.as('teacher')).get<{ today: string }>('/api/v1/me')
+    expect(me.body.today).toBe('2026-10-02')
+  })
+})
+
 describe('history', () => {
   it("lists the caller's registers newest first, with counts, filtered by section and dates", async () => {
     const teacher = await p.as('teacher')

@@ -21,15 +21,21 @@ export function onRealClock(): boolean {
   return isApiSource() && useSession.getState().school?.subdomain !== DEMO_SCHOOL
 }
 
-/** The date registers are marked for today. */
-export function attendanceToday(): string {
-  return onRealClock() ? istToday() : TODAY_ISO
+/**
+ * The date registers are marked for today. A real school's follows the server's date (`today` on GET /me, kept as a
+ * whole-day offset from this device's date, so a phone whose clock is off by a day, or that stays open past midnight,
+ * still lands on the server's day).
+ */
+export function attendanceToday(now: Date = new Date()): string {
+  if (!onRealClock()) return TODAY_ISO
+  const offset = useSession.getState().serverDayOffset ?? 0
+  return istToday(new Date(now.getTime() + offset * 86_400_000))
 }
 
 /** The first day of the teacher's history: the last 30 school days. */
 export function historyFrom(): string {
   if (!onRealClock()) return HISTORY_DAYS[Math.max(0, HISTORY_DAYS.length - 30)]!
-  const d = new Date(`${istToday()}T00:00:00Z`)
+  const d = new Date(`${attendanceToday()}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() - HISTORY_SPAN_DAYS)
   return d.toISOString().slice(0, 10)
 }

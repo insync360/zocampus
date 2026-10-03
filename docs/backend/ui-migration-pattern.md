@@ -114,13 +114,15 @@ must survive a dropped connection. What later modules can reuse:
   actions are `submitAttendance` and `correctAttendance` (the mock side runs the old store actions).
 
 - **Today for real schools:** the UI's clock is the mock's (10 September 2026). Attendance uses
-  `attendanceToday()` (`src/data/attendance/today.ts`): the real IST date in an API session for any school but the
-  demo, so a real school's registers carry the real date. Other modules writing dated records should do the same.
+  `attendanceToday()` (`src/data/attendance/today.ts`): the server's IST date (`today` on `GET /me`, kept as a
+  day offset) in an API session for any school but the demo, so a real school's registers carry the real date.
+  Teacher Today's periods and the timetable's "today" use it too. Other modules writing dated records should do the same.
 
 Known gaps after Prompt 13:
 
-- A teacher marks her class-teacher sections (and reads and corrects registers she submitted elsewhere) until Prompt 12
-  widens her scope to the sections she teaches, so in an API session Priya's P7 9-B and P8 8-A show "Class not found".
+- A teacher marks her class-teacher sections and, by the timetable, the periods she takes that day (lessons and cover);
+  MarkAttendance lists the roster the API gives with the register (`getRegisterStudents`), since a taught section's
+  students aren't among her people.
 - `/staff/attendance` → My classes lists her sections' registers plus the ones she submitted; the mock also listed the
   other teachers' registers in 9-B and 8-A.
 - The history's registers carry the time they were marked; the mock's history had none ("—").

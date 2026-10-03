@@ -70,6 +70,13 @@ export function openFrom(o: ApiOpenRegister, bridge: Bridge, knownStudentApp: Re
     detail: o.register ? detailFrom(o.register, bridge, appOf) : null,
     morning: o.morning ? Object.fromEntries(o.morning.marks.map((m) => [appOf(m.studentId), m.status])) : null,
     leave,
+    roster: o.roster.map((s, i) => ({
+      id: appOf(s.id),
+      admissionNo: s.admissionNo,
+      firstName: s.firstName,
+      lastName: s.lastName ?? '',
+      rollNo: s.rollNo ?? i + 1,
+    })),
     ids,
   }
 }

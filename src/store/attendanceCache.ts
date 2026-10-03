@@ -42,6 +42,15 @@ export interface PendingRegister {
   markedBy: string
 }
 
+/** A register's roster as the API listed it (roll order), with app ids. */
+export interface RosterStudent {
+  id: string
+  admissionNo: string
+  firstName: string
+  lastName: string
+  rollNo: number
+}
+
 export interface LeaveNote {
   reason: string
   note?: string
@@ -60,6 +69,8 @@ export interface AttendanceCacheState {
   opened: Record<string, 'ready' | 'missing'>
   /** "<student app id>|<date>" → approved leave the API reported. */
   leave: Record<string, LeaveNote>
+  /** Slot → the roster the API gave for it (opened registers). */
+  rosters: Record<string, RosterStudent[]>
   pending: Record<string, PendingRegister>
   ids: {
     /** Section app id → API id. */
@@ -80,6 +91,7 @@ export interface AttendanceCacheState {
     detail: RegisterDetail | null
     morning: Record<string, MarkStatus> | null
     leave: Record<string, LeaveNote>
+    roster: RosterStudent[]
     ids: Partial<AttendanceCacheState['ids']>
   }) => void
   setOpened: (slot: string, state: 'ready' | 'missing') => void
@@ -97,6 +109,7 @@ const empty = () => ({
   range: null,
   opened: {},
   leave: {},
+  rosters: {},
   pending: {},
   ids: { section: {}, student: {}, studentApp: {} },
 })
@@ -132,7 +145,7 @@ export const useAttendanceCache = create<AttendanceCacheState>()((set) => ({
       registers: register ? { ...s.registers, [slot]: register } : s.registers,
       details: { ...s.details, [slot]: detail },
     })),
-  ingestOpen: ({ slot, morningSlot, register, detail, morning, leave, ids }) =>
+  ingestOpen: ({ slot, morningSlot, register, detail, morning, leave, roster, ids }) =>
     set((s) => {
       const registers = { ...s.registers }
       const details = { ...s.details }
@@ -149,6 +162,7 @@ export const useAttendanceCache = create<AttendanceCacheState>()((set) => ({
         details,
         opened: { ...s.opened, [slot]: 'ready' as const },
         leave: { ...s.leave, ...leave },
+        rosters: { ...s.rosters, [slot]: roster },
         ids: mergeIds(s.ids, ids),
       }
     }),

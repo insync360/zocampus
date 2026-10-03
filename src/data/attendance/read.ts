@@ -4,7 +4,7 @@
 // working) and any other school gets the cache's honest "nothing".
 import { registerCounts, type MarkStatus } from '@shared/attendance'
 import type { AttendanceCorrection, AttendanceRecord } from '@/mock/types'
-import { slotKey, useAttendanceCache, type AttendanceCacheState, type CachedRegister, type LeaveNote, type PendingRegister } from '@/store/attendanceCache'
+import { slotKey, useAttendanceCache, type AttendanceCacheState, type CachedRegister, type LeaveNote, type PendingRegister, type RosterStudent } from '@/store/attendanceCache'
 
 const cache = () => useAttendanceCache.getState()
 
@@ -118,6 +118,11 @@ export function cachedRegisterSummaries(sectionIds: string[], fromDate: string):
       markedByName: r.markedByName,
     }))
     .sort((a, b) => b.date.localeCompare(a.date) || a.sectionId.localeCompare(b.sectionId) || (b.period ?? 0) - (a.period ?? 0))
+}
+
+/** The roster the API gave for an opened register, or undefined when it wasn't opened here. */
+export function cachedRegisterRoster(sectionId: string, date: string, period?: number): RosterStudent[] | undefined {
+  return cache().rosters[slotKey(sectionId, date, period)]
 }
 
 /** Approved leave the API reported for a student on a date (Prompt 14 fills the API's side). */

@@ -274,14 +274,20 @@ export async function getRegister(scope: SchoolScope, id: string): Promise<ApiRe
 }
 
 /** What a list may show: the whole school, or some sections plus the registers a staff member submitted. */
-export type RegisterFilter = { all: true } | { sectionIds: readonly string[]; staffId: string | null } | { none: true }
+export type RegisterFilter =
+  | { all: true }
+  | { sectionIds: readonly string[]; staffId: string | null; taughtSectionIds?: readonly string[] }
+  | { none: true }
 
 function filterCondition(filter: RegisterFilter): SQL {
   if ('all' in filter) return sql`true`
   if ('none' in filter) return sql`false`
   const bySection = filter.sectionIds.length ? sql`r.section_id = ANY(${uuidArray(filter.sectionIds)})` : sql`false`
   const byStaff = filter.staffId ? sql`r.submitted_by_staff_id = ${filter.staffId}` : sql`false`
-  return sql`(${bySection} OR ${byStaff})`
+  const taught = filter.taughtSectionIds?.length
+    ? sql`(r.period IS NOT NULL AND r.section_id = ANY(${uuidArray(filter.taughtSectionIds)}))`
+    : sql`false`
+  return sql`(${bySection} OR ${byStaff} OR ${taught})`
 }
 
 export interface RegisterListOptions {

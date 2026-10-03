@@ -14,6 +14,7 @@ import { loadOnboardingFixture } from './leak/onboarding-fixture'
 import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { seedId } from '../../db/seed/ids'
+import { takesPeriod } from '../../attendance/teaching'
 import { placeholderFilesDir, writePlaceholderFiles } from '../../db/seed/placeholder-files'
 import { fixedClock } from '../../lib/clock'
 import { isUuid } from '../../lib/uuid'
@@ -465,6 +466,23 @@ describe('placeholder document files (development)', () => {
 
 // Last in the file: it adds a seed run to Aarambh's audit log, which the reset tests above count.
 describe('attendance on a re-seed (Prompt 13)', () => {
+  it("Priya takes her P2, P3, P6, P7 and P8 on Thursday 10 Sep by the seeded timetable, and nobody else's", async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const priya = seedId('aarambh', 'staff:stf-priya')
+    const section = (key: string) => seedId('aarambh', `section:2026-27:${key}`)
+    await withSchool(app(), schoolId, async (scope) => {
+      const takes = (key: string, period: number) => takesPeriod(scope, priya, section(key), '2026-09-10', period)
+      expect(await takes('sec-9b', 2)).toBe(true)
+      expect(await takes('sec-8a', 3)).toBe(true)
+      expect(await takes('sec-10a', 6)).toBe(true)
+      expect(await takes('sec-9b', 7)).toBe(true)
+      expect(await takes('sec-8a', 8)).toBe(true)
+      expect(await takes('sec-9b', 1)).toBe(false)
+      expect(await takes('sec-6b', 7)).toBe(false)
+      expect(await takesPeriod(scope, priya, section('sec-9b'), '2026-09-11', 7)).toBe(false) // a Friday
+    })
+  })
+
   it('a re-seed keeps a mark a correction changed (the correction row and the mark still agree)', async () => {
     const schoolId = schoolIdFor('aarambh')
     const registerId = seedId('aarambh', 'attendance-register:sec-10a:2026-09-10:day')

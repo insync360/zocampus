@@ -418,3 +418,19 @@ describe('corrections and the mock session', () => {
     expect(Object.keys(useAttendanceCache.getState().registers)).toHaveLength(0)
   })
 })
+
+describe("a real school's today", () => {
+  it("follows the server's date from /me (a phone a day behind, or open past midnight), the demo keeps 10 Sep", async () => {
+    const { dayOffsetFrom } = await import('@/store/session')
+    const { attendanceToday } = await import('@/data/attendance/today')
+    // The phone thinks it's 2 Oct (IST); the server says 3 Oct.
+    expect(dayOffsetFrom('2026-10-03', new Date('2026-10-02T10:00:00Z'))).toBe(1)
+    expect(dayOffsetFrom(undefined)).toBe(0)
+    signInServer('pilot-one')
+    useSession.setState({ serverDayOffset: 1 })
+    expect(attendanceToday(new Date('2026-10-02T10:00:00Z'))).toBe('2026-10-03')
+    signInServer('aarambh')
+    expect(attendanceToday(new Date('2026-10-02T10:00:00Z'))).toBe(TODAY_ISO)
+    useSession.setState({ serverDayOffset: 0 })
+  })
+})

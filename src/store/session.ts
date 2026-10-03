@@ -119,6 +119,16 @@ export function defaultLanguageFor(user: CurrentUser): UiLanguage {
 
 const ALL_MODULES = Object.fromEntries(MODULE_KEYS.map((k) => [k, true])) as Record<ModuleKey, boolean>
 
+const DAY_MS = 86_400_000
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000
+
+/** Whole days from this device's date in India to the server's (0 when the server didn't say). */
+export function dayOffsetFrom(serverToday: string | undefined, now: Date = new Date()): number {
+  if (!serverToday || !/^\d{4}-\d{2}-\d{2}$/.test(serverToday)) return 0
+  const deviceToday = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)
+  return Math.round((Date.parse(`${serverToday}T00:00:00Z`) - Date.parse(`${deviceToday}T00:00:00Z`)) / DAY_MS)
+}
+
 /** Where the session came from: the dev role switcher (mock) or a real sign-in (server). */
 export type SessionSource = 'mock' | 'server'
 
@@ -130,6 +140,11 @@ interface SessionState {
   school: { name: string; subdomain: string } | null
   /** Server sessions: the active role's permissions from /api/v1/me (Prompt 6), read again on every load. */
   permissions: MyPermissions | null
+  /**
+   * Server sessions: whole days between the server's date in India and this device's (from /api/v1/me's `today`), so
+   * a real school's "today" follows the server even when the phone's clock is wrong (src/data/attendance/today.ts).
+   */
+  serverDayOffset: number
   currentRole: AppRole | null
   currentUser: CurrentUser | null
   /** Parents: which child the screens show. */
@@ -162,6 +177,7 @@ export const useSession = create<SessionState>()(
       serverRoles: [],
       school: null,
       permissions: null,
+      serverDayOffset: 0,
       currentRole: null,
       currentUser: null,
       selectedChildId: null,
@@ -197,6 +213,7 @@ export const useSession = create<SessionState>()(
           serverRoles: me.roles.map((r) => r.role),
           school: me.school,
           permissions: me.permissions ?? null,
+          serverDayOffset: dayOffsetFrom(me.today),
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
           // Keep the child the parent was looking at across a reload.
@@ -216,12 +233,13 @@ export const useSession = create<SessionState>()(
     {
       name: 'school-os-session',
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ source, serverRole, serverRoles, school, permissions, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear }) => ({
+      partialize: ({ source, serverRole, serverRoles, school, permissions, serverDayOffset, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear }) => ({
         source,
         serverRole,
         serverRoles,
         school,
         permissions,
+        serverDayOffset,
         currentRole,
         currentUser,
         selectedChildId,

@@ -31,6 +31,7 @@ import {
   cachedPending,
   cachedPeriodRegister,
   cachedRegisterRecords,
+  cachedRegisterRoster,
   cachedRegisterSummaries,
   marksKnown,
   rangeLoaded,
@@ -728,6 +729,35 @@ export function getRegisterRecords(sectionId: string, date: string, period?: num
   if (api() && (marksKnown(sectionId, date, period) || !demoFallback())) return cachedRegisterRecords(sectionId, date, period)
   const ids = new Set(getStudentsBySection(sectionId).map((s) => s.id))
   return new Map(live().attendance.filter((r) => r.date === date && r.period === period && ids.has(r.studentId)).map((r) => [r.studentId, r]))
+}
+
+/**
+ * The students on a register, in roll order. In an API session, the roster the API gave when the register was opened
+ * (a teacher's taught or covered section isn't among her people), with the people cache's record where it has one;
+ * otherwise the section's students.
+ */
+export function getRegisterStudents(sectionId: string, date: string, period?: number): Student[] {
+  const roster = api() ? cachedRegisterRoster(sectionId, date, period) : undefined
+  if (!roster) return getStudentsBySection(sectionId)
+  return roster.map(
+    (r) =>
+      getStudent(r.id) ?? {
+        id: r.id,
+        admissionNo: r.admissionNo,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        sectionId,
+        rollNo: r.rollNo,
+        dob: '',
+        gender: 'O' as Student['gender'], // not shown on a register; the API's roster doesn't carry it
+        house: '',
+        guardianIds: [],
+        siblingIds: [],
+        apaarId: '',
+        attendancePct: 0,
+        feeStatus: 'due' as const,
+      },
+  )
 }
 
 /** A submission saved on this phone and not yet sent (API session, offline), if any. */
