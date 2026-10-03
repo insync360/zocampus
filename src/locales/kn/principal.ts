@@ -77,6 +77,8 @@ const kn: Translation<typeof en> = {
   // Send circular panel
   'circular.title': 'ಸುತ್ತೋಲೆ ಕಳುಹಿಸಿ',
   'circular.description': 'ತಕ್ಷಣ ಆ್ಯಪ್‌ನಲ್ಲಿ ಮತ್ತು WhatsApp ನಲ್ಲಿ ಹೋಗುತ್ತದೆ.',
+  'circular.cost': 'WhatsApp: ಸುಮಾರು {cost}. ಆ್ಯಪ್ ಉಚಿತ.',
+  'circular.costFree': 'ಉಚಿತ: ಇದು ಆ್ಯಪ್‌ನಲ್ಲಿ ಮಾತ್ರ ಹೋಗುತ್ತದೆ.',
   'circular.to': 'ಯಾರಿಗೆ',
   'circular.titleLabel': 'ಶೀರ್ಷಿಕೆ',
   'circular.titlePlaceholder': 'ಉದಾ. ಗಣೇಶ ಚತುರ್ಥಿಗಾಗಿ ಸೋಮವಾರ ಶಾಲೆಗೆ ರಜೆ',

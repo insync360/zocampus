@@ -34,8 +34,8 @@
 --    financial year opens its series at 1); a restrictive policy keeps a series that starts anywhere but 1 to the demo,
 --    a sandbox or a draft school (continuing a series loaded with the school's records). Never deleted (0011): a reset
 --    leaves the counters alone.
--- 8. reset_training_sandbox (as 0017 left it) also deletes the sandbox's payments, receipts, cancellations, closings
---    and deposits, under the same bypass. (0018 may also replace it; the main session reconciles at merge.)
+-- 8. reset_training_sandbox (as 0018 left it: 0017's fees plus the circulars) also deletes the sandbox's payments,
+--    receipts, cancellations, closings and deposits, right after the ledger, under the same purge bypass.
 SET LOCAL ROLE migrator;
 
 -- ── 1. Payments ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -285,8 +285,9 @@ GRANT INSERT ON number_series TO app_user;
 GRANT UPDATE (next_value) ON number_series TO app_user;
 
 -- ── 8. The training sandbox's reset deletes the counter's records too ───────────────────────────────────────────────
--- As in 0017, with the receipts' cancellations, the receipts, the deposits, the closings and the payments deleted
--- after the ledger (which names the payments) and before the accounts (which the payments name). number_series stays.
+-- 0018's function unchanged, plus the receipts' cancellations, the receipts, the deposits, the closings and the payments
+-- deleted after the ledger (which names the payments) and before the accounts (which the payments name).
+-- number_series stays.
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
   p_school_id uuid, p_platform_user_id uuid, p_request_id text, p_people jsonb, p_now timestamptz
@@ -325,13 +326,18 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('notifications', n);
   DELETE FROM push_subscriptions WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('push_subscriptions', n);
+  -- 0018: circulars name the guardians and staff deleted below (their recipients first).
+  DELETE FROM circular_recipients WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circular_recipients', n);
+  DELETE FROM circulars WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circulars', n);
 
-  -- Fees (0017, 0019) refer to the students, the import batches and the year: the ledger first, deleted wholesale
-  -- under the documented bypass (this is a training sandbox, whose fee data is not real money), then the counter's
-  -- records, then what they refer to.
+  -- Fees (0017) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
+  -- documented bypass (this is a training sandbox, whose fee data is not real money), then what it refers to.
   PERFORM set_config('app.ledger_purge', p_school_id::text, true);
   DELETE FROM ledger_entries WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ledger_entries', n);
+  -- The counter's records (0019), under the same purge: what the ledger names, before the accounts they name.
   DELETE FROM fee_receipt_cancellations WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_receipt_cancellations', n);
   DELETE FROM fee_receipts WHERE school_id = p_school_id;
@@ -359,7 +365,6 @@ BEGIN
   DELETE FROM concession_rules WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('concession_rules', n);
   PERFORM set_config('app.ledger_purge', '', true);
-
 
   -- Import history goes with the people it created (0010): a batch whose records are deleted here must never be
   -- undone afterwards, so the batch itself goes too.

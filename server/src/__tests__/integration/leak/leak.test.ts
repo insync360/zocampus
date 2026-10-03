@@ -10,6 +10,7 @@ import { loadSchool } from '../../../db/seed/load'
 import { syntheticSchool } from '../../../db/seed/synthetic'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadAuthFixture } from './auth-fixture'
+import { loadCircularsFixture } from './circulars-fixture'
 import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
@@ -38,6 +39,9 @@ const KNOWN_SCHOOL_TABLES = [
   'attendance_registers',
   'audit_log',
   'bell_periods',
+  'calendar_events',
+  'circular_recipients',
+  'circulars',
   'classes',
   'bank_deposits',
   'concession_rules',
@@ -114,6 +118,8 @@ beforeAll(async () => {
   await loadFeesFixture(app, b.schoolId)
   await loadMessagingFixture(db.pool, a.schoolId)
   await loadMessagingFixture(db.pool, b.schoolId)
+  await loadCircularsFixture(db.pool, a.schoolId)
+  await loadCircularsFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

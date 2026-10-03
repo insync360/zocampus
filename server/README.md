@@ -1311,6 +1311,65 @@ DKIM, DMARC).
   forward only). Locally, the logging stub's sends can be acknowledged with a stub signature (`X-Stub-Signature`,
   `providers.ts LogCallbackVerifier`).
 
+## Circulars, templates and the calendar (Prompt 22; PRD COM-1, COM-7)
+
+Contract: `shared/circulars.ts`. Code: `src/circulars/` (audience resolution, the send and dispatch, the estimate,
+stats and inboxes, attachments, templates, the calendar), `src/routes/circulars.ts`, `src/routes/calendar.ts`,
+`src/auth/circular-accounts.ts` (the identity-table reads), migration 0018.
+
+| Endpoint (`/api/v1`)                                         | Who                                                      | What                                                                                                                                      |
+| ------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /circulars/estimate`                                   | `communication.circulars.manage`                         | who an audience reaches now (`recipients`, `inApp`), the paid messages that would go by channel, and the billed estimate (writes nothing) |
+| `GET /circulars/channels`                                    | `communication.circulars.manage`                         | the school's paid channels `{ whatsapp, sms }` (Compose's switches start from them)                                                       |
+| `POST /circulars/attachments`                                | `communication.circulars.manage`                         | 201 a signed PUT link for `schools/<school>/circulars/<upload>/<name>` (PDF, JPG, PNG, ≤ 10 MB)                                           |
+| `POST /circulars`                                            | `communication.circulars.manage`                         | 201 send now, or schedule with `scheduledFor` (audited `circular.sent` / `circular.scheduled`)                                            |
+| `GET /circulars`, `GET /circulars/:id`                       | `communication.view`, whole-school only                  | the console's list (scheduled first, then sent) with delivered, read, failed, paid counts and billed paise                                |
+| `GET /circulars/:id/recipients`                              | `communication.view`, whole-school only                  | who it went to, each read, delivered, failed or resent                                                                                    |
+| `POST /circulars/:id/send-now`, `POST /circulars/:id/cancel` | `communication.circulars.manage`                         | a scheduled circular, sent now or cancelled (audited; 409 once it went or was cancelled)                                                  |
+| `POST /circulars/:id/resend`                                 | `communication.circulars.manage`                         | SMS the recipients it reached on no channel, in a new `message_log` batch (audited `circular.resent`; 409 when nobody is waiting)         |
+| `GET /circulars/inbox`                                       | `communication.view`                                     | the caller's own circulars and unread count: a parent's (by their account's phone), or a staff member's notices                           |
+| `POST /circulars/:id/read`                                   | `communication.view`                                     | the caller opened it: their copy and its bell item are read (404 when it isn't in their inbox)                                            |
+| `GET /circulars/:id/attachment`                              | `communication.view`                                     | a 5-minute signed download link, for the console (whole-school roles) or a recipient only; anyone else gets the same 404 as a missing one |
+| `GET /templates`, `PUT /templates/:key`                      | view: whole-school; edit: `communication.templates.edit` | the school's templates in EN/HI/KN; saving keeps every English variable in each language (audited `message_template.update`)              |
+| `GET /calendar?from&to`                                      | anyone signed in at the school                           | the calendar's events and the school's holidays (the one holiday list) overlapping the range                                              |
+| `POST /calendar/events`                                      | `communication.calendar.edit`                            | 201 an event, or a holiday into the holiday list; with `notify`, a circular to the parents it is for, in the same transaction             |
+
+- **Audience.** Resolved when a circular goes (a scheduled one at its time): every guardian of an active student
+  enrolled this year in the matching sections, **one copy per guardian** (a parent of 10-A and 6-B gets one "All
+  parents" circular, listing both children; guardian records sharing a phone are one person), every staff member who
+  hasn't left, or each number of a custom list (a guardian's own number is that guardian). Routes are refused (`409
+module_unavailable`): transport isn't on the API yet.
+- **Sending.** The request (or the scheduled job) writes the recipients, a bell item `notice.circular` (dedupe
+  `circular:<id>`) for everyone with an account, and enqueues `circular-send`, all in one transaction. The job hands
+  the paid messages (WhatsApp for guardians on it, else SMS when chosen, and only on channels the school has switched
+  on; the platform's `circular` template in each person's language) to the **gateway in batches of 500, all in the
+  circular's `message_log` batch**, claiming each recipient once just before its batch goes
+  (`paid_dispatched_at`; a batch the gateway refuses before sending is given back, so the job's retry sends it), then
+  pushes the bell items through Prompt 15's sender and marks the circular settled (`dispatch_settled_at`). "Resend to
+  failed" waits (409) until the send and any earlier resend have settled, so nobody whose message is on its way is
+  texted again. A circular settles only when no claimed batch is still with the gateway (`paid_handed_at`; an
+  overlapping run settles it when done); a send or resend that failed with nothing left to retry it is settled at once,
+  and one stopped for good (no retry left, or a run that crashed mid-batch) counts as settled an hour on; a resend
+  never texts anyone whose message a run claimed within that hour and may still be sending. Without a running queue the request dispatches after its commit; scheduling then refuses with 503 (it
+  would never fire). The demo school's scheduled circulars wait for "Send now" (its clock is the mock's). A scheduled
+  circular whose audience no longer exists at its time is cancelled (logged), not retried.
+- **Figures.** Read: the person opened it in the app (a staff member also by opening its bell item). Delivered: read,
+  in their app (an account), or a paid message the provider took (`message_log` in the circular's batches, matched by
+  the number's HMAC, not reported failed by a callback). Failed: neither, though a paid message was meant for them (a
+  real delivery failure, which "Resend to failed" retries). Not reachable: no app account and no WhatsApp or SMS for
+  them (not chosen, switched off for the school, or no number); reported apart, never resent. The billed figure is the batches' `billed_paise`.
+- **Cost estimate.** `MessageGateway.estimate` runs the dispatch's own plan without sending (channels, test mode,
+  staging, the cap against the month's spend and live holds, each message's quote plus the school's markup), so it is
+  what the send bills while the quotes hold (`circulars.test.ts` checks it against the logged billing).
+- **Visibility.** A parent's inbox has only circulars they were a recipient of, never a staff notice; a staff member's
+  only the staff notices sent to them; the console's list and figures need a whole-school role.
+- **Templates.** "Translate": a circular from a template keeps `template_id` and `template_vars`; the inbox carries the
+  template's Hindi and Kannada text, which the app fills for the family (`getCircularTranslation`).
+- **Calendar.** Holidays are read from `holidays` (0008; HR's list, which attendance skips): the calendar keeps no copy,
+  and a holiday added in Communication → Calendar joins that list.
+- **Jobs.** `circular-send` (`{ circularId }`: a scheduled circular at its time, or a sent one's dispatch) and
+  `circular-resend` (`{ circularId, batchId }`, each recipient claimed once).
+
 ## Seed: the demo school
 
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,

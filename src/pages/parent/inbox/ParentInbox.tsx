@@ -3,6 +3,9 @@ import { useT } from '@/i18n'
 import { fullName, getChildrenOf, getInboxFor, getQueriesFor, sectionLabel } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
+import { LoadGate } from '@/data/LoadGate'
+import { combineLoaders } from '@/data/loader'
+import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
 import { CircularsTab } from './CircularsTab'
 import { MessagesTab } from './MessagesTab'
 import { CalendarTab } from './CalendarTab'
@@ -14,9 +17,19 @@ type Tab = (typeof TABS)[number]
 
 /**
  * /parent/inbox: Circulars | Messages | Calendar | Gallery | My queries. ?tab= picks the tab;
- * ?to=<staffId> opens that teacher's thread; ?date=YYYY-MM-DD opens the calendar on that day.
+ * ?to=<staffId> opens that teacher's thread; ?date=YYYY-MM-DD opens the calendar on that day; ?id= opens a circular.
+ * Prompt 22: the circulars and the calendar come from the API in a real session.
  */
 export default function ParentInbox() {
+  const loader = combineLoaders(useInboxLoader(), useCalendarLoader())
+  return (
+    <LoadGate loader={loader}>
+      <ParentInboxPage />
+    </LoadGate>
+  )
+}
+
+function ParentInboxPage() {
   const t = useT('parentInbox')
   useLiveData()
   const navigate = useNavigate()

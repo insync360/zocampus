@@ -36,15 +36,17 @@ import {
   TODAY_ISO,
   type AttendanceStatus,
 } from '@/mock'
-import { useDataStore, useLiveData, useSession } from '@/store'
+import { useLiveData, useSession } from '@/store'
 import { useT, type Key } from '@/i18n'
 import { Avatar, EmptyState, PageHeader, StatTileLight, StatusDot, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
 import { LoadGate } from '@/data/LoadGate'
+import { combineLoaders } from '@/data/loader'
+import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
+import { useCommsActions } from '@/data/comms/actions'
 import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
-import { combineLoaders } from '@/data/loader'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { attendanceToday } from '@/data/attendance/today'
 import { BusPanel } from './BusPanel'
@@ -81,9 +83,15 @@ interface FeedItem {
 /** /parent: the selected child's day. Everything follows the child switcher in the sidebar. */
 export default function ParentHomePage() {
   // Prompt 14: the child's attendance (today's tile and the term's percentage) and leave from the API. Prompt 17: the
-  // child's fee account (the fees tile and the pay button) from the ledger.
+  // child's fee account (the fees tile and the pay button) from the ledger. Prompt 22: the latest circular and the
+  // week strip's events.
   const childId = useSelectedChildId()
-  const loader = combineLoaders(useChildAttendanceLoader(childId), useChildFeeAccountLoader(childId))
+  const loader = combineLoaders(
+    useChildAttendanceLoader(childId),
+    useChildFeeAccountLoader(childId),
+    useInboxLoader(),
+    useCalendarLoader(),
+  )
   return (
     <LoadGate loader={loader}>
       <ParentHome />
@@ -100,7 +108,7 @@ function ParentHome() {
   const selectedId = useSession((s) => s.selectedChildId)
   // Transport lives in the Operations module: with it switched off in Settings, the bus tile and panel go too.
   const busOn = useSession((s) => s.activeModules.ops)
-  const markAnnouncementRead = useDataStore((s) => s.markAnnouncementRead)
+  const { markAnnouncementRead } = useCommsActions()
   const [busOpen, setBusOpen] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
 
@@ -173,7 +181,7 @@ function ParentHome() {
       subtitle: `${t('home.feed.from', { name: notice.sentBy })}${notice.unread ? ` · ${t('home.feed.unread')}` : ''}`,
       time: formatDateTime(notice.sentAt, TODAY_ISO),
       to: '/parent/inbox',
-      onOpen: () => markAnnouncementRead(notice.id),
+      onOpen: () => void markAnnouncementRead(notice.id).catch(() => undefined),
     })
   }
 

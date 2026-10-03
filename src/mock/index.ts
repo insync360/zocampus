@@ -40,6 +40,20 @@ import {
 } from '@/data/attendance/read'
 import { attendanceToday } from '@/data/attendance/today'
 import {
+  cachedEventMeta,
+  cachedEvents,
+  cachedHolidays,
+  cachedInbox,
+  cachedInboxItem,
+  cachedRecipients,
+  cachedScheduled,
+  cachedSent,
+  cachedStats,
+  cachedTemplates,
+  commsLoaded,
+} from '@/data/comms/read'
+import { apiIdOf as peopleApiIdOf } from '@/data/people/read'
+import {
   cachedCorrections as cachedOfficeCorrections,
   cachedDailyAttendance,
   cachedDailyRecord,
@@ -122,7 +136,7 @@ export { ASK_AI_SUGGESTIONS, expensesThisMonth } from './data/principal'
 import { coScholasticGrades, CO_SCHOLASTIC_AREAS, termRemarks } from './data/reportCards'
 export { CO_SCHOLASTIC_AREAS, CO_SCHOLASTIC_SCALE, TERMS } from './data/reportCards'
 import { COMM_TEMPLATES, ptmTakenBy, QUERY_TEAM } from './data/communication'
-import type { ConsolePtm, MessageTemplate } from './types'
+import type { ConsolePtm, MessageTemplate, ScheduledCircular } from './types'
 export { COMPOSE_VARIABLES, MESSAGE_RATES, QUERY_TEAM } from './data/communication'
 // #endregion track-staff imports and exports
 // #region track-console imports and exports
@@ -455,8 +469,19 @@ export function getPendingApprovals(): PendingApproval[] {
 // ── Inbox and notifications ───────────────────────────────────────────────────
 type RoleKey = 'parent' | 'teacher' | 'principal' | 'staff' | 'admin' | 'accountant'
 
-/** Announcements a role receives, newest first. Parents don't see staff-only notices. */
+/**
+ * Announcements a role receives, newest first. Parents don't see staff-only notices. Prompt 22: in an API session a
+ * parent's are their own inbox from the API (only circulars addressed to them), and everyone else's are the school's
+ * sent circulars (the console's); the demo school falls back to the mock until they load, any other school never does.
+ */
 export function getInbox(role: RoleKey): Announcement[] {
+  if (api()) {
+    const loaded = commsLoaded()
+    if (role !== 'admin' && role !== 'accountant') {
+      // A parent's circulars, or a staff member's own notices.
+      if (loaded.inbox || !demoFallback()) return cachedInbox()
+    } else if (loaded.console || !demoFallback()) return cachedSent()
+  }
   return live()
     .announcements.filter((a) => role !== 'parent' || a.audience !== 'All staff')
     .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
@@ -469,7 +494,7 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -631,6 +656,11 @@ export function isForStudent(a: Announcement, s: Student): boolean {
 
 /** Notices for one child's parents, newest first. */
 export function getInboxFor(studentId: string): Announcement[] {
+  // Prompt 22: the API says which of the parent's children each circular is for.
+  if (api() && (commsLoaded().inbox || !demoFallback())) {
+    const apiId = peopleApiIdOf(studentId) ?? studentId
+    return cachedInbox().filter((a) => a.studentIds.includes(apiId))
+  }
   const s = getStudent(studentId)
   return s ? getInbox('parent').filter((a) => isForStudent(a, s)) : []
 }
@@ -644,7 +674,9 @@ import { formatDate as i18nFormatDate, formatINR as i18nFormatINR, parseISODate 
  */
 export function getCircularTranslation(a: Announcement, lang: 'hi' | 'kn', studentId: string): string | undefined {
   if (!a.templateId) return undefined
-  const template = getTemplates().find((t) => t.id === a.templateId)
+  // Prompt 22: in an API session the inbox carries the template's Hindi and Kannada text with the circular.
+  const fromApi = api() ? cachedInboxItem(a.id)?.translations : undefined
+  const template = fromApi ? { bodies: { en: a.body, ...fromApi } } : api() ? undefined : getTemplates().find((t) => t.id === a.templateId)
   const s = getStudent(studentId)
   if (!template || !s) return undefined
   const next = getFeeAccount(studentId)?.instalments.find((i) => i.status !== 'paid')
@@ -687,6 +719,10 @@ export function getStudentLeaves(studentId: string): StudentLeaveRequest[] {
  * holiday added in Communication → Calendar this session. The fixture calendar's holidays are the same days as HR's list.
  */
 export function getHoliday(iso: string): string | undefined {
+  // Prompt 22: in an API session the school's one holiday list comes from the API (the calendar's load).
+  if (api() && (commsLoaded().calendar || !demoFallback())) {
+    return cachedHolidays().find((h) => h.date <= iso && iso <= (h.endDate ?? h.date))?.name
+  }
   return findHoliday(iso)?.name ?? live().extraEvents.find((e) => e.type === 'holiday' && e.date <= iso && iso <= (e.endDate ?? e.date))?.title
 }
 
@@ -1384,17 +1420,23 @@ export function getReportCard(studentId: string, examId: string) {
  * date order. getEventsOn, getUpcomingEvents and getHoliday read it, so parents and staff see console events too.
  */
 export function getCalendarEvents(): CalendarEvent[] {
+  // Prompt 22: the API's events plus the school's holidays (one list), in date order.
+  if (api() && (commsLoaded().calendar || !demoFallback())) return [...cachedEvents()].sort((a, b) => a.date.localeCompare(b.date))
   return [...calendarEvents, ...live().extraEvents].sort((a, b) => a.date.localeCompare(b.date))
 }
 
 /** Who an event is for. Console events keep the audience chosen when they were added; fixture events are for the whole school. */
-export const getEventAudience = (eventId: string) => live().eventAudiences[eventId] ?? 'Whole school'
+export const getEventAudience = (eventId: string) =>
+  (api() ? cachedEventMeta(eventId)?.audience : undefined) ?? live().eventAudiences[eventId] ?? 'Whole school'
 
 /** Added in the console this session. */
-export const isConsoleEvent = (eventId: string) => live().extraEvents.some((e) => e.id === eventId)
+export const isConsoleEvent = (eventId: string) =>
+  api() ? Boolean(cachedEventMeta(eventId)?.addedHere) : live().extraEvents.some((e) => e.id === eventId)
 
 /** 2026-27 holidays on HR's list (Karnataka), June to March, that aren't on the school calendar yet. */
 export function getHolidaysToImport() {
+  // Prompt 22: the API's calendar reads the holiday list itself, so there is nothing to import.
+  if (api()) return []
   const events = getCalendarEvents()
   return getHolidays().filter(
     (h) => h.date >= '2026-06-01' && h.date <= '2027-03-31' && !holidayNames[h.date] && !events.some((e) => e.type === 'holiday' && e.date <= h.date && h.date <= (e.endDate ?? e.date)),
@@ -1475,10 +1517,16 @@ export interface CircularStatsView {
   whatsapp: number
   sms: number
   cost?: number
+  /** Prompt 22: messages (or a resend) still on their way: the figures are moving and a resend waits. */
+  settling?: boolean
+  /** Prompt 22: nothing could reach them (no app; WhatsApp and SMS off for them). Not counted as failed. */
+  unreachable?: number
 }
 
 /** A circular's figures. Delivered and read come from the announcement; circulars sent before the console are sized from their audience. */
 export function getCircularStats(announcementId: string): CircularStatsView | undefined {
+  // Prompt 22: the API's figures (delivered from message_log and the app, read when opened).
+  if (api() && (commsLoaded().console || !demoFallback())) return cachedStats(announcementId)
   const a = live().announcements.find((x) => x.id === announcementId)
   if (!a) return undefined
   const meta = live().circularStats[announcementId]
@@ -1499,7 +1547,8 @@ export function getCircularStats(announcementId: string): CircularStatsView | un
   }
 }
 
-export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent'
+/** unreachable (Prompt 22): no app account and no WhatsApp or SMS for them; not a delivery failure. */
+export type RecipientStatus = 'read' | 'delivered' | 'failed' | 'resent' | 'unreachable'
 
 export interface CircularRecipient {
   id: string
@@ -1530,6 +1579,7 @@ function unitHash(s: string) {
  * (lists show sample sections; totals show the whole audience). Custom lists aren't kept.
  */
 export function getCircularRecipients(announcementId: string): CircularRecipient[] {
+  if (api() && (commsLoaded().console || !demoFallback())) return cachedRecipients(announcementId) ?? []
   const a = live().announcements.find((x) => x.id === announcementId)
   const st = getCircularStats(announcementId)
   if (!a || !st || !st.recipients || /^Custom list/.test(a.audience)) return []
@@ -1563,7 +1613,47 @@ export function getCircularRecipients(announcementId: string): CircularRecipient
 }
 
 /** Message templates with this session's edits applied. */
+/** The console's sent circulars, newest first (the Sent tab). */
+export function getSentCirculars(): Announcement[] {
+  if (api() && (commsLoaded().console || !demoFallback())) return cachedSent()
+  return [...live().announcements].sort((a, b) => b.sentAt.localeCompare(a.sentAt))
+}
+
+/** Circulars waiting for their time (the Sent tab's first rows). */
+export function getScheduledCirculars(): ScheduledCircular[] {
+  if (api() && (commsLoaded().console || !demoFallback())) return cachedScheduled()
+  return live().scheduledCirculars
+}
+
+/** Whether a circular's attachment is a stored file the reader can download (API sessions; the mock previews it). */
+export function circularHasFile(id: string): boolean {
+  if (!api()) return false
+  return Boolean(cachedInboxItem(id)?.hasFile ?? cachedSent().find((a) => a.id === id)?.hasFile)
+}
+
+/** The sections a circular can go to (Compose, Send circular): this year's, highest class first. */
+export function getCircularSections(): { id: string; className: string; sectionName: string }[] {
+  const byClass = (a: { className: string; sectionName: string }, b: { className: string; sectionName: string }) =>
+    (Number(b.className) || 0) - (Number(a.className) || 0) || a.sectionName.localeCompare(b.sectionName)
+  if (api()) {
+    const people = usePeopleCache.getState()
+    if (people.loaded.sections || !demoFallback()) {
+      return Object.values(people.sections)
+        .map((s) => ({ id: s.id, className: s.className, sectionName: s.sectionName }))
+        .sort(byClass)
+    }
+  }
+  return schoolSections.map((s) => ({ id: s.id, className: s.className, sectionName: s.sectionName })).sort(byClass)
+}
+
+/** The classes a circular can go to, highest first. */
+export function getCircularClasses(): string[] {
+  return [...new Set(getCircularSections().map((s) => s.className))]
+}
+
 export function getTemplates(): MessageTemplate[] {
+  // Prompt 22: the school's own templates from the API.
+  if (api() && (commsLoaded().templates || !demoFallback())) return cachedTemplates()
   const edits = live().templateEdits
   return COMM_TEMPLATES.map((t) => (edits[t.id] ? { ...t, ...edits[t.id] } : t))
 }

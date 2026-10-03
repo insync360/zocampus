@@ -77,6 +77,8 @@ const hi: Translation<typeof en> = {
   // Send circular panel
   'circular.title': 'परिपत्र भेजें',
   'circular.description': 'ऐप और WhatsApp पर तुरंत भेजा जाता है।',
+  'circular.cost': 'WhatsApp: लगभग {cost}। ऐप मुफ़्त है।',
+  'circular.costFree': 'मुफ़्त: यह केवल ऐप में जाता है।',
   'circular.to': 'किसे',
   'circular.titleLabel': 'शीर्षक',
   'circular.titlePlaceholder': 'जैसे, गणेश चतुर्थी के लिए सोमवार को स्कूल बंद रहेगा',

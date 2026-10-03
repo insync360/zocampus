@@ -169,6 +169,34 @@ parents again" and "Sync from device" are still the mock's (a real school's sync
   (`weeklyPlanFor`, matched to a real school's subjects by code), the fixed bell schedule rows of the parent and Me
   grids, and the admin staff profile's and principal People's period counts outside a loaded timetable.
 
+## Circulars, templates and the calendar (Prompt 22)
+
+`src/data/comms/*` and `src/store/commsCache.ts`:
+
+- **Selectors keep their names** and read the comms cache in an API session: `getInbox` / `getInboxFor` (a parent's
+  own inbox from `GET /circulars/inbox`; the children each circular is for are the API's ids, matched through the
+  people cache), `getCircularStats` / `getCircularRecipients` (the console's figures), `getTemplates`,
+  `getCircularTranslation` (the inbox carries the template's Hindi and Kannada text), `getCalendarEvents` /
+  `getEventsOn` / `getHoliday` / `getEventAudience` / `isConsoleEvent`. New: `getSentCirculars`,
+  `getScheduledCirculars`, `getCircularSections` / `getCircularClasses` (the API's sections), `circularHasFile`. The
+  demo school falls back to the mock until each loads; any other school never does.
+- **One holiday list.** In an API session `getHoliday` (attendance, the timetable, the parent's calendar) reads the
+  school's holidays from the calendar's load, so `getHolidaysToImport` is empty. HR → Holidays (`getHolidays`,
+  `findHoliday`, `saveHoliday`) is still the mock's until HR moves (Prompt 28).
+- **Loaders.** `useCalendarLoader` and a parent's `useInboxLoader` run in the shell without holding up the page (the
+  unread counts on the sidebar and bottom tabs, every screen's holidays); `useConsoleCommsLoader` gates
+  /admin/communication; the inbox refreshes every minute. The demo school's seeded calendar events keep the mock's ids
+  (same date, type and title), because the PTM booking, still on the mock, keys its PTM by them.
+- **Actions** (`useCommsActions`): `sendCircular`, `scheduleCircular`, `sendScheduledNow`, `cancelScheduled`,
+  `resendToFailed`, `saveTemplate`, `markAnnouncementRead`, `attachmentLink`, and `addCalendarEvent` (the store's
+  `addCalendarEvents` plus its optional notice in one call: the API adds the event and sends the circular in one
+  transaction). The API gets the exact audience (`audienceSpecOf`, or Compose's own: a section by class and name, a
+  custom list's numbers) and the attachment is uploaded to its signed link first. Compose's live count and cost come from
+  `POST /circulars/estimate` (`useCircularEstimate`); the Route audience is hidden in an API session (no route data).
+
+Known gaps after Prompt 22: PTM invites (`PtmTab`) and the exam cell's results notice (`CreateExamPanel`) still post
+through the mock store, so in an API session they don't reach the API's inboxes (Prompts 23 and 25); PTMs set up in the
+console aren't on the API's calendar; HR's holiday edits stay on the mock.
 ## Fees setup (Prompt 16)
 
 The Structure tab of `/admin/fees` is the first fee screen on the API (`src/data/fees/*`, `src/store/feesCache.ts`):

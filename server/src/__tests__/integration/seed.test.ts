@@ -113,7 +113,7 @@ describe('db:seed', () => {
     const counts = await tableCounts(result.schoolId)
     expect(counts).toMatchObject(AARAMBH_COUNTS)
     expect(counts.staff_documents).toBe(aarambh.staffDocuments.length)
-  })
+  }, 30_000) // the whole demo school, now with its fees and circulars: seconds on a busy machine
 
   it('maps the mock faithfully (the Sharma family, Priya, money in paise, E.164 phones)', async () => {
     const schoolId = schoolIdFor('aarambh')

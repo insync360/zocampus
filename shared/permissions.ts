@@ -76,6 +76,12 @@ export const FIXED_ACTIONS = {
   'attendance.leave.decide': ['teacher'],
   // Staff check-in and out (Prompt 14, ATT-6): anyone on the staff checks themselves in (their own record only).
   'attendance.checkin': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  // Circulars (Prompt 22, COM-1): the office (Communication → Compose) and the principal (Send circular) send them,
+  // see their delivery and read figures, and resend to the failed ones. Templates and the school calendar (COM-7) are
+  // edited by the same two. All also need the school's Communication edit.
+  'communication.circulars.manage': ['admin', 'principal'],
+  'communication.templates.edit': ['admin', 'principal'],
+  'communication.calendar.edit': ['admin', 'principal'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -88,6 +94,9 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'timetable.edit': 'academics.edit',
   'attendance.leave.apply': 'attendance.view',
   'attendance.leave.decide': 'attendance.edit',
+  'communication.circulars.manage': 'communication.edit',
+  'communication.templates.edit': 'communication.edit',
+  'communication.calendar.edit': 'communication.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

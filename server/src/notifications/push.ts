@@ -34,6 +34,8 @@ export interface PushDeps {
 /** The message_log purpose of each kind of notification that is pushed. A kind without one is in-app only. */
 const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.absent': 'absent_alert',
+  // Prompt 22: a circular's bell item goes to the person's devices too.
+  'notice.circular': 'circular',
 }
 
 export type PushOutcome = {

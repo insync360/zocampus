@@ -3,7 +3,8 @@
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
 //   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
-//                                                   notifications and push (Prompt 15), and the modules
+//                                                   notifications and push (Prompt 15), and the modules (circulars
+//                                                   and the calendar: Prompt 22)
 //   /api/platform/*                                 platform console API: the team's sign-in and the console (Prompt 7)
 //   /api/webhooks/messaging/:provider               messaging providers' delivery callbacks, signature-checked (Prompt 21)
 //   /api/dev/*                                      development and tests only: the code outbox
@@ -21,6 +22,8 @@ import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
 import { attendanceOfficeRoutes } from './routes/attendance-office'
 import { auditRoutes } from './routes/audit'
+import { calendarRoutes } from './routes/calendar'
+import { circularRoutes } from './routes/circulars'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
@@ -121,6 +124,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', attendanceLeaveRoutes())
   v1.route('/', staffAttendanceRoutes())
   v1.route('/', timetableRoutes())
+  // Prompt 22: circulars, message templates and the school calendar (shared/circulars.ts).
+  v1.route('/', circularRoutes())
+  v1.route('/', calendarRoutes())
   // Prompt 16: fee setup, fee accounts and the ledger (shared/fee-setup.ts).
   v1.route('/', feeRoutes())
   v1.route('/', feeCounterRoutes())

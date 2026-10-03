@@ -21,6 +21,8 @@ The logging stub (`LogTransport`) writes the message to the server log with the 
 4. **Monthly cap,** for paid school messages (SMS and WhatsApp). Sign-in codes, reset codes and invites are exempt and never billed.
 5. **Send,** then write one `message_log` row per message.
 
+`MessageGateway.estimate` (Prompt 22) runs steps 1 to 4 without sending or writing, so the console's cost estimate for a circular is exactly what its dispatch bills while the quotes hold. Circulars go as purpose `circular` (the platform's `circular` template), in one `message_log` batch per circular (and one per "Resend to failed"), which the delivered figures are read back from.
+
 ## Billing
 
 ```
