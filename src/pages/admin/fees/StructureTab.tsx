@@ -89,7 +89,7 @@ function StructureTabView() {
   const [saving, setSaving] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   // `tried` shows the inline errors once Save has been pressed.
-  const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ index: number; name: string; amount: string; frequency: FeeFrequency; tried?: boolean; adding?: boolean } | null>(null)
   const [editingRoute, setEditingRoute] = useState<{ routeId: string; amount: string; tried?: boolean } | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
   const [planDraft, setPlanDraft] = useState<{ rows: PlanRow[]; tried?: boolean } | null>(null)
@@ -99,7 +99,9 @@ function StructureTabView() {
   const heads = setup?.heads ?? []
   const rows: HeadRow[] = heads.map((h, index) => ({ ...h, index }))
   // "Add head": a new row at the end, edited in place like the others.
-  const adding = editing !== null && editing.index === heads.length
+  // An explicit flag, not the index: a refetch that adds a head must never turn the new row into an edit of it.
+  const adding = editing?.adding === true
+  const isEditingRow = (h: HeadRow) => editing !== null && (editing.adding ? h.index === heads.length : !adding && editing.index === h.index)
   if (adding) rows.push({ name: '', amount: 0, frequency: 'termly', index: heads.length })
   const total = heads.reduce((s, h) => s + h.amount, 0)
   const plan = getFeeInstalmentPlan(className)
@@ -117,7 +119,7 @@ function StructureTabView() {
     }
     setSaving(true)
     try {
-      if (editing.index === heads.length) {
+      if (editing.adding) {
         await setFeeHeads(className, [...heads, { name: editing.name.trim(), amount, frequency: editing.frequency }])
         toast.success('Fee head added', { description: `Class ${className} · ${editing.name.trim()} · ${formatINR(amount)} a year` })
       } else {
@@ -222,7 +224,7 @@ function StructureTabView() {
       accessor: (h) => h.name,
       hideable: false,
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <div className="flex flex-col gap-0.5">
             <Input
               aria-label="Head name"
@@ -248,7 +250,7 @@ function StructureTabView() {
       align: 'right',
       accessor: (h) => h.amount,
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <div className="flex flex-col items-end gap-0.5">
             <Input
               aria-label="Annual amount"
@@ -270,7 +272,7 @@ function StructureTabView() {
       header: 'Frequency',
       accessor: (h) => FREQUENCY_LABEL[h.frequency],
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <Select value={editing.frequency} onValueChange={(v) => setEditing({ ...editing, frequency: v as FeeFrequency })}>
             <SelectTrigger size="sm" aria-label="Frequency" className="w-48 bg-paper">
               <SelectValue />
@@ -300,7 +302,7 @@ function StructureTabView() {
       hideable: false,
       width: '150px',
       cell: (h) =>
-        editing?.index === h.index ? (
+        editing && isEditingRow(h) ? (
           <span className="inline-flex gap-1">
             <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
               Cancel
@@ -402,6 +404,7 @@ function StructureTabView() {
           onValueChange={(v) => {
             setClassName(v)
             setEditing(null)
+            setPlanDraft(null)
           }}
         >
           <SelectTrigger aria-label="Class" className="w-44 bg-paper font-semibold">
@@ -467,7 +470,7 @@ function StructureTabView() {
                 size="sm"
                 className="self-start"
                 disabled={editing !== null}
-                onClick={() => setEditing({ index: heads.length, name: '', amount: '', frequency: 'termly' })}
+                onClick={() => setEditing({ index: heads.length, name: '', amount: '', frequency: 'termly', adding: true })}
               >
                 <Plus />
                 Add head
