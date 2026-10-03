@@ -1,6 +1,6 @@
 // The go-live checklist and the handover sign-off (Prompt 11; PRD PLAT-6). The platform team ticks each item (every
 // tick audited); then the school's admin signs off in the app, which records the date and the signer, moves the school
-// Handover → Live and sets the billing start date. Migration 0010 mirrors the items (a CHECK and sign_off_handover,
+// Handover → Live and sets the billing start date. Migration 0011 mirrors the items (a CHECK and sign_off_handover,
 // which re-checks everything under the school's row lock); a test compares the two.
 import type { SchoolRole } from './auth'
 import type { LifecycleState } from './lifecycle'

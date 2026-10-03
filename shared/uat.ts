@@ -3,7 +3,7 @@
 // Test mode: a school in UAT or Handover, and every training sandbox (PLAT-7), is "in test mode". Then:
 //   - the outbound message gateway (server/src/messaging) delivers only to the school's UAT whitelist and records
 //     everything else as "suppressed (UAT)" in message_log;
-//   - the payment gateway is forced into test mode (effectivePaymentMode; migration 0010 mirrors it in the generated
+//   - the payment gateway is forced into test mode (effectivePaymentMode; migration 0011 mirrors it in the generated
 //     column schools.payment_mode_effective, so the database can't disagree);
 //   - every user of the school sees a "Test mode" banner (GET /api/v1/school → testMode).
 // Handover is included on purpose: real messages and real payments start only once the school is Live (spec §5,
@@ -34,7 +34,7 @@ export const TEST_MODE_LABEL: Record<TestMode, string> = {
 export const MESSAGE_CHANNELS = ['sms', 'whatsapp', 'email', 'push'] as const
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number]
 
-/** What a message is for (message_log.purpose; migration 0010 mirrors the list). */
+/** What a message is for (message_log.purpose; migration 0011 mirrors the list). */
 export const MESSAGE_PURPOSES = ['sign_in_code', 'reset_code', 'invite', 'test_message'] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

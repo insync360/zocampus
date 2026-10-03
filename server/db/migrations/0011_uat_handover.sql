@@ -1,6 +1,6 @@
--- 0010: UAT, the training sandbox and the handover (Prompt 11; PRD PLAT-3, PLAT-6, PLAT-7, COM-5).
--- Forward-only: never edit this file once merged; add a new numbered migration instead. (0009 is reserved by the
--- imports branch; the main session renumbers at merge if needed.)
+-- 0011: UAT, the training sandbox and the handover (Prompt 11; PRD PLAT-3, PLAT-6, PLAT-7, COM-5).
+-- Forward-only: never edit this file once merged; add a new numbered migration instead. (After 0009_platform_enrolment
+-- and 0010_imports.)
 --
 -- 1. schools gets:
 --    - is_training / training_of: a training sandbox and the school it trains for (one per school). Set only by

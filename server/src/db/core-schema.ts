@@ -63,7 +63,7 @@ export const schools = pgTable('schools', {
     .$type<{ phones: string[]; emails: string[] }>()
     .notNull()
     .default({ phones: [], emails: [] }),
-  // UAT, training and handover (migration 0010). Set only through SECURITY DEFINER functions, except payment_mode
+  // UAT, training and handover (migration 0011). Set only through SECURITY DEFINER functions, except payment_mode
   // (platform_app); payment_mode_effective is computed by the database (shared/uat.ts effectivePaymentMode).
   isTraining: boolean('is_training').notNull().default(false),
   trainingOf: uuid('training_of'),

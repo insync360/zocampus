@@ -1,5 +1,5 @@
 // The handover on the school's side (Prompt 11; PRD PLAT-6): the school's admin and principal see the go-live
-// checklist the platform team ticks; the admin alone signs off. The sign-off is sign_off_handover (migration 0010,
+// checklist the platform team ticks; the admin alone signs off. The sign-off is sign_off_handover (migration 0011,
 // SECURITY DEFINER, app_user, this transaction's school only), which re-checks everything under the school's row lock:
 // an enabled admin of this school, Handover, the whole checklist ticked, not yet signed. It records the date and the
 // signer and moves the school to Live through the same lifecycle move as transition_school, which sets the go-live

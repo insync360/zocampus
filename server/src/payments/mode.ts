@@ -1,5 +1,5 @@
 // The payment gateway's mode for a school (Prompt 11; PLAT-3). Prompt 18's gateway integration must take its mode from
-// here, never from the configured schools.payment_mode: the database computes payment_mode_effective (migration 0010)
+// here, never from the configured schools.payment_mode: the database computes payment_mode_effective (migration 0011)
 // from the configured mode, the lifecycle state and the training flag, so UAT, Handover, every earlier state and every
 // training sandbox are in test mode whatever the platform configured (shared/uat.ts effectivePaymentMode mirrors it).
 import { sql } from 'drizzle-orm'

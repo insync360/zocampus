@@ -1,5 +1,5 @@
 // The go-live checklist on the platform side (Prompt 11; PRD PLAT-6): the platform team ticks each item through
-// set_handover_item (migration 0010: an enabled owner, UAT or Handover only, never after the sign-off; each change
+// set_handover_item (migration 0011: an enabled owner, UAT or Handover only, never after the sign-off; each change
 // audited in platform_audit). The school admin's sign-off is the school's own route (src/settings/handover.ts).
 import { sql } from 'drizzle-orm'
 import { checklistComplete, type HandoverItem, type HandoverView } from '@shared/handover'

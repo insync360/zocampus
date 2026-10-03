@@ -111,7 +111,7 @@ export function checkTransition(from: LifecycleState, to: LifecycleState, facts:
   if (facts.isDemo && to === 'offboarded') {
     return { ok: false, code: 'blocked', reasons: ["The demo school is permanent: it can't be offboarded."] }
   }
-  // A training sandbox is never billed and never goes live (migration 0010 refuses it too: LC005).
+  // A training sandbox is never billed and never goes live (migration 0011 refuses it too: LC005).
   if (facts.isTraining && (to === 'handover' || to === 'live')) {
     return { ok: false, code: 'blocked', reasons: ['A training sandbox never goes live.'] }
   }

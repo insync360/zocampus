@@ -2,7 +2,7 @@
 // <subdomain>-training with the school's settings and structure and generated fake people; "Reset" replaces its people
 // with new fake ones. Used to train staff who join mid-year.
 //
-// One platform_app transaction each, through SECURITY DEFINER functions (migration 0010): create_training_sandbox
+// One platform_app transaction each, through SECURITY DEFINER functions (migration 0011): create_training_sandbox
 // (which creates the school through create_school, copies the settings, marks it as a sandbox and loads the people)
 // and reset_training_sandbox (which refuses any school that isn't a sandbox). The sandbox is then moved Draft → Setup
 // through transition_school with the console's own checks (a sandbox needs no plan: it is never billed), so the
