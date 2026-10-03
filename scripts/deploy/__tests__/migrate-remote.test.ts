@@ -157,6 +157,20 @@ function setup({ migrateExit = 0, waitForRotation = false }: { migrateExit?: num
   return { dir, bin }
 }
 
+/** A free 127.0.0.1 port, asked of the OS (port 0) in a child process because run() is synchronous. */
+function freePort(): string {
+  const result = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})',
+    ],
+    { encoding: 'utf8' },
+  )
+  expect(result.stdout, result.stderr).toMatch(/^\d+$/)
+  return result.stdout
+}
+
 function run(
   { dir, bin }: { dir: string; bin: string },
   args: string[],
@@ -186,6 +200,9 @@ function run(
       // Nor a developer's local URLs.
       DATABASE_URL: 'postgres://app_user:app_user_dev@localhost:5432/school_os',
       MIGRATION_DATABASE_URL: 'postgres://school_os:school_os_dev@localhost:5432/school_os',
+      // A port the OS just handed out, not the script's default scan from 15432: parallel test runs (other worktrees)
+      // would otherwise pick the same port between the script's free check and the fake tunnel listening on it.
+      LOCAL_PORT: freePort(),
       ...env,
     },
   })
