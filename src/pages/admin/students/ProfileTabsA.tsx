@@ -29,6 +29,7 @@ import {
   type Student,
 } from '@/mock'
 import { useDataStore, useLiveData } from '@/store'
+import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { Avatar, DataTable, EmptyState, SectionCard, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -234,7 +235,8 @@ export function GuardiansTab({ student }: { student: Student }) {
 }
 
 function GuardianEditPanel({ guardian, onClose }: { guardian: Guardian | null; onClose: () => void }) {
-  const updateGuardian = useDataStore((s) => s.updateGuardian)
+  const { updateGuardian } = usePeopleActions()
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<Guardian | null>(guardian)
   const [submitted, setSubmitted] = useState(false)
   useEffect(() => {
@@ -247,13 +249,22 @@ function GuardianEditPanel({ guardian, onClose }: { guardian: Guardian | null; o
   const digits = form.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')
   const errors = {
     name: form.name.trim() ? '' : "Enter the guardian's name.",
-    phone: digits.length === 10 ? '' : 'Enter a 10-digit mobile number.',
+    // A role without guardian_phones sees no number: it may leave it blank (it stays as it is).
+    phone: digits.length === 10 || (!guardian?.phone && !form.phone) ? '' : 'Enter a 10-digit mobile number.',
     email: !form.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) ? '' : 'Enter a valid email or leave it blank.',
   }
-  function save() {
+  async function save() {
     setSubmitted(true)
-    if (!form || Object.values(errors).some(Boolean)) return
-    updateGuardian(form.id, { name: form.name.trim(), relation: form.relation, phone: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`, email: form.email?.trim() || undefined, language: form.language, hasWhatsApp: form.hasWhatsApp })
+    if (!form || Object.values(errors).some(Boolean) || saving) return
+    setSaving(true)
+    try {
+      await updateGuardian(form.id, { name: form.name.trim(), relation: form.relation, phone: digits ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : form.phone, email: form.email?.trim() || undefined, language: form.language, hasWhatsApp: form.hasWhatsApp })
+    } catch (error) {
+      toast.error('Guardian details not saved', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
     onClose()
     toast.success('Guardian details saved', { description: form.name.trim() })
   }
@@ -269,7 +280,9 @@ function GuardianEditPanel({ guardian, onClose }: { guardian: Guardian | null; o
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save}>Save changes</Button>
+          <Button onClick={save} disabled={saving}>
+            Save changes
+          </Button>
         </>
       }
     >

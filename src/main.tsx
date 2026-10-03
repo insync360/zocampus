@@ -8,6 +8,8 @@ import { registerServiceWorker } from '@/lib/pwa'
 import { rememberSchoolParam } from '@/lib/api'
 import { isDevMode } from '@/lib/dev'
 import { refreshServerSession, useSession } from '@/store'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { clearCachesOnSessionChange, queryClient } from '@/data/queryClient'
 import App from './App'
 import { ErrorBoundary, Toaster } from '@/components/app'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -18,18 +20,22 @@ if (import.meta.env.PROD) registerServiceWorker()
 // Sign-in (Prompt 5): locally ?school= picks the school for this tab; then ask the API who is signed in. A demo
 // session from the dev role switcher is left alone in development.
 rememberSchoolParam()
+// Prompt 9: loaded data belongs to one person in one school; a sign-out or role switch clears it.
+clearCachesOnSessionChange()
 if (!(isDevMode() && useSession.getState().source === 'mock')) void refreshServerSession()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <TooltipProvider>
-        {/* Last line of defence for screens outside the shell (role switcher, print pages, styleguide). */}
-        <ErrorBoundary homeHref="/">
-          <App />
-        </ErrorBoundary>
-        <Toaster />
-      </TooltipProvider>
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <TooltipProvider>
+          {/* Last line of defence for screens outside the shell (role switcher, print pages, styleguide). */}
+          <ErrorBoundary homeHref="/">
+            <App />
+          </ErrorBoundary>
+          <Toaster />
+        </TooltipProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   </StrictMode>,
 )

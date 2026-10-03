@@ -8,6 +8,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import type { Database } from '../pool'
 import { withPlatform, withSchool, type PlatformDatabase, type SchoolTx } from '../school-scope'
 import * as t from '../core-schema'
+import { studentDocuments, studentHealth, studentNotes } from '../people-schema'
 import { staffInvites, userRoles } from '../auth-schema'
 import { fieldPermissions, rolePermissions } from '../permissions-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
@@ -319,6 +320,90 @@ export async function loadSchool(
       )
       .onConflictDoUpdate({ target: t.enrolments.id, set: incoming(t.enrolments, ['sectionId', 'rollNo', 'startsOn']) })
 
+    // The student file (Prompt 9). Notes and documents have their own keys; a health record is one per student.
+    if (data.studentNotes.length) {
+      await tx
+        .insert(studentNotes)
+        .values(
+          data.studentNotes.map((n) => ({
+            id: id('student-note', n.key),
+            schoolId,
+            studentId: id('student', n.studentKey),
+            noteDate: n.date,
+            kind: n.kind,
+            category: n.category,
+            body: n.text,
+            createdBy: null,
+            byName: n.by,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: studentNotes.id,
+          set: incoming(studentNotes, ['noteDate', 'kind', 'category', 'body', 'byName']),
+        })
+    }
+    if (data.studentHealth.length) {
+      await tx
+        .insert(studentHealth)
+        .values(
+          data.studentHealth.map((h) => ({
+            schoolId,
+            studentId: id('student', h.studentKey),
+            bloodGroup: h.bloodGroup,
+            allergies: h.allergies,
+            measurements: h.measurements,
+            emergencyName: h.emergencyContact.name || null,
+            emergencyRelation: h.emergencyContact.relation || null,
+            emergencyPhone: h.emergencyContact.phone ? toE164(h.emergencyContact.phone) : null,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [studentHealth.schoolId, studentHealth.studentId],
+          set: incoming(studentHealth, [
+            'bloodGroup',
+            'allergies',
+            'measurements',
+            'emergencyName',
+            'emergencyRelation',
+            'emergencyPhone',
+          ]),
+        })
+    }
+    if (data.studentDocuments.length) {
+      await tx
+        .insert(studentDocuments)
+        .values(
+          data.studentDocuments.map((d) => {
+            const docId = id('student-document', d.key)
+            const studentId = id('student', d.studentKey)
+            const isImage = /\.(jpe?g|png)$/i.test(d.fileName)
+            return {
+              id: docId,
+              schoolId,
+              studentId,
+              docType: d.name,
+              fileName: d.fileName,
+              // The demo has no real files; the key is where an upload would live in the private bucket.
+              fileKey: d.uploadedOn ? `schools/${schoolId}/students/${studentId}/${docId}/${d.fileName}` : null,
+              contentType: d.uploadedOn ? (isImage ? 'image/jpeg' : 'application/pdf') : null,
+              maskedValue: d.masked ?? null,
+              uploadedAt: d.uploadedOn ? new Date(`${d.uploadedOn}T10:00:00+05:30`) : null,
+            }
+          }),
+        )
+        .onConflictDoUpdate({
+          target: studentDocuments.id,
+          set: incoming(studentDocuments, [
+            'docType',
+            'fileName',
+            'fileKey',
+            'contentType',
+            'maskedValue',
+            'uploadedAt',
+          ]),
+        })
+    }
+
     const counts = await countRows(tx)
     // Append-only: every load leaves its own entry.
     await tx.insert(t.auditLog).values({
@@ -346,6 +431,9 @@ const RESET_ORDER = [
   // users are linked again after a reset.
   staffInvites,
   userRoles,
+  studentNotes,
+  studentHealth,
+  studentDocuments,
   t.enrolments,
   t.studentGuardians,
   t.students,

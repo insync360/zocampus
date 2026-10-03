@@ -71,6 +71,13 @@ const schema = z
     TRUSTED_PROXY_HOPS: optional(z.coerce.number().int().min(0).max(5)),
     // Key for the HMAC that turns client IPs into rate-limit and idempotency keys. Required in production.
     IP_HASH_SECRET: optional(z.string()),
+    // Documents (Prompt 9; src/storage): "s3" (staging, production: the private bucket FILES_BUCKET in AWS_REGION) or
+    // "local" (development and tests: files on disk under FILES_DIR, default the system temp directory). Unset: s3
+    // when FILES_BUCKET is set, else local outside production, and none in production (uploads and downloads answer
+    // 503 until the bucket is configured, rather than the server refusing to start).
+    FILE_STORE: optional(z.enum(['local', 's3'])),
+    FILES_BUCKET: optional(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be an S3 bucket name')),
+    FILES_DIR: optional(z.string()),
   })
   // Sign-in (Prompt 5): AUTH_SECRET, AUTH_SECRET_PREVIOUS, SCHOOL_BASE_DOMAIN, in their own module.
   .extend(authEnvSchema.shape)
@@ -91,7 +98,13 @@ const schema = z
         if (v[name] === 'migrator') problem(name, 'must not be the migration role')
       }
     }
+    const fileStore = fileStoreKind(v)
+    if (fileStore === 's3') {
+      if (v.FILES_BUCKET === undefined) problem('FILES_BUCKET', 'is required with FILE_STORE=s3')
+      if (v.AWS_REGION === undefined) problem('AWS_REGION', 'is required with FILE_STORE=s3')
+    }
     if (v.NODE_ENV !== 'production') return
+    if (fileStore === 'local') problem('FILE_STORE', 'must be s3 in production (local files are for development)')
     if (v.TRUSTED_PROXY_HOPS === undefined) problem('TRUSTED_PROXY_HOPS', 'is required in production (2 on AWS)')
     if (v.IP_HASH_SECRET === undefined) problem('IP_HASH_SECRET', 'is required in production')
     else if (Buffer.byteLength(v.IP_HASH_SECRET) < 32) problem('IP_HASH_SECRET', 'must be at least 32 bytes')
@@ -121,6 +134,8 @@ export interface Config {
   ipHashSecret: string
   /** Sign-in (src/auth/config.ts). */
   auth: AuthConfig
+  /** Where documents are stored (src/storage). */
+  files: { kind: 's3'; bucket: string; region: string } | { kind: 'local'; dir: string | undefined } | { kind: 'none' }
   /** Problems that don't stop the server, logged at startup (e.g. DATABASE_URL ignored with DB_AUTH=iam). */
   warnings: string[]
 }
@@ -147,8 +162,24 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustedProxyHops: v.TRUSTED_PROXY_HOPS ?? 0,
     ipHashSecret: v.IP_HASH_SECRET ?? DEV_IP_HASH_SECRET,
     auth: toAuthConfig(v, v.NODE_ENV),
+    files: fileSettings(v),
     warnings: configWarnings(v),
   }
+}
+
+type FileEnv = { FILE_STORE?: 'local' | 's3'; FILES_BUCKET?: string; NODE_ENV: string }
+
+function fileStoreKind(v: FileEnv): 'local' | 's3' | 'none' {
+  if (v.FILE_STORE) return v.FILE_STORE
+  if (v.FILES_BUCKET !== undefined) return 's3'
+  return v.NODE_ENV === 'production' ? 'none' : 'local'
+}
+
+function fileSettings(v: z.output<typeof schema>): Config['files'] {
+  const kind = fileStoreKind(v)
+  if (kind === 's3') return { kind, bucket: v.FILES_BUCKET!, region: v.AWS_REGION! }
+  if (kind === 'local') return { kind, dir: v.FILES_DIR }
+  return { kind }
 }
 
 function databaseSettings(v: z.output<typeof schema>): Pick<Config, 'database' | 'platformDatabase'> {

@@ -21,6 +21,11 @@ import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { healthRoutes } from './routes/health'
 import { peopleRoutes } from './routes/people'
+import { staffRoutes } from './routes/staff'
+import { studentFileRoutes } from './routes/student-file'
+import { studentRoutes } from './routes/students'
+import { LOCAL_FILES_PATH, LocalFileStore } from './storage/local'
+import { MAX_DOCUMENT_BYTES } from '@shared/people'
 import { platformAuthRoutes } from './routes/platform-auth'
 import { settingsRoutes } from './routes/settings'
 
@@ -43,16 +48,18 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   app.use('*', reviewedMiddleware('requestLog', requestLog()))
   app.use('*', reviewedMiddleware('securityHeaders', securityHeaders()))
   app.use('/api/*', reviewedMiddleware('cors', corsForOrigins(deps.config.appOrigins)))
+  const tooLarge = () => {
+    throw new AppError('payload_too_large', 'The request body is too large.')
+  }
+  const apiBodyLimit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge })
+  // The local file store's upload link (development and tests only) takes a document, like S3 would.
+  const devUploadLimit = bodyLimit({ maxSize: MAX_DOCUMENT_BYTES, onError: tooLarge })
+  const isDevUpload = (path: string, method: string) =>
+    deps.files instanceof LocalFileStore && method === 'PUT' && path.startsWith(`${LOCAL_FILES_PATH}/`)
   app.use(
     '/api/*',
-    reviewedMiddleware(
-      'bodyLimit',
-      bodyLimit({
-        maxSize: MAX_BODY_BYTES,
-        onError: () => {
-          throw new AppError('payload_too_large', 'The request body is too large.')
-        },
-      }),
+    reviewedMiddleware('bodyLimit', (c, next) =>
+      isDevUpload(c.req.path, c.req.method) ? devUploadLimit(c, next) : apiBodyLimit(c, next),
     ),
   )
 
@@ -72,9 +79,13 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', settingsRoutes())
   v1.route('/', auditRoutes())
   v1.route('/', peopleRoutes())
+  // Prompt 9: students, guardians, enrolments, the student file, staff (shared/people.ts).
+  v1.route('/', studentRoutes())
+  v1.route('/', studentFileRoutes())
+  v1.route('/', staffRoutes())
   platform.route('/', platformAuthRoutes())
   // Development and tests only (the outbox exists only outside production).
-  if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox))
+  if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })
   app.route('/api/v1', v1)
   app.route('/api/platform', platform)

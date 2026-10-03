@@ -1,0 +1,48 @@
+// The app's one TanStack Query client (Prompt 9). Loaders use it to fetch; mutations invalidate its queries so the
+// screens refresh. When the person, role or school changes (sign-in, sign-out, a role switch), the query cache and the
+// people cache are cleared, so nobody sees the previous session's records.
+import { QueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/lib/api'
+import { usePeopleCache } from '@/store/peopleCache'
+import { useSession } from '@/store/session'
+
+/** Retry a failed load once, but never a refusal (4xx): asking again gets the same answer. */
+export function shouldRetry(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
+  return failureCount < 1
+}
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Screens share loads within half a minute; a mutation invalidates what it changed straight away.
+      staleTime: 30_000,
+      retry: shouldRetry,
+      refetchOnWindowFocus: false,
+    },
+    mutations: { retry: false },
+  },
+})
+
+/** Who the cached data belongs to. */
+export function sessionIdentity(s: Pick<ReturnType<typeof useSession.getState>, 'source' | 'currentUser' | 'serverRole' | 'school'>): string {
+  return [s.source ?? '', s.currentUser?.id ?? '', s.serverRole ?? '', s.school?.subdomain ?? ''].join('|')
+}
+
+let installed = false
+
+/** Clears both caches whenever the session's identity changes. Called once from main.tsx. */
+export function clearCachesOnSessionChange(): void {
+  if (installed) return
+  installed = true
+  let identity = sessionIdentity(useSession.getState())
+  useSession.subscribe((state) => {
+    const next = sessionIdentity(state)
+    if (next === identity) return
+    identity = next
+    // Loads still in flight are cancelled; one that answers anyway can't write (the cache's generation moved on).
+    void queryClient.cancelQueries()
+    queryClient.clear()
+    usePeopleCache.getState().reset()
+  })
+}

@@ -5,6 +5,26 @@
 // announcements, payments, fee accounts) lives in the zustand store; read it through the selectors below.
 // A screen that shows live data should call useLiveData() from '@/store' so it re-renders on writes.
 import { useDataStore } from '@/store/data'
+import { usePeopleCache } from '@/store/peopleCache'
+import { useSession } from '@/store/session'
+import { isApiSource } from '@/data/source'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import {
+  cachedChildren,
+  cachedGuardian,
+  cachedLastNoteDates,
+  cachedScopedSectionIds,
+  cachedSection,
+  cachedStaff,
+  cachedStaffList,
+  cachedStaffProfile,
+  cachedStudent,
+  cachedStudents,
+  childrenLoaded,
+  rosterLoaded,
+  staffLoaded,
+  studentsLoaded,
+} from '@/data/people/read'
 import { TODAY, TODAY_ISO, NOW_TIME, bellSchedule, calendarEvents, holidayNames, lunchBreak, sections, subjects, routes } from './data/school'
 import { progressReports, reportRemarks } from './data/academics'
 import { staff } from './data/staff'
@@ -153,9 +173,18 @@ export {
 
 const live = () => useDataStore.getState()
 
+// Prompt 9: in a real (API) session the people selectors below read the client cache that the screens' loaders fill
+// (src/data/people, docs/backend/ui-migration-pattern.md); a dev-switcher session reads the mock store as before.
+const api = isApiSource
+/**
+ * In an API session, whether people the cache hasn't loaded may come from the mock: only for the demo school, whose
+ * database is the mock (screens still on the mock keep working). Any other school sees only what the API returned.
+ */
+const demoFallback = () => useSession.getState().school?.subdomain === DEMO_SCHOOL
+
 // ── Lookups ───────────────────────────────────────────────────────────────────
 export const fullName = (s: Pick<Student, 'firstName' | 'lastName'>) => `${s.firstName} ${s.lastName}`
-export const getSection = (id: string) => sections.find((s) => s.id === id)
+export const getSection = (id: string) => (api() ? cachedSection(id) : undefined) ?? sections.find((s) => s.id === id)
 /** "sec-10a" → "10-A" */
 export const sectionLabel = (id: string) => {
   const s = getSection(id) ?? schoolSections.find((x) => x.id === id)
@@ -163,12 +192,20 @@ export const sectionLabel = (id: string) => {
 }
 export const getSubject = (id: string) => subjects.find((s) => s.id === id)
 /** Fixture staff, then staff added in the console this session. */
-export const getStaff = (id: string) => staff.find((s) => s.id === id) ?? live().extraStaff.find((s) => s.id === id)
+export const getStaff = (id: string) => {
+  if (api()) {
+    const cached = cachedStaff(id)
+    if (cached || !demoFallback()) return cached
+  }
+  return staff.find((s) => s.id === id) ?? live().extraStaff.find((s) => s.id === id)
+}
 /**
  * Fixture guardians, then guardians created when an enquiry is admitted (store), then guardians added in the
  * students console (Add student, import). Edits made in the console are applied on top.
  */
 export const getGuardian = (id: string) => {
+  const cached = api() ? cachedGuardian(id) : undefined
+  if (cached || (api() && !demoFallback())) return cached
   const g = guardians.find((x) => x.id === id) ?? live().admittedGuardians.find((x) => x.id === id) ?? live().extraGuardians.find((x) => x.id === id)
   const edit = live().guardianEdits[id]
   return g && edit ? { ...g, ...edit } : g
@@ -177,11 +214,33 @@ export const getRoute = (id: string) => routes.find((r) => r.id === id)
 
 // ── Selectors ─────────────────────────────────────────────────────────────────
 export function getStudent(id: string): Student | undefined {
+  if (api()) {
+    const cached = cachedStudent(id)
+    // Once the whole list in scope is loaded, a student it doesn't have isn't there; before that, screens still on the
+    // mock keep finding the demo's students.
+    if (cached || studentsLoaded() || !demoFallback()) return cached
+  }
   return live().students.find((s) => s.id === id)
 }
 
+/** Every student on School OS (the students list). */
+export function getAllStudents(): Student[] {
+  return api() && (studentsLoaded() || !demoFallback()) ? cachedStudents() : live().students
+}
+
+/** Students added in the console this session, newest first ("New" pill). */
+export function getNewStudentIds(): string[] {
+  return api() ? usePeopleCache.getState().newStudentIds : live().newStudentIds
+}
+
 export function getStudentsBySection(sectionId: string): Student[] {
-  return live().students.filter((s) => s.sectionId === sectionId).sort((a, b) => a.rollNo - b.rollNo)
+  const pool = api() && (rosterLoaded(sectionId) || !demoFallback()) ? cachedStudents() : live().students
+  return pool.filter((s) => s.sectionId === sectionId).sort((a, b) => a.rollNo - b.rollNo)
+}
+
+/** The signed-in person's sections from the API (a teacher's own), or null in a mock session or before they load. */
+export function getScopedSectionIds(): string[] | null {
+  return api() ? cachedScopedSectionIds() : null
 }
 
 export function getGuardiansOf(studentId: string): Guardian[] {
@@ -190,6 +249,11 @@ export function getGuardiansOf(studentId: string): Guardian[] {
 }
 
 export function getChildrenOf(guardianId: string): Student[] {
+  if (api() && (childrenLoaded() || !demoFallback())) {
+    // The parent's own session: the API's list of their children (linked by their phone, AUTH-2).
+    if (guardianId === useSession.getState().currentUser?.id) return cachedChildren()
+    return cachedStudents().filter((s) => s.guardianIds.includes(guardianId))
+  }
   return live().students.filter((s) => s.guardianIds.includes(guardianId))
 }
 
@@ -1678,7 +1742,7 @@ export function getFeeCollection(days = 30) {
 
 // Students console (Prompt 18)
 /** Added with "Add student" in this session (shows a "New" pill). */
-export const isNewStudent = (id: string) => live().newStudentIds.includes(id)
+export const isNewStudent = (id: string) => getNewStudentIds().includes(id)
 
 /** Teacher remark categories (the staff track's Students → Remarks), with display labels. */
 export const TEACHER_REMARK_CATEGORIES = [
@@ -1708,14 +1772,15 @@ export function getStudentTimeline(studentId: string): TimelineEntry[] {
   const remarks: TimelineEntry[] = live()
     .studentRemarks.filter((r) => r.studentId === studentId)
     .map((r) => ({ id: r.id, date: r.date, kind: 'remark', category: label(r.category), text: r.text, by: getStaff(r.by)?.name ?? r.by, sharedWithParent: r.sharedWithParent }))
-  const notes: TimelineEntry[] = live().studentNotes.filter((n: StudentNote) => n.studentId === studentId)
+  const notes: TimelineEntry[] = api() ? (usePeopleCache.getState().notes[studentId] ?? []) : live().studentNotes.filter((n: StudentNote) => n.studentId === studentId)
   return [...remarks, ...notes].sort((a, b) => b.date.localeCompare(a.date))
 }
 
 /** Latest remark or note date per student, for the students list. */
 export function getLastRemarkDates(): Map<string, string> {
   const out = new Map<string, string>()
-  for (const r of [...live().studentRemarks, ...live().studentNotes]) {
+  const notes = api() ? [...cachedLastNoteDates()].map(([studentId, date]) => ({ studentId, date })) : live().studentNotes
+  for (const r of [...live().studentRemarks, ...notes]) {
     const prev = out.get(r.studentId)
     if (!prev || r.date > prev) out.set(r.studentId, r.date)
   }
@@ -1723,10 +1788,12 @@ export function getLastRemarkDates(): Map<string, string> {
 }
 
 export function getStudentHealth(studentId: string): StudentHealth {
+  if (api()) return usePeopleCache.getState().health[studentId] ?? blankHealth(studentId)
   return live().studentHealth.find((h) => h.studentId === studentId) ?? blankHealth(studentId)
 }
 
 export function getStudentDocuments(studentId: string) {
+  if (api()) return usePeopleCache.getState().documents[studentId] ?? []
   return live().studentDocuments.filter((d) => d.studentId === studentId)
 }
 
@@ -1791,16 +1858,18 @@ export function getFeeLedger(studentId: string): LedgerRow[] {
 // Staff console (Prompt 19)
 /** Everyone on the staff: added this session first, then the fixture. */
 export function getAllStaff(): ConsoleStaff[] {
+  if (api() && (staffLoaded() || !demoFallback())) return cachedStaffList()
   return [...live().extraStaff, ...staff]
 }
 
-export const isNewStaff = (id: string) => live().newStaffIds.includes(id)
+export const isNewStaff = (id: string) => (api() ? usePeopleCache.getState().newStaffIds : live().newStaffIds).includes(id)
 
 export function getStaffProfile(staffId: string) {
-  return live().staffProfiles.find((p) => p.staffId === staffId)
+  return (api() ? cachedStaffProfile(staffId) : undefined) ?? live().staffProfiles.find((p) => p.staffId === staffId)
 }
 
 export function getStaffDocumentFiles(staffId: string) {
+  if (api()) return usePeopleCache.getState().staffDocuments[staffId] ?? []
   return live().staffDocumentFiles.filter((d) => d.staffId === staffId)
 }
 
@@ -2791,6 +2860,8 @@ export function roleCanViewFees(role: string | null | undefined): boolean {
  * principal see them while the flag is on (HR payroll and salary structures, a staff profile's Payroll tab).
  */
 export function canSeeSalaries(role: string | null | undefined): boolean {
+  // A real session follows the school's salaries field rule from /api/v1/me (the API strips pay without it).
+  if (api()) return useSession.getState().permissions?.fields.salaries === true
   if (role === 'accountant') return true
   if (role === 'admin' || role === 'principal') return live().fieldPermissions.hmSeesSalaries
   return false

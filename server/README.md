@@ -83,6 +83,7 @@ problem (never the values). Empty values count as unset.
 | `APP_BASE_URL`                                        | unset                                     | `https://...` of the app, for invite links when schools have no addresses                                                                                                                                                                                             |
 | `TRUST_FORWARDED_HOST`                                | unset                                     | `true` reads the viewer's host from `X-Forwarded-Host`, which only our CloudFront function sets. Required in production with `SCHOOL_RESOLUTION=subdomain`                                                                                                            |
 | `DEMO_STAFF_PASSWORD`, `DEMO_PLATFORM_*`              | unset                                     | `db:seed` only: the local demo sign-ins, and `DEMO_STAFF_PASSWORD` on staging through `seed-remote.sh` (see "Sign-in")                                                                                                                                                |
+| `FILE_STORE`, `FILES_BUCKET`, `FILES_DIR`             | local outside production                  | documents (Prompt 9, "People API"): `s3` with the private bucket `FILES_BUCKET` in `AWS_REGION` (setting the bucket selects it), or `local` files under `FILES_DIR`; `local` is refused in production, and production without a bucket answers 503 for documents      |
 
 **Before the first deploy of this server version, apply Terraform** (`infra/envs/<env>`): it creates
 `TRUSTED_PROXY_HOPS`, the generated `IP_HASH_SECRET` and the `DB_*` settings in Parameter Store, without which the
@@ -533,7 +534,7 @@ refresh.
 | `PUT /api/v1/settings/permissions`  | `settings.permissions.edit` | `{ matrix?, fields? }` sets the named cells (Edit or Approve add View); idempotent, CSRF-checked; returns the table |
 | `GET /api/v1/audit`                 | `audit.view`                | newest first; `actor`, `entity`, `action` (exact, or `prefix.*`), `from`/`to` (IST days), `limit` (≤ 200), `cursor` |
 | `GET /api/v1/sections/:id/students` | `students.view` + scope     | a section's students and guardians (`phone` only with `guardian_phones`)                                            |
-| `GET /api/v1/staff/:id`             | `hr.view` + scope           | a staff record (`basicPayPaise` only with `salaries`)                                                               |
+| `GET /api/v1/staff/:id`             | `hr.view` + scope           | a staff record (`basicPayPaise` only with `salaries`; Prompt 9 made it `ApiStaff`, see "People API")                |
 
 **The tables** (migration 0005) are school tables with forced RLS, covered by the leak suite. `role_permissions` has
 one row per role × module × level with `allowed` (180 per school), so a change is an UPDATE and nothing is deleted.
@@ -589,10 +590,71 @@ API in Prompt 9. The app's principal has no sections or children (`/me` doesn't 
 `useCan(action, record)` for a scoped role fails closed (hides); use role-level checks to hide controls and leave
 records to the API.
 
+## People API (Prompt 9; PRD CORE-2, CORE-3)
+
+Students, guardians, enrolments, the student file and staff, under `/api/v1`. The contract (request and response
+types) is `shared/people.ts`; the app moves its Students and Staff screens onto it (`docs/backend/ui-migration-pattern.md`).
+Routes are `src/routes/students.ts`, `student-file.ts` and `staff.ts` (zod schemas in `people-schemas.ts`), and
+queries live in `src/people/*`, which take a `SchoolScope`.
+
+| Endpoint                                                                                    | Permission                                    | What                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /sections`                                                                             | `students.view` + scope                       | this year's sections the caller may see (`ApiSection[]`)                                                                                                                                                                                                                 |
+| `GET /students`                                                                             | `students.view` + scope                       | `Page<ApiStudent>`: `q` (name, admission no, guardian name; phone digits only with `guardian_phones`), `sectionId`, `className`, `status` (default `active`, or `all`), `sort` (`name`, `admissionNo`, `class`, `rollNo`, `createdAt`), `order`, `page`, `limit` (≤ 500) |
+| `GET /students/:id`                                                                         | `students.view` + scope                       | `ApiStudent` (enrolment this year, guardians primary first, `lastNoteOn`)                                                                                                                                                                                                |
+| `POST /students`                                                                            | `students.edit`                               | student + guardians + active enrolment in one write; admission no `<letters>-<year>-NNNN` and the next roll number when left out (`pg_advisory_xact_lock` per school); 201                                                                                               |
+| `PATCH /students/:id`                                                                       | `students.edit` + scope                       | fields and roll number; leaving `active` closes this year's enrolment; becoming `active` again or a roll number needs an active enrolment (409: place the student with `PUT .../enrolment` first)                                                                        |
+| `PUT /students/:id/enrolment`                                                               | `students.edit` + scope (old and new section) | moves section: the old enrolment closes as `transferred` today, a new one opens                                                                                                                                                                                          |
+| `PATCH /guardians/:id`                                                                      | `students.edit` + scope via a child           | name, contact details (needs `guardian_phones`), language, WhatsApp; `relation` changes the links to children in the caller's scope (the audit shows `relation` only when those links agree)                                                                             |
+| `GET`/`POST /students/:id/notes`                                                            | view / edit                                   | office notes and incidents, newest first; `date` defaults to today (IST), never in the future                                                                                                                                                                            |
+| `GET`/`PUT /students/:id/health`                                                            | view / edit + `health_notes`                  | the health record; every property under `health_notes` (the emergency phone also `guardian_phones`). An emergency contact without `phone` keeps the stored number; `null` clears it, and setting or clearing it needs `guardian_phones`                                  |
+| `GET`/`POST /students/:id/documents`, `POST .../:docId/complete`, `GET .../:docId/download` | view / edit / edit / view                     | documents (below)                                                                                                                                                                                                                                                        |
+| `GET /staff`                                                                                | `hr.view` (own record for self-scoped roles)  | `Page<ApiStaff>`: `q`, `department`, `staffType`, `status` (default: all but `left`), `sort`, `order`, `page`, `limit`                                                                                                                                                   |
+| `GET /staff/:id`                                                                            | `hr.view` + scope                             | `ApiStaff` with `classTeacherOf`; `basicPayPaise` only with `salaries`                                                                                                                                                                                                   |
+| `POST /staff`                                                                               | `hr.edit`, whole-school roles                 | employee id from the type's series when left out (`APS-T-026`); setting pay needs `salaries`                                                                                                                                                                             |
+| `PATCH /staff/:id`                                                                          | `hr.edit` + scope                             | fields, status (notice period and leaving need `lastWorkingDay`), pay (needs `salaries`)                                                                                                                                                                                 |
+| `GET`/`POST /staff/:id/documents`, `.../complete`, `.../download`                           | `hr.view` / `hr.edit`                         | as for students                                                                                                                                                                                                                                                          |
+
+- **Scope** is checked against the record before anything is answered: a teacher (own sections) or parent (own
+  children) gets 403 for a student outside it whether or not the id exists, whole-school roles 404 for a missing one,
+  and lists are filtered with `authorizeList`. Writes run in `withSchoolFor` with `authorize` on the record, are
+  idempotent (`completeIdempotentIn`) and audited in the same transaction (`student.create`, `student.update`,
+  `student.enrolment_change`, `guardian.update`, `student_note.create`, `student_health.update`,
+  `student_document.upload`, `staff.create`, `staff.update`, `staff_document.upload`). The audit masker keeps
+  phones as `••••2187` and redacts dates of birth, APAAR, notes (`note`) and the whole health record (`health`).
+- **Field rules** (`hideFields`): guardian `phone` and `email` → `guardian_phones` (and in the audit log, keys named like phone or email: `auditFieldOf`); health properties →
+  `health_notes`; `basicPayPaise` → `salaries`. A role can't write a field it can't see (403).
+- **Lists** are a fixed number of statements whatever the page size (the page with its total, then the page's
+  guardians, latest note dates or class-teacher sections, each one `= ANY(uuid[])` query).
+
+**Migration 0007** adds `student_notes`, `student_health` (one row per student) and `student_documents` (one row per
+document type per student; `file_key` is set only once an upload completes), school tables with forced RLS that the
+leak suite covers. `app_user` gets DELETE only for the seed's `--reset`; no route deletes.
+
+**Documents** (`src/storage`): files never pass through the API. `POST .../documents` (`docType`, `fileName`,
+`contentType` PDF/JPEG/PNG, `sizeBytes` ≤ 10 MB, optional `maskedValue`, refused if it holds 8 or more digits in all, ignoring an IFSC) finds
+or creates the row and returns an `uploadId` and a signed PUT link for the key
+`schools/<school>/<students|staff>/<owner>/<doc>/<upload>/<file>` (15 minutes, bound to the type and size); the app PUTs
+the file there, then calls `.../complete` with the same body plus the `uploadId`, and the API checks the stored file's
+size and type (`head`) before the row points at it. Every upload has its own key, so the file the document points at
+is never overwritten: it stays (and is what download serves) until a new upload completes. Files of uploads never
+completed stay unreferenced (a bucket lifecycle rule can expire them: infrastructure follow-up). Downloads are 5-minute signed GET links (attachment).
+
+| Store            | When                                                   | How                                                                                                                                                                                                                                                                                |
+| ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `S3FileStore`    | `FILES_BUCKET` set (staging, production)               | the private bucket in `AWS_REGION`; links presigned locally with SigV4 (query encoded RFC 3986, as signed; `@smithy/signature-v4`, already shipped with `@aws-sdk/rds-signer`), credentials from the default Node provider chain (the instance role), `head` a signed HEAD request |
+| `LocalFileStore` | development and tests (the default outside production) | files under `FILES_DIR` (default the temp directory; tests get their own, removed on close); links are HMAC-signed, expiring `/api/dev/files/<token>` URLs served by the dev routes, with a 10 MB body limit there only                                                            |
+| none             | production without `FILES_BUCKET`                      | the server starts; document uploads and downloads answer `503 service_unavailable`                                                                                                                                                                                                 |
+
+`FILE_STORE=local` is refused in production. **Before documents work on staging**, the bucket (private, encrypted),
+the instance role's `s3:PutObject`/`GetObject` on it, CORS for the app's origin (PUT with `Content-Type`), and the
+`FILES_BUCKET` parameter must exist: an infrastructure follow-up (Terraform isn't part of this prompt).
+
 ## Seed: the demo school
 
 `npm run db:seed` loads **Aarambh Public School** (subdomain `aarambh`, `live`): 160 students, 299 guardians,
 306 student-guardian links, 160 enrolments in 2026-27, 36 staff with 192 document records, 4 sections (of 2026-27),
+179 office notes, 160 health records and 640 student document rows (Prompt 9),
 10 subjects and the 8-period bell schedule. It also loads **Test School B** (`test-school-b`, 20 students), a second
 school to test leaks against. Loading both needs `NODE_ENV=development` or `test` and refuses on RDS (where the
 `rds_iam` role exists). `npm run db:seed -- --demo-school-only` loads Aarambh alone and may run anywhere, staging and

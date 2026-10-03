@@ -12,10 +12,12 @@ interface AttachmentPreviewProps {
   /** Document heading shown on the mock page. */
   title: string
   subtitle?: string
+  /** Downloads the real file (an API session's signed link). Without it, Download is the demo's toast. */
+  onDownload?: () => void
 }
 
 /** Mock preview of an attached document (no real files in this UI-only build). */
-export function AttachmentPreview({ open, onOpenChange, fileName, title, subtitle }: AttachmentPreviewProps) {
+export function AttachmentPreview({ open, onOpenChange, fileName, title, subtitle, onDownload }: AttachmentPreviewProps) {
   const t = useT('ui')
   const c = useT('common')
   return (
@@ -30,7 +32,7 @@ export function AttachmentPreview({ open, onOpenChange, fileName, title, subtitl
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('close')}
           </Button>
-          <Button onClick={() => toast.success(t('attachment.downloaded'), { description: fileName })}>
+          <Button onClick={() => (onDownload ? onDownload() : toast.success(t('attachment.downloaded'), { description: fileName }))}>
             <Download />
             {c('download')}
           </Button>

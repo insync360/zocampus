@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Award, MessageSquare, Pencil } from 'lucide-react'
 import { fullName, getStudent, getStudentTimeline, isNewStudent, routes, sectionLabel, TODAY_ISO, type Gender, type Student } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useStudentProfileLoader } from '@/data/people/loaders'
+import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { Avatar, EmptyState, PageHeader, SidePanel, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,8 +31,17 @@ const apaar = (id: string) => (id ? id.replace(/(\d{4})(?=\d)/g, '$1 ') : 'Not g
 
 /** /admin/students/:id: the student's file, in tabs (?tab=). */
 export default function StudentProfile() {
-  useLiveData()
   const { id = '' } = useParams()
+  const loader = useStudentProfileLoader(id)
+  return (
+    <LoadGate loader={loader}>
+      <StudentProfileScreen id={id} />
+    </LoadGate>
+  )
+}
+
+function StudentProfileScreen({ id }: { id: string }) {
+  useLiveData()
   const navigate = useNavigate()
   const [tab, setTab] = useTabParam('overview')
   const [messageOpen, setMessageOpen] = useState(false)
@@ -145,7 +157,8 @@ export default function StudentProfile() {
 const HOUSES = ['Ganga', 'Yamuna', 'Kaveri', 'Godavari']
 
 function EditStudentPanel({ open, onOpenChange, student }: { open: boolean; onOpenChange: (open: boolean) => void; student: Student }) {
-  const updateStudent = useDataStore((s) => s.updateStudent)
+  const { updateStudent } = usePeopleActions()
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(student)
   const [submitted, setSubmitted] = useState(false)
   useEffect(() => {
@@ -168,20 +181,28 @@ function EditStudentPanel({ open, onOpenChange, student }: { open: boolean; onOp
   }
   const e = (k: keyof typeof errors) => (submitted ? errors[k] : '')
 
-  function save() {
+  async function save() {
     setSubmitted(true)
-    if (Object.values(errors).some(Boolean)) return
-    updateStudent(student.id, {
-      firstName: form.firstName.trim(),
-      lastName: form.lastName.trim(),
-      dob: form.dob,
-      gender: form.gender,
-      house: form.house,
-      rollNo: form.rollNo,
-      apaarId: form.apaarId.replace(/\D/g, ''),
-      routeId: form.routeId,
-      stopName: form.routeId ? form.stopName : undefined,
-    })
+    if (Object.values(errors).some(Boolean) || saving) return
+    setSaving(true)
+    try {
+      await updateStudent(student.id, {
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        dob: form.dob,
+        gender: form.gender,
+        house: form.house,
+        rollNo: form.rollNo,
+        apaarId: form.apaarId.replace(/\D/g, ''),
+        routeId: form.routeId,
+        stopName: form.routeId ? form.stopName : undefined,
+      })
+    } catch (error) {
+      toast.error('Student details not saved', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
     onOpenChange(false)
     toast.success('Student details saved', { description: `${form.firstName.trim()} ${form.lastName.trim()}` })
   }
@@ -197,7 +218,9 @@ function EditStudentPanel({ open, onOpenChange, student }: { open: boolean; onOp
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>Save changes</Button>
+          <Button onClick={save} disabled={saving}>
+            Save changes
+          </Button>
         </>
       }
     >

@@ -1,7 +1,7 @@
 // Unit and integration tests for shared/, server/ and scripts/ (Node environment). Kept apart from vite.config.ts, which
 // builds the React app. Only @shared/ is aliased: tests for shared/ and server/ must not import the React app.
-// src/lib/api.ts (the app's API client) is the one app file tested here: it is plain fetch code with no DOM or @/
-// imports, so it runs under Node with fetch mocked.
+// src/lib/api.ts (the app's API client) is tested in "unit": plain fetch code with no DOM or @/ imports. The "app"
+// project tests the app's data layer (src/data) with the @/ alias, still under Node.
 //
 // Two projects. "unit" runs with Vitest's default parallelism. "integration" (server/src/__tests__/integration) runs
 // against the one local Postgres, whose max_connections is 100 (3 kept for superusers), shared by every suite running
@@ -38,6 +38,18 @@ export default defineConfig({
             'src/lib/__tests__/api.test.ts',
           ],
           exclude: ['**/node_modules/**', '**/dist/**', INTEGRATION],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        // The app's data layer (Prompt 9): the people cache, the '@/mock' selectors that read it, loaders and
+        // mutations, with the API client stubbed. Plain Node, no DOM: these are functions and zustand stores, not
+        // components. The only project with the app's @/ alias.
+        extends: true,
+        resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+        test: {
+          name: 'app',
+          include: ['src/data/**/*.test.ts'],
           sequence: { groupOrder: 0 },
         },
       },

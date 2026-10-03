@@ -27,12 +27,16 @@ const AARAMBH_COUNTS = {
   guardians: 299,
   student_guardians: 306, // every guardian link in the mock (most children have two; siblings share parents)
   enrolments: 160,
+  // The student file (Prompt 9): the mock's office notes, a health record per student, four document rows each.
+  student_notes: 179,
+  student_health: 160,
+  student_documents: 640,
 }
 
 async function tableCounts(schoolId: string) {
   const { rows } = await db.pool.query(
     `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
-       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','audit_log']) AS t`,
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','audit_log']) AS t`,
     [schoolId],
   )
   return Object.fromEntries(rows.map((r) => [r.t, r.n]))

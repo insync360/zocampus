@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, UserPlus } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
-import { DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, TODAY_ISO, type Staff, type StaffProfile } from '@/mock'
+import { DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, isNewStaff, TODAY_ISO, type Staff, type StaffProfile } from '@/mock'
 import { useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useStaffListLoader } from '@/data/people/loaders'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { AddStaffPanel } from './AddStaffPanel'
@@ -20,7 +22,16 @@ const attendanceVariant = (pct: number) => (pct >= 90 ? 'good' : pct >= 75 ? 'wa
 
 /** /admin/staff: the staff directory with filters, Add staff and Export. */
 export default function StaffList() {
-  const data = useLiveData()
+  const loader = useStaffListLoader()
+  return (
+    <LoadGate loader={loader}>
+      <StaffListScreen />
+    </LoadGate>
+  )
+}
+
+function StaffListScreen() {
+  useLiveData()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
@@ -42,7 +53,7 @@ export default function StaffList() {
     staff: s,
     profile: getStaffProfile(s.id),
     onLeaveToday: getStaffToday(s.id)?.status === 'leave',
-    isNew: data.newStaffIds.includes(s.id),
+    isNew: isNewStaff(s.id),
   }))
   const departments = [...new Set([...DEPARTMENTS, ...rows.map((r) => r.staff.department)])]
 

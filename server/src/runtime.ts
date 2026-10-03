@@ -14,6 +14,7 @@ import { createJobs, recurringJobs, type Jobs } from './jobs'
 import type { Clock } from './lib/clock'
 import type { Logger } from './lib/logger'
 import { type ErrorReporter, noopReporter } from './lib/sentry'
+import { createFileStore } from './storage'
 
 export interface RuntimeOptions {
   config: Config
@@ -100,13 +101,14 @@ export function createRuntime({
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
     auth: createAuthDeps(config, log, clock, auth),
+    files: createFileStore(config, clock),
   }
   return {
     deps,
     jobs,
     async close() {
       await jobs.stop()
-      await Promise.all([pool.end(), healthPool.end(), platformPool?.end()])
+      await Promise.all([pool.end(), healthPool.end(), platformPool?.end(), deps.files.close?.()])
     },
   }
 }

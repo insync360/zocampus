@@ -30,6 +30,7 @@ describe('loadConfig', () => {
         devSchoolOverride: true,
         logCodes: true,
       },
+      files: { kind: 'local', dir: undefined },
       warnings: [],
     })
   })

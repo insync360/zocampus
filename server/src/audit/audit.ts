@@ -150,7 +150,7 @@ const SALARY_WORD = /^(salary|salaries|pay|payroll|payslips?|ctc|hra|wages?|stip
 const DUES_WORD = /^(dues?|fees?|balance|outstanding|arrears)$/
 
 /**
- * AUDIT_FIELDS: which field rule guards a before/after key, so GET /api/v1/audit hides pay, dues, phones and health
+ * AUDIT_FIELDS: which field rule guards a before/after key, so GET /api/v1/audit hides pay, dues, phones, emails and health
  * notes from a role whose flag is off (any record's fields can turn up in the log). By the key's words, so "payment"
  * isn't pay and "procedure" isn't a due.
  */
@@ -158,7 +158,8 @@ export function auditFieldOf(key: string): FieldKey | undefined {
   const w = words(key)
   if (w.some((x) => SALARY_WORD.test(x))) return 'salaries'
   if (w.some((x) => DUES_WORD.test(x))) return 'fee_dues'
-  if (w.some((x) => PHONE_WORD.test(x))) return 'guardian_phones'
+  // Contact details: phone numbers and email addresses (masked in the log, still hidden without the flag).
+  if (w.some((x) => PHONE_WORD.test(x) || EMAIL_WORD.test(x))) return 'guardian_phones'
   if (w.some((x) => x.startsWith('health'))) return 'health_notes'
   return undefined
 }
