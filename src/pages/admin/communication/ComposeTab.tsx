@@ -157,7 +157,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   const [numbersText, setNumbersText] = useState('')
   // Prompt 22: in an API session the paid switches start from the school's channels (off until they load), so nothing
   // shows as on, or "billed", for a school that has WhatsApp or SMS switched off.
-  const schoolChannels = useSchoolChannels()
+  const { channels: schoolChannels, failed: channelsFailed } = useSchoolChannels()
   const [whatsapp, setWhatsapp] = useState(!fromApi)
   const [sms, setSms] = useState(!fromApi)
   const channelsFromSchool = useRef(false)
@@ -167,7 +167,8 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
     setWhatsapp(schoolChannels.whatsapp)
     setSms(schoolChannels.sms)
   }, [schoolChannels])
-  const channelOff = (ch: 'whatsapp' | 'sms') => fromApi && (!schoolChannels || !schoolChannels[ch])
+  // If the check fails, the switches stay usable: the server sends only on channels the school has anyway.
+  const channelOff = (ch: 'whatsapp' | 'sms') => fromApi && !channelsFailed && (!schoolChannels || !schoolChannels[ch])
   const [lang, setLang] = useState<TemplateLang>('en')
   const [scheduling, setScheduling] = useState(false)
   const [schedDate, setSchedDate] = useState(addDaysISO(today, 1))
@@ -221,7 +222,7 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
   /** "₹0.15 a message", or why a paid channel won't go (API sessions say what the school is billed). */
   const channelHint = (ch: 'whatsapp' | 'sms') => {
     if (!fromApi) return `${formatINRPaise(MESSAGE_RATES[ch])} a message`
-    if (!schoolChannels) return 'Checking the school’s channels…'
+    if (!schoolChannels) return channelsFailed ? 'Couldn’t check the school’s channels' : 'Checking the school’s channels…'
     if (!schoolChannels[ch]) return 'Not switched on for this school'
     if (!estimate.reach) return 'Billed per message'
     const paise = perMessage(ch)
