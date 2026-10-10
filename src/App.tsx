@@ -10,6 +10,7 @@ import PlatformShell from '@/pages/platform/PlatformShell'
 import SchoolsList from '@/pages/platform/SchoolsList'
 import SchoolDetail from '@/pages/platform/SchoolDetail'
 import PlatformAudit from '@/pages/platform/PlatformAudit'
+import UsageCost from '@/pages/platform/UsageCost'
 import { ComingSoon } from '@/pages/platform/platformUi'
 import { isDevMode } from '@/lib/dev'
 import { homeForCurrentRole, useSession } from '@/store'
@@ -180,7 +181,7 @@ export default function App() {
         <Route index element={<Navigate to="/platform/schools" replace />} />
         <Route path="schools" element={<SchoolsList />} />
         <Route path="schools/:id" element={<SchoolDetail />} />
-        <Route path="usage" element={<ComingSoon title="Usage & cost" prompt="Prompt 31" />} />
+        <Route path="usage" element={<UsageCost />} />
         <Route path="billing" element={<ComingSoon title="Billing" prompt="Prompt 32" />} />
         <Route path="support" element={<ComingSoon title="Support" prompt="Prompt 33" />} />
         <Route path="audit" element={<PlatformAudit />} />

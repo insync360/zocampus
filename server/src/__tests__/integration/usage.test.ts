@@ -85,8 +85,13 @@ beforeAll(async () => {
   h = await createAuthHarness()
   p = await platformPeople(h)
   admin = await staffSignIn(h, h.a, 'N-001', ['admin'])
-  big = (await loadSchool(h.appDb, h.platformDb, syntheticSchool({ key: 'usage-big', name: 'Usage Big School', students: 10, lifecycleState: 'setup' })))
-    .schoolId
+  big = (
+    await loadSchool(
+      h.appDb,
+      h.platformDb,
+      syntheticSchool({ key: 'usage-big', name: 'Usage Big School', students: 10, lifecycleState: 'setup' }),
+    )
+  ).schoolId
   // School A is a paying school (billing since 1 September); B's billing starts later this month; C is the demo school.
   await h.db.pool.query(
     `UPDATE schools SET plan = 'monthly', monthly_price_paise = 1000000, billing_starts_on = $2 WHERE id = $1`,
@@ -151,7 +156,9 @@ describe('who may reach it', () => {
   })
 
   it('app_user can’t read or write the usage tables, with or without a school, nor take the month lock', async () => {
-    await withPlatform(h.platformDb, (tx) => recordUsage(tx, { from: '2026-10-01', to: '2026-10-02', now: h.runtime.clock.now() }))
+    await withPlatform(h.platformDb, (tx) =>
+      recordUsage(tx, { from: '2026-10-01', to: '2026-10-02', now: h.runtime.clock.now() }),
+    )
     const statements = [
       sql`SELECT * FROM usage_daily`,
       sql`SELECT * FROM platform_costs`,
@@ -173,7 +180,11 @@ describe('who may reach it', () => {
       expect(pgCode(noSchool)).toBe('42501')
     }
     // platform_app itself can't delete a day, a cost or a close.
-    for (const statement of [sql`DELETE FROM usage_daily`, sql`DELETE FROM platform_costs`, sql`DELETE FROM usage_months`]) {
+    for (const statement of [
+      sql`DELETE FROM usage_daily`,
+      sql`DELETE FROM platform_costs`,
+      sql`DELETE FROM usage_months`,
+    ]) {
       const error = await withPlatform(h.platformDb, (tx) => tx.execute(statement)).catch((e: unknown) => e)
       expect(pgCode(error)).toBe('42501')
     }
@@ -245,10 +256,16 @@ describe('the month’s figures', () => {
   it('the platform totals are the sums of the school rows', async () => {
     const r = (await report(p.owner, '2026-10')).body
     const add = (pick: (s: UsageReport['schools'][number]) => number) => r.schools.reduce((n, s) => n + pick(s), 0)
-    expect(r.schools.map((s) => s.name)).toEqual(['Auth School A', 'Auth School B', 'Auth School C', 'Usage Big School'])
+    expect(r.schools.map((s) => s.name)).toEqual([
+      'Auth School A',
+      'Auth School B',
+      'Auth School C',
+      'Usage Big School',
+    ])
     for (const key of [
       'revenuePaise',
       'subscriptionPaise',
+      'messagingRevenuePaise',
       'messagingCostPaise',
       'messagingBilledPaise',
       'infraSharePaise',
@@ -271,14 +288,26 @@ describe('the month’s figures', () => {
       ['Auth School C', 'demo', 0],
       ['Usage Big School', 'not_started', 0],
     ])
-    expect(row(r, h.a.id)).toMatchObject({ revenuePaise: 1_000_000 + 142, facts: { day: '2026-10-02', students: 4, billable: true } })
+    expect(row(r, h.a.id)).toMatchObject({
+      revenuePaise: 1_000_000 + 142,
+      facts: { day: '2026-10-02', students: 4, billable: true },
+    })
+    // B sent a billed SMS, but B isn't being billed yet: the amount shows as billed messaging and earns nothing.
+    expect(row(r, h.b.id)).toMatchObject({
+      messagingBilledPaise: 30,
+      messagingRevenuePaise: 0,
+      revenuePaise: 0,
+      band: 'not_billed',
+    })
     // September has no recorded facts (nothing ran then), so the report says so instead of inventing revenue.
     const september = (await report(p.owner, '2026-09')).body
     expect(row(september, h.a.id)).toMatchObject({ billing: 'no_facts', subscriptionPaise: 0, facts: null })
   })
 
   it('records who was active and what is stored, as counts only', async () => {
-    const docStudent = await h.db.pool.query<{ id: string }>('SELECT id FROM students WHERE school_id = $1 LIMIT 1', [h.a.id])
+    const docStudent = await h.db.pool.query<{ id: string }>('SELECT id FROM students WHERE school_id = $1 LIMIT 1', [
+      h.a.id,
+    ])
     await h.db.pool.query(
       `INSERT INTO student_documents (id, school_id, student_id, doc_type, file_name, file_key, content_type, size_bytes, uploaded_at)
        VALUES ($1, $2, $3, 'Usage test paper', 'paper.pdf', 'schools/x/paper.pdf', 'application/pdf', 204800, now())`,
@@ -347,7 +376,12 @@ describe('the platform’s costs', () => {
     ])
     expect(before.infraTotalPaise).toBe(0)
 
-    const first = await setCost(p.owner, { month: '2026-10', category: 'aws', amountPaise: 1_100_000, note: 'October AWS invoice' })
+    const first = await setCost(p.owner, {
+      month: '2026-10',
+      category: 'aws',
+      amountPaise: 1_100_000,
+      note: 'October AWS invoice',
+    })
     expect(first.status, JSON.stringify(first.body)).toBe(200)
     expect(first.body.costs[0]).toMatchObject({
       category: 'aws',
@@ -371,7 +405,12 @@ describe('the platform’s costs', () => {
       marginBp: 7999,
       band: 'below_target',
     })
-    expect(row(first.body, h.c.id)).toMatchObject({ revenuePaise: 0, marginPaise: -200_000, marginBp: null, band: 'not_billed' })
+    expect(row(first.body, h.c.id)).toMatchObject({
+      revenuePaise: 0,
+      marginPaise: -200_000,
+      marginBp: null,
+      band: 'not_billed',
+    })
 
     const second = await setCost(p.owner, { month: '2026-10', category: 'aws', amountPaise: 1_100_001 })
     expect(second.body.totals.infraSharePaise).toBe(1_100_001)
@@ -391,7 +430,11 @@ describe('the platform’s costs', () => {
         before: { month: '2026-10', category: 'aws', amountPaise: 1_100_000, note: 'October AWS invoice' },
         after: { month: '2026-10', category: 'aws', amountPaise: 1_100_001, note: null },
       },
-      { actor_id: p.ownerId, before: null, after: { month: '2026-10', category: 'other', amountPaise: 30_000, note: null } },
+      {
+        actor_id: p.ownerId,
+        before: null,
+        after: { month: '2026-10', category: 'other', amountPaise: 30_000, note: null },
+      },
     ])
     expect((await report(p.owner, '2026-10')).body.infraTotalPaise).toBe(1_130_001)
   })
@@ -419,7 +462,10 @@ describe('the platform’s costs', () => {
       { category: 'other', source: 'none', amountPaise: 0 },
     ])
     // October keeps its own entry; August's doesn't reach back to July.
-    expect((await report(p.owner, '2026-10')).body.costs[0]).toMatchObject({ source: 'entered', amountPaise: 1_100_001 })
+    expect((await report(p.owner, '2026-10')).body.costs[0]).toMatchObject({
+      source: 'entered',
+      amountPaise: 1_100_001,
+    })
     expect((await report(p.owner, '2026-07')).body.costs[0]).toMatchObject({ source: 'none', amountPaise: 0 })
     expect((await report(p.owner, '2026-10')).body.months).toEqual(['2026-10', '2026-09', '2026-08'])
   })
@@ -459,8 +505,13 @@ describe('the daily job', () => {
   })
 
   it('an offboarded school gets no more facts', async () => {
-    const gone = (await loadSchool(h.appDb, h.platformDb, syntheticSchool({ key: 'usage-gone', name: 'Usage Gone School', students: 2, lifecycleState: 'setup' })))
-      .schoolId
+    const gone = (
+      await loadSchool(
+        h.appDb,
+        h.platformDb,
+        syntheticSchool({ key: 'usage-gone', name: 'Usage Gone School', students: 2, lifecycleState: 'setup' }),
+      )
+    ).schoolId
     await h.db.pool.query(`UPDATE schools SET lifecycle_state = 'offboarded' WHERE id = $1`, [gone])
     await refresh(p.owner, '2026-10')
     const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM usage_daily WHERE school_id = $1', [gone])
@@ -473,9 +524,16 @@ describe('closing a month', () => {
     expect((await close(p.owner, '2026-10')).status).toBe(409) // October hasn't ended
     expect((await close(p.owner, '2026-09', '2026-08')).status).toBe(400)
     expect((await close(p.owner, '2026-07')).status).toBe(409) // nothing was ever entered for July or before
-    expect((await report(p.owner, '2026-10')).body).toMatchObject({ monthEnded: false, closeBlockers: ['The month has not ended yet.'] })
+    expect((await report(p.owner, '2026-10')).body).toMatchObject({
+      monthEnded: false,
+      closeBlockers: ['The month has not ended yet.'],
+    })
     expect((await report(p.owner, '2026-07')).body.closeBlockers).toEqual(['Enter the AWS bill for the month first.'])
-    expect((await report(p.owner, '2026-09')).body).toMatchObject({ status: 'open', monthEnded: true, closeBlockers: [] })
+    expect((await report(p.owner, '2026-09')).body).toMatchObject({
+      status: 'open',
+      monthEnded: true,
+      closeBlockers: [],
+    })
     const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM usage_months')
     expect(rows[0].n).toBe(0)
   })
@@ -485,7 +543,12 @@ describe('closing a month', () => {
     await logMessage(h.a.id, '2026-09-20T05:00:00.000Z', 'sms', 25, 30)
     const closed = await close(p.owner, '2026-09')
     expect(closed.status, JSON.stringify(closed.body)).toBe(200)
-    expect(closed.body).toMatchObject({ status: 'closed', closedBy: 'Platform Owner', reconciled: true, closeBlockers: [] })
+    expect(closed.body).toMatchObject({
+      status: 'closed',
+      closedBy: 'Platform Owner',
+      reconciled: true,
+      closeBlockers: [],
+    })
     expect(row(closed.body, h.a.id)).toMatchObject({ messages: 3, messagingCostPaise: 130, messagingBilledPaise: 156 })
     expect(closed.body.costs[0]).toMatchObject({ source: 'carried', amountPaise: 900_000, enteredFor: '2026-08' })
     expect(await auditOf('usage.month_closed')).toEqual([
@@ -495,9 +558,9 @@ describe('closing a month', () => {
         after: {
           month: '2026-09',
           schools: 1,
-          revenuePaise: 156,
+          revenuePaise: 0,
           costPaise: 900_130,
-          marginPaise: -899_974,
+          marginPaise: -900_130,
           infraPaise: 900_000,
         },
       },
@@ -514,7 +577,11 @@ describe('closing a month', () => {
     // A late message_log row for September, and the nightly job: the closed month keeps its figures and says the log
     // has moved on.
     await logMessage(h.a.id, '2026-09-25T05:00:00.000Z', 'sms', 25, 30)
-    await runUsageJob({ platformDb: h.platformDb, clock: fixedClock('2026-10-02T18:25:00.000Z'), log: h.runtime.deps.log })
+    await runUsageJob({
+      platformDb: h.platformDb,
+      clock: fixedClock('2026-10-02T18:25:00.000Z'),
+      log: h.runtime.deps.log,
+    })
     const after = (await report(p.owner, '2026-09')).body
     expect(after.totals).toEqual(frozen)
     expect(after.infraTotalPaise).toBe(900_000)

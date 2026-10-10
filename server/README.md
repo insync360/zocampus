@@ -1941,6 +1941,75 @@ tables are unchanged.
   mock's seven leave requests (two waiting) and eight claims (three waiting; bills are placeholders locally). Test
   School B has one waiting request and one waiting claim.
 
+## Usage, cost and margin per school (Prompt 31; PRD BILL-1, BILL-2)
+
+Platform → Usage & cost shows, for an IST month, what each school used, cost and earned, and the platform totals.
+Rules and contract: `shared/usage.ts`; queries and writes: `src/platform/usage.ts`; routes: `src/routes/platform-usage.ts`;
+tables: migration `0030_usage.sql`; screen: `src/pages/platform/UsageCost.tsx`.
+
+**Who can reach it.** The platform team only: every route is `permission('platform')` and runs in `withPlatform` as
+`platform_app`. A school session gets 401, and `app_user` has no grant and no policy on the three tables, so no school
+request can read or write a row whatever it sends. `platform_app` has no BYPASSRLS: it reads `message_log`, `students`
+and the file tables through its ordinary cross-school SELECT policies, and counts sessions (which it can't read)
+through 0006's `school_activity`. The migration adds no SECURITY DEFINER function. Responses carry counts and amounts
+per school, never a person.
+
+| Route                                 | Who   | What                                                                      |
+| ------------------------------------- | ----- | ------------------------------------------------------------------------- |
+| `GET /api/platform/usage`             | team  | `?month=YYYY-MM` (default: this month) → `UsageReport`                    |
+| `GET /api/platform/usage/schools/:id` | team  | one school's month, day by day, next to its message log's sums            |
+| `POST /api/platform/usage/refresh`    | team  | `{ month }`: record an open month again now                               |
+| `PUT /api/platform/usage/costs`       | owner | `{ month, category, amountPaise, note? }`; audited (`usage.cost_changed`) |
+| `POST /api/platform/usage/close`      | owner | `{ month, confirm: month }`; audited (`usage.month_closed`); final        |
+
+**Where each figure comes from.**
+
+- **Messages, messaging cost, billed messaging:** `usage_daily`, one row per school and IST day, per channel (sms,
+  whatsapp, email, push): messages handed to the provider (`status = 'delivered'`), `SUM(provider_cost_paise)` and
+  `SUM(billed_paise)` of the `message_log` rows created that day. `recordUsage` rebuilds these in full from
+  `message_log` each time (a day whose rows are gone goes back to zero), so while a month is open they can't drift;
+  the report also carries the live `message_log` sums per school and says when they differ (messages newer than the
+  last recording). A message belongs to the IST day it was created on: 23:59:59 on the 30th is that month, midnight
+  is the next.
+- **Students, files, price, billing:** each school's facts on a day, recorded for the current IST day only (they
+  describe the present and are never rebuilt for a past day): active students, the recorded sizes of uploaded files
+  (student and staff documents, import sheets, circular and homework attachments, claim bills; not read from S3), the
+  lifecycle state, the monthly price, and whether billing had started (a real school, live or suspended, with a price
+  and `billing_starts_on` on or before the day). A month uses the latest day that has facts.
+- **Active users:** people with a session seen since the month began, as counted when the day's facts were recorded;
+  the month shows the highest such count (ended sessions are deleted, so later counts can only lose people).
+- **Shared running costs:** `platform_costs`, typed in by an owner per month (`aws`, `other`), in paise. Nothing calls
+  AWS. A month with nothing entered uses the latest earlier month's amount and says "carried forward".
+- **Infrastructure share:** the month's total split across the listed schools in proportion to their students
+  (`allocateByWeight`: largest remainder, so the shares add up to the total to the paisa; equal shares if no school
+  has students). Every listed school takes a share, the demo school and sandboxes included, so the platform total
+  carries the whole bill.
+- **Revenue:** for a school being billed, its monthly price (in full, not prorated) plus its billed messaging. The
+  demo school, a training sandbox and a school whose billing has not started earn nothing; their costs still show.
+- **Margin** = revenue − messaging cost − infrastructure share; **margin %** = margin ÷ revenue (none without
+  revenue), shown with words against the 80% target (On target, Below target, Loss, No revenue).
+- **Platform totals** are the sums of the school rows (`buildUsageMonth`), so they always equal the schools.
+
+**The daily job** (`usage-daily`, 23:55 IST, `runUsageJob`): records today's facts for every school that isn't
+offboarded and rebuilds the message figures from the first of the month a week ago to today. "Record usage now" does
+the same for one open month on demand.
+
+**Closing a month.** After a month has ended (IST) an owner closes it: under the month's advisory lock
+(`usage_month_lock`) its message figures are rebuilt one last time, a cost nobody entered is fixed at the carried
+amount (`carried_from` says from when), and the month goes into `usage_months`. From then on 0030's triggers refuse
+every insert, update and delete on that month's `usage_daily` and `platform_costs` rows (`UM001`), whoever asks,
+and `usage_months` is append-only. A close needs an AWS amount (entered or carried) and the month typed again; there
+is no reopen.
+
+**For Prompt 32 (invoices).** Bill a month from `usageReport(tx, month, now)` once `status` is `'closed'`: each row's
+`subscriptionPaise` and `channels[*].billedPaise` are then frozen. Invoices own proration, plans and GST; this page
+will want its revenue from issued invoices once they exist.
+
+**Local demo.** `npm run db:seed` with `DEMO_PLATFORM_PASSWORD` set adds, on a developer's machine only
+(`src/db/seed/usage-demo.ts`): "Pilot School One" (60 students, taken live through the real handover functions, billing
+from the first of last month), made-up `message_log` rows for Aarambh and the pilot for last month and this month,
+and last month's costs. The current month's costs are left to be carried forward.
+
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 
 Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:
@@ -2080,6 +2149,7 @@ included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, sched
 | `auth-cleanup`        | hourly, :45 | deletes sessions, codes and lockouts a day after they ended (platform sessions: Prompt 7)   |
 | `late-fees`           | daily 00:30 | each school's late fees from its rule (Prompt 18; see "Fees: concessions, late fees …")     |
 | `gateway-reconcile`   | daily 01:15 | each school's online payments against its gateway (Prompt 19; see "Fees: online payment …") |
+| `usage-daily`         | daily 23:55 | each school's usage for the day, as the platform (Prompt 31; see "Usage, cost and margin")  |
 
 School queues (worked on demand, no schedule; enqueued only through `enqueue()` with an ids-only payload, and created by
 the migrate step like the scheduled ones): `import-batch` (Prompt 10: a large import's inspect, dry run or commit),

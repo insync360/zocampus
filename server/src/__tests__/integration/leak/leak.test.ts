@@ -237,7 +237,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
     expect(rls[0].n).toBe(3)
     const { rows: functions } = await db.pool.query<{ name: string }>(
       `SELECT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname = $1 AND (p.proname LIKE 'usage\_%' OR p.proname LIKE 'platform\_costs\_%')
+        WHERE n.nspname = $1 AND (p.proname LIKE 'usage%' OR p.proname LIKE 'platform_costs%')
           AND (has_function_privilege('app_user', p.oid, 'EXECUTE') OR p.prosecdef)`,
       [db.schema],
     )
@@ -247,14 +247,18 @@ describe('the leak suite', { timeout: 30_000 }, () => {
     for (const table of tables) {
       const t = sql.identifier(table)
       for (const statement of [sql`SELECT count(*) FROM ${t}`, sql`DELETE FROM ${t}`]) {
-        const inSchool = await withSchool(appDb, ctx.schoolA, ({ tx }) => tx.execute(statement)).catch((e: unknown) => e)
+        const inSchool = await withSchool(appDb, ctx.schoolA, ({ tx }) => tx.execute(statement)).catch(
+          (e: unknown) => e,
+        )
         expect(pgCode(inSchool), table).toBe('42501')
         expect(pgCode(await appDb.execute(statement).catch((e: unknown) => e)), table).toBe('42501')
       }
     }
     // platform_app, the only reader, sees both schools.
     const seen = await withPlatform(createPlatformDatabase(db.platformPool), (tx) =>
-      tx.execute(sql`SELECT count(DISTINCT school_id)::int AS n FROM usage_daily WHERE school_id IN (${ctx.schoolA}, ${ctx.schoolB})`),
+      tx.execute(
+        sql`SELECT count(DISTINCT school_id)::int AS n FROM usage_daily WHERE school_id IN (${ctx.schoolA}, ${ctx.schoolB})`,
+      ),
     )
     expect(seen.rows[0]!.n).toBe(2)
   })

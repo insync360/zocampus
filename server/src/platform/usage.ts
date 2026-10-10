@@ -383,21 +383,22 @@ async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | 
      WHERE (u.school_id IS NOT NULL OR l.school_id IS NOT NULL)
        AND (${onlySchool}::uuid IS NULL OR s.id = ${onlySchool}::uuid)
      ORDER BY s.name, s.id`)
-  const inputs = rows.map(
-    (r): UsageSchoolInput => ({
-      schoolId: r.id,
-      name: r.name,
-      subdomain: r.subdomain,
-      lifecycleState: stateOf(r.lifecycle_state),
-      isDemo: r.is_demo,
-      isTraining: r.is_training,
-      channels: channelsOf(r),
-      activeUsers: r.active_users === null ? null : Number(r.active_users),
-      facts: factsOf(r),
-      messageLog: { costPaise: Number(r.log_cost), billedPaise: Number(r.log_billed) },
-    }),
+  const inputs = rows.map((r): UsageSchoolInput => ({
+    schoolId: r.id,
+    name: r.name,
+    subdomain: r.subdomain,
+    lifecycleState: stateOf(r.lifecycle_state),
+    isDemo: r.is_demo,
+    isTraining: r.is_training,
+    channels: channelsOf(r),
+    activeUsers: r.active_users === null ? null : Number(r.active_users),
+    facts: factsOf(r),
+    messageLog: { costPaise: Number(r.log_cost), billedPaise: Number(r.log_billed) },
+  }))
+  const through = rows.reduce<string | null>(
+    (max, r) => (r.through && (!max || r.through > max) ? r.through : max),
+    null,
   )
-  const through = rows.reduce<string | null>((max, r) => (r.through && (!max || r.through > max) ? r.through : max), null)
   const recordedAt = rows.reduce<Date | null>(
     (max, r) => (r.computed_at && (!max || new Date(r.computed_at) > max) ? new Date(r.computed_at) : max),
     null,
@@ -562,7 +563,11 @@ export async function setInfraCost(
   const first = monthFirstDay(request.month)
   await lockMonth(tx, request.month)
   if (await isClosed(tx, request.month)) throw closedError(request.month)
-  const { rows } = await tx.execute<{ amount_paise: string | number; note: string | null; carried_from: string | null }>(
+  const { rows } = await tx.execute<{
+    amount_paise: string | number
+    note: string | null
+    carried_from: string | null
+  }>(
     sql`SELECT amount_paise, note, carried_from::text FROM platform_costs
          WHERE month = ${first}::date AND category = ${category} FOR UPDATE`,
   )
@@ -583,13 +588,12 @@ export async function setInfraCost(
       throw error
     }
     // The note is the owner's own words about a bill (no personal data), so the audit keeps it.
-    await auditUsage(
-      tx,
-      input,
-      'usage.cost_changed',
-      before ? { month: request.month, category, ...before } : null,
-      { month: request.month, category, amountPaise: request.amountPaise, note },
-    )
+    await auditUsage(tx, input, 'usage.cost_changed', before ? { month: request.month, category, ...before } : null, {
+      month: request.month,
+      category,
+      amountPaise: request.amountPaise,
+      note,
+    })
   }
   return usageReport(tx, request.month, now)
 }

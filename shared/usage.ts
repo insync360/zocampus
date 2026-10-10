@@ -17,8 +17,10 @@
 //                                                across the listed schools in proportion to their students
 //                                                (allocateByWeight: the shares always add up to the total).
 //
-//   revenue = subscription + messaging billed
-//   cost    = messaging cost + infrastructure share
+//   revenue = subscription + messaging billed, for a school being billed; nothing for any other (the demo school, a
+//             training sandbox, a school whose billing has not started: they are never invoiced, so what message_log
+//             says they were billed earns nothing)
+//   cost    = messaging cost + infrastructure share (every school's cost is shown, billed or not)
 //   margin  = revenue − cost;   margin % = margin ÷ revenue (none when there is no revenue)
 //
 // The platform totals are the sums of the school rows, by construction (buildUsageMonth).
@@ -249,7 +251,9 @@ export interface UsageSchoolRow extends UsageSchoolInput {
   messagingCostPaise: number
   messagingBilledPaise: number
   subscriptionPaise: number
-  /** subscription + messaging billed. */
+  /** The billed messaging that counts as revenue: messagingBilledPaise for a billed school, else 0. */
+  messagingRevenuePaise: number
+  /** subscription + messaging revenue. */
   revenuePaise: number
   /** This school's share of the month's infrastructure cost. */
   infraSharePaise: number
@@ -271,6 +275,7 @@ export interface UsageTotals {
   messagingCostPaise: number
   messagingBilledPaise: number
   subscriptionPaise: number
+  messagingRevenuePaise: number
   revenuePaise: number
   infraSharePaise: number
   costPaise: number
@@ -315,7 +320,8 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
     const messagingCostPaise = USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].costPaise, 0)
     const messagingBilledPaise = USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].billedPaise, 0)
     const subscriptionPaise = billing === 'billed' ? (s.facts?.monthlyPricePaise ?? 0) : 0
-    const revenuePaise = subscriptionPaise + messagingBilledPaise
+    const messagingRevenuePaise = billing === 'billed' ? messagingBilledPaise : 0
+    const revenuePaise = subscriptionPaise + messagingRevenuePaise
     const infraSharePaise = shares[i] ?? 0
     const costPaise = messagingCostPaise + infraSharePaise
     const marginPaise = revenuePaise - costPaise
@@ -326,14 +332,14 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
       messagingCostPaise,
       messagingBilledPaise,
       subscriptionPaise,
+      messagingRevenuePaise,
       revenuePaise,
       infraSharePaise,
       costPaise,
       marginPaise,
       marginBp: marginBp(revenuePaise, marginPaise),
       band: marginBand(revenuePaise, marginPaise),
-      reconciled:
-        messagingCostPaise === s.messageLog.costPaise && messagingBilledPaise === s.messageLog.billedPaise,
+      reconciled: messagingCostPaise === s.messageLog.costPaise && messagingBilledPaise === s.messageLog.billedPaise,
     }
   })
   const sum = (pick: (row: UsageSchoolRow) => number) => schools.reduce((total, row) => total + pick(row), 0)
@@ -358,6 +364,7 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
       messagingCostPaise: sum((r) => r.messagingCostPaise),
       messagingBilledPaise: sum((r) => r.messagingBilledPaise),
       subscriptionPaise: sum((r) => r.subscriptionPaise),
+      messagingRevenuePaise: sum((r) => r.messagingRevenuePaise),
       revenuePaise,
       infraSharePaise,
       costPaise: sum((r) => r.costPaise),
@@ -446,4 +453,29 @@ export interface InfraCostRequest {
 export interface UsageMonthRequest {
   month: string
   confirm?: string
+}
+
+// ── What the console types and shows ────────────────────────────────────────────────────────────────────────────────
+
+/** "11,000", "₹11,000.50" → paise; null when it isn't an amount in rupees (at most two decimals) within the limit. */
+export function parseRupeesInput(raw: string): number | null {
+  const cleaned = raw.trim().replace(/^₹\s*/, '').replace(/[,\s]/g, '')
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(cleaned)) return null
+  const [rupees, fraction = ''] = cleaned.split('.')
+  const paise = Number(rupees) * 100 + Number(fraction.padEnd(2, '0'))
+  return paise <= INFRA_COST_MAX_PAISE ? paise : null
+}
+
+/** Paise as rupees with the paise shown, Indian grouping: 1000142 → "₹10,001.42"; −20000 → "−₹200.00". */
+export function formatPaise(paise: number): string {
+  const abs = Math.abs(paise)
+  const rupees = Math.floor(abs / 100).toLocaleString('en-IN')
+  return `${paise < 0 ? '−' : ''}₹${rupees}.${String(abs % 100).padStart(2, '0')}`
+}
+
+/** 204800 → "200 KB"; 0 → "0 KB"; sizes in binary units, one decimal from MB up. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024).toLocaleString('en-IN')} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }

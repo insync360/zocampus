@@ -5,6 +5,8 @@ import {
   buildUsageMonth,
   emptyChannels,
   formatBp,
+  formatBytes,
+  formatPaise,
   isUsageMonth,
   istDayOf,
   istDayStart,
@@ -14,6 +16,7 @@ import {
   monthHasEnded,
   monthLastDay,
   monthsBetween,
+  parseRupeesInput,
   shiftDay,
   shiftMonth,
   type UsageFacts,
@@ -159,6 +162,7 @@ describe('buildUsageMonth', () => {
       messages: 400,
       subscriptionPaise: 1_000_000,
       messagingBilledPaise: 12_000,
+      messagingRevenuePaise: 12_000,
       revenuePaise: 1_012_000,
       messagingCostPaise: 10_000,
       infraSharePaise: 150_000,
@@ -173,8 +177,16 @@ describe('buildUsageMonth', () => {
   it('never counts subscription revenue for the demo school, a sandbox, or before billing starts, and still shows their cost', () => {
     const { schools, totals } = buildUsageMonth(
       [
-        school({ schoolId: 'demo', isDemo: true, facts: facts({ students: 300, monthlyPricePaise: null, billable: false }) }),
-        school({ schoolId: 'sandbox', isTraining: true, facts: facts({ students: 0, monthlyPricePaise: null, billable: false }) }),
+        school({
+          schoolId: 'demo',
+          isDemo: true,
+          facts: facts({ students: 300, monthlyPricePaise: null, billable: false }),
+        }),
+        school({
+          schoolId: 'sandbox',
+          isTraining: true,
+          facts: facts({ students: 0, monthlyPricePaise: null, billable: false }),
+        }),
         school({ schoolId: 'draft', facts: facts({ students: 100, lifecycleState: 'draft', billable: false }) }),
         school({ schoolId: 'unrecorded', facts: null, sms: [4, 100, 120] }),
         school({ schoolId: 'paying', facts: facts({ students: 100 }) }),
@@ -189,9 +201,18 @@ describe('buildUsageMonth', () => {
       ['paying', 'billed', 1_000_000, 100_000],
     ])
     expect(schools[0]).toMatchObject({ revenuePaise: 0, marginPaise: -300_000, marginBp: null, band: 'not_billed' })
-    // Billed messages are revenue even where there is no subscription.
-    expect(schools[3]).toMatchObject({ revenuePaise: 120, costPaise: 100, marginPaise: 20, band: 'below_target' })
+    // What message_log says an unbilled school was billed is shown, but earns nothing: it is never invoiced.
+    expect(schools[3]).toMatchObject({
+      messagingBilledPaise: 120,
+      messagingRevenuePaise: 0,
+      revenuePaise: 0,
+      costPaise: 100,
+      marginPaise: -100,
+      band: 'not_billed',
+    })
     expect(totals.subscriptionPaise).toBe(1_000_000)
+    expect(totals.revenuePaise).toBe(1_000_000)
+    expect(totals.messagingBilledPaise).toBe(120)
   })
 
   it('the platform totals are the sums of the school rows, and all of the infrastructure cost is shared', () => {
@@ -212,6 +233,10 @@ describe('buildUsageMonth', () => {
     expect(totals.messagingCostPaise).toBe(add((s) => s.messagingCostPaise))
     expect(totals.messagingBilledPaise).toBe(add((s) => s.messagingBilledPaise))
     expect(totals.subscriptionPaise).toBe(add((s) => s.subscriptionPaise))
+    expect(totals.messagingRevenuePaise).toBe(add((s) => s.messagingRevenuePaise))
+    expect(totals.revenuePaise).toBe(totals.subscriptionPaise + totals.messagingRevenuePaise)
+    // School b is not billed: its ₹0.92 of billed messages is in the message figures, not in revenue.
+    expect(totals.messagingBilledPaise - totals.messagingRevenuePaise).toBe(92)
     expect(totals.students).toBe(2_000)
     expect(totals.messages).toBe(13)
     expect(totals.marginPaise).toBe(totals.revenuePaise - totals.costPaise)
@@ -240,5 +265,29 @@ describe('buildUsageMonth', () => {
     )
     expect(month.schools.map((s) => s.reconciled)).toEqual([true, false])
     expect(month.reconciled).toBe(false)
+  })
+})
+
+describe('what the console types and shows', () => {
+  it('reads an amount typed in rupees as paise, exactly', () => {
+    expect(parseRupeesInput('11,000')).toBe(1_100_000)
+    expect(parseRupeesInput('₹ 11,000.5')).toBe(1_100_050)
+    expect(parseRupeesInput('0.07')).toBe(7)
+    expect(parseRupeesInput('1,00,00,000')).toBe(1_000_000_000)
+    expect(parseRupeesInput('0')).toBe(0)
+    for (const bad of ['', '-5', '12.345', 'abc', '1e5', '1,00,00,000.01', '10000001']) {
+      expect(parseRupeesInput(bad), bad).toBeNull()
+    }
+  })
+
+  it('shows paise as rupees in the Indian format, and sizes in KB, MB and GB', () => {
+    expect(formatPaise(1_000_142)).toBe('₹10,001.42')
+    expect(formatPaise(100_000_000)).toBe('₹10,00,000.00')
+    expect(formatPaise(7)).toBe('₹0.07')
+    expect(formatPaise(-20_000)).toBe('−₹200.00')
+    expect(formatBytes(0)).toBe('0 KB')
+    expect(formatBytes(204_800)).toBe('200 KB')
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB')
+    expect(formatBytes(3 * 1024 ** 3)).toBe('3.0 GB')
   })
 })
