@@ -518,6 +518,36 @@ export const seedDataSchema = z.object({
       /** Concessions approved when the year opened (the sibling rule is applied by account generation itself). */
       approvedConcessions: z.array(z.object({ studentKey: key, ruleKey: z.string().min(1), amount: rupees })),
       /**
+       * Concession requests waiting for approval (Prompt 18: the mock's three, Staff ward, Merit and Management
+       * ₹8,000). Optional, so older files still load.
+       */
+      concessionRequests: z
+        .array(
+          z.object({
+            key,
+            studentKey: key,
+            ruleKey: z.string().min(1),
+            amount: rupees,
+            reason: z.string().min(5).max(500),
+            requestedByName: z.string().min(1).max(200),
+            requestedOn: isoDate,
+          }),
+        )
+        .default([]),
+      /** The school's late-fee rule (Prompt 18). Optional: a school without one charges no late fees. */
+      lateFeeRule: z
+        .object({
+          kind: z.enum(['fixed', 'percent']),
+          /** fixed: rupees per period; percent: percent per period. */
+          value: z.number().positive(),
+          per: z.enum(['day', 'week']),
+          graceDays: z.number().int().min(0).max(365),
+          cap: rupees.optional(),
+          active: z.boolean(),
+          effectiveFrom: isoDate,
+        })
+        .optional(),
+      /**
        * Payments made before School OS (the demo's history), loaded as ledger entries of type imported_payment:
        * never as receipts, which only the counter numbers (Prompt 17).
        */

@@ -1018,8 +1018,8 @@ instalment's `receiptNo`), so the parent portal shows what the counter collected
   the payment and takes no money twice); the counter day's advisory lock, shared (closing takes it exclusively), then
   "is today closed?" (409 `counter_closed`); the student's account this year, locked with `lockAccounts`, read with
   `allocateLedger`; the amount split over the oldest dues first (`allocatePayment`: a brought-forward balance, then the
-  instalments by due date; "(part)" when it doesn't finish one); **more than the account owes is refused** (an advance
-  would be a credit, which Prompt 18 brings); then the receipt number, last; then the payment, its receipt and one
+  instalments by due date; "(part)" when it doesn't finish one); more than the account owes is held as credit (since
+  Prompt 18: an "Advance (credit)" part; it was refused before); then the receipt number, last; then the payment, its receipt and one
   `payment` ledger entry per due it paid. The day is always the server's IST date: money records never take a date
   from the browser (the demo school included).
 - **Gapless receipt numbers.** The series is `number_series` (migration 0008: one row per school, kind and financial
@@ -1029,7 +1029,7 @@ instalment's `receiptNo`), so the parent portal shows what the counter collected
   and a collection that fails after taking a number (any error, anywhere before commit) rolls the increment back. The
   financial year is the payment day's April–March year (31 March is `AY26-…`, 1 April opens `AY27-0001`); the format is
   `schools.number_formats.receipt` (`AY{YY}-{SEQ4}`). Tested with 20 collections at once, six of them failing inside
-  their transaction (three over-payments, three rolled back after taking a number): the rest are consecutive.
+  their transaction (three refused, three rolled back after taking a number): the rest are consecutive.
 - **Who may change a series:** `app_user` has `UPDATE (next_value)` only, and a trigger (`ENABLE ALWAYS`, every role)
   lets a row move exactly one step forward and nothing else change: no rewind (a number reissued), no skip. A series
   `app_user` opens starts at 1, unless the school is the demo, a sandbox or a draft school (a restrictive RLS policy):
@@ -1060,6 +1060,104 @@ instalment's `receiptNo`), so the parent portal shows what the counter collected
 - **In the app** (`src/data/fees/counter-*.ts`): the Counter, Day-end, the receipt dialog (with "Cancel receipt" for
   Finance approve), the print page and the parent's Home and Fees read the API in an API session; see
   `docs/backend/ui-migration-pattern.md`.
+
+## Fees: concessions, late fees, credits and refunds (Prompt 18; PRD FEE-6, FEE-7)
+
+The fee cases the office deals with every week. The contract is `shared/fee-concessions.ts`; the money rules
+`shared/fee-adjustments.ts` (`allocateConcession`, `lateFeeCharges`) and `shared/fee-ledger.ts` (`allocateLedger`,
+`allocatePayment`); routes `src/routes/fees-concessions.ts`; queries `src/fees/concessions.ts`, `late-fees.ts`,
+`late-fee-job.ts` and `refunds.ts`.
+
+| Endpoint                                     | Permission                      | What                                                                                                                      |
+| -------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET /fees/concessions`                      | `finance.view`, whole school    | `ApiConcessions`: the rules (latest versions), the requests (pending first) and the register, this year                   |
+| `POST /fees/concessions/requests`            | `finance.edit`, whole school    | `{ studentId, ruleKey, amountPaise?, reason }` → the request (201), waiting; audited `concession.request`                 |
+| `POST /fees/concessions/requests/:id/decide` | `finance.approve`, whole school | `{ decision, note? }`; approving takes it off the unpaid instalments, latest first; audited `concession.approve`/`reject` |
+| `PUT /fees/concession-rules/:key/active`     | `finance.edit`, whole school    | `{ active }` → the rule's next version (unchanged when it already is); audited `concession_rule.update`                   |
+| `GET /fees/late-fee-rule`                    | `finance.view`, whole school    | `ApiLateFeeRule` or null                                                                                                  |
+| `PUT /fees/late-fee-rule`                    | `finance.edit`, whole school    | `{ baseVersion, kind, amountPaise?, percentBp?, per, graceDays, capPaise?, active }` → next version; audited              |
+| `POST /fees/late-fees/run`                   | `finance.edit`, whole school    | today's late fees for the school now (what the daily job does; a second run charges nothing); audited `late_fees.charge`  |
+| `GET /fees/refunds?status=`                  | `finance.view`, whole school    | `ApiRefund[]` this year, waiting first                                                                                    |
+| `POST /fees/refunds`                         | `finance.edit`, whole school    | `{ receiptId, amountPaise, mode, reference?, reason }` → the refund (201), waiting; audited `fee_refund.request`          |
+| `POST /fees/refunds/:id/decide`              | `finance.approve`, whole school | `{ decision, note? }`; approving writes the refund entry; audited `fee_refund.approve`/`reject`                           |
+
+`POST /fees/counter/collect` takes `payerGuardianId` (one of the student's guardians), and `GET /fees/accounts/:id`
+now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, the student's `guardians` and the
+`payers`, and on each ledger entry the receipt it names and the payer. By default the accountant asks and approves
+(Finance view, edit, approve), the principal approves (view, approve), the admin reads.
+
+- **Concessions.** A request names a student's account this year, a rule and why (5–500 characters). Percentage and
+  fixed rules work the amount out from the account (`percentConcession`: Staff ward 50% of tuition); a discretionary
+  rule takes the amount asked for. The sibling rule (automatic) is never requested; a paused rule takes no new requests
+  (its pending ones can still be decided); a second request for a rule the student has, or is waiting for, is a 409.
+  Deciding is once per request (`concession_decisions`, a unique key, checked again under `lockAccounts`). Approving
+  reads the account's ledger and takes the amount off the **unpaid instalments, latest first** (`allocateConcession`:
+  Term 3 before Term 2; a paid term never, a part-paid one only what is still owed; balances brought forward and late
+  fees never), never more than is unpaid (the decision records what came off, `applied_paise`): one `concession`
+  entry per instalment, naming the rule version and the request. The register is the concession entries standing on
+  accounts this year, one row per student and rule, with the approver (the decision's, or whoever generated the
+  account). The mock's three pending requests (Staff ward, Merit, Management ₹8,000) are seeded.
+- **Rule switches** write the rule's next version (`concession_rules` is versioned per year; nothing is edited), so an
+  account keeps naming the version it got. The sibling rule's switch decides whether accounts generated from then on
+  get it. The tab lists the rules in the order they were first made.
+- **Late fees** (`late_fee_rules`, versioned per year: a fixed amount or a percentage of what is still owed on the
+  instalment, per day or per week, after grace days, up to a cap per instalment, on or off; a change takes effect the
+  day it is made). The daily job `late-fees` (00:30 IST) asks `late_fee_schools()` (0022: SECURITY DEFINER, app_user,
+  ids only) which schools have an active rule and works each in its own `withSchool`: one run per school at a time
+  (an advisory lock), every account read back as of the school's IST date (the injected clock), the late fees
+  `lateFeeCharges` asks for (only on what is still owed today; never on a holiday, from the one holiday list, 0008,
+  nor on a Sunday; never a period already in the ledger, waived ones included; never past the cap; a missed day is
+  caught up, never before the rule took effect, and never for days before money was last taken back from the account
+  by a refund or a cancelled receipt, so an instalment that stood paid is late from the day after it was opened again,
+  with no back-dated backlog; only for students still at the school, never one withdrawn or graduated), then the accounts that get one locked and read again, and one `late_fee` entry per
+  instalment and period, at most 200 accounts per transaction (each account lock is held until commit; the run goes
+  on in a new transaction while accounts are left, `runLateFeesInChunks`). A unique key on (account, instalment,
+  period) is the last guard: **run twice the same day, or at the same moment, it charges once.** A new period must also
+  start after the last day an earlier charge on the instalment covers, so changing the rule (per day ↔ per week, other
+  grace days) never charges the same days twice; a weekly rule skips the week it took effect in. A school whose run fails is logged and the job fails at the end, so pg-boss
+  retries (safely). The job's audit entry is `late_fees.charge` as the system; `POST /fees/late-fees/run` does the same
+  for the caller's school (audited as them), which is how to try it in dev. An instalment's late fees are a due of their
+  own ("Term 3 late fee", after the instalment), paid oldest dues first like everything else. The demo's rule (₹50 a
+  day after 7 days' grace, at most ₹500 an instalment) is seeded **off**, so the demo's figures only move when someone
+  switches it on.
+- **Advance and excess payments.** The counter no longer refuses more than is owed: the rest is an `Advance (credit)`
+  part of the payment (a receipt line, a `payment` entry on no instalment), the receipt's `balance_after_paise` is
+  negative (0022 relaxed its CHECK), and the account shows `advancePaise`. Credit is not a separate balance: credits
+  apply to the dues oldest first every time the ledger is read, so **the next charge (a late fee, a balance brought
+  forward) uses it up** with nothing written.
+- **Refunds.** Asked for against the receipt the money came in on (the receipt, its payment and its account are tied
+  by composite keys), with the amount, how it is handed back (cash, UPI, card, cheque, net banking) and why; never more
+  than the receipt took, counting every refund on it that isn't rejected (checked under `lockAccounts`). Not against a
+  cheque or DD receipt: it may still bounce (clearing isn't recorded yet), and a bounce cancels the receipt. Approved (once),
+  it is one `refund` entry (positive), naming the refund: what was handed back comes out of the payment it was paid
+  in (that payment's newest part first: the advance before the dues), so another guardian's payment still stands and
+  still pays the oldest due; a due that payment had paid is owed again. This is how cash, UPI or card money is handed back **after its day was closed** (a receipt can't
+  be cancelled then), and how credit is paid back. A receipt with a refund waiting or given can't be cancelled, and a
+  cancelled receipt can't be refunded, so money is never returned twice. Nothing is deleted. `GET /fees/refunds` lists
+  this year's and every refund still waiting, whatever its year. Known limits (open decisions): cash handed back isn't
+  taken out of any day's counter totals (the refund form says so); one person holding Finance edit and approve (the
+  default accountant) may ask for and approve the same refund or concession; and a concession rule's `approverRole` is
+  a label for the office, not a gate (anyone with Finance approve decides any rule's requests).
+- **What a family sees.** A parent reads their child's account and receipts (Prompts 16–17) without the office's side
+  of them: ledger notes (why a concession or refund was asked for) are blank, `guardians` and `payers` are empty, and a
+  receipt's refunds carry the amount, mode, days and status but not the reason, the note or who asked and decided;
+  which guardian paid (`paidBy`, `payerName`) is blank too.
+- **Two guardians paying parts of one instalment.** A payment may name one of the student's guardians as the payer
+  (kept on `fee_payments` with the name as it was). The account shows each payer's share of each due (`paidBy`, from
+  the credits that paid it as the ledger reads, oldest dues first) and each payer's total (`payers`).
+- **Append-only.** `concession_requests`, `concession_decisions`, `late_fee_rules`, `fee_refunds` and
+  `fee_refund_decisions` refuse UPDATE and TRUNCATE and (outside 0017's purge bypass) DELETE, for every role, `ENABLE
+ALWAYS`; `app_user` has SELECT, INSERT and DELETE (for the resets) only. A decision is a row of its own; a rule change
+  a version; a waived late fee would be a reversal.
+- **Migration 0022** (`0022_concessions.sql`; numbered on its branch, 0021 is homework's) adds the five tables (forced
+  RLS, `school_id`-leading indexes for every foreign key, leak-suite fixture rows), the ledger's `late_fee` and `refund`
+  types with `concession_request_id`, `late_fee_rule_id`, `late_fee_period` and `refund_id` (composite keys to the same
+  account), the unique keys above, the payer on `fee_payments`, `late_fee_schools()`, and replaces
+  `reset_training_sandbox` (0021's, plus this migration's tables, right after the ledger). The seed's `--reset`, the
+  demo reset and the sandbox reset delete them right after the ledger.
+- **In the app** (`src/data/fees/concessions.ts`; the counter's actions and readers): the Concessions tab, the
+  counter's credit, "Paid by" and per-payer shares, refunds in the receipt dialog, and the student profile's Fees ledger
+  read the API in an API session; see `docs/backend/ui-migration-pattern.md`.
 
 ## Timetable and substitutions (Prompt 12; PRD ATT-7)
 
@@ -1608,6 +1706,7 @@ included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, sched
 | `idempotency-cleanup` | hourly, :00 | deletes expired idempotency keys                                                          |
 | `rate-limit-cleanup`  | hourly, :30 | deletes ended rate-limit windows                                                          |
 | `auth-cleanup`        | hourly, :45 | deletes sessions, codes and lockouts a day after they ended (platform sessions: Prompt 7) |
+| `late-fees`           | daily 00:30 | each school's late fees from its rule (Prompt 18; see "Fees: concessions, late fees …")   |
 
 School queues (worked on demand, no schedule; enqueued only through `enqueue()` with an ids-only payload, and created by
 the migrate step like the scheduled ones): `import-batch` (Prompt 10: a large import's inspect, dry run or commit),

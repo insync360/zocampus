@@ -352,6 +352,11 @@ describe('resetting a sandbox', () => {
     // Emptied (or, for staff and invites, emptied of everyone who never signed in), and kept on purpose.
     const RESET = [
       'ledger_entries', // fees (0017): the ledger, under its documented bypass (a sandbox), then what it refers to
+      'fee_refund_decisions', // refunds, concession requests and late-fee rules (0022): named by the ledger
+      'fee_refunds',
+      'concession_decisions',
+      'concession_requests',
+      'late_fee_rules',
       'fee_receipt_cancellations', // the counter (0019): what the ledger names, before the accounts
       'fee_receipts',
       'bank_deposits',

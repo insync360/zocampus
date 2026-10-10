@@ -14,6 +14,28 @@ export interface FeeInstalment {
   paidOn?: ISODate
   /** Latest receipt that paid towards this instalment. */
   receiptNo?: string
+  /**
+   * API sessions (Prompt 18): an instalment of the plan, a balance brought forward, an instalment's late fees, or a
+   * refund owed again. Unset (the mock): an instalment.
+   */
+  kind?: 'instalment' | 'brought_forward' | 'late_fee' | 'refund'
+  /** Who paid towards it at the counter (API sessions, Prompt 18: two guardians may each pay part). */
+  paidBy?: { name: string; amount: number }[]
+}
+
+/** A refund asked for against a receipt (API sessions, Prompt 18). Rupees. */
+export interface PaymentRefund {
+  id: string
+  amount: number
+  mode: PaymentMode
+  reference?: string
+  reason: string
+  requestedByName: string
+  requestedOn: ISODate
+  status: 'pending' | 'approved' | 'rejected'
+  decidedByName?: string
+  decidedOn?: ISODate
+  note?: string
 }
 
 export type PaymentMode = 'upi' | 'card' | 'netbanking' | 'cash' | 'cheque' | 'dd'
@@ -50,4 +72,11 @@ export interface Payment {
   party?: { name: string; admissionNo: string; classLabel: string | null; rollNo: number | null; parent: string | null }
   /** A cancelled receipt: it stays visible, its number is never used again. */
   cancelled?: { reason: string; byName: string; at: string }
+  // Prompt 18 (API sessions).
+  /** The guardian who paid, when the counter named one. */
+  payerName?: string
+  /** Handed back from it through approved refunds. */
+  refunded?: number
+  /** Refunds asked for against it, oldest first. */
+  refunds?: PaymentRefund[]
 }

@@ -11,7 +11,7 @@
 //   GET  /v1/fees/accounts/:studentId?year=       ApiFeeAccount: the student's account, read from the ledger (since
 //                                                 Prompt 17 a parent may read their own children's, and it lists the
 //                                                 payments with their receipts)
-import type { FeeFrequency, FeeHeadCategory, LedgerEntryType } from './fee-ledger'
+import type { DueKind, FeeFrequency, FeeHeadCategory, LedgerEntryType } from './fee-ledger'
 import type { FeeStatus, PaymentMode } from './types/fees'
 
 export interface ApiFeeHead {
@@ -141,11 +141,20 @@ export interface ApiLedgerEntry {
   note: string | null
   reason: string | null
   reversesEntryId: string | null
+  /** Payments: the receipt they were taken on; refunds: the receipt the money was handed back from (Prompt 18). */
+  receiptNo: string | null
+  /** Payments: the guardian who paid, when named (Prompt 18). */
+  payerName: string | null
   createdAt: string
   createdByName: string
 }
 
 export interface ApiFeeAccountInstalment {
+  /**
+   * An instalment, a balance brought forward (seq 0), or an instalment's late fees (Prompt 18: "Term 3 late fee", a
+   * due of its own after the instalment).
+   */
+  kind: DueKind
   /** 0 for an opening balance brought forward. */
   seq: number
   name: string
@@ -157,6 +166,11 @@ export interface ApiFeeAccountInstalment {
   paidOn: string | null
   /** The latest receipt that paid towards it (Prompt 17), if any. */
   receiptNo: string | null
+  /**
+   * Who paid towards it at the counter, as the payments were taken (Prompt 18: two guardians may each pay part of one
+   * instalment); a payment that named no guardian is "Not named". Payments made before School OS aren't listed.
+   */
+  paidBy: { name: string; amountPaise: number }[]
 }
 
 /**
@@ -179,6 +193,10 @@ export interface ApiAccountPayment {
   collectedByName: string | null
   reference: string | null
   remarks: string | null
+  /** The guardian who paid, when the counter named one (Prompt 18). */
+  payerName: string | null
+  /** Handed back from it through approved refunds (Prompt 18). */
+  refundedPaise: number
 }
 
 export interface ApiFeeAccount {
@@ -194,14 +212,23 @@ export interface ApiFeeAccount {
   annualFeePaise: number
   openingBalancePaise: number
   paidPaise: number
+  /** Credit held for the family: paid beyond every due, used up by the next charge (Prompt 18). */
   advancePaise: number
-  /** The sum of the ledger. */
+  /** Late fees charged this year, net of any waived (Prompt 18). */
+  lateFeePaise: number
+  /** Money handed back through approved refunds (Prompt 18). */
+  refundedPaise: number
+  /** The sum of the ledger (negative: credit held). */
   balancePaise: number
   instalments: ApiFeeAccountInstalment[]
   /** Oldest first. */
   ledger: ApiLedgerEntry[]
   /** Newest first (Prompt 17). */
   payments: ApiAccountPayment[]
+  /** The student's guardians, for "Paid by" at the counter (Prompt 18). */
+  guardians: { id: string; name: string; relation: string | null }[]
+  /** What each payer has paid this year through receipts that stand (Prompt 18), largest first. */
+  payers: { guardianId: string | null; name: string; paidPaise: number }[]
 }
 
 /** Limits the API checks (and the app's inline edits respect). */

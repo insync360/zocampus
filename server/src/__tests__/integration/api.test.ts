@@ -348,6 +348,7 @@ describe('jobs', () => {
     expect(schedules.map((s) => [s.name, s.cron, s.timezone]).sort()).toEqual([
       ['auth-cleanup', '45 * * * *', 'Asia/Kolkata'],
       ['idempotency-cleanup', '0 * * * *', 'Asia/Kolkata'],
+      ['late-fees', '30 0 * * *', 'Asia/Kolkata'],
       ['rate-limit-cleanup', '30 * * * *', 'Asia/Kolkata'],
     ])
   })

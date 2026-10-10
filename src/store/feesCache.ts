@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 import type { ApiClassFees, ApiFeeAccount, ApiFeeSetup, ApiInstalmentPlan, ApiRouteFee } from '@shared/fee-setup'
 import type { ApiDayClosing, ApiDayEnd, ApiReceipt } from '@shared/fee-counter'
+import type { ApiConcessionRequest, ApiConcessionRule, ApiConcessions } from '@shared/fee-concessions'
 
 export interface FeesCacheState {
   /** Bumped by reset(): a load that started before a sign-out or role switch must not write into the new session. */
@@ -21,6 +22,8 @@ export interface FeesCacheState {
   dayEnd: ApiDayEnd | null
   /** Past closings, newest first. */
   closings: ApiDayClosing[] | null
+  /** Prompt 18: the Concessions tab (rules, requests, register), once loaded. */
+  concessions: ApiConcessions | null
 
   ingestSetup: (setup: ApiFeeSetup) => void
   /** One class after a structure save (its new version). */
@@ -34,10 +37,15 @@ export interface FeesCacheState {
   putClosings: (closings: ApiDayClosing[]) => void
   /** One closing after a deposit was matched to it. */
   putClosing: (closing: ApiDayClosing) => void
+  putConcessions: (concessions: ApiConcessions) => void
+  /** A request after it was decided (the register follows on the next load). */
+  putConcessionRequest: (request: ApiConcessionRequest) => void
+  /** A rule after its switch. */
+  putConcessionRule: (rule: ApiConcessionRule) => void
   reset: () => void
 }
 
-const EMPTY = { setup: null, draftPlans: {}, accounts: {}, receipts: {}, dayEnd: null, closings: null }
+const EMPTY = { setup: null, draftPlans: {}, accounts: {}, receipts: {}, dayEnd: null, closings: null, concessions: null }
 
 export const useFeesCache = create<FeesCacheState>()((set) => ({
   generation: 0,
@@ -65,5 +73,16 @@ export const useFeesCache = create<FeesCacheState>()((set) => ({
       closings: s.closings?.map((c) => (c.id === closing.id ? closing : c)) ?? null,
       dayEnd: s.dayEnd?.closing?.id === closing.id ? { ...s.dayEnd, closing } : s.dayEnd,
     })),
+  putConcessions: (concessions) => set({ concessions }),
+  putConcessionRequest: (request) =>
+    set((s) =>
+      s.concessions
+        ? { concessions: { ...s.concessions, requests: s.concessions.requests.map((r) => (r.id === request.id ? request : r)) } }
+        : {},
+    ),
+  putConcessionRule: (rule) =>
+    set((s) =>
+      s.concessions ? { concessions: { ...s.concessions, rules: s.concessions.rules.map((r) => (r.key === rule.key ? rule : r)) } } : {},
+    ),
   reset: () => set((s) => ({ generation: s.generation + 1, ...EMPTY })),
 }))

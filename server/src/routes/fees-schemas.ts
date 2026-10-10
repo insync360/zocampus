@@ -1,10 +1,12 @@
-// zod schemas for Prompt 16's and 17's fees API, mirroring shared/fee-setup.ts and shared/fee-counter.ts. Request
-// validation only: responses are built by the repositories in src/fees. Amounts are integer paise, at most ₹1 crore
-// each.
+// zod schemas for Prompts 16–18's fees API, mirroring shared/fee-setup.ts, shared/fee-counter.ts and
+// shared/fee-concessions.ts. Request validation only: responses are built by the repositories in src/fees. Amounts are
+// integer paise, at most ₹1 crore each.
 import { z } from 'zod'
 import { FEE_FREQUENCIES, FEE_HEAD_CATEGORIES, MAX_AMOUNT_PAISE } from '@shared/fee-ledger'
 import { FEE_SETUP_LIMITS } from '@shared/fee-setup'
 import { COUNTER_LIMITS, COUNTER_MODES } from '@shared/fee-counter'
+import { LATE_FEE_KINDS, LATE_FEE_PERIODS } from '@shared/fee-adjustments'
+import { CONCESSION_LIMITS, REFUND_MODES } from '@shared/fee-concessions'
 import { isoDate } from './people-schemas'
 
 const paise = z.number().int().min(1).max(MAX_AMOUNT_PAISE)
@@ -50,6 +52,7 @@ export const collectBody = z.strictObject({
   reference: optionalText(COUNTER_LIMITS.reference),
   bank: optionalText(COUNTER_LIMITS.bank),
   remarks: optionalText(COUNTER_LIMITS.remarks),
+  payerGuardianId: z.uuid().optional(),
 })
 
 export const receiptParam = z.object({ id: z.uuid() })
@@ -75,3 +78,44 @@ export const depositBody = z.strictObject({
   reference: z.string().trim().min(1).max(COUNTER_LIMITS.depositReference),
   note: optionalText(COUNTER_LIMITS.depositNote),
 })
+
+// ── Concessions, late fees and refunds (Prompt 18; shared/fee-concessions.ts) ───────────────────────────────────────
+
+const reasonText = z.string().trim().min(CONCESSION_LIMITS.minReason).max(CONCESSION_LIMITS.reason)
+const noteText = z.string().trim().max(CONCESSION_LIMITS.note).optional()
+const decision = z.enum(['approved', 'rejected'])
+
+export const ruleKeyParam = z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/) })
+export const idParam = z.object({ id: z.uuid() })
+
+export const concessionRequestBody = z.strictObject({
+  studentId: z.uuid(),
+  ruleKey: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  amountPaise: paise.optional(),
+  reason: reasonText,
+})
+
+export const decisionBody = z.strictObject({ decision, note: noteText })
+
+export const ruleSwitchBody = z.strictObject({ active: z.boolean() })
+
+export const lateFeeRuleBody = z.strictObject({
+  baseVersion: z.number().int().min(1).nullable(),
+  kind: z.enum(LATE_FEE_KINDS),
+  amountPaise: paise.optional(),
+  percentBp: z.number().int().min(1).max(10_000).optional(),
+  per: z.enum(LATE_FEE_PERIODS),
+  graceDays: z.number().int().min(0).max(CONCESSION_LIMITS.maxGraceDays),
+  capPaise: paise.optional(),
+  active: z.boolean(),
+})
+
+export const refundBody = z.strictObject({
+  receiptId: z.uuid(),
+  amountPaise: paise,
+  mode: z.enum(REFUND_MODES),
+  reference: optionalText(CONCESSION_LIMITS.reference),
+  reason: reasonText,
+})
+
+export const refundsQuery = z.object({ status: z.enum(['pending', 'approved', 'rejected']).optional() })

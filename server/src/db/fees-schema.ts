@@ -1,8 +1,9 @@
-// Drizzle definitions of the tables migration 0017 creates (Prompt 16): fee structures (versioned), their heads and
-// instalments, route fees and who rides, one-time heads, concession rules (versioned), fee accounts and the append-only
-// ledger. The migration is the source of truth (constraints, RLS, grants, the ledger's triggers); these must match its
-// columns. School tables: only reachable through withSchool. Amounts are bigint paise, read as numbers (every amount is
-// at most ₹1 crore, far inside a safe integer).
+// Drizzle definitions of the tables migrations 0017, 0019 and 0022 create (Prompts 16–18): fee structures
+// (versioned), their heads and instalments, route fees and who rides, one-time heads, concession rules (versioned), fee
+// accounts and the append-only ledger, the counter's records, and concession requests, late-fee rules and refunds. The
+// migrations are the source of truth (constraints, RLS, grants, the triggers); these must match their columns. School
+// tables: only reachable through withSchool. Amounts are bigint paise, read as numbers (every amount is at most ₹1
+// crore, far inside a safe integer).
 import {
   bigint,
   boolean,
@@ -148,12 +149,19 @@ export const ledgerEntries = pgTable('ledger_entries', {
   reversesEntryId: uuid('reverses_entry_id'),
   reversedAmountPaise: paise('reversed_amount_paise'),
   reversedEntryType: text('reversed_entry_type', {
-    enum: ['charge', 'concession', 'opening_balance', 'imported_payment', 'payment'],
+    enum: ['charge', 'concession', 'opening_balance', 'imported_payment', 'payment', 'late_fee', 'refund'],
   }),
   reason: text('reason'),
   importBatchId: uuid('import_batch_id'),
   /** Payment entries (0019): the payment (of the same account) this is a share of. */
   paymentId: uuid('payment_id'),
+  /** Concessions approved from a request (0022): the request (of the same account). */
+  concessionRequestId: uuid('concession_request_id'),
+  /** Late fees (0022): the rule version and the period (the day, or the week's first day) it is for. */
+  lateFeeRuleId: uuid('late_fee_rule_id'),
+  lateFeePeriod: date('late_fee_period'),
+  /** Refunds (0022): the approved refund (of the same account). */
+  refundId: uuid('refund_id'),
   createdBy: uuid('created_by'),
   createdByName: text('created_by_name').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
@@ -179,6 +187,9 @@ export const feePayments = pgTable('fee_payments', {
   collectedBy: uuid('collected_by'),
   collectedByName: text('collected_by_name').notNull(),
   idempotencyKey: uuid('idempotency_key'),
+  /** Who paid (0022): one of the student's guardians, and the name as it was then. */
+  payerGuardianId: uuid('payer_guardian_id'),
+  payerName: text('payer_name'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
@@ -251,6 +262,90 @@ export const bankDeposits = pgTable('bank_deposits', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
+// ── Concessions, late fees and refunds (migration 0022, Prompt 18): append-only; a decision is a row of its own ─────
+
+export const DECISIONS = ['approved', 'rejected'] as const
+
+export const concessionRequests = pgTable('concession_requests', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  ruleId: uuid('rule_id').notNull(),
+  amountPaise: paise('amount_paise').notNull(),
+  reason: text('reason').notNull(),
+  requestedOn: date('requested_on').notNull(),
+  requestedAt: timestamptz('requested_at').notNull(),
+  requestedBy: uuid('requested_by'),
+  requestedByName: text('requested_by_name').notNull(),
+  idempotencyKey: uuid('idempotency_key'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const concessionDecisions = pgTable('concession_decisions', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  requestId: uuid('request_id').notNull(),
+  decision: text('decision', { enum: DECISIONS }).notNull(),
+  appliedPaise: paise('applied_paise'),
+  note: text('note'),
+  decidedOn: date('decided_on').notNull(),
+  decidedAt: timestamptz('decided_at').notNull(),
+  decidedBy: uuid('decided_by'),
+  decidedByName: text('decided_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const lateFeeRules = pgTable('late_fee_rules', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  academicYearId: uuid('academic_year_id').notNull(),
+  version: integer('version').notNull(),
+  kind: text('kind', { enum: ['fixed', 'percent'] }).notNull(),
+  amountPaise: paise('amount_paise'),
+  percentBp: integer('percent_bp'),
+  per: text('per', { enum: ['day', 'week'] }).notNull(),
+  graceDays: integer('grace_days').notNull(),
+  capPaise: paise('cap_paise'),
+  active: boolean('active').notNull(),
+  effectiveFrom: date('effective_from').notNull(),
+  createdBy: uuid('created_by'),
+  createdByName: text('created_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const REFUND_MODES = ['cash', 'upi', 'card', 'cheque', 'netbanking'] as const
+
+export const feeRefunds = pgTable('fee_refunds', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  receiptId: uuid('receipt_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  amountPaise: paise('amount_paise').notNull(),
+  mode: text('mode', { enum: REFUND_MODES }).notNull(),
+  reference: text('reference'),
+  reason: text('reason').notNull(),
+  requestedOn: date('requested_on').notNull(),
+  requestedAt: timestamptz('requested_at').notNull(),
+  requestedBy: uuid('requested_by'),
+  requestedByName: text('requested_by_name').notNull(),
+  idempotencyKey: uuid('idempotency_key'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const feeRefundDecisions = pgTable('fee_refund_decisions', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  refundId: uuid('refund_id').notNull(),
+  decision: text('decision', { enum: DECISIONS }).notNull(),
+  note: text('note'),
+  decidedOn: date('decided_on').notNull(),
+  decidedAt: timestamptz('decided_at').notNull(),
+  decidedBy: uuid('decided_by'),
+  decidedByName: text('decided_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
 export const feesSchema = {
   feeStructures,
   feeHeads,
@@ -266,4 +361,9 @@ export const feesSchema = {
   feeReceiptCancellations,
   dayClosings,
   bankDeposits,
+  concessionRequests,
+  concessionDecisions,
+  lateFeeRules,
+  feeRefunds,
+  feeRefundDecisions,
 }

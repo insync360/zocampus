@@ -24,6 +24,7 @@ const RAHUL_API = U(500)
 
 function account(paidTerm3 = false): ApiFeeAccount {
   const term = (seq: number, name: string, dueDate: string, paid: boolean) => ({
+    kind: 'instalment' as const,
     seq,
     name,
     dueDate,
@@ -33,6 +34,7 @@ function account(paidTerm3 = false): ApiFeeAccount {
     status: paid ? ('paid' as const) : ('overdue' as const),
     paidOn: paid ? '2026-10-03' : null,
     receiptNo: paid && seq === 3 ? 'AY26-0336' : null,
+    paidBy: [],
   })
   return {
     id: U(600),
@@ -46,6 +48,8 @@ function account(paidTerm3 = false): ApiFeeAccount {
     openingBalancePaise: 0,
     paidPaise: paidTerm3 ? 6_000_000 : 4_000_000,
     advancePaise: 0,
+    lateFeePaise: 0,
+    refundedPaise: 0,
     balancePaise: paidTerm3 ? 0 : 2_000_000,
     instalments: [
       term(1, 'Term 1', '2026-06-10', true),
@@ -69,6 +73,8 @@ function account(paidTerm3 = false): ApiFeeAccount {
               collectedByName: 'Shalini Kamath',
               reference: null,
               remarks: null,
+              payerName: null,
+              refundedPaise: 0,
             },
           ]
         : []),
@@ -85,8 +91,12 @@ function account(paidTerm3 = false): ApiFeeAccount {
         collectedByName: null,
         reference: null,
         remarks: null,
+        payerName: null,
+        refundedPaise: 0,
       },
     ],
+    guardians: [],
+    payers: [],
   }
 }
 
@@ -104,9 +114,12 @@ const receipt = (over: Partial<ApiReceipt> = {}): ApiReceipt => ({
   bank: null,
   remarks: null,
   collectedByName: 'Shalini Kamath',
+  payerName: null,
   head: 'Term 3',
   lines: [{ label: 'Term 3', amountPaise: 2_000_000 }],
   balanceAfterPaise: 0,
+  refundedPaise: 0,
+  refunds: [],
   status: 'issued',
   cancellation: null,
   instrumentStatus: null,

@@ -7,7 +7,8 @@
 //      closed?": a collection either commits before the day closes (and is in its totals) or sees the closing and is
 //      refused;
 //   3. the student's account this year, locked (lockAccounts), read from its ledger (allocateLedger) and the payment
-//      split over the oldest dues first (allocatePayment; more than is owed is refused: credits are Prompt 18's);
+//      split over the oldest dues first (allocatePayment); more than is owed is held as credit, an advance part
+//      (Prompt 18), which the next charge uses up;
 //   4. the receipt number, last, from number_series under SELECT ... FOR UPDATE: the row stays locked until commit,
 //      so two collections never get the same number, and a collection that fails after taking one rolls the
 //      increment back with everything else: numbers are gapless;
@@ -16,9 +17,19 @@
 //
 // Cancelling a receipt appends a cancellation row and one reversal entry per payment entry (same transaction, the
 // account locked): the balance is back where it was, the receipt stays (shown as cancelled) and its number is spent.
+// A receipt with a refund asked for or given (Prompt 18) can't be cancelled: that money is already being handed back.
+//
+// Who paid (Prompt 18): a payment may name one of the student's guardians (checked here), kept on the payment with the
+// name as it was, so two guardians paying parts of one instalment each show on the account.
 import { and, eq, sql } from 'drizzle-orm'
-import { allocatePayment, FeeRuleError, paymentPartLabel, rupeesOfPaise } from '@shared/fee-ledger'
-import { COUNTER_MODE_NEEDS, type ApiReceipt, type CounterMode, type InstrumentStatus } from '@shared/fee-counter'
+import { allocatePayment, FeeRuleError, MAX_AMOUNT_PAISE, paymentPartLabel, rupeesOfPaise } from '@shared/fee-ledger'
+import {
+  COUNTER_MODE_NEEDS,
+  type ApiReceipt,
+  type ApiReceiptRefund,
+  type CounterMode,
+  type InstrumentStatus,
+} from '@shared/fee-counter'
 import { formatSeriesNumber, DEFAULT_NUMBER_FORMATS } from '@shared/onboarding'
 import type { PaymentMode } from '@shared/types/fees'
 import { feeAccounts, feePayments, feeReceiptCancellations, feeReceipts, ledgerEntries } from '../db/fees-schema'
@@ -37,6 +48,8 @@ export interface CollectInput {
   reference?: string | null
   bank?: string | null
   remarks?: string | null
+  /** One of the student's guardians, who paid (Prompt 18). */
+  payerGuardianId?: string | null
   actor: FeeActor
   /** The request's Idempotency-Key (kept on the payment). */
   idempotencyKey: string | null
@@ -103,9 +116,10 @@ async function receiptOfKey({ tx, schoolId }: SchoolScope, key: string) {
     mode: PaymentMode
     reference: string | null
     bank: string | null
+    payer_guardian_id: string | null
     cancelled: boolean
   }>(sql`
-    SELECT r.id AS receipt_id, a.student_id, p.amount_paise, p.mode, p.reference, p.bank,
+    SELECT r.id AS receipt_id, a.student_id, p.amount_paise, p.mode, p.reference, p.bank, p.payer_guardian_id,
            EXISTS (SELECT 1 FROM fee_receipt_cancellations x WHERE x.receipt_id = r.id) AS cancelled
       FROM fee_payments p JOIN fee_receipts r ON r.payment_id = p.id JOIN fee_accounts a ON a.id = p.account_id
      WHERE p.school_id = ${schoolId} AND p.idempotency_key = ${key}`)
@@ -123,6 +137,7 @@ export async function collectPayment(
   const { tx, schoolId } = scope
   const reference = blankToNull(input.reference)
   const bank = blankToNull(input.bank)
+  const payerGuardianId = input.payerGuardianId ?? null
   if (input.idempotencyKey) {
     const earlier = await receiptOfKey(scope, input.idempotencyKey)
     if (earlier) {
@@ -131,7 +146,8 @@ export async function collectPayment(
         Number(earlier.amount_paise) !== input.amountPaise ||
         earlier.mode !== input.mode ||
         earlier.reference !== reference ||
-        earlier.bank !== bank
+        earlier.bank !== bank ||
+        earlier.payer_guardian_id !== payerGuardianId
       ) {
         throw new AppError('idempotency_key_reused', 'This Idempotency-Key was already used for a different payment.')
       }
@@ -164,6 +180,14 @@ export async function collectPayment(
     .from(feeAccounts)
     .where(and(eq(feeAccounts.studentId, input.studentId), eq(feeAccounts.academicYearId, year.id)))
   if (!account) throw new AppError('not_found', 'This student has no fee account this year.')
+  let payerName: string | null = null
+  if (payerGuardianId) {
+    const { rows } = await tx.execute<{ name: string }>(sql`
+      SELECT g.name FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+       WHERE sg.student_id = ${input.studentId} AND sg.guardian_id = ${payerGuardianId}`)
+    if (!rows[0]) throw new AppError('bad_request', 'The payer must be one of this student’s guardians.')
+    payerName = rows[0].name.trim().slice(0, 200)
+  }
   await lockAccounts(scope, [account.id])
   const { reading, structure } = await accountReading(scope, account, year.id, today)
   let parts
@@ -178,6 +202,10 @@ export async function collectPayment(
   const financialYear = academicYearOf(today)
   const number = await takeReceiptNumber(scope, financialYear)
 
+  // The receipt's balance after (a credit when the payment is more than is owed) has the ledger's bounds.
+  if (Math.abs(reading.balancePaise - input.amountPaise) > MAX_AMOUNT_PAISE) {
+    throw new AppError('bad_request', 'That would hold more credit than an account can.')
+  }
   const paymentId = uuidv7(input.now.getTime())
   const receiptId = uuidv7(input.now.getTime())
   await tx.insert(feePayments).values({
@@ -195,6 +223,8 @@ export async function collectPayment(
     collectedBy: input.actor.userId,
     collectedByName: input.actor.name,
     idempotencyKey: input.idempotencyKey,
+    payerGuardianId,
+    payerName,
   })
   const lines = parts.map((p) => ({ label: paymentPartLabel(p), amountPaise: p.amountPaise }))
   const head = lines.map((l) => l.label).join(', ')
@@ -266,6 +296,17 @@ export async function cancelReceipt(
     sql`SELECT count(*)::int AS n FROM fee_receipt_cancellations WHERE receipt_id = ${input.receiptId}`,
   )
   if (done[0]!.n > 0) throw new AppError('conflict', `Receipt ${before.receiptNo} is already cancelled.`)
+  // Refunds take the account's lock too: one asked for or given meanwhile is seen here.
+  const { rows: refunds } = await tx.execute<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM fee_refunds f
+     WHERE f.receipt_id = ${input.receiptId}
+       AND NOT EXISTS (SELECT 1 FROM fee_refund_decisions d WHERE d.refund_id = f.id AND d.decision = 'rejected')`)
+  if (refunds[0]!.n > 0) {
+    throw new AppError(
+      'conflict',
+      `Receipt ${before.receiptNo} has a refund asked for or given, so it can’t be cancelled as well.`,
+    )
+  }
   const today = istDateOf(input.now)
   await tx.insert(feeReceiptCancellations).values({
     id: uuidv7(input.now.getTime()),
@@ -317,6 +358,20 @@ type ReceiptRow = {
   remarks: string | null
   collected_at: Date | string
   collected_by_name: string
+  payer_name: string | null
+  refunds: {
+    id: string
+    amount_paise: number | string
+    mode: PaymentMode
+    reference: string | null
+    reason: string
+    requested_by_name: string
+    requested_on: string
+    decision: 'approved' | 'rejected' | null
+    decided_by_name: string | null
+    decided_on: string | null
+    note: string | null
+  }[]
   student_id: string
   first_name: string
   last_name: string | null
@@ -335,7 +390,16 @@ async function receiptRows({ tx }: SchoolScope, where: ReturnType<typeof sql>): 
   const { rows } = await tx.execute<ReceiptRow>(sql`
     SELECT r.id, r.receipt_no, r.financial_year, r.issued_on::text AS issued_on, r.lines, r.head,
            r.balance_after_paise, p.amount_paise, p.mode, p.reference, p.bank, p.remarks, p.collected_at,
-           p.collected_by_name, s.id AS student_id, s.first_name, s.last_name, s.admission_no,
+           p.collected_by_name, p.payer_name,
+           (SELECT coalesce(json_agg(json_build_object(
+                     'id', f.id, 'amount_paise', f.amount_paise, 'mode', f.mode, 'reference', f.reference,
+                     'reason', f.reason, 'requested_by_name', f.requested_by_name,
+                     'requested_on', f.requested_on::text, 'decision', d.decision,
+                     'decided_by_name', d.decided_by_name, 'decided_on', d.decided_on::text, 'note', d.note)
+                   ORDER BY f.requested_at, f.id), '[]'::json)
+              FROM fee_refunds f LEFT JOIN fee_refund_decisions d ON d.refund_id = f.id
+             WHERE f.receipt_id = r.id) AS refunds,
+           s.id AS student_id, s.first_name, s.last_name, s.admission_no,
            (SELECT c.name || '-' || sec.name FROM enrolments e JOIN sections sec ON sec.id = e.section_id
               JOIN classes c ON c.id = sec.class_id
              WHERE e.student_id = s.id AND e.academic_year_id = a.academic_year_id
@@ -359,6 +423,19 @@ async function receiptRows({ tx }: SchoolScope, where: ReturnType<typeof sql>): 
 
 function toApiReceipt(r: ReceiptRow): ApiReceipt {
   const instrument = r.mode === 'cheque' || r.mode === 'dd'
+  const refunds = r.refunds.map((f): ApiReceiptRefund => ({
+    id: f.id,
+    amountPaise: Number(f.amount_paise),
+    mode: f.mode,
+    reference: f.reference,
+    reason: f.reason,
+    requestedByName: f.requested_by_name,
+    requestedOn: f.requested_on,
+    status: f.decision ?? 'pending',
+    decidedByName: f.decided_by_name,
+    decidedOn: f.decided_on,
+    note: f.note,
+  }))
   return {
     id: r.id,
     receiptNo: r.receipt_no,
@@ -380,9 +457,12 @@ function toApiReceipt(r: ReceiptRow): ApiReceipt {
     bank: r.bank,
     remarks: r.remarks,
     collectedByName: r.collected_by_name,
+    payerName: r.payer_name,
     head: r.head,
     lines: r.lines.map((l) => ({ label: l.label, amountPaise: Number(l.amountPaise) })),
     balanceAfterPaise: Number(r.balance_after_paise),
+    refundedPaise: refunds.filter((f) => f.status === 'approved').reduce((sum, f) => sum + f.amountPaise, 0),
+    refunds,
     status: r.cancel_reason === null ? 'issued' : 'cancelled',
     cancellation:
       r.cancel_reason === null

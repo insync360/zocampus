@@ -1,6 +1,5 @@
 -- 0023: exams, papers and marks, and last year's marks (Prompt 25; PRD ACA-1, ACA-2, ACA-3, CORE-4).
--- Forward-only: never edit this file once merged; add a new numbered migration instead. (Numbered 0023 because 0022 is
--- Prompt 18's fees migration, built in parallel; the main session renumbers at merge.)
+-- Forward-only: never edit this file once merged; add a new numbered migration instead.
 --
 -- 1. exams: one per named exam of an academic year ("Mid-term Examination", Term 1), with its status:
 --    draft → marks_entry → moderation → published (moderation and publishing are Prompt 26's), and the day results
@@ -14,7 +13,7 @@
 -- 4. past_marks: last year's marks, imported (the "marks" import kind of 0010's tooling): one per student, academic year,
 --    exam (as written; case and outer spaces aside) and subject, with the max marks and the class the student was in.
 --    Undone like any import (import_records), so it has an id and an updated_at of its own.
--- 5. reset_training_sandbox: 0021's function, plus the sandbox's marks, papers, exams and past marks (children first),
+-- 5. reset_training_sandbox: 0022's function, plus the sandbox's marks, papers, exams and past marks (children first),
 --    deleted before the students and staff they name.
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys, an index for each foreign key,
@@ -173,7 +172,7 @@ GRANT UPDATE (class_name) ON past_marks TO app_user;
 GRANT SELECT ON exams, exam_papers, marks, past_marks TO platform_app;
 
 -- ── 5. The training sandbox's reset deletes exams, marks and past marks too ─────────────────────────────────────────
--- 0021's function, with the marks, papers and exams (children first) and the past marks emptied before the students
+-- 0022's function, with the marks, papers and exams (children first) and the past marks emptied before the students
 -- and staff they name (marked 0023 below); everything else is unchanged. CREATE OR REPLACE keeps the
 -- owner and the grants; the search_path setting is set again below.
 
@@ -267,6 +266,18 @@ BEGIN
   PERFORM set_config('app.ledger_purge', p_school_id::text, true);
   DELETE FROM ledger_entries WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ledger_entries', n);
+  -- 0022: refunds, concession requests and late-fee rules (the ledger named them), under the same purge, before the
+  -- receipts, payments, accounts, rules and year they name.
+  DELETE FROM fee_refund_decisions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_refund_decisions', n);
+  DELETE FROM fee_refunds WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_refunds', n);
+  DELETE FROM concession_decisions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('concession_decisions', n);
+  DELETE FROM concession_requests WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('concession_requests', n);
+  DELETE FROM late_fee_rules WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('late_fee_rules', n);
   -- The counter's records (0019), under the same purge: what the ledger names, before the accounts they name.
   DELETE FROM fee_receipt_cancellations WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_receipt_cancellations', n);

@@ -280,6 +280,13 @@ export interface FeeAccount {
   due: number
   concessions: LineItem[]
   instalments: FeeInstalment[]
+  // Prompt 18 (API sessions).
+  /** Held for the family as credit (paid beyond every due); the next charge uses it up. */
+  credit?: number
+  /** Late fees charged this year. */
+  lateFees?: number
+  /** The student's guardians, for "Paid by" at the counter. */
+  payerOptions?: { id: string; name: string; relation: string | null }[]
 }
 
 export type Channel = 'push' | 'whatsapp' | 'sms'

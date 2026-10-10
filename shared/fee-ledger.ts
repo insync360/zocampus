@@ -6,9 +6,13 @@
 //   siblingDiscountees    who in a family gets the sibling rule: every child but the eldest
 //   instalmentLines       the annual fee split into instalments, as the ledger's charge and concession entries
 //   allocateLedger        the ledger read back: each instalment's due, paid and remaining (payments go to the oldest
-//                         dues first), the balance (always the sum of the ledger) and any advance held as credit
-//   allocatePayment       a counter payment split over what is still owed, oldest dues first (Prompt 17): the
-//                         payment's ledger entries and the receipt's particulars
+//                         dues first), late fees as dues of their own, refunds taking credit back, the balance (always
+//                         the sum of the ledger) and any advance held as credit
+//   allocatePayment       a counter payment split over what is still owed, oldest dues first (Prompt 17); more than is
+//                         owed is held as credit (an advance part, Prompt 18): the payment's ledger entries and the
+//                         receipt's particulars
+//
+// Concessions off the unpaid instalments and the late-fee rule are shared/fee-adjustments.ts (Prompt 18).
 //
 // The ledger (ledger_entries) is append-only: a mistake is undone by a reversal entry that cancels the entry it names.
 // A balance is never stored; it is the sum of the account's entries, and allocateLedger checks its own figures against
@@ -30,6 +34,8 @@ export const LEDGER_ENTRY_TYPES = [
   'opening_balance',
   'imported_payment',
   'payment',
+  'late_fee',
+  'refund',
   'reversal',
 ] as const
 /**
@@ -39,8 +45,13 @@ export const LEDGER_ENTRY_TYPES = [
  * imported_payment  a payment made before School OS, loaded with the school's records (negative). Not a receipt:
  *                   receipts are numbered by the counter (Prompt 17) and never invented for old payments
  * payment           a School OS payment's share of one due (negative; Prompt 17): one entry per instalment (or the
- *                   brought-forward balance) the payment went to when it was taken, naming the payment and its receipt
- * reversal          cancels the entry it names, with a reason (the same amount, the other sign)
+ *                   brought-forward balance, or the advance held as credit) the payment went to when it was taken,
+ *                   naming the payment and its receipt
+ * late_fee          a late fee on one overdue instalment for one period (positive; Prompt 18), naming the school's
+ *                   late-fee rule; never twice for the same instalment and period (a unique key)
+ * refund            money handed back to the family (positive; Prompt 18), approved, naming the refund and through
+ *                   it the receipt it gives back from
+ * reversal         cancels the entry it names, with a reason (the same amount, the other sign)
  */
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number]
 
@@ -264,11 +275,23 @@ export interface LedgerLine {
   effectiveOn: string
   reversesEntryId: string | null
   ruleId?: string | null
+  /** A payment entry: the payment it is part of. */
+  paymentId?: string | null
+  /** A refund entry: the payment (through its receipt) the money is handed back from. */
+  refundsPaymentId?: string | null
 }
 
+/**
+ * What a due is: an instalment of the plan, a balance brought forward (an opening balance), the late fees on an
+ * instalment (one due per instalment, Prompt 18), or a refund larger than the credit it came from (money handed back
+ * that is owed again; can't happen through the API).
+ */
+export type DueKind = 'instalment' | 'brought_forward' | 'late_fee' | 'refund'
+
 export interface AllocatedInstalment {
-  /** Null for what was brought forward (an opening balance). */
+  /** The instalment (an instalment, or the one its late fees are for); null for a balance brought forward. */
   id: string | null
+  kind: DueKind
   seq: number
   name: string
   dueDate: string
@@ -278,6 +301,12 @@ export interface AllocatedInstalment {
   status: FeeStatus
   /** When the payment that completed it was made (paid instalments). */
   paidOn: string | null
+  /**
+   * The credits that paid it, as the ledger reads (oldest dues first): the credit's entry id (a payment, an imported
+   * payment, an advance brought forward) and how much of it went here. Who paid what (Prompt 18: two guardians paying
+   * parts of one instalment) is read from these.
+   */
+  paidFrom: { entryId: string; amountPaise: number }[]
 }
 
 export interface LedgerReading {
@@ -285,6 +314,10 @@ export interface LedgerReading {
   instalments: AllocatedInstalment[]
   /** The year's fee: charges less concessions, as the instalments ask for it (opening balance not included). */
   annualFeePaise: number
+  /** Late fees charged (net of waivers). */
+  lateFeePaise: number
+  /** Money handed back (refunds). */
+  refundedPaise: number
   /** Concessions by rule (positive amounts). */
   concessions: { ruleId: string | null; amountPaise: number }[]
   /** Owed from before School OS (net of reversals; negative: an advance). */
@@ -304,10 +337,14 @@ export function ledgerBalance(entries: readonly Pick<LedgerLine, 'amountPaise'>[
 
 /**
  * Reads an account's ledger. Reversals cancel the entry they name. Charges and concessions belong to their instalment;
- * a positive opening balance is a due of its own ("Brought forward", due on its date), the oldest; payments and
- * advances are credits, applied to the dues in due-date order (FEE-2: oldest dues first), each due recording the day
- * of the credit that completed it. Throws when the ledger can't be read (a reversal of an entry that isn't there, an
- * entry for an instalment outside the plan) and when its figures don't add up to the sum of the ledger.
+ * a positive opening balance is a due of its own ("Brought forward", due on its date), the oldest; an instalment's late
+ * fees are one due of their own ("Term 3 late fee", from the first one's day); payments and advances are credits,
+ * applied to the dues in due-date order (FEE-2: oldest dues first), each due recording the day of the credit that
+ * completed it. A refund (money handed back) takes credit back, from the payment it names (its newest part first), then
+ * the newest credit: an advance refunded is gone, and a payment refunded leaves a due open again. Credit left after every due is the advance: a later charge (a late fee)
+ * uses it up when the ledger is next read (FEE-7). Throws when the ledger can't be read (a reversal of an entry that
+ * isn't there, an entry for an instalment outside the plan) and when its figures don't add up to the sum of the
+ * ledger.
  */
 export function allocateLedger(
   plan: readonly PlanInstalment[],
@@ -333,12 +370,20 @@ export function allocateLedger(
   const live = entries.filter((e) => !cancelled.has(e.id))
 
   const buckets = new Map(plan.map((p) => [p.id, 0]))
+  const planOf = new Map(plan.map((p) => [p.id, p]))
   const concessions = new Map<string | null, number>()
-  type Due = { id: string | null; seq: number; name: string; dueDate: string; amount: number }
-  type Credit = { on: string; amount: number; key: string }
+  type Due = { id: string | null; kind: DueKind; seq: number; name: string; dueDate: string; amount: number }
+  // `order`: where the entry is in the ledger (the order entries went in), so two credits of one day apply in the order
+  // they were made.
+  type Credit = { on: string; amount: number; key: string; order: number; paymentId?: string | null }
+  const position = new Map(entries.map((e, i) => [e.id, i]))
   const dues: Due[] = []
   const credits: Credit[] = []
+  const lateFees = new Map<string, { amount: number; from: string }>()
   let opening = 0
+  let refunded = 0
+  let lastRefundOn = ''
+  const refunds: { amount: number; paymentId: string | null }[] = []
   for (const e of live) {
     if (e.type === 'charge' || e.type === 'concession') {
       if (!e.instalmentId || !buckets.has(e.instalmentId)) {
@@ -352,13 +397,43 @@ export function allocateLedger(
     } else if (e.type === 'opening_balance') {
       opening += e.amountPaise
       if (e.amountPaise > 0) {
-        dues.push({ id: null, seq: 0, name: 'Brought forward', dueDate: e.effectiveOn, amount: e.amountPaise })
-      } else credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id })
+        dues.push({
+          id: null,
+          kind: 'brought_forward',
+          seq: 0,
+          name: 'Brought forward',
+          dueDate: e.effectiveOn,
+          amount: e.amountPaise,
+        })
+      } else credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id, order: position.get(e.id)! })
     } else if (e.type === 'imported_payment' || e.type === 'payment') {
       // A payment is a credit like any other: whatever instalment it was taken for, the money goes to the oldest dues
       // first, so cancelling an earlier receipt moves a later payment back onto the older due (FEE-2).
       if (e.amountPaise >= 0) throw new FeeRuleError('A payment must reduce what is owed.')
-      credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id })
+      credits.push({
+        on: e.effectiveOn,
+        amount: -e.amountPaise,
+        key: e.id,
+        order: position.get(e.id)!,
+        paymentId: e.paymentId ?? null,
+      })
+    } else if (e.type === 'late_fee') {
+      // The late fees on one instalment are one due of their own, from the first one's day.
+      if (!e.instalmentId || !planOf.has(e.instalmentId)) {
+        throw new FeeRuleError('The ledger has a late fee for an instalment outside the account’s plan.')
+      }
+      if (e.amountPaise <= 0) throw new FeeRuleError('A late fee must add to what is owed.')
+      const was = lateFees.get(e.instalmentId)
+      lateFees.set(e.instalmentId, {
+        amount: (was?.amount ?? 0) + e.amountPaise,
+        from: was && was.from < e.effectiveOn ? was.from : e.effectiveOn,
+      })
+    } else if (e.type === 'refund') {
+      // Money handed back takes back credit (below).
+      if (e.amountPaise <= 0) throw new FeeRuleError('A refund must add to what is owed.')
+      refunded += e.amountPaise
+      refunds.push({ amount: e.amountPaise, paymentId: e.refundsPaymentId ?? null })
+      if (e.effectiveOn > lastRefundOn) lastRefundOn = e.effectiveOn
     } else {
       throw new FeeRuleError(`The ledger has an entry of an unknown type: ${String(e.type)}.`)
     }
@@ -368,33 +443,83 @@ export function allocateLedger(
     const amount = buckets.get(p.id)!
     annual += amount
     // An instalment conceded below nothing (it can't happen through the API) gives the rest back as a credit.
-    if (amount < 0) credits.push({ on: p.dueDate, amount: -amount, key: `~${p.id}` })
-    dues.push({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate, amount: Math.max(0, amount) })
+    if (amount < 0) credits.push({ on: p.dueDate, amount: -amount, key: `~${p.id}`, order: entries.length })
+    dues.push({
+      id: p.id,
+      kind: 'instalment',
+      seq: p.seq,
+      name: p.name,
+      dueDate: p.dueDate,
+      amount: Math.max(0, amount),
+    })
+  }
+  let late = 0
+  for (const [instalmentId, fee] of lateFees) {
+    const p = planOf.get(instalmentId)!
+    late += fee.amount
+    dues.push({
+      id: instalmentId,
+      kind: 'late_fee',
+      seq: p.seq,
+      name: `${p.name} late fee`,
+      dueDate: fee.from,
+      amount: fee.amount,
+    })
   }
 
-  // Oldest first: the brought-forward balances (seq 0) before an instalment due the same day.
-  dues.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.seq - b.seq)
-  credits.sort((a, b) => a.on.localeCompare(b.on) || a.key.localeCompare(b.key))
+  credits.sort((a, b) => a.on.localeCompare(b.on) || a.order - b.order || a.key.localeCompare(b.key))
+  // A refund gives back money the family paid. It comes out of the payment it names (through its receipt), that
+  // payment's newest part first (the advance before the dues), so another payer's payment stands; whatever is left
+  // (a refund that names no payment) comes out of the credits, the newest first. More than every credit (it can't
+  // happen through the API: a refund is never more than its receipt) is owed again, as a due of its own.
+  let toTakeBack = 0
+  for (const refund of refunds) {
+    let rest = refund.amount
+    for (let i = credits.length - 1; i >= 0 && rest > 0 && refund.paymentId; i--) {
+      if (credits[i]!.paymentId !== refund.paymentId) continue
+      const take = Math.min(credits[i]!.amount, rest)
+      credits[i]!.amount -= take
+      rest -= take
+    }
+    toTakeBack += rest
+  }
+  for (let i = credits.length - 1; i >= 0 && toTakeBack > 0; i--) {
+    const take = Math.min(credits[i]!.amount, toTakeBack)
+    credits[i]!.amount -= take
+    toTakeBack -= take
+  }
+  if (toTakeBack > 0) {
+    dues.push({ id: null, kind: 'refund', seq: 0, name: 'Refunded', dueDate: lastRefundOn, amount: toTakeBack })
+  }
+  const liveCredits = credits.filter((x) => x.amount > 0)
+
+  // Oldest first: the brought-forward balances (seq 0) before an instalment due the same day, an instalment before its
+  // late fees.
+  const kindOrder: Record<DueKind, number> = { brought_forward: 0, instalment: 1, late_fee: 2, refund: 3 }
+  dues.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.seq - b.seq || kindOrder[a.kind] - kindOrder[b.kind])
   let c = 0
-  let left = credits[0]?.amount ?? 0
+  let left = liveCredits[0]?.amount ?? 0
   let paidTotal = 0
   const instalments = dues.map((d): AllocatedInstalment => {
     let remaining = d.amount
     let paidOn: string | null = null
-    while (remaining > 0 && c < credits.length) {
+    const paidFrom: AllocatedInstalment['paidFrom'] = []
+    while (remaining > 0 && c < liveCredits.length) {
       const take = Math.min(remaining, left)
       remaining -= take
       left -= take
       paidTotal += take
-      if (remaining === 0) paidOn = credits[c]!.on
+      if (take > 0) paidFrom.push({ entryId: liveCredits[c]!.key, amountPaise: take })
+      if (remaining === 0) paidOn = liveCredits[c]!.on
       if (left === 0) {
         c++
-        left = credits[c]?.amount ?? 0
+        left = liveCredits[c]?.amount ?? 0
       }
     }
     const status: FeeStatus = remaining === 0 ? 'paid' : d.dueDate < today ? 'overdue' : 'due'
     return {
       id: d.id,
+      kind: d.kind,
       seq: d.seq,
       name: d.name,
       dueDate: d.dueDate,
@@ -403,9 +528,10 @@ export function allocateLedger(
       remainingPaise: remaining,
       status,
       paidOn: remaining === 0 && d.amount > 0 ? paidOn : null,
+      paidFrom,
     }
   })
-  const advance = left + sum(credits.slice(c + 1).map((x) => x.amount))
+  const advance = left + sum(liveCredits.slice(c + 1).map((x) => x.amount))
   const balance = ledgerBalance(entries)
   // The figures must be the ledger's: what is still owed less what is held is exactly the sum of the entries.
   if (sum(instalments.map((i) => i.remainingPaise)) - advance !== balance) {
@@ -414,6 +540,8 @@ export function allocateLedger(
   return {
     instalments,
     annualFeePaise: annual,
+    lateFeePaise: late,
+    refundedPaise: refunded,
     concessions: [...concessions].map(([ruleId, amountPaise]) => ({ ruleId, amountPaise })),
     openingBalancePaise: opening,
     paidPaise: paidTotal,
@@ -425,8 +553,10 @@ export function allocateLedger(
 // ── A payment at the counter ─────────────────────────────────────────────────────────────────────────────────────────
 
 export interface PaymentPart {
-  /** The instalment it pays (null: the brought-forward balance). */
+  /** The instalment it pays, or whose late fees it pays (null: the brought-forward balance, or the advance). */
   instalmentId: string | null
+  /** What it pays: a due's kind, or 'advance' for what is held as credit. */
+  kind: DueKind | 'advance'
   seq: number
   name: string
   amountPaise: number
@@ -434,21 +564,18 @@ export interface PaymentPart {
   part: boolean
 }
 
+/** The receipt line and ledger part for money held as credit. */
+export const ADVANCE_LABEL = 'Advance (credit)'
+
 /**
  * Splits a payment over what an account still owes, oldest dues first (the order allocateLedger keeps): each part is
- * one ledger entry and one line of the receipt. Refuses an amount that isn't whole paise, nothing, or more than the
- * account owes in all (an overpayment would be an advance, which Prompt 18 brings with credits and refunds).
+ * one ledger entry and one line of the receipt. What is more than the account owes (all of it, when nothing is owed)
+ * is held as credit: an 'advance' part, which the next charge (a late fee, a balance brought forward) uses up when the
+ * ledger is read (Prompt 18; FEE-7). Refuses an amount that isn't whole paise, or nothing.
  */
 export function allocatePayment(reading: Pick<LedgerReading, 'instalments'>, amountPaise: number): PaymentPart[] {
   if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
     throw new FeeRuleError('A payment must be a whole amount in paise, more than nothing.')
-  }
-  const owed = sum(reading.instalments.map((i) => i.remainingPaise))
-  if (owed <= 0) throw new FeeRuleError('Nothing is due on this account.')
-  if (amountPaise > owed) {
-    throw new FeeRuleError(
-      `Only ${rupeesOfPaise(owed)} is due on this account. Collect that or less: advances and credits aren’t taken at the counter yet.`,
-    )
   }
   const parts: PaymentPart[] = []
   let left = amountPaise
@@ -459,14 +586,18 @@ export function allocatePayment(reading: Pick<LedgerReading, 'instalments'>, amo
     left -= take
     parts.push({
       instalmentId: due.id,
+      kind: due.kind,
       seq: due.seq,
       name: due.name,
       amountPaise: take,
       part: take < due.remainingPaise,
     })
   }
+  if (left > 0) {
+    parts.push({ instalmentId: null, kind: 'advance', seq: 0, name: ADVANCE_LABEL, amountPaise: left, part: false })
+  }
   return parts
 }
 
-/** A part as the receipt and the ledger name it: "Term 3", "Term 3 (part)". */
+/** A part as the receipt and the ledger name it: "Term 3", "Term 3 (part)", "Advance (credit)". */
 export const paymentPartLabel = (p: Pick<PaymentPart, 'name' | 'part'>) => (p.part ? `${p.name} (part)` : p.name)
