@@ -75,7 +75,11 @@ export default function InvoicePage() {
     try {
       const next = await billingApi.sendNotice(summary.id, kind)
       const status = next.notices[0]?.status ?? 'failed'
-      if (status === 'delivered') {
+      if (status === 'delivered' && next.notices[0]?.live === false) {
+        toast.info(kind === 'reminder' ? 'Reminder logged, not sent' : 'Invoice logged, not sent', {
+          description: 'No email provider is configured here: nothing reached the school.',
+        })
+      } else if (status === 'delivered') {
         toast.success(kind === 'reminder' ? 'Reminder sent' : 'Invoice sent', { description: `To ${next.notices[0]?.recipientMasked ?? 'the school'}` })
       } else {
         toast.error(kind === 'reminder' ? 'Reminder not delivered' : 'Invoice not delivered', { description: noticeStatus(status) })
@@ -286,7 +290,8 @@ export default function InvoicePage() {
               <ul className="mt-2 space-y-1.5">
                 {view.notices.map((n) => (
                   <li key={n.id} className="text-ink2">
-                    <span className="font-semibold text-ink">{n.kind === 'reminder' ? 'Reminder' : 'Invoice'}</span> · {noticeStatus(n.status)} · {n.recipientMasked}
+                    <span className="font-semibold text-ink">{n.kind === 'reminder' ? 'Reminder' : 'Invoice'}</span> ·{' '}
+                    {n.status === 'delivered' && !n.live ? 'Logged only, not sent (no email provider is configured)' : noticeStatus(n.status)} · {n.recipientMasked}
                     <span className="block text-xs text-ink3">
                       {formatInstant(n.sentAt)}
                       {n.sentBy ? ` by ${n.sentBy}` : ''}
@@ -311,7 +316,11 @@ export default function InvoicePage() {
                 </>
               ) : (
                 <>
-                  <p className="mt-1 text-ink2">The grace period is over and a reminder has gone out since the due date. Suspending is your decision: nothing does it by itself.</p>
+                  <p className="mt-1 text-ink2">
+                    The grace period is over and a reminder has gone out since the due date
+                    {view.suspendNeedsContactConfirmed ? ' (logged only: no email provider is configured, so you will be asked to confirm you contacted the school)' : ''}.
+                    Suspending is your decision: nothing does it by itself.
+                  </p>
                   {owner && (
                     <Button variant="destructive" size="sm" className="mt-3" onClick={() => setOpen('suspend')}>
                       Suspend school
@@ -337,7 +346,7 @@ export default function InvoicePage() {
           title={open === 'reminder' ? `Send a reminder for ${summary.invoiceNo}?` : `Send ${summary.invoiceNo} to the school?`}
           description={
             school.billingEmail
-              ? `An email with the invoice’s particulars${open === 'reminder' ? ` and the ${formatPaise(balance.outstandingPaise)} outstanding` : ''} goes to ${school.billingEmail}. It carries the invoice in text; print the PDF from here if the school needs a signed copy.`
+              ? `An email with the invoice’s particulars${open === 'reminder' ? ` and the ${formatPaise(balance.outstandingPaise)} outstanding` : ''} goes to ${school.billingEmail}. It carries the invoice’s particulars in text, not the PDF: print the invoice from here and send the signed PDF to the school yourself.`
               : 'The school has no billing email yet. Add one under Billing → Month → Plan, then send.'
           }
           confirmLabel={open === 'reminder' ? 'Send reminder' : 'Send invoice'}

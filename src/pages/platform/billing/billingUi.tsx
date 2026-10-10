@@ -39,7 +39,7 @@ export const IGST_LABEL = `IGST ${pctOf(GST_RATE_BP)}`
 export const BILLING_RULES: { title: string; text: string }[] = [
   {
     title: 'What a month’s invoice carries',
-    text: 'The subscription for the month and one line per paid messaging channel with what the school was billed that month (provider cost plus its markup), taken from the closed month in Usage & cost. The demo school, training sandboxes and schools whose billing has not started are never invoiced.',
+    text: 'The subscription for the month and one line per paid messaging channel with what the school was billed that month (provider cost plus its markup), taken from the closed month in Usage & cost. Messages sent before a school’s billing started are not invoiced. The demo school, training sandboxes and schools whose billing has not started are never invoiced. Months are invoiced in order: an earlier month that still has something to invoice comes first.',
   },
   {
     title: 'A part month',
@@ -63,6 +63,6 @@ export const BILLING_RULES: { title: string; text: string }[] = [
   },
   {
     title: 'Overdue',
-    text: 'An invoice is overdue the day after its due date. Reminders are sent by hand. After the grace period, with a reminder sent since the due date, an owner may suspend the school from the invoice. Nothing suspends a school by itself.',
+    text: 'An invoice is overdue the day after its due date. Reminders are sent by hand. After the grace period, with a reminder sent since the due date, an owner may suspend the school from the invoice. Where no email provider is configured a reminder is only logged, and the owner must confirm having contacted the school. Nothing suspends a school by itself.',
   },
 ]

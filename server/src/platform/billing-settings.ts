@@ -22,6 +22,7 @@ import { gstinProblem, normalizeGstin } from '@shared/onboarding'
 import type { SchoolPlan } from '@shared/platform'
 import type { PlatformTx } from '../db/school-scope'
 import { AppError } from '../lib/errors'
+import { maskAddress } from '../messaging/mask'
 import { requireOwner } from './onboarding'
 
 export interface BillingWriteContext {
@@ -325,8 +326,11 @@ export async function saveSchoolBillingProfile(
              annual_discount_pct = ${after.annualDiscountPct}, billing_email = ${after.billingEmail},
              gstin = ${after.gstin}
        WHERE id = ${input.schoolId}`)
-    // The billing email is an office address of the school, kept in the audit like its other billing details.
-    const pick = (s: typeof before) => Object.fromEntries(changed.map((k) => [k, s[k]]))
+    // The billing email may be a named person's address: the audit keeps it masked, like every other recipient.
+    const pick = (s: typeof before) =>
+      Object.fromEntries(
+        changed.map((k) => [k, k === 'billingEmail' && s.billingEmail ? maskAddress(s.billingEmail) : s[k]]),
+      )
     await auditBilling(tx, input, {
       action: 'billing.school_plan_changed',
       entityType: 'school',

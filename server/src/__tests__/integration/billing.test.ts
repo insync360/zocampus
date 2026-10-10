@@ -169,6 +169,8 @@ beforeAll(async () => {
   await logMessage(h.b.id, '2026-09-10T05:00:00.000Z', 'sms', 25, 30)
   await logMessage(h.b.id, '2026-09-11T05:00:00.000Z', 'sms', 25, 30)
   await logMessage(h.c.id, '2026-09-11T05:00:00.000Z', 'sms', 25, 30)
+  // A's message of 5 September, a week before its billing began (handover): billed in the log, never invoiced.
+  await logMessage(h.a.id, '2026-09-05T05:00:00.000Z', 'sms', 40, 50)
   // October: a message of A's that September's invoice must not carry.
   await logMessage(h.a.id, '2026-09-30T18:30:00.000Z', 'sms', 25, 30)
   // The nightly job on the last night of September recorded the month's facts (price, billing started).
@@ -357,7 +359,7 @@ describe('drafts come from a closed usage month', () => {
     expect(closed.body.status).toBe('closed')
     // Before any invoice the usage page still shows the estimate: the full price, not prorated.
     const a = closed.body.schools.find((s) => s.schoolId === h.a.id)!
-    expect(a).toMatchObject({ revenueSource: 'estimate', subscriptionPaise: 1_000_000, messagingRevenuePaise: 126 })
+    expect(a).toMatchObject({ revenueSource: 'estimate', subscriptionPaise: 1_000_000, messagingRevenuePaise: 176 })
   })
 
   it('the nightly job prepares the drafts of the closed month, for review only', async () => {
@@ -514,7 +516,7 @@ describe('the GST invoice', () => {
       igstPaise: 0,
       totalPaise: 747_483,
     })
-    expect(d.document.amountInWords).toBe('Rupees seven thousand four hundred seventy-four and eighty-three paise only')
+    expect(d.document.amountInWords).toBe('Rupees seven thousand four hundred seventy-four and paise eighty-three only')
     expect(d.document.notes.join(' ')).toMatch(/Place of supply: Karnataka \(29\)/)
     expect(d.document.notes.join(' ')).toMatch(/A part month is charged by the day/)
   })
@@ -623,7 +625,7 @@ describe('issuing', () => {
     expect(done.body.document.supplier).toEqual(d.document.supplier)
     expect(done.body.document.buyer).toEqual(d.document.buyer)
     expect(done.body.document.amountInWords).toBe(
-      'Rupees seven thousand four hundred seventy-four and eighty-three paise only',
+      'Rupees seven thousand four hundred seventy-four and paise eighty-three only',
     )
     expect(await series('invoice')).toBe(2)
     expect(await count('billing_invoice_drafts')).toBe(2)
@@ -1047,7 +1049,7 @@ describe('credit notes', () => {
       reason: 'Two days of downtime',
       regime: 'inter_state',
       totals: { taxablePaise: 66_667, cgstPaise: 0, sgstPaise: 0, igstPaise: 12_000, totalPaise: 78_667 },
-      amountInWords: 'Rupees seven hundred eighty-six and sixty-seven paise only',
+      amountInWords: 'Rupees seven hundred eighty-six and paise sixty-seven only',
     })
     expect(done.body.summary.balance).toMatchObject({
       creditedPaise: 78_667,
@@ -1226,7 +1228,8 @@ describe('the school’s billing profile', () => {
     expect((await auditOf('billing.school_plan_changed'))[0]).toMatchObject({
       school_id: h.b.id,
       before: { billingEmail: null },
-      after: { billingEmail: 'accounts@school-b.example' },
+      // Masked in the audit, like every other recipient.
+      after: { billingEmail: 'a•••@school-b.example' },
     })
     const demo = await saveProfile(p.owner, h.c.id, {
       plan: 'monthly',
@@ -1261,6 +1264,8 @@ describe('sending an invoice and reminders', () => {
     expect(sent.body.notices[0]).toMatchObject({
       kind: 'invoice',
       status: 'delivered',
+      // The tests' email transport is the logging stub: handed over, but nothing reached the school.
+      live: false,
       recipientMasked: 'a•••@school-b.example',
       sentBy: 'Platform Owner',
     })
@@ -1371,10 +1376,17 @@ describe('overdue, the grace period and Suspend', () => {
         kind: 'reminder',
         to: plan.to,
         status: 'delivered',
+        live: false,
       }),
     )
     const ready = await withPlatform(h.platformDb, (tx) => invoiceView(tx, issued.b2!, afterGrace))
     expect(ready.suspendBlockers).toEqual([])
+    // The reminder was only logged (no email provider): the owner has to vouch for having contacted the school.
+    expect(ready.suspendNeedsContactConfirmed).toBe(true)
+    const unvouched = await withPlatform(h.platformDb, (tx) =>
+      suspendForInvoice(tx, { ...ctx(afterGrace), invoiceId: issued.b2!, confirm: 'INV/26-27/00004' }),
+    ).catch((e: unknown) => e)
+    expect(unvouched).toMatchObject({ code: 'conflict', details: { contactConfirmationNeeded: true } })
     // Support can't, even now.
     const { rows: support } = await h.db.pool.query<{ id: string }>(
       `SELECT id FROM platform_users WHERE role = 'support'`,
@@ -1389,7 +1401,12 @@ describe('overdue, the grace period and Suspend', () => {
     ).catch((e: unknown) => e)
     expect((notOwner as { code?: string }).code).toBe('forbidden')
     const done = await withPlatform(h.platformDb, (tx) =>
-      suspendForInvoice(tx, { ...ctx(afterGrace), invoiceId: issued.b2!, confirm: 'INV/26-27/00004' }),
+      suspendForInvoice(tx, {
+        ...ctx(afterGrace),
+        invoiceId: issued.b2!,
+        confirm: 'INV/26-27/00004',
+        contactConfirmed: true,
+      }),
     )
     expect(done.school.lifecycleState).toBe('suspended')
     expect(done.suspendBlockers).toContain('The school is Suspended, not Live.')
@@ -1399,7 +1416,7 @@ describe('overdue, the grace period and Suspend', () => {
     )
     expect(rows).toHaveLength(1)
     expect(rows[0]!.reason).toBe(
-      'Unpaid invoice INV/26-27/00004: ₹11,800.71 outstanding, due 17 Oct 2026, grace period ended 24 Oct 2026.',
+      'Unpaid invoice INV/26-27/00004: ₹11,800.71 outstanding, due 17 Oct 2026, grace period ended 24 Oct 2026. The reminder was only logged (no email provider); the owner confirmed having contacted the school.',
     )
     // A suspended school still owes, and can still be sent its invoice and pay.
     const paid = await pay(p.owner, issued.b2!, {
@@ -1413,6 +1430,89 @@ describe('overdue, the grace period and Suspend', () => {
   })
 })
 
+describe('months are invoiced in order, and no day twice', () => {
+  let gap: string
+  let august: string
+
+  it('a later month waits for an earlier one that still has something to invoice', async () => {
+    gap = (
+      await loadSchool(
+        h.appDb,
+        h.platformDb,
+        syntheticSchool({ key: 'bill-gap', name: 'Out Of Order School', students: 4, lifecycleState: 'live' }),
+      )
+    ).schoolId
+    // An annual school billing since 10 August, and August closed (as the owner would have, a month ago).
+    await h.db.pool.query(
+      `UPDATE schools SET plan = 'annual', monthly_price_paise = 1000000, annual_discount_pct = 0,
+              billing_starts_on = '2026-08-10', address = '7 Canal Road' WHERE id = $1`,
+      [gap],
+    )
+    await h.db.pool.query(
+      `INSERT INTO usage_months (month, closed_at, closed_by) VALUES ('2026-08-01', '2026-09-02T04:30:00Z', $1)`,
+      [p.ownerId],
+    )
+    // September, opened first (the page's default month): it would start an annual term on 1 September while
+    // August's is still to be invoiced. It can be read, never issued.
+    await prepare(p.owner, '2026-09')
+    const september = (await draft(p.owner, gap, '2026-09')).body
+    expect(september.blockers).toContain('2026-08 comes first: issue its invoice before this one.')
+    const refused = await issue(p.owner, gap, september.contentHash, '2026-09')
+    expect(refused.status).toBe(409)
+    expect(refused.body.error?.details).toMatchObject({
+      blockers: expect.arrayContaining(['2026-08 comes first: issue its invoice before this one.']),
+    })
+    // August: the term starts on the billing start date.
+    await prepare(p.owner, '2026-08')
+    const first = (await draft(p.owner, gap, '2026-08')).body
+    expect(first.blockers).toEqual([])
+    expect(first.document.lines[0]).toMatchObject({
+      kind: 'subscription',
+      coverFrom: '2026-08-10',
+      coverTo: '2027-08-09',
+    })
+    const done = await issue(p.owner, gap, first.contentHash, '2026-08')
+    expect(done.status, JSON.stringify(done.body)).toBe(201)
+    august = done.body.summary.id
+    // September is now inside the term and sent no paid messages: nothing to invoice, and its draft is gone.
+    const view = (await prepare(p.owner, '2026-09')).body
+    expect(rowOf(view, gap)).toMatchObject({ state: 'not_billable', notBillable: 'nothing_to_bill', draft: null })
+    expect((await issue(p.owner, gap, september.contentHash, '2026-09')).status).toBe(409)
+  })
+
+  it('the database refuses a subscription line over days another standing invoice covers', async () => {
+    const before = await series('invoice')
+    const overlapping = await withPlatform(h.platformDb, async (tx) => {
+      const { seq, no } = await takeBillingNumber(tx, 'invoice', '2026-27')
+      const id = uuidv7()
+      // September for the same school, by hand, with a second annual line starting 1 September.
+      await tx.execute(sql`
+        INSERT INTO billing_invoices (id, school_id, period_month, revision, financial_year, seq, invoice_no, issued_on,
+                                      issued_at, issued_by, due_on, grace_days, regime, supplier_state_code,
+                                      place_of_supply_code, supplier_gstin, buyer_gstin, particulars, taxable_paise,
+                                      cgst_paise, sgst_paise, igst_paise, total_paise, amount_in_words)
+        SELECT ${id}, school_id, DATE '2026-09-01', 1, financial_year, ${seq}, ${no}, issued_on, issued_at, issued_by,
+               due_on, grace_days, regime, supplier_state_code, place_of_supply_code, supplier_gstin, buyer_gstin,
+               particulars, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise, amount_in_words
+          FROM billing_invoices WHERE id = ${august}`)
+      await tx.execute(sql`
+        INSERT INTO billing_invoice_lines (id, invoice_id, line_no, kind, description, sac, taxable_paise, rate_bp,
+                                           cgst_paise, sgst_paise, igst_paise, total_paise, cover_from, cover_to)
+        SELECT gen_random_uuid(), ${id}, 1, 'subscription', 'a second term', sac, taxable_paise, rate_bp, cgst_paise,
+               sgst_paise, igst_paise, total_paise, DATE '2026-09-01', DATE '2027-08-31'
+          FROM billing_invoice_lines WHERE invoice_id = ${august}`)
+    }).catch((e: unknown) => e)
+    expect(pgCode(overlapping)).toBe('BL008')
+    expect(await series('invoice')).toBe(before)
+  })
+
+  it('a replacement takes a payment dated from the month’s first invoice', async () => {
+    const replacement = (await invoice(p.owner, issued.b2!)).body
+    expect(replacement.paymentsFrom).toBe('2026-10-02')
+    expect((await invoice(p.owner, august)).body.paymentsFrom).toBe('2026-10-02')
+  })
+})
+
 describe('the usage page reads its revenue from the invoices', () => {
   it('September: each invoiced school shows what its invoices charged, net of credit notes, and the totals still add up', async () => {
     const report = (await p.owner.get<UsageReport>('/api/platform/usage?month=2026-09')).body
@@ -1423,7 +1523,7 @@ describe('the usage page reads its revenue from the invoices', () => {
       subscriptionPaise: 633_333,
       messagingRevenuePaise: 96,
       revenuePaise: 633_429,
-      estimatedRevenuePaise: 1_000_126,
+      estimatedRevenuePaise: 1_000_176,
       invoiceNos: ['INV/26-27/00001'],
       reconciled: true,
     })

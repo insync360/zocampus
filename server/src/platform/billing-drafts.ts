@@ -17,6 +17,7 @@ import { sql } from 'drizzle-orm'
 import {
   amountInWordsPaise,
   billableWindow,
+  formatBillingDay,
   gstStateCode,
   messagingLines,
   panOfGstin,
@@ -128,7 +129,14 @@ function supplierParty(s: SupplierSettings): InvoiceDocument['supplier'] {
  */
 export async function buildInvoice(
   tx: PlatformTx,
-  input: { school: SchoolRow; month: string; closedAt: Date; supplier: SupplierSettings },
+  input: {
+    school: SchoolRow
+    month: string
+    closedAt: Date
+    supplier: SupplierSettings
+    /** Don't look at earlier months (the look at an earlier month itself). */
+    shallow?: boolean
+  },
 ): Promise<BuiltInvoice> {
   const { school, month, supplier } = input
   const first = monthFirstDay(month)
@@ -150,23 +158,7 @@ export async function buildInvoice(
   const latest = existing[0]
   if (latest && Number(latest.credited) < Number(latest.total_paise)) return { kind: 'invoiced' }
 
-  // The closed month's figures for the school: its messages by channel and the price recorded on its latest day
-  // with facts (usage_daily, frozen by the close), next to message_log's own sum now.
-  const { rows: usage } = await tx.execute<Record<string, string | number | null>>(sql`
-    SELECT ${sql.join(
-      USAGE_CHANNELS.flatMap((c) => [
-        sql`coalesce(sum(u.${sql.identifier(`${c}_messages`)}), 0) AS ${sql.identifier(`${c}_messages`)}`,
-        sql`coalesce(sum(u.${sql.identifier(`${c}_billed_paise`)}), 0) AS ${sql.identifier(`${c}_billed`)}`,
-      ]),
-      sql`, `,
-    )}
-      FROM usage_daily u
-     WHERE u.school_id = ${school.id} AND u.day BETWEEN ${first}::date AND ${last}::date`)
-  const channels = emptyChannels()
-  for (const c of USAGE_CHANNELS) {
-    channels[c].messages = Number(usage[0]?.[`${c}_messages`] ?? 0)
-    channels[c].billedPaise = Number(usage[0]?.[`${c}_billed`] ?? 0)
-  }
+  // The price recorded for the school on the month's latest day with facts (usage_daily, frozen by the close).
   const { rows: facts } = await tx.execute<{ monthly_price_paise: number | null; billable: boolean | null }>(sql`
     SELECT d.monthly_price_paise, d.billable
       FROM usage_daily d
@@ -188,18 +180,77 @@ export async function buildInvoice(
   const window = billableWindow(month, billing)
   if ('reason' in window) return { kind: 'not_billable', reason: window.reason }
 
-  // Days a standing invoice's subscription line already covers (an annual term invoiced in an earlier month).
+  // The closed month's messages by channel, from the day the school's billing started: what was sent before (UAT,
+  // handover) is never invoiced. 0030's BL005 checks each messaging line against the same sum.
+  const { rows: usage } = await tx.execute<Record<string, string | number | null>>(sql`
+    SELECT ${sql.join(
+      USAGE_CHANNELS.flatMap((c) => [
+        sql`coalesce(sum(u.${sql.identifier(`${c}_messages`)}), 0) AS ${sql.identifier(`${c}_messages`)}`,
+        sql`coalesce(sum(u.${sql.identifier(`${c}_billed_paise`)}), 0) AS ${sql.identifier(`${c}_billed`)}`,
+      ]),
+      sql`, `,
+    )}
+      FROM usage_daily u
+     WHERE u.school_id = ${school.id}
+       AND u.day BETWEEN greatest(${first}::date, ${school.billing_starts_on}::date) AND ${last}::date`)
+  const channels = emptyChannels()
+  for (const c of USAGE_CHANNELS) {
+    channels[c].messages = Number(usage[0]?.[`${c}_messages`] ?? 0)
+    channels[c].billedPaise = Number(usage[0]?.[`${c}_billed`] ?? 0)
+  }
+
+  // Days a standing subscription line already covers, in ANY of the school's invoices from this month's first billed
+  // day on (an annual term invoiced earlier, or, when months are issued out of order, later). A line stands until it
+  // is credited in full; a partly credited line still covers its days.
   const { rows: cover } = await tx.execute<{ from: string; to: string }>(sql`
     SELECT l.cover_from::text AS "from", l.cover_to::text AS "to"
       FROM billing_invoice_lines l JOIN billing_invoices i ON i.id = l.invoice_id
-     WHERE i.school_id = ${school.id} AND l.kind = 'subscription'
-       AND l.cover_to >= ${window.from}::date AND l.cover_from <= ${window.to}::date
-       AND i.total_paise > (SELECT coalesce(sum(c.total_paise), 0) FROM billing_credit_notes c WHERE c.invoice_id = i.id)`)
+     WHERE i.school_id = ${school.id} AND l.kind = 'subscription' AND l.cover_to >= ${window.from}::date
+       AND l.taxable_paise > (SELECT coalesce(sum(x.taxable_paise), 0) FROM billing_credit_note_lines x
+                               WHERE x.invoice_line_id = l.id)`)
   const charge = subscriptionCharge(month, window, billing, cover)
   const chargeLines: ChargeLine[] = [
-    ...(charge.kind === 'covered' ? [] : [subscriptionLine(month, charge)]),
+    ...(charge.kind === 'covered' || charge.kind === 'conflict' ? [] : [subscriptionLine(month, charge)]),
     ...messagingLines(month, channels),
   ].filter((l) => l.taxablePaise > 0)
+  if (!chargeLines.length && charge.kind !== 'conflict') return { kind: 'not_billable', reason: 'nothing_to_bill' }
+
+  // Months are invoiced in order: an earlier month that still has something to invoice comes first, so an annual
+  // term always starts where the last one ended and no day is ever invoiced twice.
+  const orderBlockers: string[] = []
+  if (charge.kind === 'conflict') {
+    orderBlockers.push(
+      `An annual term from ${formatBillingDay(charge.from)} would overlap the subscription already invoiced for ${formatBillingDay(charge.coveredFrom)} to ${formatBillingDay(charge.coveredTo)}. Credit that invoice in full first, or change the school’s plan.`,
+    )
+  }
+  if (!input.shallow && school.billing_starts_on) {
+    const { rows: gaps } = await tx.execute<{ month: string; closed_at: Date | null }>(sql`
+      SELECT to_char(m, 'YYYY-MM') AS month, c.closed_at
+        FROM generate_series(date_trunc('month', ${school.billing_starts_on}::date), ${first}::date - interval '1 month',
+                             interval '1 month') AS m
+        LEFT JOIN usage_months c ON c.month = m::date
+       WHERE NOT EXISTS (
+               SELECT 1 FROM billing_invoices i
+                WHERE i.school_id = ${school.id} AND i.period_month = m::date
+                  AND i.total_paise > (SELECT coalesce(sum(n.total_paise), 0) FROM billing_credit_notes n
+                                        WHERE n.invoice_id = i.id))
+       ORDER BY m DESC LIMIT 36`)
+    for (const gap of gaps) {
+      if (!gap.closed_at) {
+        orderBlockers.push(`${gap.month} comes first: it is still open in Usage & cost and has not been invoiced.`)
+        continue
+      }
+      const earlier = await buildInvoice(tx, {
+        school,
+        month: gap.month,
+        closedAt: new Date(gap.closed_at),
+        supplier,
+        shallow: true,
+      })
+      if (earlier.kind === 'document')
+        orderBlockers.push(`${gap.month} comes first: issue its invoice before this one.`)
+    }
+  }
   if (!chargeLines.length) return { kind: 'not_billable', reason: 'nothing_to_bill' }
 
   const buyerStateCode = gstStateCode(school.state)
@@ -211,9 +262,10 @@ export async function buildInvoice(
   })
   const totals = sumLines(lines)
 
-  const blockers: string[] = supplierMissing(supplier).map(
-    (m) => `Supplier settings: ${m.includes(':') ? m : `${m} is missing`}`,
-  )
+  const blockers: string[] = [
+    ...orderBlockers,
+    ...supplierMissing(supplier).map((m) => `Supplier settings: ${m.includes(':') ? m : `${m} is missing`}`),
+  ]
   if (!school.address?.trim()) blockers.push('The school has no address on record (School profile).')
   if (!buyerStateCode) blockers.push('The school’s state is not set, so the place of supply is unknown.')
   if (school.gstin) {
@@ -225,7 +277,7 @@ export async function buildInvoice(
   const { rows: log } = await tx.execute<{ billed: string }>(sql`
     SELECT coalesce(sum(m.billed_paise), 0) AS billed FROM message_log m
      WHERE m.school_id = ${school.id}
-       AND m.created_at >= ${istDayStart(first).toISOString()}::timestamptz
+       AND m.created_at >= ${istDayStart(window.from > first ? window.from : first).toISOString()}::timestamptz
        AND m.created_at < ${istDayStart(monthFirstDay(shiftMonth(month, 1))).toISOString()}::timestamptz`)
 
   const notes: string[] = []
@@ -242,7 +294,7 @@ export async function buildInvoice(
     )
   }
   notes.push('GST is computed on each line and rounded to the nearest paisa; the totals are the sums of the lines.')
-  if (priceSource === 'plan' && charge.kind !== 'covered') {
+  if (priceSource === 'plan' && (charge.kind === 'monthly' || charge.kind === 'annual')) {
     notes.push('The subscription uses the school’s current plan price: the month’s usage record holds no price for it.')
   }
   if (latest) notes.push(`This invoice replaces ${latest.invoice_no}, which was credited in full.`)
@@ -299,7 +351,7 @@ export async function buildInvoice(
     trace: {
       month,
       usageClosedAt: input.closedAt.toISOString(),
-      priceSource: charge.kind === 'covered' ? null : priceSource,
+      priceSource: charge.kind === 'covered' || charge.kind === 'conflict' ? null : priceSource,
       usageBilledPaise,
       messageLogBilledPaise: Number(log[0]?.billed ?? 0),
     },

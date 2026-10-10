@@ -2051,9 +2051,16 @@ as the PDF the owner prints. The migration adds no SECURITY DEFINER function. Ow
 **The rules** (each is a tested function in `shared/billing.ts`, and the page states them):
 
 - **What is invoiced.** One invoice per school per month, from the **closed** usage month: the subscription, plus one
-  line per channel with what `usage_daily` says the school was billed (cost + markup, frozen by the close). The demo
-  school, training sandboxes and schools whose billing has not started are never invoiced (`billableWindow`, and the
-  database's own BL001).
+  line per channel with what `usage_daily` says the school was billed (cost + markup, frozen by the close) from the
+  day its billing started (messages of UAT and handover days are never invoiced). The demo school, training sandboxes
+  and schools whose billing has not started are never invoiced (`billableWindow`, and the database's own BL001).
+- **In order.** A month can't be issued while an earlier month of the school still has something to invoice (its
+  draft says which comes first), so an annual term always starts where the last one ended. The database refuses a
+  subscription line over days another standing line of the school covers (BL008): no day is invoiced twice, whatever
+  the order. A subscription line "stands" until it is credited in full; a partly credited line still covers its days.
+- **Price.** The monthly price is the one `usage_daily` recorded on the month's latest day with facts (a price
+  changed mid-month applies to the whole month); when the month recorded none, the school's price now, and the
+  invoice says so. The plan and the annual discount are the school's when the draft is built.
 - **Monthly plan.** Price × days on the service ÷ days in the month, rounded half up to the paisa
   (`prorateMonthly`); the days run from `billing_starts_on` to the offboarding day, both included; a full month is
   exactly the price; suspended days are charged. Neither the prompt nor the PRD gives a proration rule: this one is
@@ -2072,7 +2079,12 @@ as the PDF the owner prints. The migration adds no SECURITY DEFINER function. Ow
 - **Corrections.** Only by credit note (`creditForLine`: part of a line at the line's rate; everything left credits
   exactly the tax left). An invoice credited in full can be replaced by a new revision with a new number.
 - **Balance.** Total − credit notes − payments not reversed (`invoiceBalance`). Never stored. Standing in words:
-  Unpaid, Part paid, Paid, Overdue, Credited in full.
+  Unpaid, Part paid, Paid, Overdue, Credited in full. A payment is dated from the invoice date to today; for a
+  replacement, from the date of the month's first invoice, so a payment made against the invoice it replaces is
+  reversed there and recorded on the replacement with its true date. A credit due to a school (credit notes after
+  payment) is shown, and refunded outside School OS.
+- **Amount in words.** From whole paise, Indian system, paise named before their number: "Rupees eleven thousand
+  eight hundred and paise fifty only" (`amountInWordsPaise`).
 
 **Drafts, then Issue.** A draft (`billing_invoice_drafts`) is the document as it would be issued now, stored with a
 content hash by the daily job (`billing-drafts`, 06:30 IST) or "Prepare drafts". It is not a financial record: no
@@ -2089,6 +2101,8 @@ and INSERT); a series moves one step at a time; an invoice's number is the serie
 (BL003); each line's GST arithmetic, and each messaging line equal to the closed month's `usage_daily` (BL005);
 totals equal the sums of the lines at commit, so a line can't be added later (BL004); a credit never exceeds what is
 left on a line and carries exactly the rule's tax (BL006); a payment never exceeds what is outstanding (BL007).
+`platform_app` can move a series one step (it has to, to take a number): a step taken with no document, which only
+direct SQL could do, would make every later issue of that year fail BL002, and needs a new migration to repair.
 
 **Supplier details** are whatever an owner typed into Billing → Supplier details (legal name, address, state, GSTIN,
 bank account, SAC codes, payment terms, grace days), audited with the account number masked. Nothing in the code names
@@ -2102,10 +2116,15 @@ payment link: a payment is recorded by hand. Reminders are an owner's button, no
 hand, so a timer would chase schools that have paid). An invoice is overdue the day after `due_on`; once the grace
 period is over and a reminder went out after the due date, an owner may press "Suspend school", which moves the school
 Live → Suspended through `transition_school` with the invoice as the reason. Nothing suspends a school by itself.
+Each notice records whether a real provider took it (`billing_notices.live`): with the logging stub the page says
+"Logged only, not sent", and Suspend then also needs the owner's confirmation that they contacted the school
+themselves (written into the suspension's reason). The email carries the invoice's particulars in text, not the PDF:
+the owner prints the invoice and sends the signed PDF.
 
 **Usage & cost.** Once a school's month is invoiced, its revenue there is what the invoices charged before GST and
 after credit notes (`recognisedInMonth` spreads an annual line over its term by the day); until then it is Prompt
-31's estimate. Each row says which (`revenueSource`), and the platform totals remain the sums of the rows.
+31's estimate. Each row says which (`revenueSource`), and the platform totals remain the sums of the rows. So a
+closed month's revenue (not its usage or costs) still moves when its invoice or a credit note is issued later.
 
 **Local demo.** `npm run db:seed` (with `DEMO_PLATFORM_PASSWORD`, a developer's machine only) also enters placeholder
 supplier details that are plainly not a real company (`src/db/seed/billing-demo.ts`) and gives Pilot School One an

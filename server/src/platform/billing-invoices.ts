@@ -32,12 +32,12 @@ import { requireOwner } from './onboarding'
 
 /** The lock issuing a school's month takes (0030 billing_invoices_guard takes the same one). */
 export async function lockSchoolMonth(tx: PlatformTx, schoolId: string, month: string): Promise<void> {
-  await tx.execute(sql`SELECT billing_lock(${`school-month:${schoolId}:${month}`})`)
+  await tx.execute(sql`SELECT billing_lock(${`school-month:${schoolId.toLowerCase()}:${month}`})`)
 }
 
 /** The lock credit notes, payments and reversals of one invoice take (0030's guards take the same one). */
 export async function lockInvoice(tx: PlatformTx, invoiceId: string): Promise<void> {
-  await tx.execute(sql`SELECT billing_lock(${`invoice:${invoiceId}`})`)
+  await tx.execute(sql`SELECT billing_lock(${`invoice:${invoiceId.toLowerCase()}`})`)
 }
 
 /**
@@ -86,6 +86,11 @@ export function billingDbError(error: unknown): AppError | null {
       )
     case 'BL007':
       return new AppError('conflict', `That payment can’t be recorded: ${message || 'it is more than is outstanding.'}`)
+    case 'BL008':
+      return new AppError('conflict', `No day is invoiced twice: ${message || 'another invoice covers these days.'}`)
+    // A CHECK the checks above should have caught: refused, not a crash.
+    case '23514':
+      return new AppError('conflict', 'The document did not pass the database’s checks. Nothing was written.')
     default:
       return null
   }

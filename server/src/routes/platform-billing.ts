@@ -138,7 +138,7 @@ const creditBody = z.strictObject({
     .optional(),
 })
 const noticeBody = z.strictObject({ kind: z.enum(['invoice', 'reminder']) })
-const suspendBody = z.strictObject({ confirm: z.string().max(20) })
+const suspendBody = z.strictObject({ confirm: z.string().max(20), contactConfirmed: z.boolean().optional() })
 
 export function platformBillingRoutes() {
   const r = new Hono<AppEnv>()
@@ -290,11 +290,25 @@ export function platformBillingRoutes() {
         planInvoiceNotice(tx, { invoiceId: id, kind, platformUserId: ctx.platformUserId, now: ctx.now }),
       )
       // Through the one gateway (the logging stub unless an email provider is configured and approved).
-      const status = await dispatchInvoiceNotice(c.var.deps.messaging.gateway, plan)
-      const view = await withPlatform(platformDb(c), (tx) =>
-        recordInvoiceNotice(tx, { ...ctx, invoiceId: id, kind, to: plan.to, status }),
-      )
-      c.var.log.info({ invoice: view.summary.invoiceNo, kind, status }, 'invoice notice sent')
+      const { status, live } = await dispatchInvoiceNotice(c.var.deps.messaging.gateway, plan)
+      // The email has gone: recording it is retried, so a hiccup here doesn't lose the record and a retry of the
+      // whole request doesn't send it twice.
+      let view
+      for (let attempt = 1; ; attempt++) {
+        try {
+          view = await withPlatform(platformDb(c), (tx) =>
+            recordInvoiceNotice(tx, { ...ctx, invoiceId: id, kind, to: plan.to, status, live }),
+          )
+          break
+        } catch (error) {
+          if (attempt >= 3) {
+            c.var.log.error({ err: error, invoice_id: id, kind, status }, 'invoice notice sent but not recorded')
+            throw error
+          }
+          await new Promise((resolve) => setTimeout(resolve, 200 * attempt))
+        }
+      }
+      c.var.log.info({ invoice: view.summary.invoiceNo, kind, status, live }, 'invoice notice sent')
       return c.json(view, 200)
     },
   )
@@ -307,9 +321,9 @@ export function platformBillingRoutes() {
     validate('json', suspendBody),
     async (c) => {
       const { id } = c.req.valid('param')
-      const { confirm } = c.req.valid('json')
+      const { confirm, contactConfirmed } = c.req.valid('json')
       const view = await withPlatform(platformDb(c), (tx) =>
-        suspendForInvoice(tx, { ...context(c), invoiceId: id, confirm }),
+        suspendForInvoice(tx, { ...context(c), invoiceId: id, confirm, contactConfirmed }),
       )
       c.var.log.info({ invoice: view.summary.invoiceNo, school_id: view.school.id }, 'school suspended for an invoice')
       return c.json(view, 200)

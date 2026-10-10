@@ -54,7 +54,7 @@ export function RecordPaymentDialog({ view, onClose, onDone }: DialogProps) {
     else if (paise > outstanding) found.amount = `Only ${formatPaise(outstanding)} is outstanding on this invoice.`
     if (!isBillingDay(paidOn)) found.paidOn = 'Choose the date the money arrived.'
     else if (paidOn > todayIST()) found.paidOn = 'A payment can’t be dated in the future.'
-    else if (paidOn < summary.issuedOn) found.paidOn = 'A payment can’t be dated before the invoice.'
+    else if (paidOn < view.paymentsFrom) found.paidOn = 'A payment can’t be dated before the invoice.'
     if (!reference.trim()) found.reference = 'Enter the bank reference (UTR), UPI id, cheque or receipt number.'
     setErrors(found)
     if (Object.keys(found).length || paise === null) return
@@ -95,7 +95,7 @@ export function RecordPaymentDialog({ view, onClose, onDone }: DialogProps) {
           <Input id="pay-amount" inputMode="decimal" value={amount} autoFocus onChange={(e) => (setAmount(e.target.value.replace(/[^\d.,]/g, '')), setErrors((x) => ({ ...x, amount: undefined })))} aria-invalid={Boolean(errors.amount)} />
         </Field>
         <Field id="pay-date" label="Date received" error={errors.paidOn}>
-          <Input id="pay-date" type="date" value={paidOn} min={summary.issuedOn} max={todayIST()} onChange={(e) => (setPaidOn(e.target.value), setErrors((x) => ({ ...x, paidOn: undefined })))} aria-invalid={Boolean(errors.paidOn)} />
+          <Input id="pay-date" type="date" value={paidOn} min={view.paymentsFrom} max={todayIST()} onChange={(e) => (setPaidOn(e.target.value), setErrors((x) => ({ ...x, paidOn: undefined })))} aria-invalid={Boolean(errors.paidOn)} />
         </Field>
         <Field id="pay-mode" label="How it was paid">
           <Select value={mode} onValueChange={(v) => setMode(v as InvoicePaymentMode)}>
@@ -317,16 +317,22 @@ export function CreditNoteDialog({ view, onClose, onDone }: DialogProps) {
 export function SuspendSchoolDialog({ view, onClose, onDone }: DialogProps) {
   const { summary } = view
   const [typed, setTyped] = useState('')
+  const [contacted, setContacted] = useState(false)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const needsContact = view.suspendNeedsContactConfirmed
   async function suspend() {
+    if (needsContact && !contacted) {
+      setError('Tick the box above once you have contacted the school yourself.')
+      return
+    }
     if (typed.trim() !== summary.invoiceNo) {
       setError(`Type ${summary.invoiceNo} to confirm.`)
       return
     }
     setBusy(true)
     try {
-      const next = await billingApi.suspendSchool(summary.id, typed.trim())
+      const next = await billingApi.suspendSchool(summary.id, typed.trim(), contacted)
       toast.success('School suspended', { description: `${view.school.name} is read-only until it is resumed from its school page.` })
       onDone(next)
     } catch (e) {
@@ -358,6 +364,18 @@ export function SuspendSchoolDialog({ view, onClose, onDone }: DialogProps) {
           <li>The move and its reason (this invoice) are written to the platform audit.</li>
           <li>The school still owes the invoice, and a payment can still be recorded.</li>
         </ul>
+        {needsContact && (
+          <label className="flex cursor-pointer items-start gap-2 rounded-card bg-paper2 p-3 font-medium text-ink">
+            <Checkbox checked={contacted} onCheckedChange={(v) => (setContacted(v === true), setError(undefined))} className="mt-0.5" />
+            <span>
+              I have contacted the school about this invoice myself
+              <span className="block text-xs font-normal text-ink3">
+                No email provider is configured here, so the reminder was only logged and did not reach the school. Your confirmation is written to the
+                audit with the suspension.
+              </span>
+            </span>
+          </label>
+        )}
         <Field id="suspend-confirm" label={`Type ${summary.invoiceNo} to confirm`} error={error}>
           <Input id="suspend-confirm" value={typed} maxLength={20} autoFocus onChange={(e) => (setTyped(e.target.value), setError(undefined))} aria-invalid={Boolean(error)} />
         </Field>

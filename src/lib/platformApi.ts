@@ -139,6 +139,6 @@ export const billingApi = {
   creditNoteView: (id: string) => api.get<CreditNoteView>(`/platform/billing/credit-notes/${id}`),
   sendNotice: (id: string, kind: InvoiceNoticeKind) =>
     api.post<InvoiceView>(`/platform/billing/invoices/${id}/notices`, { kind }),
-  suspendSchool: (id: string, confirm: string) =>
-    api.post<InvoiceView>(`/platform/billing/invoices/${id}/suspend-school`, { confirm }),
+  suspendSchool: (id: string, confirm: string, contactConfirmed: boolean) =>
+    api.post<InvoiceView>(`/platform/billing/invoices/${id}/suspend-school`, { confirm, contactConfirmed }),
 }

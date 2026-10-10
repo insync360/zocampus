@@ -59,8 +59,11 @@ export function invoiceEmail(view: InvoiceView, kind: InvoiceNoticeKind): { subj
   const bank = document.bank
   const body = [
     `Tax invoice ${summary.invoiceNo} from ${supplier} (GSTIN ${document.supplier.gstin ?? ''})`,
+    [document.supplier.address, document.supplier.city, document.supplier.state, document.supplier.pincode]
+      .filter(Boolean)
+      .join(', '),
     `To: ${document.buyer.name ?? ''}${document.buyer.gstin ? ` (GSTIN ${document.buyer.gstin})` : ''}`,
-    `For: ${month}`,
+    `For: ${month}. Place of supply: ${document.placeOfSupply.state ?? ''} (${document.placeOfSupply.code ?? ''}).`,
     `Invoice date: ${formatBillingDay(summary.issuedOn)}. Due: ${formatBillingDay(summary.dueOn)}.`,
     '',
     ...lines,
@@ -71,7 +74,7 @@ export function invoiceEmail(view: InvoiceView, kind: InvoiceNoticeKind): { subj
     ...standing,
     '',
     `Pay by bank transfer to ${bank.accountName ?? ''}, ${bank.bankName ?? ''}, account ${bank.accountNumber ?? ''}, IFSC ${bank.ifsc ?? ''}. Please quote ${summary.invoiceNo}.`,
-    `For a signed copy of the invoice, or any question about it, write to ${document.supplier.email ?? 'us'}.`,
+    `This email carries the invoice's particulars. The signed invoice (PDF) is sent to you separately; for a copy, or any question, write to ${document.supplier.email ?? 'us'}.`,
   ]
   if (kind === 'reminder') {
     const late =
@@ -145,13 +148,20 @@ export function noticeStatus(result: SendResult): string {
 /** Records that a notice was handed to the gateway, and what became of it. */
 export async function recordInvoiceNotice(
   tx: PlatformTx,
-  input: BillingWriteContext & { invoiceId: string; kind: InvoiceNoticeKind; to: string; status: string },
+  input: BillingWriteContext & {
+    invoiceId: string
+    kind: InvoiceNoticeKind
+    to: string
+    status: string
+    /** A real email provider took it (false: the logging stub, so nothing reached the school). */
+    live: boolean
+  },
 ): Promise<InvoiceView> {
   const noticeId = uuidv7(input.now.getTime())
   const masked = maskAddress(input.to)
   await tx.execute(sql`
-    INSERT INTO billing_notices (id, invoice_id, kind, status, recipient_masked, sent_at, sent_by)
-    VALUES (${noticeId}, ${input.invoiceId}, ${input.kind}, ${input.status}, ${masked},
+    INSERT INTO billing_notices (id, invoice_id, kind, status, recipient_masked, live, sent_at, sent_by)
+    VALUES (${noticeId}, ${input.invoiceId}, ${input.kind}, ${input.status}, ${masked}, ${input.live},
             ${input.now.toISOString()}::timestamptz, ${input.platformUserId})`)
   const view = await invoiceView(tx, input.invoiceId, input.now)
   await auditBilling(tx, input, {
@@ -162,6 +172,7 @@ export async function recordInvoiceNotice(
     after: {
       invoiceNo: view.summary.invoiceNo,
       status: input.status,
+      live: input.live,
       recipient: masked,
       outstandingPaise: view.summary.balance.outstandingPaise,
     },
@@ -170,9 +181,13 @@ export async function recordInvoiceNotice(
 }
 
 /** Sends one planned notice through the gateway and says what it did. Never throws for a failed delivery. */
-export async function dispatchInvoiceNotice(gateway: MessageGateway, plan: PlannedNotice): Promise<string> {
+export async function dispatchInvoiceNotice(
+  gateway: MessageGateway,
+  plan: PlannedNotice,
+): Promise<{ status: string; live: boolean }> {
   const result = await gateway.dispatch([plan.message], { scope: { schools: [plan.view.school.id] } })
-  return noticeStatus(result)
+  // Live only when a real email provider is wired: the logging stub "delivers" to the server log and nobody else.
+  return { status: noticeStatus(result), live: gateway.wired('email') }
 }
 
 /**
@@ -182,7 +197,7 @@ export async function dispatchInvoiceNotice(gateway: MessageGateway, plan: Plann
  */
 export async function suspendForInvoice(
   tx: PlatformTx,
-  input: BillingWriteContext & { invoiceId: string; confirm: string },
+  input: BillingWriteContext & { invoiceId: string; confirm: string; contactConfirmed?: boolean },
 ): Promise<InvoiceView> {
   await requireOwner(tx, input.platformUserId, 'suspend a school')
   await lockInvoice(tx, input.invoiceId)
@@ -201,12 +216,23 @@ export async function suspendForInvoice(
       },
     )
   }
+  // No reminder reached the school by email (only the logging stub took them): the owner vouches for the contact.
+  if (view.suspendNeedsContactConfirmed && input.contactConfirmed !== true) {
+    throw new AppError(
+      'conflict',
+      'No email provider is configured, so the reminder was only logged and did not reach the school. Contact the school yourself, then confirm that you have.',
+      { details: { contactConfirmationNeeded: true } },
+    )
+  }
   const { balance } = view.summary
+  const told = view.suspendNeedsContactConfirmed
+    ? ' The reminder was only logged (no email provider); the owner confirmed having contacted the school.'
+    : ''
   await transitionSchool(tx, {
     schoolId: view.school.id,
     request: {
       to: 'suspended',
-      reason: `Unpaid invoice ${view.summary.invoiceNo}: ${formatPaise(balance.outstandingPaise)} outstanding, due ${formatBillingDay(view.summary.dueOn)}, grace period ended ${formatBillingDay(balance.graceEndsOn)}.`,
+      reason: `Unpaid invoice ${view.summary.invoiceNo}: ${formatPaise(balance.outstandingPaise)} outstanding, due ${formatBillingDay(view.summary.dueOn)}, grace period ended ${formatBillingDay(balance.graceEndsOn)}.${told}`,
     },
     platformUserId: input.platformUserId,
     requestId: input.requestId,

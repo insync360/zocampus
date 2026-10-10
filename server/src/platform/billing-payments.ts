@@ -65,8 +65,10 @@ export async function recordPayment(
   const today = istDayOf(now)
   if (!isBillingDay(request.paidOn)) throw invalidBilling('paidOn', 'Give the date as YYYY-MM-DD.')
   if (request.paidOn > today) throw invalidBilling('paidOn', 'A payment can’t be dated in the future.')
-  if (request.paidOn < header.issued_on) {
-    throw invalidBilling('paidOn', `A payment can’t be dated before the invoice (${header.issued_on}).`)
+  // For a replacement: from the date of the month's first invoice, so a payment the school made against the invoice
+  // it replaces can be recorded here with the day the money really arrived.
+  if (request.paidOn < header.payments_from) {
+    throw invalidBilling('paidOn', `A payment can’t be dated before the invoice (${header.payments_from}).`)
   }
   const outstanding = Number(header.total_paise) - Number(header.credited) - Number(header.paid)
   if (outstanding <= 0) throw new AppError('conflict', `Nothing is outstanding on ${header.invoice_no}.`)

@@ -233,14 +233,15 @@ function wholeWords(n: number): string {
 }
 
 /**
- * An amount in whole paise, in words: 1180050 → "Rupees eleven thousand eight hundred and fifty paise only". Worked
- * from the integer, never through a decimal number, so no paisa is lost to floating point.
+ * An amount in whole paise, in words: 1180050 → "Rupees eleven thousand eight hundred and paise fifty only" (the
+ * paise are named before their number, so the words can't be read as ₹11,850). Worked from the integer, never through
+ * a decimal number, so no paisa is lost to floating point.
  */
 export function amountInWordsPaise(paise: number): string {
   assertPaise(paise, 'amount')
   const rupees = Math.floor(paise / 100)
   const rest = paise % 100
-  return `Rupees ${wholeWords(rupees)}${rest ? ` and ${below100(rest)} paise` : ''} only`
+  return `Rupees ${wholeWords(rupees)}${rest ? ` and paise ${below100(rest)}` : ''} only`
 }
 
 // ── What a month's invoice charges ──────────────────────────────────────────────────────────────────────────────────
@@ -312,7 +313,7 @@ export function annualPrepay(
   return { grossPaise, amountPaise: divideHalfUp(BigInt(grossPaise) * BigInt(100 - discountPct), 100n) }
 }
 
-/** Days a subscription line of an earlier, standing invoice already paid for. */
+/** Days a standing subscription line (one not credited in full) of any of the school's invoices already paid for. */
 export interface CoverPeriod {
   from: string
   to: string
@@ -320,6 +321,8 @@ export interface CoverPeriod {
 
 export type SubscriptionCharge =
   | { kind: 'covered' }
+  /** An annual term from `from` would overlap days a standing invoice already covers. Nothing may be issued. */
+  | { kind: 'conflict'; from: string; to: string; coveredFrom: string; coveredTo: string }
   | {
       kind: 'monthly'
       from: string
@@ -359,10 +362,14 @@ export function subscriptionCharge(
   if (!firstOpen) return { kind: 'covered' }
   if (school.plan === 'annual') {
     const { grossPaise, amountPaise } = annualPrepay(school.monthlyPricePaise, school.annualDiscountPct)
+    const termEnd = annualTermEnd(firstOpen)
+    // A later invoice already covers part of what would be this term (months issued out of order): never twice.
+    const clash = covered.find((c) => c.from <= termEnd && c.to >= firstOpen)
+    if (clash) return { kind: 'conflict', from: firstOpen, to: termEnd, coveredFrom: clash.from, coveredTo: clash.to }
     return {
       kind: 'annual',
       from: firstOpen,
-      to: annualTermEnd(firstOpen),
+      to: termEnd,
       monthlyPricePaise: school.monthlyPricePaise,
       grossPaise,
       discountPct: school.annualDiscountPct,
@@ -404,7 +411,10 @@ const rupees = (paise: number) =>
   `₹${Math.floor(paise / 100).toLocaleString('en-IN')}.${String(paise % 100).padStart(2, '0')}`
 
 /** The subscription's line, in words a school's accountant can check. */
-export function subscriptionLine(month: string, charge: Exclude<SubscriptionCharge, { kind: 'covered' }>): ChargeLine {
+export function subscriptionLine(
+  month: string,
+  charge: Exclude<SubscriptionCharge, { kind: 'covered' | 'conflict' }>,
+): ChargeLine {
   const period = `${formatBillingDay(charge.from)} to ${formatBillingDay(charge.to)}`
   if (charge.kind === 'annual') {
     const discount = charge.discountPct
@@ -452,7 +462,7 @@ export function messagingLines(
   return BILLABLE_CHANNELS.filter((c) => channels[c].billedPaise > 0).map((c) => ({
     kind: 'messaging' as const,
     channel: c,
-    description: `${USAGE_CHANNEL_LABEL[c]} messages sent in ${formatMonthYear(month, 'en')}: ${channels[c].messages.toLocaleString('en-IN')} delivered, billed at provider cost plus markup`,
+    description: `${USAGE_CHANNEL_LABEL[c]} messages sent in ${formatMonthYear(month, 'en')}: ${channels[c].messages.toLocaleString('en-IN')} sent, billed at provider cost plus markup`,
     taxablePaise: channels[c].billedPaise,
     coverFrom: null,
     coverTo: null,
@@ -960,6 +970,8 @@ export interface InvoiceNoticeView {
   kind: InvoiceNoticeKind
   /** delivered, or why it didn't go (the gateway's message_log status). */
   status: string
+  /** false: no email provider is configured, so the message was only logged and nothing reached the school. */
+  live: boolean
   recipientMasked: string
   sentAt: string
   sentBy: string | null
@@ -994,6 +1006,13 @@ export interface InvoiceView {
   school: { id: string; name: string; subdomain: string; lifecycleState: string; billingEmail: string | null }
   /** Why the school can't be suspended for this invoice (or empty: the owner may suspend it). */
   suspendBlockers: string[]
+  /**
+   * No reminder since the due date reached the school by email (none was sent, or only the logging stub took it): to
+   * suspend, the owner must confirm they have contacted the school themselves.
+   */
+  suspendNeedsContactConfirmed: boolean
+  /** The earliest day a payment against this invoice may be dated (the date of the month's first invoice). */
+  paymentsFrom: string
 }
 
 /** Where a school stands in a month, on Billing → Month. */

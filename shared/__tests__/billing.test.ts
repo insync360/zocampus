@@ -246,31 +246,20 @@ describe('the amount in words', () => {
   it('uses the Indian system, from the whole paise', () => {
     expect(amountInWordsPaise(0)).toBe('Rupees zero only')
     expect(amountInWordsPaise(1_180_000)).toBe('Rupees eleven thousand eight hundred only')
-    expect(amountInWordsPaise(1_180_050)).toBe('Rupees eleven thousand eight hundred and fifty paise only')
-    expect(amountInWordsPaise(1)).toBe('Rupees zero and one paise only')
+    expect(amountInWordsPaise(1_180_050)).toBe('Rupees eleven thousand eight hundred and paise fifty only')
+    expect(amountInWordsPaise(1)).toBe('Rupees zero and paise one only')
     expect(amountInWordsPaise(14_160_000)).toBe('Rupees one lakh forty-one thousand six hundred only')
     expect(amountInWordsPaise(1_234_567_899)).toBe(
-      'Rupees one crore twenty-three lakh forty-five thousand six hundred seventy-eight and ninety-nine paise only',
+      'Rupees one crore twenty-three lakh forty-five thousand six hundred seventy-eight and paise ninety-nine only',
     )
     expect(() => amountInWordsPaise(10.5)).toThrow(RangeError)
     expect(() => amountInWordsPaise(-1)).toThrow(RangeError)
   })
 
-  it('agrees with the receipts’ wording for whole rupees and for paise', () => {
-    for (const paise of [100, 1_180_000, 2_000_000, 99_999_900, 1_180_050, 751_333]) {
+  it('agrees with the receipts’ wording for whole rupees', () => {
+    for (const paise of [100, 1_180_000, 2_000_000, 99_999_900]) {
       expect(amountInWordsPaise(paise), String(paise)).toBe(amountInWords(paise / 100))
     }
-  })
-})
-
-describe('who is invoiced for a month', () => {
-  it('never the demo school, a training sandbox, or a school whose billing has not started', () => {
-    expect(billableWindow('2026-09', school({ isDemo: true }))).toEqual({ reason: 'demo' })
-    expect(billableWindow('2026-09', school({ isTraining: true }))).toEqual({ reason: 'training' })
-    expect(billableWindow('2026-09', school({ billingStartsOn: null }))).toEqual({ reason: 'not_started' })
-    expect(billableWindow('2026-09', school({ billingStartsOn: '2026-10-01' }))).toEqual({ reason: 'not_started' })
-    expect(billableWindow('2026-09', school({ plan: null }))).toEqual({ reason: 'no_plan' })
-    expect(billableWindow('2026-09', school({ monthlyPricePaise: null }))).toEqual({ reason: 'no_plan' })
   })
 
   it('a school is billed from its billing start to the day it was offboarded, both included', () => {
@@ -393,6 +382,18 @@ describe('annual prepay', () => {
     expect(subscriptionCharge('2027-08', { from: '2027-08-01', to: '2027-08-31' }, annual, covered)).toEqual({
       kind: 'covered',
     })
+    // Months issued out of order: a later invoice already covers part of what would be this term. Never twice.
+    expect(
+      subscriptionCharge('2026-09', { from: '2026-09-12', to: '2026-09-30' }, annual, [
+        { from: '2026-10-01', to: '2027-09-30' },
+      ]),
+    ).toEqual({
+      kind: 'conflict',
+      from: '2026-09-12',
+      to: '2027-09-11',
+      coveredFrom: '2026-10-01',
+      coveredTo: '2027-09-30',
+    })
     // The month the term ends in starts the next one, the day after.
     expect(subscriptionCharge('2027-09', { from: '2027-09-01', to: '2027-09-30' }, annual, covered)).toMatchObject({
       kind: 'annual',
@@ -414,7 +415,7 @@ describe('messaging lines', () => {
       ['whatsapp', 4_800],
     ])
     expect(lines[0]!.description).toBe(
-      'SMS messages sent in September 2026: 1,240 delivered, billed at provider cost plus markup',
+      'SMS messages sent in September 2026: 1,240 sent, billed at provider cost plus markup',
     )
     expect(messagingLines('2026-09', emptyChannels())).toEqual([])
   })

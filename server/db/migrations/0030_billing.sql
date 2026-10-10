@@ -28,7 +28,10 @@
 --         transaction, the one before it issued on or before this date (BL002);
 --       - the GST arithmetic of every line: 18%, as CGST 9% + SGST 9% when the place of supply is the supplier's
 --         state and IGST 18% otherwise, each component rounded half up to the paisa on its own (BL005);
---       - that a messaging line is exactly what the closed usage month billed the school on that channel (BL005);
+--       - that a messaging line is exactly what the closed usage month billed the school on that channel, from the
+--         day its billing started (BL005);
+--       - that a subscription line never covers a day another standing subscription line of the school already
+--         covers, so no day is invoiced twice whatever order months are issued in (BL008);
 --       - that the invoice's totals are exactly the sums of its lines, checked when the transaction commits, so a line
 --         can never be added to an invoice afterwards (BL004).
 --  6. billing_credit_notes, billing_credit_note_lines: the only correction of an issued invoice. Append-only, numbered
@@ -37,8 +40,10 @@
 --     so a full credit reverses the invoice to the paisa (BL006).
 --  7. billing_payments, billing_payment_reversals: payments recorded by hand against an invoice (date, mode,
 --     reference), and the reversal of one recorded by mistake. Append-only; a payment can't exceed what is outstanding
---     (BL007). The balance is always derived: total - credit notes - payments not reversed. Nothing stores it.
---  8. billing_notices: each time an invoice or a reminder was sent to the school (through the message gateway).
+--     (BL007). It is dated from the invoice date (for a replacement, from the date of the month's first invoice, so a
+--     payment made against the invoice it replaces can be recorded again on it with its true date). The balance is always derived: total - credit notes - payments not reversed. Nothing stores it.
+--  8. billing_notices: each time an invoice or a reminder was sent to the school (through the message gateway), and
+--     whether a real email provider took it or only the logging stub did (live).
 --  9. message_log.purpose gains 'platform_invoice' (the platform's own email to a school about its invoice: never
 --     billed to the school, shared/uat.ts SYSTEM_PURPOSES).
 --
@@ -401,10 +406,29 @@ AS $$
 DECLARE
   v_invoice billing_invoices%ROWTYPE;
   v_billed bigint;
+  v_starts date;
+  v_other text;
 BEGIN
   SELECT * INTO v_invoice FROM billing_invoices i WHERE i.id = NEW.invoice_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'billing: a line needs its invoice' USING ERRCODE = 'BL005';
+  END IF;
+  -- No day is invoiced twice: a subscription line never overlaps another subscription line of the same school that
+  -- still stands (one not credited in full), whatever order the months are issued in.
+  IF NEW.kind = 'subscription' THEN
+    PERFORM billing_lock('school-cover:' || v_invoice.school_id::text);
+    SELECT i.invoice_no INTO v_other
+      FROM billing_invoice_lines l JOIN billing_invoices i ON i.id = l.invoice_id
+     WHERE i.school_id = v_invoice.school_id AND l.kind = 'subscription' AND l.id <> NEW.id
+       AND l.cover_from <= NEW.cover_to AND l.cover_to >= NEW.cover_from
+       AND l.taxable_paise > (SELECT coalesce(sum(x.taxable_paise), 0) FROM billing_credit_note_lines x
+                               WHERE x.invoice_line_id = l.id)
+     LIMIT 1;
+    IF FOUND THEN
+      RAISE EXCEPTION 'billing: % already invoices the subscription for some of % to %',
+        v_other, NEW.cover_from, NEW.cover_to
+        USING ERRCODE = 'BL008';
+    END IF;
   END IF;
   -- The GST arithmetic, per line: each component is the taxable value x its rate, rounded half up to the paisa.
   IF v_invoice.regime = 'intra_state' THEN
@@ -418,8 +442,10 @@ BEGIN
     RAISE EXCEPTION 'billing: line % is not taxed as IGST 18%% of its taxable value', NEW.line_no
       USING ERRCODE = 'BL005';
   END IF;
-  -- A messaging line is what the closed usage month billed the school on that channel: nothing more or less.
+  -- A messaging line is what the closed usage month billed the school on that channel, from the day its billing
+  -- started: nothing more or less.
   IF NEW.kind = 'messaging' THEN
+    SELECT s.billing_starts_on INTO v_starts FROM schools s WHERE s.id = v_invoice.school_id;
     SELECT coalesce(sum(CASE NEW.channel WHEN 'sms' THEN u.sms_billed_paise
                                          WHEN 'whatsapp' THEN u.whatsapp_billed_paise
                                          WHEN 'email' THEN u.email_billed_paise
@@ -427,7 +453,7 @@ BEGIN
       INTO v_billed
       FROM usage_daily u
      WHERE u.school_id = v_invoice.school_id
-       AND u.day >= v_invoice.period_month
+       AND u.day >= greatest(v_invoice.period_month, v_starts)
        AND u.day < (v_invoice.period_month + interval '1 month')::date;
     IF v_billed <> NEW.taxable_paise THEN
       RAISE EXCEPTION 'billing: line % bills % paise for %, but the closed month billed % paise',
@@ -659,13 +685,18 @@ DECLARE
   v_invoice billing_invoices%ROWTYPE;
   v_credited bigint;
   v_paid bigint;
+  v_first_on date;
 BEGIN
   PERFORM billing_lock('invoice:' || NEW.invoice_id::text);
   SELECT * INTO v_invoice FROM billing_invoices i WHERE i.id = NEW.invoice_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'billing: a payment needs its invoice' USING ERRCODE = 'BL007';
   END IF;
-  IF NEW.paid_on < v_invoice.issued_on OR NEW.paid_on > (NEW.recorded_at AT TIME ZONE 'Asia/Kolkata')::date THEN
+  -- From the date of the month's first invoice: a replacement can take a payment the school made against the
+  -- invoice it replaces, with the day the money really arrived.
+  SELECT min(i.issued_on) INTO v_first_on FROM billing_invoices i
+   WHERE i.school_id = v_invoice.school_id AND i.period_month = v_invoice.period_month;
+  IF NEW.paid_on < v_first_on OR NEW.paid_on > (NEW.recorded_at AT TIME ZONE 'Asia/Kolkata')::date THEN
     RAISE EXCEPTION 'billing: a payment is dated from the invoice date to the day it is recorded'
       USING ERRCODE = 'BL007';
   END IF;
@@ -705,6 +736,9 @@ CREATE TABLE billing_notices (
   -- What the gateway did with it (message_log.status), and the address it went to, masked.
   status text NOT NULL CHECK (btrim(status) <> '' AND length(status) <= 40),
   recipient_masked text NOT NULL CHECK (btrim(recipient_masked) <> '' AND length(recipient_masked) <= 120),
+  -- true: a real email provider took it. false: only the logging stub did (no provider is configured), so nothing
+  -- reached the school.
+  live boolean NOT NULL,
   sent_at timestamptz NOT NULL,
   sent_by uuid NOT NULL REFERENCES platform_users (id),
   created_at timestamptz NOT NULL DEFAULT now()

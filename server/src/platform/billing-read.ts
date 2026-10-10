@@ -29,6 +29,8 @@ type SummaryRow = {
   month: string
   revision: number
   issued_on: string
+  /** The date of the month's first invoice: the earliest day a payment against this one may be dated. */
+  payments_from: string
   due_on: string
   grace_days: number
   taxable_paise: string
@@ -51,6 +53,8 @@ const STANDING = sql`
 
 const SUMMARY_COLUMNS = sql`
   i.id, i.invoice_no, i.school_id, s.name AS school_name, to_char(i.period_month, 'YYYY-MM') AS month, i.revision,
+  (SELECT min(f.issued_on)::text FROM billing_invoices f
+    WHERE f.school_id = i.school_id AND f.period_month = i.period_month) AS payments_from,
   i.issued_on::text AS issued_on, i.due_on::text AS due_on, i.grace_days, i.taxable_paise,
   (i.cgst_paise + i.sgst_paise + i.igst_paise) AS tax_paise, i.total_paise, cr.credited, pd.paid`
 
@@ -374,11 +378,12 @@ async function noticesOf(tx: PlatformTx, invoiceId: string): Promise<InvoiceNoti
     id: string
     kind: 'invoice' | 'reminder'
     status: string
+    live: boolean
     recipient_masked: string
     sent_at: Date
     sent_by_name: string | null
   }>(sql`
-    SELECT n.id, n.kind, n.status, n.recipient_masked, n.sent_at,
+    SELECT n.id, n.kind, n.status, n.live, n.recipient_masked, n.sent_at,
            (SELECT pu.name FROM platform_users pu WHERE pu.id = n.sent_by) AS sent_by_name
       FROM billing_notices n WHERE n.invoice_id = ${invoiceId}
      ORDER BY n.sent_at DESC, n.id DESC`)
@@ -386,6 +391,7 @@ async function noticesOf(tx: PlatformTx, invoiceId: string): Promise<InvoiceNoti
     id: r.id,
     kind: r.kind,
     status: r.status,
+    live: r.live,
     recipientMasked: r.recipient_masked,
     sentAt: new Date(r.sent_at).toISOString(),
     sentBy: r.sent_by_name,
@@ -412,11 +418,23 @@ export function suspendBlockersOf(input: {
     blockers.push(`The grace period runs until the end of ${input.balance.graceEndsOn}.`)
   }
   // A reminder that went out after the due date, so the school was told it is overdue before anything is suspended.
-  const reminded = input.notices.some(
-    (n) => n.kind === 'reminder' && n.status === 'delivered' && istDayOf(new Date(n.sentAt)) > input.dueOn,
-  )
-  if (!reminded) blockers.push('Send a reminder after the due date first.')
+  if (!remindersSinceDue(input.notices, input.dueOn).length) blockers.push('Send a reminder after the due date first.')
   return blockers
+}
+
+/** The reminders the gateway took after the due date. */
+function remindersSinceDue(notices: readonly InvoiceNoticeView[], dueOn: string): InvoiceNoticeView[] {
+  return notices.filter(
+    (n) => n.kind === 'reminder' && n.status === 'delivered' && istDayOf(new Date(n.sentAt)) > dueOn,
+  )
+}
+
+/**
+ * Whether the reminders since the due date were only logged (no email provider is configured), so nothing reached
+ * the school by email: the owner must then confirm having contacted the school before suspending it.
+ */
+export function needsContactConfirmed(notices: readonly InvoiceNoticeView[], dueOn: string): boolean {
+  return !remindersSinceDue(notices, dueOn).some((n) => n.live)
 }
 
 /** GET /api/platform/billing/invoices/:id: the invoice as issued, and everything recorded against it since. */
@@ -471,5 +489,7 @@ export async function invoiceView(tx: PlatformTx, invoiceId: string, now: Date):
       notices,
       dueOn: header.due_on,
     }),
+    suspendNeedsContactConfirmed: needsContactConfirmed(notices, header.due_on),
+    paymentsFrom: header.payments_from,
   }
 }
