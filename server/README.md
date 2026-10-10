@@ -1162,6 +1162,76 @@ ALWAYS`; `app_user` has SELECT, INSERT and DELETE (for the resets) only. A decis
   counter's credit, "Paid by" and per-payer shares, refunds in the receipt dialog, and the student profile's Fees ledger
   read the API in an API session; see `docs/backend/ui-migration-pattern.md`.
 
+## Fees: defaulters, reminders, reports and exports (Prompt 20; PRD FEE-9, FEE-10)
+
+Who is behind, telling their families, and the office's reports, under `/api/v1/fees`. The contract and the pure rules
+(ageing buckets, an account's dues from its ledger reading, the exact split of a receipt over fee heads, CSV cells) are
+`shared/fee-reports.ts`; routes `src/routes/fees-reports.ts` (zod schemas in `fees-reports-schemas.ts`); queries
+`src/fees/readings.ts`, `defaulters.ts`, `reports.ts`, `reminders.ts`, `exports.ts` and `tally.ts`.
+
+| Endpoint                                  | Permission                               | What                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /fees/summary`                       | `finance.view`, whole school             | `ApiFeeSummary`: collected today, this month and this year, the last 60 days, and (with `fee_dues`) the dues figures |
+| `GET /fees/defaulters?…`                  | `finance.view` + `fee_dues`              | accounts with something overdue, longest first, paged, with the totals of everything the filters match               |
+| `POST /fees/reminders/estimate`           | `finance.remind` + `fee_dues`            | who a send would remind now, why the others would not be, and the billed estimate; writes nothing                    |
+| `POST /fees/reminders`                    | `finance.remind` + `fee_dues`            | 201 `ApiReminderRun`; audited `fee_reminders.sent`                                                                   |
+| `GET /fees/reports/collections?from=&to=` | `finance.view`, whole school             | by day, mode, class, section and head, each adding up to the same total                                              |
+| `GET /fees/reports/outstanding`           | `finance.view` + `fee_dues`              | what each section owes today, with the overdue part aged                                                             |
+| `GET /fees/reports/concessions` etc.      | `finance.view`, whole school             | `concessions`, `cancelled-receipts`, `cheques`, `refunds` over `from`/`to` (at most 1,000 rows; `truncated` says so) |
+| `POST /fees/exports`                      | `finance.export` (+ `fee_dues` for dues) | a CSV file, or Tally XML (`kind`); audited `fee_report.export`                                                       |
+
+Every route is whole-school only: a teacher, the counsellor, the front office and a parent get 403. A family reads its
+own child's account through `GET /fees/accounts/:studentId` and its receipts through `GET /fees/receipts/:id` (Prompts 16–18). Prompt 20 tightened both for a family: no office notes, no refund or cancellation reasons, no cashier's remarks, no staff names (who took a payment, wrote an entry or cancelled a receipt), no guardian list and no payer. Nothing else here is parent-facing.
+
+- **Nothing is stored.** Dues, ageing and the defaulters list are worked out when asked for, from each account's ledger
+  (`readings.ts`: `allocateLedger` per account, the very reading the counter shows, then `accountDues`). Accounts are
+  read 500 at a time, so only a few numbers per account are ever held. A defaulter is an account with something past
+  its due date and unpaid; each overdue due is aged by its own due date (1–30, 31–60, 61–90, over 90 days), and the
+  account's "since" is the oldest. The integration test adds a report, a list and an export up and compares each with
+  the accounts' balances and with `SUM(ledger_entries.amount_paise)`.
+- **Collections** count the receipts that stand (issued, not cancelled), exactly as day-end does, so a day in a report
+  is that day's day-end total while the day is open. A closed day keeps its frozen closing total, which still includes a cheque or DD that bounced after the close (the only receipts that can be cancelled then): each day in the report and in the by-day export therefore also says what was cancelled of it, and closing total = the day's total + `cancelledAfterClosePaise` ("Cancelled after day-end"; a receipt cancelled before the close was never in the closing). A refund is reported on its own and never taken off a day's collections. A receipt's
+  money **by head** comes from its own ledger payment entries: a part that paid a term is split over the account's
+  heads in proportion to their annual amounts (largest remainders get the odd paise, so it adds up exactly); late fees,
+  a balance brought forward and an advance are heads of their own.
+- **Reports cover at most 400 days** (`REPORT_LIMITS.maxDays`); without dates, this academic year to the server's day.
+- **Reminders** go only through the message gateway (`src/messaging/gateway.ts`: the school's channels, test mode,
+  the monthly cap, `message_log`, purpose `fee_reminder`). A family gets a bell item (`notice.feeReminder`: the
+  child's first name and the amount overdue) for every guardian with an account, pushed to their devices; and, when the
+  sender asks for the paid channels, **one** WhatsApp or SMS per family phone (the student's first guardian) naming
+  every child of theirs the run reminds, as the platform's `fee_reminder` template in their language.
+  - **Never twice for the same instalment on a day:** each due reminded about is a `fee_reminders` row, unique on
+    (account, due, day). An account is reminded only if the run was first to write one of its overdue dues today; two
+    requests racing never both remind an account. An instalment's late fees share its key.
+  - **Never a family that owes nothing:** an account whose balance is zero or in credit, or with nothing overdue, is
+    skipped when the run is written, and checked **again** when the messages go (the `fee-reminder-send` job, or the
+    request after its commit when the queue isn't running): an account paid in between gets no message and no push.
+  - **"Sent" means somebody could receive it.** A family nobody can be told (no guardian has the app, and no paid message would go: `skipped.not_reachable`) is not reminded, nothing is recorded for it, and it is not locked out for the day; the defaulters list says "Not reachable" for it (`ApiDefaulter.reachable`, worked out live). After the messages go, the record is corrected against `message_log`: a family whose paid message did not go keeps "in the app" if it has the bell item, otherwise its rows are removed (so it can be reminded again); a family that was sent a message keeps its rows.
+  - **The estimate is the send:** `estimate` runs the same plan without writing and prices the paid messages with
+    `MessageGateway.estimate`, so the cost shown before sending is what the send bills while the quotes hold. At the
+    cap the paid message is `suppressed_cap` and the push still goes.
+  - The run is claimed once (`dispatched_at`): a retried job never sends twice; a crash between the claim and the gateway loses that run's paid messages and pushes (the bell items stay), as for circulars. Pushes go first (items the push sender released after a passing failure are tried up to three times; nothing in the push phase can stop the paid messages); a paid batch the gateway refuses before sending is tried three times, and if the very first batch can't be handed over the claim is given back for the job's retry (after any batch has gone it never is: the rest is logged, not sent).
+- **Exports** are planned first (the row count; over 50,000 rows is refused with "choose a shorter period", never cut
+  short silently), then audited (who, which report, which dates, how many rows), then streamed: each page of 500 rows is
+  read in its own short transaction and written before the next is read. CSV is UTF-8 with a byte-order mark, CRLF,
+  amounts as plain rupees with two decimals, and text cells that a spreadsheet would run as a formula (a leading
+  `=`, `+`, `-`, `@`) get a leading apostrophe. Guardian phones appear only with the `guardian_phones` field rule.
+- **Tally** (`kind: 'tally'`): one Receipt voucher per receipt that stands, numbered and dated as the receipt, debiting
+  "Cash" or "School Bank Account" and crediting one ledger per fee head ("Fees - Tuition"), preceded by the ledger
+  masters it names. Written from Tally's published XML import format and unit-tested for structure and balance; **not
+  yet opened in a real Tally** (none is available to the build). Refunds are not exported.
+- **Permissions:** two fixed actions, `finance.remind` and `finance.export` (the admin, the principal and the
+  accountant; both also need the school's Finance view).
+- **Migration 0025** (`0025_fee_reports.sql`) adds `fee_reminder_runs` and `fee_reminders` (forced RLS,
+  `school_id`-leading indexes, leak-suite fixture rows; not financial records: no amount is stored), widens
+  `notifications.title_key` (`notice.feeReminder`), `message_log.purpose` (`fee_reminder`) and
+  `platform_message_templates.key` (`fee_reminder`, with its en/hi/kn rows) keeping every earlier value (a guard stops
+  the migration if a value merged in between would be dropped), and replaces `reset_training_sandbox` (0023's, plus
+  the two tables, inside the fee purge before the accounts). The seed's `--reset` deletes them first.
+- **In the app** (`src/data/fees/reports.ts`, `reports-read.ts`): the Defaulters and Reports tabs, the dashboard's fee
+  tiles and 30-day line, the principal's Today and Money, and the parent's fee screen read the API in an API session;
+  see `docs/backend/ui-migration-pattern.md`.
+
 ## Fees: online payment through the school's gateway (Prompt 19; PRD FEE-8)
 
 Parents pay online and the money goes straight to the school's own gateway account. The contract is

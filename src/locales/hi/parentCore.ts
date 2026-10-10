@@ -171,6 +171,9 @@ const hi: Translation<typeof en> = {
   'fees.noPaymentsTitle': 'अभी कोई भुगतान नहीं',
   'fees.noPaymentsDesc': 'आपके भुगतान रसीदों के साथ यहाँ दिखेंगे।',
   'fees.lastUpdated': 'आख़िरी अपडेट {date}। रसीदें अभिभावक के रजिस्टर्ड ईमेल पर भी भेजी जाती हैं।',
+  'fees.creditHeld': 'स्कूल के पास आपके {amount} क्रेडिट के रूप में जमा हैं। यह अगली फ़ीस में समायोजित होगा।',
+  'fees.lateFeesIncluded': 'इसमें {amount} विलंब शुल्क शामिल है।',
+  'fees.updatedOn': '{date} को स्कूल के रिकॉर्ड के अनुसार।',
 
   'mode.upi': 'UPI',
   'mode.card': 'कार्ड',

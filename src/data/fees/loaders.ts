@@ -12,6 +12,8 @@ import { feesApi, type FeesApi } from './api'
 export const feesKeys = {
   all: ['fees'] as const,
   setup: ['fees', 'setup'] as const,
+  /** Prompt 20: the summary, defaulters and reports (src/data/fees/reports.ts). */
+  reports: ['fees', 'reports'] as const,
 }
 
 /** The cache for one load: once a sign-out or role switch resets it, writes through this throw instead. */

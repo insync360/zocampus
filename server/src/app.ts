@@ -32,6 +32,7 @@ import { threadRoutes } from './routes/threads'
 import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
+import { feeReportRoutes } from './routes/fees-reports'
 import { examRoutes } from './routes/exams'
 import { feeConcessionRoutes } from './routes/fees-concessions'
 import { homeworkRoutes } from './routes/homework'
@@ -165,6 +166,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', feeCounterRoutes())
   // Prompt 18: concessions, late fees and refunds (shared/fee-concessions.ts).
   v1.route('/', feeConcessionRoutes())
+  // Prompt 20: defaulters, reminders, fee reports and exports (shared/fee-reports.ts).
+  v1.route('/', feeReportRoutes())
   // Prompt 19: online payment through the school's gateway (shared/fee-online.ts), and its settings.
   v1.route('/', feeOnlineRoutes())
   v1.route('/', settingsGatewayRoutes())

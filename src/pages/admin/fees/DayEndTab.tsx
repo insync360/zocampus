@@ -22,6 +22,7 @@ import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useCounterActions } from '@/data/fees/counter-actions'
+import { useChequesStatus } from '@/data/fees/reports'
 import { useDayEndLoader } from '@/data/fees/counter-loaders'
 import { cachedDayEnd, feesToday } from '@/data/fees/counter-read'
 import { toRupees } from '@/data/fees/normalize'
@@ -78,6 +79,8 @@ function DayEndScreen() {
   const instrumentTotal = apiTotals ? toRupees(apiTotals.instrumentsPaise) : instruments.reduce((s, p) => s + p.amount, 0)
   const digital = total - cash.amount - instrumentTotal
   const receiptCount = apiTotals ? apiTotals.count : covered.length
+  // Prompt 20: the API's cheque register (for the deposit slip's cheque details), without holding the tab.
+  useChequesStatus()
   // Of the digital money, what parents paid online through the gateway (API sessions).
   const onlineSub = apiTotals?.onlineCount ? ` · ${formatINR(toRupees(apiTotals.onlinePaise))} online (${apiTotals.onlineCount})` : ''
   const cheques = getCheques()

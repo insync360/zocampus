@@ -223,6 +223,24 @@ import {
   cachedConcessionRules,
   concessionsLoaded,
 } from '@/data/fees/concessions'
+import {
+  cachedFeeFiguresState,
+  type FeeFiguresState,
+  cachedCheques,
+  cachedCollectionByClass,
+  cachedCollectionByHead,
+  cachedCollectionByMode,
+  cachedCollectionSeries,
+  cachedDailyCollections,
+  cachedDefaulters,
+  cachedOutstandingByClass,
+  cachedSchoolFeeStats,
+  chequesLoaded,
+  collectionsLoaded,
+  defaultersLoaded,
+  feeSummaryLoaded,
+  outstandingLoaded,
+} from '@/data/fees/reports-read'
 import type { LineItem as FeeLineItem, OneTimeFee } from './types'
 import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
@@ -609,7 +627,7 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.message' | 'notice.homework' | 'notice.syllabusNudge' | 'notice.feePaid' | 'notice.feePaymentFailed' | 'notice.feePaymentHeld'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.message' | 'notice.homework' | 'notice.syllabusNudge' | 'notice.feeReminder' | 'notice.feePaid' | 'notice.feePaymentFailed' | 'notice.feePaymentHeld'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -2359,6 +2377,9 @@ function sessionPayments(): Payment[] {
  * payment or concession cleared; the collection rate is worked out against the same fees billed so far.
  */
 export function getSchoolFeeStats(): SchoolStats['fees'] {
+  // Prompt 20: in an API session the figures are the server's, worked out from the ledger on its own day. The demo
+  // school falls back to the mock until they load; any other school shows nothing until then.
+  if (api() && (feeSummaryLoaded() || !demoFallback())) return cachedSchoolFeeStats() ?? NO_FEE_STATS
   const base = consoleStats.fees
   const session = sessionPayments()
   const month = TODAY_ISO.slice(0, 7)
@@ -2387,8 +2408,23 @@ export function getSchoolFeeStats(): SchoolStats['fees'] {
   }
 }
 
+/**
+ * Whether the whole-school fee figures may be shown as numbers (Prompt 20). A dev-switcher session, and the demo
+ * school until the API answers, show the mock's ('ready'). In an API session: 'ready', 'no-dues' (collections only),
+ * 'hidden' (this role may not read them) or 'loading'. Screens show "—" for a figure that isn't known.
+ */
+export function getFeeFiguresState(): FeeFiguresState {
+  if (!api()) return 'ready'
+  if (!feeSummaryLoaded() && demoFallback()) return 'ready'
+  return cachedFeeFiguresState()
+}
+export type { FeeFiguresState }
+
+const NO_FEE_STATS: SchoolStats['fees'] = { collectedToday: 0, collectedThisMonth: 0, outstanding: 0, outstandingStudents: 0, collectionRate: 1 }
+
 /** The whole-school daily collections (feeCollections) with this session's payments added on their dates. */
 function dailyCollections(): DailyCollection[] {
+  if (api() && (feeSummaryLoaded() || !demoFallback())) return cachedDailyCollections() ?? []
   const extra = new Map<string, number>()
   for (const p of sessionPayments()) extra.set(p.date, (extra.get(p.date) ?? 0) + p.amount)
   return extra.size ? feeCollections.map((d) => ({ ...d, amount: d.amount + (extra.get(d.date) ?? 0) })) : feeCollections
@@ -2834,7 +2870,15 @@ export function getDayClosings() {
 
 export interface FeeDefaulter {
   student: Student
-  account: FeeAccount
+  /** The mock's account; an API session's row carries its figures instead (Prompt 20). */
+  account?: FeeAccount
+  /** API sessions: the student's class as the server names it ("10-A"), and the API's id of that section. */
+  classLabel?: string
+  apiSectionId?: string
+  /** API sessions: the API's id of the student (what a reminder names), whether or not this role's people list holds them. */
+  apiStudentId?: string
+  /** API sessions: false when a reminder could reach nobody in the family now (no app, and no WhatsApp or SMS). */
+  reachable?: boolean
   /** Past its due date and still unpaid. */
   overdue: number
   /** Everything still due, including instalments not yet due. */
@@ -2848,6 +2892,44 @@ export interface FeeDefaulter {
 
 /** Students with an instalment past its due date, longest overdue first. */
 export function getFeeDefaulters(): FeeDefaulter[] {
+  // Prompt 20: the server's list, read from the ledger on its own day (longest overdue first). The demo school falls
+  // back to the mock until it loads; any other school sees only the API's.
+  if (api() && (defaultersLoaded() || !demoFallback())) {
+    return (cachedDefaulters() ?? []).map((d) => {
+      const [firstName = '', ...rest] = d.api.student.name.split(' ')
+      return {
+        student: getStudent(d.studentId) ?? {
+          // A student this role's list doesn't hold (the principal's): as the server names them.
+          id: d.studentId,
+          admissionNo: d.api.student.admissionNo,
+          firstName,
+          lastName: rest.join(' '),
+          sectionId: '',
+          rollNo: d.api.student.rollNo ?? 0,
+          dob: '',
+          gender: 'M',
+          house: '',
+          guardianIds: [],
+          siblingIds: [],
+          apaarId: '',
+          attendancePct: 0,
+          feeStatus: 'overdue',
+        },
+        classLabel: d.classLabel,
+        apiSectionId: d.api.sectionId ?? undefined,
+        apiStudentId: d.api.student.id,
+        reachable: d.api.reachable,
+        overdue: d.overdue,
+        due: d.due,
+        since: d.since,
+        daysOverdue: d.daysOverdue,
+        guardian: d.api.guardianName
+          ? { id: '', name: d.api.guardianName, relation: 'guardian', phone: d.api.guardianPhone ?? '', language: 'en', hasWhatsApp: true }
+          : undefined,
+        lastReminder: d.api.lastReminder ? { studentId: d.studentId, sentOn: d.api.lastReminder.sentOn, channel: d.api.lastReminder.channel } : undefined,
+      }
+    })
+  }
   const { students, feeAccounts, feeReminders } = live()
   const today = parseISODate(TODAY_ISO).getTime()
   return students
@@ -2982,6 +3064,8 @@ export function getConcessionRegister(): ConcessionRegisterRow[] {
 
 /** Cheques and DDs, latest first. */
 export function getCheques(): ChequeEntry[] {
+  // Prompt 20: the API's register (cheque and DD receipts), newest first.
+  if (api() && (chequesLoaded() || !demoFallback())) return cachedCheques() ?? []
   return [...live().cheques].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn) || b.id.localeCompare(a.id))
 }
 
@@ -2991,6 +3075,7 @@ export function getCheques(): ChequeEntry[] {
  * month carries `startsOn`; the current month carries `toDate`.
  */
 export function getCollectionSeries(by: 'day' | 'month'): { key: string; amount: number; startsOn?: string; toDate?: boolean }[] {
+  if (api() && (feeSummaryLoaded() || !demoFallback())) return cachedCollectionSeries(by) ?? []
   const all = dailyCollections()
   if (by === 'day') return all.slice(-30).map((d) => ({ key: d.date, amount: d.amount }))
   const first = all[0]?.date ?? TODAY_ISO
@@ -3005,6 +3090,7 @@ export function getCollectionSeries(by: 'day' | 'month'): { key: string; amount:
 
 /** Collections split across fee heads in proportion to each student's heads, largest first. */
 export function getCollectionByHead(): { name: string; amount: number }[] {
+  if (api() && (collectionsLoaded() || !demoFallback())) return cachedCollectionByHead() ?? []
   const accounts = new Map(live().feeAccounts.map((a) => [a.studentId, a]))
   const byHead = new Map<string, number>()
   for (const p of successfulPayments()) {
@@ -3015,8 +3101,15 @@ export function getCollectionByHead(): { name: string; amount: number }[] {
   return [...byHead].map(([name, amount]) => ({ name, amount: Math.round(amount) })).sort((a, b) => b.amount - a.amount)
 }
 
-/** Collections per section. */
-export function getCollectionByClass(): { sectionId: string; amount: number; count: number }[] {
+/** Collections by payment mode (Fees → Reports), cash first; modes that took nothing are left out by the screen. */
+export function getCollectionByMode(): { mode: PaymentMode; count: number; amount: number }[] {
+  if (api() && (collectionsLoaded() || !demoFallback())) return cachedCollectionByMode() ?? []
+  return totalsByMode(successfulPayments())
+}
+
+/** Collections per section. An API session's rows carry the section's label (the API's sections). */
+export function getCollectionByClass(): { sectionId: string; amount: number; count: number; label?: string }[] {
+  if (api() && (collectionsLoaded() || !demoFallback())) return cachedCollectionByClass() ?? []
   const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
   const all = successfulPayments()
   return sections.map((sec) => {
@@ -3026,7 +3119,8 @@ export function getCollectionByClass(): { sectionId: string; amount: number; cou
 }
 
 /** Still due per section, the overdue part, and how many students owe anything. */
-export function getOutstandingByClass(): { sectionId: string; due: number; overdue: number; students: number }[] {
+export function getOutstandingByClass(): { sectionId: string; due: number; overdue: number; students: number; label?: string }[] {
+  if (api() && (outstandingLoaded() || !demoFallback())) return cachedOutstandingByClass() ?? []
   const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
   const accounts = live().feeAccounts
   return sections.map((sec) => {

@@ -117,6 +117,9 @@ const KNOWN_SCHOOL_TABLES = [
   'late_fee_rules',
   'fee_refunds',
   'fee_refund_decisions',
+  // Prompt 20: fee reminders.
+  'fee_reminder_runs',
+  'fee_reminders',
   // Prompt 19: online payment through the school's gateway.
   'gateway_accounts',
   'gateway_events',

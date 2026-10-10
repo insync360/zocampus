@@ -40,6 +40,8 @@ export const SCHOOL_QUEUES = {
   'syllabus-nudge-push': idsOnly({ planId: z.uuid() }),
   // Messages (Prompt 23): push a new message's bell items to the other side's devices (src/threads/notify.ts).
   'message-push': idsOnly({ messageId: z.uuid() }),
+  // Fee reminders (Prompt 20): hand a run's paid messages and pushes to the gateway (src/fees/reminders.ts).
+  'fee-reminder-send': idsOnly({ runId: z.uuid() }),
   // Online fee payments (Prompt 19): push a payment's bell items (received, failed, held) to the family's devices
   // (src/payments/notify.ts).
   'fee-payment-push': idsOnly({ notificationIds: z.array(z.uuid()).min(1).max(50) }),

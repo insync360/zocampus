@@ -108,7 +108,7 @@ export function nextDeliveryStatus(current: DeliveryStatus | null, incoming: Del
 // Schools read them; only the platform changes them. Bodies use {name} placeholders; the text registered with DLT
 // must match the rendered body exactly (DLT writes the variables as {#var#}).
 
-export const TEMPLATE_KEYS = ['otp', 'absent_alert', 'circular', 'test_message'] as const
+export const TEMPLATE_KEYS = ['otp', 'absent_alert', 'circular', 'test_message', 'fee_reminder'] as const
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number]
 
 export const TEMPLATE_LANGUAGES = ['en', 'hi', 'kn'] as const

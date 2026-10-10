@@ -381,6 +381,39 @@ with `POST /v1/fees/late-fees/run`); "Request concession" has no form in the app
 mock's queue is seeded); refunds paid out in cash don't change a closed day's frozen totals; the parent's own fee
 screen (Prompt 20) doesn't show payers or refunds yet.
 
+## Defaulters, reports and the parent's fees (Prompt 20)
+
+`src/data/fees/reports.ts` (loaders and actions), `reports-read.ts` (how the selectors read the answers) and the fees
+cache's `summary`, `defaulters`, `collections`, `outstanding` and `cheques`:
+
+- **Selectors keep their names** and read the cache in an API session: `getSchoolFeeStats` and `getFeeCollection` (the
+  dashboard's tiles and 30-day line, the principal's Today and Money, the fees alert), `getCollectionSeries`,
+  `getFeeDefaulters`, `getCollectionByHead` / `getCollectionByClass`, `getOutstandingByClass` and `getCheques`. New:
+  `getCollectionByMode` (replaces the Reports tab's direct read of the store's payments). Rows carry the server's
+  labels (`FeeDefaulter.classLabel`, a class row's `label`, `ChequeEntry.studentName`), so a screen needs no section
+  or student lookup. The demo school falls back to the mock until each loads; any other school never does.
+- **The server's day, never the UI's:** every figure is worked out on the server's IST date (`feeSummaryDay()`,
+  `defaultersDay()`), so the demo's seeded Term 3 (due 15 Sep) is overdue in an API session while the mock's fixed
+  10 September shows it as due. The screens label the tiles with the server's day; they don't re-date anything.
+- **Loaders:** `useFeeSummaryLoader` (gates the admin dashboard), `useDefaultersLoader` (the Defaulters tab),
+  `useFeeReportsLoader` (the Reports tab), `usePrincipalMoneyLoader`; `useFeeSummaryStatus`, `useDefaultersStatus`,
+  `useOutstandingStatus` and `useChequesStatus` fill figures without holding a page (the principal's Today, the fees
+  page's tab count, the reports viewer, Day-end's deposit slip). A load the role may not make (403: Finance view or the `fee_dues` rule is off for it) is remembered as refused, so its screen still opens and says "Not shown for your role": `getFeeFiguresState()` (`ready`, `no-dues`, `hidden`, `loading`) tells a screen whether a figure may be a number, and anything else is drawn as "—", never as ₹0, 100% or "nothing overdue". The defaulters list is asked for in one page (one reading of the ledgers).
+  Every counter write marks them stale (`feesKeys.reports`), so the tiles and the list move with a collection.
+- **Actions:** `useReminderActions()` (`estimateReminders`, `sendReminders`: the app's student ids in, the API's out,
+  one Idempotency-Key per opening of the dialog) and `downloadFeeExport(body)` (POST /fees/exports through the API
+  client's new `postForFile`, saved under the report's file name). In an API session the Defaulters dialog shows the
+  server's estimate (who will be reminded, who is left out and why, the billed cost) before anything is sent; The dialog says how many of the chosen families can be reached and how many cannot (no app, and no WhatsApp or SMS), and Send is off when none can; the list's "Last reminder" reads "Not reachable" for a family nobody can be told (`FeeDefaulter.reachable`). "Send
+  reminders" and the exports show only to roles with `finance.remind` / `finance.export`.
+- **The parent's fees** (`/parent/fees`): the child's account was already the API's (Prompt 17); the screen now also
+  shows credit held and late fees, dates itself by the server's day, and "Download receipt" opens the receipt page
+  with `?print=1` (the browser's print dialog: print, or save as PDF). A fee reminder's bell item links to
+  `/parent/fees?child=<id>`, which selects that child.
+
+Known gaps after Prompt 20: `student.feeStatus` (the pills on student lists and the counter's search) is still the
+mock's; the principal's Money shows the demo's expenses for the demo school only (a real school gets an empty state:
+expenses aren't on School OS); the cheque register has no "cleared" state (clearance has no screen); the reports
+viewer's (`/admin/reports`) own exports are still the mock's toasts; the parent's "Pay now" is Prompt 19's.
 ## Online payment (Prompt 19)
 
 `src/data/fees/online.ts` and the fees cache's `onlineConfig`, `reconciliation` and `gatewaySettings`, on the contract

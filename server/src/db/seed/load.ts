@@ -32,6 +32,8 @@ import {
   feeReceiptCancellations,
   feeReceipts,
   feeRefundDecisions,
+  feeReminderRuns,
+  feeReminders,
   feeRefunds,
   feeStructures,
   instalments,
@@ -1070,7 +1072,10 @@ const RESET_ORDER = [
   // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it
   // refers to. The counter's records (Prompt 17) between: the ledger names the payments, the payments the accounts.
   // Prompt 18's refunds, concession requests and late-fee rules right after the ledger (it names them; they name the
-  // receipts, payments, accounts, rules and the year).
+  // receipts, payments, accounts, rules and the year). Prompt 20's reminders first of all: they name the accounts and
+  // instalments, and nothing names them (not financial records: no purge needed).
+  feeReminders,
+  feeReminderRuns,
   ledgerEntries,
   feeRefundDecisions,
   feeRefunds,

@@ -68,7 +68,7 @@ A wired SMS or WhatsApp adapter sends only registered templates. A message witho
 - `dlt_template_id`: SMS in India needs it.
 - `whatsapp_template_name` and `whatsapp_language`: Meta-approved, for business-initiated WhatsApp.
 
-Seeded keys are `otp`, `absent_alert`, `circular` and `test_message`, with the ids empty until they are registered. Schools read the table; only the platform changes it, through migrations for now. A message names a template plus its variables. The gateway picks the person's language, falling back to English. The SMS and WhatsApp adapters send the template and refuse a message without its registered id.
+Seeded keys are `otp`, `absent_alert`, `circular`, `test_message` and `fee_reminder` (Prompt 20: one message per family, naming the children and the total overdue), with the ids empty until they are registered. Schools read the table; only the platform changes it, through migrations for now. A message names a template plus its variables. The gateway picks the person's language, falling back to English. The SMS and WhatsApp adapters send the template and refuse a message without its registered id.
 
 ## The sign-in code (AUTH-1)
 
