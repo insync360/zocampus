@@ -229,7 +229,8 @@ export function useMyLeaveStatus(enabled = true): HrStatus {
 }
 
 function useOfficeQueries(enabled: boolean) {
-  const balances = useApiQuery(hrKeys.balances, () => loadLeaveBalances(), enabled, HR_OFFICE_REFRESH_MS)
+  // Balances move only with a decision, which invalidates them; the two queues are what other people add to.
+  const balances = useApiQuery(hrKeys.balances, () => loadLeaveBalances(), enabled)
   const requests = useApiQuery(hrKeys.requests, () => loadLeaveRequests(), enabled, HR_OFFICE_REFRESH_MS)
   const claims = useApiQuery(hrKeys.claims, () => loadClaims(), enabled, HR_OFFICE_REFRESH_MS)
   return [balances, requests, claims] as const

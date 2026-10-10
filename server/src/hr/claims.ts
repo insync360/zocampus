@@ -291,8 +291,11 @@ export async function setClaimPayout(
   if ((actor.staffId && actor.staffId === row.staff_id) || (row.submitted_by && row.submitted_by === actor.userId)) {
     throw new AppError('forbidden', "You can't pay your own claim.", { details: { reason: 'own_claim' } })
   }
+  // Never before the claim was made. The demo school's day is fixed (10 September 2026) while a claim made through
+  // the API is stamped by the real clock, so there the bound is the school's day itself.
+  const submitted = istDateOf(new Date(row.submitted_at))
   const problem = claimPayoutProblem(
-    { status: row.status, submittedOn: istDateOf(new Date(row.submitted_at)) },
+    { status: row.status, submittedOn: submitted < today ? submitted : today },
     body,
     today,
   )

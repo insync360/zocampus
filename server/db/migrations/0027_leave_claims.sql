@@ -289,7 +289,7 @@ BEGIN
      WHERE s.id = OLD.school_id AND (s.is_demo OR s.is_training OR s.lifecycle_state = 'draft')
   ) THEN
     RAISE EXCEPTION '% is a permanent record: DELETE is not allowed', TG_TABLE_NAME
-      USING ERRCODE = 'restrict_violation', HINT = 'Post a reversal entry, or reject the claim, instead.';
+      USING ERRCODE = 'restrict_violation', HINT = 'Post a reversal entry, cancel the request or reject the claim instead.';
   END IF;
   RETURN OLD;
 END

@@ -28,7 +28,7 @@ import { feeYear } from '../../fees/setup'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { loadFeesFixture } from './leak/fees-fixture'
 import { balancesFor } from '../../hr/balances'
-import { currentHrStaff, hrStaffById, leaveTypesOf, yearContaining } from '../../hr/common'
+import { currentHrStaff, ensureLeaveTypes, hrStaffById, leaveTypesOf, yearContaining } from '../../hr/common'
 import { staffOnFullDayLeave } from '../../hr/leave'
 
 let db: TestDatabase
@@ -865,4 +865,56 @@ describe('exams and report cards (Prompts 25 and 26)', () => {
     const after = await db.pool.query<{ status: string }>('SELECT status FROM exam_papers WHERE id = $1', [paper!.id])
     expect(after.rows).toEqual([{ status: 'approved' }])
   }, 30_000)
+})
+
+// After everything above (which counts exactly two seeded schools): one more school, loaded twice.
+describe('db:seed onto a school that has written leave', () => {
+  it("loads leave onto a school's own leave types when the API wrote them first", async () => {
+    // A school that has already written leave (so its default types exist, under ids the seed can't derive).
+    const base = syntheticSchool({ key: 'hr-late', name: 'HR Late', students: 2 })
+    const { schoolId } = await loadSchool(app(), platform(), base, { now: NOW })
+    const types = await withSchool(app(), schoolId, (scope) => ensureLeaveTypes(scope, fixedClock(NOW)))
+    const casual = types.find((t) => t.code === 'CL')!
+    await loadSchool(
+      app(),
+      platform(),
+      {
+        ...base,
+        leaveTypes: [
+          { code: 'CL', name: 'Casual leave', paid: true, quotaHalfDays: 24, carryForwardMaxHalfDays: 0, sortOrder: 1 },
+        ],
+        staffLeaveBalances: [{ staffKey: 'stf-t1', typeCode: 'CL', leftHalfDays: 20 }],
+        staffLeaveRequests: [
+          {
+            key: 'lv-late',
+            staffKey: 'stf-t1',
+            typeCode: 'CL',
+            firstDay: '2026-09-21',
+            lastDay: '2026-09-21',
+            reason: 'Personal work',
+            status: 'approved',
+            appliedOn: '2026-09-10',
+            decidedByKey: 'stf-head',
+          },
+        ],
+      },
+      { now: NOW },
+    )
+    const { rows } = await db.pool.query<{ leave_type_id: string; kind: string; half_days: number }>(
+      `SELECT leave_type_id, kind, half_days FROM leave_balance_entries WHERE school_id = $1 ORDER BY kind`,
+      [schoolId],
+    )
+    // Everything names the type the school already had; the balance comes to the 10 days the seed says are left.
+    expect(rows.every((r) => r.leave_type_id === casual.id)).toBe(true)
+    expect(rows.map((r) => [r.kind, Number(r.half_days)])).toEqual([
+      ['adjustment', -2],
+      ['grant', 24],
+      ['leave', -2],
+    ])
+    const { rows: kinds } = await db.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM leave_types WHERE school_id = $1`,
+      [schoolId],
+    )
+    expect(kinds[0]!.n).toBe(types.length)
+  })
 })

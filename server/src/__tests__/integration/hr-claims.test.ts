@@ -467,6 +467,26 @@ describe('paying', () => {
   })
 })
 
+describe('the demo school', () => {
+  it('pays a claim made today separately, though its day is fixed in the past', async () => {
+    // The demo school's day is 10 September 2026; a claim made through the API is stamped by the real clock (2 October
+    // here). "Pay separately" dates the payment on the school's day and must not refuse it as before the claim.
+    await p.h.db.pool.query(`UPDATE schools SET is_demo = true WHERE id = $1`, [p.h.a.id])
+    try {
+      const claim = (await submit('teacher', { description: 'Chart paper', expenseDate: '2026-09-09' })) as ApiClaim
+      await act('principal', `${claim.id}/decision`, { decision: 'approved' })
+      const paid = (await act('accountant', `${claim.id}/payout`, { method: 'separate' })) as ApiClaim
+      expect(paid).toMatchObject({ status: 'paid', payout: 'separate', paidOn: '2026-09-10' })
+      // Still never ahead of the school's day.
+      const next = (await submit('teacher', { description: 'Markers', expenseDate: '2026-09-09' })) as ApiClaim
+      await act('principal', `${next.id}/decision`, { decision: 'approved' })
+      await act('accountant', `${next.id}/payout`, { method: 'separate', paidOn: '2026-10-02' }, 400)
+    } finally {
+      await p.h.db.pool.query(`UPDATE schools SET is_demo = false WHERE id = $1`, [p.h.a.id])
+    }
+  })
+})
+
 describe('school isolation', () => {
   it("school B never sees, decides, pays or opens school A's claims", async () => {
     const adminB = await p.as('adminB')

@@ -1910,7 +1910,8 @@ tables are unchanged.
   Communication → Calendar), or changing the working weekdays in the timetable's settings, counts the requests it
   touches again in the same transaction: an approved request's days are rewritten whenever the set of days differs (a
   holiday moved inside a leave changes the dates, not the count) and a `leave_recount` entry is posted for any
-  difference in the count; pending requests get their new count. A working day that comes back is debited even when
+  difference in the count; pending requests get their new count. A change of the working weekdays has no date of its
+  own, so it counts only days from the school's day onward: leave already taken stays as it was taken and debited. A working day that comes back is debited even when
   the balance can't cover it (the leave was approved); the answer and the audit entry say how many balances went below
   zero (`overdrawn`, `leaveOverdrawn`) so HR can adjust.
 - **Approved leave elsewhere.** `staff_leave_days` has one row per working day of an approved request. Staff

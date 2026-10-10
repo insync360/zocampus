@@ -18,6 +18,7 @@ import {
   type TimetableSettingsBody,
 } from '@shared/timetable'
 import type { SchoolScope } from '../db/school-scope'
+import { lockStaffLeave } from '../hr/common'
 import { AppError } from '../lib/errors'
 import type { Clock } from '../lib/clock'
 import { uuidv7 } from '../lib/uuid'
@@ -221,6 +222,9 @@ export async function assignSubstitute(
   }
   await refusePastDate(scope, body.date, ctx.clock)
   await lockTimetable(scope)
+  // Prompt 28: the substitute's leave lock, so an approval of their leave for this day and this assignment can't both
+  // go through (each checks the other under it). Taken after the timetable's lock; leave never takes the timetable's.
+  await lockStaffLeave(scope, body.substituteId)
   await requireSection(scope, year.id, body.sectionId)
   const { rows: lessons } = await tx.execute<{ subject_id: string; teacher_id: string }>(sql`
     SELECT subject_id, teacher_id FROM timetable_slots

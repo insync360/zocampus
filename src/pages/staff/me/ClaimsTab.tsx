@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { FileImage, Paperclip, ReceiptIndianRupee, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, parseISODate } from '@/lib/format'
+import { addDaysIso, CLAIM_EXPENSE_PAST_DAYS } from '@shared/hr'
 import { useT } from '@/i18n'
 import { newIdempotencyKey } from '@/lib/api'
 import { DEMO_RECEIPT_FILE, getClaims, hrToday, type ClaimStatus, type ClaimType, type ReimbursementClaim } from '@/mock'
@@ -242,7 +243,7 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
             />
           </Field>
           <Field label={t('claims.col.date')} htmlFor="claim-date" error={dateError}>
-            <Input id="claim-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(dateError)} />
+            <Input id="claim-date" type="date" min={addDaysIso(today, -CLAIM_EXPENSE_PAST_DAYS)} max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(dateError)} />
           </Field>
         </div>
         <Field label={t('claims.for')} htmlFor="claim-description" error={descriptionError}>

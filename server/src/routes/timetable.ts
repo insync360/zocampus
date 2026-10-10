@@ -44,7 +44,7 @@ import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
-import { hrActor, lockCalendarForChange } from '../hr/common'
+import { hrActor, hrToday, lockCalendarForChange } from '../hr/common'
 import { recountLeave, staffOnFullDayLeave } from '../hr/leave'
 import { uuidArray } from '../people/common'
 import { byId } from './people-schemas'
@@ -333,13 +333,16 @@ export function timetableRoutes() {
         await lockCalendarForChange(scope)
         const { before, after } = await saveSettings(scope, year, input, userId)
         const daysChanged = before.workingDays.join() !== after.workingDays.join()
+        const today = await hrToday(scope, c.var.deps.clock)
         const recount = daysChanged
           ? await recountLeave(
               scope,
               c.var.deps.clock,
-              { from: year.startsOn, to: year.endsOn },
+              // From the school's day on: the settings have no date of their own, so leave already taken stays as it
+              // was taken and debited (a past Saturday that was worked stays a day of leave).
+              { from: today, to: year.endsOn },
               await hrActor(scope, userId, accountName),
-              'The working days changed',
+              { reason: 'The working days changed', keepBefore: today },
             )
           : { changed: 0, overdrawn: 0 }
         await audit(

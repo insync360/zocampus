@@ -168,12 +168,14 @@ describe('notifications go out through the message gateway', () => {
     expect(told).toHaveLength(1)
     expect(told[0]!.pushed_at).not.toBeNull()
     expect(await logged('staff_leave')).toBe(before + 2)
-    // The push never carries the reason, and names the day as people read it.
-    const texts = await sql<{ body: string }>(
-      `SELECT coalesce(body, '') AS body FROM message_log WHERE school_id = $1 AND purpose = 'staff_leave'`,
-      [p.h.a.id],
-    ).catch(() => [])
-    expect(JSON.stringify(texts)).not.toContain('Personal work')
+    // Neither bell item carries the reason: the push is rendered from the same values.
+    const said = await sql<{ title_vars: Record<string, string>; params: Record<string, string> }>(
+      `SELECT title_vars, params FROM notifications WHERE school_id = $1 AND params ->> 'requestId' = $2`,
+      [p.h.a.id, asked.id],
+    )
+    // The principal's and the admin's requests, and the teacher's decision.
+    expect(said).toHaveLength(3)
+    expect(JSON.stringify(said)).not.toContain('Personal work')
     const audit = await sql<{ action: string }>(
       `SELECT action FROM audit_log WHERE entity_id = $1 ORDER BY occurred_at, id`,
       [asked.id],
@@ -326,6 +328,50 @@ describe("the school's own weekly offs", () => {
   })
 })
 
+describe('leave already taken', () => {
+  it('stays as it was taken when the working days change: only days from today on are counted again', async () => {
+    // Last Saturday (26 September) was a working day and the teacher was on sick leave; so is next Saturday.
+    const past = (await apply('teacher', {
+      typeCode: 'SL',
+      from: '2026-09-26',
+      to: '2026-09-26',
+    })) as ApiStaffLeaveRequest
+    const straddling = (await apply('teacher', {
+      typeCode: 'SL',
+      from: '2026-09-28',
+      to: '2026-10-03',
+    })) as ApiStaffLeaveRequest
+    await decide('principal', past.id, 'approved')
+    await decide('principal', straddling.id, 'approved')
+    expect(await days(past.id)).toEqual([['2026-09-26', 2]])
+    expect(await days(straddling.id)).toHaveLength(6)
+    await workingDays([1, 2, 3, 4, 5])
+    // The Saturday already taken is still a day of leave, still debited; only next Saturday (3 October) is given back.
+    expect(await days(past.id)).toEqual([['2026-09-26', 2]])
+    expect((await days(straddling.id)).map((d) => d[0])).toEqual([
+      '2026-09-28',
+      '2026-09-29',
+      '2026-09-30',
+      '2026-10-01',
+      '2026-10-02',
+    ])
+    expect(await ledger(p.staffIds.teacher, 'SL')).toEqual([
+      ['grant', 20],
+      ['leave', -2],
+      ['leave', -12],
+      ['leave_recount', 2],
+    ])
+    // And back to six days: the past is untouched again, next Saturday is leave again.
+    await workingDays([1, 2, 3, 4, 5, 6])
+    expect(await days(past.id)).toEqual([['2026-09-26', 2]])
+    expect(await days(straddling.id)).toHaveLength(6)
+    expect((await balanceOf('teacher', 'SL')).usedHalfDays).toBe(14)
+    await cancel('principal', past.id)
+    await cancel('principal', straddling.id)
+    expect((await balanceOf('teacher', 'SL')).availableHalfDays).toBe(20)
+  })
+})
+
 describe('a holiday inside an approved leave', () => {
   let leave: ApiStaffLeaveRequest
   let festival: HolidayWriteResult
@@ -364,6 +410,8 @@ describe('a holiday inside an approved leave', () => {
     const left = (await balanceOf('teacher', 'CL')).availableHalfDays
     await adjust(p.staffIds.teacher, 'CL', -left)
     expect((await balanceOf('teacher', 'CL')).availableHalfDays).toBe(0)
+    // A second leave on the same balance, on a day that becomes a holiday in the same change, would be credited back:
+    // overdrawn is counted per balance once every entry is in, never per request on the way.
     const removed = await holiday({}, 'DELETE', festival.holiday.id)
     expect(removed).toMatchObject({ recounted: 1, overdrawn: 1 })
     expect(await days(leave.id)).toHaveLength(3)

@@ -61,6 +61,9 @@ const REFUSALS = [
   'started',
   'already_closed',
   'already_decided',
+  'not_on_staff',
+  'expense_too_old',
+  'receipt_reused',
 ] as const
 type Refusal = (typeof REFUSALS)[number]
 
