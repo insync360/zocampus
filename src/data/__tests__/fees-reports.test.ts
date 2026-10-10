@@ -302,7 +302,8 @@ describe('the fee tiles and the collection series', () => {
     expect(getSchoolFeeStats().collectedToday).toBe(20_000)
   })
 
-  it('a session on the mock never reads the cache', async () => {signInServer('accountant')
+  it('a session on the mock never reads the cache', async () => {
+    signInServer('accountant')
     await loadFeeSummary(createFeesApi(stubClient(everything()).client))
     useSession.setState({ source: 'mock' })
     expect(getSchoolFeeStats().outstandingStudents).toBe(127)

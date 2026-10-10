@@ -272,6 +272,17 @@ describe('collectionTotals: every view adds up to the same money', () => {
       ['2026-10-10', rupees(7_800), 0, 0],
     ])
     expect({ ...t, cancelledCount: undefined, cancelledPaise: undefined }).toMatchObject(collectionTotals(receipts))
+    // What was cancelled after the day closed is told apart (a closed day's frozen total still has it).
+    const late = collectionAccumulator()
+    late.add([
+      receipt({ amountPaise: 700, cancelled: true, heads: [] }),
+      receipt({ amountPaise: 300, cancelled: true, cancelledAfterClose: true, heads: [] }),
+    ])
+    expect(late.totals().days[0]).toMatchObject({
+      cancelledCount: 2,
+      cancelledPaise: 1_000,
+      cancelledAfterClosePaise: 300,
+    })
     // A day whose only receipt was cancelled is still listed, at nothing.
     const only = collectionAccumulator()
     only.add([receipt({ amountPaise: 500, cancelled: true, heads: [] })])
@@ -283,6 +294,7 @@ describe('collectionTotals: every view adds up to the same money', () => {
         byMode: { cash: 0, cheque: 0, dd: 0, upi: 0, card: 0, netbanking: 0 },
         cancelledCount: 1,
         cancelledPaise: 500,
+        cancelledAfterClosePaise: 0,
       },
     ])
   })

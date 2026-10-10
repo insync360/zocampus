@@ -257,7 +257,7 @@ function MoneyPage() {
 
         <SectionCard
           title={cardTitle(t('money.defaulters.title'))}
-          aside={t('money.defaulters.aside', { count: defaulters.length })}
+          aside={duesShown ? t('money.defaulters.aside', { count: defaulters.length }) : undefined}
           action={
             (!fromApi || (canRemind && defaulters.length > 0)) && (
               <Button size="sm" onClick={() => setConfirmOpen(true)}>

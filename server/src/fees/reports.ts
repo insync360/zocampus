@@ -123,6 +123,7 @@ export async function receiptPage(
     cancelled_on: string | null
     cancelled_by_name: string | null
     day_closed_on: string | null
+    cancelled_after_close: boolean
     parts: { description: string; amount: number | string; instalment: string | null }[]
   }>(sql`
     SELECT r.id, r.receipt_no, r.financial_year, r.seq, r.issued_on::text AS issued_on, p.amount_paise, p.mode,
@@ -131,6 +132,8 @@ export async function receiptPage(
            e.class_name, e.section_name, e.roll_no,
            x.reason AS cancel_reason, x.cancelled_on::text AS cancelled_on, x.cancelled_by_name,
            (SELECT d.closed_on::text FROM day_closings d WHERE d.closed_on = r.issued_on) AS day_closed_on,
+           coalesce(x.cancelled_at > (SELECT d.closed_at FROM day_closings d WHERE d.closed_on = r.issued_on), false)
+             AS cancelled_after_close,
            (SELECT coalesce(json_agg(json_build_object('description', le.description, 'amount', -le.amount_paise,
                                                        'instalment', i.name) ORDER BY le.entry_no), '[]'::json)
               FROM ledger_entries le LEFT JOIN instalments i ON i.id = le.instalment_id
@@ -187,6 +190,7 @@ export async function receiptPage(
           ? null
           : { reason: r.cancel_reason, on: r.cancelled_on!, byName: r.cancelled_by_name ?? '' },
       dayClosedOn: r.day_closed_on,
+      cancelledAfterClose: r.cancelled_after_close,
       sectionLabel,
       className: r.class_name,
       student: {

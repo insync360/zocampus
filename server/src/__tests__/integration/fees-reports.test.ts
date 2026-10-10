@@ -734,6 +734,7 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
       'Total',
       'Cancelled receipts',
       'Cancelled amount',
+      'Cancelled after day-end',
     ])
     expect(byDay[1]).toEqual([
       '2026-10-05',
@@ -747,6 +748,7 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
       '76000.00',
       '1',
       '2000.00',
+      '0.00',
     ])
     expect(byDay[2]![0]).toBe('Total')
 
@@ -1084,6 +1086,11 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
 describe('after the day is closed, and when the gateway fails', { timeout: 60_000 }, () => {
   it('a cheque bounced after its day closed: the closing keeps its frozen total, and the report says what was cancelled of it', async () => {
     at('2026-10-10')
+    // A cash receipt taken by mistake and cancelled the same morning, before the close: never in the closing.
+    const mistake = await collect({ studentId: students.asha, amountPaise: rupees(1_000), mode: 'cash' })
+    expect((await post('principal', `/fees/receipts/${mistake.id}/cancel`, { reason: 'Wrong student' })).status).toBe(
+      200,
+    )
     const cheque = await collect({
       studentId: students.asha,
       amountPaise: rupees(2_000),
@@ -1106,9 +1113,26 @@ describe('after the day is closed, and when the gateway fails', { timeout: 60_00
     )
     // The books as they stand: the bounced cheque is no collection. The closing still counted it.
     expect(report.days).toHaveLength(1)
-    expect(report.days[0]).toMatchObject({ totalPaise: 0, count: 0, cancelledCount: 1, cancelledPaise: rupees(2_000) })
+    expect(report.days[0]).toMatchObject({
+      totalPaise: 0,
+      count: 0,
+      cancelledCount: 2,
+      cancelledPaise: rupees(3_000),
+      // Only the cheque was cancelled after the close.
+      cancelledAfterClosePaise: rupees(2_000),
+    })
     expect(day.totals.totalPaise).toBe(rupees(2_000))
-    expect(day.totals.totalPaise).toBe(report.days[0]!.totalPaise + report.days[0]!.cancelledPaise)
+    expect(day.totals.totalPaise).toBe(report.days[0]!.totalPaise + report.days[0]!.cancelledAfterClosePaise)
+    const byDay = cells(
+      (await exportFile(await as('accountant'), { kind: 'collections_by_day', from: '2026-10-10', to: '2026-10-10' }))
+        .text,
+    )
+    expect(byDay[0]!.slice(-3)).toEqual(['Cancelled receipts', 'Cancelled amount', 'Cancelled after day-end'])
+    expect(byDay[1]!.slice(-4)).toEqual(['0.00', '2', '3000.00', '2000.00'])
+    // The register lists the newest cheques first, across days.
+    const all = await ok<ApiChequeReport>('accountant', '/fees/reports/cheques')
+    expect(all.rows.map((c) => c.number)).toEqual(['000555', '000999', '000123'])
+    expect(all.truncated).toBe(false)
     const cheques = await ok<ApiChequeReport>('accountant', '/fees/reports/cheques?from=2026-10-10&to=2026-10-12')
     expect(cheques.rows.map((c) => [c.number, c.status, c.closedOn])).toEqual([['000555', 'bounced', '2026-10-10']])
     // Asha owes what she owed before it.

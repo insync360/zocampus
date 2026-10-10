@@ -276,6 +276,8 @@ export interface CollectedReceipt {
   mode: PaymentMode
   /** A cancelled receipt counts for nothing (as at day-end). */
   cancelled: boolean
+  /** Cancelled after its counter day was closed (a bounced cheque or DD): the closing's frozen total still has it. */
+  cancelledAfterClose?: boolean
   /** "10-A": the student's section this year, or null when they have none. */
   sectionLabel: string | null
   className: string | null
@@ -292,6 +294,11 @@ export interface ApiCollectionDay {
   /** Receipts issued that day and since cancelled (in none of the figures above). */
   cancelledCount: number
   cancelledPaise: number
+  /**
+   * The part of cancelledPaise cancelled after the day was closed. A closed day's frozen day-end total is
+   * totalPaise + cancelledAfterClosePaise (a receipt cancelled before the close was never in the closing).
+   */
+  cancelledAfterClosePaise: number
 }
 
 export interface ApiCollectionSlice {
@@ -326,7 +333,8 @@ export const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numer
  * never held in memory. Cancelled receipts count for nothing in any total, so every view's total is the same: the money
  * the receipts that stand took. Each day also says what was cancelled of it (`cancelledCount`, `cancelledPaise`): a
  * day closed at the counter keeps its frozen total, which still includes a cheque that bounced after the close, so a
- * closed day's day-end total is the day's total here plus what was cancelled after it closed.
+ * closed day's day-end total is the day's total here plus what was cancelled after it closed
+ * (`cancelledAfterClosePaise`; a receipt cancelled before the close was never in the closing).
  */
 export function collectionAccumulator(): {
   add(receipts: readonly CollectedReceipt[]): void
@@ -357,11 +365,13 @@ export function collectionAccumulator(): {
           byMode: zeroModes(),
           cancelledCount: 0,
           cancelledPaise: 0,
+          cancelledAfterClosePaise: 0,
         }
         days.set(r.issuedOn, day)
         if (r.cancelled) {
           day.cancelledCount++
           day.cancelledPaise += r.amountPaise
+          if (r.cancelledAfterClose) day.cancelledAfterClosePaise += r.amountPaise
           cancelledCount++
           cancelledPaise += r.amountPaise
           continue

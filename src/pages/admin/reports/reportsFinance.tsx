@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useDefaultersStatus, useFeeSummaryStatus, useOutstandingStatus } from '@/data/fees/reports'
-import { feeSummaryDay } from '@/data/fees/reports-read'
+import { defaultersRefused, feeSummaryDay, outstandingRefused } from '@/data/fees/reports-read'
 import { useDataSource } from '@/data/source'
 import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, formatNumber, parseISODate } from '@/lib/format'
 import {
@@ -9,6 +9,7 @@ import {
   getCollectionSeries,
   getConcessionRegister,
   getFeeDefaulters,
+  getFeeFiguresState,
   getOutstandingByClass,
   getSchoolFeeStats,
   getStaff,
@@ -33,6 +34,11 @@ export function FeeCollectionReport() {
   const by = values.period === 'month' ? 'month' : 'day'
   // Prompt 20: the server's series in an API session.
   useFeeSummaryStatus()
+  const fromApi = useDataSource() === 'api'
+  // The server's day in an API session only; figures that aren't known (loading, or hidden from this role) aren't printed.
+  const day = fromApi ? (feeSummaryDay() ?? TODAY_ISO) : TODAY_ISO
+  const feeState = getFeeFiguresState()
+  const collectedKnown = feeState === 'ready' || feeState === 'no-dues'
   const series = getCollectionSeries(by)
   const fees = getSchoolFeeStats()
   const rows = [...series].reverse()
@@ -67,8 +73,14 @@ export function FeeCollectionReport() {
         emptyState={<EmptyState compact module="fin" title="No collections match these filters" description="Clear the filters to see the last 30 days." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
       <ReportNote>
-        Whole school, the same series as the admin dashboard and Fees → Reports ({formatMonthYear((feeSummaryDay() ?? TODAY_ISO).slice(0, 7)).split(' ')[0]} to date is {formatINR(fees.collectedThisMonth)}; today{' '}
-        {formatINR(fees.collectedToday)}).
+        Whole school, the same series as the admin dashboard and Fees → Reports
+        {collectedKnown && (
+          <>
+            {' '}
+            ({formatMonthYear(day.slice(0, 7)).split(' ')[0]} to date is {formatINR(fees.collectedThisMonth)}; today {formatINR(fees.collectedToday)})
+          </>
+        )}
+        .
       </ReportNote>
     </div>
   )
@@ -83,6 +95,8 @@ export function OutstandingReport() {
   useOutstandingStatus()
   useFeeSummaryStatus()
   const fromApi = useDataSource() === 'api'
+  const duesShown = getFeeFiguresState() === 'ready'
+  const refused = fromApi && outstandingRefused()
   const rows = getOutstandingByClass().filter((r) => !values.overdue || r.overdue > 0)
   const sum = (k: 'due' | 'overdue' | 'students') => rows.reduce((s, r) => s + r[k], 0)
   const fees = getSchoolFeeStats()
@@ -106,10 +120,22 @@ export function OutstandingReport() {
         controls={false}
         toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="outstanding-by-class" title="Outstanding by class" rows={rows.length} />} />}
         footerRow={{ class: 'Total', students: sum('students'), overdue: <MoneyText amount={sum('overdue')} />, due: <MoneyText amount={sum('due')} className="font-extrabold" /> }}
-        emptyState={<EmptyState compact module="fin" title="No classes match these filters" description="Clear the filters to see every class with dues." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+        emptyState={
+          refused ? (
+            <EmptyState compact module="fin" title="Not shown for your role" description="The school has switched fee dues off for your role (Settings → Roles & permissions)." />
+          ) : (
+            <EmptyState compact module="fin" title="No classes match these filters" description="Clear the filters to see every class with dues." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />
+          )
+        }
       />
-      <ReportNote>Sample sections, the same as Fees → Reports → Outstanding by class. The whole school's overdue fees are {formatINR(fees.outstanding)} across{' '}
-        {formatNumber(fees.outstandingStudents)} students.
+      <ReportNote>
+        {fromApi ? 'Every class, the same as Fees → Reports → Outstanding by class.' : 'Sample sections, the same as Fees → Reports → Outstanding by class.'}
+        {duesShown && (
+          <>
+            {' '}
+            The whole school's overdue fees are {formatINR(fees.outstanding)} across {formatNumber(fees.outstandingStudents)} students.
+          </>
+        )}
       </ReportNote>
     </div>
   )
@@ -168,7 +194,9 @@ export function DefaultersReport() {
   const all = getFeeDefaulters()
   const classOf = (d: FeeDefaulter) => d.classLabel ?? sectionLabel(d.student.sectionId)
   // An API session lists the classes the server's list names; the mock its four sample sections.
-  const classOptions = all.some((d) => d.classLabel)
+  const fromApi = useDataSource() === 'api'
+  const refused = fromApi && defaultersRefused()
+  const classOptions = fromApi
     ? [...new Set(all.map(classOf))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((c) => ({ value: c, label: c }))
     : SECTION_OPTIONS.map((o) => ({ value: o.label, label: o.label }))
   const FILTERS: FilterDef[] = [
@@ -221,7 +249,13 @@ export function DefaultersReport() {
       initialSort={{ id: 'days', dir: 'desc' }}
       toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="defaulters" title="Defaulters" rows={rows.length} />} />}
       footerRow={{ student: `${rows.length} students`, overdue: <MoneyText amount={sum('overdue')} className="font-extrabold" />, due: <MoneyText amount={sum('due')} /> }}
-      emptyState={<EmptyState compact module="fin" title="No defaulters match" description="Clear the filters to see every overdue account." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+      emptyState={
+        refused ? (
+          <EmptyState compact module="fin" title="Not shown for your role" description="The school has switched fee dues off for your role (Settings → Roles & permissions)." />
+        ) : (
+          <EmptyState compact module="fin" title="No defaulters match" description="Clear the filters to see every overdue account." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />
+        )
+      }
     />
   )
 }

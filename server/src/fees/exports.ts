@@ -281,8 +281,8 @@ export async function planExport(run: Transaction, input: ExportInput): Promise<
       return csv(
         report.days.length,
         (async function* () {
-          // The receipts that stand, and beside them what was cancelled of the day: a day closed at the counter keeps
-          // its frozen total, which includes a cheque that bounced after the close.
+          // The receipts that stand, and beside them what was cancelled of the day. A day closed at the counter keeps
+          // its frozen total: Total + "Cancelled after day-end" (a cheque that bounced after the close).
           yield BOM +
             csvRow([
               'Date',
@@ -291,6 +291,7 @@ export async function planExport(run: Transaction, input: ExportInput): Promise<
               'Total',
               'Cancelled receipts',
               'Cancelled amount',
+              'Cancelled after day-end',
             ])
           yield report.days
             .map((d) =>
@@ -301,6 +302,7 @@ export async function planExport(run: Transaction, input: ExportInput): Promise<
                 money(d.totalPaise),
                 d.cancelledCount,
                 money(d.cancelledPaise),
+                money(d.cancelledAfterClosePaise),
               ]),
             )
             .join('')
@@ -312,6 +314,7 @@ export async function planExport(run: Transaction, input: ExportInput): Promise<
             money(report.totalPaise),
             report.cancelledCount,
             money(report.cancelledPaise),
+            money(report.days.reduce((s, d) => s + d.cancelledAfterClosePaise, 0)),
           ])
         })(),
       )

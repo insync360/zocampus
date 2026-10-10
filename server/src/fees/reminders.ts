@@ -48,7 +48,7 @@ import { withSchool, type SchoolScope } from '../db/school-scope'
 import { JobQueueNotRunningError, type SchoolEnqueue } from '../jobs/enqueue'
 import { uuidv7 } from '../lib/uuid'
 import type { OutboundMessage } from '../messaging'
-import { pushNotifications } from '../notifications/push'
+import { pushNotifications, PushRetryError } from '../notifications/push'
 import { accountStudents, readDues, yearAccounts, yearPlans, type AccountRef } from './readings'
 import { feeYear, type FeeActor, type FeeYear } from './setup'
 
@@ -511,29 +511,33 @@ export async function dispatchReminders(
   if ('skipped' in claimed) return claimed
 
   // The pushes first (free, never capped), through Prompt 15's sender: it claims each bell item once (pushed_at) and
-  // logs to message_log as fee_reminder. A transient failure releases its items, so it is tried again here; whatever
-  // still fails stays in the bell, and is logged.
+  // logs to message_log as fee_reminder. When some pushes fail for a passing reason it releases just those items
+  // (PushRetryError), and they are tried again here; any other failure is logged and not repeated (a push that may
+  // have gone is never sent again). Nothing in this phase can stop the paid messages below: what isn't pushed stays in
+  // the bell.
   let pushed = 0
-  for (let attempt = 1; claimed.bellKeys.length && attempt <= PUSH_ATTEMPTS; attempt++) {
-    const items = await withSchool(deps.db, schoolId, async ({ tx }) => {
-      const { rows } = await tx.execute<{ id: string }>(sql`
-        SELECT id FROM notifications
-         WHERE dedupe_key = ANY(${sql.param(claimed.bellKeys)}::text[]) AND pushed_at IS NULL`)
-      return rows.map((r) => r.id)
-    })
-    if (!items.length) break
-    try {
-      pushed += (await pushNotifications(deps, schoolId, items)).delivered
-      break
-    } catch (error) {
-      deps.log.warn(
-        { err: { name: (error as Error)?.name, message: (error as Error)?.message }, runId, attempt },
-        attempt < PUSH_ATTEMPTS
-          ? 'fee reminder pushes failed; trying again'
-          : 'fee reminder pushes failed; left in the bell',
-      )
-      if (attempt < PUSH_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, RETRY_MS * attempt))
+  try {
+    for (let attempt = 1; claimed.bellKeys.length && attempt <= PUSH_ATTEMPTS; attempt++) {
+      const items = await withSchool(deps.db, schoolId, async ({ tx }) => {
+        const { rows } = await tx.execute<{ id: string }>(sql`
+          SELECT id FROM notifications
+           WHERE dedupe_key = ANY(${sql.param(claimed.bellKeys)}::text[]) AND pushed_at IS NULL`)
+        return rows.map((r) => r.id)
+      })
+      if (!items.length) break
+      try {
+        pushed += (await pushNotifications(deps, schoolId, items)).delivered
+        break
+      } catch (error) {
+        if (!(error instanceof PushRetryError) || attempt === PUSH_ATTEMPTS) throw error
+        await new Promise((resolve) => setTimeout(resolve, RETRY_MS * attempt))
+      }
     }
+  } catch (error) {
+    deps.log.warn(
+      { err: { name: (error as Error)?.name, message: (error as Error)?.message }, runId },
+      'fee reminder pushes failed; the reminders stay in the bell',
+    )
   }
 
   // The paid messages, a batch at a time. The gateway throws only BEFORE it sends anything of a batch (the school's

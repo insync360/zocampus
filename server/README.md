@@ -1187,7 +1187,7 @@ own child's account through `GET /fees/accounts/:studentId` and its receipts thr
   account's "since" is the oldest. The integration test adds a report, a list and an export up and compares each with
   the accounts' balances and with `SUM(ledger_entries.amount_paise)`.
 - **Collections** count the receipts that stand (issued, not cancelled), exactly as day-end does, so a day in a report
-  is that day's day-end total while the day is open. A closed day keeps its frozen closing total, which still includes a cheque or DD that bounced after the close (the only receipts that can be cancelled then): each day in the report and in the by-day export therefore also says what was cancelled of it, and closing total = the day's total + what was cancelled after it closed. A refund is reported on its own and never taken off a day's collections. A receipt's
+  is that day's day-end total while the day is open. A closed day keeps its frozen closing total, which still includes a cheque or DD that bounced after the close (the only receipts that can be cancelled then): each day in the report and in the by-day export therefore also says what was cancelled of it, and closing total = the day's total + `cancelledAfterClosePaise` ("Cancelled after day-end"; a receipt cancelled before the close was never in the closing). A refund is reported on its own and never taken off a day's collections. A receipt's
   money **by head** comes from its own ledger payment entries: a part that paid a term is split over the account's
   heads in proportion to their annual amounts (largest remainders get the odd paise, so it adds up exactly); late fees,
   a balance brought forward and an advance are heads of their own.
@@ -1206,7 +1206,7 @@ own child's account through `GET /fees/accounts/:studentId` and its receipts thr
   - **The estimate is the send:** `estimate` runs the same plan without writing and prices the paid messages with
     `MessageGateway.estimate`, so the cost shown before sending is what the send bills while the quotes hold. At the
     cap the paid message is `suppressed_cap` and the push still goes.
-  - The run is claimed once (`dispatched_at`): a retried job never sends twice; a crash between the claim and the gateway loses that run's paid messages and pushes (the bell items stay), as for circulars. Pushes go first and are tried up to three times; a paid batch the gateway refuses before sending is tried three times, and if the very first batch can't be handed over the claim is given back for the job's retry (after any batch has gone it never is: the rest is logged, not sent).
+  - The run is claimed once (`dispatched_at`): a retried job never sends twice; a crash between the claim and the gateway loses that run's paid messages and pushes (the bell items stay), as for circulars. Pushes go first (items the push sender released after a passing failure are tried up to three times; nothing in the push phase can stop the paid messages); a paid batch the gateway refuses before sending is tried three times, and if the very first batch can't be handed over the claim is given back for the job's retry (after any batch has gone it never is: the rest is logged, not sent).
 - **Exports** are planned first (the row count; over 50,000 rows is refused with "choose a shorter period", never cut
   short silently), then audited (who, which report, which dates, how many rows), then streamed: each page of 500 rows is
   read in its own short transaction and written before the next is read. CSV is UTF-8 with a byte-order mark, CRLF,
