@@ -12,6 +12,7 @@ import { useLearningCache } from '@/store/learningCache'
 import { useThreadsCache } from '@/store/threadsCache'
 import { useFeesCache } from '@/store/feesCache'
 import { useExamsCache } from '@/store/examsCache'
+import { useDashboardsCache } from '@/store/dashboardsCache'
 import { useResultsCache } from '@/store/resultsCache'
 import { useHrCache } from '@/store/hrCache'
 import { useSession } from '@/store/session'
@@ -62,6 +63,7 @@ export function clearCachesOnSessionChange(): void {
     useThreadsCache.getState().reset()
     useFeesCache.getState().reset()
     useExamsCache.getState().reset()
+    useDashboardsCache.getState().reset()
     useResultsCache.getState().reset()
     useHrCache.getState().reset()
   })

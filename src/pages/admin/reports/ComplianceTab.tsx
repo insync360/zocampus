@@ -9,6 +9,13 @@ import { useDataStore } from '@/store'
 import { Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { OPEN_MONTH } from '../hr/meta'
+import type { ComplianceFix } from '@shared/dashboards'
+import { EmptyState } from '@/components/app'
+import { LoadGate } from '@/data/LoadGate'
+import { useDataSource } from '@/data/source'
+import { useComplianceLoader } from '@/data/dashboards/loaders'
+import { cachedCompliance } from '@/data/dashboards/read'
+import { useLiveData } from '@/store'
 
 /** "2026-09" → "sep-2026"; "2026-09-10" → "10-sep-2026" (for file names). */
 const monthSlug = (ym: string) => `${formatMonthYear(ym).slice(0, 3).toLowerCase()}-${ym.slice(0, 4)}`
@@ -30,19 +37,65 @@ const STATUS: Record<ComplianceCheck['status'], { variant: StatusKey; label: str
   missing: { variant: 'bad', label: 'Missing', icon: CircleAlert, color: 'text-bad' },
 }
 
+/** What each filing is, without the demo school's codes (a signed-in session: the school's own records only). */
+const API_DESCRIPTION: Record<ComplianceReportId, string> = {
+  udise: 'School, enrolment and teacher data for the national portal.',
+  'cbse-loc': 'Class 10 candidates for the board registration list.',
+  rte: 'RTE seats filled in Classes 1–8 and the state reimbursement claim.',
+  'payroll-filings': 'EPF ECR, ESI, Professional Tax and TDS for the payroll month.',
+  'fee-return': 'Fee structure, concessions and collections for the state return.',
+  inspection: 'Attendance, fee, staff and exam registers for an inspection.',
+}
+
+/** Where the server's "fix" keys go in the console. */
+const FIX: Record<ComplianceFix, { label: string; to: string }> = {
+  'data-gaps': { label: 'Fix', to: '/admin/reports/data-gaps' },
+  'data-gaps-top-class': { label: 'Fix', to: '/admin/reports/data-gaps?class=10' },
+  'attendance-unmarked': { label: 'Fix', to: '/admin/attendance?filter=unmarked' },
+  'fee-structure': { label: 'Open fee structure', to: '/admin/fees?tab=structure' },
+  students: { label: 'Open students', to: '/admin/students' },
+}
+
+/**
+ * A filing's checks. Prompt 27: a signed-in session reads them from the server, worked out from the school's own
+ * records (GET /v1/compliance); the dev switcher keeps the mock's.
+ */
+function checksFor(id: ComplianceReportId, fromApi: boolean): ComplianceCheck[] {
+  if (!fromApi) return getComplianceChecks(id)
+  return (cachedCompliance()?.checks ?? [])
+    .filter((c) => c.filing === id)
+    .map((c) => ({ id: c.id, label: c.label, status: c.status, detail: c.detail, ...(c.fix ? { fix: FIX[c.fix] } : {}) }))
+}
+
 /** Compliance filings: each card opens its readiness checks (complete, check, missing, with links to fix) and "Generate". */
 export function ComplianceTab() {
+  const loader = useComplianceLoader()
+  return (
+    <LoadGate loader={loader}>
+      <ComplianceCards />
+    </LoadGate>
+  )
+}
+
+function ComplianceCards() {
+  useLiveData()
   const generated = useDataStore((s) => s.complianceGenerated)
   const [openId, setOpenId] = useState<ComplianceReportId | null>(null)
+  const fromApi = useDataSource() === 'api'
+
+  if (fromApi && cachedCompliance() === null) {
+    return <EmptyState module="rep" title="Not shown for your role" description="The school has switched Reports off for your role (Settings → Roles & permissions)." />
+  }
 
   return (
     <>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
         {FILINGS.map((f) => {
-          const checks = getComplianceChecks(f.id)
+          const checks = checksFor(f.id, fromApi)
           const ready = checks.filter((c) => c.status === 'complete').length
           const missing = checks.filter((c) => c.status === 'missing').length
-          const due = COMPLIANCE_DUE[f.id]
+          // Filing dates differ by state and year: only the demo school's are known.
+          const due = fromApi ? undefined : COMPLIANCE_DUE[f.id]
           return (
             <li key={f.id} data-filing={f.id} className="flex flex-col rounded-card border border-line bg-paper p-4">
               <div className="flex items-start justify-between gap-2">
@@ -61,14 +114,15 @@ export function ComplianceTab() {
                   </StatusPill>
                 )}
               </div>
-              <p className="mt-1 flex-1 text-xs text-ink2">{f.description}</p>
+              <p className="mt-1 flex-1 text-xs text-ink2">{fromApi ? API_DESCRIPTION[f.id] : f.description}</p>
               <p className="mt-3 text-xs text-ink3">
-                {ready} of {checks.length} checks complete{due ? ` · due ${formatDate(parseISODate(due), { year: true })}` : ' · prepared on request'}
-                {generated[f.id] ? ` · generated ${generated[f.id] === TODAY_ISO ? 'today' : formatDate(parseISODate(generated[f.id]!))}` : ''}
+                {ready} of {checks.length} checks complete
+                {fromApi ? '' : due ? ` · due ${formatDate(parseISODate(due), { year: true })}` : ' · prepared on request'}
+                {!fromApi && generated[f.id] ? ` · generated ${generated[f.id] === TODAY_ISO ? 'today' : formatDate(parseISODate(generated[f.id]!))}` : ''}
               </p>
               <Button variant="outline" size="sm" className="mt-3 self-start" onClick={() => setOpenId(f.id)}>
                 <FileCog />
-                Check and generate
+                {fromApi ? 'Open checks' : 'Check and generate'}
               </Button>
             </li>
           )
@@ -83,7 +137,9 @@ function FilingDialog({ filing, onClose }: { filing?: (typeof FILINGS)[number]; 
   const navigate = useNavigate()
   const markGenerated = useDataStore((s) => s.markComplianceGenerated)
   const [progress, setProgress] = useState<number | null>(null)
-  const checks = filing ? getComplianceChecks(filing.id) : []
+  // A signed-in session shows the checks only: the filing files themselves aren't generated by School OS yet.
+  const fromApi = useDataSource() === 'api'
+  const checks = filing ? checksFor(filing.id, fromApi) : []
   const gaps = checks.filter((c) => c.status !== 'complete').length
 
   useEffect(() => setProgress(null), [filing?.id])
@@ -112,10 +168,12 @@ function FilingDialog({ filing, onClose }: { filing?: (typeof FILINGS)[number]; 
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={() => setProgress(0)} disabled={progress != null}>
-            <FileCog />
-            {progress != null ? 'Generating…' : 'Generate'}
-          </Button>
+          {!fromApi && (
+            <Button onClick={() => setProgress(0)} disabled={progress != null}>
+              <FileCog />
+              {progress != null ? 'Generating…' : 'Generate'}
+            </Button>
+          )}
         </>
       }
     >
@@ -147,6 +205,11 @@ function FilingDialog({ filing, onClose }: { filing?: (typeof FILINGS)[number]; 
           )
         })}
       </ul>
+      {fromApi && (
+        <p className="mt-3 rounded-control bg-paper2 px-3 py-2 text-xs text-ink2">
+          These checks are worked out from your school's records on School OS. The filing file itself isn't generated here yet: use the checks to prepare it, and the report exports for the lists.
+        </p>
+      )}
       {progress != null && (
         <div className="mt-3" role="status" aria-live="polite">
           <p className="text-sm font-semibold text-ink">Generating {filing?.file}… {progress}%</p>

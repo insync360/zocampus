@@ -419,7 +419,9 @@ function ExamResults({ exam }: { exam: Exam }) {
   const t = useT('principal')
   const tc = useT('common')
   const a = getExamAnalytics(exam.id)
-  if (!a) return null
+  // The analysis comes from the published exam's frozen report cards (Prompt 26); until it has loaded, or when the
+  // role may not read it, the space says so instead of staying blank.
+  if (!a) return <EmptyState compact module="aca" title={t('aca.results.notYetTitle')} description={t('aca.results.notYetDesc')} />
   const chart = a.bySubject.map((s) => ({ name: subjectShort(s.subjectId), avg: s.avgPct == null ? null : round1(s.avgPct) }))
 
   return (

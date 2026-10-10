@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatNumber, pct } from '@/lib/format'
-import { TODAY_ISO, type Announcement, type FunnelStage } from '@/mock'
+import type { Announcement, FunnelStage } from '@/mock'
 
 /** Right-hand link in a SectionCard header, e.g. "Open registers". */
 export function HeaderLink({ to, children }: { to: string; children: ReactNode }) {
@@ -28,7 +28,7 @@ function RowShell({ onClick, className, children }: { onClick?: () => void; clas
 }
 
 /** Latest circulars with delivery and read counts. */
-export function RecentCirculars({ items, onOpen }: { items: Announcement[]; onOpen?: (a: Announcement) => void }) {
+export function RecentCirculars({ items, today, onOpen }: { items: Announcement[]; /** The school's day ("Today, 5:30 PM"). */ today: string; onOpen?: (a: Announcement) => void }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((a) => (
@@ -37,7 +37,7 @@ export function RecentCirculars({ items, onOpen }: { items: Announcement[]; onOp
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-ink">{a.title}</span>
               <span className="block truncate text-xs text-ink3">
-                {a.audience} · {formatDateTime(a.sentAt, TODAY_ISO)}
+                {a.audience} · {formatDateTime(a.sentAt, today)}
               </span>
             </span>
             <span className="w-40 shrink-0 text-right text-xs text-ink3 tabular-nums">

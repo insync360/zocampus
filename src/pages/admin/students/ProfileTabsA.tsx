@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { attendanceToday, onRealClock, schoolNowTime } from '@/data/attendance/today'
+import { yearStartOf } from '@/data/attendance/office-loaders'
 import { useSectionHomeworkLoader } from '@/data/learning/loaders'
 import { Link } from 'react-router-dom'
 import { Pencil, Plus } from 'lucide-react'
@@ -23,9 +25,7 @@ import {
   getSubject,
   guardianHasApp,
   HISTORY_DAYS,
-  NOW_TIME,
   sectionLabel,
-  TODAY_ISO,
   type AttendanceStatus,
   type Guardian,
   type Student,
@@ -42,7 +42,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { AttendanceCalendar, DAY_META, kindOf, leaveCovering } from '@/pages/parent/AttendanceCalendar'
 import { ATTENDANCE_OPTIONS, attendanceLabel, attendanceVariant, Field, profileUrl, useStaffName } from './studentsUi'
 
-const THIS_MONTH = TODAY_ISO.slice(0, 7)
+// The school's day and clock (Prompt 27): the real date for a real school, the demo's fixed day otherwise.
+const thisMonth = () => attendanceToday().slice(0, 7)
 const LANGUAGE_LABEL: Record<Guardian['language'], string> = { en: 'English', hi: 'Hindi', kn: 'Kannada' }
 
 // ── Overview ──────────────────────────────────────────────────────────────────
@@ -50,7 +51,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
   useLiveData()
   // Prompt 24: the section's homework with the parents' Done ticks from the API (not a gate).
   useSectionHomeworkLoader(student.sectionId)
-  const month = getDailyAttendance(student.id, THIS_MONTH)
+  const month = getDailyAttendance(student.id, thisMonth())
   const exam = getLatestExamPct(student.id)
   const account = getFeeAccount(student.id)
   const nextDue = account?.instalments.find((i) => i.status !== 'paid')
@@ -64,7 +65,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
         <StatTileLight
           module="att"
           label="Attendance"
-          value={month.length || student.attendancePct ? `${student.attendancePct}%` : '—'}
+          value={student.attendanceDays !== 0 && (month.length || student.attendancePct) ? `${student.attendancePct}%` : '—'}
           sub={month.length ? 'This year, including today' : 'No registers yet'}
           onClick={() => onOpenTab('attendance')}
         />
@@ -80,7 +81,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <SectionCard title="This month" aside={formatMonthYear(THIS_MONTH)} action={<TabLink onClick={() => onOpenTab('attendance')}>Open attendance</TabLink>}>
+        <SectionCard title="This month" aside={formatMonthYear(thisMonth())} action={<TabLink onClick={() => onOpenTab('attendance')}>Open attendance</TabLink>}>
           <MiniMonth student={student} />
         </SectionCard>
         <SectionCard title="Latest homework" aside={homework.length ? `${done} of ${homework.length} marked done by parents` : undefined}>
@@ -96,8 +97,8 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
                         {getSubject(h.subjectId)?.name} · due {formatDate(parseISODate(h.dueDate))}
                       </span>
                     </span>
-                    <StatusPill variant={isDone ? 'good' : h.dueDate < TODAY_ISO ? 'warn' : 'neutral'} size="sm">
-                      {isDone ? 'Done' : h.dueDate < TODAY_ISO ? 'Not marked done' : 'Open'}
+                    <StatusPill variant={isDone ? 'good' : h.dueDate < attendanceToday() ? 'warn' : 'neutral'} size="sm">
+                      {isDone ? 'Done' : h.dueDate < attendanceToday() ? 'Not marked done' : 'Open'}
                     </StatusPill>
                   </li>
                 )
@@ -122,19 +123,19 @@ function TabLink({ onClick, children }: { onClick: () => void; children: string 
 
 /** A small month grid of daily attendance dots. */
 function MiniMonth({ student }: { student: Student }) {
-  const records = getDailyAttendance(student.id, THIS_MONTH)
+  const records = getDailyAttendance(student.id, thisMonth())
   const byDate = new Map(records.map((r) => [r.date, r]))
   const leaves = getStudentLeaves(student.id)
-  const [y, m] = THIS_MONTH.split('-').map(Number)
+  const [y, m] = thisMonth().split('-').map(Number)
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
   const days = new Date(y, m, 0).getDate()
-  const cells = [...Array<null>(offset).fill(null), ...Array.from({ length: days }, (_, i) => `${THIS_MONTH}-${String(i + 1).padStart(2, '0')}`)]
+  const cells = [...Array<null>(offset).fill(null), ...Array.from({ length: days }, (_, i) => `${thisMonth()}-${String(i + 1).padStart(2, '0')}`)]
   const counts = records.reduce<Record<string, number>>((acc, r) => ({ ...acc, [kindOf(r, leaveCovering(leaves, r.date))]: (acc[kindOf(r, leaveCovering(leaves, r.date))] ?? 0) + 1 }), {})
 
   if (!records.length) return <EmptyState compact module="att" title="No registers this month" description="Attendance appears once the class teacher marks the register." />
   return (
     <div className="p-4">
-      <div className="grid grid-cols-7 gap-1 text-center" aria-label={`Attendance, ${formatMonthYear(THIS_MONTH)}`}>
+      <div className="grid grid-cols-7 gap-1 text-center" aria-label={`Attendance, ${formatMonthYear(thisMonth())}`}>
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
           <span key={i} className="pb-1 text-[11px] font-semibold text-ink3">
             {d}
@@ -144,12 +145,12 @@ function MiniMonth({ student }: { student: Student }) {
           if (!iso) return <span key={`b${i}`} aria-hidden />
           const rec = byDate.get(iso)
           const kind = rec ? kindOf(rec, leaveCovering(leaves, iso)) : undefined
-          const label = `${formatDate(parseISODate(iso))}: ${kind ? DAY_META[kind].label : iso > TODAY_ISO ? 'upcoming' : 'no register'}`
+          const label = `${formatDate(parseISODate(iso))}: ${kind ? DAY_META[kind].label : iso > attendanceToday() ? 'upcoming' : 'no register'}`
           return (
             <span
               key={iso}
               title={label}
-              className={cn('flex h-10 flex-col items-center justify-center gap-1 rounded-control text-xs tabular-nums', kind ? 'font-semibold text-ink' : 'text-ink3/70', iso === TODAY_ISO && 'ring-2 ring-role ring-inset')}
+              className={cn('flex h-10 flex-col items-center justify-center gap-1 rounded-control text-xs tabular-nums', kind ? 'font-semibold text-ink' : 'text-ink3/70', iso === attendanceToday() && 'ring-2 ring-role ring-inset')}
             >
               <span aria-hidden>{Number(iso.slice(8))}</span>
               <span aria-hidden className={cn('size-2 rounded-full', kind ? DAY_META[kind].dot : 'bg-transparent')} />
@@ -340,7 +341,7 @@ const MIN_MONTH = HISTORY_DAYS[0].slice(0, 7)
 
 export function AttendanceTab({ student }: { student: Student }) {
   useLiveData()
-  const [month, setMonth] = useState(THIS_MONTH)
+  const [month, setMonth] = useState(thisMonth())
   const [correctOn, setCorrectOn] = useState<string | null>(null)
   const records = [...getDailyAttendance(student.id, month)].reverse()
   const leaves = getStudentLeaves(student.id)
@@ -399,8 +400,9 @@ export function AttendanceTab({ student }: { student: Student }) {
           studentId={student.id}
           firstName={student.firstName}
           month={month}
-          minMonth={MIN_MONTH}
-          maxMonth={THIS_MONTH}
+                    // A real school's calendar goes back to the start of its year; the demo's to its seeded history.
+          minMonth={onRealClock() ? yearStartOf(attendanceToday()).slice(0, 7) : MIN_MONTH}
+          maxMonth={thisMonth()}
           onMonthChange={setMonth}
           onAddReason={(iso) => setCorrectOn(iso)}
         />
@@ -408,10 +410,10 @@ export function AttendanceTab({ student }: { student: Student }) {
           <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-paper px-5 py-4">
             <div>
               <p className="text-sm text-ink3">Attendance this year</p>
-              <p className="text-3xl font-extrabold text-ink tabular-nums">{records.length || student.attendancePct ? `${student.attendancePct}%` : '—'}</p>
+              <p className="text-3xl font-extrabold text-ink tabular-nums">{student.attendanceDays !== 0 && (records.length || student.attendancePct) ? `${student.attendancePct}%` : '—'}</p>
             </div>
-            <StatusPill variant={attendanceVariant(student.attendancePct)}>{student.attendancePct >= 90 ? 'Good' : student.attendancePct >= 75 ? 'Watch' : 'Below 75%'}</StatusPill>
-            <Button onClick={() => setCorrectOn(TODAY_ISO)}>
+            {student.attendanceDays !== 0 && <StatusPill variant={attendanceVariant(student.attendancePct)}>{student.attendancePct >= 90 ? 'Good' : student.attendancePct >= 75 ? 'Watch' : 'Below 75%'}</StatusPill>}
+            <Button onClick={() => setCorrectOn(attendanceToday())}>
               <Plus />
               Add correction
             </Button>
@@ -457,7 +459,7 @@ export function AttendanceTab({ student }: { student: Student }) {
 function CorrectionPanel({ student, date, onClose }: { student: Student; date: string | null; onClose: () => void }) {
   const correct = useDataStore((s) => s.correctStudentAttendance)
   const by = useStaffName()
-  const [day, setDay] = useState(date ?? TODAY_ISO)
+  const [day, setDay] = useState(date ?? attendanceToday())
   const [status, setStatus] = useState<AttendanceStatus | ''>('')
   const [reason, setReason] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -500,7 +502,7 @@ function CorrectionPanel({ student, date, onClose }: { student: Student; date: s
     >
       <div className="flex flex-col gap-4">
         <Field label="Date" htmlFor="corr-date" error={submitted ? errors.day : ''} hint={current ? `Now: ${attendanceLabel(current.status)}${current.markedAt ? `, marked ${formatTime(current.markedAt)}` : ''}` : undefined}>
-          <Input id="corr-date" type="date" min={HISTORY_DAYS[0]} max={TODAY_ISO} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          <Input id="corr-date" type="date" min={onRealClock() ? yearStartOf(attendanceToday()) : HISTORY_DAYS[0]} max={attendanceToday()} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
         </Field>
         <Field label="New status" htmlFor="corr-status" error={submitted ? errors.status : ''}>
           <Select value={status} onValueChange={(v) => setStatus(v as AttendanceStatus)}>
@@ -520,7 +522,7 @@ function CorrectionPanel({ student, date, onClose }: { student: Student; date: s
           <Textarea id="corr-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Arrived at 9:20 with a note from the parent" />
         </Field>
         <p className="rounded-control bg-paper2 px-3 py-2.5 text-sm text-ink2">
-          Saved as “Corrected by {by} at {formatTime(NOW_TIME)}” in the attendance record.
+          Saved as “Corrected by {by} at {formatTime(schoolNowTime())}” in the attendance record.
         </p>
       </div>
     </SidePanel>

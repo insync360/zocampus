@@ -5,7 +5,10 @@ import { MODULES } from '@/lib/design'
 import { useDataStore, useLiveData } from '@/store'
 import { ModuleChip, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { REPORT_GROUPS, REPORTS } from './catalog'
+import { REPORT_GROUPS, REPORTS, reportAvailability } from './catalog'
+import { useDataSource } from '@/data/source'
+import { useIsRealSchool } from '@/lib/schoolStatus'
+import { StatusPill } from '@/components/app'
 import { ComplianceTab } from './ComplianceTab'
 
 const TABS = ['library', 'compliance']
@@ -17,10 +20,12 @@ export default function AdminReports() {
   const schedules = useDataStore((s) => s.reportSchedules)
   const [param, setTab] = useTabParam('library')
   const tab = TABS.includes(param) ? param : 'library'
+  const fromApi = useDataSource() === 'api'
+  const realSchool = useIsRealSchool()
 
   return (
     <>
-      <PageHeader title="Reports" subtitle="Every report reads the same data as the screen it summarises. Exports and emails are mocked." />
+      <PageHeader title="Reports" subtitle={fromApi ? 'Every report reads the same data as the screen it summarises. Exports are CSV files, and each one is recorded in the audit log.' : 'Every report reads the same data as the screen it summarises. Exports and emails are mocked.'} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="library" count={REPORTS.filter((r) => !r.hidden).length}>
@@ -40,7 +45,8 @@ export default function AdminReports() {
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                     {items.map((r) => {
                       const m = MODULES[r.module]
-                      const schedule = schedules.find((s) => s.reportId === r.id)
+                      const schedule = realSchool ? undefined : schedules.find((s) => s.reportId === r.id)
+                      const availability = realSchool ? reportAvailability(r.id) : { state: 'live' as const }
                       return (
                         <li key={r.id} data-report={r.id} className={cn('flex flex-col rounded-card p-4 ring-1 ring-inset', m.tint, m.ring)}>
                           <div className="flex items-start gap-3">
@@ -58,6 +64,10 @@ export default function AdminReports() {
                                 <Mail className="size-3.5" aria-hidden />
                                 Emailed {schedule.frequency}
                               </span>
+                            ) : availability.state !== 'live' ? (
+                              <StatusPill variant="neutral" size="sm">
+                                {availability.state === 'v1.1' ? 'Coming in v1.1' : 'Not available yet'}
+                              </StatusPill>
                             ) : (
                               <ModuleChip module={r.module} />
                             )}

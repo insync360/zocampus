@@ -4,6 +4,9 @@ import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveCon
 import { FileDown, FileSpreadsheet, Mail } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getStaff, TODAY_ISO } from '@/mock'
+import { useDataSource } from '@/data/source'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useIsRealSchool } from '@/lib/schoolStatus'
 import { useDataStore } from '@/store'
 import { SectionCard, SidePanel, toast, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -19,10 +22,64 @@ export function useReportFilters(ids: string[]): [FilterValues, (v: FilterValues
   return [values, setValues]
 }
 
-/** "Export Excel", "Export PDF" and "Schedule email" for a report (the files are mocked). */
-export function ReportActions({ reportId, title, rows }: { reportId: string; title: string; rows: number }) {
+/**
+ * A report's actions. A signed-in session downloads the report as a CSV file from the server (`onExport`: audited
+ * there before the file is written; shown only to a role that may export it). Excel and PDF files and emailed
+ * schedules aren't on School OS yet, so they show only in the demo: the dev switcher's mocked toasts, and "Schedule
+ * email" for the demo school.
+ */
+export function ReportActions({
+  reportId,
+  title,
+  rows,
+  onExport,
+}: {
+  reportId: string
+  title: string
+  rows: number
+  /** API sessions: downloads the file and returns its name. Leave out when this role may not export the report. */
+  onExport?: () => Promise<string>
+}) {
   const [open, setOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const fromApi = useDataSource() === 'api'
+  const realSchool = useIsRealSchool()
   const file = `${reportId}-${TODAY_ISO}`
+
+  async function exportCsv() {
+    if (!onExport || exporting) return
+    setExporting(true)
+    try {
+      const name = await onExport()
+      toast.success('Report exported', { description: name })
+    } catch (error) {
+      toast.error("Couldn't export the report", { description: actionErrorMessage(error) })
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  if (fromApi) {
+    return (
+      <>
+        {onExport && (
+          <Button variant="outline" disabled={exporting} onClick={() => void exportCsv()}>
+            <FileSpreadsheet />
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </Button>
+        )}
+        {!realSchool && (
+          <>
+            <Button variant="outline" onClick={() => setOpen(true)}>
+              <Mail />
+              Schedule email
+            </Button>
+            <ScheduleEmailPanel open={open} onOpenChange={setOpen} reportId={reportId} title={title} />
+          </>
+        )}
+      </>
+    )
+  }
   return (
     <>
       <Button variant="outline" onClick={() => toast.success('Excel exported', { description: `${file}.xlsx · ${rows} ${rows === 1 ? 'row' : 'rows'}` })}>

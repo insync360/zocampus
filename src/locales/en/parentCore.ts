@@ -31,6 +31,7 @@ export default {
   'home.tile.overdueOn': 'Overdue {date}',
   'home.tile.by': 'By {date}',
   'home.tile.allClear': 'All clear',
+  'home.tile.noFeeAccount': 'Not set up yet',
   'home.tile.bus': 'Bus',
   'home.tile.none': 'None',
   'home.tile.pickup': '{route} pickup',

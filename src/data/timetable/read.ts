@@ -48,6 +48,9 @@ export function cachedTimetableView(): TimetableView {
   return view
 }
 
+/** The school's bell schedule from the API (Prompt 27), or undefined until a timetable load has carried it. */
+export const cachedBells = () => cache().bells ?? undefined
+
 /** A real school before anything loaded: nothing at all (never the demo's timetable). */
 export const EMPTY_TIMETABLE: TimetableView = { timetable: [], substitutions: [], subjectTeachers: {}, timetableSettings: defaultTimetableSettings }
 

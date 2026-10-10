@@ -7,7 +7,7 @@
 // ("sec-10a", "stf-priya", "sub-mat"), so modules still on the mock keep matching; otherwise the API's UUIDs. A
 // lesson's app id is "tt-<section>-<day>-<period>", as the mock's are.
 import { create } from 'zustand'
-import type { Section, Subject, Substitution, TimetableSettings, TimetableSlot } from '@/mock/types'
+import type { BellPeriod, Section, Subject, Substitution, TimetableSettings, TimetableSlot } from '@/mock/types'
 
 /** A teacher named on the timetable (names only). */
 export interface TimetableTeacherRef {
@@ -31,6 +31,8 @@ export interface TimetableBundle {
   subjects: Subject[]
   teachers: TimetableTeacherRef[]
   ids: IdPair[]
+  /** The school's bell schedule, when the response carries it (Prompt 27: Teacher Today's timeline). */
+  bells?: BellPeriod[]
 }
 
 export interface SchoolBundle extends TimetableBundle {
@@ -73,6 +75,8 @@ export interface TimetableCacheState {
   /** Free teachers, keyed "date|period|subjectId". */
   free: Record<string, FreeTeacherRow[]>
 
+  /** The school's bell schedule as the API gave it; null until a load that carries it answers. */
+  bells: BellPeriod[] | null
   ingestSchool: (bundle: SchoolBundle, dates: string[]) => void
   ingestSection: (sectionId: string, bundle: TimetableBundle) => void
   ingestTeacher: (teacherId: string, bundle: TimetableBundle) => void
@@ -101,6 +105,7 @@ const empty = () => ({
   appId: {},
   loaded: { school: false, sections: [], teachers: [], dates: [] },
   free: {},
+  bells: null,
 })
 
 function withIds(state: Pick<TimetableCacheState, 'apiId' | 'appId'>, ids: IdPair[]) {
@@ -137,6 +142,7 @@ function refs(s: TimetableCacheState, bundle: TimetableBundle) {
     subjects: byId(s.subjects, bundle.subjects),
     teachers: byId(s.teachers, bundle.teachers),
     ...withIds(s, bundle.ids),
+    ...(bundle.bells ? { bells: bundle.bells } : {}),
   }
 }
 

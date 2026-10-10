@@ -29,6 +29,7 @@ const hi: Translation<typeof en> = {
   'home.tile.overdueOn': '{date} से बकाया',
   'home.tile.by': '{date} तक',
   'home.tile.allClear': 'कुछ बाकी नहीं',
+  'home.tile.noFeeAccount': 'अभी सेट नहीं है',
   'home.tile.bus': 'बस',
   'home.tile.none': 'नहीं',
   'home.tile.pickup': '{route} पिकअप',
