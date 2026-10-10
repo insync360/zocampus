@@ -78,7 +78,8 @@ function forFamily(principal: Principal, receipt: ApiReceipt): ApiReceipt {
     ...receipt,
     payerName: null,
     remarks: null,
-    collectedByName: '',
+    // Never a member of staff's name. An online payment says it was one (also when the office posted a held one).
+    collectedByName: receipt.channel === 'online' ? 'Online payment' : '',
     cancellation: receipt.cancellation ? { reason: '', byName: '', at: receipt.cancellation.at } : null,
     refunds: receipt.refunds.map((f) => ({ ...f, reason: '', note: null, requestedByName: '', decidedByName: null })),
   }
