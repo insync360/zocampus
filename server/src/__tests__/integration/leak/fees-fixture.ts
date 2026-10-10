@@ -13,7 +13,6 @@ import { decideConcession, requestConcession } from '../../../fees/concessions'
 import { cancelReceipt, collectPayment } from '../../../fees/counter'
 import { runLateFees, writeLateFeeRule } from '../../../fees/late-fees'
 import { decideRefund, requestRefund } from '../../../fees/refunds'
-import { sendReminders } from '../../../fees/reminders'
 import { closeDay, recordDeposit } from '../../../fees/day-end'
 import { feeYear, writeStructureVersion } from '../../../fees/setup'
 import { uuidv7 } from '../../../lib/uuid'
@@ -158,20 +157,18 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       now,
     })
     await decideRefund(scope, { refundId: refund.id, decision: 'approved', actor, now })
-    // Prompt 20: a reminder run for every account with something overdue (fee_reminder_runs, fee_reminders).
-    const { rows: everyone } = await scope.tx.execute<{ student_id: string }>(sql`SELECT student_id FROM fee_accounts`)
-    const { run } = await sendReminders(
-      scope,
-      { enqueue: async () => uuidv7() },
-      {
-        studentIds: everyone.map((r) => r.student_id),
-        paid: false,
-        today: '2026-10-02',
-        now,
-        actor,
-        estimatedPaise: 0,
-      },
-    )
-    if (!run.accounts) throw new Error('leak fixture: no account was reminded')
+    // Prompt 20: a reminder run and one reminder about an instalment (fee_reminder_runs, fee_reminders), written as
+    // sendReminders writes them (a synthetic family has no app and the school no paid channel, so a real send would
+    // rightly remind nobody).
+    const runId = uuidv7()
+    await scope.tx.execute(sql`
+      INSERT INTO fee_reminder_runs (id, school_id, sent_on, paid, batch_id, estimated_paise, created_by_name, created_at)
+      VALUES (${runId}::uuid, ${schoolId}::uuid, '2026-10-02', false, ${uuidv7()}::uuid, 0, 'Leak Fixture',
+              ${now.toISOString()}::timestamptz)`)
+    await scope.tx.execute(sql`
+      INSERT INTO fee_reminders (id, school_id, run_id, account_id, due_key, instalment_id, sent_on, channel)
+      SELECT ${uuidv7()}::uuid, ${schoolId}::uuid, ${runId}::uuid, a.id, i.id::text, i.id, '2026-10-02', 'app'
+        FROM fee_accounts a JOIN instalments i ON i.structure_id = a.structure_id
+       WHERE a.student_id = ${studentId} ORDER BY i.seq LIMIT 1`)
   })
 }
