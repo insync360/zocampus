@@ -163,7 +163,11 @@ export function createRuntime({
       {
         queue: 'fee-reminder-send',
         handle: async ({ schoolId, runId }) =>
-          dispatchReminders({ db, clock, log, gateway: messaging.gateway, config }, schoolId, runId as string),
+          dispatchReminders(
+            { db, clock, log, gateway: messaging.gateway, config, recipientKey: messaging.recipientKey },
+            schoolId,
+            runId as string,
+          ),
       },
       // Messages (Prompt 23): a new message's bell items, pushed to the other side's devices.
       {

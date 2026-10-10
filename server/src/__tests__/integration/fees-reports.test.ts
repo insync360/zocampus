@@ -190,6 +190,7 @@ function pricedDeps(sent: string[]): ReminderDeps {
     clock,
     log,
     config,
+    recipientKey: messaging.recipientKey,
     gateway: new MessageGateway({
       db: p.h.appDb,
       transport: pricedTransport(0, sent),
@@ -811,16 +812,17 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body).toMatchObject({
       selected: 5,
-      accounts: 2,
+      // Asha's father has the app. Nobody in Dev's family can be told (no app, WhatsApp and SMS off): not counted.
+      accounts: 1,
       // Bharat and Chitra owe nothing; the fifth id is nobody's.
-      skipped: { nothing_due: 2, not_overdue: 0, already_today: 0, no_account: 1 },
+      skipped: { nothing_due: 2, not_overdue: 0, already_today: 0, no_account: 1, not_reachable: 1 },
       // Only Asha's father has the app.
       inApp: 1,
       whatsapp: 0,
       sms: 0,
       estimatedPaise: 0,
       perMessagePaise: { whatsapp: null, sms: null },
-      overduePaise: rupees(45_000),
+      overduePaise: rupees(15_000),
     })
     // An estimate writes nothing.
     expect(await reminders('2026-10-05')).toEqual([])
@@ -833,17 +835,15 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body).toMatchObject({
       sentOn: '2026-10-05',
-      accounts: 2,
-      skipped: { nothing_due: 2, already_today: 0 },
+      accounts: 1,
+      skipped: { nothing_due: 2, already_today: 0, not_reachable: 1 },
       inApp: 1,
       paidFamilies: 0,
     })
     expect(await reminders('2026-10-05')).toEqual([
       { student: 'Asha', due: 'Term 2', channel: 'app' },
       { student: 'Asha', due: 'Term 3', channel: 'app' },
-      { student: 'Dev', due: 'Term 1', channel: 'app' },
-      { student: 'Dev', due: 'Term 2', channel: 'app' },
-      { student: 'Dev', due: 'Term 3', channel: 'app' },
+      // Nothing for Dev: a reminder nobody could receive is not a reminder.
     ])
     // Asha's father only: nobody is told about another family's child.
     expect(await bell()).toEqual([
@@ -866,24 +866,30 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
     expect(audited).toHaveLength(1)
     expect(audited[0]!.after).toMatchObject({
       date: '2026-10-05',
-      students: 2,
+      students: 1,
       inApp: 1,
       paidChannels: false,
       nothingDue: 2,
+      notReachable: 1,
     })
     // The list shows it.
     const page = await ok<ApiDefaultersPage>('accountant', '/fees/defaulters')
-    expect(page.items.map((d) => d.lastReminder)).toEqual([
-      { sentOn: '2026-10-05', channel: 'app' },
-      { sentOn: '2026-10-05', channel: 'app' },
+    expect(page.items.map((d) => [d.student.admissionNo, d.lastReminder, d.reachable])).toEqual([
+      [admission.dev, null, false],
+      [admission.asha, { sentOn: '2026-10-05', channel: 'app' }, true],
     ])
   })
 
   it('a second send the same day sends nothing new; a replayed request answers as the first did', async () => {
     const again = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: everyone() })
     expect(again.status).toBe(201)
-    expect(again.body).toMatchObject({ id: null, accounts: 0, skipped: { already_today: 2, nothing_due: 2 }, inApp: 0 })
-    expect(await reminders('2026-10-05')).toHaveLength(5)
+    expect(again.body).toMatchObject({
+      id: null,
+      accounts: 0,
+      skipped: { already_today: 1, nothing_due: 2, not_reachable: 1 },
+      inApp: 0,
+    })
+    expect(await reminders('2026-10-05')).toHaveLength(2)
     expect(await bell()).toHaveLength(1)
     expect(await logged()).toHaveLength(1)
     expect(await auditOf('fee_reminders.sent')).toHaveLength(1)
@@ -912,19 +918,19 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
       post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: everyone() }, headers()),
     ])
     expect([one.status, two.status]).toEqual([201, 201])
-    expect(one.body.accounts + two.body.accounts).toBe(2)
-    expect(await reminders('2026-10-06')).toHaveLength(5)
+    expect(one.body.accounts + two.body.accounts).toBe(1)
+    expect(await reminders('2026-10-06')).toHaveLength(2)
     expect(await bell()).toHaveLength(2)
     expect(await logged()).toHaveLength(2)
 
     // The same Idempotency-Key again: the first answer, nothing new.
     const k = key()
     at('2026-10-07')
-    const first = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: [students.dev] }, k)
-    const replay = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: [students.dev] }, k)
+    const first = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: [students.asha] }, k)
+    const replay = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: [students.asha] }, k)
     expect(replay.body).toEqual(first.body)
     expect(first.body.accounts).toBe(1)
-    expect(await reminders('2026-10-07')).toHaveLength(3)
+    expect(await reminders('2026-10-07')).toHaveLength(2)
   })
 
   it('siblings’ parents get one paid message, and the cost shown before sending is what the send bills', async () => {
@@ -1054,10 +1060,10 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
     ])
   })
 
-  it('once the monthly cap is reached the paid message is held back and the push still goes', async () => {
+  it('once the monthly cap is reached the paid message is held back, the push still goes, and the record says "in the app"', async () => {
     at('2026-10-10')
     await setMessaging(['whatsapp', 'sms'], 0)
-    const before = await logged()
+    // Before sending, the office is told: nothing paid will go; Asha's family is still reached in the app.
     const estimate = await post<ApiReminderEstimate>('accountant', '/fees/reminders/estimate', {
       studentIds: everyone(),
       paid: true,
@@ -1070,15 +1076,41 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
       estimatedPaise: 0,
       inApp: 1,
     })
-    const run = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: everyone(), paid: true })
-    expect(run.status, JSON.stringify(run.body)).toBe(201)
-    expect(run.body).toMatchObject({ accounts: 1, inApp: 1, paidFamilies: 1 })
+
+    // The cap is reached between the plan and the send (the plan still had the paid message): the gateway holds it.
+    const before = await logged()
+    const sent: string[] = []
+    const deps = pricedDeps(sent)
+    const { run } = await withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      sendReminders(
+        scope,
+        { enqueue: recordingEnqueue([]) },
+        {
+          studentIds: everyone(),
+          paid: true,
+          paidUsable: true,
+          today: '2026-10-10',
+          now: p.h.runtime.clock.now(),
+          actor: { userId: null, name: 'Reports Test' },
+          estimatedPaise: 0,
+        },
+      ),
+    )
+    expect(run).toMatchObject({ accounts: 1, inApp: 1, paidFamilies: 1 })
+    expect([...new Set((await reminders('2026-10-10')).map((r) => `${r.student}:${r.channel}`))]).toEqual([
+      'Asha:whatsapp',
+    ])
+    const result = await dispatchReminders(deps, p.h.a.id, run.id!)
+    expect(result).toMatchObject({ messages: 1, delivered: 0, billedPaise: 0, pushed: 1, unreached: 0 })
     const after = (await logged()).slice(before.length)
     expect(after.sort((a, b) => a.channel.localeCompare(b.channel))).toEqual([
       { channel: 'push', status: 'delivered', billed: 0 },
       { channel: 'whatsapp', status: 'suppressed_cap', billed: 0 },
     ])
+    expect(sent.filter((x) => !x.startsWith('push:'))).toEqual([])
     expect((await bell()).at(-1)).toMatchObject({ pushed: true, vars: { name: 'Asha' } })
+    // The WhatsApp message never went, so the record no longer says it did: Asha was reminded in the app.
+    expect([...new Set((await reminders('2026-10-10')).map((r) => `${r.student}:${r.channel}`))]).toEqual(['Asha:app'])
     await setMessaging([])
   })
 })
@@ -1188,6 +1220,106 @@ describe('after the day is closed, and when the gateway fails', { timeout: 60_00
     expect(retried).toMatchObject({ messages: 1, delivered: 1, pushed: 0 })
     expect(sent.filter((x) => !x.startsWith('push:'))).toHaveLength(1)
     expect(sent.filter((x) => x.startsWith('push:'))).toHaveLength(1)
+    await setMessaging([])
+  })
+})
+
+describe('a family nobody can reach', { timeout: 60_000 }, () => {
+  it('is not marked as reminded and is not locked out; once a channel is on it is reminded, once', async () => {
+    at('2026-10-14')
+    await setMessaging([])
+    // Bharat's cheque bounces: he owes ₹30,000 again. Nobody in his family has the app.
+    const cheque = (await account(students.bharat)).payments.find((x) => x.status === 'issued')!
+    expect((await post('principal', `/fees/receipts/${cheque.id}/cancel`, { reason: 'Returned unpaid' })).status).toBe(
+      200,
+    )
+    const audits = (await auditOf('fee_reminders.sent')).length
+    const logs = (await logged()).length
+
+    const estimate = await post<ApiReminderEstimate>('accountant', '/fees/reminders/estimate', {
+      studentIds: [students.bharat],
+    })
+    expect(estimate.body).toMatchObject({
+      selected: 1,
+      accounts: 0,
+      inApp: 0,
+      overduePaise: 0,
+      skipped: { not_reachable: 1 },
+    })
+    const nobody = await post<ApiReminderRun>('accountant', '/fees/reminders', { studentIds: [students.bharat] })
+    expect(nobody.status).toBe(201)
+    expect(nobody.body).toMatchObject({
+      id: null,
+      accounts: 0,
+      inApp: 0,
+      paidFamilies: 0,
+      skipped: { not_reachable: 1 },
+    })
+    // Nothing was recorded, sent or audited as a reminder.
+    expect((await reminders('2026-10-14')).filter((r) => r.student === 'Bharat')).toEqual([])
+    expect(await logged()).toHaveLength(logs)
+    expect(await auditOf('fee_reminders.sent')).toHaveLength(audits)
+    const listed = async () =>
+      (await ok<ApiDefaultersPage>('accountant', '/fees/defaulters')).items.find(
+        (d) => d.student.id === students.bharat,
+      )!
+    expect(await listed()).toMatchObject({ lastReminder: null, reachable: false, overduePaise: rupees(30_000) })
+
+    // Later the same day the school switches WhatsApp on: now he can be reached, and the earlier attempt is no bar.
+    await setMessaging(['whatsapp'])
+    expect(await listed()).toMatchObject({ lastReminder: null, reachable: true })
+    const reached = await post<ApiReminderRun>('accountant', '/fees/reminders', {
+      studentIds: [students.bharat],
+      paid: true,
+    })
+    expect(reached.body).toMatchObject({ accounts: 1, inApp: 0, paidFamilies: 1, skipped: { not_reachable: 0 } })
+    expect((await logged()).slice(logs)).toEqual([{ channel: 'whatsapp', status: 'delivered', billed: 0 }])
+    expect(await listed()).toMatchObject({
+      lastReminder: { sentOn: '2026-10-14', channel: 'whatsapp' },
+      reachable: true,
+    })
+    // A family that was sent a message is never sent a second one for the same instalments that day.
+    const again = await post<ApiReminderRun>('accountant', '/fees/reminders', {
+      studentIds: [students.bharat],
+      paid: true,
+    })
+    expect(again.body).toMatchObject({ id: null, accounts: 0, skipped: { already_today: 1, not_reachable: 0 } })
+    expect((await logged()).slice(logs)).toHaveLength(1)
+  })
+
+  it('a paid message that does not go to a family without the app leaves them unreminded', async () => {
+    at('2026-10-15')
+    // The plan had the message; the cap is at nothing when it is sent.
+    await setMessaging(['whatsapp'], 0)
+    const sent: string[] = []
+    const { run } = await withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      sendReminders(
+        scope,
+        { enqueue: recordingEnqueue([]) },
+        {
+          studentIds: [students.bharat],
+          paid: true,
+          paidUsable: true,
+          today: '2026-10-15',
+          now: p.h.runtime.clock.now(),
+          actor: { userId: null, name: 'Reports Test' },
+          estimatedPaise: 0,
+        },
+      ),
+    )
+    expect(run.accounts).toBe(1)
+    expect((await reminders('2026-10-15')).length).toBe(3)
+    const result = await dispatchReminders(pricedDeps(sent), p.h.a.id, run.id!)
+    expect(result).toMatchObject({ messages: 1, delivered: 0, unreached: 1 })
+    expect(sent).toEqual([])
+    // Nobody was told: no row stays, so he isn't shown as reminded and can be reminded when the cap allows.
+    expect(await reminders('2026-10-15')).toEqual([])
+    await setMessaging(['whatsapp'], 1_000_000)
+    const retry = await post<ApiReminderRun>('accountant', '/fees/reminders', {
+      studentIds: [students.bharat],
+      paid: true,
+    })
+    expect(retry.body).toMatchObject({ accounts: 1, paidFamilies: 1 })
     await setMessaging([])
   })
 })

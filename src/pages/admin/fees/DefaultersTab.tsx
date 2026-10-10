@@ -155,6 +155,10 @@ function Defaulters() {
           <span className="whitespace-nowrap">
             {d.lastReminder.sentOn === today ? 'Today' : formatDate(parseISODate(d.lastReminder.sentOn))}
             <span className="text-ink3"> · {CHANNEL_LABEL[d.lastReminder.channel]}</span>
+          </span>) : d.reachable === false ? (
+          // Nobody in the family can be told yet: said in words, not shown as a reminder that was sent.
+          <span className="whitespace-nowrap text-ink2" title="No guardian has the app, and WhatsApp and SMS are off for this family">
+            Not reachable
           </span>
         ) : (
           <span className="text-ink3">Never</span>
@@ -282,17 +286,24 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
   }, [e, paid, knownPaid, hasPaid])
   const sample = rows[0]
   const skipped = e ? e.skipped.already_today + e.skipped.nothing_due + e.skipped.not_overdue + e.skipped.no_account : 0
+  const unreachable = e?.skipped.not_reachable ?? 0
 
   async function send() {
     setSending(true)
     try {
       const run = await sendReminders(ids, paid && Boolean(knownPaid), idempotencyKey)
+      const missed = run.skipped.not_reachable
       if (run.accounts === 0) {
         toast.info('No reminders sent', {
-          description: run.skipped.already_today ? 'These families were already reminded today.' : 'Nothing is overdue on these accounts any more.',
+          description: missed
+            ? `${students(missed)} could not be reached: no guardian has the app, and WhatsApp and SMS are off.`
+            : run.skipped.already_today
+              ? 'These families were already reminded today.'
+              : 'Nothing is overdue on these accounts any more.',
         })
       } else {
         const parts = [students(run.accounts), `${run.inApp} in the app`]
+        if (missed) parts.push(`${missed} not reachable`)
         if (run.paidFamilies) parts.push(`${run.paidFamilies} by WhatsApp or SMS · about ${formatINRPaise(run.estimatedPaise / 100)}`)
         toast.success('Reminders sent', { description: parts.join(' · ') })
       }
@@ -349,7 +360,17 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
         ) : (
           <>
             <p className="text-sm text-ink2" aria-live="polite">
-              <span className="font-bold text-ink">{students(e.accounts)}</span> will be reminded about {formatINR(e.overduePaise / 100)} overdue.
+              <span className="font-bold text-ink">
+                {e.accounts} of {students(e.accounts + unreachable)}
+              </span>{' '}
+              can be reached{e.accounts > 0 && <> and will be reminded about {formatINR(e.overduePaise / 100)} overdue</>}.
+              {unreachable > 0 && (
+                <>
+                  {' '}
+                  {unreachable} cannot be reached: no guardian has the app
+                  {knownPaid && paid ? ', and no WhatsApp or SMS would go to them' : ', and WhatsApp and SMS are off'}. They are not marked as reminded.
+                </>
+              )}
               {skipped > 0 && (
                 <>
                   {' '}

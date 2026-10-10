@@ -95,8 +95,12 @@ function MoneyPage() {
       const run = await sendReminders(defaulterIds, true, sendKey)
       setConfirmOpen(false)
       setSendKey(newIdempotencyKey())
-      if (run.accounts === 0) toast.info(t('money.remindNone'), { description: t('money.remindNoneDesc') })
-      else toast.success(t('money.reminded'), { description: t('money.remindedDesc', { count: run.accounts }) })
+      const missed = run.skipped.not_reachable
+      if (run.accounts === 0) toast.info(t('money.remindNone'), { description: missed ? t('money.unreachable', { count: missed }) : t('money.remindNoneDesc') })
+      else
+        toast.success(t('money.reminded'), {
+          description: [t('money.remindedDesc', { count: run.accounts }), ...(missed ? [t('money.unreachable', { count: missed })] : [])].join(' · '),
+        })
     } catch (error) {
       toast.error(t('money.remindFailed'), { description: actionErrorMessage(error) })
     } finally {
@@ -324,9 +328,11 @@ function MoneyPage() {
         <p className="text-sm text-ink2">
           {/* The fee-due event title is calendar data and stays as written. */}
           {fromApi
-            ? estimate.data && estimate.data.accounts === 0
-              ? t('money.remindNoneDesc')
-              : t('money.dialog.bodyApi')
+            ? estimate.data && estimate.data.skipped.not_reachable > 0
+              ? `${estimate.data.accounts > 0 ? `${t('money.dialog.bodyApi')} ` : ''}${t('money.unreachable', { count: estimate.data.skipped.not_reachable })}`
+              : estimate.data && estimate.data.accounts === 0
+                ? t('money.remindNoneDesc')
+                : t('money.dialog.bodyApi')
             : feeDue
               ? t('money.dialog.body', { event: feeDue.title, date: formatDate(parseISODate(feeDue.date)) })
               : t('money.dialog.bodyNoEvent')}

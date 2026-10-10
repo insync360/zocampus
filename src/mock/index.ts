@@ -2877,6 +2877,8 @@ export interface FeeDefaulter {
   apiSectionId?: string
   /** API sessions: the API's id of the student (what a reminder names), whether or not this role's people list holds them. */
   apiStudentId?: string
+  /** API sessions: false when a reminder could reach nobody in the family now (no app, and no WhatsApp or SMS). */
+  reachable?: boolean
   /** Past its due date and still unpaid. */
   overdue: number
   /** Everything still due, including instalments not yet due. */
@@ -2916,6 +2918,7 @@ export function getFeeDefaulters(): FeeDefaulter[] {
         classLabel: d.classLabel,
         apiSectionId: d.api.sectionId ?? undefined,
         apiStudentId: d.api.student.id,
+        reachable: d.api.reachable,
         overdue: d.overdue,
         due: d.due,
         since: d.since,

@@ -93,7 +93,7 @@ const DEFAULTER_FIELDS = { guardianPhone: 'guardian_phones' } as const
 
 function reminderDeps(c: Context<AppEnv>): ReminderDeps {
   const { db, clock, log, messaging, config } = c.var.deps
-  return { db, clock, log, gateway: messaging.gateway, config }
+  return { db, clock, log, gateway: messaging.gateway, config, recipientKey: messaging.recipientKey }
 }
 
 export function feeReportRoutes() {
@@ -124,12 +124,16 @@ export function feeReportRoutes() {
       const input = c.req.valid('json')
       needDues(await principalOf(c))
       const today = c.var.deps.clock.todayIST()
-      return c.json(
-        await estimateReminders(reminderDeps(c), signedIn(c).schoolId, today, {
+      const { paidUsable: _internal, ...estimate } = await estimateReminders(
+        reminderDeps(c),
+        signedIn(c).schoolId,
+        today,
+        {
           studentIds: input.studentIds,
           paid: input.paid ?? false,
-        }),
+        },
       )
+      return c.json(estimate)
     },
   )
 
@@ -161,6 +165,7 @@ export function feeReportRoutes() {
             now: clock.now(),
             actor: await feeActor(scope, ctx.actorId, accountName),
             estimatedPaise: estimate.estimatedPaise,
+            paidUsable: estimate.paidUsable,
           },
         )
         if (sent.run.id) {
@@ -173,6 +178,7 @@ export function feeReportRoutes() {
             estimate: rupeesOfPaise(sent.run.estimatedPaise),
             ...(sent.run.skipped.already_today ? { alreadyRemindedToday: sent.run.skipped.already_today } : {}),
             ...(sent.run.skipped.nothing_due ? { nothingDue: sent.run.skipped.nothing_due } : {}),
+            ...(sent.run.skipped.not_reachable ? { notReachable: sent.run.skipped.not_reachable } : {}),
           })
         }
         await completeIdempotentIn(c, scope.tx, 201, sent.run)

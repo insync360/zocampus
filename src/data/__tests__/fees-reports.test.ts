@@ -106,6 +106,7 @@ const defaulters = (): ApiDefaultersPage => ({
       bucket: '1-30',
       ageing: { ...ageing, '1-30': 2_000_000 },
       lastReminder: { sentOn: '2026-10-10', channel: 'app' },
+      reachable: true,
     },
   ],
   nextCursor: '1',
@@ -127,6 +128,8 @@ const secondPage = (): ApiDefaultersPage => ({
       bucket: '90+',
       ageing: { ...ageing, '90+': 2_500_000 },
       lastReminder: null,
+      // Nobody in this family can be told: no app, no paid channel.
+      reachable: false,
     },
   ],
   nextCursor: null,
@@ -328,6 +331,11 @@ describe('the defaulters list', () => {
     expect(list[1]!.student).toMatchObject({ firstName: 'Dev', lastName: 'Nair Rao', admissionNo: 'APS-2019-0007' })
     expect(list[1]!.guardian).toMatchObject({ name: 'Father Nair', phone: '' })
     expect(list[1]!.lastReminder).toBeUndefined()
+    // "Not reachable" is its own state: never a reminder that was sent.
+    expect(list.map((d) => [d.reachable, Boolean(d.lastReminder)])).toEqual([
+      [true, true],
+      [false, false],
+    ])
   })
 
   it('the demo falls back to the mock’s list until it loads', () => {
@@ -393,7 +401,7 @@ describe('reminders', () => {
       id: U(800),
       sentOn: '2026-10-10',
       accounts: 1,
-      skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0 },
+      skipped: { nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0, not_reachable: 1 },
       inApp: 1,
       paidFamilies: 0,
       estimatedPaise: 0,

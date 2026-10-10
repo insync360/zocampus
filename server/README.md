@@ -1203,6 +1203,7 @@ own child's account through `GET /fees/accounts/:studentId` and its receipts thr
   - **Never a family that owes nothing:** an account whose balance is zero or in credit, or with nothing overdue, is
     skipped when the run is written, and checked **again** when the messages go (the `fee-reminder-send` job, or the
     request after its commit when the queue isn't running): an account paid in between gets no message and no push.
+  - **"Sent" means somebody could receive it.** A family nobody can be told (no guardian has the app, and no paid message would go: `skipped.not_reachable`) is not reminded, nothing is recorded for it, and it is not locked out for the day; the defaulters list says "Not reachable" for it (`ApiDefaulter.reachable`, worked out live). After the messages go, the record is corrected against `message_log`: a family whose paid message did not go keeps "in the app" if it has the bell item, otherwise its rows are removed (so it can be reminded again); a family that was sent a message keeps its rows.
   - **The estimate is the send:** `estimate` runs the same plan without writing and prices the paid messages with
     `MessageGateway.estimate`, so the cost shown before sending is what the send bills while the quotes hold. At the
     cap the paid message is `suppressed_cap` and the push still goes.

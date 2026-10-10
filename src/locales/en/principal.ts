@@ -259,6 +259,7 @@ export default {
   'money.remindNone': 'No reminders sent',
   'money.remindNoneDesc': 'These families were already reminded today, or nothing is overdue any more.',
   'money.remindFailed': 'Couldn’t send the reminders',
+  'money.unreachable': { one: '{count} family cannot be reached: no guardian has the app, and WhatsApp and SMS are off. It is not marked as reminded.', other: '{count} families cannot be reached: no guardian has the app, and WhatsApp and SMS are off. They are not marked as reminded.' },
 
   // Ask AI
   'ask.chatLabel': 'Ask AI chat',

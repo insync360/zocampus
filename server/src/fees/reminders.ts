@@ -12,6 +12,11 @@
 // What a family gets:
 //   - in the app: a bell item (notice.feeReminder, the child's first name and the amount overdue) for every guardian
 //     of the student who has an account, pushed to their devices (free, never capped);
+//   - a family nobody can be told (no guardian has the app, and no paid message would go) is NOT reminded and
+//     nothing is recorded for it: "sent" always means somebody could receive it, and such a family can still be
+//     reminded later the same day, once a channel is on. After the messages go, the record is corrected against
+//     message_log: a family whose paid message did not go keeps "in the app" if it has the bell item, else its rows
+//     are removed;
 //   - when the sender asked for paid channels: ONE WhatsApp or SMS per family phone (the student's first guardian),
 //     naming every child of theirs this run reminds and the total overdue, as the platform's fee_reminder template in
 //     the guardian's language. WhatsApp when the school has it on and the guardian uses it, else SMS if the school has
@@ -48,12 +53,13 @@ import { withSchool, type SchoolScope } from '../db/school-scope'
 import { JobQueueNotRunningError, type SchoolEnqueue } from '../jobs/enqueue'
 import { uuidv7 } from '../lib/uuid'
 import type { OutboundMessage } from '../messaging'
+import { recipientHash } from '../messaging/mask'
 import { pushNotifications, PushRetryError } from '../notifications/push'
 import { accountStudents, readDues, yearAccounts, yearPlans, type AccountRef } from './readings'
 import { feeYear, type FeeActor, type FeeYear } from './setup'
 
 /** What the dispatch needs (the circulars' deps: the gateway, the clock and the app's address for the message). */
-export type ReminderDeps = Pick<CircularDeps, 'db' | 'clock' | 'log' | 'gateway' | 'config'>
+export type ReminderDeps = Pick<CircularDeps, 'db' | 'clock' | 'log' | 'gateway' | 'config' | 'recipientKey'>
 
 /** Paid messages per gateway dispatch (each dispatch reserves its billed estimate under the cap, then sends). */
 export const PAID_BATCH = 500
@@ -81,7 +87,13 @@ interface Guardian {
   hasWhatsapp: boolean
 }
 
-const noSkips = (): ReminderSkips => ({ nothing_due: 0, not_overdue: 0, already_today: 0, no_account: 0 })
+const noSkips = (): ReminderSkips => ({
+  nothing_due: 0,
+  not_overdue: 0,
+  already_today: 0,
+  no_account: 0,
+  not_reachable: 0,
+})
 
 /**
  * The accounts of these students that may be reminded now, and why the others may not (see the header). Reads only.
@@ -212,6 +224,39 @@ function families(
   return { families: [...byPhone.values()], channelOfAccount }
 }
 
+/** The first account of each of these phones (the person who sees a bell item). */
+async function appUsers(scope: SchoolScope, guardians: readonly Guardian[]): Promise<Map<string, string>> {
+  const accounts = await parentAccountsByPhone(scope, [...new Set(guardians.map((g) => g.phone))])
+  const userOfPhone = new Map<string, string>()
+  for (const a of accounts) if (!userOfPhone.has(a.phone)) userOfPhone.set(a.phone, a.userId)
+  return userOfPhone
+}
+
+/**
+ * The targets somebody can be told about: a guardian of the student has the app (a bell item and its push), or the
+ * family gets a paid message. The rest are not reminded and nothing is recorded for them: "sent" must mean someone
+ * could receive it, and a family nobody could reach stays free to be reminded later the same day.
+ */
+function reachableTargets(
+  targets: readonly Target[],
+  guardians: readonly Guardian[],
+  userOfPhone: ReadonlyMap<string, string>,
+  channelOfAccount: ReadonlyMap<string, ReminderChannel>,
+): { reachable: Target[]; unreachable: number } {
+  const hasApp = new Set(guardians.filter((g) => userOfPhone.has(g.phone)).map((g) => g.studentId))
+  const reachable = targets.filter(
+    (t) => hasApp.has(t.account.studentId) || (channelOfAccount.get(t.account.id) ?? 'app') !== 'app',
+  )
+  return { reachable, unreachable: targets.length - reachable.length }
+}
+
+const familyTarget = (t: Target) => ({
+  accountId: t.account.id,
+  studentId: t.account.studentId,
+  firstName: t.firstName,
+  overduePaise: t.dues.overduePaise,
+})
+
 /** "Rs 18,400": the amount in a paid message, without the ₹ sign (which would make an English SMS a Unicode one). */
 const plainRupees = (paise: number) => rupeesOfPaise(paise).replace('₹', 'Rs ')
 
@@ -235,13 +280,17 @@ function paidMessage(family: Family, school: { name: string; url: string }): Out
 /** The number a price is quoted for when nobody would get a paid message (never sent to). */
 const SAMPLE_PHONE = '+919000000000'
 
-/** POST /fees/reminders/estimate: what a send of the same body would do now (see the header). Writes nothing. */
+/**
+ * POST /fees/reminders/estimate: what a send of the same body would do now (see the header). Writes nothing.
+ * `paidUsable`: the gateway would let at least one paid message go now (the school's channels, test mode and cap);
+ * when it wouldn't, a family is reachable only through the app, and a send plans no paid message at all.
+ */
 export async function estimateReminders(
   deps: ReminderDeps,
   schoolId: string,
   today: string,
   input: { studentIds: readonly string[]; paid: boolean },
-): Promise<ApiReminderEstimate> {
+): Promise<ApiReminderEstimate & { paidUsable: boolean }> {
   const plan = await withSchool(deps.db, schoolId, async (scope) => {
     const year = await feeYear(scope)
     if (!year) return null
@@ -250,9 +299,14 @@ export async function estimateReminders(
       scope,
       targets.map((t) => t.account.studentId),
     )
-    const accounts = await parentAccountsByPhone(scope, [...new Set(guardians.map((g) => g.phone))])
-    const channels = input.paid ? await schoolPaidChannels(scope) : []
-    return { targets, skipped, guardians, inApp: accounts.length, channels, school: await schoolOf(scope, deps.config) }
+    return {
+      targets,
+      skipped,
+      guardians,
+      userOfPhone: await appUsers(scope, guardians),
+      channels: input.paid ? await schoolPaidChannels(scope) : [],
+      school: await schoolOf(scope, deps.config),
+    }
   })
   const selected = new Set(input.studentIds).size
   if (!plan) {
@@ -268,17 +322,11 @@ export async function estimateReminders(
       estimatedByChannel: { whatsapp: 0, sms: 0 },
       perMessagePaise: { whatsapp: null, sms: null },
       overduePaise: 0,
+      paidUsable: false,
     }
   }
-  const grouped = families(
-    plan.targets.map((t) => ({
-      accountId: t.account.id,
-      studentId: t.account.studentId,
-      firstName: t.firstName,
-      overduePaise: t.dues.overduePaise,
-    })),
-    plan.guardians,
-    (_account, g) => paidChannelFor(plan.channels, g.hasWhatsapp),
+  const grouped = families(plan.targets.map(familyTarget), plan.guardians, (_account, g) =>
+    paidChannelFor(plan.channels, g.hasWhatsapp),
   )
   const messages = grouped.families.map((f) => paidMessage(f, plan.school))
   const sample = paidMessage(
@@ -292,11 +340,25 @@ export async function estimateReminders(
     plan.school,
   )
   const estimate = await deps.gateway.estimate(messages, schoolId, sample)
+  const paidUsable = estimate.sending.whatsapp + estimate.sending.sms + estimate.sending.email > 0
+  // Reachable: through the app, or by a paid message the gateway would let go now.
+  const { reachable, unreachable } = reachableTargets(
+    plan.targets,
+    plan.guardians,
+    plan.userOfPhone,
+    paidUsable ? grouped.channelOfAccount : new Map(),
+  )
+  const reachableStudents = new Set(reachable.map((t) => t.account.studentId))
+  const users = new Set(
+    plan.guardians.flatMap((g) =>
+      reachableStudents.has(g.studentId) && plan.userOfPhone.has(g.phone) ? [plan.userOfPhone.get(g.phone)!] : [],
+    ),
+  )
   return {
     selected,
-    accounts: plan.targets.length,
-    skipped: plan.skipped,
-    inApp: plan.inApp,
+    accounts: reachable.length,
+    skipped: { ...plan.skipped, not_reachable: unreachable },
+    inApp: users.size,
     whatsapp: estimate.sending.whatsapp,
     sms: estimate.sending.sms,
     notReached: Object.values(estimate.held).reduce((n, x) => n + (x ?? 0), 0),
@@ -304,7 +366,8 @@ export async function estimateReminders(
     estimatedByChannel: { whatsapp: estimate.billedByChannel.whatsapp, sms: estimate.billedByChannel.sms },
     // Only the channels the sender asked for: with paid off, nothing is priced.
     perMessagePaise: input.paid ? estimate.perMessagePaise : { whatsapp: null, sms: null },
-    overduePaise: plan.targets.reduce((s, t) => s + t.dues.overduePaise, 0),
+    overduePaise: reachable.reduce((sum, t) => sum + t.dues.overduePaise, 0),
+    paidUsable,
   }
 }
 
@@ -328,6 +391,8 @@ export async function sendReminders(
     actor: FeeActor
     /** The estimate the sender was shown. */
     estimatedPaise: number
+    /** The gateway would let a paid message go now (estimateReminders); false: the app only. Default true. */
+    paidUsable?: boolean
   },
 ): Promise<{ run: ApiReminderRun; next: ReminderNext }> {
   const { tx, schoolId } = scope
@@ -338,23 +403,30 @@ export async function sendReminders(
   })
   const year = await feeYear(scope)
   if (!year) return nothing({ ...noSkips(), no_account: new Set(input.studentIds).size })
-  const { targets, skipped } = await planTargets(scope, year, today, input.studentIds)
-  if (!targets.length) return nothing(skipped)
+  const owing = await planTargets(scope, year, today, input.studentIds)
+  const skipped = owing.skipped
+  if (!owing.targets.length) return nothing(skipped)
 
   const guardians = await guardiansOf(
     scope,
-    targets.map((t) => t.account.studentId),
+    owing.targets.map((t) => t.account.studentId),
   )
-  const channels = input.paid ? await schoolPaidChannels(scope) : []
-  const planned = families(
-    targets.map((t) => ({
-      accountId: t.account.id,
-      studentId: t.account.studentId,
-      firstName: t.firstName,
-      overduePaise: t.dues.overduePaise,
-    })),
+  const paid = input.paid && input.paidUsable !== false
+  const channels = paid ? await schoolPaidChannels(scope) : []
+  const userOfPhone = await appUsers(scope, guardians)
+  // Only families somebody can be told: the rest are not reminded, and nothing is recorded for them.
+  const reach = reachableTargets(
+    owing.targets,
     guardians,
-    (_account, g) => paidChannelFor(channels, g.hasWhatsapp),
+    userOfPhone,
+    families(owing.targets.map(familyTarget), guardians, (_account, g) => paidChannelFor(channels, g.hasWhatsapp))
+      .channelOfAccount,
+  )
+  skipped.not_reachable = reach.unreachable
+  const targets = reach.reachable
+  if (!targets.length) return nothing(skipped)
+  const planned = families(targets.map(familyTarget), guardians, (_account, g) =>
+    paidChannelFor(channels, g.hasWhatsapp),
   )
 
   const runId = uuidv7(now.getTime())
@@ -362,7 +434,7 @@ export async function sendReminders(
   await tx.execute(sql`
     INSERT INTO fee_reminder_runs (id, school_id, sent_on, paid, batch_id, estimated_paise, created_by,
                                    created_by_name, created_at)
-    VALUES (${runId}::uuid, ${schoolId}::uuid, ${today}::date, ${input.paid}, ${uuidv7(now.getTime())}::uuid,
+    VALUES (${runId}::uuid, ${schoolId}::uuid, ${today}::date, ${paid}, ${uuidv7(now.getTime())}::uuid,
             ${input.estimatedPaise}, ${input.actor.userId}::uuid, ${input.actor.name}, ${at}::timestamptz)`)
   // The guard: only the dues this run is the first to write today count. A request racing this one gets the others.
   const won = new Set<string>()
@@ -395,9 +467,6 @@ export async function sendReminders(
   }
 
   // The bell items: every guardian of a reminded student who has an account, once per account.
-  const accounts = await parentAccountsByPhone(scope, [...new Set(guardians.map((g) => g.phone))])
-  const userOfPhone = new Map<string, string>()
-  for (const a of accounts) if (!userOfPhone.has(a.phone)) userOfPhone.set(a.phone, a.userId)
   const items: ReturnType<typeof sql>[] = []
   const seen = new Set<string>()
   const users = new Set<string>()
@@ -446,7 +515,16 @@ export async function sendReminders(
 
 export type ReminderDispatch =
   | { skipped: 'no_run' | 'already_dispatched' }
-  | { accounts: number; dropped: number; messages: number; delivered: number; billedPaise: number; pushed: number }
+  | {
+      accounts: number
+      dropped: number
+      messages: number
+      delivered: number
+      billedPaise: number
+      pushed: number
+      /** Accounts whose family nothing reached after all (their paid message did not go and they have no app). */
+      unreached: number
+    }
 
 /** Step 2 (see the header): the run's paid messages and pushes, for the accounts that still owe. */
 export async function dispatchReminders(
@@ -459,7 +537,15 @@ export async function dispatchReminders(
   const today = deps.clock.todayIST()
   type Claimed =
     | { skipped: 'no_run' | 'already_dispatched' }
-    | { batchId: string; messages: OutboundMessage[]; bellKeys: string[]; accounts: number; dropped: number }
+    | {
+        batchId: string
+        messages: OutboundMessage[]
+        /** Each paid message's family: where it goes and the accounts it is about. */
+        paidFamilies: { phone: string; email: string | null; accountIds: string[] }[]
+        bellKeys: string[]
+        accounts: number
+        dropped: number
+      }
   const claimed = await withSchool<Claimed>(deps.db, schoolId, async (scope) => {
     const { rows } = await scope.tx.execute<{ batch_id: string; paid: boolean }>(sql`
       UPDATE fee_reminder_runs SET dispatched_at = ${at}::timestamptz
@@ -474,7 +560,9 @@ export async function dispatchReminders(
       SELECT DISTINCT ON (account_id) account_id, channel FROM fee_reminders
        WHERE run_id = ${runId}::uuid ORDER BY account_id, (channel <> 'app') DESC`)
     const year = await feeYear(scope)
-    if (!year || !reminded.length) return { batchId: run.batch_id, messages: [], bellKeys: [], accounts: 0, dropped: 0 }
+    if (!year || !reminded.length) {
+      return { batchId: run.batch_id, messages: [], paidFamilies: [], bellKeys: [], accounts: 0, dropped: 0 }
+    }
     // At send time: an account that was paid since the request (its balance zero or in credit, or nothing overdue
     // any more) gets no message and no push.
     const accounts = await yearAccounts(scope, year.id, { accountIds: reminded.map((r) => r.account_id) })
@@ -503,6 +591,11 @@ export async function dispatchReminders(
     return {
       batchId: run.batch_id,
       messages: grouped.families.map((f) => paidMessage(f, school)),
+      paidFamilies: grouped.families.map((f) => ({
+        phone: f.phone,
+        email: f.email,
+        accountIds: f.targets.map((t) => t.accountId),
+      })),
       bellKeys: owing.map((r) => bellKey(runId, r.account.id)),
       accounts: owing.length,
       dropped: reminded.length - owing.length,
@@ -577,6 +670,57 @@ export async function dispatchReminders(
       }
     }
   }
+  // The record follows what really happened. A family whose paid message did not go (the cap was reached part-way,
+  // the school's test mode, a provider failure, a batch that could not be handed over) was not reminded by it: with a
+  // bell item their reminder was "in the app"; with none, nobody was told, so their rows go, and they can be reminded
+  // again today. A family whose message was delivered keeps its rows: never a second one for that instalment today.
+  let unreached = 0
+  if (claimed.paidFamilies.length) {
+    try {
+      unreached = await withSchool(deps.db, schoolId, async ({ tx }) => {
+        const { rows: logged } = await tx.execute<{ recipient_hash: string | null; status: string }>(sql`
+          SELECT recipient_hash, status FROM message_log
+           WHERE batch_id = ${claimed.batchId}::uuid AND purpose = 'fee_reminder' AND channel <> 'push'`)
+        // Only when the log has every message that was handed over: if the gateway could not write its rows, what
+        // went is unknown, and the rows stay (never a second message on a guess).
+        if (logged.length < handedOver) return 0
+        const went = new Set(logged.filter((r) => r.status === 'delivered').map((r) => r.recipient_hash))
+        const hash = (to: string) => recipientHash(deps.recipientKey, to)
+        const missed = claimed.paidFamilies
+          .filter((f) => !went.has(hash(f.phone)) && !(f.email && went.has(hash(f.email))))
+          .flatMap((f) => f.accountIds)
+        if (!missed.length) return 0
+        const { rows: bells } = await tx.execute<{ dedupe_key: string }>(sql`
+          SELECT DISTINCT dedupe_key FROM notifications
+           WHERE dedupe_key = ANY(${sql.param(missed.map((id) => bellKey(runId, id)))}::text[])`)
+        const inApp = new Set(bells.map((b) => b.dedupe_key))
+        const { rows: gone } = await tx.execute<{
+          account_id: string
+          due_key: string
+          instalment_id: string | null
+          sent_on: string
+        }>(sql`
+          DELETE FROM fee_reminders
+           WHERE run_id = ${runId}::uuid AND account_id = ANY(${sql.param(missed)}::uuid[])
+          RETURNING account_id, due_key, instalment_id, sent_on::text AS sent_on`)
+        const kept = gone.filter((r) => inApp.has(bellKey(runId, r.account_id)))
+        if (kept.length) {
+          const values = kept.map(
+            (r) => sql`(${uuidv7(now.getTime())}::uuid, ${schoolId}::uuid, ${runId}::uuid, ${r.account_id}::uuid,
+                        ${r.due_key}, ${r.instalment_id}::uuid, ${r.sent_on}::date, 'app', ${at}::timestamptz)`,
+          )
+          await tx.execute(sql`
+            INSERT INTO fee_reminders (id, school_id, run_id, account_id, due_key, instalment_id, sent_on, channel,
+                                       created_at)
+            VALUES ${sql.join(values, sql`, `)}
+            ON CONFLICT ON CONSTRAINT fee_reminders_once_a_day DO NOTHING`)
+        }
+        return new Set(gone.filter((r) => !inApp.has(bellKey(runId, r.account_id))).map((r) => r.account_id)).size
+      })
+    } catch (error) {
+      deps.log.error({ err: error, runId }, 'fee reminder record could not be reconciled with what was delivered')
+    }
+  }
   await withSchool(deps.db, schoolId, ({ tx }) =>
     tx.execute(sql`
       UPDATE fee_reminder_runs SET settled_at = ${deps.clock.now().toISOString()}::timestamptz
@@ -589,5 +733,6 @@ export async function dispatchReminders(
     delivered,
     billedPaise: billed,
     pushed,
+    unreached,
   }
 }

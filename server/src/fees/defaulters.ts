@@ -14,6 +14,8 @@ import {
   type DefaultersQuery,
   type ReminderChannel,
 } from '@shared/fee-reports'
+import { paidChannelFor } from '@shared/circulars'
+import { parentAccountsByPhone } from '../auth/push-recipients'
 import type { SchoolScope } from '../db/school-scope'
 import { accountStudents, schoolDues, type AccountDuesRow, type DirectoryStudent } from './readings'
 import type { FeeYear } from './setup'
@@ -102,6 +104,36 @@ export async function lastReminders(
   return new Map(rows.map((r) => [r.account_id, { sentOn: r.sent_on, channel: r.channel }]))
 }
 
+/**
+ * The students whose family a reminder could reach now: a guardian has an account (the bell and its push), or the
+ * school has a paid channel on that the first guardian would get (shared/circulars.ts paidChannelFor). One query for
+ * the guardians, one for their accounts.
+ */
+export async function reachableStudents(scope: SchoolScope, studentIds: readonly string[]): Promise<Set<string>> {
+  if (!studentIds.length) return new Set()
+  const { rows } = await scope.tx.execute<{ student_id: string; phone: string; has_whatsapp: boolean }>(sql`
+    SELECT sg.student_id, g.phone, g.has_whatsapp
+      FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+     WHERE sg.student_id = ANY(${sql.param([...new Set(studentIds)])}::uuid[])
+     ORDER BY sg.student_id, sg.is_primary DESC, g.name, g.id`)
+  const { rows: school } = await scope.tx.execute<{ messaging_channels: string[] | null }>(
+    sql`SELECT messaging_channels FROM schools WHERE id = ${scope.schoolId}`,
+  )
+  const channels = (['whatsapp', 'sms'] as const).filter((c) => (school[0]?.messaging_channels ?? []).includes(c))
+  const withApp = new Set(
+    (await parentAccountsByPhone(scope, [...new Set(rows.map((r) => r.phone))])).map((a) => a.phone),
+  )
+  const out = new Set<string>()
+  const seen = new Set<string>()
+  for (const r of rows) {
+    // The first row of a student is their first guardian: the one a paid message goes to.
+    if (!seen.has(r.student_id) && paidChannelFor(channels, r.has_whatsapp)) out.add(r.student_id)
+    seen.add(r.student_id)
+    if (withApp.has(r.phone)) out.add(r.student_id)
+  }
+  return out
+}
+
 /** Defaulter rows as the API answers them (the guardian and the last reminder looked up for these rows only). */
 export async function toApiDefaulters(scope: SchoolScope, rows: readonly DefaulterRow[]): Promise<ApiDefaulter[]> {
   const guardians = await firstGuardians(
@@ -111,6 +143,10 @@ export async function toApiDefaulters(scope: SchoolScope, rows: readonly Default
   const reminders = await lastReminders(
     scope,
     rows.map((r) => r.account.id),
+  )
+  const reach = await reachableStudents(
+    scope,
+    rows.map((r) => r.student.id),
   )
   return rows.map((r) => {
     const guardian = guardians.get(r.student.id)
@@ -132,6 +168,7 @@ export async function toApiDefaulters(scope: SchoolScope, rows: readonly Default
       bucket: ageingBucket(r.dues.daysOverdue),
       ageing: r.dues.ageing,
       lastReminder: reminders.get(r.account.id) ?? null,
+      reachable: reach.has(r.student.id),
     }
   })
 }

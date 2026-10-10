@@ -164,8 +164,11 @@ export function accountDues(
   }
 }
 
-/** Why an account gets no reminder. */
-export type ReminderSkip = 'nothing_due' | 'not_overdue' | 'already_today' | 'no_account'
+/**
+ * Why an account gets no reminder. 'not_reachable': nobody could be told (no guardian has the app, and no WhatsApp or
+ * SMS would go to the family now); nothing is recorded for it, so it can be reminded later the same day.
+ */
+export type ReminderSkip = 'nothing_due' | 'not_overdue' | 'already_today' | 'no_account' | 'not_reachable'
 
 /**
  * Whether an account may be reminded at all, from its dues now: never when its balance is zero or in credit, and only
@@ -468,8 +471,13 @@ export interface ApiDefaulter {
   daysOverdue: number
   bucket: AgeingBucket
   ageing: Ageing
-  /** The latest reminder sent for this account. */
+  /** The latest reminder that reached this account's family (in the app, or by a paid message). */
   lastReminder: { sentOn: string; channel: ReminderChannel } | null
+  /**
+   * Whether a reminder could reach the family now: a guardian has the app, or the school has a paid channel on for the
+   * first guardian's phone. False: "Not reachable" until the family installs the app or a channel is switched on.
+   */
+  reachable: boolean
 }
 
 export interface DefaultersQuery {
@@ -509,7 +517,7 @@ export type ReminderSkips = Record<ReminderSkip, number>
 export interface ApiReminderEstimate {
   /** Students asked for. */
   selected: number
-  /** Accounts that would be reminded. */
+  /** Accounts that would be reminded: owing, not yet reminded today, and reachable. */
   accounts: number
   skipped: ReminderSkips
   /** Guardians with the app who get it in the bell (and as a push to their devices). */

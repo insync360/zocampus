@@ -403,7 +403,7 @@ cache's `summary`, `defaulters`, `collections`, `outstanding` and `cheques`:
 - **Actions:** `useReminderActions()` (`estimateReminders`, `sendReminders`: the app's student ids in, the API's out,
   one Idempotency-Key per opening of the dialog) and `downloadFeeExport(body)` (POST /fees/exports through the API
   client's new `postForFile`, saved under the report's file name). In an API session the Defaulters dialog shows the
-  server's estimate (who will be reminded, who is left out and why, the billed cost) before anything is sent; "Send
+  server's estimate (who will be reminded, who is left out and why, the billed cost) before anything is sent; The dialog says how many of the chosen families can be reached and how many cannot (no app, and no WhatsApp or SMS), and Send is off when none can; the list's "Last reminder" reads "Not reachable" for a family nobody can be told (`FeeDefaulter.reachable`). "Send
   reminders" and the exports show only to roles with `finance.remind` / `finance.export`.
 - **The parent's fees** (`/parent/fees`): the child's account was already the API's (Prompt 17); the screen now also
   shows credit held and late fees, dates itself by the server's day, and "Download receipt" opens the receipt page
