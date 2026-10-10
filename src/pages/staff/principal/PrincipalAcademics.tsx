@@ -31,6 +31,7 @@ import { BEHIND_GAP } from '@shared/learning'
 import { LoadGate } from '@/data/LoadGate'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { useExamsLoader } from '@/data/exams/loaders'
+import { useExamAnalysisLoader } from '@/data/exams/results-loaders'
 import { useLearningActions } from '@/data/learning/actions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { CHAPTER_STATUS, gapStatus, isOverdue, targetRange } from '../class/syllabus'
@@ -341,10 +342,11 @@ function Figure({ label, value }: { label: string; value: string }) {
 // ── Exams ─────────────────────────────────────────────────────────────────────
 function ExamsTab() {
   const t = useT('principal')
-  // Prompt 27: the school's exams from the API (Prompt 25's list), without holding the page for them.
+  // Prompt 26: this year's exams, and each published one's analysis (from its frozen report cards), from the API.
   useExamsLoader()
   const exams = getAllExams()
   const published = exams.filter((e) => e.status === 'published')
+  useExamAnalysisLoader(published.map((e) => e.id))
   const [selectedId, setSelectedId] = useState(published[0]?.id)
   const selected = published.find((e) => e.id === selectedId)
 

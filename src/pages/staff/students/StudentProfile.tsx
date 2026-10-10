@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSectionHomeworkLoader } from '@/data/learning/loaders'
+import { useStudentResultsLoader } from '@/data/exams/results-loaders'
 import { useNavigate } from 'react-router-dom'
 import { Check, Lock, MessageCircle, Phone, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -163,6 +164,8 @@ function Overview({ student, role }: { student: Student; role: AppRole | null })
   const MONTH = attendanceToday().slice(0, 7)
   const month = getMonthAttendance(student.id, MONTH)
   const monthVariant = attendanceVariant(month.pct)
+  // Prompt 26: the student's latest published marks from the API (her own class's students; not a gate).
+  useStudentResultsLoader(student.id)
   const latest = getLatestExamMarks(student.id)
   // Prompt 24: the section's homework and the parents' Done ticks from the API (not a gate).
   useSectionHomeworkLoader(student.sectionId)

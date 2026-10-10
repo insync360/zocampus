@@ -56,7 +56,15 @@ import {
   simGatewayPayments,
 } from '../payments-schema'
 import { loadExams } from './exams'
-import { examPapers, exams, marks as examMarks, pastMarks } from '../exams-schema'
+import {
+  examPapers,
+  exams,
+  markModerations,
+  marks as examMarks,
+  pastMarks,
+  reportCardNotes,
+  reportCards,
+} from '../exams-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
 import { seedId } from './ids'
@@ -871,8 +879,17 @@ export async function loadSchool(
       }
     }
 
-    // Exams, papers and marks (Prompt 25): loaded where missing, like homework.
-    await loadExams({ tx, schoolId }, data.exams, { id, sectionId, currentYearId })
+    // Exams, papers and marks (Prompt 25), and their report cards (Prompt 26): loaded where missing, like homework.
+    {
+      const sectionOf = new Map(data.students.map((s) => [s.key, s.sectionKey]))
+      await loadExams({ tx, schoolId }, data.exams, data.reportCardNotes, {
+        id,
+        sectionId,
+        sectionOfStudent: (studentKey) => sectionOf.get(studentKey),
+        currentYearId,
+        nowMs: now.getTime(),
+      })
+    }
 
     // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
     // replies and bookings), like the circulars above.
@@ -1066,6 +1083,9 @@ const FEE_TABLES = [
   concessionRules,
 ] as const
 
+/** The exam tables deleted under app.exam_purge (migration 0026), children first. */
+const EXAM_TABLES = [reportCards, reportCardNotes, markModerations, examMarks, examPapers, exams] as const
+
 const RESET_ORDER = [
   // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
   // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
@@ -1129,8 +1149,13 @@ const RESET_ORDER = [
   homework,
   syllabusChapters,
   syllabusPlans,
-  // Exams (Prompt 25): marks name students and their paper; papers name sections, subjects and staff; past marks name
-  // students and subjects.
+  // Exams (Prompts 25 and 26): report cards, their notes and the moderation trail name the exams, papers and students;
+  // marks name students and their paper; papers name sections, subjects and staff. Deleted under the exam records' one
+  // documented bypass (migration 0026: app.exam_purge for this school, which must be the demo school, a training
+  // sandbox or a draft school; deleteSchoolRows sets it around these tables). Past marks name students and subjects.
+  reportCards,
+  reportCardNotes,
+  markModerations,
   examMarks,
   examPapers,
   exams,
@@ -1189,9 +1214,14 @@ async function deleteSchoolRows(tx: SchoolTx, schoolId: string): Promise<Record<
     // purge is asked for, and only if the school's fee data isn't real money (demo, training, draft). Any other school
     // with ledger entries can't be reset: the delete fails and the whole reset rolls back.
     if (table === FEE_TABLES[0]) await tx.execute(sql`SELECT set_config('app.ledger_purge', ${schoolId}, true)`)
+    // Published marks, the moderation trail and report cards are guarded the same way (migration 0026): this
+    // transaction may delete this school's only while the purge is asked for, and only if its results aren't real.
+    if (table === EXAM_TABLES[0]) await tx.execute(sql`SELECT set_config('app.exam_purge', ${schoolId}, true)`)
     const result = await tx.delete(table)
     if (table === FEE_TABLES[FEE_TABLES.length - 1])
       await tx.execute(sql`SELECT set_config('app.ledger_purge', '', true)`)
+    if (table === EXAM_TABLES[EXAM_TABLES.length - 1])
+      await tx.execute(sql`SELECT set_config('app.exam_purge', '', true)`)
     deleted[tableName(table)] = result.rowCount ?? 0
   }
   return deleted

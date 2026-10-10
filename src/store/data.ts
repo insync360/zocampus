@@ -9,6 +9,7 @@ import { useTimetableCache } from './timetableCache'
 import { useFeesCache } from './feesCache'
 import { useExamsCache } from './examsCache'
 import { useDashboardsCache } from './dashboardsCache'
+import { useResultsCache } from './resultsCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1529,5 +1530,7 @@ export function useLiveData() {
   useExamsCache()
   // Prompt 27: the school dashboard, the server's reports and the compliance checks.
   useDashboardsCache()
+  // Prompt 26: results, report cards and the analysis from the API.
+  useResultsCache()
   return useDataStore()
 }

@@ -1,7 +1,26 @@
-// Calls for Prompt 25's API: this year's exams, a paper's marks, saving a draft, submitting for moderation, the marks
-// sheet preview, Create exam and Open marks entry. The contract is shared/exams.ts; the server is
-// server/src/routes/exams.ts. Writes carry an Idempotency-Key and the CSRF header (src/lib/api.ts).
-import type { ApiExam, CreateExamBody, ExamList, MarkRowInput, MarksSheetPreview, PaperMarks } from '@shared/exams'
+// Calls for the exams API. Prompt 25: this year's exams, a paper's marks, saving a draft, submitting for moderation, the
+// marks sheet preview, Create exam and Open marks entry (shared/exams.ts; server/src/routes/exams.ts). Prompt 26: the
+// exam cell's moderation edits, approve, send back, reopen, Approve all and Publish (routes/exam-moderation.ts), and a
+// student's results, a class's report cards, the analysis, a card's notes and a reissue (shared/report-cards.ts;
+// routes/report-cards.ts). Writes carry an Idempotency-Key and the CSRF header (src/lib/api.ts).
+import type {
+  ApiExam,
+  CreateExamBody,
+  ExamList,
+  MarkRowInput,
+  MarksSheetPreview,
+  ModerateMarksBody,
+  PaperMarks,
+  PublishResult,
+} from '@shared/exams'
+import type {
+  ExamAnalysis,
+  ReissueResult,
+  ReportCardNote,
+  ReportCardNoteBody,
+  SectionReportCards,
+  StudentResults,
+} from '@shared/report-cards'
 import { api, type ApiClient } from '@/lib/api'
 
 const enc = encodeURIComponent
@@ -18,6 +37,25 @@ export function createExamsApi(client: ApiClient = api) {
       client.post<MarksSheetPreview>(`/v1/exam-papers/${enc(paperId)}/import-preview`, body),
     createExam: (body: CreateExamBody, idempotencyKey?: string) => client.post<ApiExam>('/v1/exams', body, { idempotencyKey }),
     openEntry: (examId: string) => client.post<ApiExam>(`/v1/exams/${enc(examId)}/open`, {}),
+    // Prompt 26: moderation and publishing.
+    moderate: (paperId: string, body: ModerateMarksBody, idempotencyKey?: string) =>
+      client.put<PaperMarks>(`/v1/exam-papers/${enc(paperId)}/moderation`, body, { idempotencyKey }),
+    approve: (paperId: string, idempotencyKey?: string) => client.post<PaperMarks>(`/v1/exam-papers/${enc(paperId)}/approve`, {}, { idempotencyKey }),
+    sendBack: (paperId: string, reason?: string, idempotencyKey?: string) =>
+      client.post<PaperMarks>(`/v1/exam-papers/${enc(paperId)}/send-back`, reason ? { reason } : {}, { idempotencyKey }),
+    reopen: (paperId: string, idempotencyKey?: string) => client.post<PaperMarks>(`/v1/exam-papers/${enc(paperId)}/reopen`, {}, { idempotencyKey }),
+    approveAll: (examId: string, paperIds: string[], idempotencyKey?: string) =>
+      client.post<{ exam: ApiExam; approved: number }>(`/v1/exams/${enc(examId)}/approve-all`, { paperIds }, { idempotencyKey }),
+    publish: (examId: string, idempotencyKey?: string) => client.post<PublishResult>(`/v1/exams/${enc(examId)}/publish`, {}, { idempotencyKey }),
+    // Prompt 26: results and report cards.
+    studentResults: (studentId: string) => client.get<StudentResults>(`/v1/students/${enc(studentId)}/results`),
+    sectionCards: (examId: string, sectionId: string) =>
+      client.get<SectionReportCards>(`/v1/exams/${enc(examId)}/report-cards?sectionId=${enc(sectionId)}`),
+    analysis: (examId: string) => client.get<ExamAnalysis>(`/v1/exams/${enc(examId)}/analysis`),
+    saveNote: (examId: string, studentId: string, body: ReportCardNoteBody, idempotencyKey?: string) =>
+      client.put<ReportCardNote>(`/v1/exams/${enc(examId)}/report-card-notes/${enc(studentId)}`, body, { idempotencyKey }),
+    reissue: (examId: string, studentIds: string[], reason: string, idempotencyKey?: string) =>
+      client.post<ReissueResult>(`/v1/exams/${enc(examId)}/report-cards/reissue`, { studentIds, reason }, { idempotencyKey }),
   }
 }
 

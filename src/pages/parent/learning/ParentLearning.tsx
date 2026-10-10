@@ -3,6 +3,7 @@ import { useT } from '@/i18n'
 import { fullName, getChildrenOf, getHomework, isHomeworkDone, learningToday, sectionLabel } from '@/mock'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildHomeworkLoader } from '@/data/learning/loaders'
+import { useStudentResultsLoader } from '@/data/exams/results-loaders'
 import { useLiveData, useSession } from '@/store'
 import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { HomeworkTab } from './HomeworkTab'
@@ -28,6 +29,8 @@ export default function ParentLearning() {
   const child = children.find((ch) => ch.id === selectedId) ?? children[0]
   // Prompt 24: the child's homework and its Done ticks from the API.
   const homeworkLoader = useChildHomeworkLoader(child?.id, child?.sectionId)
+  // Prompt 26: the child's published results (each with its frozen report card) from the API.
+  const resultsLoader = useStudentResultsLoader(child?.id)
   if (!child) {
     return (
       <EmptyState
@@ -63,7 +66,9 @@ export default function ParentLearning() {
           <TimetableTab key={child.id} child={child} />
         </TabsContent>
         <TabsContent value="marks">
-          <MarksTab key={child.id} child={child} />
+          <LoadGate loader={resultsLoader}>
+            <MarksTab key={child.id} child={child} />
+          </LoadGate>
         </TabsContent>
         <TabsContent value="reports">
           <ReportsTab key={child.id} child={child} />

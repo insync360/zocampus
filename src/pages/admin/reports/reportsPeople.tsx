@@ -1,7 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { useExamsLoader } from '@/data/exams/loaders'
+import { useExamAnalysisLoader } from '@/data/exams/results-loaders'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
 import {
+  getAllExams,
   getExamAnalytics,
   getPayrollRows,
   getPayrollRun,
@@ -184,7 +187,9 @@ export function SyllabusReport() {
 /** Class averages, toppers and subject averages for an exam (the console's exam analytics). */
 export function ExamReport() {
   const navigate = useNavigate()
-  const exams = useDataStore((s) => s.exams)
+  // Prompt 26: the exams and the chosen one's analysis come from the API in a signed-in session (oldest first here).
+  useExamsLoader()
+  const exams = [...getAllExams()].reverse()
   const published = exams.filter((e) => e.status === 'published')
   const latest = published[published.length - 1] ?? exams[0]
   const FILTERS: FilterDef[] = [
@@ -192,6 +197,7 @@ export function ExamReport() {
   ]
   const [values, setValues] = useReportFilters(['exam'])
   const examId = typeof values.exam === 'string' ? values.exam : latest?.id
+  useExamAnalysisLoader(examId && exams.find((e) => e.id === examId)?.status === 'published' ? [examId] : [])
   const analytics = examId ? getExamAnalytics(examId) : undefined
 
   if (!analytics) return <EmptyState module="aca" title="No exams yet" description="Exam analysis appears once an exam has marks." action={{ label: 'Go to Exams', onClick: () => navigate('/admin/exams') }} />

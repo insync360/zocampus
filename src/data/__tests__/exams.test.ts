@@ -69,6 +69,13 @@ const paper = (over: Partial<ApiPaper> = {}): ApiPaper => ({
   total: 40,
   submittedBy: null,
   submittedAt: null,
+  decidedBy: null,
+  decidedByRole: null,
+  decidedAt: null,
+  sentBackBy: null,
+  sentBackAt: null,
+  sentBackReason: null,
+  moderations: 0,
   ...over,
 })
 
@@ -89,6 +96,7 @@ const paperMarks = (over: Partial<PaperMarks> = {}): PaperMarks => ({
   paper: paper(),
   students: tenA.map((s, i) => ({ id: apiStudent(i), admissionNo: s.admissionNo, firstName: s.firstName, lastName: s.lastName, rollNo: s.rollNo })),
   marks: tenA.slice(0, 32).map((s, i) => (s.rollNo === 5 ? { studentId: apiStudent(i), marks: null, absent: true } : { studentId: apiStudent(i), marks: 60, absent: false })),
+  moderations: [],
   gradingScheme: 'cbse',
   refs,
   ...over,
@@ -143,6 +151,9 @@ describe('the teacher’s exams', () => {
   it('a dev-switcher session reads the mock; an API session the cache, with the demo’s exam ids kept by name', async () => {
     expect(getExamsForSection('sec-10a').map((e) => e.id)).toEqual(['ex-ct1', 'ex-ut1', 'ex-mid'])
     signInServer()
+    // Prompt 26: signed in, the demo school reads the API too; nothing of the mock's exams shows before the load.
+    expect(getExamsForSection('sec-10a')).toEqual([])
+    expect(getExamPublishedOn('ex-ut1')).toBeUndefined()
     const { api, calls } = stub({ '/v1/exams': list([midTerm([paper()]), unitTest]) })
     await loadExams(api)
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/v1/exams' })
@@ -304,23 +315,26 @@ describe('marks actions', () => {
 })
 
 describe('the exam cell', () => {
-  it('a paper counts as submitted when submitted or complete: the Mid-term opens at 17 of 24', async () => {
+  it('a paper counts as submitted only once someone submitted it; a complete draft is still a draft', async () => {
     signInServer('aarambh', 'admin')
     const sections = [SEC_10A, SEC_6B]
     const subjects = [MATHS, ENGLISH]
     const papers: ApiPaper[] = []
     let n = 0
-    // 2 sections × 2 subjects: 10-A Maths 32 of 40, 10-A English complete, 6-B Maths complete, 6-B English blank.
+    // 2 sections × 2 subjects: 10-A Maths 32 of 40, 10-A English complete and submitted, 6-B Maths complete but not
+    // submitted, 6-B English blank.
     for (const sectionId of sections) {
       for (const subjectId of subjects) {
         const entered = sectionId === SEC_10A ? (subjectId === MATHS ? 32 : 40) : subjectId === MATHS ? 40 : 0
-        papers.push(paper({ id: U(400 + n++), sectionId, subjectId, entered }))
+        const submitted = sectionId === SEC_10A && subjectId === ENGLISH
+        papers.push(paper({ id: U(400 + n++), sectionId, subjectId, entered, ...(submitted ? { status: 'submitted', submittedBy: PRIYA, submittedAt: '2026-09-09T16:30' } : {}) }))
       }
     }
     const { api } = stub({ '/v1/exams': list([midTerm(papers)]) })
     await loadExams(api)
     const matrix = getExamMatrix('ex-mid')!
-    expect(matrix.counts).toMatchObject({ submitted: 2, draft: 1, not_started: 1 })
+    expect(matrix.counts).toMatchObject({ submitted: 1, draft: 2, not_started: 1 })
+    expect(matrix.readyToPublish).toBe(false)
     expect(getExamProgress('ex-mid')).toEqual({ done: 2, total: 4 })
   })
 })

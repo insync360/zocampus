@@ -73,6 +73,10 @@ export default {
   'marks.classAverage': 'Class average',
   'marks.compared': 'Compared with class',
   'marks.rank': 'Rank {rank} of {of}',
+  // Prompt 26: the rank is among the students ranked (marks in every paper); the class size is said beside it, so
+  // nobody reads the number ranked as the size of the class.
+  'marks.rankRanked': 'Rank {rank} of {of} ranked · class of {size}',
+  'marks.rankOfRanked': 'Rank {rank} of {of} ranked',
   'marks.rankUnavailable': 'Rank not available',
   'marks.rankUnavailableAbsent': {
     one: 'Rank not available · absent for {count} paper',
@@ -87,6 +91,8 @@ export default {
   'marks.compare.ariaAvg': '{name} {value}%, class average {avg}%',
   'marks.compare.pts': '{diff} pts',
   'marks.legend': 'Legend',
+  // Prompt 26: opens the child's report card for the chosen exam (the school's printed card).
+  'marks.reportCard': 'Report card',
 
   // Reports
   'reports.empty.title': 'No reports yet',

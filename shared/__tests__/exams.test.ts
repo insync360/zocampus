@@ -86,9 +86,10 @@ describe('grades per scheme', () => {
 })
 
 describe('a paper’s stage for the exam cell', () => {
-  it('counts a paper as submitted when the teacher submitted it or every mark is in', () => {
-    expect(paperStage('marks_entry', 'draft', 40, 40)).toBe('submitted')
+  it('counts a paper as submitted only once someone submitted it (a complete draft is still a draft)', () => {
+    expect(paperStage('marks_entry', 'draft', 40, 40)).toBe('draft')
     expect(paperStage('marks_entry', 'submitted', 32, 40)).toBe('submitted')
+    expect(paperStage('moderation', 'moderated', 40, 40)).toBe('moderated')
     expect(paperStage('marks_entry', 'draft', 32, 40)).toBe('draft')
     expect(paperStage('marks_entry', 'draft', 0, 40)).toBe('not_started')
     expect(paperStage('marks_entry', 'draft', 0, 0)).toBe('not_started')
