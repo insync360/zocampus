@@ -6,6 +6,7 @@
 //
 // It refuses every school but the demo school (is_demo, exactly one), and a suspended demo school (resume it first: a
 // reload writes as the school, which is read-only while suspended). Audited in platform_audit (school.demo_reset).
+import type { AuthSecrets } from '../auth/crypto'
 import { sql } from 'drizzle-orm'
 import type { Database } from '../db/pool'
 import { withPlatform, type PlatformDatabase } from '../db/school-scope'
@@ -23,7 +24,14 @@ export interface DemoResetResult {
 export async function resetDemoSchool(
   app: Database,
   platform: PlatformDatabase,
-  input: { schoolId: string; platformUserId: string; requestId: string; now: Date },
+  input: {
+    schoolId: string
+    platformUserId: string
+    requestId: string
+    now: Date
+    /** Where the simulated payment gateway is allowed (never real production): connect it again after the reload. */
+    simulatedGateway?: { secrets: AuthSecrets }
+  },
 ): Promise<DemoResetResult> {
   await withPlatform(platform, async (tx) => {
     await requireOwner(tx, input.platformUserId, 'reset the demo school')
@@ -60,6 +68,11 @@ export async function resetDemoSchool(
   }
   const loaded = await loadSchool(app, platform, data, { now: input.now, reset: true })
   const relinkedPeople = await relinkExistingUsers(app, input.schoolId, demoUsers(data), { now: input.now })
+  // Online payment (Prompt 19): the reset deleted the demo's gateway account with its fee records.
+  if (input.simulatedGateway) {
+    const { connectDemoGateway } = await import('../payments/demo-gateway')
+    await connectDemoGateway(app, input.schoolId, input.simulatedGateway.secrets)
+  }
   const result: DemoResetResult = {
     schoolId: input.schoolId,
     deleted: loaded.deleted ?? {},

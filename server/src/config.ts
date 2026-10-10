@@ -14,6 +14,12 @@ import {
   type MessagingConfig,
 } from './messaging/messaging-config'
 import { pushConfigProblems, pushEnvSchema, toPushConfig, type PushConfig } from './messaging/push-config'
+import {
+  paymentsConfigProblems,
+  paymentsEnvSchema,
+  toPaymentsConfig,
+  type PaymentsConfig,
+} from './payments/payments-config'
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
 
@@ -83,11 +89,14 @@ const schema = z
   .extend(pushEnvSchema.shape)
   // Messaging providers (Prompt 21): SMS_*, WHATSAPP_*, EMAIL_PROVIDER, SES_*, OUTBOUND_ALLOWLIST, in their own module.
   .extend(messagingEnvSchema.shape)
+  // Payment gateways (Prompt 19): which adapters this process may wire, in its own module.
+  .extend(paymentsEnvSchema.shape)
   .superRefine((v, ctx) => {
     const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     for (const [path, message] of authConfigProblems(v, v.NODE_ENV)) problem(path, message)
     for (const [path, message] of pushConfigProblems(v, v.NODE_ENV)) problem(path, message)
     for (const [path, message] of messagingConfigProblems(v, v.NODE_ENV)) problem(path, message)
+    for (const [path, message] of paymentsConfigProblems(v, v.NODE_ENV)) problem(path, message)
     if (v.DB_AUTH === 'password') {
       if (v.DATABASE_URL === undefined) problem('DATABASE_URL', 'is required')
       if (v.DB_PLATFORM_USER !== undefined) problem('DB_PLATFORM_USER', 'is only used with DB_AUTH=iam')
@@ -142,6 +151,8 @@ export interface Config {
   push: PushConfig
   /** SMS, WhatsApp and email providers, and staging's allowlist (src/messaging/messaging-config.ts). */
   messaging: MessagingConfig
+  /** Which payment gateway adapters may be wired (src/payments/payments-config.ts). */
+  payments: PaymentsConfig
   /** Where documents are stored (src/storage). */
   files: { kind: 's3'; bucket: string; region: string } | { kind: 'local'; dir: string | undefined } | { kind: 'none' }
   /** Problems that don't stop the server, logged at startup (e.g. DATABASE_URL ignored with DB_AUTH=iam). */
@@ -172,6 +183,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     auth: toAuthConfig(v, v.NODE_ENV),
     push: toPushConfig(v, v.NODE_ENV),
     messaging: toMessagingConfig(v, v.NODE_ENV),
+    payments: toPaymentsConfig(v, v.NODE_ENV),
     files: fileSettings(v),
     warnings: configWarnings(v),
   }

@@ -104,6 +104,12 @@ export const FIXED_ACTIONS = {
   // publishes them). A submitted paper is locked to everyone here; moderation and publishing are Prompt 26's.
   'academics.marks.enter': ['teacher', 'admin'],
   'academics.exams.manage': ['admin'],
+  // Online fee payment (Prompt 19, FEE-8). A parent pays online towards their own children's fees (also needs the
+  // school's Finance view for parents). The school's payment gateway is connected by the admin alone (its keys take the
+  // school's money); the principal and the accountant see that it is connected and whether it works, never a secret.
+  'finance.pay_online': ['parent'],
+  'settings.gateway.view': ['admin', 'principal', 'accountant'],
+  'settings.gateway.edit': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -128,6 +134,7 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'communication.queries.manage': 'communication.edit',
   'academics.marks.enter': 'academics.edit',
   'academics.exams.manage': 'academics.edit',
+  'finance.pay_online': 'finance.view',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

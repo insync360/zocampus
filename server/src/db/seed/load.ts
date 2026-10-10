@@ -42,6 +42,17 @@ import {
   studentRoutes,
 } from '../fees-schema'
 import { loadFees } from './fees'
+import {
+  gatewayAccounts,
+  gatewayEvents,
+  gatewayMismatchResolutions,
+  gatewayMismatches,
+  gatewayOrders,
+  gatewayPayments,
+  gatewayReconciliationRuns,
+  gatewaySettlements,
+  simGatewayPayments,
+} from '../payments-schema'
 import { loadExams } from './exams'
 import { examPapers, exams, marks as examMarks, pastMarks } from '../exams-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
@@ -1031,7 +1042,18 @@ const FEE_TABLES = [
   feeReceipts,
   bankDeposits,
   dayClosings,
+  // Online payments (Prompt 19): a mismatch's resolution names the fee payment it posted; the fee payments name
+  // their gateway payments; the gateway's records name the orders, the orders the fee accounts and gateway accounts.
+  gatewayMismatchResolutions,
+  gatewayMismatches,
   feePayments,
+  gatewaySettlements,
+  gatewayPayments,
+  gatewayEvents,
+  simGatewayPayments,
+  gatewayOrders,
+  gatewayReconciliationRuns,
+  gatewayAccounts,
   feeAccounts,
   studentRoutes,
   instalments,
@@ -1059,7 +1081,18 @@ const RESET_ORDER = [
   feeReceipts,
   bankDeposits,
   dayClosings,
+  // Online payments (Prompt 19): a mismatch's resolution names the fee payment it posted; the fee payments name
+  // their gateway payments; the gateway's records name the orders, the orders the fee accounts and gateway accounts.
+  gatewayMismatchResolutions,
+  gatewayMismatches,
   feePayments,
+  gatewaySettlements,
+  gatewayPayments,
+  gatewayEvents,
+  simGatewayPayments,
+  gatewayOrders,
+  gatewayReconciliationRuns,
+  gatewayAccounts,
   feeAccounts,
   studentRoutes,
   instalments,

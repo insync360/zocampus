@@ -24,6 +24,9 @@ import { pushMessage } from './threads/notify'
 import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
 import { runLateFeeJob } from './fees/late-fee-job'
+import { createPayments } from './payments'
+import { runReconciliationJob } from './payments/reconcile'
+import { pushNotifications } from './notifications/push'
 import { pushHomework, pushNudges } from './learning/notify'
 
 export interface RuntimeOptions {
@@ -90,6 +93,9 @@ export function createRuntime({
   const files = createFileStore(config, clock)
   // Built before the jobs: the absent-alert worker pushes through the gateway.
   const messaging = createMessaging(config, log, clock, db)
+  const authDeps = createAuthDeps(config, messaging, auth)
+  // Payment gateways (Prompt 19): the adapters this environment may use; each school's keys are its own.
+  const payments = createPayments(config, db)
   // The circular jobs enqueue too (a scheduled circular that woke early puts itself back), so they read `jobs` late.
   const circularJobDeps = () => ({
     db,
@@ -116,6 +122,17 @@ export function createRuntime({
       },
       // Late fees (Prompt 18): daily, every school with an active rule.
       lateFees: () => runLateFeeJob({ db, clock, log }),
+      // Online payments (Prompt 19): nightly, every school with a gateway switched on.
+      gatewayReconcile: () =>
+        runReconciliationJob({
+          db,
+          clock,
+          log,
+          payments,
+          secrets: authDeps.secrets,
+          gateway: messaging.gateway,
+          enqueue: jobs.enqueue,
+        }),
     }),
     // Data imports (Prompt 10): a large file's inspect, dry run or commit (src/imports/steps.ts).
     workers: [
@@ -164,6 +181,12 @@ export function createRuntime({
         handle: async ({ schoolId, messageId }) =>
           pushMessage({ db, clock, gateway: messaging.gateway }, schoolId, messageId as string),
       },
+      // Online fee payments (Prompt 19): a payment's bell items, pushed to the family's devices.
+      {
+        queue: 'fee-payment-push',
+        handle: async ({ schoolId, notificationIds }) =>
+          pushNotifications({ db, clock, gateway: messaging.gateway }, schoolId, notificationIds as string[]),
+      },
     ],
     schema: jobsSchema,
   })
@@ -180,8 +203,9 @@ export function createRuntime({
     jobs,
     migrations: parseMigrations(readMigrationFiles()),
     reporter,
-    auth: createAuthDeps(config, messaging, auth),
+    auth: authDeps,
     messaging,
+    payments,
     files,
   }
   return {
