@@ -1895,8 +1895,8 @@ from an account's dues, the syllabus averages, the "Needs attention" list) are `
 - **Cached per school for 60 seconds** (`cache.ts`, in this process's memory; each API server has its own, there is no
   Redis). Both a short TTL and explicit invalidation:
   - an entry is used for at most 60 s by the injected clock, and never across the IST day changing;
-  - a successful write by someone at the school to a module the figures are made of (attendance, fees, students,
-    sections, staff, syllabus, the calendar, the timetable, imports, setup; `writesFigures`) through this server
+  - a successful write by someone at the school to a module the figures are made of (attendance, fees, students, sections, guardians, enrolments, staff, syllabus, the calendar, the timetable,
+    imports, setup, but not their exports, estimates, reminders, nudges or notes; `writesFigures`) through this server
     drops the school's entry at once (`invalidateOnWrite`, a reviewed middleware on `/api/v1`), so whoever marked a
     register or took a payment sees it on the dashboard straight away. A refused or failed write, and a write to
     anything else (a message, a notification, a homework tick, an export), leaves it alone, so ordinary traffic

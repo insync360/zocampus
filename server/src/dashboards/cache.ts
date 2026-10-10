@@ -4,7 +4,8 @@
 //   - Short TTL: an entry is used for at most SCHOOL_STATS_TTL_MS by the injected clock, and never across the school's
 //     day (IST) changing.
 //   - Explicit invalidation: a successful write by someone at the school to a module the figures are made of
-//     (attendance, fees, students, staff, syllabus, the calendar, the timetable, imports, setup) through this server
+//     (attendance, fees, students, sections, guardians, enrolments, staff, syllabus, the calendar, the timetable,
+//     imports, setup; not their exports, estimates, reminders or notes) through this server
 //     drops the school's entry at once (invalidateOnWrite, installed on /api/v1), so the person who marked a register
 //     or took a payment sees it on the dashboard straight away. A refused or failed write, and a write to anything
 //     else (a message, a notification, a homework tick), leaves it alone. A write through the other server, a job or
@@ -37,16 +38,7 @@ export interface SchoolFactsCache {
    * entry already kept stays (the write may yet fail).
    */
   writeStarted(schoolId: string): void
-  /**
-   * A write is starting: whatever is being worked out now may read from before its commit, so it is not kept. The
-   * entry already kept stays (the write may yet fail).
-   */
-  writeStarted(schoolId: string): void
-  /**
-   * A write is starting: whatever is being worked out now may read from before its commit, so it is not kept. The
-   * entry already kept stays (the write may yet fail).
-   */
-  writeStarted(schoolId: string): void
+
   /** Schools with an entry (for tests). */
   size(): number
 }
@@ -108,9 +100,15 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const FEEDS_FIGURES =
   /^\/api\/v1\/(attendance|fees|students|sections|guardians|enrolments|staff|syllabus|calendar|timetable|imports|setup)(\/|$)/
 
+/**
+ * POSTs under those modules that change no figure: files taken out, estimates, messages sent about a record, a
+ * student's notes and health record, a sheet being checked. They must not cost the school its aggregate either.
+ */
+const CHANGES_NO_FIGURE = /\/(exports|estimate|reminders|nudge|notify|notes|health|import-preview|validate)(\/|$)/
+
 /** Whether a request is a write to a module the dashboards' figures are made of. */
 export function writesFigures(method: string, path: string): boolean {
-  return !READS.has(method) && FEEDS_FIGURES.test(path)
+  return !READS.has(method) && FEEDS_FIGURES.test(path) && !CHANGES_NO_FIGURE.test(path)
 }
 
 /**

@@ -13,7 +13,7 @@ export interface DashboardsCacheState {
   /** The school dashboard; null when this role may not open it (403). Undefined until asked. */
   school: ApiSchoolDashboard | null | undefined
   /** The per-student figures have been loaded, and what the role may see of them. */
-  studentFigures: { attendance: boolean; feeStatus: boolean; today: string } | undefined
+  studentFigures: { attendance: boolean; feeStatus: boolean; today: string; /** The first day the figures count from. */ from: string } | undefined
   staffFigures: boolean
   /** "threshold|sectionId" → the report; null when refused. */
   belowThreshold: Record<string, ApiBelowThresholdReport | null>
@@ -21,7 +21,7 @@ export interface DashboardsCacheState {
   dataGaps: Record<string, ApiDataGapsReport | null>
   compliance: ApiCompliance | null | undefined
   putSchool: (school: ApiSchoolDashboard | null) => void
-  putStudentFigures: (shows: { attendance: boolean; feeStatus: boolean; today: string }) => void
+  putStudentFigures: (shows: { attendance: boolean; feeStatus: boolean; today: string; from: string }) => void
   putStaffFigures: () => void
   putBelowThreshold: (key: string, report: ApiBelowThresholdReport | null) => void
   putDataGaps: (key: string, report: ApiDataGapsReport | null) => void

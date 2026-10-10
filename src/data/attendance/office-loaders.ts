@@ -141,9 +141,11 @@ export async function loadStudentDays(studentId: string, from: string, to: strin
   const days = result.days.map((d) => dayFrom(studentId, d, b))
   cache().ingestDays(studentId, { from, to }, days)
   const pct = attendancePercent(days.map((d) => d.status as Exclude<typeof d.status, 'holiday'>))
-  // Once the server's per-student figures are in (Prompt 27: the school's own academic year), they are the figure:
-  // these days (from 1 April, or one month) must not overwrite it with a different year's.
-  if (!useDashboardsCache.getState().studentFigures) {
+    // The server's per-student figures (Prompt 27) count from the school's own academic year. These days are the same
+  // figure, and fresher after a correction, when they count from the same day; counted from another day (a school
+  // whose year doesn't start on 1 April) they must not overwrite it with a different year's.
+  const figures = useDashboardsCache.getState().studentFigures
+  if (!figures || !figures.from || figures.from === from) {
     usePeopleCache.getState().setStudentExtras(studentId, { attendancePct: pct ?? 0, attendanceDays: days.length })
   }
   return days.length

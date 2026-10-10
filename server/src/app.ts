@@ -128,7 +128,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 7: a suspended school is read-only (423 school_suspended on writes; src/http/read-only.ts).
   v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
-  // Prompt 27: the dashboards' figures are kept per school for 60 seconds; any write by the school drops them.
+  // Prompt 27: the dashboards' figures are kept per school for 60 seconds; a successful write by the school to a
+  // module they are made of drops them (src/dashboards/cache.ts).
   const schoolFacts = createSchoolFactsCache()
   v1.use('*', reviewedMiddleware('dashboardInvalidate', invalidateOnWrite(schoolFacts)))
   v1.route('/auth', schoolAuthRoutes())

@@ -174,6 +174,12 @@ describe('invalidateOnWrite', () => {
     expect(writesFigures('POST', '/api/v1/homework/1/seen')).toBe(false)
     expect(writesFigures('POST', '/api/v1/notifications/read')).toBe(false)
     expect(writesFigures('POST', '/api/v1/feesx')).toBe(false)
+    // Under those modules, but changing no figure.
+    expect(writesFigures('POST', '/api/v1/fees/exports')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/fees/reminders/estimate')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/fees/reminders')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/syllabus/plans/1/nudge')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/students/abc/notes')).toBe(false)
   })
 
   it('a computation running while a write is in flight is not kept, even if the write then fails', async () => {

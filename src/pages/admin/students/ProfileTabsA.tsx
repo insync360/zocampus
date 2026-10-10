@@ -400,7 +400,8 @@ export function AttendanceTab({ student }: { student: Student }) {
           studentId={student.id}
           firstName={student.firstName}
           month={month}
-          minMonth={MIN_MONTH}
+                    // A real school's calendar goes back to the start of its year; the demo's to its seeded history.
+          minMonth={onRealClock() ? yearStartOf(attendanceToday()).slice(0, 7) : MIN_MONTH}
           maxMonth={thisMonth()}
           onMonthChange={setMonth}
           onAddReason={(iso) => setCorrectOn(iso)}

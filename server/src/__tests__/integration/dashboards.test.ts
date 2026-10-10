@@ -275,6 +275,10 @@ describe('the school dashboard: every figure equals its source', { timeout: 60_0
     // One section, and a higher level.
     const own = await ok<ApiBelowThresholdReport>('admin', `/reports/below-threshold?sectionId=${p.sections.own}`)
     expect(own.rows.map((r) => r.id)).toEqual([students.asha])
+    // The section's own count and lowest, not the school's.
+    expect(own).toMatchObject({ studentsCounted: 2, lowestPct: 0 })
+    const other = await ok<ApiBelowThresholdReport>('admin', `/reports/below-threshold?sectionId=${p.sections.other}`)
+    expect(other).toMatchObject({ studentsCounted: 2, lowestPct: 50 })
     expect((await get('admin', '/reports/below-threshold?threshold=60')).status).toBe(400)
   })
 

@@ -86,7 +86,7 @@ export async function loadStudentFigures(api: DashboardsApi = dashboardsApi): Pr
     figures = await api.students()
   } catch (error) {
     if (!refused(error)) throw error
-    cache.dashboards().putStudentFigures({ attendance: false, feeStatus: false, today: '' })
+    cache.dashboards().putStudentFigures({ attendance: false, feeStatus: false, today: '', from: '' })
     return 0
   }
   const b = bridge()
@@ -99,7 +99,7 @@ export async function loadStudentFigures(api: DashboardsApi = dashboardsApi): Pr
     }
   }
   cache.people().mergeExtras(extras, {})
-  cache.dashboards().putStudentFigures({ ...figures.shows, today: figures.today })
+  cache.dashboards().putStudentFigures({ ...figures.shows, today: figures.today, from: figures.from })
   return figures.students.length
 }
 
