@@ -40,6 +40,12 @@ export const chequesTruncated = () => cache().chequesTruncated
 /** The server's day the summary was worked out for ("today" on the fee tiles in an API session). */
 export const feeSummaryDay = (): string | undefined => cache().summary?.today || undefined
 
+/**
+ * Whether there is a collection rate to print: the server gives none (null) until a fee has fallen due, and a screen
+ * then prints "—", not 100%.
+ */
+export const feeCollectionRateKnown = (): boolean => typeof cache().summary?.collectionRate === 'number'
+
 /** The whole-school fee tiles. A role without the fee_dues rule gets the collections only (dues read as nothing). */
 export function cachedSchoolFeeStats(): SchoolStats['fees'] | undefined {
   const s = cache().summary

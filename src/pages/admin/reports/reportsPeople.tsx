@@ -25,6 +25,7 @@ import { BarPanel, PairBarPanel, ReportActions, ReportNote, useReportFilters } f
 import { useDataSource } from '@/data/source'
 import { learningToday } from '@/mock'
 import { classNameOf, useReportExport } from './reportsServer'
+import { useCan } from '@/lib/permissions'
 
 const ACA = 'var(--color-aca)'
 const HR = 'var(--color-hr)'
@@ -108,6 +109,7 @@ export function SyllabusReport() {
   useSyllabusPlansLoader()
   const fromApi = useDataSource() === 'api'
   const exportReport = useReportExport()
+  const canSeeAcademics = useCan('academics.view')
   const every = getSchoolSyllabus()
   // A signed-in session reads a plan's class from its section's label (the API's sections); the mock from its fixture.
   const planClass = (sectionId: string) => (fromApi ? classNameOf(sectionLabel(sectionId)) : classOf(sectionId))
@@ -164,7 +166,7 @@ export function SyllabusReport() {
                 title="Syllabus pacing"
                 rows={rows.length}
                 onExport={
-                  exportReport
+                  exportReport && canSeeAcademics
                     ? () => exportReport({ report: 'syllabus-pacing', ...(typeof values.class === 'string' ? { className: values.class } : {}), ...(values.behind ? { behind: true } : {}) })
                     : undefined
                 }

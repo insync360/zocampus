@@ -9,7 +9,7 @@ import { useIsRealSchool } from '@/lib/schoolStatus'
 import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
-import { feeSummaryDay } from '@/data/fees/reports-read'
+import { feeCollectionRateKnown, feeSummaryDay } from '@/data/fees/reports-read'
 import { reportKeys, usePrincipalMoneyLoader, useReminderActions } from '@/data/fees/reports'
 import { expensesThisMonth, fullName, getCalendarEvents, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
@@ -166,7 +166,7 @@ function MoneyPage() {
         <StatTileLight module="fin" label={t('money.tile.collectedToday')} value={collected ? formatINR(fees.collectedToday) : '—'} sub={collected ? t('money.tile.collectedTodaySub') : hidden} />
         <StatTileLight module="fin" label={t('money.tile.thisMonth')} value={collected ? formatINR(fees.collectedThisMonth) : '—'} sub={collected ? monthToDate : hidden} />
         <StatTileLight module="fin" label={t('money.tile.outstanding')} value={duesShown ? formatINR(fees.outstanding) : '—'} sub={duesShown ? t('money.tile.outstandingSub', { count: fees.outstandingStudents }) : hidden} />
-        <StatTileLight module="fin" label={t('money.tile.collection')} value={duesShown ? pct(fees.collectionRate) : '—'} sub={duesShown ? t('money.tile.collectionSub') : hidden} />
+        <StatTileLight module="fin" label={t('money.tile.collection')} value={duesShown && (!fromApi || feeCollectionRateKnown()) ? pct(fees.collectionRate) : '—'} sub={duesShown ? t('money.tile.collectionSub') : hidden} />
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

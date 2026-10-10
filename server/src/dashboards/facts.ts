@@ -147,12 +147,15 @@ async function staffToday({ tx }: SchoolScope, date: string): Promise<ApiDashboa
         ON a.school_id = st.school_id AND a.staff_id = st.id AND a.attendance_date = ${date}::date
      WHERE st.status <> 'left' OR st.last_working_day >= ${date}::date`)
   const present = rows.filter((r) => r.status && staffIsPresent(r.status)).length
+  const recorded = rows.filter((r) => r.status).length
   return {
     present,
     total: rows.length,
     teaching: rows.filter((r) => r.staff_type === 'teaching').length,
     onLeave: rows.filter((r) => r.status === 'leave').length,
-    rate: rows.length ? present / rows.length : null,
+    recorded,
+    // Nobody's day is in yet (before the first check-in, a Sunday): there is no rate to show, not 0%.
+    rate: recorded ? present / rows.length : null,
   }
 }
 

@@ -242,10 +242,7 @@ describe('the report catalogue', () => {
       'transport-roster',
       'library-overdue',
     ])
-    expect(REPORT_IDS.filter((id) => REPORT_AVAILABILITY[id].state === 'pending')).toEqual([
-      'payroll-register',
-      'exam-analysis',
-    ])
+    expect(REPORT_IDS.filter((id) => REPORT_AVAILABILITY[id].state === 'pending')).toEqual(['payroll-register'])
     expect(reportFileName('attendance-register', '2026-10-11')).toBe('attendance-register-2026-10-11.csv')
   })
 })

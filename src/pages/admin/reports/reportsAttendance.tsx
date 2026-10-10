@@ -19,6 +19,7 @@ import { DataTable, EmptyState, FilterBar, StatusPill, type Column, type FilterD
 import { SERIES_BLUE } from '../fees/chartColours'
 import { BarPanel, ReportActions, ReportNote, useReportFilters } from './reportKit'
 import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { attendanceToday } from '@/data/attendance/today'
 import { BelowThresholdServerReport, classNameOf, DataGapsServerReport, schoolClassNames, useReportExport } from './reportsServer'
@@ -32,6 +33,8 @@ export function AttendanceRegisterReport() {
   // Prompt 14's overview from the API (the console's Today), without holding the report: the rows fill in.
   useOverviewLoader()
   const fromApi = useDataSource() === 'api'
+  // The registers need Attendance view: a role without it sees "Not shown for your role" and no export.
+  const canSee = useCan('attendance.view')
   const exportReport = useReportExport()
   // A signed-in session lists the school's own classes and dates the report by the school's day.
   const classes = fromApi ? schoolClassNames() : CLASSES
@@ -98,7 +101,7 @@ export function AttendanceRegisterReport() {
                 title="Attendance register"
                 rows={rows.length}
                 onExport={
-                  exportReport
+                  exportReport && canSee
                     ? () =>
                         exportReport({
                           report: 'attendance-register',
@@ -118,7 +121,13 @@ export function AttendanceRegisterReport() {
           rate: markedTotal ? pct(present / markedTotal) : '—',
           at: `${rows.length - marked.length} not marked`,
         }}
-        emptyState={<EmptyState compact module="att" title="No sections match" description="Clear the filters to see every section." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
+        emptyState={
+          fromApi && !canSee ? (
+            <EmptyState compact module="att" title="Not shown for your role" description="The school has switched Attendance off for your role (Settings → Roles & permissions)." />
+          ) : (
+            <EmptyState compact module="att" title="No sections match" description="Clear the filters to see every section." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />
+          )
+        }
       />
       <ReportNote>
         Attendance is present ÷ strength in the registers marked so far ({formatNumber(present)} of {formatNumber(markedTotal)}). Same figures as the admin dashboard.

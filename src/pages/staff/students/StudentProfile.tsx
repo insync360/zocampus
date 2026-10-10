@@ -182,12 +182,15 @@ function Overview({ student, role }: { student: Student; role: AppRole | null })
       <SectionCard title={t('overview.attendance')} aside={formatMonthYear(MONTH)}>
         <div className="p-5">
           <div className="flex flex-wrap items-center gap-3">
+            {/* A month with no register has no percentage: "—", never 0% with a "below 75%" pill. */}
             <span className="text-3xl font-extrabold text-ink tabular-nums" data-testid="month-attendance">
-              {month.pct}%
+              {month.days ? `${month.pct}%` : '—'}
             </span>
-            <StatusPill size="sm" variant={monthVariant}>
-              {monthVariant === 'good' ? t('overview.onTrack') : monthVariant === 'warn' ? t('overview.needsAttention') : t('overview.below75')}
-            </StatusPill>
+            {month.days > 0 && (
+              <StatusPill size="sm" variant={monthVariant}>
+                {monthVariant === 'good' ? t('overview.onTrack') : monthVariant === 'warn' ? t('overview.needsAttention') : t('overview.below75')}
+              </StatusPill>
+            )}
           </div>
           <p className="mt-1 text-xs text-ink3">{month.leave ? `${counts} · ${t('overview.onLeave', { count: month.leave })}` : counts}</p>
           <MiniMonth studentId={student.id} records={month.records} />

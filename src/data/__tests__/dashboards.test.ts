@@ -71,7 +71,7 @@ const dashboard = (over: Partial<ApiSchoolDashboard> = {}): ApiSchoolDashboard =
   hidden: [],
   students: { count: 812, sections: 24 },
   attendance: { present: 700, total: 760, rate: 700 / 760, sections: 24, sectionsMarked: 22, absentToday: 60, threshold: 75, belowThreshold: 7, studentsCounted: 800 },
-  staff: { present: 40, total: 44, teaching: 36, onLeave: 2, rate: 40 / 44 },
+  staff: { present: 40, total: 44, teaching: 36, onLeave: 2, recorded: 43, rate: 40 / 44 },
   syllabus: { plans: 30, actualPct: 58, expectedPct: 64, behind: 4, staleTeachers: 3 },
   fees: { today: '2026-10-12', collectedTodayPaise: 5_000_000, collectedThisMonthPaise: 40_000_000, outstandingPaise: 23_300_000, outstandingStudents: 12 },
   alerts: [
@@ -364,6 +364,6 @@ describe('reports and compliance from the server', () => {
     expect(reportAvailability('attendance-register')).toEqual({ state: 'live' })
     expect(reportAvailability('library-overdue')).toEqual({ state: 'v1.1' })
     expect(reportAvailability('payroll-register').state).toBe('pending')
-    expect(reportAvailability('exam-analysis').state).toBe('pending')
+    expect(reportAvailability('exam-analysis')).toEqual({ state: 'live' })
   })
 })

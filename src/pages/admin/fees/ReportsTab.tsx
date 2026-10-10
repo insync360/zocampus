@@ -29,7 +29,7 @@ import { useCan } from '@/lib/permissions'
 import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
-import { chequesTruncated, feeSummaryDay, outstandingRefused } from '@/data/fees/reports-read'
+import { chequesTruncated, feeCollectionRateKnown, feeSummaryDay, outstandingRefused } from '@/data/fees/reports-read'
 import { defaultExportRange, downloadFeeExport, useFeeReportsLoader } from '@/data/fees/reports'
 import { DataTable, EmptyState, FilterBar, MoneyText, SectionCard, StatTileLight, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -211,7 +211,7 @@ function Reports() {
         <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub={formatDate(parseISODate(today))} />
         <StatTileLight module="fin" label="This month" value={formatINRShort(fees.collectedThisMonth)} sub={formatMonthYear(today.slice(0, 7))} />
         <StatTileLight module="fin" label="Outstanding" value={duesShown ? formatINRShort(fees.outstanding) : '—'} sub={duesShown ? `${fees.outstandingStudents} students` : 'Not shown for your role'} />
-        <StatTileLight module="fin" label="Collection rate" value={duesShown ? pct(fees.collectionRate) : '—'} sub={duesShown ? 'Of fees due so far' : 'Not shown for your role'} />
+        <StatTileLight module="fin" label="Collection rate" value={duesShown && (!fromApi || feeCollectionRateKnown()) ? pct(fees.collectionRate) : '—'} sub={duesShown ? 'Of fees due so far' : 'Not shown for your role'} />
       </div>
 
       <SectionCard

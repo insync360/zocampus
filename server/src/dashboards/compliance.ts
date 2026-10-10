@@ -259,7 +259,7 @@ export async function complianceChecks(
       c.classes === 0
         ? 'No classes have students yet.'
         : c.classes_with_structure >= c.classes
-          ? `A fee structure is set for every class with students (${n(c.classes_with_structure, 'class', 'classes')}) for ${c.year_label ?? 'this year'}.`
+          ? `A fee structure is set for all ${n(c.classes, 'class', 'classes')} with students, for ${c.year_label ?? 'this year'}.`
           : `${n(c.classes_with_structure, 'class', 'classes')} of ${c.classes} have a fee structure for ${c.year_label ?? 'this year'}.`,
       c.classes > 0 && c.classes_with_structure < c.classes ? 'fee-structure' : undefined,
     )
@@ -313,10 +313,12 @@ export async function complianceChecks(
       'inspection',
       'staff',
       'Teacher attendance',
-      facts.staff.total === 0 ? 'attention' : 'complete',
+      facts.staff.total === 0 || facts.staff.recorded === 0 ? 'attention' : 'complete',
       facts.staff.total === 0
         ? 'No staff are on School OS yet.'
-        : `${facts.staff.present} of ${n(facts.staff.total, 'staff member')} in school on ${facts.today}.`,
+        : facts.staff.recorded === 0
+          ? `No staff check-ins are recorded for ${facts.today} yet.`
+          : `${facts.staff.present} of ${n(facts.staff.total, 'staff member')} in school on ${facts.today}.`,
     )
   } else {
     hidden('inspection', 'attendance', 'Attendance registers')

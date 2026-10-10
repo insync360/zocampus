@@ -259,7 +259,9 @@ export interface ApiDashboardStaff {
   /** Teaching staff on the rolls. */
   teaching: number
   onLeave: number
-  /** present ÷ total (0–1); null when the school has no staff. */
+  /** Staff with a day recorded today (a check-in, a device record or the office's entry). */
+  recorded: number
+  /** present ÷ total (0–1); null until anyone's day is recorded (the tile prints "—", never 0%). */
   rate: number | null
 }
 
@@ -381,10 +383,8 @@ export const REPORT_AVAILABILITY: Record<ReportId, ReportAvailability> = {
     reason: 'Payroll isn’t on School OS yet. This report arrives with the payroll run.',
   },
   'syllabus-pacing': { state: 'live' },
-  'exam-analysis': {
-    state: 'pending',
-    reason: 'Exam analysis is worked out from published results. It arrives with result publishing and report cards.',
-  },
+  // Prompt 26: the analysis is worked out from the published exam's frozen report cards.
+  'exam-analysis': { state: 'live' },
   'admissions-funnel': { state: 'v1.1' },
   'transport-roster': { state: 'v1.1' },
   'library-overdue': { state: 'v1.1' },

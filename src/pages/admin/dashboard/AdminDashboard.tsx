@@ -283,8 +283,8 @@ function AdminDashboard() {
   )
   const staffTile = tileOf(
     figures.staff,
-    (v) => (v.total ? `${v.present}/${v.total}` : '—'),
-    (v) => (v.rate === null ? 'No staff on School OS yet' : `${pct(v.rate)} present`),
+    (v) => (v.rate === null ? '—' : `${v.present}/${v.total}`),
+    (v) => (v.rate === null ? (v.total ? 'No check-ins yet today' : 'No staff on School OS yet') : `${pct(v.rate)} present`),
   )
   const syllabusTile = tileOf(
     figures.syllabus,

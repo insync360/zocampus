@@ -36,6 +36,7 @@ export interface SchoolFigures {
     /** Students with a register day this year (the ones a "below" count is out of). */
     studentsCounted: number
   }>
+  /** `rate` is null until anyone's day is recorded today. */
   staff: Figure<{ present: number; total: number; teaching: number; rate: number | null }>
   /** Whole percentages; null when the school has no plans. */
   syllabus: Figure<{ actualPct: number | null; expectedPct: number | null; plans: number }>
