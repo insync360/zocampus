@@ -513,6 +513,47 @@ export async function sendReminders(
   }
 }
 
+/**
+ * Gives up a run's paid messages for good, when nothing was handed to the gateway and nothing will try again (the
+ * request's own dispatch failed and there is no job queue): the record must not say a WhatsApp or SMS went. Each
+ * account planned for a paid message keeps "in the app" if it has its bell item, else its rows are removed (it was not
+ * reminded, and can be again today). Claims the run, so nothing can send it after all.
+ */
+export async function abandonPaidReminders(deps: ReminderDeps, schoolId: string, runId: string): Promise<number> {
+  const at = deps.clock.now().toISOString()
+  return withSchool(deps.db, schoolId, async ({ tx }) => {
+    const { rows: claimed } = await tx.execute(sql`
+      UPDATE fee_reminder_runs SET dispatched_at = ${at}::timestamptz, settled_at = ${at}::timestamptz
+       WHERE id = ${runId}::uuid AND dispatched_at IS NULL RETURNING id`)
+    if (!claimed.length) return 0
+    const { rows: gone } = await tx.execute<{
+      account_id: string
+      due_key: string
+      instalment_id: string | null
+      sent_on: string
+    }>(sql`
+      DELETE FROM fee_reminders WHERE run_id = ${runId}::uuid AND channel <> 'app'
+      RETURNING account_id, due_key, instalment_id, sent_on::text AS sent_on`)
+    if (!gone.length) return 0
+    const { rows: bells } = await tx.execute<{ dedupe_key: string }>(sql`
+      SELECT DISTINCT dedupe_key FROM notifications
+       WHERE dedupe_key = ANY(${sql.param([...new Set(gone.map((r) => bellKey(runId, r.account_id)))])}::text[])`)
+    const inApp = new Set(bells.map((b) => b.dedupe_key))
+    const kept = gone.filter((r) => inApp.has(bellKey(runId, r.account_id)))
+    if (kept.length) {
+      const values = kept.map(
+        (r) => sql`(${uuidv7()}::uuid, ${schoolId}::uuid, ${runId}::uuid, ${r.account_id}::uuid, ${r.due_key},
+                    ${r.instalment_id}::uuid, ${r.sent_on}::date, 'app', ${at}::timestamptz)`,
+      )
+      await tx.execute(sql`
+        INSERT INTO fee_reminders (id, school_id, run_id, account_id, due_key, instalment_id, sent_on, channel, created_at)
+        VALUES ${sql.join(values, sql`, `)}
+        ON CONFLICT ON CONSTRAINT fee_reminders_once_a_day DO NOTHING`)
+    }
+    return new Set(gone.filter((r) => !inApp.has(bellKey(runId, r.account_id))).map((r) => r.account_id)).size
+  })
+}
+
 export type ReminderDispatch =
   | { skipped: 'no_run' | 'already_dispatched' }
   | {
@@ -681,13 +722,17 @@ export async function dispatchReminders(
         const { rows: logged } = await tx.execute<{ recipient_hash: string | null; status: string }>(sql`
           SELECT recipient_hash, status FROM message_log
            WHERE batch_id = ${claimed.batchId}::uuid AND purpose = 'fee_reminder' AND channel <> 'push'`)
-        // Only when the log has every message that was handed over: if the gateway could not write its rows, what
-        // went is unknown, and the rows stay (never a second message on a guess).
-        if (logged.length < handedOver) return 0
-        const went = new Set(logged.filter((r) => r.status === 'delivered').map((r) => r.recipient_hash))
+        // Only a message the gateway itself held back (suppressed: the cap, test mode, a channel that is off) is known
+        // not to have gone. A failed one may have reached the provider before it timed out, and one with no row at
+        // all is unknown: their rows stay (never a second message on a guess).
         const hash = (to: string) => recipientHash(deps.recipientKey, to)
+        const rowsOf = (f: { phone: string; email: string | null }) =>
+          logged.filter((r) => r.recipient_hash === hash(f.phone) || (f.email && r.recipient_hash === hash(f.email)))
         const missed = claimed.paidFamilies
-          .filter((f) => !went.has(hash(f.phone)) && !(f.email && went.has(hash(f.email))))
+          .filter((f) => {
+            const rows = rowsOf(f)
+            return rows.length > 0 && rows.every((r) => r.status.startsWith('suppressed_'))
+          })
           .flatMap((f) => f.accountIds)
         if (!missed.length) return 0
         const { rows: bells } = await tx.execute<{ dedupe_key: string }>(sql`
@@ -719,6 +764,9 @@ export async function dispatchReminders(
       })
     } catch (error) {
       deps.log.error({ err: error, runId }, 'fee reminder record could not be reconciled with what was delivered')
+    }
+    if (unreached) {
+      deps.log.info({ runId, unreached }, 'fee reminders: families nothing reached are not kept as reminded')
     }
   }
   await withSchool(deps.db, schoolId, ({ tx }) =>

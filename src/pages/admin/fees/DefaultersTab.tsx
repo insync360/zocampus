@@ -431,7 +431,7 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
             {e.notReached > 0 && (
               <p className="text-sm text-ink2">
                 {e.notReached} paid {e.notReached === 1 ? 'message' : 'messages'} will not go by WhatsApp or SMS (the monthly messaging cap, the school's test
-                mode, or a channel that isn't set up). Those families still get the reminder in the app.
+                mode, or a channel that isn't set up). A family with the app still gets it there; one without is not marked as reminded.
               </p>
             )}
             {sample && e.accounts > 0 && (

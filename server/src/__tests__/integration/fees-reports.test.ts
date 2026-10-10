@@ -1322,6 +1322,55 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
     expect(retry.body).toMatchObject({ accounts: 1, paidFamilies: 1 })
     await setMessaging([])
   })
+
+  it('a message the provider may have taken (a failure, not a hold) keeps the family as reminded', async () => {
+    at('2026-10-16')
+    await setMessaging(['whatsapp'], 1_000_000)
+    const failing: ReminderDeps = {
+      ...pricedDeps([]),
+      gateway: new MessageGateway({
+        db: p.h.appDb,
+        transport: pricedTransport(0, []),
+        channelTransports: {
+          whatsapp: {
+            live: false,
+            quotePaise: () => 25,
+            transmit: async () => {
+              throw new Error('provider timed out')
+            },
+          },
+        },
+        log: p.h.runtime.deps.log,
+        now: () => p.h.runtime.clock.now(),
+        recipientKey: p.h.runtime.deps.messaging.recipientKey,
+      }),
+    }
+    const { run } = await withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      sendReminders(
+        scope,
+        { enqueue: recordingEnqueue([]) },
+        {
+          studentIds: [students.bharat],
+          paid: true,
+          today: '2026-10-16',
+          now: p.h.runtime.clock.now(),
+          actor: { userId: null, name: 'Reports Test' },
+          estimatedPaise: 0,
+        },
+      ),
+    )
+    const result = await dispatchReminders(failing, p.h.a.id, run.id!)
+    expect(result).toMatchObject({ messages: 1, delivered: 0, unreached: 0 })
+    expect((await logged()).at(-1)).toMatchObject({ channel: 'whatsapp', status: 'failed' })
+    // The rows stay (never a second message on a guess): a second send today sends nothing.
+    expect(await reminders('2026-10-16')).toHaveLength(3)
+    const again = await post<ApiReminderRun>('accountant', '/fees/reminders', {
+      studentIds: [students.bharat],
+      paid: true,
+    })
+    expect(again.body).toMatchObject({ accounts: 0, skipped: { already_today: 1 } })
+    await setMessaging([])
+  })
 })
 
 describe('school B', { timeout: 30_000 }, () => {

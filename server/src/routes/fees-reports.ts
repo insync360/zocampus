@@ -35,7 +35,13 @@ import { findUserById } from '../auth/users'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import { listDefaulters, outstandingReport } from '../fees/defaulters'
 import { planExport, type Transaction } from '../fees/exports'
-import { dispatchReminders, estimateReminders, sendReminders, type ReminderDeps } from '../fees/reminders'
+import {
+  abandonPaidReminders,
+  dispatchReminders,
+  estimateReminders,
+  sendReminders,
+  type ReminderDeps,
+} from '../fees/reminders'
 import {
   cancelledReport,
   chequeReport,
@@ -191,6 +197,8 @@ export function feeReportRoutes() {
           await dispatchReminders(reminderDeps(c), schoolId, run.id)
         } catch (error) {
           c.var.log.error({ err: error, runId: run.id }, 'fee reminder dispatch failed (the reminders are in the app)')
+          // Nothing will try again: the record must not say a paid message went.
+          await abandonPaidReminders(reminderDeps(c), schoolId, run.id).catch(() => undefined)
         }
       }
       return c.json(run, 201)
