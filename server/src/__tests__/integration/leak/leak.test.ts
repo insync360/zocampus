@@ -198,7 +198,65 @@ describe('the leak suite', { timeout: 30_000 }, () => {
   })
 
   it('treats only the reviewed tables as having a school_id but no school data', () => {
-    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual(['idempotency_keys', 'sessions', 'otp_challenges', 'platform_audit'])
+    expect(Object.keys(NOT_SCHOOL_TABLES)).toEqual([
+      'idempotency_keys',
+      'sessions',
+      'otp_challenges',
+      'platform_audit',
+      'usage_daily',
+    ])
+  })
+
+  it("the platform's usage tables (0030) are out of every school's reach: no grant, no policy, no function", async () => {
+    // Rows about both schools, so a SELECT that leaked would have something to show.
+    await db.pool.query(
+      `INSERT INTO usage_daily (school_id, day, sms_messages, sms_cost_paise, sms_billed_paise, computed_at)
+       SELECT id, DATE '2026-10-01', 3, 75, 90, now() FROM schools WHERE id IN ($1, $2)
+       ON CONFLICT DO NOTHING`,
+      [ctx.schoolA, ctx.schoolB],
+    )
+    const tables = ['usage_daily', 'platform_costs', 'usage_months']
+    const { rows: grants } = await db.pool.query<{ t: string; privilege: string }>(
+      `SELECT t, privilege FROM unnest($1::text[]) AS t, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) AS privilege
+        WHERE has_table_privilege('app_user', $2 || '.' || t, privilege)
+           OR has_any_column_privilege('app_user', $2 || '.' || t, CASE privilege WHEN 'DELETE' THEN 'SELECT' WHEN 'TRUNCATE' THEN 'SELECT' ELSE privilege END)`,
+      [tables, db.schema],
+    )
+    expect(grants).toEqual([])
+    const { rows: policies } = await db.pool.query<{ tablename: string; roles: string[] }>(
+      `SELECT tablename, roles::text[] AS roles FROM pg_policies WHERE schemaname = $1 AND tablename = ANY($2::text[])`,
+      [db.schema, tables],
+    )
+    expect(policies.length).toBe(6)
+    for (const policy of policies) expect(['{platform_app}', '{migrator}']).toContain(`{${policy.roles.join(',')}}`)
+    const { rows: rls } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relrowsecurity AND c.relforcerowsecurity`,
+      [db.schema, tables],
+    )
+    expect(rls[0].n).toBe(3)
+    const { rows: functions } = await db.pool.query<{ name: string }>(
+      `SELECT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = $1 AND (p.proname LIKE 'usage\_%' OR p.proname LIKE 'platform\_costs\_%')
+          AND (has_function_privilege('app_user', p.oid, 'EXECUTE') OR p.prosecdef)`,
+      [db.schema],
+    )
+    expect(functions).toEqual([])
+
+    const appDb = createDatabase(db.appPool)
+    for (const table of tables) {
+      const t = sql.identifier(table)
+      for (const statement of [sql`SELECT count(*) FROM ${t}`, sql`DELETE FROM ${t}`]) {
+        const inSchool = await withSchool(appDb, ctx.schoolA, ({ tx }) => tx.execute(statement)).catch((e: unknown) => e)
+        expect(pgCode(inSchool), table).toBe('42501')
+        expect(pgCode(await appDb.execute(statement).catch((e: unknown) => e)), table).toBe('42501')
+      }
+    }
+    // platform_app, the only reader, sees both schools.
+    const seen = await withPlatform(createPlatformDatabase(db.platformPool), (tx) =>
+      tx.execute(sql`SELECT count(DISTINCT school_id)::int AS n FROM usage_daily WHERE school_id IN (${ctx.schoolA}, ${ctx.schoolB})`),
+    )
+    expect(seen.rows[0]!.n).toBe(2)
   })
 
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {
