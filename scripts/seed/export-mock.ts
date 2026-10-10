@@ -48,6 +48,8 @@ import {
   syllabusPlans as fixturePlans,
 } from '@/mock/data/academics'
 import { examPublishedOn } from '@/mock/data/staffMarks'
+import { coScholasticGrades, termRemarks } from '@/mock/data/reportCards'
+import { TEACHING } from '@/mock/data/staff'
 import { homeworkSeenBy } from '@/mock/data/staffClass'
 import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendanceConsole'
 import type { AttendanceStatus } from '@/mock/types'
@@ -332,13 +334,20 @@ export function buildSyllabusPlans() {
 
 // ── Exams and marks (Prompt 25) ─────────────────────────────────────────────────────────────────────────────────────
 
+/** When the Mid-term's finished papers were submitted: the afternoon before the demo's fixed day. */
+const MID_TERM_SUBMITTED_AT = '2026-09-09T16:30'
+
 /**
  * The mock's three exams, each paper (section × subject) with the marks entered: the June Class Test (out of 20) and
- * Unit Test 1 (out of 25), published on their mock dates with every mark in, and the Mid-term in marks entry, where
- * every paper is still a draft (the mock starts with no submissions): Maths is complete for 6-B and entered up to roll
- * 32 for 10-A ("32 of 40 entered"), blank for 9-B and 8-A, and Social Science is blank everywhere.
+ * Unit Test 1 (out of 25), published on their mock dates with every mark in, and the Mid-term in marks entry: Maths is
+ * complete for 6-B and entered up to roll 32 for 10-A ("32 of 40 entered"), blank for 9-B and 8-A, and Social Science
+ * is blank everywhere. The mock's exam cell counts a paper with every mark in as submitted (17 of the Mid-term's 24);
+ * the API approves only what a teacher submitted (Prompt 26), so those 17 are seeded as submitted by the teacher who
+ * takes the class-subject, and the exam cell still opens at 17 of 24. Priya's 10-A Maths stays a draft for her to finish.
  */
 export function buildExams() {
+  const classSize = new Map<string, number>()
+  for (const s of students) classSize.set(s.sectionId, (classSize.get(s.sectionId) ?? 0) + 1)
   const byPaper = new Map<string, { studentKey: string; marks: number | null; absent: boolean }[]>()
   const sectionOf = new Map(students.map((s) => [s.id, s.sectionId]))
   const rollOf = new Map(students.map((s) => [s.id, s.rollNo]))
@@ -358,14 +367,22 @@ export function buildExams() {
     status: e.status,
     ...(e.status === 'published' && examPublishedOn[e.id] ? { publishedOn: examPublishedOn[e.id] } : {}),
     papers: e.sectionIds.flatMap((sectionKey) =>
-      e.subjects.map((p) => ({
-        sectionKey,
-        subjectKey: p.subjectId,
-        maxMarks: p.maxMarks,
-        date: p.date,
-        status: e.status === 'published' ? ('published' as const) : ('draft' as const),
-        marks: byPaper.get(`${e.id}|${sectionKey}|${p.subjectId}`) ?? [],
-      })),
+      e.subjects.map((p) => {
+        const marks = byPaper.get(`${e.id}|${sectionKey}|${p.subjectId}`) ?? []
+        const complete = marks.length > 0 && marks.length === classSize.get(sectionKey)
+        const teacher = TEACHING[sectionKey]?.[p.subjectId]
+        const submitted = e.status === 'marks_entry' && complete && Boolean(teacher)
+        return {
+          sectionKey,
+          subjectKey: p.subjectId,
+          maxMarks: p.maxMarks,
+          date: p.date,
+          status:
+            e.status === 'published' ? ('published' as const) : submitted ? ('submitted' as const) : ('draft' as const),
+          ...(submitted ? { submittedByKey: teacher, submittedAt: MID_TERM_SUBMITTED_AT } : {}),
+          marks,
+        }
+      }),
     ),
   }))
 }
@@ -665,6 +682,13 @@ export function buildAarambh() {
     syllabusPlans: buildSyllabusPlans(),
     // Exams and marks (Prompt 25).
     exams: buildExams(),
+    // Report cards (Prompt 26): each student's co-scholastic grades and the class teacher's term remark, as the mock's
+    // report card prints them.
+    reportCardNotes: students.map((s) => ({
+      studentKey: s.id,
+      remark: termRemarks[s.id] ?? `${s.firstName} has made steady progress this term.`,
+      coScholastic: coScholasticGrades[s.id] ?? [],
+    })),
     // Messages, queries and the PTM (Prompt 23): the four threads (two waiting on Priya), Q-1021 and Q-1024 with the
     // team each is with, and the 12 Sep PTM with the slots other families took (10:30 is free with Priya).
     messageThreads: messageThreads.map((t) => ({

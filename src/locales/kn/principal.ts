@@ -73,6 +73,10 @@ const kn: Translation<typeof en> = {
   'waiting.marksPublished': 'ಅಂಕಗಳನ್ನು ಪ್ರಕಟಿಸಲಾಗಿದೆ',
   'waiting.marksPublishedDesc': '{exam} · ಪೋಷಕರು ಈಗ ಫಲಿತಾಂಶ ನೋಡಬಹುದು',
   'waiting.sentBackToTeachers': 'ಶಿಕ್ಷಕರಿಗೆ ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ',
+  // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
+  'waiting.failed': 'ಇದು ಆಗಲಿಲ್ಲ',
+  'waiting.publishConfirm.title': '{exam} ಫಲಿತಾಂಶಗಳನ್ನು ಪ್ರಕಟಿಸಬೇಕೆ?',
+  'waiting.publishConfirm.desc': 'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ಅಂಕಗಳನ್ನು ನೋಡುತ್ತಾರೆ, ರಿಪೋರ್ಟ್ ಕಾರ್ಡ್‌ಗಳು ಈಗಿರುವಂತೆಯೇ ಅಂತಿಮವಾಗುತ್ತವೆ, ನಂತರ ಯಾವ ಶಿಕ್ಷಕರೂ ಅಂಕ ಬದಲಿಸಲು ಆಗುವುದಿಲ್ಲ. ಇದನ್ನು ಹಿಂಪಡೆಯಲು ಆಗುವುದಿಲ್ಲ.',
 
   // Send circular panel
   'circular.title': 'ಸುತ್ತೋಲೆ ಕಳುಹಿಸಿ',

@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button'
 import { ApplyLeavePanel } from '@/components/parent/ApplyLeavePanel'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildHomeworkLoader } from '@/data/learning/loaders'
+import { useStudentResultsLoader } from '@/data/exams/results-loaders'
 import { combineLoaders } from '@/data/loader'
 import { useCalendarLoader, useInboxLoader } from '@/data/comms/loaders'
 import { useCommsActions } from '@/data/comms/actions'
@@ -88,6 +89,8 @@ export default function ParentHomePage() {
   // child's fee account (the fees tile and the pay button) from the ledger. Prompt 22: the latest circular and the
   // week strip's events. Prompt 24: the latest homework.
   const childId = useSelectedChildId()
+  // Prompt 26: the child's latest published marks (not a gate: the tile fills in when they arrive).
+  useStudentResultsLoader(childId)
   const loader = combineLoaders(
     useChildAttendanceLoader(childId),
     useChildFeeAccountLoader(childId),

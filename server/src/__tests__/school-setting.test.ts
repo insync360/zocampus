@@ -69,6 +69,47 @@ describe('app.actor_id and app.actor_role', () => {
 const SETS_PURGE =
   /\bSET\s+(SESSION\s+|LOCAL\s+)?"?app"?\s*\.\s*"?ledger_purge\b|set_config\(\s*['"]app\.ledger_purge['"]/i
 
+// The exam records' bypass and the moderation context (migration 0026). app.exam_purge lets a transaction delete a
+// demo, training or draft school's published marks, moderation trail and report cards: only the seed's reset sets it
+// (reset_training_sandbox sets it inside the database). app.marks_moderation lets a transaction change a locked
+// paper's marks, each change recorded with it: only the moderation write sets it.
+const setsSetting = (name: string) =>
+  new RegExp(
+    String.raw`\bSET\s+(SESSION\s+|LOCAL\s+)?"?app"?\s*\.\s*"?${name}\b|set_config\(\s*['"]app\.${name}['"]`,
+    'i',
+  )
+
+describe('app.exam_purge and app.marks_moderation', () => {
+  const filesSetting = (name: string) =>
+    sourceFiles(SRC)
+      .map((file) => relative(SRC, file).split(sep).join('/'))
+      .filter((file) => setsSetting(name).test(readFileSync(join(SRC, file), 'utf8')))
+  const callsOf = (source: string, name: string) =>
+    source.match(new RegExp(String.raw`set_config\('app\.${name}'[^)]*\)`, 'g')) ?? []
+
+  it('the scan catches setting them', () => {
+    expect(setsSetting('exam_purge').test("SELECT set_config('app.exam_purge', ${schoolId}, true)")).toBe(true)
+    expect(setsSetting('marks_moderation').test('SET LOCAL app.marks_moderation = x')).toBe(true)
+    expect(setsSetting('exam_purge').test("current_setting('app.exam_purge', true)")).toBe(false)
+  })
+
+  it('app.exam_purge is set only by the seed’s reset, for the transaction only, and cleared after', () => {
+    expect(filesSetting('exam_purge')).toEqual(['db/seed/load.ts'])
+    const load = readFileSync(join(SRC, 'db/seed/load.ts'), 'utf8')
+    expect(callsOf(load, 'exam_purge')).toHaveLength(2)
+    for (const call of callsOf(load, 'exam_purge')) expect(call.endsWith(', true)')).toBe(true)
+    expect(load).toContain("set_config('app.exam_purge', '', true)")
+  })
+
+  it('app.marks_moderation is set only by the moderation write, for the transaction only, and cleared after', () => {
+    expect(filesSetting('marks_moderation')).toEqual(['exams/moderation.ts'])
+    const source = readFileSync(join(SRC, 'exams/moderation.ts'), 'utf8')
+    expect(callsOf(source, 'marks_moderation')).toHaveLength(2)
+    for (const call of callsOf(source, 'marks_moderation')) expect(call.endsWith(', true)')).toBe(true)
+    expect(source).toContain("set_config('app.marks_moderation', '', true)")
+  })
+})
+
 describe('app.ledger_purge', () => {
   it('the scan catches setting it', () => {
     expect(SETS_PURGE.test("SELECT set_config('app.ledger_purge', ${schoolId}, true)")).toBe(true)

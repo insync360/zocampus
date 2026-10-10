@@ -7,6 +7,7 @@ import { LoadGate } from '@/data/LoadGate'
 import { useStudentProfileLoader } from '@/data/people/loaders'
 import { combineLoaders } from '@/data/loader'
 import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
+import { useStudentResultsLoader } from '@/data/exams/results-loaders'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { Avatar, EmptyState, PageHeader, SidePanel, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -37,6 +38,8 @@ export default function StudentProfile() {
   const profile = useStudentProfileLoader(id)
   // Prompt 14: the student's days and leave requests from the API, once the profile has placed the student.
   const loader = combineLoaders(profile, useChildAttendanceLoader(id, profile.status === 'success'))
+  // Prompt 26: the student's published results (not a gate: the Academics tab fills in when they arrive).
+  useStudentResultsLoader(id, profile.status === 'success')
   return (
     <LoadGate loader={loader}>
       <StudentProfileScreen id={id} />

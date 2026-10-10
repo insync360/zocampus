@@ -117,6 +117,10 @@ const KNOWN_SCHOOL_TABLES = [
   'late_fee_rules',
   'fee_refunds',
   'fee_refund_decisions',
+  // Prompt 26: the moderation trail, report-card notes and the frozen report cards.
+  'mark_moderations',
+  'report_card_notes',
+  'report_cards',
   // Prompt 20: fee reminders.
   'fee_reminder_runs',
   'fee_reminders',

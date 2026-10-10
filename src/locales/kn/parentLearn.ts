@@ -69,6 +69,10 @@ const kn: Translation<typeof en> = {
   'marks.classAverage': 'ತರಗತಿ ಸರಾಸರಿ',
   'marks.compared': 'ತರಗತಿಯೊಂದಿಗೆ ಹೋಲಿಕೆ',
   'marks.rank': '{of} ರಲ್ಲಿ {rank}ನೇ ಸ್ಥಾನ',
+  // Prompt 26: the rank is among the students ranked (marks in every paper); the class size is said beside it, so
+  // nobody reads the number ranked as the size of the class.
+  'marks.rankRanked': 'ಸ್ಥಾನ {rank} · ಸ್ಥಾನ ಪಡೆದ ವಿದ್ಯಾರ್ಥಿಗಳು {of} · ತರಗತಿಯಲ್ಲಿ {size}',
+  'marks.rankOfRanked': 'ಸ್ಥಾನ {rank} · ಸ್ಥಾನ ಪಡೆದ ವಿದ್ಯಾರ್ಥಿಗಳು {of}',
   'marks.rankUnavailable': 'ಸ್ಥಾನ ಲಭ್ಯವಿಲ್ಲ',
   'marks.rankUnavailableAbsent': {
     one: 'ಸ್ಥಾನ ಲಭ್ಯವಿಲ್ಲ · {count} ಪತ್ರಿಕೆಗೆ ಗೈರು',
@@ -83,6 +87,8 @@ const kn: Translation<typeof en> = {
   'marks.compare.ariaAvg': '{name} {value}%, ತರಗತಿ ಸರಾಸರಿ {avg}%',
   'marks.compare.pts': '{diff} ಅಂಕ',
   'marks.legend': 'ಸೂಚಿ',
+  // Prompt 26: opens the child's report card for the chosen exam (the school's printed card).
+  'marks.reportCard': 'ರಿಪೋರ್ಟ್ ಕಾರ್ಡ್',
 
   'reports.empty.title': 'ಇನ್ನೂ ಯಾವುದೇ ವರದಿ ಇಲ್ಲ',
   'reports.empty.description': 'ತರಗತಿ ಶಿಕ್ಷಕರು ಪ್ರಕಟಿಸಿದಾಗ ಮಾಸಿಕ ಪ್ರಗತಿ ವರದಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',

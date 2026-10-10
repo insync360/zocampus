@@ -54,12 +54,28 @@ describe('the demo school’s exams', () => {
       expect(paper('ex-mid', s, 'sub-sst').marks).toHaveLength(0)
   })
 
-  it('the exam cell opens the Mid-term at 17 of 24 papers submitted (every paper still a draft)', () => {
+  it('the exam cell opens the Mid-term at 17 of 24 papers submitted, each by the teacher who takes it', () => {
     const mid = exam('ex-mid')
-    expect(mid.papers.every((p) => p.status === 'draft')).toBe(true)
     const stages = mid.papers.map((p) => paperStage('marks_entry', p.status, p.marks.length, classSize(p.sectionKey)))
     expect(stages.filter((s) => s === 'submitted')).toHaveLength(17)
     expect(stages.filter((s) => s === 'draft')).toHaveLength(1)
     expect(stages.filter((s) => s === 'not_started')).toHaveLength(6)
+    // Only a paper with every mark in is submitted (Prompt 26: the exam cell approves what a teacher submitted).
+    for (const p of mid.papers) {
+      const complete = p.marks.length === classSize(p.sectionKey)
+      expect(p.status, `${p.sectionKey} ${p.subjectKey}`).toBe(complete ? 'submitted' : 'draft')
+      expect(Boolean(p.submittedByKey && p.submittedAt)).toBe(complete)
+      if (p.submittedByKey) expect(seed.staff.some((s) => s.key === p.submittedByKey)).toBe(true)
+    }
+    // Priya's own papers are still hers to finish: 10-A Maths is the draft, 9-B and 8-A Maths are blank.
+    expect(paper('ex-mid', 'sec-10a', 'sub-mat').status).toBe('draft')
+    expect(mid.papers.some((p) => p.submittedByKey === 'stf-priya')).toBe(false)
+  })
+
+  it('every student has a term remark and co-scholastic grades for the report card', () => {
+    expect(seed.reportCardNotes).toHaveLength(seed.students.length)
+    const rahul = seed.reportCardNotes.find((n) => n.studentKey === 'stu-rahul')!
+    expect(rahul.coScholastic).toEqual(['A', 'B', 'A', 'A'])
+    expect(rahul.remark).toMatch(/^Rahul has shown consistent improvement/)
   })
 })

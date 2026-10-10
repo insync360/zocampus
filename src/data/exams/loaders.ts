@@ -70,7 +70,7 @@ export async function loadExams(api: ExamsApi = examsApi): Promise<number> {
   }
   const { exams, papers, meta, m } = ingestExamList(list)
   cache().ingestExams(
-    { exams, meta, papers, sections: m.sections, subjects: m.subjects, gradingScheme: list.gradingScheme, today: list.today },
+    { exams, meta, papers, sections: m.sections, subjects: m.subjects, staffNames: m.staffNames, gradingScheme: list.gradingScheme, today: list.today },
     m.ids,
   )
   return exams.length
@@ -80,7 +80,7 @@ export async function loadExams(api: ExamsApi = examsApi): Promise<number> {
 export function ingestPaperMarks(body: PaperMarks, cache = useExamsCache.getState()) {
   const m = examIdMapFor(body.refs)
   const result = paperMarksFrom(body, m)
-  cache.ingestPaper({ ...result, sections: m.sections, subjects: m.subjects, gradingScheme: body.gradingScheme }, m.ids)
+  cache.ingestPaper({ ...result, sections: m.sections, subjects: m.subjects, staffNames: m.staffNames, gradingScheme: body.gradingScheme }, m.ids)
   return result
 }
 

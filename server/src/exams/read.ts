@@ -5,10 +5,12 @@ import { sql } from 'drizzle-orm'
 import type {
   ApiExam,
   ApiMark,
+  ApiMarkModeration,
   ApiPaper,
   ApiPaperStudent,
   ExamStatus,
   GradingSchemeKey,
+  ModerationKind,
   PaperStatus,
 } from '@shared/exams'
 import { GRADING_SCHEME_KEYS } from '@shared/onboarding-catalog'
@@ -43,9 +45,18 @@ type PaperRow = {
   submitted_by: string | null
   /** A raw query's timestamptz arrives as text. */
   submitted_at: Date | string | null
+  decided_by: string | null
+  decided_by_role: 'admin' | 'principal' | null
+  decided_at: Date | string | null
+  sent_back_by: string | null
+  sent_back_at: Date | string | null
+  sent_back_reason: string | null
+  moderations: number
   entered: number
   total: number
 }
+
+const istOrNull = (at: Date | string | null) => (at ? istLocal(new Date(at)) : null)
 
 function toApiPaper(r: PaperRow): ApiPaper {
   return {
@@ -59,20 +70,45 @@ function toApiPaper(r: PaperRow): ApiPaper {
     entered: r.entered,
     total: r.total,
     submittedBy: r.submitted_by,
-    submittedAt: r.submitted_at ? istLocal(new Date(r.submitted_at)) : null,
+    submittedAt: istOrNull(r.submitted_at),
+    decidedBy: r.decided_by,
+    decidedByRole: r.decided_by_role,
+    decidedAt: istOrNull(r.decided_at),
+    sentBackBy: r.sent_back_by,
+    sentBackAt: istOrNull(r.sent_back_at),
+    sentBackReason: r.sent_back_reason,
+    moderations: r.moderations,
   }
 }
+
+/** The staff a paper names (who submitted, approved and sent it back), for the response's refs. */
+export const paperStaffIds = (p: ApiPaper): string[] =>
+  [p.submittedBy, p.decidedBy, p.sentBackBy].filter((id): id is string => Boolean(id))
 
 /** A paper's columns with its class's entered and total counts (`p` is exam_papers). */
 const PAPER_COLUMNS = sql`
   p.id, p.exam_id, p.section_id, p.subject_id, p.max_marks, p.paper_on::text AS paper_on, p.status, p.submitted_by,
-  p.submitted_at, c.entered, c.total`
+  p.submitted_at, p.decided_by, p.decided_by_role, p.decided_at, p.sent_back_by, p.sent_back_at, p.sent_back_reason,
+  (SELECT count(*)::int FROM mark_moderations mm WHERE mm.school_id = p.school_id AND mm.paper_id = p.id) AS moderations,
+  c.entered, c.total`
+// The class is the section's active students; for a published paper, the students its report cards were issued to
+// (someone who has left the section since still counts, someone who joined after doesn't), when it has cards.
 const PAPER_COUNTS = sql`
   LEFT JOIN LATERAL (
     SELECT count(*)::int AS total, count(m.student_id)::int AS entered
-      FROM enrolments en
-      LEFT JOIN marks m ON m.school_id = en.school_id AND m.paper_id = p.id AND m.student_id = en.student_id
-     WHERE en.school_id = p.school_id AND en.section_id = p.section_id AND en.status = 'active'
+      FROM (
+        SELECT rc.student_id FROM report_cards rc
+         WHERE p.status = 'published' AND rc.school_id = p.school_id AND rc.exam_id = p.exam_id
+           AND rc.section_id = p.section_id AND rc.is_current
+        UNION ALL
+        SELECT en.student_id FROM enrolments en
+         WHERE en.school_id = p.school_id AND en.section_id = p.section_id AND en.status = 'active'
+           AND NOT (p.status = 'published' AND EXISTS (
+                 SELECT 1 FROM report_cards rc2
+                  WHERE rc2.school_id = p.school_id AND rc2.exam_id = p.exam_id AND rc2.section_id = p.section_id
+                    AND rc2.is_current))
+      ) cls
+      LEFT JOIN marks m ON m.school_id = p.school_id AND m.paper_id = p.id AND m.student_id = cls.student_id
   ) c ON true`
 
 type ExamRow = {
@@ -137,17 +173,40 @@ export interface PaperWithExam {
   exam: Omit<ApiExam, 'papers'>
 }
 
-/** One paper with its exam (any year: a link to last year's paper still opens), or null. `lock` takes it FOR UPDATE. */
+/**
+ * How a write holds a paper's exam while it works. Every write takes the exam first, then the paper FOR UPDATE, so no
+ * two can deadlock: 'share' for a write that leaves every status alone (saving a draft, a moderation edit), 'update'
+ * for one that may move the paper's or the exam's status (submit, send back, approve, reopen, publish), which then
+ * run one at a time per exam and can settle the exam's own status from all of its papers.
+ */
+export type ExamLock = 'share' | 'update'
+
+/** Takes the exam's row lock (see ExamLock). False when there is no such exam. */
+export async function lockExam({ tx }: SchoolScope, examId: string, mode: ExamLock): Promise<boolean> {
+  const { rows } = await tx.execute(
+    mode === 'update'
+      ? sql`SELECT 1 FROM exams WHERE id = ${examId} FOR UPDATE`
+      : sql`SELECT 1 FROM exams WHERE id = ${examId} FOR SHARE`,
+  )
+  return rows.length > 0
+}
+
+/**
+ * One paper with its exam (any year: a link to last year's paper still opens), or null. `lock`: its exam first (see
+ * ExamLock; true is 'share'), then the paper FOR UPDATE.
+ */
 export async function findPaper(
-  { tx }: SchoolScope,
+  scope: SchoolScope,
   id: string,
-  options: { lock?: boolean } = {},
+  options: { lock?: boolean | ExamLock } = {},
 ): Promise<PaperWithExam | null> {
-  // Locked first (the paper FOR UPDATE, its exam FOR SHARE: a status change waits), then counted.
+  const { tx } = scope
+  // Locked first, then counted.
   if (options.lock) {
-    await tx.execute(sql`
-      SELECT 1 FROM exam_papers p JOIN exams e ON e.school_id = p.school_id AND e.id = p.exam_id
-       WHERE p.id = ${id} FOR UPDATE OF p FOR SHARE OF e`)
+    const { rows: own } = await tx.execute<{ exam_id: string }>(sql`SELECT exam_id FROM exam_papers WHERE id = ${id}`)
+    if (!own[0]) return null
+    await lockExam(scope, own[0].exam_id, options.lock === true ? 'share' : options.lock)
+    await tx.execute(sql`SELECT 1 FROM exam_papers WHERE id = ${id} FOR UPDATE`)
   }
   const { rows } = await tx.execute<
     PaperRow & { e_id: string; name: string; term: string; exam_status: ExamStatus; published_on: string | null }
@@ -197,4 +256,52 @@ export async function paperMarks({ tx }: SchoolScope, paperId: string): Promise<
     marks: r.marks === null ? null : Number(r.marks),
     absent: r.absent,
   }))
+}
+
+/** The exam cell's changes to a paper's marks outside marks entry (the trail), oldest first. */
+export async function paperModerations({ tx }: SchoolScope, paperId: string): Promise<ApiMarkModeration[]> {
+  const { rows } = await tx.execute<{
+    id: string
+    student_id: string
+    kind: ModerationKind
+    had_mark: boolean
+    old_marks: string | null
+    old_absent: boolean | null
+    new_marks: string | null
+    new_absent: boolean
+    reason: string
+    by_staff: string | null
+    at: Date | string
+  }>(sql`
+    SELECT id, student_id, kind, had_mark, old_marks, old_absent, new_marks, new_absent, reason, by_staff, at
+      FROM mark_moderations WHERE paper_id = ${paperId} ORDER BY seq`)
+  return rows.map((r) => ({
+    id: r.id,
+    studentId: r.student_id,
+    kind: r.kind,
+    oldMarks: r.old_marks === null ? null : Number(r.old_marks),
+    oldAbsent: r.old_absent ?? false,
+    newMarks: r.new_marks === null ? null : Number(r.new_marks),
+    newAbsent: r.new_absent,
+    reason: r.reason,
+    byStaffId: r.by_staff,
+    at: istLocal(new Date(r.at)),
+  }))
+}
+
+/** An exam's papers with their counts, by id (the order every multi-paper write locks them in). */
+export async function examPapers({ tx }: SchoolScope, examId: string, lock = false): Promise<ApiPaper[]> {
+  if (lock) await tx.execute(sql`SELECT 1 FROM exam_papers WHERE exam_id = ${examId} ORDER BY id FOR UPDATE`)
+  const { rows } = await tx.execute<PaperRow>(sql`
+    SELECT ${PAPER_COLUMNS} FROM exam_papers p ${PAPER_COUNTS} WHERE p.exam_id = ${examId} ORDER BY p.id`)
+  return rows.map(toApiPaper)
+}
+
+/** An exam by id (any year), or null. */
+export async function findExam({ tx }: SchoolScope, examId: string): Promise<Omit<ApiExam, 'papers'> | null> {
+  const { rows } = await tx.execute<ExamRow>(
+    sql`SELECT id, name, term, status, published_on::text AS published_on FROM exams WHERE id = ${examId}`,
+  )
+  const e = rows[0]
+  return e ? { id: e.id, name: e.name, term: e.term, status: e.status, publishedOn: e.published_on } : null
 }

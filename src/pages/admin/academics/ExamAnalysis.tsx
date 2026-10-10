@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { cbseGrade } from '@/lib/grades'
+import { GRADING_SCHEMES } from '@shared/onboarding-catalog'
+import { gradeOfPct as cbseGrade, gradingScheme } from '@/data/exams/grading'
 import { getExamAnalytics, getExamScores, getPreviousPublishedExam, sectionLabel, subjectShort, type Exam, type ExamScore } from '@/mock'
 import { Avatar, DataTable, EmptyState, SectionCard, StatTileLight, StatusPill, type Column } from '@/components/app'
 import { gradeVariant, round1 } from '@/pages/staff/marks/grading'
@@ -8,16 +9,16 @@ import { gradeVariant, round1 } from '@/pages/staff/marks/grading'
 /** Percentage points lost since the last exam that count as a drop. */
 const DROP = 10
 
-const BANDS = [
-  { grade: 'E', range: 'below 33' },
-  { grade: 'D', range: '33–40' },
-  { grade: 'C2', range: '41–50' },
-  { grade: 'C1', range: '51–60' },
-  { grade: 'B2', range: '61–70' },
-  { grade: 'B1', range: '71–80' },
-  { grade: 'A2', range: '81–90' },
-  { grade: 'A1', range: '91–100' },
-]
+/**
+ * The school's grade bands, lowest first, each with its range: for CBSE "E below 33" up to "A1 91–100". A signed-in
+ * session follows the school's grading scheme (Prompt 8); the mock school is CBSE.
+ */
+function gradeBands() {
+  const bands = GRADING_SCHEMES[gradingScheme()].bands
+  return bands
+    .map((b, i) => ({ grade: b.grade, minPct: b.minPct, range: b.minPct === 0 ? `below ${bands[i - 1]?.minPct ?? 100}` : `${b.minPct}–${i === 0 ? 100 : bands[i - 1].minPct - 1}` }))
+    .reverse()
+}
 
 type Scored = ExamScore & { pct: number }
 type Dropped = Scored & { before: number; change: number }
@@ -34,6 +35,8 @@ export function ExamAnalysis({ exam }: { exam: Exam }) {
   const prevScores = prev ? new Map(getExamScores(prev.id).map((s) => [s.studentId, s])) : undefined
 
   const subjectData = (analytics?.bySubject ?? []).map((s) => ({ name: subjectShort(s.subjectId), value: s.avgPct == null ? null : round1(s.avgPct) }))
+  const BANDS = gradeBands()
+  const topBand = BANDS[BANDS.length - 1]
   const distribution = BANDS.map((b) => ({ name: b.grade, range: b.range, value: withPct.filter((s) => cbseGrade(s.pct) === b.grade).length }))
   const top = [...complete].sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name)).slice(0, 10)
   const rankOf = new Map(top.map((s, i) => [s.studentId, i + 1]))
@@ -47,7 +50,7 @@ export function ExamAnalysis({ exam }: { exam: Exam }) {
         })
         .sort((a, b) => a.change - b.change)
     : []
-  const a1 = distribution.find((d) => d.name === 'A1')?.value ?? 0
+  const a1 = distribution.find((d) => d.name === topBand.grade)?.value ?? 0
   const best = top[0]
 
   const studentCell = (s: ExamScore) => (
@@ -99,7 +102,7 @@ export function ExamAnalysis({ exam }: { exam: Exam }) {
         <StatTileLight module="aca" label="Students with results" value={String(withPct.length)} sub={`of ${scores.length} in ${exam.sectionIds.length} classes`} />
         <StatTileLight module="aca" label="Average" value={avg == null ? '—' : `${round1(avg)}%`} sub={avg == null ? '' : `Grade ${cbseGrade(avg)}`} />
         <StatTileLight module="aca" label="Highest" value={best ? `${round1(best.pct)}%` : '—'} sub={best ? `${best.name}, ${sectionLabel(best.sectionId)}` : ''} />
-        <StatTileLight module="aca" label="A1 grades" value={String(a1)} sub="91% and above overall" />
+        <StatTileLight module="aca" label={`${topBand.grade} grades`} value={String(a1)} sub={`${topBand.minPct}% and above overall`} />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -108,7 +111,7 @@ export function ExamAnalysis({ exam }: { exam: Exam }) {
           title="Distribution"
           aside="Overall grade"
           data={distribution}
-          legend="Students by overall CBSE grade"
+          legend={`Students by overall ${gradingScheme() === 'cbse' ? 'CBSE ' : ''}grade`}
           tableHead={['Grade', 'Students']}
           rowLabel={(d) => `${d.name} (${(d as { range?: string }).range})`}
         />

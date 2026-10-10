@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFeeSummaryStatus } from '@/data/fees/reports'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { useExamsLoader } from '@/data/exams/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { useNavigate } from 'react-router-dom'
@@ -43,6 +44,8 @@ function PrincipalToday() {
   useLiveData()
   // Prompt 24: the syllabus plans behind the behind / stale alerts, without holding up the page.
   useSyllabusPlansLoader()
+  // Prompt 26: the exams and their papers, for the marks waiting for approval and the results ready to publish.
+  useExamsLoader()
   const t = useT('principal')
   const tc = useT('common')
   const navigate = useNavigate()
