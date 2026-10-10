@@ -37,12 +37,15 @@ import {
 import type { OutboundMessage } from '../messaging'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
+import { findUserById } from '../auth/users'
 import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
+import { hrActor, hrToday, lockCalendarForChange } from '../hr/common'
+import { recountLeave, staffOnFullDayLeave } from '../hr/leave'
 import { uuidArray } from '../people/common'
 import { byId } from './people-schemas'
 import { readSchool } from './students'
@@ -248,6 +251,8 @@ export function timetableRoutes() {
           day,
           period,
           subjectId,
+          // Prompt 28: a teacher on approved leave for the whole day can't cover.
+          away: await staffOnFullDayLeave(scope, date),
         })
       })
       return c.json(body)
@@ -320,16 +325,37 @@ export function timetableRoutes() {
     async (c) => {
       const input = c.req.valid('json')
       const userId = auditContextOf(c).actorId
+      const accountName = (await findUserById(c.var.deps.db, userId))?.name ?? ''
       const body = await withSchoolFor(c, async (scope) => {
         const year = await requireYear(scope)
+        // Prompt 28: the working weekdays are what staff leave is counted on, so they change under the calendar's
+        // lock (no day count is made meanwhile) and the year's leave is counted again in this transaction.
+        await lockCalendarForChange(scope)
         const { before, after } = await saveSettings(scope, year, input, userId)
+        const daysChanged = before.workingDays.join() !== after.workingDays.join()
+        const today = await hrToday(scope, c.var.deps.clock)
+        const recount = daysChanged
+          ? await recountLeave(
+              scope,
+              c.var.deps.clock,
+              // From the school's day on: the settings have no date of their own, so leave already taken stays as it
+              // was taken and debited (a past Saturday that was worked stays a day of leave).
+              { from: today, to: year.endsOn },
+              await hrActor(scope, userId, accountName),
+              { reason: 'The working days changed', keepBefore: today },
+            )
+          : { changed: 0, overdrawn: 0 }
         await audit(
           scope,
           auditContextOf(c),
           'timetable.settings_saved',
           { type: 'timetable_settings', key: year.label },
           { ...before },
-          { ...after },
+          {
+            ...after,
+            ...(recount.changed ? { leaveRecounted: recount.changed } : {}),
+            ...(recount.overdrawn ? { leaveOverdrawn: recount.overdrawn } : {}),
+          },
         )
         await completeIdempotentIn(c, scope.tx, 200, after)
         return after

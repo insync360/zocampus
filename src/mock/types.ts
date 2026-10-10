@@ -111,8 +111,7 @@ export interface Staff {
   attendancePct: number
   /** API sessions (Prompt 27): days recorded behind `attendancePct` this year; 0 = no figure ("—"). */
   attendanceDays?: number
-  /** API sessions at a real school: false until staff leave is on School OS (the balance prints "—"). */
-  leaveKnown?: boolean
+  
   leaveBalance: { CL: number; SL: number; EL: number }
   salary: { basic: number; allowances: LineItem[]; deductions: LineItem[] }
 }
@@ -334,7 +333,8 @@ export interface CalendarEvent {
   type: CalendarEventType
 }
 
-export type LeaveType = 'CL' | 'SL' | 'EL'
+/** LOP: leave without pay (no balance; payroll deducts it). */
+export type LeaveType = 'CL' | 'SL' | 'EL' | 'LOP'
 
 export interface LeaveRequest {
   id: string
@@ -343,10 +343,12 @@ export interface LeaveRequest {
   from: ISODate
   to: ISODate
   reason: string
-  status: 'pending' | 'approved' | 'rejected'
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   appliedOn: ISODate
   /** Half a day (from = to). */
   halfDay?: boolean
+  /** Working days it takes, as the API counted them (weekly offs and holidays left out). Absent in a mock session. */
+  days?: number
 }
 
 export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone'

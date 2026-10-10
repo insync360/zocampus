@@ -76,6 +76,15 @@ const hi: Translation<typeof en> = {
   'notice.feePaid': '{name} के लिए {amount} प्राप्त हुए। रसीद {receipt}',
   'notice.feePaymentFailed': '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया',
   'notice.feePaymentHeld': 'विद्यालय कार्यालय {name} के लिए {amount} के भुगतान की जाँच कर रहा है',
+  // Prompt 28: staff leave and claims, written by the server (PUSH_TEXT has the same bodies). {type} is the
+  // leave type's code (CL); never the reason.
+  'notice.leaveApproved': '{date} से आपकी {type} छुट्टी स्वीकृत हो गई',
+  'notice.leaveRejected': '{date} से आपकी {type} छुट्टी स्वीकृत नहीं हुई',
+  'notice.leaveCancelled': '{date} से आपकी {type} छुट्टी विद्यालय कार्यालय ने रद्द कर दी',
+  'notice.claim': '{name} ने {amount} का दावा जमा किया',
+  'notice.claimApproved': '{amount} का आपका दावा {number} स्वीकृत हो गया',
+  'notice.claimRejected': '{amount} का आपका दावा {number} स्वीकृत नहीं हुआ',
+  'notice.claimPaid': '{amount} के आपके दावे {number} का भुगतान हो गया',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

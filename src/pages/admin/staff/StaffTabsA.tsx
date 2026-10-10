@@ -24,9 +24,11 @@ import {
   type Staff,
   type StaffDocumentFile,
 } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData } from '@/store'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
+import { useHrActions } from '@/data/hr/actions'
+import { useCan } from '@/lib/permissions'
 import { openFetchedLink } from '@/data/openLink'
 import { newIdempotencyKey } from '@/lib/api'
 import { LoadGate } from '@/data/LoadGate'
@@ -554,14 +556,25 @@ export function ManualEntryPanel({ member, date, onClose }: { member: Staff; dat
 // ── Leave ─────────────────────────────────────────────────────────────────────
 export function StaffLeaveTab({ member }: { member: Staff }) {
   useLiveData()
-  const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
-  const balance = getLeaveBalance(member.id)
+  const { setLeaveStatus } = useHrActions()
+  // A real session: only the roles that decide leave see Approve / Reject (the API refuses the rest, and their own).
+  const mayDecide = useCan('hr.leave.decide')
+  const canDecide = useDataSource() !== 'api' || mayDecide
+  const [deciding, setDeciding] = useState(false)
+  const balance = getLeaveBalance(member.id).slice(0, 3)
   const requests = getStaffLeaveRequests(member.id)
   const pendingDays = (type: string) => requests.filter((r) => r.type === type && r.status === 'pending').reduce((d, r) => d + leaveDays(r), 0)
 
-  function decide(r: LeaveRequest, status: 'approved' | 'rejected') {
-    setLeaveStatus(r.id, status)
-    toast.success(status === 'approved' ? 'Leave approved' : 'Leave rejected', { description: `${member.name} · ${r.type} · ${dateRange(r.from, r.to)}` })
+  async function decide(r: LeaveRequest, status: 'approved' | 'rejected') {
+    setDeciding(true)
+    try {
+      await setLeaveStatus(r.id, status)
+      toast.success(status === 'approved' ? 'Leave approved' : 'Leave rejected', { description: `${member.name} · ${r.type} · ${dateRange(r.from, r.to)}` })
+    } catch (error) {
+      toast.error(status === 'approved' ? 'Leave not approved' : 'Leave not rejected', { description: actionErrorMessage(error) })
+    } finally {
+      setDeciding(false)
+    }
   }
 
   const columns: Column<LeaveRequest>[] = [
@@ -575,12 +588,12 @@ export function StaffLeaveTab({ member }: { member: Staff }) {
       header: 'Status',
       align: 'right',
       cell: (r) =>
-        r.status === 'pending' ? (
+        r.status === 'pending' && canDecide ? (
           <span className="inline-flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => decide(r, 'rejected')}>
+            <Button size="sm" variant="outline" disabled={deciding} onClick={() => void decide(r, 'rejected')}>
               Reject
             </Button>
-            <Button size="sm" onClick={() => decide(r, 'approved')}>
+            <Button size="sm" disabled={deciding} onClick={() => void decide(r, 'approved')}>
               Approve
             </Button>
           </span>
@@ -603,7 +616,7 @@ export function StaffLeaveTab({ member }: { member: Staff }) {
               module="hr"
               icon={false}
               label={`${b.name} (${b.type})`}
-              value={`${b.left}/${b.total}`}
+              value={b.known ? `${b.left}/${b.total}` : '—'}
               sub={pending ? `${daysText(pending)} waiting for approval` : 'Days left this year'}
             />
           )

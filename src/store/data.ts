@@ -10,6 +10,7 @@ import { useFeesCache } from './feesCache'
 import { useExamsCache } from './examsCache'
 import { useDashboardsCache } from './dashboardsCache'
 import { useResultsCache } from './resultsCache'
+import { useHrCache } from './hrCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -277,6 +278,8 @@ interface DataActions {
   setExamStatus: (examId: string, status: ExamStatus) => void
   addLeaveRequest: (req: Omit<LeaveRequest, 'id' | 'status' | 'appliedOn'>) => LeaveRequest
   setLeaveStatus: (id: string, status: LeaveRequest['status']) => void
+  /** The applicant withdraws a request (pending, or approved and not started). */
+  cancelLeaveRequest: (id: string) => void
   addEnquiry: (e: Omit<Enquiry, 'id'>) => Enquiry
   updateEnquiry: (id: string, patch: Partial<Enquiry>) => void
   addEnquiryNote: (id: string, text: string) => void
@@ -637,6 +640,7 @@ export const useDataStore = create<DataState>()((set, get) => ({
     return created
   },
   setLeaveStatus: (id, status) => set((s) => ({ leaveRequests: s.leaveRequests.map((l) => (l.id === id ? { ...l, status } : l)) })),
+  cancelLeaveRequest: (id) => set((s) => ({ leaveRequests: s.leaveRequests.map((l) => (l.id === id ? { ...l, status: 'cancelled' as const } : l)) })),
 
   addEnquiry: (e) => {
     const created: Enquiry = { ...e, id: newId('enq') }
@@ -1532,5 +1536,7 @@ export function useLiveData() {
   useDashboardsCache()
   // Prompt 26: results, report cards and the analysis from the API.
   useResultsCache()
+  // Prompt 28: staff leave, HR's holidays and claims from the API.
+  useHrCache()
   return useDataStore()
 }

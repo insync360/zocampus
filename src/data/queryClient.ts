@@ -14,6 +14,7 @@ import { useFeesCache } from '@/store/feesCache'
 import { useExamsCache } from '@/store/examsCache'
 import { useDashboardsCache } from '@/store/dashboardsCache'
 import { useResultsCache } from '@/store/resultsCache'
+import { useHrCache } from '@/store/hrCache'
 import { useSession } from '@/store/session'
 
 /** Retry a failed load once, but never a refusal (4xx): asking again gets the same answer. */
@@ -64,5 +65,6 @@ export function clearCachesOnSessionChange(): void {
     useExamsCache.getState().reset()
     useDashboardsCache.getState().reset()
     useResultsCache.getState().reset()
+    useHrCache.getState().reset()
   })
 }

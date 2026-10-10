@@ -17,5 +17,4 @@ export const attendanceText = (p: { attendancePct: number; attendanceDays?: numb
 /** There is a fee status to print for this student. */
 export const feeStatusKnown = (s: { feeKnown?: boolean }): boolean => s.feeKnown !== false
 
-/** There is a leave balance to print for this staff member (staff leave arrives with Prompt 28). */
-export const leaveKnown = (s: { leaveKnown?: boolean }): boolean => s.leaveKnown !== false
+

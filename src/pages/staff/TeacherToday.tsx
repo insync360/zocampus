@@ -8,7 +8,6 @@ import { EVENT_STYLE, type StatusKey } from '@/lib/design'
 import { formatDate, formatDateLong, formatDayMonth, formatTime, parseISODate } from '@/lib/format'
 import { useT, type Key } from '@/i18n'
 import {
-  getAllLeaveRequests,
   getBellSchedule,
   getCurrentPeriod,
   getLunchBreak,
@@ -32,6 +31,7 @@ import {
   subjectShort,
   learningToday,
   isStaleSyllabus,
+  getUpcomingApprovedLeave,
   type TimetableSlot,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
@@ -40,6 +40,7 @@ import { useDataSource } from '@/data/source'
 import { useTeacherStudentsLoader } from '@/data/people/loaders'
 import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { useThreadsLoader } from '@/data/threads/loaders'
+import { useMyLeaveStatus } from '@/data/hr/loaders'
 import { WaitingMessagesPanel } from './WaitingMessagesPanel'
 import { actionErrorMessage } from '@/data/people/actions'
 import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
@@ -85,6 +86,8 @@ export default function TeacherToday() {
   const NOW_TIME = schoolNowTime()
   const bellSchedule = getBellSchedule()
   const lunchBreak = getLunchBreak()
+  // Prompt 28: her own leave (the "leave approved" reminder), without holding up the page.
+  useMyLeaveStatus()
   const [params, setParams] = useSearchParams()
   const messagesOpen = params.get('messages') === 'open'
   const setMessagesOpen = (open: boolean) =>
@@ -181,8 +184,7 @@ export default function TeacherToday() {
       onClick: () => setMessagesOpen(true),
     })
   }
-  // Staff leave isn't on the API yet (Prompt 28): a real school has none to remind her of.
-  for (const leave of getAllLeaveRequests().filter((l) => l.staffId === teacherId && l.status === 'approved' && l.from >= attendanceToday())) {
+  for (const leave of getUpcomingApprovedLeave(teacherId)) {
     reminders.push({
       id: `leave-${leave.id}`,
       status: 'good',

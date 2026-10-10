@@ -63695,5 +63695,760 @@
         "instalment": "Term 3"
       }
     ]
-  }
+  },
+  "leaveTypes": [
+    {
+      "code": "CL",
+      "name": "Casual leave",
+      "paid": true,
+      "quotaHalfDays": 24,
+      "carryForwardMaxHalfDays": 0,
+      "sortOrder": 1
+    },
+    {
+      "code": "SL",
+      "name": "Sick leave",
+      "paid": true,
+      "quotaHalfDays": 20,
+      "carryForwardMaxHalfDays": 60,
+      "sortOrder": 2
+    },
+    {
+      "code": "EL",
+      "name": "Earned leave",
+      "paid": true,
+      "quotaHalfDays": 30,
+      "carryForwardMaxHalfDays": 90,
+      "sortOrder": 3
+    },
+    {
+      "code": "LOP",
+      "name": "Leave without pay",
+      "paid": false,
+      "carryForwardMaxHalfDays": 0,
+      "sortOrder": 9
+    }
+  ],
+  "staffLeaveBalances": [
+    {
+      "staffKey": "stf-meera",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-meera",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-meera",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-priya",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-priya",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-priya",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-venkatesh",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-venkatesh",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-venkatesh",
+      "typeCode": "EL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-deepa",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-deepa",
+      "typeCode": "SL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-deepa",
+      "typeCode": "EL",
+      "leftHalfDays": 26
+    },
+    {
+      "staffKey": "stf-mohan",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-mohan",
+      "typeCode": "SL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-mohan",
+      "typeCode": "EL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-ravi",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-ravi",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-ravi",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-farah",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-farah",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-farah",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-joseph",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-joseph",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-joseph",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-meenakshi",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-meenakshi",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-meenakshi",
+      "typeCode": "EL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-anitha",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-anitha",
+      "typeCode": "SL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-anitha",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-rebecca",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-rebecca",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-rebecca",
+      "typeCode": "EL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-sanjay",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-sanjay",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-sanjay",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-neha",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-neha",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-neha",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-rajesh",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-rajesh",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-rajesh",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-kavitha",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-kavitha",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-kavitha",
+      "typeCode": "EL",
+      "leftHalfDays": 26
+    },
+    {
+      "staffKey": "stf-abdul",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-abdul",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-abdul",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-sunita",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-sunita",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-sunita",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-pooja",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-pooja",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-pooja",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-manjunath",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-manjunath",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-manjunath",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-shwetha",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-shwetha",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-shwetha",
+      "typeCode": "EL",
+      "leftHalfDays": 24
+    },
+    {
+      "staffKey": "stf-geetha",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-geetha",
+      "typeCode": "SL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-geetha",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-arjun",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-arjun",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-arjun",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-harpreet",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-harpreet",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-harpreet",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-nandini",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-nandini",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-nandini",
+      "typeCode": "EL",
+      "leftHalfDays": 26
+    },
+    {
+      "staffKey": "stf-prakash",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-prakash",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-prakash",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-lakshmi",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-lakshmi",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-lakshmi",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-ramesh",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-ramesh",
+      "typeCode": "SL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-ramesh",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-shalini",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-shalini",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-shalini",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-kiran",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-kiran",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-kiran",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-divya",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-divya",
+      "typeCode": "SL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-divya",
+      "typeCode": "EL",
+      "leftHalfDays": 30
+    },
+    {
+      "staffKey": "stf-mahesh",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-mahesh",
+      "typeCode": "SL",
+      "leftHalfDays": 14
+    },
+    {
+      "staffKey": "stf-mahesh",
+      "typeCode": "EL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-imran",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-imran",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-imran",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-mary",
+      "typeCode": "CL",
+      "leftHalfDays": 22
+    },
+    {
+      "staffKey": "stf-mary",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-mary",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-rohit",
+      "typeCode": "CL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-rohit",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-rohit",
+      "typeCode": "EL",
+      "leftHalfDays": 28
+    },
+    {
+      "staffKey": "stf-nagaraj",
+      "typeCode": "CL",
+      "leftHalfDays": 18
+    },
+    {
+      "staffKey": "stf-nagaraj",
+      "typeCode": "SL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-nagaraj",
+      "typeCode": "EL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-basavaraj",
+      "typeCode": "CL",
+      "leftHalfDays": 16
+    },
+    {
+      "staffKey": "stf-basavaraj",
+      "typeCode": "SL",
+      "leftHalfDays": 20
+    },
+    {
+      "staffKey": "stf-basavaraj",
+      "typeCode": "EL",
+      "leftHalfDays": 26
+    }
+  ],
+  "staffLeaveRequests": [
+    {
+      "key": "lv-1",
+      "staffKey": "stf-ravi",
+      "typeCode": "SL",
+      "firstDay": "2026-09-11",
+      "lastDay": "2026-09-11",
+      "reason": "Medical appointment",
+      "status": "pending",
+      "appliedOn": "2026-09-09"
+    },
+    {
+      "key": "lv-2",
+      "staffKey": "stf-anitha",
+      "typeCode": "CL",
+      "firstDay": "2026-09-16",
+      "lastDay": "2026-09-17",
+      "reason": "Family function in Mysuru",
+      "status": "pending",
+      "appliedOn": "2026-09-10"
+    },
+    {
+      "key": "lv-3",
+      "staffKey": "stf-sanjay",
+      "typeCode": "CL",
+      "firstDay": "2026-09-10",
+      "lastDay": "2026-09-10",
+      "reason": "Personal work",
+      "status": "approved",
+      "appliedOn": "2026-09-07",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "key": "lv-4",
+      "staffKey": "stf-priya",
+      "typeCode": "CL",
+      "firstDay": "2026-08-21",
+      "lastDay": "2026-08-21",
+      "reason": "Family function",
+      "status": "approved",
+      "appliedOn": "2026-08-17",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "key": "lv-5",
+      "staffKey": "stf-rebecca",
+      "typeCode": "SL",
+      "firstDay": "2026-08-03",
+      "lastDay": "2026-08-04",
+      "reason": "Fever",
+      "status": "approved",
+      "appliedOn": "2026-08-03",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "key": "lv-6",
+      "staffKey": "stf-deepa",
+      "typeCode": "CL",
+      "firstDay": "2026-09-15",
+      "lastDay": "2026-09-15",
+      "reason": "Personal work",
+      "status": "rejected",
+      "appliedOn": "2026-09-05",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "key": "lv-7",
+      "staffKey": "stf-priya",
+      "typeCode": "CL",
+      "firstDay": "2026-09-18",
+      "lastDay": "2026-09-18",
+      "reason": "Sister's engagement",
+      "status": "approved",
+      "appliedOn": "2026-09-07",
+      "decidedByKey": "stf-meera"
+    }
+  ],
+  "staffClaims": [
+    {
+      "number": 36,
+      "staffKey": "stf-priya",
+      "type": "other",
+      "amount": 1250,
+      "expenseDate": "2026-08-29",
+      "description": "Graph paper and geometry kits for the Maths lab",
+      "receiptName": "stationery-bill.pdf",
+      "status": "approved",
+      "submittedOn": "2026-08-30",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "number": 31,
+      "staffKey": "stf-priya",
+      "type": "travel",
+      "amount": 640,
+      "expenseDate": "2026-08-22",
+      "description": "Auto fare to the inter-school maths olympiad, Jayanagar",
+      "receiptName": "auto-receipt-2208.jpg",
+      "status": "paid",
+      "submittedOn": "2026-08-23",
+      "decidedByKey": "stf-meera",
+      "payout": "payroll",
+      "payrollMonth": "2026-08",
+      "paidOn": "2026-08-31",
+      "paidByKey": "stf-shalini"
+    },
+    {
+      "number": 19,
+      "staffKey": "stf-priya",
+      "type": "other",
+      "amount": 2400,
+      "expenseDate": "2026-07-18",
+      "description": "Workshop fee: CBSE assessment training",
+      "status": "rejected",
+      "submittedOn": "2026-07-19",
+      "note": "Covered by the school's training budget",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "number": 35,
+      "staffKey": "stf-arjun",
+      "type": "other",
+      "amount": 1499,
+      "expenseDate": "2026-09-08",
+      "description": "Replacement keyboard for the computer lab",
+      "receiptName": "keyboard-invoice.pdf",
+      "status": "submitted",
+      "submittedOn": "2026-09-09"
+    },
+    {
+      "number": 34,
+      "staffKey": "stf-harpreet",
+      "type": "travel",
+      "amount": 1850,
+      "expenseDate": "2026-09-03",
+      "description": "Bus fare for the inter-school athletics meet, Mysuru",
+      "receiptName": "ksrtc-tickets.pdf",
+      "status": "submitted",
+      "submittedOn": "2026-09-05"
+    },
+    {
+      "number": 33,
+      "staffKey": "stf-mary",
+      "type": "other",
+      "amount": 960,
+      "expenseDate": "2026-09-01",
+      "description": "First-aid supplies for the sick room",
+      "receiptName": "pharmacy-bill.jpg",
+      "status": "submitted",
+      "submittedOn": "2026-09-02"
+    },
+    {
+      "number": 32,
+      "staffKey": "stf-imran",
+      "type": "travel",
+      "amount": 2300,
+      "expenseDate": "2026-08-27",
+      "description": "Diesel for Route 2 while the fuel card was blocked",
+      "receiptName": "fuel-receipt.jpg",
+      "status": "approved",
+      "submittedOn": "2026-08-28",
+      "decidedByKey": "stf-meera"
+    },
+    {
+      "number": 30,
+      "staffKey": "stf-ravi",
+      "type": "travel",
+      "amount": 540,
+      "expenseDate": "2026-08-20",
+      "description": "Auto fare for science fair judging at a partner school",
+      "receiptName": "auto-2008.jpg",
+      "status": "paid",
+      "submittedOn": "2026-08-21",
+      "decidedByKey": "stf-meera",
+      "payout": "payroll",
+      "payrollMonth": "2026-08",
+      "paidOn": "2026-08-31",
+      "paidByKey": "stf-shalini"
+    }
+  ]
 }

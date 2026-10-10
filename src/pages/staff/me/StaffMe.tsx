@@ -6,6 +6,8 @@ import { Avatar, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabPar
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
 import { useMyTimetableLoader } from '@/data/timetable/loaders'
+import { combineLoaders } from '@/data/loader'
+import { useMyHrLoader } from '@/data/hr/loaders'
 import { ClaimsTab } from './ClaimsTab'
 import { LeaveTab } from './LeaveTab'
 import { MyTimetable } from './MyTimetable'
@@ -19,8 +21,10 @@ export default function StaffMe() {
   const role = useSession((s) => s.currentRole)
   // A teacher's week comes from the API in a real session (whether to show the Timetable tab depends on it).
   const timetable = useMyTimetableLoader()
+  // Prompt 28: their own leave (balances, requests, the calendar days are counted on) and claims.
+  const hr = useMyHrLoader()
   return role === 'teacher' || role === 'staff' ? (
-    <LoadGate loader={timetable}>
+    <LoadGate loader={combineLoaders(timetable, hr)}>
       <MePage />
     </LoadGate>
   ) : (
@@ -56,7 +60,10 @@ function MePage() {
           <h2 className="text-xl font-bold text-ink">{person.name}</h2>
           <p className="text-sm text-ink2">{headline}</p>
           <p className="mt-1 text-xs text-ink3">
-            {t('profile.meta', { id: person.employeeId, designation: person.designation, date: formatDate(parseISODate(person.joiningDate), { year: true }) })}
+            {/* Someone only HR's responses named has no joining date here: the line leaves it out. */}
+            {person.joiningDate
+              ? t('profile.meta', { id: person.employeeId, designation: person.designation, date: formatDate(parseISODate(person.joiningDate), { year: true }) })
+              : t('profile.metaNoDate', { id: person.employeeId, designation: person.designation })}
           </p>
         </div>
         <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">

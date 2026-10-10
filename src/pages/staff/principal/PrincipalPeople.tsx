@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader, useSchoolLeaveLoader } from '@/data/attendance/office-loaders'
-import { allowRefused, combineLoaders } from '@/data/loader'
 import { useChildAttendanceLoader, useStaffTodayLoader } from '@/data/attendance/office-loaders'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { useStaffListLoader, useStudentsListLoader } from '@/data/people/loaders'
 import { useAdminTimetableLoader } from '@/data/timetable/loaders'
 import { useSchoolDashboardLoader, useStaffFiguresLoader, useStudentFiguresLoader } from '@/data/dashboards/loaders'
 import { useDataSource } from '@/data/source'
-import { useIsRealSchool } from '@/lib/schoolStatus'
-import { attendanceKnown, attendanceText, feeStatusKnown, leaveKnown, NO_FIGURE } from '@/lib/figures'
+
+import { attendanceKnown, attendanceText, feeStatusKnown, NO_FIGURE } from '@/lib/figures'
+import { allowRefused, combineLoaders } from '@/data/loader'
+import { useHrActions } from '@/data/hr/actions'
+import { useHrOfficeStatus } from '@/data/hr/loaders'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Check, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatNumber, formatTime, parseISODate } from '@/lib/format'
@@ -20,6 +23,7 @@ import {
   getAllStudents,
   getAttentionAlerts,
   getSchoolFigures,
+  leaveBalanceSummary,
   getSchoolRegisters,
   getStaff,
   getStaffToday,
@@ -36,7 +40,7 @@ import {
   type Staff,
   type Student,
 } from '@/mock'
-import { useDataStore, useLiveData, useSession } from '@/store'
+import { useLiveData, useSession } from '@/store'
 import { useT, type CommonKey } from '@/i18n'
 import {
   Avatar,
@@ -79,6 +83,7 @@ const REQUEST_STATUS: Record<LeaveRequest['status'], { key: CommonKey; variant: 
   pending: { key: 'status.pending', variant: 'neutral' },
   approved: { key: 'status.approved', variant: 'good' },
   rejected: { key: 'status.rejected', variant: 'bad' },
+  cancelled: { key: 'status.cancelled', variant: 'neutral' },
 }
 /** Staff attendance bands: 95+ good, 90–95 attention, below 90 action. */
 const staffVariant = (pct: number): StatusKey => (pct >= 95 ? 'good' : pct >= 90 ? 'warn' : 'bad')
@@ -368,7 +373,23 @@ function StaffTab() {
   const t = useT('principal')
   const tc = useT('common')
   const todayStatus = useTodayStatus()
-  const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
+  const { setLeaveStatus } = useHrActions()
+  // Prompt 28: every staff leave request and balance, without holding up the page.
+  useHrOfficeStatus()
+  const [deciding, setDeciding] = useState(false)
+  /** Approve or reject, then say so; a refusal (their own request, one already decided) shows the server's reason. */
+  async function decide(id: string, status: 'approved' | 'rejected', text: string) {
+    setDeciding(true)
+    try {
+      await setLeaveStatus(id, status)
+      if (status === 'approved') toast.success(t('waiting.leaveApproved'), { description: text })
+      else toast.info(t('waiting.leaveRejected'), { description: text })
+    } catch (error) {
+      toast.error(t('waiting.notSaved'), { description: actionErrorMessage(error) })
+    } finally {
+      setDeciding(false)
+    }
+  }
   const [filters, setFilters] = useState<FilterValues>({})
   const registers = getSchoolRegisters()
   const marked = registers.filter((r) => r.present != null).length
@@ -377,8 +398,7 @@ function StaffTab() {
   const pending = leaves.filter((l) => l.status === 'pending').length
   // A principal the school has taken Attendance from sees "Not shown for your role", not "0 of 0 marked".
   const attendanceHidden = getSchoolFigures().attendance.state === 'hidden'
-  // Staff leave arrives with HR (Prompt 28): a real school has no requests or balances on School OS yet.
-  const realSchool = useIsRealSchool()
+  
 
   const q = ((filters.q as string | undefined) ?? '').trim().toLowerCase()
   const rows = getAllStaff().filter(
@@ -439,15 +459,7 @@ function StaffTab() {
       id: 'leave',
       header: t('people.col.leaveBalance'),
       width: '190px',
-      cell: (s) =>
-        leaveKnown(s) ? (
-          <span className="text-ink2 tabular-nums">{`CL ${s.leaveBalance.CL} · SL ${s.leaveBalance.SL} · EL ${s.leaveBalance.EL}`}</span>
-        ) : (
-          <span className="text-ink3" title={t('people.notAvailableYet')}>
-            {NO_FIGURE}
-            <span className="sr-only"> {t('people.notAvailableYet')}</span>
-          </span>
-        ),
+      cell: (s) => <span className="text-ink2 tabular-nums">{leaveBalanceSummary(s.id)}</span>,
     },
     {
       id: 'periods',
@@ -516,20 +528,16 @@ function StaffTab() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                setLeaveStatus(l.id, 'rejected')
-                toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` })
-              }}
+              disabled={deciding}
+              onClick={() => void decide(l.id, 'rejected', `${who} · ${l.type} · ${range}`)}
             >
               <X />
               {tc('reject')}
             </Button>
             <Button
               size="sm"
-              onClick={() => {
-                setLeaveStatus(l.id, 'approved')
-                toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` })
-              }}
+              disabled={deciding}
+              onClick={() => void decide(l.id, 'approved', `${who} · ${l.type} · ${range}`)}
             >
               <Check />
               {tc('approve')}
@@ -588,7 +596,7 @@ function StaffTab() {
         }
       />
 
-      <SectionCard title={t('people.leaveRequests')} aside={realSchool ? undefined : pending ? t('people.pending', { count: pending }) : t('people.nothingPending')}>
+      <SectionCard title={t('people.leaveRequests')} aside={pending ? t('people.pending', { count: pending }) : t('people.nothingPending')}>
         <div className="p-4">
           <DataTable
             label={t('people.staffLeaveRequests')}
@@ -597,13 +605,7 @@ function StaffTab() {
             getRowId={(l) => l.id}
             controls={false}
             pageSize={8}
-            emptyState={
-              realSchool ? (
-                <EmptyState compact module="hr" title={t('people.leaveNotYetTitle')} description={t('people.leaveNotYetDesc')} />
-              ) : (
-                <EmptyState compact module="hr" title={t('people.noLeaveTitle')} description={t('people.noLeaveDesc')} />
-              )
-            }
+                        emptyState={<EmptyState compact module="hr" title={t('people.noLeaveTitle')} description={t('people.noLeaveDesc')} />}
           />
         </div>
       </SectionCard>

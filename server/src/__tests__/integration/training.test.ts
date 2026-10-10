@@ -14,6 +14,7 @@ import { idem, platformPeople, setWhitelist, staffSignIn, type PlatformPeople } 
 import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { loadFeesFixture } from './leak/fees-fixture'
+import { loadHrFixture } from './leak/hr-fixture'
 
 const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
 
@@ -279,6 +280,9 @@ describe('resetting a sandbox', () => {
     // Fees (Prompt 16): structures, a route, rules, every student's account and its ledger. The ledger is append-only;
     // a sandbox's goes wholesale under its one documented bypass.
     await loadFeesFixture(h.appDb, SANDBOX_ID)
+    // Staff leave and a claim (Prompt 28): an approved request with its day and ledger entry, and a claim. Their
+    // delete guard lets a sandbox lose them; they name staff the reset deletes.
+    await loadHrFixture(h.db.pool, SANDBOX_ID)
     const ledger = (await one('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [SANDBOX_ID]))[0].n
     expect(ledger).toBeGreaterThan(0)
     const before = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
@@ -289,6 +293,14 @@ describe('resetting a sandbox', () => {
     expect(r.body.deleted).toMatchObject({ import_batches: 1, import_rows: 1, import_records: 1 })
     expect(r.body.deleted).toMatchObject({ attendance_registers: 1, attendance_marks: 1, attendance_corrections: 1 })
     expect(r.body.deleted).toMatchObject({ section_headcounts: 1, student_leave_requests: 1, staff_attendance: 1 })
+    expect(r.body.deleted).toMatchObject({
+      staff_leave_days: 1,
+      leave_balance_entries: 1,
+      staff_leave_requests: 1,
+      staff_claims: 1,
+    })
+    // The leave types stay, like the holidays: they are structure.
+    expect((await one('SELECT count(*)::int AS n FROM leave_types WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(1)
     expect(r.body.deleted).toMatchObject({ ledger_entries: ledger, fee_accounts: before.length, route_fees: 1 })
     expect((await one('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(0)
     // That batch can never be undone afterwards: it is gone with the records it created.
@@ -412,6 +424,10 @@ describe('resetting a sandbox', () => {
       'section_headcounts', // head counts, leave and staff days go with the sections' people and staff (0015)
       'student_leave_requests',
       'staff_attendance',
+      'staff_leave_days', // staff leave and claims name the staff the reset deletes (0027): days and ledger first
+      'leave_balance_entries',
+      'staff_leave_requests',
+      'staff_claims',
       'substitutions', // the timetable names the staff the reset deletes (0012)
       'timetable_slots',
       'subject_teachers',
@@ -435,6 +451,7 @@ describe('resetting a sandbox', () => {
       'bell_periods',
       'timetable_settings', // the builder's school day stays with the structure
       'holidays',
+      'leave_types', // the school's leave types stay with the structure, like its holidays (Prompt 28)
       'message_templates',
       'calendar_events', // the school calendar stays with the structure, like its holidays (Prompt 22)
       'number_series',

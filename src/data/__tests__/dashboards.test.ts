@@ -278,8 +278,7 @@ describe('per-person figures', () => {
     const { getAllStaff } = await import('@/mock')
     const [a, b] = getAllStaff()
     expect([attendanceText(a!), attendanceText(b!)]).toEqual(['97%', '—'])
-    // Staff leave isn't on School OS yet: a real school's people have no balance to show.
-    expect([a!.leaveKnown, b!.leaveKnown]).toEqual([false, false])
+    
   })
 
   it('a load that answers after the session changed is dropped', async () => {

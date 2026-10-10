@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { ModuleKey } from '@/lib/design'
-import { formatDate, formatDateTime, formatINR, parseISODate } from '@/lib/format'
+import { formatDate, formatDateTime, parseISODate } from '@/lib/format'
 import { getAllExams, getExamsForSection, getLeaveBalance, getStaff, sectionLabel, subjectShort, TODAY_ISO, type PrincipalQueueItem, type ReimbursementClaim } from '@/mock'
 import { useDataStore } from '@/store'
+import { useHrActions } from '@/data/hr/actions'
+import { formatClaimAmount } from '@/data/hr/read'
 import { useModerationActions } from '@/data/exams/moderation-actions'
 import { cachedExamStaffName, cachedExamsToday } from '@/data/exams/read'
 import { actionErrorMessage } from '@/data/people/actions'
@@ -36,8 +38,9 @@ interface CardView {
 export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; principalId: string }) {
   const t = useT('principal')
   const tc = useT('common')
-  const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
-  const setClaimStatus = useDataStore((s) => s.setClaimStatus)
+  // Prompt 28: leave and claim decisions go through the API in a signed-in session (the server refuses a person's
+  // own request, and one already decided), and through the mock store otherwise.
+  const { setLeaveStatus, setClaimStatus } = useHrActions()
   const setExamStatus = useDataStore((s) => s.setExamStatus)
   // Prompt 26: approving or sending back a paper and publishing results go through the API in a signed-in session
   // (the server decides: someone else may have got there first), and through the mock store otherwise.
@@ -110,7 +113,9 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
         const person = getStaff(l.staffId)
         const who = person?.name ?? l.staffId
         const range = dateRange(l.from, l.to)
-        const left = getLeaveBalance(l.staffId).find((b) => b.type === l.type)?.left
+        // Only a balance that has loaded is quoted: an unknown one is left out, never shown as 0.
+        const balance = getLeaveBalance(l.staffId).find((b) => b.type === l.type)
+        const left = balance?.known ? balance.left : undefined
         return {
           who,
           module: 'hr',
@@ -122,12 +127,12 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
             .join(' · '),
           approveLabel: tc('approve'),
           rejectLabel: tc('reject'),
-          onApprove: () => {
-            setLeaveStatus(l.id, 'approved')
+          onApprove: async () => {
+            await setLeaveStatus(l.id, 'approved')
             toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` })
           },
-          onReject: () => {
-            setLeaveStatus(l.id, 'rejected')
+          onReject: async () => {
+            await setLeaveStatus(l.id, 'rejected')
             toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` })
           },
         }
@@ -140,17 +145,17 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           who,
           module: 'fin',
           chip: t('waiting.claim.chip'),
-          headline: `${formatINR(c.amount)} · ${t(CLAIM_TYPE[c.type])} · ${c.id}`,
+          headline: `${formatClaimAmount(c.amount)} · ${t(CLAIM_TYPE[c.type])} · ${c.id}`,
           detail: c.description,
           meta: `${receipt} · ${t('waiting.claim.submitted', { date: formatDate(parseISODate(c.submittedOn)) })}`,
           approveLabel: tc('approve'),
           rejectLabel: tc('reject'),
-          onApprove: () => {
-            setClaimStatus(c.id, 'approved')
-            toast.success(t('waiting.claimApproved'), { description: t('waiting.claimApprovedDesc', { who, amount: formatINR(c.amount) }) })
+          onApprove: async () => {
+            await setClaimStatus(c.id, 'approved')
+            toast.success(t('waiting.claimApproved'), { description: t('waiting.claimApprovedDesc', { who, amount: formatClaimAmount(c.amount) }) })
           },
-          onReject: () => {
-            setClaimStatus(c.id, 'rejected')
+          onReject: async () => {
+            await setClaimStatus(c.id, 'rejected')
             toast.info(t('waiting.claimRejected'), { description: `${who} · ${c.id}` })
           },
         }

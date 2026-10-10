@@ -1,5 +1,6 @@
 // The seeded schools: the demo school, Aarambh Public School (server/db/seed/aarambh.json, exported from src/mock by
 // `npm run seed:export`), and a small synthetic "Test School B", the second school for leak checks against the demo.
+import { DEFAULT_LEAVE_TYPES } from '@shared/hr'
 import { seedDataSchema, type SeedData } from './data'
 import { readAarambhJson } from './seed-files'
 import { syntheticSchool } from './synthetic'
@@ -7,7 +8,44 @@ import { syntheticSchool } from './synthetic'
 /** A real school being onboarded (Prompt 7): Draft, with its plan recorded (₹10,000 a month) and no admin yet. */
 export const TEST_SCHOOL_B: SeedData = (() => {
   const data = syntheticSchool({ key: 'test-school-b', name: 'Test School B', students: 20, lifecycleState: 'draft' })
-  return { ...data, school: { ...data.school, plan: 'monthly', monthlyPricePaise: 1_000_000 } }
+  return {
+    ...data,
+    school: { ...data.school, plan: 'monthly', monthlyPricePaise: 1_000_000 },
+    // Prompt 28, kept minimal: one leave request and one claim waiting, so the leak checks against the demo have a
+    // second school's rows to try to reach. Its leave types are the defaults (none written), its balances the quota.
+    leaveTypes: DEFAULT_LEAVE_TYPES.map((t) => ({
+      code: t.code,
+      name: t.name,
+      paid: t.paid,
+      ...(t.quotaHalfDays !== null ? { quotaHalfDays: t.quotaHalfDays } : {}),
+      carryForwardMaxHalfDays: t.carryForwardMaxHalfDays,
+      sortOrder: t.sortOrder,
+    })),
+    staffLeaveRequests: [
+      {
+        key: 'lv-b1',
+        staffKey: 'stf-t1',
+        typeCode: 'CL',
+        firstDay: '2026-09-21',
+        lastDay: '2026-09-21',
+        reason: 'Personal work',
+        status: 'pending' as const,
+        appliedOn: '2026-09-10',
+      },
+    ],
+    staffClaims: [
+      {
+        number: 1,
+        staffKey: 'stf-t2',
+        type: 'travel' as const,
+        amount: 480,
+        expenseDate: '2026-09-08',
+        description: 'Bus fare to the cluster training',
+        status: 'submitted' as const,
+        submittedOn: '2026-09-09',
+      },
+    ],
+  }
 })()
 
 /**

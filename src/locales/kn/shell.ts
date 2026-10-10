@@ -76,6 +76,15 @@ const kn: Translation<typeof en> = {
   'notice.feePaid': '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}',
   'notice.feePaymentFailed': '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ',
   'notice.feePaymentHeld': 'ಶಾಲಾ ಕಚೇರಿ {amount} ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}',
+  // Prompt 28: staff leave and claims, written by the server (PUSH_TEXT has the same bodies). {type} is the
+  // leave type's code (CL); never the reason.
+  'notice.leaveApproved': '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ',
+  'notice.leaveRejected': '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ',
+  'notice.leaveCancelled': '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆಯನ್ನು ಶಾಲಾ ಕಚೇರಿ ರದ್ದುಪಡಿಸಿದೆ',
+  'notice.claim': '{amount} ಕ್ಲೇಮ್ ಸಲ್ಲಿಸಲಾಗಿದೆ: {name}',
+  'notice.claimApproved': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದಿಸಲಾಗಿದೆ',
+  'notice.claimRejected': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದನೆಯಾಗಿಲ್ಲ',
+  'notice.claimPaid': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

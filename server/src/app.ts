@@ -43,6 +43,9 @@ import { feeCounterRoutes } from './routes/fees-counter'
 import { feeOnlineRoutes } from './routes/fees-online'
 import { paymentWebhookRoutes } from './routes/payment-webhooks'
 import { settingsGatewayRoutes } from './routes/settings-gateway'
+import { hrClaimRoutes } from './routes/hr-claims'
+import { hrHolidayRoutes } from './routes/hr-holidays'
+import { hrLeaveRoutes } from './routes/hr-leave'
 import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
@@ -184,6 +187,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', settingsGatewayRoutes())
   // Prompt 27: dashboards, reports, compliance checks and report exports (shared/dashboards.ts).
   v1.route('/', dashboardRoutes(schoolFacts))
+  // Prompt 28: staff leave, the holiday list and reimbursement claims (shared/hr.ts).
+  v1.route('/', hrLeaveRoutes())
+  v1.route('/', hrHolidayRoutes())
+  v1.route('/', hrClaimRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

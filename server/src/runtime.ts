@@ -206,6 +206,12 @@ export function createRuntime({
         handle: async ({ schoolId, notificationIds }) =>
           pushNotifications({ db, clock, gateway: messaging.gateway }, schoolId, notificationIds as string[]),
       },
+      // Staff leave and claims (Prompt 28): a request's or a decision's bell items, pushed to the staff concerned.
+      {
+        queue: 'staff-notice-push',
+        handle: async ({ schoolId, notificationIds }) =>
+          pushNotifications({ db, clock, gateway: messaging.gateway }, schoolId, notificationIds as string[]),
+      },
     ],
     schema: jobsSchema,
   })

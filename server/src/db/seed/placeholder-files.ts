@@ -1,4 +1,4 @@
-// Development only: the seed's documents (staff and student) have storage keys but no files, so downloading one gave
+// Development only: the seed's documents (staff and student, and the bills of seeded claims) have storage keys but no files, so downloading one gave
 // a dead link. With the local file store, `npm run db:seed` writes a small placeholder at each seeded key (a one-page
 // PDF, or a 1×1 PNG for images), in the layout LocalFileStore reads, and never replaces a file already there (an
 // upload made since, or a placeholder from an earlier run). On S3 environments (staging, production) it does nothing:
@@ -53,7 +53,10 @@ export async function writePlaceholderFiles(
     tx.execute<{ file_key: string; content_type: string | null }>(
       sql`SELECT file_key, content_type FROM staff_documents WHERE file_key IS NOT NULL
           UNION ALL
-          SELECT file_key, content_type FROM student_documents WHERE file_key IS NOT NULL`,
+          SELECT file_key, content_type FROM student_documents WHERE file_key IS NOT NULL
+          UNION ALL
+          -- Prompt 28: the bills of the seeded reimbursement claims.
+          SELECT receipt_key, receipt_type FROM staff_claims WHERE receipt_key IS NOT NULL`,
     ),
   )
   const store = new LocalFileStore(dir, systemClock)

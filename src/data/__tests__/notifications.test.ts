@@ -2,7 +2,7 @@
 // shape, links are only followed inside the app, the bell's text matches the push text in every language, and the
 // API client calls the right endpoints. The API client is a stub, so no server is needed.
 import { describe, expect, it } from 'vitest'
-import { PUSH_LANGUAGES, PUSH_TEXT, type NotificationEntry } from '@shared/notifications'
+import { NOTIFICATION_KEYS, PUSH_LANGUAGES, PUSH_TEXT, type NotificationEntry } from '@shared/notifications'
 import type { ApiClient } from '@/lib/api'
 import en from '@/locales/en/shell'
 import hi from '@/locales/hi/shell'
@@ -52,9 +52,12 @@ describe('server notifications in the bell', () => {
   })
 
   it('the bell and the push say the same thing, in every language', () => {
-    const shell = { en, hi, kn }
+    const shell: Record<string, Record<string, unknown>> = { en, hi, kn }
     for (const lang of PUSH_LANGUAGES) {
-      expect(shell[lang]['notice.absent'], lang).toBe(PUSH_TEXT['notice.absent'][lang].body)
+      // Every kind the server writes has its bell text (Prompt 28 added staff leave and claims), word for word.
+      for (const key of NOTIFICATION_KEYS) {
+        expect(shell[lang]![key], `${key} ${lang}`).toBe(PUSH_TEXT[key][lang].body)
+      }
     }
   })
 })

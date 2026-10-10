@@ -7,7 +7,8 @@ import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { combineLoaders } from '@/data/loader'
 import { useSchoolDashboardLoader } from '@/data/dashboards/loaders'
 import { schoolNowTime, schoolTodayDate } from '@/data/attendance/today'
-import { useIsRealSchool } from '@/lib/schoolStatus'
+
+import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
@@ -49,6 +50,8 @@ function PrincipalToday() {
   useLiveData()
   // Prompt 24: the syllabus plans behind the behind / stale alerts, without holding up the page.
   useSyllabusPlansLoader()
+  // Prompt 28: staff leave requests, balances and claims waiting for the principal, without holding up the page.
+  const hr = useHrOfficeStatus()
   // Prompt 26: the exams and their papers, for the marks waiting for approval and the results ready to publish.
   useExamsLoader()
   const t = useT('principal')
@@ -74,7 +77,7 @@ function PrincipalToday() {
 
   const firstName = user?.name.split(' ')[0] ?? ''
   const figures = getSchoolFigures()
-  const realSchool = useIsRealSchool()
+  
   // Ask AI over real data is a v1.1 module: the box shows only where the module is on (the demo school).
   const askAiOn = useSession((s) => s.activeModules.ai !== false)
   const notShown = t('fees.notShown')
@@ -221,11 +224,19 @@ function PrincipalToday() {
                   <WaitingCard key={item.id} item={item} principalId={user?.id ?? ''} />
                 ))}
               </ul>
+            ) : hr.failed ? (
+              // The leave requests and claims couldn't be read: say so, rather than "Nothing waiting".
+              <EmptyState
+                compact
+                title={t('today.waiting.failedTitle')}
+                description={t('today.waiting.failedDesc')}
+                action={{ label: tc('retry'), onClick: hr.retry }}
+              />
             ) : (
               <EmptyState
                 compact
                 title={t('today.waiting.emptyTitle')}
-                description={realSchool ? t('today.waiting.notYetDesc') : t('today.waiting.emptyDesc')}
+                description={t('today.waiting.emptyDesc')}
                 action={{ label: t('today.waiting.emptyAction'), onClick: () => navigate('/staff/people?tab=staff') }}
               />
             )}

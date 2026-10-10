@@ -17,6 +17,7 @@ import { loadPaymentsFixture } from './payments-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
 import { loadExamsFixture } from './exams-fixture'
+import { loadHrFixture } from './hr-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
@@ -134,6 +135,12 @@ const KNOWN_SCHOOL_TABLES = [
   'gateway_reconciliation_runs',
   'gateway_settlements',
   'sim_gateway_payments',
+  // Prompt 28: staff leave and claims.
+  'leave_types',
+  'staff_leave_requests',
+  'staff_leave_days',
+  'leave_balance_entries',
+  'staff_claims',
 ]
 
 let db: TestDatabase
@@ -171,6 +178,8 @@ beforeAll(async () => {
   await loadExamsFixture(db.pool, b.schoolId)
   await loadThreadsFixture(db.pool, a.schoolId)
   await loadThreadsFixture(db.pool, b.schoolId)
+  await loadHrFixture(db.pool, a.schoolId)
+  await loadHrFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

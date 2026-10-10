@@ -1,9 +1,15 @@
 import { useState } from 'react'
 import { Check, FileText, X } from 'lucide-react'
-import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
-import { getAllClaims, getPayrollRun, getStaff, TODAY_ISO, type ReimbursementClaim } from '@/mock'
-import { useDataStore, useSession } from '@/store'
-import { AttachmentPreview, DataTable, Dialog, EmptyState, FilterBar, MoneyText, StatTileLight, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
+import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
+import { getAllClaims, getPayrollRun, getStaff, hrToday, type ReimbursementClaim } from '@/mock'
+import { useSession } from '@/store'
+import { useHrActions } from '@/data/hr/actions'
+import { formatClaimAmount as formatINR } from '@/data/hr/read'
+import { openFetchedLink } from '@/data/openLink'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { AttachmentPreview, DataTable, Dialog, EmptyState, FilterBar, StatTileLight, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,21 +19,47 @@ const day = (iso: string) => formatDate(parseISODate(iso))
 
 /** Reimbursement claims from every staff member: approve or reject, then pay in the September payroll or separately. */
 export function ClaimsTab() {
-  const updateClaim = useDataStore((s) => s.updateClaim)
+  const { decideClaim, payClaimInPayroll, payClaimSeparately, claimReceiptLink } = useHrActions()
   const user = useSession((s) => s.currentUser)
+  const apiSession = useDataSource() === 'api'
+  // A real session: the principal and the admin decide claims; the admin and the accountant pay them (the API refuses
+  // the rest, and anyone deciding their own claim).
+  const mayDecide = useCan('hr.claims.decide')
+  const mayPay = useCan('hr.claims.pay')
+  const canDecide = !apiSession || mayDecide
+  const canPay = !apiSession || mayPay
+  const today = hrToday()
+  /** The payroll month an approved claim is paid with: the open month (a real school: this month). */
+  const payMonth = apiSession ? today.slice(0, 7) : OPEN_MONTH
+  const [busy, setBusy] = useState(false)
+  /** Runs a write, then says so; a refusal shows the server's reason. */
+  async function run(write: () => Promise<void>, done: () => void, failed: string) {
+    setBusy(true)
+    try {
+      await write()
+      done()
+    } catch (error) {
+      toast.error(failed, { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
   const [filters, setFilters] = useState<FilterValues>({})
   const [receipt, setReceipt] = useState<{ claim?: ReimbursementClaim; open: boolean }>({ open: false })
   const [rejecting, setRejecting] = useState<ReimbursementClaim | null>(null)
   const [reason, setReason] = useState('')
+  const [reasonMissing, setReasonMissing] = useState(false)
 
   const all = getAllClaims()
   const rows = all.filter((c) => (!filters.status || c.status === filters.status) && (!filters.type || c.type === filters.type))
-  const payrollLocked = getPayrollRun(OPEN_MONTH)?.status === 'processed'
-  const monthName = formatMonthYear(OPEN_MONTH).split(' ')[0]
-  const sumOf = (list: ReimbursementClaim[]) => list.reduce((s, c) => s + c.amount, 0)
+  // Payroll is still the mock's (Prompt 29): a real session never reads its runs to lock a claim's button.
+  const payrollLocked = !apiSession && getPayrollRun(payMonth)?.status === 'processed'
+  const monthName = formatMonthYear(payMonth).split(' ')[0]
+  // Summed in paise, so amounts with paise add up exactly.
+  const sumOf = (list: ReimbursementClaim[]) => list.reduce((s, c) => s + Math.round(c.amount * 100), 0) / 100
   const waiting = all.filter((c) => c.status === 'submitted')
   const toPay = all.filter((c) => c.status === 'approved')
-  const paidThisMonth = all.filter((c) => c.status === 'paid' && (c.paidOn ?? c.submittedOn).startsWith(TODAY_ISO.slice(0, 7)))
+  const paidThisMonth = all.filter((c) => c.status === 'paid' && (c.paidOn ?? c.submittedOn).startsWith(today.slice(0, 7)))
   const who = (c: ReimbursementClaim) => getStaff(c.staffId)?.name ?? c.staffId
 
   const columns: Column<ReimbursementClaim>[] = [
@@ -57,7 +89,7 @@ export function ClaimsTab() {
         </span>
       ),
     },
-    { id: 'amount', header: 'Amount', align: 'right', accessor: (c) => c.amount, sortable: true, cell: (c) => <MoneyText amount={c.amount} /> },
+    { id: 'amount', header: 'Amount', align: 'right', accessor: (c) => c.amount, sortable: true, cell: (c) => <span className="font-semibold whitespace-nowrap tabular-nums">{formatINR(c.amount)}</span> },
     {
       id: 'receipt',
       header: 'Receipt',
@@ -65,7 +97,15 @@ export function ClaimsTab() {
         c.receiptName ? (
           <button
             type="button"
-            onClick={() => setReceipt({ claim: c, open: true })}
+            onClick={() =>
+              // A real session opens the stored bill through a short-lived signed link; the mock previews the demo file.
+              apiSession
+                ? openFetchedLink(
+                    () => claimReceiptLink(c.id),
+                    (error) => toast.error('Receipt not opened', { description: actionErrorMessage(error) }),
+                  )
+                : setReceipt({ claim: c, open: true })
+            }
             aria-label={`View receipt ${c.receiptName}`}
             className="flex cursor-pointer items-center gap-2 rounded-control border border-line bg-paper2 px-2 py-1 text-xs text-ink2 hover:bg-line/40"
           >
@@ -90,7 +130,7 @@ export function ClaimsTab() {
             {CLAIM_STATUS[c.status].label}
           </StatusPill>
           <span className="text-xs text-ink3">
-            {c.status === 'approved' && c.payout === 'payroll' && `In ${formatMonthYear(c.payrollMonth ?? OPEN_MONTH)} payroll`}
+            {c.status === 'approved' && c.payout === 'payroll' && `In ${formatMonthYear(c.payrollMonth ?? payMonth)} payroll`}
             {c.status === 'paid' && (c.payout === 'separate' ? `Paid separately${c.paidOn ? ` · ${day(c.paidOn)}` : ''}` : c.payout === 'payroll' ? 'Paid with salary' : '')}
             {c.status === 'rejected' && c.note}
           </span>
@@ -103,13 +143,15 @@ export function ClaimsTab() {
       align: 'right',
       hideable: false,
       cell: (c) =>
-        c.status === 'submitted' ? (
+        c.status === 'submitted' && canDecide ? (
           <span className="inline-flex gap-1.5">
             <Button
               size="sm"
               variant="outline"
+              disabled={busy}
               onClick={() => {
                 setReason('')
+                setReasonMissing(false)
                 setRejecting(c)
               }}
             >
@@ -118,36 +160,64 @@ export function ClaimsTab() {
             </Button>
             <Button
               size="sm"
-              onClick={() => {
-                updateClaim(c.id, { status: 'approved', decidedBy: user?.id })
-                toast.success('Claim approved', { description: `${who(c)} · ${formatINR(c.amount)} · choose how to pay it` })
-              }}
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => decideClaim(c.id, 'approved', { by: user?.id }),
+                  () => toast.success('Claim approved', { description: `${who(c)} · ${formatINR(c.amount)} · choose how to pay it` }),
+                  'Claim not approved',
+                )
+              }
             >
               <Check />
               Approve
             </Button>
           </span>
-        ) : c.status === 'approved' && !c.payout ? (
+        ) : c.status === 'approved' && c.payout === 'payroll' && apiSession && canPay ? (
+          // Set for a payroll month and not paid yet: the office can still pay it separately instead (the server lets the
+          // payout be chosen again until the claim is paid), so it never waits on a payroll run that hasn't happened.
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => payClaimSeparately(c.id),
+                () => toast.success('Claim paid', { description: `${who(c)} · ${formatINR(c.amount)} paid separately` }),
+                'Claim not paid',
+              )
+            }
+          >
+            Pay separately instead
+          </Button>
+        ) : c.status === 'approved' && !c.payout && canPay ? (
           <span className="inline-flex gap-1.5">
             <Button
               size="sm"
               variant="outline"
-              disabled={payrollLocked}
+              disabled={payrollLocked || busy}
               title={payrollLocked ? `${monthName} payroll is locked` : undefined}
-              onClick={() => {
-                updateClaim(c.id, { payout: 'payroll', payrollMonth: OPEN_MONTH })
-                toast.success(`Claim set to pay in ${monthName} payroll`, { description: `${who(c)} · ${formatINR(c.amount)} as a reimbursement` })
-              }}
+              onClick={() =>
+                void run(
+                  () => payClaimInPayroll(c.id, payMonth),
+                  () => toast.success(`Claim set to pay in ${monthName} payroll`, { description: `${who(c)} · ${formatINR(c.amount)} as a reimbursement` }),
+                  'Claim not set for payroll',
+                )
+              }
             >
               Pay in {monthName} payroll
             </Button>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                updateClaim(c.id, { status: 'paid', payout: 'separate', paidOn: TODAY_ISO })
-                toast.success('Claim paid', { description: `${who(c)} · ${formatINR(c.amount)} paid separately` })
-              }}
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => payClaimSeparately(c.id),
+                  () => toast.success('Claim paid', { description: `${who(c)} · ${formatINR(c.amount)} paid separately` }),
+                  'Claim not paid',
+                )
+              }
             >
               Pay separately
             </Button>
@@ -205,11 +275,23 @@ export function ClaimsTab() {
             </Button>
             <Button
               variant="destructive"
+              disabled={busy}
               onClick={() => {
                 if (!rejecting) return
-                updateClaim(rejecting.id, { status: 'rejected', note: reason.trim() || 'Not covered by the reimbursement policy', decidedBy: user?.id })
-                toast.info('Claim rejected', { description: `${who(rejecting)} · ${formatINR(rejecting.amount)}` })
-                setRejecting(null)
+                // A real record carries exactly what was typed: the reason is required. The mock keeps its default.
+                if (apiSession && !reason.trim()) {
+                  setReasonMissing(true)
+                  return
+                }
+                const claim = rejecting
+                void run(
+                  () => decideClaim(claim.id, 'rejected', { note: apiSession ? reason.trim() : reason.trim() || 'Not covered by the reimbursement policy', by: user?.id }),
+                  () => {
+                    toast.info('Claim rejected', { description: `${who(claim)} · ${formatINR(claim.amount)}` })
+                    setRejecting(null)
+                  },
+                  'Claim not rejected',
+                )
               }}
             >
               Reject claim
@@ -221,7 +303,17 @@ export function ClaimsTab() {
           <Label htmlFor="reject-reason" className="text-ink2">
             Reason
           </Label>
-          <Input id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 120))} placeholder="e.g. Covered by the department budget" />
+          <Input
+            id="reject-reason"
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value.slice(0, 120))
+              setReasonMissing(false)
+            }}
+            aria-invalid={reasonMissing}
+            placeholder="e.g. Covered by the department budget"
+          />
+          {reasonMissing && <p className="text-xs font-medium text-bad">Say why the claim is rejected.</p>}
         </div>
       </Dialog>
     </div>

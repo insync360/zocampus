@@ -5,7 +5,7 @@
 //     day (IST) changing.
 //   - Explicit invalidation: a successful write by someone at the school to a module the figures are made of
 //     (attendance, fees, students, sections, guardians, enrolments, staff, syllabus, the calendar, the timetable,
-//     imports, setup; not their exports, estimates, reminders or notes) through this server
+//     imports, setup, HR's holidays and leave; not their exports, estimates, reminders or notes) through this server
 //     drops the school's entry at once (invalidateOnWrite, installed on /api/v1), so the person who marked a register
 //     or took a payment sees it on the dashboard straight away. A refused or failed write, and a write to anything
 //     else (a message, a notification, a homework tick), leaves it alone. A write through the other server, a job or
@@ -98,7 +98,7 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
  * means its writes show within the TTL instead of at once.
  */
 const FEEDS_FIGURES =
-  /^\/api\/v1\/(attendance|fees|students|sections|guardians|enrolments|staff|syllabus|calendar|timetable|imports|setup)(\/|$)/
+  /^\/api\/v1\/(attendance|fees|students|sections|guardians|enrolments|staff|syllabus|calendar|timetable|imports|setup|hr)(\/|$)/
 
 /**
  * POSTs under those modules that change no figure: files taken out, estimates, messages sent about a record, a
