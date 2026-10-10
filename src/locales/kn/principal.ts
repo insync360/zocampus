@@ -26,6 +26,8 @@ const kn: Translation<typeof en> = {
   'today.waiting.emptyTitle': 'ಯಾವುದೂ ಕಾಯುತ್ತಿಲ್ಲ',
   'today.waiting.emptyDesc': 'ಅನುಮೋದನೆಗೆ ಕಳುಹಿಸಿದ ರಜೆ ವಿನಂತಿಗಳು, ಕ್ಲೇಮ್‌ಗಳು ಮತ್ತು ಅಂಕಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'today.waiting.emptyAction': 'ಸಿಬ್ಬಂದಿ ನೋಡಿ',
+  'today.waiting.failedTitle': 'ಬಾಕಿ ಇರುವ ವಿನಂತಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ',
+  'today.waiting.failedDesc': 'ರಜೆ ವಿನಂತಿಗಳು ಮತ್ತು ಕ್ಲೇಮ್‌ಗಳನ್ನು ಈಗ ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ.',
   'today.ask.inputLabel': 'ಶಾಲೆಯ ಬಗ್ಗೆ ಏನು ಬೇಕಾದರೂ ಕೇಳಿ',
   'today.ask.placeholder': 'ಶಾಲೆಯ ಬಗ್ಗೆ ಏನು ಬೇಕಾದರೂ ಕೇಳಿ…',
   'today.ask.button': 'ಕೇಳಿ',

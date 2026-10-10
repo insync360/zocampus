@@ -69,9 +69,14 @@ export function LeaveTab() {
     { id: 'encash', header: 'Encashment', accessor: (p) => p.encashment },
   ]
 
-  const left = (r: BalanceRow, type: 'CL' | 'SL' | 'EL') => r.balance.find((x) => x.type === type)?.left ?? 0
+  // Unknown (not loaded, or refused) sorts first and shows a dash: never a zero nobody measured.
+  const left = (r: BalanceRow, type: 'CL' | 'SL' | 'EL') => {
+    const b = r.balance.find((x) => x.type === type)
+    return b?.known ? b.left : -1
+  }
   const balanceCell = (r: BalanceRow, type: 'CL' | 'SL' | 'EL') => {
-    const b = r.balance.find((x) => x.type === type) ?? { left: 0, total: 0 }
+    const b = r.balance.find((x) => x.type === type)
+    if (!b?.known) return <span className="text-ink3">—</span>
     return (
       <span className="tabular-nums">
         <span className={cn('font-semibold', b.left <= 2 ? 'text-ink' : 'text-ink2')}>{b.left}</span>
@@ -226,7 +231,7 @@ function QueueItem({ request: l }: { request: LeaveRequest }) {
           <p className="text-sm text-ink3">“{l.reason}”</p>
           <p className="mt-0.5 text-xs text-ink3">
             Applied {formatDate(parseISODate(l.appliedOn))}
-            {balance ? ` · ${balance.left} of ${balance.total} ${l.type} left` : ''}
+            {balance?.known ? ` · ${balance.left} of ${balance.total} ${l.type} left` : ''}
           </p>
         </div>
       </div>

@@ -616,7 +616,7 @@ export function StaffLeaveTab({ member }: { member: Staff }) {
               module="hr"
               icon={false}
               label={`${b.name} (${b.type})`}
-              value={`${b.left}/${b.total}`}
+              value={b.known ? `${b.left}/${b.total}` : '—'}
               sub={pending ? `${daysText(pending)} waiting for approval` : 'Days left this year'}
             />
           )

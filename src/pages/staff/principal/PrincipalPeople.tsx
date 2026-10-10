@@ -13,6 +13,7 @@ import {
   getAllLeaveRequests,
   getAllStaff,
   getAttentionAlerts,
+  leaveBalanceSummary,
   getSchoolRegisters,
   getStaff,
   getStaffToday,
@@ -392,7 +393,7 @@ function StaffTab() {
       id: 'leave',
       header: t('people.col.leaveBalance'),
       width: '190px',
-      cell: (s) => <span className="text-ink2 tabular-nums">{`CL ${s.leaveBalance.CL} · SL ${s.leaveBalance.SL} · EL ${s.leaveBalance.EL}`}</span>,
+      cell: (s) => <span className="text-ink2 tabular-nums">{leaveBalanceSummary(s.id)}</span>,
     },
     {
       id: 'periods',

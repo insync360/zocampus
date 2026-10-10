@@ -145,12 +145,23 @@ export async function loadAway(from: string, to: string, api: HrApi = hrApi): Pr
   }
 }
 
-/** The school's holiday list for the current academic year, and its working weekdays. */
+/**
+ * The school's holiday list for the current academic year, and its working weekdays. A school that hasn't set up its
+ * academic year yet (409) loads as an empty list with no year: the tab says so, the page doesn't fail.
+ */
 export async function loadHolidays(api: HrApi = hrApi): Promise<number> {
   const cache = hrLoadCache()
-  const list = await api.holidays()
-  cache().ingestHolidays(list.holidays.map(holidayFrom), { year: list.year, workingDays: list.workingDays })
-  return list.holidays.length
+  try {
+    const list = await api.holidays()
+    cache().ingestHolidays(list.holidays.map(holidayFrom), { year: list.year, workingDays: list.workingDays })
+    return list.holidays.length
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      cache().ingestHolidays([], { year: null, workingDays: [1, 2, 3, 4, 5, 6] })
+      return 0
+    }
+    throw error
+  }
 }
 
 /** The signed-in staff member's own claims. False when they have no staff record. */
@@ -196,9 +207,12 @@ export async function loadClaims(api: HrApi = hrApi): Promise<number> {
 
 // ── Hooks ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function useApiQuery<T>(key: readonly unknown[], load: () => Promise<T>, enabled = true): UseQueryResult<T> {
+/** The queues other people change (requests, claims, balances) are asked for again every minute, like the inbox. */
+export const HR_OFFICE_REFRESH_MS = 60_000
+
+function useApiQuery<T>(key: readonly unknown[], load: () => Promise<T>, enabled = true, refetchInterval?: number): UseQueryResult<T> {
   const source = useDataSource()
-  return useQuery({ queryKey: key, queryFn: load, enabled: source === 'api' && enabled })
+  return useQuery({ queryKey: key, queryFn: load, enabled: source === 'api' && enabled, ...(refetchInterval ? { refetchInterval } : {}) })
 }
 
 /** /staff/me: the person's own leave (balances, requests, the calendar) and claims. */
@@ -210,14 +224,14 @@ export function useMyHrLoader(): Loader {
 }
 
 /** The person's own leave without holding the page (Teacher Today's "leave approved" reminder). */
-export function useMyLeaveStatus(enabled = true): void {
-  useApiQuery(hrKeys.myLeave, () => loadMyLeave(), enabled)
+export function useMyLeaveStatus(enabled = true): HrStatus {
+  return statusOf([useApiQuery(hrKeys.myLeave, () => loadMyLeave(), enabled)])
 }
 
 function useOfficeQueries(enabled: boolean) {
-  const balances = useApiQuery(hrKeys.balances, () => loadLeaveBalances(), enabled)
-  const requests = useApiQuery(hrKeys.requests, () => loadLeaveRequests(), enabled)
-  const claims = useApiQuery(hrKeys.claims, () => loadClaims(), enabled)
+  const balances = useApiQuery(hrKeys.balances, () => loadLeaveBalances(), enabled, HR_OFFICE_REFRESH_MS)
+  const requests = useApiQuery(hrKeys.requests, () => loadLeaveRequests(), enabled, HR_OFFICE_REFRESH_MS)
+  const claims = useApiQuery(hrKeys.claims, () => loadClaims(), enabled, HR_OFFICE_REFRESH_MS)
   return [balances, requests, claims] as const
 }
 
@@ -234,8 +248,19 @@ export function useHrConsoleLoader(): Loader {
  * The school's leave requests, balances and claims without holding the page: the principal's "Waiting for you" and
  * People, the admin staff profile's Leave tab, and the console's pending counts.
  */
-export function useHrOfficeStatus(enabled = true): void {
-  useOfficeQueries(enabled)
+export function useHrOfficeStatus(enabled = true): HrStatus {
+  return statusOf(useOfficeQueries(enabled))
+}
+
+/** What an ungated HR load tells its screen: whether it failed with nothing to show, and how to ask again. */
+export interface HrStatus {
+  failed: boolean
+  retry: () => void
+}
+
+function statusOf(queries: readonly Pick<UseQueryResult, 'isError' | 'data' | 'refetch'>[]): HrStatus {
+  const failed = queries.filter((q) => q.isError && q.data === undefined)
+  return { failed: failed.length > 0, retry: () => failed.forEach((q) => void q.refetch()) }
 }
 
 /** Who is on approved leave in a range, without holding the page (the timetable's away list). */

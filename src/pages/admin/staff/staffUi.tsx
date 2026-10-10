@@ -1,6 +1,6 @@
 import type { StatusKey } from '@/lib/design'
 import { parseISODate } from '@/lib/format'
-import { sectionLabel, subjectShort, TODAY, type EmploymentStatus, type Staff } from '@/mock'
+import { leaveBalanceSummary, sectionLabel, subjectShort, TODAY, type EmploymentStatus, type Staff } from '@/mock'
 
 export const staffUrl = (id: string, tab?: string) => `/admin/staff/${id}${tab ? `?tab=${tab}` : ''}`
 
@@ -10,7 +10,8 @@ export const EMPLOYMENT_STATUS: Record<EmploymentStatus, StatusKey> = {
   'Notice period': 'bad',
 }
 
-export const leaveCompact = (s: Staff) => `CL ${s.leaveBalance.CL} · SL ${s.leaveBalance.SL} · EL ${s.leaveBalance.EL}`
+/** "CL 8 · SL 10 · EL 11" from the leave balances (the API's ledger in a real session), or "—" until they are known. */
+export const leaveCompact = (s: Staff) => leaveBalanceSummary(s.id)
 
 /** Whole years from the joining date to today. */
 export function yearsOfService(joiningDate: string) {

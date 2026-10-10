@@ -56,7 +56,7 @@ export function calendarRoutes() {
         // the leave it touches is counted again in this transaction (as HR → Holidays does).
         if (input.type === 'holiday') await lockCalendarForChange(scope)
         const entry = await addCalendarEntry(scope, clock, input, session.userId)
-        const recounted =
+        const recount =
           entry.source === 'holiday'
             ? await recountLeave(
                 scope,
@@ -64,7 +64,7 @@ export function calendarRoutes() {
                 { from: entry.date, to: entry.endDate ?? entry.date },
                 await hrActor(scope, session.userId, name),
               )
-            : 0
+            : { changed: 0, overdrawn: 0 }
         await audit(
           scope,
           auditContextOf(c),
@@ -77,7 +77,8 @@ export function calendarRoutes() {
             date: entry.date,
             endDate: entry.endDate,
             audience: entry.audience,
-            ...(recounted ? { leaveRecounted: recounted } : {}),
+            ...(recount.changed ? { leaveRecounted: recount.changed } : {}),
+            ...(recount.overdrawn ? { leaveOverdrawn: recount.overdrawn } : {}),
           },
         )
         let sent: { id: string; next: NextStep } | null = null

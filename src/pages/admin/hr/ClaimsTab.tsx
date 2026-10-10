@@ -48,10 +48,12 @@ export function ClaimsTab() {
   const [receipt, setReceipt] = useState<{ claim?: ReimbursementClaim; open: boolean }>({ open: false })
   const [rejecting, setRejecting] = useState<ReimbursementClaim | null>(null)
   const [reason, setReason] = useState('')
+  const [reasonMissing, setReasonMissing] = useState(false)
 
   const all = getAllClaims()
   const rows = all.filter((c) => (!filters.status || c.status === filters.status) && (!filters.type || c.type === filters.type))
-  const payrollLocked = getPayrollRun(payMonth)?.status === 'processed'
+  // Payroll is still the mock's (Prompt 29): a real session never reads its runs to lock a claim's button.
+  const payrollLocked = !apiSession && getPayrollRun(payMonth)?.status === 'processed'
   const monthName = formatMonthYear(payMonth).split(' ')[0]
   // Summed in paise, so amounts with paise add up exactly.
   const sumOf = (list: ReimbursementClaim[]) => list.reduce((s, c) => s + Math.round(c.amount * 100), 0) / 100
@@ -149,6 +151,7 @@ export function ClaimsTab() {
               disabled={busy}
               onClick={() => {
                 setReason('')
+                setReasonMissing(false)
                 setRejecting(c)
               }}
             >
@@ -170,6 +173,23 @@ export function ClaimsTab() {
               Approve
             </Button>
           </span>
+        ) : c.status === 'approved' && c.payout === 'payroll' && apiSession && canPay ? (
+          // Set for a payroll month and not paid yet: the office can still pay it separately instead (the server lets the
+          // payout be chosen again until the claim is paid), so it never waits on a payroll run that hasn't happened.
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => payClaimSeparately(c.id),
+                () => toast.success('Claim paid', { description: `${who(c)} · ${formatINR(c.amount)} paid separately` }),
+                'Claim not paid',
+              )
+            }
+          >
+            Pay separately instead
+          </Button>
         ) : c.status === 'approved' && !c.payout && canPay ? (
           <span className="inline-flex gap-1.5">
             <Button
@@ -258,9 +278,14 @@ export function ClaimsTab() {
               disabled={busy}
               onClick={() => {
                 if (!rejecting) return
+                // A real record carries exactly what was typed: the reason is required. The mock keeps its default.
+                if (apiSession && !reason.trim()) {
+                  setReasonMissing(true)
+                  return
+                }
                 const claim = rejecting
                 void run(
-                  () => decideClaim(claim.id, 'rejected', { note: reason.trim() || 'Not covered by the reimbursement policy', by: user?.id }),
+                  () => decideClaim(claim.id, 'rejected', { note: apiSession ? reason.trim() : reason.trim() || 'Not covered by the reimbursement policy', by: user?.id }),
                   () => {
                     toast.info('Claim rejected', { description: `${who(claim)} · ${formatINR(claim.amount)}` })
                     setRejecting(null)
@@ -278,7 +303,17 @@ export function ClaimsTab() {
           <Label htmlFor="reject-reason" className="text-ink2">
             Reason
           </Label>
-          <Input id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 120))} placeholder="e.g. Covered by the department budget" />
+          <Input
+            id="reject-reason"
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value.slice(0, 120))
+              setReasonMissing(false)
+            }}
+            aria-invalid={reasonMissing}
+            placeholder="e.g. Covered by the department budget"
+          />
+          {reasonMissing && <p className="text-xs font-medium text-bad">Say why the claim is rejected.</p>}
         </div>
       </Dialog>
     </div>

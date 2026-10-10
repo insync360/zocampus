@@ -68,5 +68,13 @@ export const hrApi: HrApi = createHrApi()
 /** PUTs a claim's bill to its upload ticket's signed URL (S3, or the local store in development). */
 export async function putClaimReceipt(ticket: ClaimReceiptTicket, file: Blob, fetchImpl: typeof fetch = globalThis.fetch): Promise<void> {
   const response = await fetchImpl(ticket.url, { method: ticket.method, headers: ticket.headers, body: file })
-  if (!response.ok) throw new Error(`The receipt could not be uploaded (${response.status}).`)
+  if (!response.ok) throw new ClaimUploadError(response.status)
+}
+
+/** The bill's PUT was refused or failed: the claim was not submitted. Screens say so in the reader's language. */
+export class ClaimUploadError extends Error {
+  override name = 'ClaimUploadError'
+  constructor(readonly status: number) {
+    super(`The receipt could not be uploaded (${status}).`)
+  }
 }

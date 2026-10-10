@@ -94,7 +94,7 @@ import {
 import type { ModerationEntry, PaperEntry } from '@/store/examsCache'
 import {
   cachedAway,
-  cachedBalancesOf,
+  cachedBalancesOf, hrBalancesKnown,
   cachedClaims,
   cachedClaimsOf,
   cachedHrHolidays,
@@ -1476,28 +1476,45 @@ const BALANCE_TYPES = ['CL', 'SL', 'EL'] as const
 
 /**
  * Days left of each leave type against the year's entitlement. A mock session reads the staff record; an API session
- * the balance the server derives from its ledger (Prompt 28): the three standard types always, zero until they load,
- * then any other type the school gives a quota.
+ * the balance the server derives from its ledger (Prompt 28): the three standard types always, then any other type the
+ * school gives a quota. `known` is false until the person's balances have loaded (and when the load was refused or
+ * failed): the numbers are then placeholders, and a screen shows "—" rather than a zero nobody measured.
  */
-export function getLeaveBalance(staffId: string): { type: LeaveType; name: string; left: number; total: number }[] {
+export function getLeaveBalance(staffId: string): { type: LeaveType; name: string; left: number; total: number; known: boolean }[] {
   if (api()) {
     const balances = cachedBalancesOf(staffId)
     const types = cachedLeaveTypes()
+    const known = hrBalancesKnown(staffId)
     const nameOf = (code: string) => types.find((t) => t.code === code)?.name ?? LEAVE_TYPE_NAME[code as LeaveType] ?? code
     const row = (code: string) => {
       const b = balances.find((x) => x.type === code)
-      return { type: code as LeaveType, name: nameOf(code), left: b?.left ?? 0, total: b?.entitled ?? 0 }
+      return { type: code as LeaveType, name: nameOf(code), left: b?.left ?? 0, total: b?.entitled ?? 0, known }
     }
     const standard: readonly string[] = BALANCE_TYPES
     return [...BALANCE_TYPES.map(row), ...balances.filter((b) => !standard.includes(b.type)).map((b) => row(b.type))]
   }
   const s = getStaff(staffId)
-  return BALANCE_TYPES.map((type) => ({ type, name: LEAVE_TYPE_NAME[type], left: s?.leaveBalance[type] ?? 0, total: LEAVE_ENTITLEMENT[type] }))
+  return BALANCE_TYPES.map((type) => ({ type, name: LEAVE_TYPE_NAME[type], left: s?.leaveBalance[type] ?? 0, total: LEAVE_ENTITLEMENT[type], known: true }))
+}
+
+/** "CL 8 · SL 10 · EL 11": a person's days left, or "—" while their balances aren't known (an API session's load). */
+export function leaveBalanceSummary(staffId: string): string {
+  const balance = getLeaveBalance(staffId).slice(0, 3)
+  return balance.every((b) => b.known) ? balance.map((b) => `${b.type} ${b.left}`).join(' · ') : '—'
+}
+
+/** Days left of the casual leave, for sorting a list by it (-1 while unknown, so unknown sorts first). */
+export function casualLeaveLeft(staffId: string): number {
+  const cl = getLeaveBalance(staffId)[0]
+  return cl?.known ? cl.left : -1
 }
 
 /** The leave types a request can be for: the balance types, plus leave without pay in an API session. */
 export function getLeaveTypeOptions(staffId: string): { type: LeaveType; name: string; left: number | null }[] {
-  const withBalance = getLeaveBalance(staffId).map((b) => ({ type: b.type, name: b.name, left: b.left as number | null }))
+  // A balance that hasn't loaded offers no type: the panel can't say what is left.
+  const withBalance = getLeaveBalance(staffId)
+    .filter((b) => b.known)
+    .map((b) => ({ type: b.type, name: b.name, left: b.left as number | null }))
   if (!api()) return withBalance
   const listed = new Set<string>(withBalance.map((b) => b.type))
   const unpaid = cachedLeaveTypes()

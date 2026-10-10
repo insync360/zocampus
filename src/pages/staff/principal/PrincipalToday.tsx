@@ -46,7 +46,7 @@ function PrincipalToday() {
   // Prompt 24: the syllabus plans behind the behind / stale alerts, without holding up the page.
   useSyllabusPlansLoader()
   // Prompt 28: staff leave requests, balances and claims waiting for the principal, without holding up the page.
-  useHrOfficeStatus()
+  const hr = useHrOfficeStatus()
   // Prompt 26: the exams and their papers, for the marks waiting for approval and the results ready to publish.
   useExamsLoader()
   const t = useT('principal')
@@ -186,6 +186,14 @@ function PrincipalToday() {
                   <WaitingCard key={item.id} item={item} principalId={user?.id ?? ''} />
                 ))}
               </ul>
+            ) : hr.failed ? (
+              // The leave requests and claims couldn't be read: say so, rather than "Nothing waiting".
+              <EmptyState
+                compact
+                title={t('today.waiting.failedTitle')}
+                description={t('today.waiting.failedDesc')}
+                action={{ label: tc('retry'), onClick: hr.retry }}
+              />
             ) : (
               <EmptyState
                 compact

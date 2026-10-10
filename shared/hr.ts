@@ -95,6 +95,8 @@ export interface HolidayWriteResult {
   holiday: ApiHoliday
   /** Approved requests whose days changed because of this (their balance was credited or debited to match). */
   recounted: number
+  /** Of those, the requests whose balance is now below zero (a working day came back that it couldn't cover). */
+  overdrawn: number
 }
 
 const DAY_MS = 86_400_000
@@ -559,20 +561,29 @@ export function claimNumber(n: number): string {
 
 export const PAYROLL_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
-export type ClaimPayoutProblem = 'not_approved' | 'month_past' | 'paid_future'
+export type ClaimPayoutProblem = 'not_approved' | 'month_past' | 'paid_future' | 'paid_before_claim'
 
 /**
  * Whether an approved claim can be given this payout. Only an approved claim that isn't paid yet; a payroll month is
- * this month or a later one (an earlier month's payroll has run); a separate payment is dated today or earlier.
+ * this month or a later one (an earlier month's payroll has run); a separate payment is dated today or earlier, and
+ * never before the claim was submitted.
  */
 export function claimPayoutProblem(
-  claim: { status: ClaimStatusKey },
+  claim: { status: ClaimStatusKey; submittedOn: string },
   body: ClaimPayoutBody,
   today: string,
 ): ClaimPayoutProblem | null {
   if (claim.status !== 'approved') return 'not_approved'
   if (body.method === 'payroll') return body.payrollMonth < today.slice(0, 7) ? 'month_past' : null
-  return (body.paidOn ?? today) > today ? 'paid_future' : null
+  const paidOn = body.paidOn ?? today
+  if (paidOn > today) return 'paid_future'
+  return paidOn < claim.submittedOn ? 'paid_before_claim' : null
+}
+
+/** Why an expense date can't be claimed, or null: not ahead of today, and at most CLAIM_EXPENSE_PAST_DAYS back. */
+export function claimExpenseDateProblem(expenseDate: string, today: string): 'future' | 'too_old' | null {
+  if (expenseDate > today) return 'future'
+  return expenseDate < addDaysIso(today, -CLAIM_EXPENSE_PAST_DAYS) ? 'too_old' : null
 }
 
 /** Whether a described bill is one the store takes: a PDF, JPEG or PNG of 1 byte to 10 MB. */

@@ -113,7 +113,9 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
         const person = getStaff(l.staffId)
         const who = person?.name ?? l.staffId
         const range = dateRange(l.from, l.to)
-        const left = getLeaveBalance(l.staffId).find((b) => b.type === l.type)?.left
+        // Only a balance that has loaded is quoted: an unknown one is left out, never shown as 0.
+        const balance = getLeaveBalance(l.staffId).find((b) => b.type === l.type)
+        const left = balance?.known ? balance.left : undefined
         return {
           who,
           module: 'hr',

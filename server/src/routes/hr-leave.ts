@@ -19,13 +19,19 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { can } from '@shared/permissions'
-import { halfDaysToDays, type ApiLeaveBalances, type ApiMyLeave, type ApiStaffLeaveRequest } from '@shared/hr'
+import {
+  halfDaysToDays,
+  type ApiLeaveBalances,
+  type ApiMyLeave,
+  type ApiStaffLeaveRequest,
+  requestableHalfDays,
+} from '@shared/hr'
 import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { principalOf } from '../auth/principal'
 import { findUserById } from '../auth/users'
 import type { SchoolScope } from '../db/school-scope'
-import { adjustBalance, balancesFor, ensureGrants } from '../hr/balances'
+import { adjustBalance, balanceOf, balancesFor, ensureGrants } from '../hr/balances'
 import {
   currentHrStaff,
   ensureLeaveTypes,
@@ -291,6 +297,17 @@ export function hrLeaveRoutes() {
         if (!year) throw new AppError('conflict', 'Set up the academic year first.')
         await lockStaffLeave(scope, staff.id)
         await ensureGrants(scope, clock, year, types, staff)
+        // Taking days away never goes past what is left after the requests already waiting: reject those first.
+        const current = await balanceOf(scope, year, type, staff)
+        if (input.halfDays < 0 && current && requestableHalfDays(current) + input.halfDays < 0) {
+          throw new AppError('conflict', `${staff.name} doesn't have that many ${type.code} days left to take away.`, {
+            details: {
+              reason: 'insufficient_balance',
+              availableHalfDays: current.availableHalfDays,
+              pendingHalfDays: current.pendingHalfDays,
+            },
+          })
+        }
         const { before, after } = await adjustBalance(scope, clock, year, type, staff, input, actor)
         await audit(
           scope,

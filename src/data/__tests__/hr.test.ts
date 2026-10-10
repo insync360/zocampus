@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QueryClient } from '@tanstack/react-query'
 import type { ApiClaim, ApiHoliday, ApiHrStaff, ApiLeaveBalances, ApiMyClaims, ApiMyLeave, ApiStaffLeaveRequest } from '@shared/hr'
 import { DEFAULT_LEAVE_TYPES } from '@shared/hr'
-import type { ApiClient } from '@/lib/api'
+import { ApiError, type ApiClient } from '@/lib/api'
 import {
   findHoliday,
   getAllClaims,
@@ -15,6 +15,7 @@ import {
   getClaims,
   getHolidays,
   getLeaveBalance,
+  leaveBalanceSummary,
   getLeavePolicies,
   getLeaveTypeOptions,
   getNotifications,
@@ -37,7 +38,9 @@ import { createHrApi } from '@/data/hr/api'
 import { apiActions, claimFileProblem, hrActions } from '@/data/hr/actions'
 import { hrKeys, loadAway, loadClaims, loadHolidays, loadLeaveBalances, loadLeaveRequests, loadMyClaims, loadMyLeave } from '@/data/hr/loaders'
 import { claimFrom, holidayFrom, leaveRequestFrom, policyFrom } from '@/data/hr/normalize'
-import { formatClaimAmount, previewLeaveDays } from '@/data/hr/read'
+import { cachedHrYear, formatClaimAmount, hrBalancesKnown, previewLeaveDays } from '@/data/hr/read'
+import { cachedStaff } from '@/data/people/read'
+import { hrNoticeIds } from '@/data/notifications/hooks'
 import { bridgeFor, identityBridge } from '@/data/people/bridge'
 
 const U = (n: number) => `0199c000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -211,9 +214,9 @@ describe('a staff member’s own leave and claims', () => {
     expect(await loadMyLeave(api)).toBe(true)
     expect(calls).toEqual([{ method: 'GET', path: '/v1/hr/leave/me', query: undefined }])
     expect(getLeaveBalance('stf-priya')).toEqual([
-      { type: 'CL', name: 'Casual leave', left: 8, total: 12 },
-      { type: 'SL', name: 'Sick leave', left: 10, total: 10 },
-      { type: 'EL', name: 'Earned leave', left: 11, total: 15 },
+      { type: 'CL', name: 'Casual leave', left: 8, total: 12, known: true },
+      { type: 'SL', name: 'Sick leave', left: 10, total: 10, known: true },
+      { type: 'EL', name: 'Earned leave', left: 11, total: 15, known: true },
     ])
     // Leave without pay has no balance, but is offered when applying.
     expect(getLeaveTypeOptions('stf-priya').map((o) => [o.type, o.left])).toEqual([
@@ -556,5 +559,99 @@ describe('the session boundary', () => {
     release(request({ id: U(720) }))
     await pending
     expect(useHrCache.getState().requests).toEqual({})
+  })
+})
+
+describe('what is not known is never shown as a number', () => {
+  it('a balance is unknown until its load answers: no zero, no mock number, a dash in the lists', async () => {
+    signInServer('aarambh', 'principal')
+    // Nothing loaded: the demo's Priya has CL 8 in the mock, and none of it shows.
+    expect(hrBalancesKnown('stf-priya')).toBe(false)
+    expect(getLeaveBalance('stf-priya').map((b) => b.known)).toEqual([false, false, false])
+    expect(leaveBalanceSummary('stf-priya')).toBe('—')
+    // No balance to quote, so no type with a balance is offered either.
+    expect(getLeaveTypeOptions('stf-priya')).toEqual([])
+    // A refused load (a role that may not read HR) leaves it unknown.
+    const denied = stub({ '/leave/balances': () => {
+      throw new ApiError({ code: 'forbidden', status: 403, message: 'no' })
+    } })
+    expect(await loadLeaveBalances(denied.api)).toBe(false)
+    expect(leaveBalanceSummary('stf-priya')).toBe('—')
+    // The school's load answers: everyone it lists is known, someone it doesn't list still isn't.
+    const all: ApiLeaveBalances = { ...CONTEXT, staff: [PRIYA, RAVI], balances: [balance(PRIYA.id, 'CL', 24, 16), balance(PRIYA.id, 'SL', 20, 20), balance(PRIYA.id, 'EL', 30, 22)] }
+    expect(await loadLeaveBalances(stub({ '/leave/balances': all }).api)).toBe(true)
+    expect(leaveBalanceSummary('stf-priya')).toBe('CL 8 · SL 10 · EL 11')
+    // Listed with no balance rows: a real zero.
+    expect(leaveBalanceSummary('stf-ravi')).toBe('CL 0 · SL 0 · EL 0')
+    expect(leaveBalanceSummary('stf-meera')).toBe('—')
+  })
+
+  it('staff merged from the people API carry no leave balance of the mock’s (or of anyone’s)', () => {
+    signInServer('aarambh', 'admin')
+    usePeopleCache.getState().ingestStaff(
+      {
+        staff: [
+          { id: 'stf-priya', employeeId: 'APS-T-001', name: 'Priya Sharma', type: 'teaching', department: 'Mathematics', designation: 'TGT Maths', joiningDate: '2019-06-03', classTeacherOf: [] },
+          { id: U(77), employeeId: 'APS-T-099', name: 'New Teacher', type: 'teaching', department: 'Science', designation: 'TGT', joiningDate: '2026-09-01', classTeacherOf: [] },
+        ] as never,
+        profiles: [],
+        ids: [],
+      },
+      { all: true },
+    )
+    // The mock's Priya has CL 8, SL 10, EL 11 and a new joiner had 7 / 6 / 0: neither reaches an API session.
+    expect(cachedStaff('stf-priya')?.leaveBalance).toEqual({ CL: 0, SL: 0, EL: 0 })
+    expect(cachedStaff(U(77))?.leaveBalance).toEqual({ CL: 0, SL: 0, EL: 0 })
+    expect(leaveBalanceSummary('stf-priya')).toBe('—')
+    expect(leaveBalanceSummary(U(77))).toBe('—')
+  })
+
+  it('a school without an academic year loads an empty holiday list, not an error', async () => {
+    signInServer('newschool', 'admin')
+    const { api } = stub({ '/hr/holidays': () => {
+      throw new ApiError({ code: 'conflict', status: 409, message: 'Set up the academic year first.' })
+    } })
+    expect(await loadHolidays(api)).toBe(0)
+    expect(getHolidays()).toEqual([])
+    expect(cachedHrYear()).toBeNull()
+    // Anything else still fails the load.
+    const broken = stub({ '/hr/holidays': () => {
+      throw new ApiError({ code: 'internal_error', status: 500, message: 'x' })
+    } })
+    await expect(loadHolidays(broken.api)).rejects.toThrow()
+  })
+})
+
+describe('a refused write refreshes the queues', () => {
+  it('a decision someone else already made: the HR queries are read again before the error is shown', async () => {
+    signInServer('aarambh', 'principal')
+    await loadLeaveRequests(stub({ '/leave/requests': { items: [request()], total: 1, page: 1, limit: 500 } }).api)
+    await loadClaims(stub({ '/hr/claims': { items: [claim({ status: 'approved' })], total: 1, page: 1, limit: 500 } }).api)
+    const refuse = () => {
+      throw new ApiError({ code: 'conflict', status: 409, message: 'This request was already decided.', details: { reason: 'already_decided' } })
+    }
+    const { api } = stub({ '/decision': refuse, '/cancel': refuse, '/payout': refuse })
+    const { client, invalidated } = recordingClient()
+    const actions = apiActions(api, client)
+    await expect(actions.setLeaveStatus(U(700), 'approved')).rejects.toThrow(/already decided/)
+    expect(invalidated).toEqual([hrKeys.all])
+    await expect(actions.cancelLeaveRequest(U(700))).rejects.toThrow()
+    await expect(actions.setClaimStatus('CLM-0037', 'approved')).rejects.toThrow()
+    await expect(actions.payClaimSeparately('CLM-0037')).rejects.toThrow()
+    await expect(actions.payClaimInPayroll('CLM-0037', '2026-09')).rejects.toThrow()
+    expect(invalidated).toEqual([hrKeys.all, hrKeys.all, hrKeys.all, hrKeys.all, hrKeys.all])
+    // The cache keeps what it had: nothing is shown as decided.
+    expect(getStaffLeaveRequests('stf-priya')[0]!.status).toBe('pending')
+  })
+
+  it('the bell’s leave and claim items are what refreshes the HR queues', () => {
+    const entries = [
+      { id: 'a', titleKey: 'notice.leave' },
+      { id: 'b', titleKey: 'notice.circular' },
+      { id: 'c', titleKey: 'notice.claimApproved' },
+      { id: 'd', titleKey: 'notice.leaveCancelled' },
+    ]
+    expect(hrNoticeIds(entries)).toBe('a,c,d')
+    expect(hrNoticeIds([{ id: 'b', titleKey: 'notice.circular' }])).toBe('')
   })
 })

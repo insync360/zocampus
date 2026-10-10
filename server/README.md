@@ -1883,7 +1883,7 @@ tables are unchanged.
   principal and the admin decide (they also need the school's HR view). The admin and the accountant pay a claim (with
   HR edit). Holiday edits and balance adjustments are the table's `hr.edit`. A role limited to its own records gets 403
   for someone else's request, claim or bill whether or not the id exists.
-- **Nobody decides their own.** The route refuses it, and so does the row: a CHECK on `staff_leave_requests` and
+- **Nobody decides their own, or pays their own claim.** The route refuses it, and for decisions so does the row: a CHECK on `staff_leave_requests` and
   `staff_claims` (the decider's staff record and account must differ from the applicant's). So the principal's own
   request goes to an admin, and an admin's to the principal or another admin.
 - **A balance is never stored.** It is the sum of `leave_balance_entries` for the person, type and year: `grant` (the
@@ -1897,16 +1897,22 @@ tables are unchanged.
 - **Day counts** use the school's real calendar: its working weekdays (the timetable's settings; Monday to Saturday
   until saved; Sunday never) and the one holiday list. A request stays inside one academic year, is at most 92 days,
   may be applied for up to 7 days after it was taken, and must have at least one working day. Pending requests hold
-  their days: a new request can take only `available − pending`.
+  their days: a new request can take only `available − pending`, and HR can't adjust a balance below what is waiting.
+  An approval counts the days again and needs the balance itself to cover them (two waiting requests that no longer
+  both fit: the first approved takes the days, the second gets 409). Leave for a day the person is assigned to cover a
+  class isn't approved until that cover is moved (409 `covering`).
 - **Concurrency.** Every write on one person's leave takes that person's advisory lock, and counts days under the
   calendar's shared lock; a holiday change takes the calendar's exclusive lock. So two applications can't both take the
   last days of a balance, two approvals of one request can't both debit it (the second gets 409), and no count is made
   on a holiday list that is changing. Backstops in the database: one `leave` entry per request, and one approved leave
   per person per day (`staff_leave_days`' primary key).
-- **A holiday change counts leave again.** Adding, moving or removing a holiday (here, or a holiday added from
-  Communication → Calendar) rewrites the days of the approved requests it touches and posts a `leave_recount` entry
-  for the difference, in the same transaction; pending requests get their new count. Changing the timetable's working
-  days does not recount (known gap).
+- **A calendar change counts leave again.** Adding, moving or removing a holiday (here, or a holiday added from
+  Communication → Calendar), or changing the working weekdays in the timetable's settings, counts the requests it
+  touches again in the same transaction: an approved request's days are rewritten whenever the set of days differs (a
+  holiday moved inside a leave changes the dates, not the count) and a `leave_recount` entry is posted for any
+  difference in the count; pending requests get their new count. A working day that comes back is debited even when
+  the balance can't cover it (the leave was approved); the answer and the audit entry say how many balances went below
+  zero (`overdrawn`, `leaveOverdrawn`) so HR can adjust.
 - **Approved leave elsewhere.** `staff_leave_days` has one row per working day of an approved request. Staff
   attendance reads them with its own rows (`src/attendance/staff-days.ts`: a day of leave without a check-in reads as
   `leave`, or `halfday`; a check-in on a day of leave is refused), the timetable leaves a teacher on leave for the
@@ -1915,7 +1921,9 @@ tables are unchanged.
 - **Leave types** are per school (`leave_types`); a school with none has the defaults of `shared/hr.ts` (CL 12 days,
   SL 10, EL 15, LOP unpaid), written the first time the school writes leave. There is no editor yet.
 - **Claims** are integer paise and never change once submitted: `app_user` may update only the decision, payout and
-  payment columns, and a claim is never deleted at a real school. The bill is uploaded to
+  payment columns, and a claim (like a leave request and a ledger entry) is never deleted at a real school. An expense
+  is claimed within 365 days; a separate payment is dated between the claim's submission and today; one bill backs one
+  claim (a unique key). The bill is uploaded to
   `schools/<school>/claims/<claimant's staff id>/<upload id>/<file name>`; the claim names the upload and the API
   rebuilds the key from the session's school and the claimant (never from the request) and checks the stored file's
   size and type. A CHECK keeps a key inside its school's prefix. For payroll: `claimsForPayroll(scope, month)` lists

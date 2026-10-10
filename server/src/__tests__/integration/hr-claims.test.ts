@@ -188,6 +188,14 @@ describe('submitting', () => {
     await submit('teacher', { receipt: { ...receipt, contentType: 'application/zip' } }, 400)
     // Another person naming the teacher's upload: the key is rebuilt under the claimant, so it isn't there.
     await submit('otherTeacher', { receipt }, 409)
+    // One bill backs one claim: the upload that CLM-0001 already carries can't be claimed again.
+    const { rows: carried } = await p.h.db.pool.query<{ receipt_key: string }>(
+      `SELECT receipt_key FROM staff_claims WHERE id = $1`,
+      [first.id],
+    )
+    const usedUpload = carried[0]!.receipt_key.split('/')[4]!
+    const again = (await submit('teacher', { receipt: { uploadId: usedUpload, ...file() } }, 409)) as Refusal
+    expect(again.error.details?.reason).toBe('receipt_reused')
     // An upload id that isn't one.
     await submit('teacher', { receipt: { ...receipt, uploadId: '../../x' } }, 400)
     const mine = await teacher.get<ApiMyClaims>(`${CLAIMS}/me`)
@@ -200,6 +208,10 @@ describe('submitting', () => {
     await submit('teacher', { amountPaise: 640.5 }, 400)
     await submit('teacher', { amountPaise: 1_000_000_01 }, 400)
     await submit('teacher', { expenseDate: '2026-10-03' }, 400)
+    // An expense is claimed within a year.
+    const old = (await submit('teacher', { expenseDate: '2025-10-01' }, 400)) as Refusal
+    expect(old.error.details?.reason).toBe('expense_too_old')
+    await submit('teacher', { expenseDate: '2015-06-01' }, 400)
     await submit('teacher', { description: '  ' }, 400)
     await submit('teacher', { type: 'meals' }, 400)
     // A bill is optional; paise are kept exactly.
@@ -365,7 +377,18 @@ describe('paying', () => {
     expect((await notices('teacher')).map((n) => n.title_key)).not.toContain('notice.claimPaid')
   })
 
-  it('payroll reads the month’s claims and marks them paid, once', async () => {
+  it('payroll reads the month’s claims and marks them paid, once; another month’s claims wait for their own run', async () => {
+    // A second claim, approved and set for November's payroll, then moved to December: the payout can be chosen again
+    // until it is paid.
+    const later = (await submit('otherTeacher', { description: 'Sports meet travel', amountPaise: 30_000 })) as ApiClaim
+    await act('principal', `${later.id}/decision`, { decision: 'approved' })
+    await act('accountant', `${later.id}/payout`, { method: 'payroll', payrollMonth: '2026-11' })
+    const moved = (await act('accountant', `${later.id}/payout`, {
+      method: 'payroll',
+      payrollMonth: '2026-12',
+    })) as ApiClaim
+    expect(moved).toMatchObject({ status: 'approved', payout: 'payroll', payrollMonth: '2026-12' })
+    expect(await withSchool(p.h.appDb, p.h.a.id, (scope) => claimsForPayroll(scope, '2026-11'))).toEqual([])
     const ready = await withSchool(p.h.appDb, p.h.a.id, (scope) => claimsForPayroll(scope, '2026-10'))
     expect(ready.map((c) => c.number)).toEqual(['CLM-0001'])
     const actor = { userId: uuidv7(), name: 'Payroll run' }
@@ -380,6 +403,12 @@ describe('paying', () => {
       settlePayrollClaims(scope, clock, '2026-10', '2026-10-31', actor),
     )
     expect(again).toEqual([])
+    // December's claim was not touched by October's run; paid separately instead, it leaves December's list.
+    const december = await withSchool(p.h.appDb, p.h.a.id, (scope) => claimsForPayroll(scope, '2026-12'))
+    expect(december.map((c) => [c.id, c.status])).toEqual([[later.id, 'approved']])
+    const separately = (await act('accountant', `${later.id}/payout`, { method: 'separate' })) as ApiClaim
+    expect(separately).toMatchObject({ status: 'paid', payout: 'separate', payrollMonth: null, paidOn: TODAY })
+    expect(await withSchool(p.h.appDb, p.h.a.id, (scope) => claimsForPayroll(scope, '2026-12'))).toEqual([])
     // Paid: no second payout.
     const r = (await act('accountant', `${first.id}/payout`, { method: 'separate' }, 409)) as Refusal
     expect(r.error.details?.reason).toBe('not_approved')
@@ -388,21 +417,31 @@ describe('paying', () => {
   it('"pay separately" pays now, with a reference; the claimant is told', async () => {
     const mine = await (await p.as('principal')).get<ApiMyClaims>(`${CLAIMS}/me`)
     const claim = mine.body.items[0]!
+    // Not dated ahead, and not before the claim was made (it was submitted today).
     await act('admin', `${claim.id}/payout`, { method: 'separate', paidOn: '2026-10-03' }, 400)
+    await act('admin', `${claim.id}/payout`, { method: 'separate', paidOn: '2026-10-01' }, 400)
     const paid = (await act('admin', `${claim.id}/payout`, {
       method: 'separate',
-      paidOn: '2026-10-01',
+      paidOn: TODAY,
       reference: 'NEFT 4471',
     })) as ApiClaim
     expect(paid).toMatchObject({
       status: 'paid',
       payout: 'separate',
       payrollMonth: null,
-      paidOn: '2026-10-01',
+      paidOn: TODAY,
       paidReference: 'NEFT 4471',
     })
     expect((await audits(claim.id)).map((e) => e.action).at(-1)).toBe('staff_claim.pay')
     expect((await notices('principal')).map((n) => n.title_key)).toContain('notice.claimPaid')
+  })
+
+  it('nobody pays their own claim: the admin’s is paid by the accountant', async () => {
+    const own = (await submit('admin', { description: 'Printer cartridge', amountPaise: 210_000 })) as ApiClaim
+    await act('principal', `${own.id}/decision`, { decision: 'approved' })
+    const refused = (await act('admin', `${own.id}/payout`, { method: 'separate' }, 403)) as Refusal
+    expect(refused.error.details?.reason).toBe('own_claim')
+    expect(((await act('accountant', `${own.id}/payout`, { method: 'separate' })) as ApiClaim).status).toBe('paid')
   })
 
   it('what was claimed can never be changed by the API’s role', async () => {

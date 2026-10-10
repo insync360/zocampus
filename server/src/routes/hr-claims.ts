@@ -6,15 +6,15 @@
 //   GET  /hr/claims                     hr.view, whole school           every claim (paged; waiting first)
 //   POST /hr/claims/:id/decision        hr.claims.decide                approve or reject; never one's own (403);
 //                                                                        once (409) (audited)
-//   POST /hr/claims/:id/payout          hr.claims.pay                   pay with a month's salary, or separately now
-//                                                                        (audited)
+//   POST /hr/claims/:id/payout          hr.claims.pay                   pay with a month's salary, or separately now;
+//                                                                        never one's own claim (403) (audited)
 //   GET  /hr/claims/:id/receipt         hr.claims.submit                a 5-minute signed link to the bill: the
 //                                                                        claimant, or someone who reads HR
 //
 // A bill never passes through the API and is never public: the app uploads it to a signed link bound to the type and
 // size it described (PDF, JPEG or PNG, at most 10 MB), and the claim names the upload (src/hr/claims.ts).
 import { Hono } from 'hono'
-import type { ApiClaim, ApiMyClaims } from '@shared/hr'
+import { CLAIM_EXPENSE_PAST_DAYS, claimExpenseDateProblem, type ApiClaim, type ApiMyClaims } from '@shared/hr'
 import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { principalOf } from '../auth/principal'
@@ -87,7 +87,13 @@ export function hrClaimRoutes() {
       const staff = await hrStaffById(scope, staffId)
       if (!staff) throw new AppError('not_found', 'No such staff member.')
       const today = await hrToday(scope, clock)
-      if (input.expenseDate > today) throw new AppError('bad_request', "An expense can't be dated ahead.")
+      const dateProblem = claimExpenseDateProblem(input.expenseDate, today)
+      if (dateProblem === 'future') throw new AppError('bad_request', "An expense can't be dated ahead.")
+      if (dateProblem === 'too_old') {
+        throw new AppError('bad_request', `An expense can be claimed for up to ${CLAIM_EXPENSE_PAST_DAYS} days.`, {
+          details: { reason: 'expense_too_old' },
+        })
+      }
       const created = await submitClaim(scope, { clock, files }, staffId, input, { userId: ctx.actorId })
       await audit(scope, ctx, 'staff_claim.submit', { type: 'staff_claim', id: created.id }, null, claimView(created))
       const ids = await noticeClaimSubmitted(scope, clock, created, ctx.actorId)

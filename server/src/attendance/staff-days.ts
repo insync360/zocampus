@@ -149,8 +149,9 @@ export async function checkIn(
     throw new AppError('conflict', "You're on leave today.", { details: { reason: 'on_leave' } })
   }
   const time = nowTime(clock)
-  // Half a day's approved leave: she checks in for the other half, and the day stays a half day.
-  const status: StaffDayStatus = existing?.status === 'halfday' ? 'halfday' : checkInStatus(time, await dayStart(scope))
+  // Stored as it happened (present or late). With half a day's approved leave the day READS as a half day (SELECT_DAY),
+  // so if that leave is cancelled later the day is simply present again.
+  const status = checkInStatus(time, await dayStart(scope))
   const values = {
     status,
     checkIn: time,

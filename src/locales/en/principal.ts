@@ -26,6 +26,8 @@ export default {
   'today.waiting.emptyTitle': 'Nothing waiting',
   'today.waiting.emptyDesc': 'Leave requests, claims and marks sent for approval appear here.',
   'today.waiting.emptyAction': 'See staff',
+  'today.waiting.failedTitle': "Couldn't load what's waiting",
+  'today.waiting.failedDesc': "Leave requests and claims couldn't be loaded just now.",
   'today.ask.inputLabel': 'Ask anything about the school',
   'today.ask.placeholder': 'Ask anything about the school…',
   'today.ask.button': 'Ask',

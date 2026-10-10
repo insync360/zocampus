@@ -90,7 +90,7 @@ export async function addHoliday(
   clock: Clock,
   body: HolidayBody,
   actor: HrActor,
-): Promise<{ holiday: ApiHoliday; recounted: number }> {
+): Promise<{ holiday: ApiHoliday; recounted: number; overdrawn: number }> {
   await lockCalendarForChange(scope)
   const { from, to, year } = await datesOf(scope, body)
   const id = uuidv7(clock.now().getTime())
@@ -101,10 +101,11 @@ export async function addHoliday(
             ${body.kind})
     ON CONFLICT (school_id, academic_year_id, starts_on, name) DO NOTHING`)
   if (!inserted.rowCount) throw new AppError('conflict', 'That holiday is already on the list.')
-  const recounted = await recountLeave(scope, clock, { from, to }, actor)
+  const { changed: recounted, overdrawn } = await recountLeave(scope, clock, { from, to }, actor)
   return {
     holiday: { id, date: from, endDate: to === from ? null : to, name: body.name.trim(), kind: body.kind },
     recounted,
+    overdrawn,
   }
 }
 
@@ -114,7 +115,7 @@ export async function updateHoliday(
   id: string,
   body: HolidayBody,
   actor: HrActor,
-): Promise<{ before: ApiHoliday; holiday: ApiHoliday; recounted: number }> {
+): Promise<{ before: ApiHoliday; holiday: ApiHoliday; recounted: number; overdrawn: number }> {
   await lockCalendarForChange(scope)
   const row = await holidayById(scope, id)
   if (!row) throw new AppError('not_found', 'No such holiday.')
@@ -131,11 +132,12 @@ export async function updateHoliday(
     DUPLICATE,
   )
   const dates = [row.starts_on, row.ends_on, from, to].sort()
-  const recounted = await recountLeave(scope, clock, { from: dates[0]!, to: dates[3]! }, actor)
+  const { changed: recounted, overdrawn } = await recountLeave(scope, clock, { from: dates[0]!, to: dates[3]! }, actor)
   return {
     before: toHoliday(row),
     holiday: { id, date: from, endDate: to === from ? null : to, name: body.name.trim(), kind: body.kind },
     recounted,
+    overdrawn,
   }
 }
 
@@ -144,11 +146,16 @@ export async function removeHoliday(
   clock: Clock,
   id: string,
   actor: HrActor,
-): Promise<{ holiday: ApiHoliday; recounted: number }> {
+): Promise<{ holiday: ApiHoliday; recounted: number; overdrawn: number }> {
   await lockCalendarForChange(scope)
   const row = await holidayById(scope, id)
   if (!row) throw new AppError('not_found', 'No such holiday.')
   await scope.tx.execute(sql`DELETE FROM holidays WHERE id = ${id}`)
-  const recounted = await recountLeave(scope, clock, { from: row.starts_on, to: row.ends_on }, actor)
-  return { holiday: toHoliday(row), recounted }
+  const { changed: recounted, overdrawn } = await recountLeave(
+    scope,
+    clock,
+    { from: row.starts_on, to: row.ends_on },
+    actor,
+  )
+  return { holiday: toHoliday(row), recounted, overdrawn }
 }

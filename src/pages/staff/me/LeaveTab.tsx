@@ -7,7 +7,6 @@ import { newIdempotencyKey } from '@/lib/api'
 import { getLeaveBalance, getLeaveTypeOptions, getStaffLeaveRequests, hrToday, type LeaveRequest, type LeaveType } from '@/mock'
 import { addDays } from '@/mock/data/util'
 import { useHrActions } from '@/data/hr/actions'
-import { actionErrorMessage } from '@/data/people/actions'
 import { ConfirmDialog, DataTable, EmptyState, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { dateRange, daysText, leaveDays, REQUEST_STATUS } from './leave'
+import { dateRange, daysText, hrErrorMessage, leaveDays, REQUEST_STATUS } from './leave'
 
 type TypeOption = ReturnType<typeof getLeaveTypeOptions>[number]
 
@@ -51,7 +50,7 @@ export function LeaveTab({ staffId }: { staffId: string }) {
       await cancelLeaveRequest(r.id)
       toast.success(t('leave.cancelled'), { description: `${r.type} · ${dateRange(r.from, r.to)}` })
     } catch (error) {
-      toast.error(t('leave.cancelFailed'), { description: actionErrorMessage(error) })
+      toast.error(t('leave.cancelFailed'), { description: hrErrorMessage(error) })
     } finally {
       setBusy(false)
     }
@@ -116,7 +115,7 @@ export function LeaveTab({ staffId }: { staffId: string }) {
               module="hr"
               icon={false}
               label={t('leave.tile', { name: typeName(b.type, b.name), type: b.type })}
-              value={`${b.left}/${b.total}`}
+              value={b.known ? `${b.left}/${b.total}` : '—'}
               sub={pending ? t('leave.waiting', { days: daysText(pending) }) : t('leave.daysLeft')}
             />
           )
@@ -210,7 +209,7 @@ function StaffLeavePanel({ open, onOpenChange, staffId, options, today, waiting,
       toast.success(t('leave.toast'), { description: t('leave.toastDesc', { type, range: dateRange(from, end), days: daysText(leaveDays(created)) }) })
     } catch (error) {
       // The server's refusal (an overlapping request, not enough balance) in its own words; the panel stays open.
-      toast.error(t('leave.failed'), { description: actionErrorMessage(error) })
+      toast.error(t('leave.failed'), { description: hrErrorMessage(error) })
     } finally {
       setSaving(false)
     }

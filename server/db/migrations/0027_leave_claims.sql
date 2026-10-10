@@ -30,7 +30,7 @@
 -- 7. notifications.title_key and message_log.purpose gain this prompt's values. Each new list is built from the
 --    constraint as it stands (every existing value kept) plus the new ones, so it is right whichever migrations ran
 --    before this one.
--- 8. reset_training_sandbox: the latest function, plus this migration's leave and claim rows (deleted before the
+-- 8. reset_training_sandbox: 0026's function (the latest), plus this migration's leave and claim rows (deleted before the
 --    staff they name, outside the fee ledger's purge). leave_types stay, like holidays: they are structure.
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys with an index each, forced RLS
@@ -258,11 +258,14 @@ CREATE INDEX staff_claims_status_idx ON staff_claims (school_id, status, submitt
 CREATE INDEX staff_claims_decider_idx ON staff_claims (school_id, decided_by_staff_id);
 -- What a payroll run pays: approved claims set for its month.
 CREATE INDEX staff_claims_payroll_idx ON staff_claims (school_id, payroll_month) WHERE payout = 'payroll';
+-- One bill backs one claim: the same upload can't be attached twice.
+CREATE UNIQUE INDEX staff_claims_one_receipt ON staff_claims (school_id, receipt_key) WHERE receipt_key IS NOT NULL;
 
 -- ── Append-only and delete guards ───────────────────────────────────────────────────────────────────────────────────
 
 -- The ledger is append-only for every role: UPDATE and TRUNCATE are refused (statement-level, so they refuse even
--- when the statement matches no rows). A wrong entry is corrected by another entry.
+-- when the statement matches no rows). A wrong entry is corrected by another entry. (The same function refuses
+-- TRUNCATE on the requests and the claims below: TRUNCATE would skip their row-level delete guard.)
 CREATE FUNCTION leave_ledger_append_only() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -310,6 +313,15 @@ CREATE TRIGGER staff_claims_no_truncate BEFORE TRUNCATE ON staff_claims
   FOR EACH STATEMENT EXECUTE FUNCTION leave_ledger_append_only();
 CREATE TRIGGER staff_claims_no_delete BEFORE DELETE ON staff_claims
   FOR EACH ROW EXECUTE FUNCTION hr_records_guard_delete();
+-- A leave request is a permanent record too (a pending or rejected one has no ledger entry to hold it): it is
+-- cancelled, never deleted. Its day rows (staff_leave_days) are the one thing the API deletes: a cancelled leave, or
+-- a day that became a holiday.
+CREATE TRIGGER staff_leave_requests_no_truncate BEFORE TRUNCATE ON staff_leave_requests
+  FOR EACH STATEMENT EXECUTE FUNCTION leave_ledger_append_only();
+CREATE TRIGGER staff_leave_requests_no_delete BEFORE DELETE ON staff_leave_requests
+  FOR EACH ROW EXECUTE FUNCTION hr_records_guard_delete();
+ALTER TABLE staff_leave_requests ENABLE ALWAYS TRIGGER staff_leave_requests_no_truncate;
+ALTER TABLE staff_leave_requests ENABLE ALWAYS TRIGGER staff_leave_requests_no_delete;
 ALTER TABLE leave_balance_entries ENABLE ALWAYS TRIGGER leave_balance_entries_no_update;
 ALTER TABLE leave_balance_entries ENABLE ALWAYS TRIGGER leave_balance_entries_no_truncate;
 ALTER TABLE leave_balance_entries ENABLE ALWAYS TRIGGER leave_balance_entries_no_delete;

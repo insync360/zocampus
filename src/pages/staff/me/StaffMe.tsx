@@ -60,7 +60,10 @@ function MePage() {
           <h2 className="text-xl font-bold text-ink">{person.name}</h2>
           <p className="text-sm text-ink2">{headline}</p>
           <p className="mt-1 text-xs text-ink3">
-            {t('profile.meta', { id: person.employeeId, designation: person.designation, date: formatDate(parseISODate(person.joiningDate), { year: true }) })}
+            {/* Someone only HR's responses named has no joining date here: the line leaves it out. */}
+            {person.joiningDate
+              ? t('profile.meta', { id: person.employeeId, designation: person.designation, date: formatDate(parseISODate(person.joiningDate), { year: true }) })
+              : t('profile.metaNoDate', { id: person.employeeId, designation: person.designation })}
           </p>
         </div>
         <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">

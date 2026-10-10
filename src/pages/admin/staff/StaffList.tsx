@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, FileSpreadsheet, UserPlus } from 'lucide-react'
 import { formatNumber } from '@/lib/format'
-import { DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, isNewStaff, TODAY_ISO, type Staff, type StaffProfile } from '@/mock'
+import { casualLeaveLeft, DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, isNewStaff, TODAY_ISO, type Staff, type StaffProfile } from '@/mock'
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useStaffListLoader } from '@/data/people/loaders'
+import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
@@ -26,6 +27,8 @@ const attendanceVariant = (pct: number) => (pct >= 90 ? 'good' : pct >= 75 ? 'wa
 /** /admin/staff: the staff directory with filters, Add staff and Export. */
 export default function StaffList() {
   const loader = useStaffListLoader()
+  // Prompt 28: everyone's leave balances (the "Leave left" column), without holding up the page; "—" until they load.
+  useHrOfficeStatus()
   return (
     <LoadGate loader={loader}>
       <StaffListScreen />
@@ -125,7 +128,7 @@ function StaffListScreen() {
           </span>
         ),
     },
-    { id: 'leave', header: 'Leave left', accessor: (r) => r.staff.leaveBalance.CL, cell: (r) => <span className="text-xs whitespace-nowrap text-ink2 tabular-nums">{leaveCompact(r.staff)}</span> },
+    { id: 'leave', header: 'Leave left', accessor: (r) => casualLeaveLeft(r.staff.id), cell: (r) => <span className="text-xs whitespace-nowrap text-ink2 tabular-nums">{leaveCompact(r.staff)}</span> },
     {
       id: 'status',
       header: 'Status',

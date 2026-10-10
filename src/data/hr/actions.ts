@@ -47,9 +47,12 @@ export interface HrActions {
   payClaimSeparately: (id: string, key?: string) => Promise<void>
   /** A signed download link for a claim's bill, or null when none is stored (always null in a mock session). */
   claimReceiptLink: (id: string) => Promise<string | null>
-  /** `recounted`: approved leave requests whose days changed because of this (0 in a mock session). */
-  saveHoliday: (h: Omit<Holiday, 'id'> & { id?: string; key?: string }) => Promise<{ holiday: Holiday; recounted: number }>
-  removeHoliday: (id: string, key?: string) => Promise<{ recounted: number }>
+  /**
+   * `recounted`: approved leave requests whose days changed because of this; `overdrawn`: those whose balance is now
+   * below zero (both 0 in a mock session).
+   */
+  saveHoliday: (h: Omit<Holiday, 'id'> & { id?: string; key?: string }) => Promise<{ holiday: Holiday; recounted: number; overdrawn: number }>
+  removeHoliday: (id: string, key?: string) => Promise<{ recounted: number; overdrawn: number }>
 }
 
 /** The upload's content type, from the file's type or its extension; null when it isn't a PDF, JPEG or PNG. */
@@ -80,10 +83,10 @@ function mockActions(): HrActions {
     payClaimInPayroll: async (id, payrollMonth) => store().updateClaim(id, { payout: 'payroll', payrollMonth }),
     payClaimSeparately: async (id) => store().updateClaim(id, { status: 'paid', payout: 'separate', paidOn: TODAY_ISO }),
     claimReceiptLink: async () => null,
-    saveHoliday: async ({ key: _key, ...h }) => ({ holiday: store().saveHoliday(h), recounted: 0 }),
+    saveHoliday: async ({ key: _key, ...h }) => ({ holiday: store().saveHoliday(h), recounted: 0, overdrawn: 0 }),
     removeHoliday: async (id) => {
       store().removeHoliday(id)
-      return { recounted: 0 }
+      return { recounted: 0, overdrawn: 0 }
     },
   }
 }
@@ -110,6 +113,18 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
   const refresh = () => client.invalidateQueries({ queryKey: hrKeys.all })
   // Holidays are the calendar's too (getHoliday everywhere), and attendance skips them.
   const refreshCalendar = () => client.invalidateQueries({ queryKey: ['comms', 'calendar'] })
+  /**
+   * A decision, cancellation or payout the server refused (someone else got there first, their own request) or that
+   * failed: the queues are read again before the error is shown, so what is no longer waiting drops out of them.
+   */
+  async function orRefresh<T>(call: Promise<T>): Promise<T> {
+    try {
+      return await call
+    } catch (error) {
+      await refresh().catch(() => undefined)
+      throw error
+    }
+  }
 
   function requestApiId(id: string): string {
     const known = useHrCache.getState().requests[id]
@@ -124,14 +139,14 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
   async function decideLeaveRequest(id: string, status: 'approved' | 'rejected', note: string | null, key?: string) {
     const apiId = requestApiId(id)
     const cache = guardedCache()
-    const decided = await api.decideLeave(apiId, { decision: status, note }, key)
+    const decided = await orRefresh(api.decideLeave(apiId, { decision: status, note }, key))
     cache()?.ingestRequests([leaveRequestFrom(decided, bridge())])
     await refresh()
   }
   async function decideClaimRequest(id: string, status: 'approved' | 'rejected', note: string | null, key?: string) {
     const apiId = claimApiId(id)
     const cache = guardedCache()
-    const decided = await api.decideClaim(apiId, { decision: status, note }, key)
+    const decided = await orRefresh(api.decideClaim(apiId, { decision: status, note }, key))
     cache()?.ingestClaims([claimFrom(decided, bridge())])
     await refresh()
   }
@@ -149,7 +164,7 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
     async cancelLeaveRequest(id, key) {
       const apiId = requestApiId(id)
       const cache = guardedCache()
-      const cancelled = await api.cancelLeave(apiId, {}, key)
+      const cancelled = await orRefresh(api.cancelLeave(apiId, {}, key))
       cache()?.ingestRequests([leaveRequestFrom(cancelled, bridge())])
       await refresh()
     },
@@ -198,7 +213,7 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
     async payClaimInPayroll(id, payrollMonth, key) {
       const apiId = claimApiId(id)
       const cache = guardedCache()
-      const paid = await api.payClaim(apiId, { method: 'payroll', payrollMonth }, key)
+      const paid = await orRefresh(api.payClaim(apiId, { method: 'payroll', payrollMonth }, key))
       cache()?.ingestClaims([claimFrom(paid, bridge())])
       await refresh()
     },
@@ -206,7 +221,7 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
     async payClaimSeparately(id, key) {
       const apiId = claimApiId(id)
       const cache = guardedCache()
-      const paid = await api.payClaim(apiId, { method: 'separate' }, key)
+      const paid = await orRefresh(api.payClaim(apiId, { method: 'separate' }, key))
       cache()?.ingestClaims([claimFrom(paid, bridge())])
       await refresh()
     },
@@ -225,7 +240,7 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
       const state = cache()
       if (state) state.ingestHolidays([...(state.holidays ?? []).filter((h) => h.id !== holiday.id), holiday])
       await Promise.all([refresh(), refreshCalendar()])
-      return { holiday, recounted: result.recounted }
+      return { holiday, recounted: result.recounted, overdrawn: result.overdrawn ?? 0 }
     },
 
     async removeHoliday(id, key) {
@@ -234,7 +249,7 @@ export function apiActions(api: HrApi = hrApi, client: QueryClient = appQueryCli
       const state = cache()
       if (state) state.ingestHolidays((state.holidays ?? []).filter((h) => h.id !== id))
       await Promise.all([refresh(), refreshCalendar()])
-      return { recounted: result.recounted }
+      return { recounted: result.recounted, overdrawn: result.overdrawn ?? 0 }
     },
   }
 }

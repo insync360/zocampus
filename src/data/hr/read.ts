@@ -37,6 +37,14 @@ export const cachedLeaveRequest = (id: string): CachedLeaveRequest | undefined =
 export const cachedLeaveRequests = (): CachedLeaveRequest[] => Object.values(cache().requests)
 export const cachedLeaveRequestsOf = (staffId: string): CachedLeaveRequest[] => cachedLeaveRequests().filter((r) => r.staffId === staffId)
 export const cachedBalancesOf = (staffId: string): CachedBalance[] => cache().balances[staffId] ?? []
+/**
+ * Whether this person's balances have loaded: their own load answered, or the whole school's did and listed them. Until
+ * then (and when the load was refused or failed) a balance is unknown, never zero.
+ */
+export function hrBalancesKnown(staffId: string): boolean {
+  const { balancesLoaded, balances } = cache()
+  return Boolean(balancesLoaded.staff[staffId]) || (balancesLoaded.all && staffId in balances)
+}
 export const cachedHrStaff = (staffId: string): HrStaffRef | undefined => cache().staff[staffId]
 /** The current staff HR's balances list, in the API's order. */
 export const cachedHrStaffList = (): HrStaffRef[] =>

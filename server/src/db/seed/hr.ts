@@ -38,14 +38,20 @@ export async function loadHr(
   const year = ctx.currentYear
   const staffByKey = new Map(data.staff.map((s) => [s.key, s]))
   const staffName = (key: string | undefined, fallback: string) => (key && staffByKey.get(key)?.name) || fallback
-  const typeId = (code: string) => id('leave-type', code)
+  // The ids the school's types really have (the API may have written the defaults before this seed ran).
+  const typeIds = new Map<string, string>()
+  const typeId = (code: string) => {
+    const found = typeIds.get(code)
+    if (!found) throw new Error(`Seed leave data names leave type ${code}, which the school doesn't have`)
+    return found
+  }
 
   if (data.leaveTypes.length) {
     await tx
       .insert(leaveTypes)
       .values(
         data.leaveTypes.map((t) => ({
-          id: typeId(t.code),
+          id: id('leave-type', t.code),
           schoolId,
           code: t.code,
           name: t.name,
@@ -56,6 +62,9 @@ export async function loadHr(
         })),
       )
       .onConflictDoNothing()
+  }
+  for (const row of await tx.select({ id: leaveTypes.id, code: leaveTypes.code }).from(leaveTypes)) {
+    typeIds.set(row.code, row.id)
   }
   const types = new Map<string, Pick<ApiLeaveType, 'quotaHalfDays' | 'paid'>>(
     data.leaveTypes.map((t) => [t.code, { quotaHalfDays: t.quotaHalfDays ?? null, paid: t.paid }]),
@@ -73,6 +82,9 @@ export async function loadHr(
       throw new Error(`Seed leave request ${r.key} names leave type ${r.typeCode}, which the seed doesn't have`)
     const days = leaveDays({ from: r.firstDay, to: r.lastDay, halfDay: r.halfDay }, calendar)
     const halfDays = days.reduce((n, d) => n + d.halfDays, 0)
+    if (r.status === 'approved' && halfDays === 0) {
+      throw new Error(`Seed leave request ${r.key} is approved but has no working day (${r.firstDay} to ${r.lastDay})`)
+    }
     const requestId = id('staff-leave', r.key)
     const decided = r.status !== 'pending'
     const inserted = await tx
@@ -108,21 +120,18 @@ export async function loadHr(
     }
     // Only a request this run added gets its days and debit: one already there is the school's own by now.
     if (!inserted.length) continue
-    if (days.length) {
-      await tx
-        .insert(staffLeaveDays)
-        .values(
-          days.map((d) => ({
-            schoolId,
-            staffId: id('staff', r.staffKey),
-            leaveDate: d.date,
-            leaveRequestId: requestId,
-            halfDays: d.halfDays,
-            paid: type.paid,
-          })),
-        )
-        .onConflictDoNothing()
-    }
+    // No "where missing" here: the request is new, so a day that is already taken is two seeded leaves on one day,
+    // and the load fails rather than debit a day it didn't write.
+    await tx.insert(staffLeaveDays).values(
+      days.map((d) => ({
+        schoolId,
+        staffId: id('staff', r.staffKey),
+        leaveDate: d.date,
+        leaveRequestId: requestId,
+        halfDays: d.halfDays,
+        paid: type.paid,
+      })),
+    )
     if (type.quotaHalfDays !== null && halfDays > 0) {
       await tx
         .insert(leaveBalanceEntries)

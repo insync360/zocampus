@@ -6,6 +6,7 @@ import { useT } from '@/i18n'
 import { newIdempotencyKey } from '@/lib/api'
 import { DEMO_RECEIPT_FILE, getClaims, hrToday, type ClaimStatus, type ClaimType, type ReimbursementClaim } from '@/mock'
 import { claimFileProblem, useHrActions } from '@/data/hr/actions'
+import { hrErrorMessage } from './leave'
 import { formatClaimAmount } from '@/data/hr/read'
 import { openFetchedLink } from '@/data/openLink'
 import { actionErrorMessage } from '@/data/people/actions'
@@ -194,7 +195,7 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
       onOpenChange(false)
       toast.success(t('claims.toast'), { description: t('claims.toastDesc', { id: claim.id, amount: formatClaimAmount(claim.amount) }) })
     } catch (error) {
-      toast.error(t('claims.failed'), { description: actionErrorMessage(error) })
+      toast.error(t('claims.failed'), { description: hrErrorMessage(error) })
     } finally {
       setSaving(false)
     }
@@ -233,7 +234,7 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
           <Field label={t('claims.amount')} htmlFor="claim-amount" error={amountError}>
             <Input
               id="claim-amount"
-              inputMode="numeric"
+              inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
               placeholder={t('claims.amountPlaceholder')}

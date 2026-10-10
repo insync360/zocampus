@@ -43,6 +43,7 @@ export function hrHolidayRoutes() {
         await audit(scope, auditContextOf(c), 'holiday.create', { type: 'holiday', id: result.holiday.id }, null, {
           ...view(result.holiday),
           leaveRecounted: result.recounted,
+          ...(result.overdrawn ? { leaveOverdrawn: result.overdrawn } : {}),
         })
         await completeIdempotentIn(c, scope.tx, 201, result)
         return result
@@ -63,12 +64,19 @@ export function hrHolidayRoutes() {
       const { clock } = c.var.deps
       const actorOf = await hrActorFor(c)
       const result = await withSchoolFor(c, async (scope) => {
-        const { before, holiday, recounted } = await updateHoliday(scope, clock, id, input, await actorOf(scope))
+        const { before, holiday, recounted, overdrawn } = await updateHoliday(
+          scope,
+          clock,
+          id,
+          input,
+          await actorOf(scope),
+        )
         await audit(scope, auditContextOf(c), 'holiday.update', { type: 'holiday', id }, view(before), {
           ...view(holiday),
           ...(recounted ? { leaveRecounted: recounted } : {}),
+          ...(overdrawn ? { leaveOverdrawn: overdrawn } : {}),
         })
-        const result = { holiday, recounted }
+        const result = { holiday, recounted, overdrawn }
         await completeIdempotentIn(c, scope.tx, 200, result)
         return result
       })
@@ -90,6 +98,7 @@ export function hrHolidayRoutes() {
         await audit(scope, auditContextOf(c), 'holiday.delete', { type: 'holiday', id }, view(result.holiday), {
           removed: true,
           leaveRecounted: result.recounted,
+          ...(result.overdrawn ? { leaveOverdrawn: result.overdrawn } : {}),
         })
         await completeIdempotentIn(c, scope.tx, 200, result)
         return result

@@ -5,6 +5,7 @@ import {
   balanceFrom,
   cancelLeaveProblem,
   carryForwardHalfDays,
+  claimExpenseDateProblem,
   claimNumber,
   claimPayoutProblem,
   claimReceiptProblem,
@@ -244,14 +245,14 @@ describe('claims', () => {
 
   it('only an approved claim gets a payout', () => {
     const body = { method: 'separate' } as const
-    expect(claimPayoutProblem({ status: 'approved' }, body, '2026-09-10')).toBeNull()
+    expect(claimPayoutProblem({ status: 'approved', submittedOn: '2026-09-01' }, body, '2026-09-10')).toBeNull()
     for (const status of ['submitted', 'rejected', 'paid'] as const) {
-      expect(claimPayoutProblem({ status }, body, '2026-09-10')).toBe('not_approved')
+      expect(claimPayoutProblem({ status, submittedOn: '2026-09-01' }, body, '2026-09-10')).toBe('not_approved')
     }
   })
 
   it('a payroll month is this month or later; a separate payment is not dated ahead', () => {
-    const approved = { status: 'approved' as const }
+    const approved = { status: 'approved' as const, submittedOn: '2026-09-05' }
     expect(claimPayoutProblem(approved, { method: 'payroll', payrollMonth: '2026-09' }, '2026-09-10')).toBeNull()
     expect(claimPayoutProblem(approved, { method: 'payroll', payrollMonth: '2026-10' }, '2026-09-10')).toBeNull()
     expect(claimPayoutProblem(approved, { method: 'payroll', payrollMonth: '2026-08' }, '2026-09-10')).toBe(
@@ -259,6 +260,18 @@ describe('claims', () => {
     )
     expect(claimPayoutProblem(approved, { method: 'separate', paidOn: '2026-09-11' }, '2026-09-10')).toBe('paid_future')
     expect(claimPayoutProblem(approved, { method: 'separate', paidOn: '2026-09-09' }, '2026-09-10')).toBeNull()
+    // Never before the claim was made.
+    expect(claimPayoutProblem(approved, { method: 'separate', paidOn: '2026-09-05' }, '2026-09-10')).toBeNull()
+    expect(claimPayoutProblem(approved, { method: 'separate', paidOn: '2026-09-04' }, '2026-09-10')).toBe(
+      'paid_before_claim',
+    )
+  })
+
+  it('an expense is claimed within a year, and never ahead', () => {
+    expect(claimExpenseDateProblem('2026-09-10', '2026-09-10')).toBeNull()
+    expect(claimExpenseDateProblem('2026-09-11', '2026-09-10')).toBe('future')
+    expect(claimExpenseDateProblem('2025-09-10', '2026-09-10')).toBeNull()
+    expect(claimExpenseDateProblem('2025-09-09', '2026-09-10')).toBe('too_old')
   })
 
   it('a bill is a PDF or a photo of at most 10 MB', () => {

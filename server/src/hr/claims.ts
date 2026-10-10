@@ -215,6 +215,15 @@ export async function submitClaim(
 ): Promise<ApiClaim> {
   const receipt = input.receipt ? await verifiedReceipt(scope.schoolId, staffId, input.receipt, deps.files) : null
   await lockSeries(scope, 'staff-claims')
+  if (receipt) {
+    // One bill backs one claim (the table's unique key says so too): the same upload can't be claimed twice.
+    const { rows: used } = await scope.tx.execute(sql`SELECT 1 FROM staff_claims WHERE receipt_key = ${receipt.key}`)
+    if (used.length) {
+      throw new AppError('conflict', 'That bill is already attached to another claim.', {
+        details: { reason: 'receipt_reused' },
+      })
+    }
+  }
   const { rows } = await scope.tx.execute<{ next: number }>(
     sql`SELECT coalesce(max(claim_no), 0) + 1 AS next FROM staff_claims`,
   )
@@ -267,6 +276,7 @@ export async function decideClaim(
  * How an approved claim is paid (shared/hr.ts claimPayoutProblem). "payroll": it is set for a payroll month and stays
  * approved: ready for that run, which marks it paid (settlePayrollClaims). "separate": it is paid now, outside
  * payroll. Until it is paid the payout can be chosen again (moved to another month, or paid separately instead).
+ * Nobody pays their own claim (403), as nobody approves it.
  */
 export async function setClaimPayout(
   scope: SchoolScope,
@@ -278,13 +288,23 @@ export async function setClaimPayout(
 ): Promise<{ before: ApiClaim; after: ApiClaim }> {
   const row = await lockedClaim(scope, id)
   if (!row) throw new AppError('not_found', 'No such claim.')
-  const problem = claimPayoutProblem({ status: row.status }, body, today)
+  if ((actor.staffId && actor.staffId === row.staff_id) || (row.submitted_by && row.submitted_by === actor.userId)) {
+    throw new AppError('forbidden', "You can't pay your own claim.", { details: { reason: 'own_claim' } })
+  }
+  const problem = claimPayoutProblem(
+    { status: row.status, submittedOn: istDateOf(new Date(row.submitted_at)) },
+    body,
+    today,
+  )
   if (problem === 'not_approved') {
     throw refusal('not_approved', 'Only an approved claim that is not paid yet can be paid.', { status: row.status })
   }
   if (problem === 'month_past')
     throw new AppError('bad_request', "That month's payroll has passed. Choose this month or a later one.")
   if (problem === 'paid_future') throw new AppError('bad_request', "A payment can't be dated ahead.")
+  if (problem === 'paid_before_claim') {
+    throw new AppError('bad_request', "A payment can't be dated before the claim was submitted.")
+  }
   const now = clock.now().toISOString()
   if (body.method === 'payroll') {
     await scope.tx.execute(sql`

@@ -323,14 +323,31 @@ export async function decideLeave(
     )
     const person = staffRows[0]!
     await ensureGrants(scope, clock, year, [type], person)
-    // This request's own days are no longer "asked for": they are what is being taken.
+    // Against the balance itself, counted now: what other requests are still waiting for is not theirs yet, so it
+    // doesn't block this one (whichever is approved first takes the days; the next is refused if none are left).
     const balance = await balanceOf(scope, year, type, person, { exceptRequestId: id })
-    if (balance && requestableHalfDays(balance) < halfDays) {
+    if (balance && balance.availableHalfDays < halfDays) {
       throw refusal('insufficient_balance', `${row.staff_name} doesn't have enough ${type.code} left for those days.`, {
         availableHalfDays: balance.availableHalfDays,
         pendingHalfDays: balance.pendingHalfDays,
         requestedHalfDays: halfDays,
       })
+    }
+    // A teacher already assigned to cover a class on a day they would be away for: the office moves the cover first,
+    // so no class is left with a substitute who is on leave.
+    const fullDays = days.filter((d) => d.halfDays === 2).map((d) => d.date)
+    if (fullDays.length) {
+      const { rows: covering } = await scope.tx.execute<{ on_date: string }>(sql`
+        SELECT on_date::text AS on_date FROM substitutions
+         WHERE substitute_id = ${row.staff_id} AND on_date = ANY(${sql.param(fullDays)}::date[])
+         ORDER BY on_date LIMIT 1`)
+      if (covering[0]) {
+        throw refusal(
+          'covering',
+          `${row.staff_name} is assigned to cover a class on ${covering[0].on_date}. Remove that cover first.`,
+          { date: covering[0].on_date },
+        )
+      }
     }
     await writeDays(scope, row, days)
     if (type.quotaHalfDays !== null) {
@@ -411,23 +428,34 @@ export async function cancelLeave(
   return { before, after: (await getRequest(scope, id))! }
 }
 
+/** What a recount did: approved requests whose days changed, and how many of them now have a balance below zero. */
+export interface RecountResult {
+  changed: number
+  overdrawn: number
+}
+
 /**
- * Counts again every pending and approved request that overlaps [from, to], after the holiday list changed there (call
- * it in the change's transaction, under lockCalendarForChange). A pending request just gets its new count. An approved
- * one gets its days rewritten, and the ledger a recount entry for the difference: a day that became a holiday is
- * credited back, a day that became a working day again is debited. Returns how many approved requests changed.
+ * Counts again every pending and approved request that overlaps [from, to], after the calendar changed there: a
+ * holiday added, moved or removed, or the school's working weekdays (call it in the change's transaction, under
+ * lockCalendarForChange). A pending request just gets its new count. An approved one gets its days rewritten whenever
+ * the SET of days differs (a holiday moved inside a leave changes the dates and not the count), and the ledger a
+ * recount entry for the difference in the count: a day that became a holiday is credited back, a day that became a
+ * working day again is debited. That debit is not refused when the balance can't cover it (the leave was approved
+ * and the person is away): the request is counted in `overdrawn`, which the change's audit entry records, so HR can
+ * see it and adjust.
  */
 export async function recountLeave(
   scope: SchoolScope,
   clock: Clock,
   range: { from: string; to: string },
   actor: HrActor,
-): Promise<number> {
+  reason = 'The holiday list changed',
+): Promise<RecountResult> {
   const { rows } = await scope.tx.execute<RequestRow>(sql`${SELECT_REQUEST}
      WHERE r.status IN ('pending', 'approved') AND r.from_date <= ${range.to}::date AND r.to_date >= ${range.from}::date
      ORDER BY r.staff_id, r.from_date, r.id`)
   const years = new Map<string, { year: YearRow; calendar: YearCalendar }>()
-  let changed = 0
+  const result: RecountResult = { changed: 0, overdrawn: 0 }
   let lockedStaff = ''
   for (const seen of rows) {
     if (seen.staff_id !== lockedStaff) {
@@ -446,9 +474,17 @@ export async function recountLeave(
     }
     const days = leaveDays({ from: row.from_date, to: row.to_date, halfDay: row.half_day }, entry.calendar)
     const halfDays = sumHalfDays(days)
-    if (halfDays === Number(row.half_days)) continue
     if (row.status === 'approved') {
-      await writeDays(scope, row, days)
+      const { rows: stored } = await scope.tx.execute<{ leave_date: string; half_days: number }>(sql`
+        SELECT leave_date::text AS leave_date, half_days FROM staff_leave_days
+         WHERE leave_request_id = ${row.id} ORDER BY leave_date`)
+      const same =
+        stored.length === days.length &&
+        stored.every((d, i) => d.leave_date === days[i]!.date && Number(d.half_days) === days[i]!.halfDays)
+      if (!same) {
+        await writeDays(scope, row, days)
+        result.changed++
+      }
       const type = await typeOf(scope, clock, row.leave_type_id)
       if (type.quotaHalfDays !== null) {
         const taken = await debitedHalfDays(scope, row.id)
@@ -460,16 +496,30 @@ export async function recountLeave(
             kind: 'leave_recount',
             halfDays: taken - halfDays,
             leaveRequestId: row.id,
-            reason: 'The holiday list changed',
+            reason,
             by: { userId: actor.userId, name: actor.name },
           })
+          if (halfDays > taken && (await ledgerBalance(scope, row)) < 0) result.overdrawn++
         }
       }
-      changed++
     }
-    await scope.tx.execute(sql`UPDATE staff_leave_requests SET half_days = ${halfDays} WHERE id = ${row.id}`)
+    if (halfDays !== Number(row.half_days)) {
+      await scope.tx.execute(sql`UPDATE staff_leave_requests SET half_days = ${halfDays} WHERE id = ${row.id}`)
+    }
   }
-  return changed
+  return result
+}
+
+/** The ledger's sum for a request's person, type and year (its grant is posted: the request was approved). */
+async function ledgerBalance(
+  { tx }: SchoolScope,
+  row: Pick<RequestRow, 'staff_id' | 'leave_type_id' | 'academic_year_id'>,
+): Promise<number> {
+  const { rows } = await tx.execute<{ balance: string | number }>(sql`
+    SELECT coalesce(sum(half_days), 0) AS balance FROM leave_balance_entries
+     WHERE staff_id = ${row.staff_id} AND leave_type_id = ${row.leave_type_id}
+       AND academic_year_id = ${row.academic_year_id}`)
+  return Number(rows[0]?.balance ?? 0)
 }
 
 // ── What others read ────────────────────────────────────────────────────────────────────────────────────────────────

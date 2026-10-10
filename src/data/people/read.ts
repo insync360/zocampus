@@ -1,6 +1,6 @@
 // How the '@/mock' people selectors read the client cache in an API session (Prompt 9). The cache holds what the
 // API owns (names, sections, guardians, staff records); fields owned by modules still on the mock (attendance %, fee
-// status, transport, leave, salary structure) come from the mock store for the people it knows, or from the cache's
+// status, transport, salary structure) come from the mock store for the people it knows, or from the cache's
 // extras for people added through the API. Results are memoized on the two stores' states, so selectors stay cheap.
 import type { Guardian, Section, Staff, StaffProfile, Student } from '@/mock/types'
 import { staff as fixtureStaff } from '@/mock/data/staff'
@@ -10,8 +10,11 @@ import { usePeopleCache, type PeopleCacheState, type StaffCore, type StudentCore
 const cache = () => usePeopleCache.getState()
 const live = () => useDataStore.getState()
 
-/** Joining mid-year: casual and sick leave pro rata, earned leave from next year (as the mock's addStaff). */
-const NEW_STAFF_LEAVE = { CL: 7, SL: 6, EL: 0 }
+/**
+ * Leave balances moved to the API (Prompt 28): they are the HR cache's (getLeaveBalance, leaveBalanceSummary), never
+ * the staff record's. A staff member merged from the API carries zeros here, and no screen reads them.
+ */
+const NO_LEAVE_BALANCE = { CL: 0, SL: 0, EL: 0 }
 
 function memo<T>(compute: (c: PeopleCacheState, students: Student[], extraStaff: Staff[]) => T): () => T {
   let key: [PeopleCacheState, Student[], Staff[]] | null = null
@@ -78,7 +81,7 @@ function mergeStaff(core: StaffCore, c: PeopleCacheState, extraStaff: Staff[]): 
     subjectIds: known?.subjectIds ?? extras?.subjectIds ?? [],
     sectionIds: known?.sectionIds ?? extras?.sectionIds ?? core.classTeacherOf,
     attendancePct: known?.attendancePct ?? extras?.attendancePct ?? 0,
-    leaveBalance: known?.leaveBalance ?? extras?.leaveBalance ?? NEW_STAFF_LEAVE,
+    leaveBalance: NO_LEAVE_BALANCE,
     salary: {
       // Hidden by the salaries field rule: 0 (the Payroll tab is hidden for those roles too).
       basic: core.basic ?? 0,

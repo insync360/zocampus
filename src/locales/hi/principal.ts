@@ -26,6 +26,8 @@ const hi: Translation<typeof en> = {
   'today.waiting.emptyTitle': 'कुछ भी लंबित नहीं',
   'today.waiting.emptyDesc': 'स्वीकृति के लिए भेजे गए छुट्टी अनुरोध, दावे और अंक यहाँ दिखेंगे।',
   'today.waiting.emptyAction': 'स्टाफ़ देखें',
+  'today.waiting.failedTitle': 'प्रतीक्षित अनुरोध लोड नहीं हो सके',
+  'today.waiting.failedDesc': 'छुट्टी के अनुरोध और दावे अभी लोड नहीं हो सके।',
   'today.ask.inputLabel': 'स्कूल के बारे में कुछ भी पूछें',
   'today.ask.placeholder': 'स्कूल के बारे में कुछ भी पूछें…',
   'today.ask.button': 'पूछें',
