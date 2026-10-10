@@ -570,8 +570,9 @@ arrive as integer half days and are shown as days (÷ 2); money arrives as paise
   queue. Holiday writes carry one idempotency key per opening of the form or dialog. On the staff screens a refusal
   the server names by `details.reason`, and a failed bill upload (`ClaimUploadError`), are said in the reader's language
   (`hrErrorMessage`, the `me` locale's `refusal.*` keys); anything else is the server's text.
-- **Claims queue:** an approved claim set for a payroll month keeps "Pay separately instead" in an API session (payroll
-  doesn't run on the API until Prompt 29), a real session never reads the mock's payroll run, and rejecting needs a
+- **Claims queue:** an approved claim set for a payroll month keeps "Pay separately instead" in an API session until that
+  month's payroll is locked (Prompt 29: from then it is paid with the run and no other way), a real session never reads
+  the mock's payroll run, and rejecting needs a
   typed reason (the mock keeps its default wording).
 - **Permissions in the UI** (API sessions): Approve / Reject on leave need `hr.leave.decide`, on claims
   `hr.claims.decide`; the payout buttons `hr.claims.pay`; holiday Add / Edit / Remove `hr.edit`. The API also refuses
@@ -581,9 +582,8 @@ arrive as integer half days and are shown as days (÷ 2); money arrives as paise
 
 Known gaps after Prompt 28: the staff apply panel still refuses a start date before today (the API takes leave up to
 7 days back); HR's balance adjustments, unpaid-leave report and leave-type policy have no screen (API only); the
-principal's and the admin's own leave has no screen (`/staff/me` is the teacher's and non-teaching staff's); the payroll
-run, salary structures and statutory tabs stay on the mock (Prompts 29–30), so a claim set to "pay in payroll" is not
-yet marked paid by a payroll lock in an API session; the who's-away calendar pages six months around today.
+principal's and the admin's own leave has no screen (`/staff/me` is the teacher's and non-teaching staff's); the statutory
+tab stays on the mock (Prompt 30; the payroll run and salary structures moved in Prompt 29, below); the who's-away calendar pages six months around today.
 
 ## Dashboards and reports (Prompt 27)
 
@@ -719,7 +719,7 @@ empty or "not available yet" state. "Demo only" = shown for the demo school (its
 | Defaulters | `GET /fees/defaulters` | Real | CSV (`defaulters`, with the list's filters) |
 | Syllabus pacing | `GET /syllabus/plans` | Real | CSV |
 | Exam analysis | the published exam's analysis (Prompt 26) | Real | none yet |
-| Payroll register | mock | Demo only; "Not available yet" (Prompts 29–30) | — |
+| Payroll register | the payroll API (Prompt 29) | Live: the same rows as HR → Payroll run | — |
 | Admissions funnel, transport roster, library overdue | mock | Demo only; "Coming in v1.1" | — |
 | Compliance: six filings' checks | `GET /compliance` | Real; RTE, payroll and audited accounts say they aren't on School OS | — |
 | Compliance: "Generate" file, due dates | mock | Demo only (dev switcher) | — |
