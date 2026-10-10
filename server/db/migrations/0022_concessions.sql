@@ -1,6 +1,6 @@
 -- 0022: concessions, late fees, refunds and credits (Prompt 18; PRD FEE-6, FEE-7).
 -- Forward-only: never edit this file once merged; add a new numbered migration instead. Numbered 0022 on its branch
--- (0021 is homework's); the main session renumbers at merge.
+-- (0021 is homework's).
 --
 -- 1. concession_requests: a request for a concession on a student's account this year, naming the rule version asked
 --    for, the amount (worked out from the rule, or asked for under a discretionary rule) and why. The request's
@@ -36,9 +36,9 @@
 -- training sandbox, a draft school), all ENABLE ALWAYS; app_user has SELECT, INSERT and DELETE (for the resets) only.
 -- Forced RLS through enable_school_isolation, a school_id-leading index for every foreign key, explicit grants.
 --
--- 10. reset_training_sandbox: 0020's function (fees, circulars, the counter's records, threads), plus this migration's
---     tables deleted right after the ledger (which names them) and before the receipts, payments, accounts, rules and
---     the year they name, under the same purge.
+-- 10. reset_training_sandbox: 0021's function (fees, circulars, the counter's records, threads, homework, syllabus),
+--     plus this migration's tables deleted right after the ledger (which names them) and before the receipts, payments,
+--     accounts, rules and the year they name, under the same purge.
 SET LOCAL ROLE migrator;
 
 -- ── 1–2. Concession requests and decisions ─────────────────────────────────────────────────────────────────────────
@@ -299,7 +299,7 @@ REVOKE ALL ON FUNCTION late_fee_schools() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION late_fee_schools() TO app_user;
 
 -- ── 10. The training sandbox's reset deletes this migration's records too ───────────────────────────────────────────
--- 0020's function unchanged, plus the refunds' decisions, the refunds, the concession requests' decisions, the
+-- 0021's function unchanged, plus the refunds' decisions, the refunds, the concession requests' decisions, the
 -- requests and the late-fee rules, deleted right after the ledger (which names them) and before the receipts,
 -- payments, accounts, concession rules and year they name, under the same purge. CREATE OR REPLACE keeps the owner and
 -- the grants; the search_path setting is set again below.
@@ -347,6 +347,18 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circular_recipients', n);
   DELETE FROM circulars WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('circulars', n);
+  -- 0021: homework (its reads and ticks name the students and guardians deleted below) and syllabus plans (they name
+  -- the staff deleted below), chapters first.
+  DELETE FROM homework_done WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('homework_done', n);
+  DELETE FROM homework_reads WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('homework_reads', n);
+  DELETE FROM homework WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('homework', n);
+  DELETE FROM syllabus_chapters WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('syllabus_chapters', n);
+  DELETE FROM syllabus_plans WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('syllabus_plans', n);
 
   -- 0020: messages, queries and PTM bookings name the students, guardians and staff deleted below (children first).
   DELETE FROM thread_messages WHERE school_id = p_school_id;

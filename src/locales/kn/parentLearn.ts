@@ -29,6 +29,8 @@ const kn: Translation<typeof en> = {
   'homework.doneFor': 'ಮುಗಿದಿದೆ: {title}',
   'homework.hasAttachment': 'ಲಗತ್ತು ಇದೆ',
   'homework.teacher': 'ಶಿಕ್ಷಕರು',
+  'homework.doneFailed': 'ಇದು ಉಳಿಸಲಾಗಲಿಲ್ಲ',
+  'homework.openFailed': 'ಫೈಲ್ ತೆರೆಯಲಾಗಲಿಲ್ಲ',
   'homework.markedDone': 'ಮುಗಿದಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ',
   'homework.markedNotDone': 'ಮುಗಿದಿಲ್ಲ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ',
   'homework.pick.title': 'ಒಂದು ಕೆಲಸ ಆಯ್ಕೆಮಾಡಿ',

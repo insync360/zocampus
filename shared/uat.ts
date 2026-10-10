@@ -49,6 +49,9 @@ export const MESSAGE_PURPOSES = [
   'substitution',
   'absent_alert',
   'circular',
+  // Prompt 24: a new homework's push to the class's parents, and a nudge to a teacher.
+  'homework',
+  'syllabus_nudge',
   'message',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]

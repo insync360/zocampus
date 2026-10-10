@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSectionHomeworkLoader } from '@/data/learning/loaders'
 import { useNavigate } from 'react-router-dom'
 import { Check, Lock, MessageCircle, Phone, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -163,6 +164,8 @@ function Overview({ student, role }: { student: Student; role: AppRole | null })
   const month = getMonthAttendance(student.id, MONTH)
   const monthVariant = attendanceVariant(month.pct)
   const latest = getLatestExamMarks(student.id)
+  // Prompt 24: the section's homework and the parents' Done ticks from the API (not a gate).
+  useSectionHomeworkLoader(student.sectionId)
   const homework = getHomeworkCompletion(student.id)
   // Signed in: the school's field rule from /api/v1/me ("Teachers can see fee status"); dev switcher: the mock's.
   const serverFeeRule = useServerFieldRule('fee_dues')

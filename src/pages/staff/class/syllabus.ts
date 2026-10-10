@@ -1,7 +1,7 @@
 import type { StatusKey } from '@/lib/design'
 import { formatDayMonth, parseISODate } from '@/lib/format'
 import { translate } from '@/i18n'
-import { TODAY_ISO, type Chapter, type ChapterStatus } from '@/mock'
+import { learningToday, type Chapter, type ChapterStatus } from '@/mock'
 
 /**
  * Chapter status metadata, shared with the principal's and the console's academics screens. `label` is read when it
@@ -35,7 +35,7 @@ export const CHAPTER_STATUS: Record<ChapterStatus, { readonly label: string; var
 export const statusFor = (pct: number): ChapterStatus => (pct <= 0 ? 'not_started' : pct >= 100 ? 'completed' : 'in_progress')
 
 /** Past its target end date and not completed. */
-export const isOverdue = (c: Pick<Chapter, 'status' | 'targetEnd'>) => c.status !== 'completed' && c.targetEnd < TODAY_ISO
+export const isOverdue = (c: Pick<Chapter, 'status' | 'targetEnd'>) => c.status !== 'completed' && c.targetEnd < learningToday()
 
 /** "17 Aug – 5 Sep" */
 export const targetRange = (c: Pick<Chapter, 'targetStart' | 'targetEnd'>) =>

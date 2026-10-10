@@ -31,6 +31,8 @@ import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
 import { feeConcessionRoutes } from './routes/fees-concessions'
+import { homeworkRoutes } from './routes/homework'
+import { syllabusRoutes } from './routes/syllabus'
 import { feeCounterRoutes } from './routes/fees-counter'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
@@ -136,6 +138,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', ptmRoutes())
   // Prompt 16: fee setup, fee accounts and the ledger (shared/fee-setup.ts).
   v1.route('/', feeRoutes())
+  // Prompt 24: homework and syllabus plans (shared/learning.ts).
+  v1.route('/', homeworkRoutes())
+  v1.route('/', syllabusRoutes())
   v1.route('/', feeCounterRoutes())
   // Prompt 18: concessions, late fees and refunds (shared/fee-concessions.ts).
   v1.route('/', feeConcessionRoutes())

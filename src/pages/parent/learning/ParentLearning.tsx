@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import { useT } from '@/i18n'
-import { fullName, getChildrenOf, getHomework, sectionLabel, TODAY_ISO } from '@/mock'
+import { fullName, getChildrenOf, getHomework, isHomeworkDone, learningToday, sectionLabel } from '@/mock'
+import { LoadGate } from '@/data/LoadGate'
+import { useChildHomeworkLoader } from '@/data/learning/loaders'
 import { useLiveData, useSession } from '@/store'
 import { EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { HomeworkTab } from './HomeworkTab'
@@ -15,7 +17,7 @@ type Tab = (typeof TABS)[number]
 export default function ParentLearning() {
   const t = useT('parentLearn')
   const c = useT('common')
-  const data = useLiveData()
+  useLiveData()
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
@@ -24,6 +26,8 @@ export default function ParentLearning() {
 
   const children = user ? getChildrenOf(user.id) : []
   const child = children.find((ch) => ch.id === selectedId) ?? children[0]
+  // Prompt 24: the child's homework and its Done ticks from the API.
+  const homeworkLoader = useChildHomeworkLoader(child?.id, child?.sectionId)
   if (!child) {
     return (
       <EmptyState
@@ -34,7 +38,8 @@ export default function ParentLearning() {
     )
   }
 
-  const pending = getHomework(child.sectionId).filter((h) => h.dueDate >= TODAY_ISO && !data.homeworkDone.includes(`${child.id}:${h.id}`)).length
+  const today = learningToday()
+  const pending = getHomework(child.sectionId).filter((h) => h.dueDate >= today && !isHomeworkDone(child.id, h.id)).length
 
   return (
     <>
@@ -50,7 +55,9 @@ export default function ParentLearning() {
         </TabsList>
         {/* key={child.id} resets each tab's local selection when the child changes. */}
         <TabsContent value="homework">
-          <HomeworkTab key={child.id} child={child} />
+          <LoadGate loader={homeworkLoader}>
+            <HomeworkTab key={child.id} child={child} />
+          </LoadGate>
         </TabsContent>
         <TabsContent value="timetable">
           <TimetableTab key={child.id} child={child} />

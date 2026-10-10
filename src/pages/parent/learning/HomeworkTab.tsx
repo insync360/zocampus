@@ -1,10 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Download, Eye, FileText, Paperclip } from 'lucide-react'
 import { useT, type TFunction } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { formatDate, formatTime, parseISODate, relativeDay } from '@/lib/format'
-import { getHomework, getStaff, getSubject, school, subjectShort, TODAY_ISO, type Homework, type Student } from '@/mock'
-import { useDataStore } from '@/store'
+import { getHomework, getStaff, getSubject, homeworkHasFile, isHomeworkDone, learningToday, school, subjectShort, type Homework, type Student } from '@/mock'
+import { useLiveData } from '@/store'
+import { useIsPhone } from '@/lib/responsive'
+import { openFetchedLink } from '@/data/openLink'
+import { useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Dialog, EmptyState, MasterDetail, ModuleChip, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,15 +19,15 @@ const FILTERS: Filter[] = ['all', 'tomorrow', 'attachment']
 
 /** "Due tomorrow" / "Was due Tue, 8 Sep". Compares relativeDay (language-free), never translated text. */
 function dueText(h: Homework, t: TFunction<'parentLearn'>) {
-  const rel = relativeDay(h.dueDate, TODAY_ISO)
+  const rel = relativeDay(h.dueDate, learningToday())
   const date = formatDate(parseISODate(h.dueDate))
-  if (h.dueDate < TODAY_ISO) return rel === 'yesterday' ? t('homework.wasDue.yesterday') : t('homework.wasDue.on', { date })
+  if (h.dueDate < learningToday()) return rel === 'yesterday' ? t('homework.wasDue.yesterday') : t('homework.wasDue.on', { date })
   return rel === 'today' ? t('homework.due.today') : rel === 'tomorrow' ? t('homework.due.tomorrow') : t('homework.due.on', { date })
 }
 const matches = (h: Homework, f: Filter) =>
-  f === 'all' || (f === 'tomorrow' ? relativeDay(h.dueDate, TODAY_ISO) === 'tomorrow' : Boolean(h.attachmentName))
+  f === 'all' || (f === 'tomorrow' ? relativeDay(h.dueDate, learningToday()) === 'tomorrow' : Boolean(h.attachmentName))
 const dayLabel = (iso: string, c: TFunction<'common'>) => {
-  const rel = relativeDay(iso, TODAY_ISO)
+  const rel = relativeDay(iso, learningToday())
   return rel === 'today' ? c('today') : rel === 'yesterday' ? c('yesterday') : formatDate(parseISODate(iso))
 }
 
@@ -30,21 +35,54 @@ const dayLabel = (iso: string, c: TFunction<'common'>) => {
 export function HomeworkTab({ child }: { child: Student }) {
   const t = useT('parentLearn')
   const c = useT('common')
-  const doneKeys = useDataStore((s) => s.homeworkDone)
-  const toggleDone = useDataStore((s) => s.toggleHomeworkDone)
+  useLiveData()
+  const { toggleHomeworkDone, markHomeworkSeen, homeworkAttachmentLink } = useLearningActions()
+  const [params] = useSearchParams()
   const [filter, setFilter] = useState<Filter>('all')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // A notification's link opens its homework (?hw=).
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('hw'))
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [saving, setSaving] = useState<string | null>(null)
 
   const all = getHomework(child.sectionId)
   const list = all.filter((h) => matches(h, filter))
   const selected = list.find((h) => h.id === selectedId) ?? list[0]
-  const isDone = (h: Homework) => doneKeys.includes(`${child.id}:${h.id}`)
+  const isDone = (h: Homework) => isHomeworkDone(child.id, h.id)
   const doneCount = all.filter(isDone).length
   const filterLabel: Record<Filter, string> = {
     all: c('all'),
     tomorrow: t('homework.filter.dueTomorrow'),
     attachment: t('homework.filter.attachment'),
+  }
+
+  // The parent opened it: the teacher's "seen by" counts this family (once per homework and child; Prompt 24). On a
+  // phone the list comes first, so only a homework the parent tapped (or a notification opened) counts as opened.
+  const isPhone = useIsPhone()
+  const shownId = isPhone && !list.some((h) => h.id === selectedId) ? undefined : selected?.id
+  useEffect(() => {
+    if (shownId) void markHomeworkSeen(child.id, shownId).catch(() => undefined)
+  }, [shownId, child.id, markHomeworkSeen])
+
+  async function setDone(h: Homework, done: boolean, announce: boolean) {
+    if (saving) return
+    setSaving(h.id)
+    try {
+      await toggleHomeworkDone(child.id, h.id, done)
+      if (announce) toast.success(done ? t('homework.markedDone') : t('homework.markedNotDone'))
+    } catch (error) {
+      toast.error(t('homework.doneFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  /** A stored file opens through a short-lived signed link; the demo's files open the preview. */
+  function openAttachment(h: Homework) {
+    if (!homeworkHasFile(h.id)) return setPreviewOpen(true)
+    openFetchedLink(
+      () => homeworkAttachmentLink(h.id),
+      (error) => toast.error(t('homework.openFailed'), { description: actionErrorMessage(error) }),
+    )
   }
 
   if (all.length === 0) {
@@ -113,7 +151,13 @@ export function HomeworkTab({ child }: { child: Student }) {
                         active ? 'bg-role-tint shadow-[inset_3px_0_0_var(--role-accent)]' : 'hover:bg-paper2',
                       )}
                     >
-                      <Checkbox className="mt-1" checked={done} onCheckedChange={() => toggleDone(child.id, h.id)} aria-label={t('homework.doneFor', { title: h.title })} />
+                      <Checkbox
+                        className="mt-1"
+                        checked={done}
+                        disabled={saving === h.id}
+                        onCheckedChange={() => void setDone(h, !done, false)}
+                        aria-label={t('homework.doneFor', { title: h.title })}
+                      />
                       <button
                         type="button"
                         onClick={() => setSelectedId(h.id)}
@@ -142,12 +186,9 @@ export function HomeworkTab({ child }: { child: Student }) {
               homework={selected}
               teacher={teacherOf(selected)}
               done={isDone(selected)}
-              onToggle={() => {
-                const wasDone = isDone(selected)
-                toggleDone(child.id, selected.id)
-                toast.success(wasDone ? t('homework.markedNotDone') : t('homework.markedDone'))
-              }}
-              onPreview={() => setPreviewOpen(true)}
+              saving={saving === selected.id}
+              onToggle={() => void setDone(selected, !isDone(selected), true)}
+              onPreview={() => openAttachment(selected)}
             />
           ) : (
             <EmptyState compact title={t('homework.pick.title')} description={t('homework.pick.description')} />
@@ -199,11 +240,12 @@ interface HomeworkDetailProps {
   done: boolean
   onToggle: () => void
   onPreview: () => void
+  saving?: boolean
 }
 
-function HomeworkDetail({ homework: h, teacher, done, onToggle, onPreview }: HomeworkDetailProps) {
+function HomeworkDetail({ homework: h, teacher, done, onToggle, onPreview, saving = false }: HomeworkDetailProps) {
   const t = useT('parentLearn')
-  const overdue = !done && h.dueDate < TODAY_ISO
+  const overdue = !done && h.dueDate < learningToday()
   const [date, time] = h.postedAt.split('T')
 
   return (
@@ -219,7 +261,7 @@ function HomeworkDetail({ homework: h, teacher, done, onToggle, onPreview }: Hom
             </StatusPill>
           </p>
         </div>
-        <Button variant={done ? 'outline' : 'default'} onClick={onToggle}>
+        <Button variant={done ? 'outline' : 'default'} onClick={onToggle} disabled={saving}>
           {done ? t('homework.markNotDone') : t('homework.markDone')}
         </Button>
       </div>

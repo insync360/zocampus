@@ -66,6 +66,9 @@ export default {
   'notice.messagingCap': 'SMS and WhatsApp have used {percent}% of this month’s cap ({cap})',
   // Prompt 22: a circular's bell item. Its title is data, shown as written (PUSH_TEXT has the same body).
   'notice.circular': '{title}',
+  // Prompt 24: new homework for the parent's child, and a nudge to a teacher (PUSH_TEXT has the same bodies).
+  'notice.homework': '{subject}: {title}',
+  'notice.syllabusNudge': 'Please update syllabus progress for {class}',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'New message from {name}',
 

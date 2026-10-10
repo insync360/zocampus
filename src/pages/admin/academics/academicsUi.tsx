@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { getStaff, sectionLabel, TODAY_ISO, type Exam, type ExamStatus, type PaperStatus } from '@/mock'
+import { getStaff, learningToday, sectionLabel, type Exam, type ExamStatus, type PaperStatus } from '@/mock'
 import { useSession } from '@/store'
 import { StatusPill } from '@/components/app'
 import PlaceholderPage from '@/pages/PlaceholderPage'
@@ -20,7 +20,7 @@ export const addDaysISO = (iso: string, n: number) => {
 export const daysBetween = (from: string, to: string) => Math.round((parseISODate(to).getTime() - parseISODate(from).getTime()) / 86_400_000)
 
 export const agoText = (iso: string) => {
-  const d = daysBetween(iso, TODAY_ISO)
+  const d = daysBetween(iso, learningToday())
   return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
 }
 

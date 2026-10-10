@@ -40,7 +40,9 @@ import {
   routeFees,
 } from '@/mock/data/fees'
 import { staffAttendance } from '@/mock/data/staff'
-import { schoolSections } from '@/mock/data/console'
+import { schoolSections, syllabusSnapshots } from '@/mock/data/console'
+import { homework as fixtureHomework, syllabusPlans as fixturePlans } from '@/mock/data/academics'
+import { homeworkSeenBy } from '@/mock/data/staffClass'
 import { APP_CHECKIN_STAFF, seededAttendanceAudit } from '@/mock/data/attendanceConsole'
 import type { AttendanceStatus } from '@/mock/types'
 import { timetableSlots } from '@/mock/data/timetable'
@@ -255,6 +257,71 @@ export function buildCirculars() {
       extraRead,
     }
   })
+}
+
+// ── Homework and syllabus (Prompt 24) ───────────────────────────────────────────────────────────────────────────────
+
+/** The demo family's children: their parents haven't opened any seeded homework, so "seen by" rises when they do. */
+const DEMO_CHILDREN = new Set(['stu-rahul', 'stu-ananya'])
+
+/**
+ * The twelve homework posts, each with the families who have opened it ("Seen by 31 of 40 parents" is hw-1): the
+ * mock's count, dealt out in roll order, skipping the Sharma children. No Done ticks: the mock starts with none.
+ */
+export function buildHomework() {
+  return fixtureHomework.map((h) => {
+    const roster = students
+      .filter((s) => s.sectionId === h.sectionId && !DEMO_CHILDREN.has(s.id))
+      .sort((a, b) => a.rollNo - b.rollNo)
+    const count = homeworkSeenBy[h.id] ?? 0
+    if (count > roster.length) throw new Error(`export-mock: ${h.id} is seen by more families than ${h.sectionId} has`)
+    return {
+      key: h.id,
+      sectionKey: h.sectionId,
+      subjectKey: h.subjectId,
+      teacherKey: h.teacherId,
+      title: h.title,
+      description: h.description,
+      dueDate: h.dueDate,
+      postedAt: h.postedAt,
+      ...(h.attachmentName ? { attachmentName: h.attachmentName } : {}),
+      seenBy: roster.slice(0, count).map((s) => s.id),
+    }
+  })
+}
+
+/**
+ * Priya's three Maths plans with their chapters (10-A: 20 chapters, 61% against 75% expected on 10 Sep), and the rest
+ * of the school's tracked class-subjects (syllabusSnapshots), which have no chapter plan on School OS: their reported
+ * figures only.
+ */
+export function buildSyllabusPlans() {
+  const plans = fixturePlans.map((p) => ({
+    key: p.id,
+    sectionKey: p.sectionId,
+    subjectKey: p.subjectId,
+    teacherKey: p.teacherId,
+    ...(p.lastUpdated ? { lastUpdated: p.lastUpdated } : {}),
+    chapters: p.chapters.map((c) => ({
+      key: c.id,
+      title: c.title,
+      targetStart: c.targetStart,
+      targetEnd: c.targetEnd,
+      progressPct: c.progressPct,
+      ...(c.actualEnd ? { actualEnd: c.actualEnd } : {}),
+      ...(c.note ? { note: c.note } : {}),
+    })),
+  }))
+  const tracked = syllabusSnapshots.map((s) => ({
+    key: `snap-${s.sectionId}-${s.subjectId}`,
+    sectionKey: s.sectionId,
+    subjectKey: s.subjectId,
+    teacherKey: s.teacherId,
+    lastUpdated: s.lastUpdated,
+    tracked: { expectedPct: s.expectedPct, actualPct: s.actualPct },
+    chapters: [],
+  }))
+  return [...plans, ...tracked]
 }
 
 const HOLIDAY_KIND = { National: 'national', State: 'state', Festival: 'festival', School: 'school' } as const
@@ -546,6 +613,10 @@ export function buildAarambh() {
         audience: 'Whole school',
       })),
     circulars: buildCirculars(),
+    // Homework and syllabus (Prompt 24).
+    homework: buildHomework(),
+    homeworkDone: [],
+    syllabusPlans: buildSyllabusPlans(),
     // Messages, queries and the PTM (Prompt 23): the four threads (two waiting on Priya), Q-1021 and Q-1024 with the
     // team each is with, and the 12 Sep PTM with the slots other families took (10:30 is free with Priya).
     messageThreads: messageThreads.map((t) => ({

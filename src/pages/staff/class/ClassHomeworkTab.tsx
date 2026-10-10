@@ -3,8 +3,11 @@ import { NotebookPen, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatRelativeDay, parseISODate, relativeDay } from '@/lib/format'
 import { useT } from '@/i18n'
-import { getHomeworkSeen, getSubject, sectionLabel, subjectShort, TODAY_ISO, type Homework } from '@/mock'
-import { AttachmentPreview, DataTable, EmptyState, type Column } from '@/components/app'
+import { getHomeworkSeen, getSubject, homeworkHasFile, learningToday, sectionLabel, subjectShort, type Homework } from '@/mock'
+import { AttachmentPreview, DataTable, EmptyState, toast, type Column } from '@/components/app'
+import { openFetchedLink } from '@/data/openLink'
+import { useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 
 interface ClassHomeworkTabProps {
   sectionId: string
@@ -19,6 +22,16 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
   const t = useT('teacher')
   const c = useT('common')
   const [preview, setPreview] = useState<Homework | null>(null)
+  const { homeworkAttachmentLink } = useLearningActions()
+  const TODAY_ISO = learningToday()
+  /** A stored file opens through a short-lived signed link (Prompt 24); the mock's demo files open the preview. */
+  const open = (h: Homework) => {
+    if (!homeworkHasFile(h.id)) return setPreview(h)
+    openFetchedLink(
+      () => homeworkAttachmentLink(h.id),
+      (error) => toast.error(t('hw.openFailed'), { description: actionErrorMessage(error) }),
+    )
+  }
   const label = `${sectionLabel(sectionId)} ${subjectShort(subjectId)}`
 
   const columns: Column<Homework>[] = [
@@ -51,7 +64,7 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
         h.attachmentName ? (
           <button
             type="button"
-            onClick={() => setPreview(h)}
+            onClick={() => open(h)}
             className="inline-flex max-w-[180px] cursor-pointer items-center gap-1.5 rounded-sm font-medium text-role hover:underline"
             aria-label={t('hw.preview', { name: h.attachmentName })}
             title={h.attachmentName}
@@ -116,6 +129,7 @@ export function ClassHomeworkTab({ sectionId, subjectId, homework, onPost }: Cla
 }
 
 function DueDate({ iso }: { iso: string }) {
+  const TODAY_ISO = learningToday()
   // Compare the relative day, never its (translated) text.
   const near = relativeDay(iso, TODAY_ISO) !== null
   return (

@@ -29,6 +29,8 @@ const hi: Translation<typeof en> = {
   'homework.doneFor': 'पूरा हुआ: {title}',
   'homework.hasAttachment': 'इसमें अटैचमेंट है',
   'homework.teacher': 'शिक्षक',
+  'homework.doneFailed': 'यह सहेजा नहीं गया',
+  'homework.openFailed': 'फ़ाइल नहीं खुल सकी',
   'homework.markedDone': 'पूरा हुआ चिह्नित किया',
   'homework.markedNotDone': 'अधूरा चिह्नित किया',
   'homework.pick.title': 'कोई कार्य चुनें',

@@ -244,7 +244,8 @@ over the rest of the event (`beforeSend`).
   **0012_timetable** adds the timetable tables (see "Timetable and substitutions"). **0015_attendance_office** adds
   head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0017_fees** adds
   fee setup, fee accounts and the append-only ledger (see "Fees"). **0020_threads** adds messages, parent queries and
-  PTM setups and bookings (see "Messages, queries and PTM booking").
+  PTM setups and bookings (see "Messages, queries and PTM booking"). **0021_homework** adds homework, its reads and
+  Done ticks, and syllabus plans and chapters (see "Homework and syllabus").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -1142,7 +1143,7 @@ ALWAYS`; `app_user` has SELECT, INSERT and DELETE (for the resets) only. A decis
   RLS, `school_id`-leading indexes for every foreign key, leak-suite fixture rows), the ledger's `late_fee` and `refund`
   types with `concession_request_id`, `late_fee_rule_id`, `late_fee_period` and `refund_id` (composite keys to the same
   account), the unique keys above, the payer on `fee_payments`, `late_fee_schools()`, and replaces
-  `reset_training_sandbox` (0020's, plus this migration's tables, right after the ledger). The seed's `--reset`, the
+  `reset_training_sandbox` (0021's, plus this migration's tables, right after the ledger). The seed's `--reset`, the
   demo reset and the sandbox reset delete them right after the ledger.
 - **In the app** (`src/data/fees/concessions.ts`; the counter's actions and readers): the Concessions tab, the
   counter's credit, "Paid by" and per-payer shares, refunds in the receipt dialog, and the student profile's Fees ledger
@@ -1459,6 +1460,53 @@ module_unavailable`): transport isn't on the API yet.
   and a holiday added in Communication → Calendar joins that list.
 - **Jobs.** `circular-send` (`{ circularId }`: a scheduled circular at its time, or a sent one's dispatch) and
   `circular-resend` (`{ circularId, batchId }`, each recipient claimed once).
+
+## Homework and syllabus (Prompt 24; PRD COM-8)
+
+Contract and rules: `shared/learning.ts` (expected and actual %, the gap, "behind" = more than 10 points, "not updated
+this week" = last update before this week's Monday, Recalculate's even spread). Code: `src/learning/` (the school's
+day, who teaches a class-subject, homework, plans, attachments, the pushes), `src/routes/homework.ts`,
+`src/routes/syllabus.ts`, migration 0021 (renumbered at merge).
+
+| Endpoint (`/api/v1`)                                    | Who                                                    | What                                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /homework?sectionId=&subjectId=`                   | `academics.view`: whole school, or a teacher's classes | a section's homework, newest first, with `seen` / `total` ("seen by N of M") and the students ticked done                                    |
+| `GET /homework/child/:studentId`                        | `academics.view`: a parent's own children              | the child's class's homework, each with the child's `done`                                                                                   |
+| `POST /homework/attachments`                            | `academics.homework.post` (teacher)                    | 201 a signed PUT link for `schools/<school>/homework/<upload>/<name>` (PDF, JPG, PNG, ≤ 10 MB)                                               |
+| `POST /homework`                                        | `academics.homework.post`, her own class-subjects only | 201 posted (audited `homework.post`); a bell item `notice.homework` for every parent account of the class, pushed through the gateway        |
+| `POST /homework/:id/seen`                               | `academics.homework.seen` (parent, own child)          | the parent opened it: one read per guardian per child, written once (not audited, like a circular's read)                                    |
+| `PUT /homework/:id/done`                                | `academics.homework.done` (parent, own child)          | `{ studentId, done }`: the tick for that child (audited `homework.done` / `homework.undone` when it changes)                                 |
+| `GET /homework/:id/attachment`                          | `academics.view`, anyone who may read the homework     | a 5-minute signed download link; another school's or another class's homework is a 404 / 403                                                 |
+| `GET /syllabus/plans`, `GET /syllabus/plans/:id`        | `academics.view`                                       | plans with figures for the school's day (`today`, `weekStart`): every plan (whole school), a teacher's own and taught ones, none for parents |
+| `POST /syllabus/plans`                                  | `academics.syllabus.plan` (admin)                      | 201 Create plan, counted as updated today; 409 when the class-subject has one (audited)                                                      |
+| `PATCH /syllabus/plans/:id/chapters/:chapterId`         | `academics.syllabus.plan`                              | the console's inline edit (dates, progress, completed on); the teacher's last update stays (audited)                                         |
+| `POST /syllabus/plans/:id/recalculate`                  | `academics.syllabus.plan`                              | spreads the unfinished chapters from today to the last target date; 409 when all are done (audited)                                          |
+| `POST /syllabus/plans/:id/chapters/:chapterId/progress` | `academics.syllabus.progress`, her own class-subjects  | the teacher's update with an optional note; moves the plan's last update to today (audited)                                                  |
+| `POST /syllabus/plans/:id/nudge`                        | `academics.syllabus.nudge` (admin, principal)          | a bell item `notice.syllabusNudge` and a push to the plan's teacher, once per plan per day (audited)                                         |
+
+- **Her own class-subjects** are the timetable's (Prompt 12): her `subject_teachers` rows, or a lesson of hers in this
+  year's timetable (and a plan assigned to her). A class teacher who doesn't teach a subject in her class may read its
+  homework and plan, but not post or update it (403, the same for one that doesn't exist).
+- **The school's day:** the IST date (the injected clock), or for the demo school (`is_demo`) the mock's fixed day,
+  10 September 2026, which its data was seeded around; new homework there is stamped that day at the time now, never
+  before 1:10 PM, so it sorts first as in the mock. Due dates can't be in the past.
+- **"Seen by N of M":** M is the class (active students enrolled in the section this year); N the class's students at
+  least one of whose parents opened it. A student counts once however many of their parents open it, however often
+  (siblings in one class count as two students, as the mock's "N of 40" counts the class's students).
+- **Pages:** both homework lists are keyset pages (`limit` ≤ 500, `cursor` = the previous page's `nextCursor`, newest
+  first); the app loads every page.
+- **Writes follow the timetable:** progress updates need her to teach the class-subject now; the plan's named teacher
+  keeps read access. Recalculate refuses a plan whose last target date has passed (409), and doesn't pull a plan that
+  hasn't started yet forward. A nudge is once per plan per real IST day (the demo too).
+- **Pushes:** the bell items are written in the post's (or nudge's) transaction; the `homework-push` and
+  `syllabus-nudge-push` jobs push them through Prompt 15's sender (purposes `homework`, `syllabus_nudge` in
+  `message_log`), or the request does after its commit when the queue isn't running.
+- **Tracked plans:** `syllabus_plans.tracked_*` hold the figures of a class-subject with no chapter plan on School OS
+  (the demo school's other classes, from the mock's `syllabusSnapshots`); real schools' plans always have chapters.
+- **Seed:** the demo's twelve homework posts with their readers (hw-1: 31 of 40; the Sharma family has opened none),
+  no Done ticks (the mock starts with none), Priya's three Maths plans with their chapters (10-A: 61% against 75%) and
+  the six tracked class-subjects, so the dashboard shows 3 behind and 4 teachers not updated this week. A re-seed
+  inserts only (the school's own posts, reads, ticks and progress stay); `--reset` loads them again.
 
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 

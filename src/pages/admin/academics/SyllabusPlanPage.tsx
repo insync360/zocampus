@@ -2,8 +2,12 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Bell, RefreshCw } from 'lucide-react'
 import { formatDate, parseISODate } from '@/lib/format'
-import { getSchoolSyllabus, getSyllabusProgress, isStaleSyllabus, sectionLabel, subjectShort, TODAY_ISO, type Chapter, type SyllabusPlan } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import type { ChapterEditBody } from '@shared/learning'
+import { getSchoolSyllabus, getSyllabusPlan, getSyllabusProgress, isStaleSyllabus, learningToday, sectionLabel, subjectShort, type Chapter, type SyllabusPlan } from '@/mock'
+import { useLiveData } from '@/store'
+import { useLearningActions } from '@/data/learning/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { PlansGate } from './AdminAcademics'
 import { ConfirmDialog, DataTable, EmptyState, PageHeader, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,19 +19,23 @@ import { AdminOnly, agoText, Facts, spreadDates, teacherName } from './academics
 export default function SyllabusPlanPage() {
   return (
     <AdminOnly>
-      <PlanPage />
+      <PlansGate>
+        <PlanPage />
+      </PlansGate>
     </AdminOnly>
   )
 }
 
 function PlanPage() {
-  const data = useLiveData()
+  useLiveData()
   const { planId = '' } = useParams()
   const navigate = useNavigate()
   const [recalcOpen, setRecalcOpen] = useState(false)
-  const setPlanChapters = useDataStore((s) => s.setPlanChapters)
+  const [busy, setBusy] = useState(false)
+  const { editChapter, recalculateExpected, nudgeTeacher } = useLearningActions()
   const row = getSchoolSyllabus().find((r) => r.id === planId)
-  const plan = data.syllabus.find((p) => p.id === planId)
+  const plan = getSyllabusPlan(planId)
+  const TODAY_ISO = learningToday()
 
   if (!row) {
     return (
@@ -46,12 +54,45 @@ function PlanPage() {
   const label = `${sectionLabel(row.sectionId)} ${subjectShort(row.subjectId)}`
   const teacher = teacherName(row.teacherId)
   const g = gapStatus(row.actualPct, row.expectedPct)
-  const nudge = () => toast.success('Teacher nudged', { description: `${teacher} · ${label} · ${g.label}` })
+  async function nudge() {
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await nudgeTeacher(row!.id)
+      if (result && !result.notified) {
+        toast.info(result.reason === 'no_account' ? `${teacher} hasn't signed in yet, so there's nobody to notify` : `${teacher} was already nudged about ${label} today`)
+      } else toast.success('Teacher nudged', { description: `${teacher} · ${label} · ${g.label}` })
+    } catch (error) {
+      toast.error("The teacher wasn't nudged", { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function recalculate(p: SyllabusPlan) {
+    setBusy(true)
+    try {
+      const expected = await recalculateExpected(p.id, replan(p, lastEnd, TODAY_ISO))
+      toast.success('Expected recalculated', { description: `${label} · ${row!.expectedPct}% → ${expected}%` })
+    } catch (error) {
+      toast.error("Expected wasn't recalculated", { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function edit(p: SyllabusPlan, next: Chapter, patch: ChapterEditBody) {
+    try {
+      await editChapter(p.id, next, patch)
+    } catch (error) {
+      toast.error("The chapter wasn't saved", { description: actionErrorMessage(error) })
+    }
+  }
 
   // Recalculate expected: spread the unfinished chapters evenly from today to the plan's last target date.
   const unfinished = plan?.chapters.filter((c) => c.status !== 'completed') ?? []
   const lastEnd = plan?.chapters.reduce((m, c) => (c.targetEnd > m ? c.targetEnd : m), TODAY_ISO) ?? TODAY_ISO
-  const replanned = plan ? replan(plan, lastEnd) : []
+  const replanned = plan ? replan(plan, lastEnd, TODAY_ISO) : []
   const after = plan ? getSyllabusProgress({ ...plan, chapters: replanned }).expectedPct : row.expectedPct
 
   return (
@@ -79,12 +120,12 @@ function PlanPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" className="bg-paper" onClick={nudge}>
+          <Button variant="outline" className="bg-paper" onClick={() => void nudge()} disabled={busy}>
             <Bell />
             Nudge teacher
           </Button>
           {plan && (
-            <Button onClick={() => setRecalcOpen(true)} disabled={!unfinished.length} title={unfinished.length ? undefined : 'Every chapter is complete'}>
+            <Button onClick={() => setRecalcOpen(true)} disabled={!unfinished.length || busy} title={unfinished.length ? undefined : 'Every chapter is complete'}>
               <RefreshCw />
               Recalculate expected
             </Button>
@@ -93,13 +134,13 @@ function PlanPage() {
       </section>
 
       {plan ? (
-        <ChapterEditor plan={plan} label={label} onChange={(chapters) => setPlanChapters(plan.id, chapters)} />
+        <ChapterEditor plan={plan} label={label} onEdit={(next, patch) => void edit(plan, next, patch)} />
       ) : (
         <EmptyState
           module="aca"
           title="No chapter plan on School OS for this class"
           description={`${label} is tracked from ${teacher}'s weekly update: ${row.actualPct}% done against ${row.expectedPct}% expected. Chapter plans are kept for the classes that plan their syllabus on School OS.`}
-          action={{ label: 'Nudge teacher', onClick: nudge, icon: Bell }}
+          action={{ label: 'Nudge teacher', onClick: () => void nudge(), icon: Bell }}
         />
       )}
 
@@ -110,10 +151,7 @@ function PlanPage() {
           title="Recalculate expected progress?"
           description={`Spreads the ${unfinished.length} unfinished ${unfinished.length === 1 ? 'chapter' : 'chapters'} evenly from today to ${formatDate(parseISODate(lastEnd))}, the plan's last target date. Completed chapters keep their dates. Expected goes from ${row.expectedPct}% to ${after}%.`}
           confirmLabel="Recalculate"
-          onConfirm={() => {
-            setPlanChapters(plan.id, replanned)
-            toast.success('Expected recalculated', { description: `${label} · ${row.expectedPct}% → ${after}%` })
-          }}
+          onConfirm={() => void recalculate(plan)}
         />
       )}
     </>
@@ -121,17 +159,19 @@ function PlanPage() {
 }
 
 /** The plan with its unfinished chapters spread evenly from today to `lastEnd`. */
-function replan(plan: SyllabusPlan, lastEnd: string): Chapter[] {
+function replan(plan: SyllabusPlan, lastEnd: string, today: string): Chapter[] {
   const open = plan.chapters.filter((c) => c.status !== 'completed')
-  const ranges = spreadDates(TODAY_ISO, lastEnd, open.length)
+  const ranges = spreadDates(today, lastEnd, open.length)
   let i = 0
   return plan.chapters.map((c) => (c.status === 'completed' ? c : { ...c, ...ranges[i++] }))
 }
 
 /** Chapter table with inline target dates, completion date and progress. Changes save as you go. */
-function ChapterEditor({ plan, label, onChange }: { plan: SyllabusPlan; label: string; onChange: (chapters: Chapter[]) => void }) {
+function ChapterEditor({ plan, label, onEdit }: { plan: SyllabusPlan; label: string; onEdit: (next: Chapter, patch: ChapterEditBody) => void }) {
+  const TODAY_ISO = learningToday()
   const numberOf = new Map(plan.chapters.map((c, i) => [c.id, i + 1]))
-  const commit = (id: string, patch: Partial<Chapter>) => onChange(plan.chapters.map((c) => (c.id === id ? { ...c, ...patch } : c)))
+  /** The chapter as edited (the mock saves it) and just the fields that changed (the API's PATCH). */
+  const commit = (c: Chapter, change: Partial<Chapter>, patch: ChapterEditBody) => onEdit({ ...c, ...change }, patch)
   // Inline date errors per chapter, shown under the field the user just changed.
   const [dateErrors, setDateErrors] = useState<Record<string, { end?: string; done?: string }>>({})
   const setDateError = (id: string, key: 'end' | 'done', message?: string) => setDateErrors((e) => ({ ...e, [id]: { ...e[id], [key]: message } }))
@@ -139,7 +179,8 @@ function ChapterEditor({ plan, label, onChange }: { plan: SyllabusPlan; label: s
   function setStart(c: Chapter, v: string) {
     if (!v) return
     setDateError(c.id, 'end', undefined)
-    commit(c.id, v > c.targetEnd ? { targetStart: v, targetEnd: v } : { targetStart: v })
+    const change = v > c.targetEnd ? { targetStart: v, targetEnd: v } : { targetStart: v }
+    commit(c, change, change)
   }
   function setEnd(c: Chapter, v: string) {
     if (!v) return
@@ -148,7 +189,7 @@ function ChapterEditor({ plan, label, onChange }: { plan: SyllabusPlan; label: s
       return
     }
     setDateError(c.id, 'end', undefined)
-    commit(c.id, { targetEnd: v })
+    commit(c, { targetEnd: v }, { targetEnd: v })
   }
   function setDone(c: Chapter, v: string) {
     if (!v) return
@@ -157,10 +198,10 @@ function ChapterEditor({ plan, label, onChange }: { plan: SyllabusPlan; label: s
       return
     }
     setDateError(c.id, 'done', undefined)
-    commit(c.id, { actualEnd: v })
+    commit(c, { actualEnd: v }, { actualEnd: v })
   }
   function setProgress(c: Chapter, pct: number) {
-    commit(c.id, { progressPct: pct, status: statusFor(pct), actualEnd: pct >= 100 ? (c.actualEnd ?? TODAY_ISO) : undefined })
+    commit(c, { progressPct: pct, status: statusFor(pct), actualEnd: pct >= 100 ? (c.actualEnd ?? TODAY_ISO) : undefined }, { progressPct: pct })
   }
 
   const columns: Column<Chapter>[] = [
