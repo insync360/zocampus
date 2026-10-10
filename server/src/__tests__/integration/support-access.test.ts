@@ -482,10 +482,16 @@ describe('the support view', { timeout: 180_000 }, () => {
       ),
     ).toEqual({ error: '42501' })
     expect(await attempt(sql`DELETE FROM student_guardians`)).toMatchObject({ rowCount: 0 })
-    // It can't grant itself more time, or write an audit entry as the platform.
+    // It can't touch a grant (give itself more time, answer a request), or write an audit entry as anyone.
     expect(
       await attempt(sql`UPDATE support_grants SET expires_at = expires_at + interval '1 hour' WHERE id = ${grantId}`),
-    ).toMatchObject({ error: expect.stringMatching(/^(23001|23514)$/) })
+    ).toMatchObject({ rowCount: 0 })
+    expect(
+      await attempt(
+        sql`INSERT INTO audit_log (id, school_id, actor_type, action, entity_type)
+            VALUES (gen_random_uuid(), ${p.h.a.id}, 'system', 'support.view', 'support_access')`,
+      ),
+    ).toEqual({ error: '42501' })
     expect(
       await attempt(
         sql`INSERT INTO audit_log (id, school_id, actor_type, actor_id, action, entity_type)

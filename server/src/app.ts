@@ -48,6 +48,9 @@ import { hrHolidayRoutes } from './routes/hr-holidays'
 import { hrLeaveRoutes } from './routes/hr-leave'
 import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
+import { statusRoutes } from './routes/status'
+import { noticeRoutes } from './routes/notices'
+import { platformNoticeRoutes } from './routes/platform-notices'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
 import { notificationRoutes } from './routes/notifications'
@@ -73,6 +76,8 @@ import { dashboardRoutes } from './routes/dashboards'
 import { setupRoutes } from './routes/setup'
 import { supportAccessRoutes, supportViewRoutes } from './routes/support-access'
 import { platformSupportRoutes } from './routes/platform-support'
+import { supportTicketRoutes } from './routes/support-tickets'
+import { platformTicketRoutes } from './routes/platform-tickets'
 
 export type App = Hono<AppEnv>
 
@@ -109,6 +114,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   )
 
   app.route('/api', healthRoutes())
+  // Prompt 33: the public status page's data (incidents and planned maintenance for every school). Rate-limited.
+  app.route('/api', statusRoutes())
   // Prompt 21: providers' delivery callbacks. No session, no cookies (so no CSRF check): the signature is the permission.
   app.route('/api/webhooks/messaging', messagingCallbackRoutes())
   // Prompt 19: payment gateways' webhooks. No session, no cookies (so no CSRF check): the signature, checked with the
@@ -200,6 +207,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // starts and ends).
   v1.route('/auth/support', supportViewRoutes())
   v1.route('/', supportAccessRoutes())
+  // Prompt 33: tickets to the platform team (Help): staff raise and follow them.
+  v1.route('/', supportTicketRoutes())
+  // Prompt 33: incident and maintenance banners for the signed-in person's school.
+  v1.route('/', noticeRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.
@@ -210,6 +221,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   platform.route('/', platformUsageRoutes())
   // Prompt 33: support access requests, break-glass and opening a support view.
   platform.route('/', platformSupportRoutes())
+  // Prompt 33: the platform team's ticket queue.
+  platform.route('/', platformTicketRoutes())
+  // Prompt 33: incidents and planned maintenance (the owner posts; the status page and the banners read).
+  platform.route('/', platformNoticeRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })

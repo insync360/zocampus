@@ -365,6 +365,17 @@ BEGIN
 END
 $$;
 
+-- The three writes 0006's policies don't cover, closed for a support view as well: an entry in the school's audit log
+-- or message log written as the school (a support view's own entries are written by platform_app, as the platform),
+-- and a decision on a support request (a view can never answer a request, its own or anyone's). Leaving a view
+-- (support_sessions.revoked_at) is the one write a support view's transaction makes.
+CREATE POLICY audit_log_not_in_support_view ON audit_log AS RESTRICTIVE FOR INSERT TO app_user
+  WITH CHECK (NOT (SELECT app_support_view()));
+CREATE POLICY message_log_not_in_support_view ON message_log AS RESTRICTIVE FOR INSERT TO app_user
+  WITH CHECK (NOT (SELECT app_support_view()));
+CREATE POLICY support_grants_not_in_support_view ON support_grants AS RESTRICTIVE FOR UPDATE TO app_user
+  USING (NOT (SELECT app_support_view())) WITH CHECK (NOT (SELECT app_support_view()));
+
 -- ── 4. Tickets ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 -- One series across the platform ("T-1042"): the team and the school quote the same number.

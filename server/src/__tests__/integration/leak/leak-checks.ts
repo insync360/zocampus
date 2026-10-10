@@ -212,7 +212,20 @@ export async function noSchoolLeaks(ctx: LeakContext, setting?: string): Promise
 }
 
 /** platform_app's deliberate non-read policies on school tables (it records platform actions in the audit log). */
-const PLATFORM_EXTRA_POLICIES = new Set(['audit_log_platform_insert'])
+const PLATFORM_EXTRA_POLICIES = new Set([
+  'audit_log_platform_insert',
+  // Prompt 33 (0031). Support access: the console asks for a grant and may end it (column grants keep it from
+  // deciding, lengthening or un-revoking one), and creates and revokes a support view's session.
+  'support_grants_platform_insert',
+  'support_grants_platform_update',
+  'support_sessions_platform_insert',
+  'support_sessions_platform_update',
+  // Tickets: the platform team answers (only as itself) and works the queue (status, priority, assignee).
+  'support_ticket_messages_platform_insert',
+  'support_tickets_platform_update',
+  // Notices: which schools a notice is for.
+  'platform_notice_schools_platform_insert',
+])
 
 const SCHOOL_PREDICATE = /^\(?school_id = \( SELECT app_school_id\(\) AS app_school_id\)\)?$/
 

@@ -22,6 +22,7 @@ import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
 import { loadTimetableFixture } from './timetable-fixture'
+import { loadSupportFixture, supportFixtureUser, type SupportFixture } from './support-fixture'
 import { createTestSchema, TEST_APP_DATABASE_URL, type TestDatabase } from '../test-db'
 import {
   crossSchoolLeaks,
@@ -141,10 +142,17 @@ const KNOWN_SCHOOL_TABLES = [
   'staff_leave_days',
   'leave_balance_entries',
   'staff_claims',
+  // Prompt 33: support access, tickets and the schools a notice is for.
+  'support_grants',
+  'support_sessions',
+  'support_tickets',
+  'support_ticket_messages',
+  'platform_notice_schools',
 ]
 
 let db: TestDatabase
 let ctx: LeakContext
+let support: { a: SupportFixture; b: SupportFixture }
 
 beforeAll(async () => {
   db = await createTestSchema()
@@ -180,6 +188,11 @@ beforeAll(async () => {
   await loadThreadsFixture(db.pool, b.schoolId)
   await loadHrFixture(db.pool, a.schoolId)
   await loadHrFixture(db.pool, b.schoolId)
+  const supportUser = await supportFixtureUser(db.pool)
+  support = {
+    a: await loadSupportFixture(db.pool, a.schoolId, supportUser, authA.userId),
+    b: await loadSupportFixture(db.pool, b.schoolId, supportUser, authB.userId),
+  }
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 
@@ -261,6 +274,157 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       ),
     )
     expect(seen.rows[0]!.n).toBe(2)
+  })
+
+  it('support access (0031): a school can never make or stretch a grant, and the platform can never decide or revoke one', async () => {
+    const columns = async (role: string, table: string, privilege: string) =>
+      (
+        await db.pool.query<{ column_name: string }>(
+          `SELECT a.attname AS column_name FROM pg_attribute a
+            WHERE a.attrelid = ($1 || '.' || $2)::regclass AND a.attnum > 0 AND NOT a.attisdropped
+              AND has_column_privilege($3, a.attrelid, a.attnum, $4) ORDER BY 1`,
+          [db.schema, table, role, privilege],
+        )
+      ).rows.map((r) => r.column_name)
+    const whole = async (role: string, table: string, privilege: string) =>
+      (await db.pool.query(`SELECT has_table_privilege($1, $2, $3) AS can`, [role, `${db.schema}.${table}`, privilege]))
+        .rows[0].can as boolean
+
+    // The school decides and revokes; it never inserts a grant, and never touches what was asked.
+    expect(await columns('app_user', 'support_grants', 'INSERT')).toEqual([])
+    expect(await columns('app_user', 'support_grants', 'UPDATE')).toEqual(
+      [
+        'decision',
+        'decided_at',
+        'decided_by',
+        'decided_by_name',
+        'granted_minutes',
+        'expires_at',
+        'revoked_at',
+        'revoked_by',
+        'revoked_by_name',
+      ].sort(),
+    )
+    // The platform asks and ends; it never decides, sets an expiry or revokes (so it can't grant itself consent).
+    expect(await whole('platform_app', 'support_grants', 'INSERT')).toBe(true)
+    expect(await columns('platform_app', 'support_grants', 'UPDATE')).toEqual(['ended_at'])
+    // A session: the console makes the one-time code, the school's address redeems it; either may end it.
+    expect(await columns('app_user', 'support_sessions', 'INSERT')).toEqual([])
+    expect(await columns('app_user', 'support_sessions', 'UPDATE')).toEqual(
+      ['activated_at', 'code_hash', 'revoked_at', 'token_hash'].sort(),
+    )
+    expect(await columns('platform_app', 'support_sessions', 'UPDATE')).toEqual(['revoked_at'])
+    for (const role of ['app_user', 'platform_app']) {
+      for (const table of ['support_grants', 'support_sessions', 'support_tickets', 'support_ticket_messages']) {
+        expect(await whole(role, table, 'DELETE'), `${role} DELETE ${table}`).toBe(false)
+        expect(await whole(role, table, 'TRUNCATE'), `${role} TRUNCATE ${table}`).toBe(false)
+      }
+    }
+
+    // School B, holding school A's grant id and its session's code: nothing to read, decide, revoke or redeem.
+    const appDb = createDatabase(db.appPool)
+    const fromB = await withSchool(appDb, ctx.schoolB, async ({ tx }) => {
+      const seen = await tx.execute(sql`SELECT 1 FROM support_grants WHERE id = ${support.a.grantId}`)
+      const revoked = await tx.execute(
+        sql`UPDATE support_grants SET revoked_at = now(), revoked_by = decided_by, revoked_by_name = 'B'
+             WHERE id = ${support.a.grantId}`,
+      )
+      const redeemed = await tx.execute(
+        sql`UPDATE support_sessions SET token_hash = sha256('b'::bytea), code_hash = NULL, activated_at = now()
+             WHERE grant_id = ${support.a.grantId}`,
+      )
+      const tickets = await tx.execute(sql`SELECT 1 FROM support_tickets WHERE id = ${support.a.ticketId}`)
+      return [seen.rowCount, revoked.rowCount, redeemed.rowCount, tickets.rowCount]
+    })
+    expect(fromB).toEqual([0, 0, 0, 0])
+    const { rows: untouched } = await db.pool.query(
+      `SELECT g.revoked_at, s.token_hash FROM support_grants g JOIN support_sessions s ON s.grant_id = g.id WHERE g.id = $1`,
+      [support.a.grantId],
+    )
+    expect(untouched).toEqual([{ revoked_at: null, token_hash: null }])
+  })
+
+  it('a support view (0031) writes to no school table and sees no row of the secret tables, whatever query is run', async () => {
+    const appDb = createDatabase(db.appPool)
+    const tables = [...(await schoolTables(db.pool, db.schema)), 'schools']
+    // Leaving a view (support_sessions.revoked_at) is the one write a support view's transaction makes.
+    const WRITABLE_IN_VIEW = new Set(['support_sessions'])
+    const HIDDEN = [
+      'gateway_accounts',
+      'gateway_events',
+      'staff_invites',
+      'push_subscriptions',
+      'student_documents',
+      'staff_documents',
+      'student_health',
+      'student_notes',
+      'thread_messages',
+      'query_messages',
+    ]
+    const problems: string[] = []
+    const rollback = new Error('rollback')
+    const run = async (
+      statement: ReturnType<typeof sql>,
+      tx: Parameters<Parameters<typeof withSchool>[2]>[0]['tx'],
+    ) => {
+      try {
+        const result = await tx.transaction((sp) => sp.execute(statement))
+        return { ok: true as const, rowCount: result.rowCount ?? 0, rows: result.rows as Record<string, unknown>[] }
+      } catch (error) {
+        return { ok: false as const, code: pgCode(error) }
+      }
+    }
+    await withSchool(appDb, ctx.schoolA, async ({ tx }) => {
+      await tx.execute(sql`SELECT set_config('app.support_grant', ${support.a.grantId}, true)`)
+      for (const table of tables) {
+        const t = sql.identifier(table)
+        const key = table === 'schools' ? 'id' : 'school_id'
+        const { rows: own } = await db.pool.query(
+          `SELECT row_to_json(t) AS r FROM "${table}" t WHERE ${key} = $1 LIMIT 1`,
+          [ctx.schoolA],
+        )
+        const { rows: updatable } = await db.pool.query<{ column_name: string }>(
+          `SELECT a.attname AS column_name FROM pg_attribute a
+            WHERE a.attrelid = ($1 || '.' || $2)::regclass AND a.attnum > 0 AND NOT a.attisdropped
+              AND has_column_privilege('app_user', a.attrelid, a.attnum, 'UPDATE') ORDER BY a.attnum LIMIT 1`,
+          [db.schema, table],
+        )
+        if (table !== 'schools' && own[0]) {
+          const copy = 'id' in own[0].r ? { ...own[0].r, id: '00000000-0000-4000-8000-0000000000aa' } : own[0].r
+          const insert = await run(
+            sql`INSERT INTO ${t} OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_record(NULL::${t}, ${JSON.stringify(copy)}::json)`,
+            tx,
+          )
+          if (insert.ok || insert.code !== '42501') {
+            problems.push(`${table}: INSERT in a support view: ${insert.ok ? 'accepted' : insert.code}`)
+          }
+        }
+        if (updatable[0] && !WRITABLE_IN_VIEW.has(table)) {
+          const column = sql.identifier(updatable[0].column_name)
+          const update = await run(sql`UPDATE ${t} SET ${column} = ${column}`, tx)
+          if (update.ok && update.rowCount > 0)
+            problems.push(`${table}: UPDATE in a support view changed ${update.rowCount} row(s)`)
+        }
+        const remove = await run(sql`DELETE FROM ${t}`, tx)
+        if (remove.ok && remove.rowCount > 0)
+          problems.push(`${table}: DELETE in a support view removed ${remove.rowCount} row(s)`)
+      }
+      for (const table of HIDDEN) {
+        const seen = await run(sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)}`, tx)
+        if (!seen.ok || seen.rows[0]?.n !== 0) problems.push(`${table}: visible in a support view`)
+        const { rows } = await db.pool.query(`SELECT count(*)::int AS n FROM "${table}" WHERE school_id = $1`, [
+          ctx.schoolA,
+        ])
+        if (!rows[0].n) problems.push(`${table}: the fixture has no row for school A, so hiding it proves nothing`)
+      }
+      // Everything else is still readable: it is a view, not a blackout.
+      const students = await run(sql`SELECT count(*)::int AS n FROM students`, tx)
+      if (!students.ok || !students.rows[0]?.n) problems.push('students: not readable in a support view')
+      throw rollback
+    }).catch((error: unknown) => {
+      if (error !== rollback) throw error
+    })
+    expect(problems).toEqual([])
   })
 
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {
