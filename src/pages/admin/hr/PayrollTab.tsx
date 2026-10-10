@@ -2,12 +2,18 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileDown, FileSpreadsheet, FileText, Lock } from 'lucide-react'
 import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
-import { daysInMonth, getPayrollRows, getPayrollRun, getStaff, getWorkingDays, payrollTotals, STAFF_BANK, type PayrollRow } from '@/mock'
-import { useDataStore, useSession } from '@/store'
-import { BestOnLarger, DataTable, Dialog, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
+import { daysInMonth, getPayrollRows, getPayrollRun, getPayrollRuns, getStaff, getWorkingDays, payrollOpenMonth, payrollTotals, staffHasBank, type PayrollRow } from '@/mock'
+import { useLiveData, useSession } from '@/store'
+import { BestOnLarger, ConfirmDialog, DataTable, Dialog, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { OPEN_MONTH } from './meta'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { usePayrollActions } from '@/data/payroll/actions'
+import { usePayrollMonthStatus } from '@/data/payroll/loaders'
+import { asCachedRow, cachedPayrollRun } from '@/data/payroll/read'
+import { ApiPayslipPanel } from './PayrollRowPanel'
 
 const money = (n: number) => (n ? <MoneyText amount={n} className="font-medium" /> : <span className="text-ink3">—</span>)
 
@@ -16,12 +22,27 @@ const money = (n: number) => (n ? <MoneyText amount={n} className="font-medium" 
  * Preview → "Approve and lock", "Generate payslips", the bank transfer sheet and the Tally export. Processed months are read-only.
  */
 export function PayrollTab() {
+  useLiveData()
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
-  const runs = useDataStore((s) => s.payrollRuns)
-  const lockPayroll = useDataStore((s) => s.lockPayroll)
-  const markPayslipsGenerated = useDataStore((s) => s.markPayslipsGenerated)
-  const [month, setMonth] = useState(OPEN_MONTH)
+  const apiSession = useDataSource() === 'api'
+  const { previewPayroll, lockPayroll, markPayslipsGenerated, discardPayroll, downloadBankSheet } = usePayrollActions()
+  // A real session: the admin and the accountant run, lock and export payroll; the principal reads it (the API
+  // refuses the rest).
+  const mayManage = useCan('payroll.manage')
+  const mayLock = useCan('payroll.lock')
+  const mayExport = useCan('payroll.export')
+  const canManage = !apiSession || mayManage
+  const canLock = !apiSession || mayLock
+  const canExport = !apiSession || mayExport
+  const runs = getPayrollRuns()
+  const [month, setMonth] = useState(payrollOpenMonth)
+  // Prompt 29: the month's register from the API (its stored run, or the month worked out as it stands).
+  const monthStatus = usePayrollMonthStatus(month)
+  const apiRun = apiSession ? cachedPayrollRun(month) : undefined
+  const calculated = apiRun?.apiStatus === 'calculated'
+  const [busy, setBusy] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -33,7 +54,24 @@ export function PayrollTab() {
   const totals = payrollTotals(rows)
   const withExceptions = rows.filter((r) => r.exceptions.length)
   const label = formatMonthYear(month)
-  const withBank = rows.filter((r) => STAFF_BANK[r.staffId])
+  const withBank = rows.filter((r) => staffHasBank(r.staffId, r))
+  const nameOf = (r: PayrollRow) => asCachedRow(r)?.staffName ?? getStaff(r.staffId)?.name
+  const bankSummary = `${withBank.length} transfers · ${formatINR(withBank.reduce((s, r) => s + r.net, 0))}${rows.length > withBank.length ? ` · ${rows.length - withBank.length} without bank details, pay by cheque` : ''}`
+
+  /** Runs an API write, then says so; a refusal shows the server's reason (and the figures are read again). */
+  async function attempt(write: () => Promise<void>, failed: string): Promise<boolean> {
+    if (busy) return false
+    setBusy(true)
+    try {
+      await write()
+      return true
+    } catch (error) {
+      toast.error(failed, { description: actionErrorMessage(error) })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // "Generate payslips": a short progress bar, then the payslips are ready.
   useEffect(() => {
@@ -43,29 +81,66 @@ export function PayrollTab() {
   }, [generating])
   useEffect(() => {
     if (!generating || progress < 100) return
-    markPayslipsGenerated(month)
+    void markPayslipsGenerated(month)
     setGenerating(false)
     toast.success('Payslips generated', { description: `${rows.length} payslips · ${label} · staff can see them on their Me page` })
   }, [generating, progress, markPayslipsGenerated, month, rows.length, label])
 
-  function approveAndLock() {
-    lockPayroll(month, rows, user?.id ?? '')
+  async function approveAndLock() {
+    // A refusal (the figures changed since they were calculated or shown) keeps the dialog, on the new figures.
+    if (!(await attempt(() => lockPayroll(month, rows, user?.id ?? ''), `${label} payroll not locked`))) return
     setPreviewOpen(false)
     toast.success(`${label} payroll locked`, { description: `${rows.length} staff · net ${formatINR(totals.net)}` })
+  }
+
+  /** "Preview": a real session starts the month's run and works it out; the dialog then shows the stored totals. */
+  async function openPreview() {
+    if (apiSession && !(await attempt(() => previewPayroll(month), `${label} payroll not calculated`))) return
+    setPreviewOpen(true)
+  }
+
+  async function generatePayslips() {
+    if (!apiSession) {
+      setProgress(0)
+      setGenerating(true)
+      return
+    }
+    if (await attempt(() => markPayslipsGenerated(month), 'Payslips not generated')) {
+      toast.success('Payslips generated', { description: `${rows.length} payslips · ${label} · staff can see them on their Me page` })
+    }
+  }
+
+  async function bankSheet() {
+    if (!apiSession) {
+      toast.success('Bank transfer sheet downloaded', { description: bankSummary })
+      return
+    }
+    let file = ''
+    if (await attempt(async () => void (file = await downloadBankSheet(month)), 'Bank transfer sheet not downloaded')) {
+      toast.success('Bank transfer sheet downloaded', { description: `${file} · ${bankSummary}` })
+    }
+  }
+
+  async function discard() {
+    if (await attempt(() => discardPayroll(month), `${label} run not discarded`)) {
+      setDiscarding(false)
+      toast.success(`${label} run discarded`, { description: 'Nothing was paid. Preview the month again when you are ready.' })
+    }
   }
 
   const columns: Column<PayrollRow>[] = [
     {
       id: 'staff',
       header: 'Staff',
-      accessor: (r) => getStaff(r.staffId)?.name,
+      accessor: (r) => nameOf(r),
       sortable: true,
       hideable: false,
       cell: (r) => {
-        const s = getStaff(r.staffId)
+        // A real session's row names the person as the run recorded them.
+        const s = asCachedRow(r) ?? getStaff(r.staffId)
         return (
           <span className="block min-w-44">
-            <span className="block font-semibold text-ink">{s?.name}</span>
+            <span className="block font-semibold text-ink">{nameOf(r)}</span>
             <span className="block text-xs text-ink3">
               {s?.employeeId} · {s?.designation}
             </span>
@@ -123,49 +198,59 @@ export function PayrollTab() {
           <SelectContent>
             {runs.map((r) => (
               <SelectItem key={r.month} value={r.month}>
-                {formatMonthYear(r.month)} · {r.status === 'processed' ? 'processed' : 'to run'}
+                {formatMonthYear(r.month)} · {r.status === 'processed' ? 'processed' : cachedPayrollRun(r.month)?.apiStatus === 'calculated' && apiSession ? 'calculated' : 'to run'}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        {processed ? <StatusPill variant="good">Processed</StatusPill> : <StatusPill variant="warn">Not run yet</StatusPill>}
+        {processed ? (
+          <StatusPill variant="good">Processed</StatusPill>
+        ) : calculated ? (
+          <StatusPill variant="warn">Calculated · not locked</StatusPill>
+        ) : (
+          <StatusPill variant="warn">Not run yet</StatusPill>
+        )}
         <span className="text-sm text-ink3">
-          {getWorkingDays(month)} working days · {daysInMonth(month)} paid days
-          {processed && run?.lockedOn && ` · locked ${formatDate(parseISODate(run.lockedOn))} by ${getStaff(run.lockedBy ?? '')?.name ?? 'the office'}`}
+          {apiRun?.workingDays || getWorkingDays(month)} working days · {daysInMonth(month)} paid days
+          {processed && run?.lockedOn && ` · locked ${formatDate(parseISODate(run.lockedOn))} by ${apiRun?.lockedByName ?? getStaff(run.lockedBy ?? '')?.name ?? 'the office'}`}
           {processed && run?.paidOn && ` · paid on ${formatDate(parseISODate(run.paidOn))}`}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {processed ? (
             <>
-              {!run?.payslipsOn && (
-                <Button
-                  onClick={() => {
-                    setProgress(0)
-                    setGenerating(true)
-                  }}
-                >
+              {!run?.payslipsOn && canLock && (
+                <Button disabled={busy} onClick={() => void generatePayslips()}>
                   <FileText />
                   Generate payslips
                 </Button>
               )}
-              <Button
-                variant="outline"
-                onClick={() =>
-                  toast.success('Bank transfer sheet downloaded', {
-                    description: `${withBank.length} transfers · ${formatINR(withBank.reduce((s, r) => s + r.net, 0))}${rows.length > withBank.length ? ` · ${rows.length - withBank.length} without bank details, pay by cheque` : ''}`,
-                  })
-                }
-              >
-                <FileSpreadsheet />
-                Bank transfer sheet (Excel)
-              </Button>
-              <Button variant="outline" onClick={() => toast.success('Exported to Tally', { description: `Salary journal · ${label}` })}>
-                <FileDown />
-                Export to Tally
-              </Button>
+              {canExport && (
+                <Button variant="outline" disabled={busy} onClick={() => void bankSheet()}>
+                  <FileSpreadsheet />
+                  Bank transfer sheet (Excel)
+                </Button>
+              )}
+              {/* The Tally journal arrives with the statutory exports (Prompt 30): a real session never fakes a file. */}
+              {!apiSession && (
+                <Button variant="outline" onClick={() => toast.success('Exported to Tally', { description: `Salary journal · ${label}` })}>
+                  <FileDown />
+                  Export to Tally
+                </Button>
+              )}
             </>
           ) : (
-            <Button onClick={() => setPreviewOpen(true)}>Preview</Button>
+            canManage && (
+              <>
+                {calculated && (
+                  <Button variant="outline" disabled={busy} onClick={() => setDiscarding(true)}>
+                    Discard run
+                  </Button>
+                )}
+                <Button disabled={busy || (apiSession && (monthStatus.loading || rows.length === 0))} onClick={() => void openPreview()}>
+                  Preview
+                </Button>
+              </>
+            )
           )}
         </div>
       </div>
@@ -181,6 +266,14 @@ export function PayrollTab() {
       {processed && run?.payslipsOn && (
         <p className="text-sm text-ink2">
           Payslips generated {formatDate(parseISODate(run.payslipsOn))}. {processed ? 'This month is locked and read-only.' : ''}
+        </p>
+      )}
+      {apiSession && monthStatus.failed && (
+        <p className="text-sm text-ink2" role="alert">
+          The register for {label} couldn't be loaded.{' '}
+          <button type="button" className="cursor-pointer rounded-sm font-semibold text-role hover:underline" onClick={monthStatus.retry}>
+            Try again
+          </button>
         </p>
       )}
       {!processed && withExceptions.length > 0 && (
@@ -225,10 +318,12 @@ export function PayrollTab() {
             <Button variant="outline" onClick={() => setPreviewOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={approveAndLock}>
-              <Lock />
-              Approve and lock
-            </Button>
+            {canLock && (
+              <Button disabled={busy} onClick={() => void approveAndLock()}>
+                <Lock />
+                Approve and lock
+              </Button>
+            )}
           </>
         }
       >
@@ -253,7 +348,7 @@ export function PayrollTab() {
             <ul className="mt-1 flex flex-col gap-1 text-sm text-ink2">
               {withExceptions.map((r) => (
                 <li key={r.staffId}>
-                  {getStaff(r.staffId)?.name}: {r.exceptions.join(', ')}
+                  {nameOf(r)}: {r.exceptions.join(', ')}
                 </li>
               ))}
             </ul>
@@ -264,7 +359,7 @@ export function PayrollTab() {
       <SidePanel
         open={slipOf.open}
         onOpenChange={(o) => setSlipOf((s) => ({ ...s, open: o }))}
-        title={slipOf.row ? `${getStaff(slipOf.row.staffId)?.name} · ${label}` : 'Payslip'}
+        title={slipOf.row ? `${nameOf(slipOf.row)} · ${label}` : 'Payslip'}
         description={slipOf.row ? `${slipOf.row.daysPaid} of ${daysInMonth(month)} days paid${slipOf.row.lopDays ? ` · ${slipOf.row.lopDays} LOP` : ''}` : undefined}
         footer={
           slipOf.row && (
@@ -272,16 +367,37 @@ export function PayrollTab() {
               <Button variant="outline" onClick={() => navigate(`/admin/staff/${slipOf.row?.staffId}`)}>
                 Staff profile
               </Button>
-              <Button onClick={() => toast.success('Payslip downloaded', { description: `${getStaff(slipOf.row?.staffId ?? '')?.name} · ${label}` })}>
-                <FileDown />
-                Download payslip
-              </Button>
+              {apiSession ? (
+                // A real payslip exists once the run is locked: its print page, with the browser's print dialog open.
+                processed &&
+                asCachedRow(slipOf.row)?.payslipId && (
+                  <Button onClick={() => navigate(`/print/payslip/${asCachedRow(slipOf.row!)!.payslipId}?print=1`)}>
+                    <FileDown />
+                    Download payslip
+                  </Button>
+                )
+              ) : (
+                <Button onClick={() => toast.success('Payslip downloaded', { description: `${getStaff(slipOf.row?.staffId ?? '')?.name} · ${label}` })}>
+                  <FileDown />
+                  Download payslip
+                </Button>
+              )}
             </>
           )
         }
       >
-        {slipOf.row && <PayslipLines row={slipOf.row} />}
+        {slipOf.row && (asCachedRow(slipOf.row) ? <ApiPayslipPanel row={asCachedRow(slipOf.row)!} canManage={canManage} /> : <PayslipLines row={slipOf.row} />)}
       </SidePanel>
+
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title={`Discard the ${label} run?`}
+        description="Its calculated figures are thrown away. Nothing was paid: claims and adjustments wait for the next calculation."
+        confirmLabel="Discard run"
+        tone="destructive"
+        onConfirm={() => void discard()}
+      />
     </div>
   )
 }

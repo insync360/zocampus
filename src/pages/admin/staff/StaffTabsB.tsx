@@ -10,6 +10,10 @@ import {
   canSeeSalaries,
   getPayslipsFor,
   getSalaryAssignment,
+  getSalaryTemplates,
+  getStaffSalary,
+  hrToday,
+  previewSalaryFor,
   getSchoolSyllabus,
   getStaffObservations,
   getTeacherTimetable,
@@ -34,6 +38,12 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { NEXT_EFFECTIVE } from '@/pages/admin/hr/meta'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { usePayrollActions } from '@/data/payroll/actions'
+import { useStaffPayrollStatus } from '@/data/payroll/loaders'
+import { cachedEffectiveMonths } from '@/data/payroll/read'
 import { SalariesHidden } from '@/pages/admin/hr/SalariesHidden'
 import { Field, useStaffName } from '../students/studentsUi'
 
@@ -170,21 +180,29 @@ const netOf = (s: Staff['salary']) => s.basic + sum(s.allowances) - sum(s.deduct
 export function PayrollTab({ member }: { member: Staff }) {
   useLiveData()
   const navigate = useNavigate()
-  const templates = useDataStore((s) => s.salaryTemplates)
   const [editing, setEditing] = useState(false)
   const [viewing, setViewing] = useState<PayslipView | null>(null)
   const role = useSession((s) => s.currentRole)
-  if (!canSeeSalaries(role)) return <SalariesHidden />
-  const earnings = [{ name: 'Basic', amount: member.salary.basic }, ...member.salary.allowances]
+  const apiSession = useDataSource() === 'api'
+  const seesPay = canSeeSalaries(role)
+  const mayManage = useCan('payroll.manage')
+  // Prompt 29: the person's structure (with HR's templates) and locked payslips from the API; nothing is asked for
+  // when the role may not see pay.
+  useStaffPayrollStatus(member.id, seesPay)
+  if (!seesPay) return <SalariesHidden />
+  const templates = getSalaryTemplates()
+  // A real session: the pay the API's structure gives this month (never the mock's, never the staff record's guess).
+  const salary = apiSession ? getStaffSalary(member.id) : member.salary
+  const earnings = [{ name: 'Basic', amount: salary.basic }, ...salary.allowances]
   const gross = sum(earnings)
-  const deductions = sum(member.salary.deductions)
+  const deductions = sum(salary.deductions)
   const net = gross - deductions
   const slips = getPayslipsFor(member.id).filter((p) => p.month >= member.joiningDate.slice(0, 7))
   const latest = slips[0]
   const { current, upcoming } = getSalaryAssignment(member.id)
   const currentTemplate = templates.find((t) => t.id === current?.templateId)
   const upcomingTemplate = templates.find((t) => t.id === upcoming?.templateId)
-  const templateChanges = (currentTemplate?.changes ?? []).filter((c) => c.effectiveFrom > TODAY_ISO)
+  const templateChanges = (currentTemplate?.changes ?? []).filter((c) => c.effectiveFrom > (apiSession ? hrToday() : TODAY_ISO))
 
   const columns: Column<PayslipView>[] = [
     { id: 'month', header: 'Month', accessor: (p) => p.month, sortable: true, cell: (p) => <span className="font-semibold">{formatMonthYear(p.month)}</span> },
@@ -218,17 +236,19 @@ export function PayrollTab({ member }: { member: Staff }) {
           title="Salary structure"
           aside={currentTemplate ? `${currentTemplate.name} · since ${day(current!.effectiveFrom)}` : 'Monthly'}
           action={
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-              <Pencil />
-              Edit structure
-            </Button>
+            (!apiSession || mayManage) && (
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <Pencil />
+                Edit structure
+              </Button>
+            )
           }
         >
           <dl aria-label="Salary structure">
             <p className="px-5 pt-3 pb-1 text-xs font-bold tracking-wide text-ink3 uppercase">Earnings</p>
             <Lines items={earnings} total={gross} totalLabel="Gross" />
             <p className="px-5 pt-3 pb-1 text-xs font-bold tracking-wide text-ink3 uppercase">Deductions</p>
-            <Lines items={member.salary.deductions} total={deductions} totalLabel="Total deductions" />
+            <Lines items={salary.deductions} total={deductions} totalLabel="Total deductions" />
             <div className="flex items-baseline justify-between bg-fin-tint px-5 py-3.5">
               <dt className="text-sm font-bold text-ink">Net pay</dt>
               <dd className="text-2xl font-extrabold text-fin tabular-nums">{formatINR(net)}</dd>
@@ -254,7 +274,7 @@ export function PayrollTab({ member }: { member: Staff }) {
         {upcoming && upcomingTemplate && (
           <section aria-label="Upcoming salary change" className="rounded-card border border-line bg-paper p-4 text-sm">
             {(() => {
-              const next = salaryFromTemplate(upcomingTemplate, member.salary.basic)
+              const next = apiSession ? getStaffSalary(member.id, 'upcoming') : salaryFromTemplate(upcomingTemplate, member.salary.basic)
               const nextNet = netOf(next)
               return (
                 <>
@@ -267,7 +287,7 @@ export function PayrollTab({ member }: { member: Staff }) {
                     </span>
                   </div>
                   <p className="mt-1 text-ink2">
-                    {nextNet === net ? 'Same net pay' : `${nextNet > net ? '+' : '−'}${formatINR(Math.abs(nextNet - net))} a month in net pay`} on the same basic of {formatINR(member.salary.basic)}.
+                    {nextNet === net ? 'Same net pay' : `${nextNet > net ? '+' : '−'}${formatINR(Math.abs(nextNet - net))} a month in net pay`} on {next.basic === salary.basic ? 'the same' : 'a'} basic of {formatINR(next.basic)}.
                   </p>
                   <p className="mt-1 text-xs text-ink3">Payroll picks it up from the {formatMonthYear(upcoming.effectiveFrom.slice(0, 7))} run.</p>
                 </>
@@ -329,30 +349,44 @@ const EFFECTIVE_MONTHS = [0, 1, 2].map((n) => {
 
 /** Moves a staff member to one of HR's salary templates from a future payroll month (assignSalaryTemplate). */
 function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const templates = useDataStore((s) => s.salaryTemplates)
-  const assign = useDataStore((s) => s.assignSalaryTemplate)
+  const apiSession = useDataSource() === 'api'
+  const templates = getSalaryTemplates()
+  const { assignSalaryTemplate: assign } = usePayrollActions()
   const { current, upcoming } = getSalaryAssignment(member.id)
+  // A real session: the three months from the earliest the server takes (after the latest locked run).
+  const months = apiSession ? cachedEffectiveMonths() : EFFECTIVE_MONTHS
+  const salary = apiSession ? getStaffSalary(member.id) : member.salary
   const [templateId, setTemplateId] = useState<SalaryTemplateId | ''>('')
-  const [effectiveFrom, setEffectiveFrom] = useState(EFFECTIVE_MONTHS[0])
+  const [effectiveFrom, setEffectiveFrom] = useState(months[0] ?? EFFECTIVE_MONTHS[0])
   const [submitted, setSubmitted] = useState(false)
+  const [saving, setSaving] = useState(false)
   useEffect(() => {
     if (!open) return
     setTemplateId(upcoming?.templateId ?? current?.templateId ?? '')
-    setEffectiveFrom(upcoming?.effectiveFrom ?? EFFECTIVE_MONTHS[0])
+    setEffectiveFrom(upcoming && months.includes(upcoming.effectiveFrom) ? upcoming.effectiveFrom : (months[0] ?? EFFECTIVE_MONTHS[0]))
     setSubmitted(false)
     // Reset when the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const template = templates.find((t) => t.id === templateId)
-  const preview = template ? salaryFromTemplate(template, member.salary.basic) : undefined
-  const currentNet = netOf(member.salary)
+  const preview = template ? previewSalaryFor(template.id, salary.basic, member.id) : undefined
+  const currentNet = netOf(salary)
   const error = !templateId ? 'Choose a structure.' : templateId === current?.templateId && !upcoming ? `${member.name.split(' ')[0]} is already on ${template?.name}.` : ''
 
-  function submit() {
+  async function submit() {
     setSubmitted(true)
-    if (error || !templateId) return
-    assign(member.id, templateId, effectiveFrom)
+    if (error || !templateId || saving) return
+    setSaving(true)
+    try {
+      await assign(member.id, templateId, effectiveFrom)
+    } catch (e) {
+      // The server's reason (your own pay, a locked month): the panel stays open.
+      toast.error('Salary structure not saved', { description: actionErrorMessage(e) })
+      return
+    } finally {
+      setSaving(false)
+    }
     onOpenChange(false)
     toast.success('Salary structure saved', { description: `${member.name} · ${template?.name} from ${formatDate(parseISODate(effectiveFrom), { year: true })}` })
   }
@@ -368,7 +402,9 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={submit}>Save structure</Button>
+          <Button disabled={saving} onClick={() => void submit()}>
+            Save structure
+          </Button>
         </>
       }
     >
@@ -394,7 +430,7 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {EFFECTIVE_MONTHS.map((m) => (
+              {months.map((m) => (
                 <SelectItem key={m} value={m}>
                   {formatDate(parseISODate(m), { year: true })}
                 </SelectItem>

@@ -247,6 +247,7 @@ export default {
   'money.nothingOverdueDesc': 'Classes with fees past their due date appear here.',
   'money.expenses.title': 'Expenses this month',
   'money.expenses.note': "Salaries are paid at the end of the month through payroll and aren't included.",
+  'money.payroll.locked': 'Salaries: the {month} payroll is locked at {amount} net for {count} staff · salary day {date}',
   'money.defaulters.title': 'Top defaulters',
   'money.defaulters.aside': '{count} overdue',
   'money.sendReminders': 'Send reminders to all pending',

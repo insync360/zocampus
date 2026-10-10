@@ -85,7 +85,7 @@ const kn: Translation<typeof en> = {
   'notice.claimApproved': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದಿಸಲಾಗಿದೆ',
   'notice.claimRejected': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದನೆಯಾಗಿಲ್ಲ',
   'notice.claimPaid': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ',
-  'notice.payslip': '{month} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ',
+  'notice.payslip': '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

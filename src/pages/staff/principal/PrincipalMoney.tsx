@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BellRing } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { formatDate, formatDayMonth, formatINR, formatINRPaise, formatINRShort, parseISODate, pct } from '@/lib/format'
+import { formatDate, formatDayMonth, formatINR, formatINRPaise, formatINRShort, formatMonthYear, parseISODate, pct } from '@/lib/format'
 import { newIdempotencyKey } from '@/lib/api'
 import { useCan } from '@/lib/permissions'
 import { useIsRealSchool } from '@/lib/schoolStatus'
@@ -11,8 +11,10 @@ import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { feeCollectionRateKnown, feeSummaryDay } from '@/data/fees/reports-read'
 import { reportKeys, usePrincipalMoneyLoader, useReminderActions } from '@/data/fees/reports'
-import { expensesThisMonth, fullName, getCalendarEvents, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
+import { canSeeSalaries, expensesThisMonth, fullName, getCalendarEvents, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
+import { usePayrollStatus } from '@/data/payroll/loaders'
+import { cachedLatestLockedRun } from '@/data/payroll/read'
 import { useT } from '@/i18n'
 import { DataTable, Dialog, EmptyState, MoneyText, PageHeader, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -76,6 +78,20 @@ function MoneyPage() {
     }))
     .sort((a, b) => b.overdue - a.overdue)
   const overdueHere = byClass.reduce((s, r) => s + r.overdue, 0)
+  // Prompt 29: the latest locked payroll, for a principal who may see pay (nothing otherwise: never a zero).
+  const seesPay = useCan('payroll.view') && canSeeSalaries('principal')
+  usePayrollStatus(fromApi && seesPay)
+  const payroll = fromApi && seesPay ? cachedLatestLockedRun() : undefined
+  const payrollLine = payroll && (
+    <p className="border-t border-line px-5 py-2.5 text-xs text-ink3" data-testid="money-payroll">
+      {t('money.payroll.locked', {
+        month: formatMonthYear(payroll.month),
+        amount: formatINR(payroll.net),
+        count: payroll.headcount,
+        date: payroll.paidOn ? formatDate(parseISODate(payroll.paidOn)) : '—',
+      })}
+    </p>
+  )
   const expenses = expensesThisMonth
   const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0)
   const reminderCost = Math.round(fees.outstandingStudents * REMINDER_COST.whatsapp)
@@ -236,6 +252,7 @@ function MoneyPage() {
             // Expenses aren't recorded on School OS yet: a real school never sees the demo's.
             <SectionCard title={cardTitle(t('money.expenses.title'))}>
               <EmptyState compact module="fin" title={t('money.expenses.notYet')} description={t('money.expenses.notYetDesc')} />
+              {payrollLine}
             </SectionCard>
           ) : (
           <SectionCard title={cardTitle(t('money.expenses.title'))} aside={<MoneyText amount={expenseTotal} tone="muted" />}>
@@ -256,6 +273,7 @@ function MoneyPage() {
               ))}
             </ul>
             <p className="border-t border-line px-5 py-2.5 text-xs text-ink3">{t('money.expenses.note')}</p>
+            {payrollLine}
           </SectionCard>
           )}
         </div>

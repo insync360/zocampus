@@ -282,6 +282,9 @@ CREATE TABLE payslips (
      AND (bank_name IS NULL) = (bank_account_last4 IS NULL))
 );
 
+-- The index for the run foreign key (school, run, month).
+CREATE INDEX payslips_run_month_idx ON payslips (school_id, run_id, month);
+
 CREATE TABLE payslip_lines (
   id uuid PRIMARY KEY,
   school_id uuid NOT NULL REFERENCES schools (id),
@@ -315,8 +318,8 @@ CREATE TABLE payslip_lines (
   CHECK (code <> 'claim' OR kind = 'earning'),
   CHECK (code <> 'loan' OR kind = 'deduction')
 );
--- A payslip's lines in order. Also the index for the payslip foreign key.
-CREATE INDEX payslip_lines_payslip_idx ON payslip_lines (school_id, payslip_id, sort);
+-- A payslip's lines in order. Also the index for the payslip foreign key (school, payslip, run).
+CREATE INDEX payslip_lines_payslip_idx ON payslip_lines (school_id, payslip_id, run_id, sort);
 CREATE INDEX payslip_lines_run_idx ON payslip_lines (school_id, run_id);
 -- A claim is in at most one payslip line, ever: it can never be paid by two runs, or twice by one.
 CREATE UNIQUE INDEX payslip_lines_one_per_claim ON payslip_lines (school_id, claim_id) WHERE claim_id IS NOT NULL;

@@ -63,8 +63,9 @@ export function Notifications({ role }: { role: AppRole }) {
       ...rest,
       // A leave type the app names is written in the reader's language; another school's own code keeps the server's name.
       ...(leaveType && LEAVE_TYPE_CODES.includes(leaveType) ? { type: m(`leaveType.${leaveType}` as 'leaveType.CL') } : {}),
-      // A payroll month ("2026-09") is written in the reader's language ("September 2026").
-      ...(month ? { month: /^\d{4}-\d{2}$/.test(month) ? formatMonthYear(month, lang) : month } : {}),
+      // A payroll month ("2026-09") is written in the reader's language ("September 2026"), in place of the English
+      // name the push carries.
+      ...(month && /^\d{4}-\d{2}$/.test(month) ? { month, monthName: formatMonthYear(month, lang) } : month ? { month } : {}),
       // A date value is an ISO day, written in the reader's language ("10 Sep").
       ...(date ? { date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDayMonth(parseISODate(date), lang) : date } : {}),
     })

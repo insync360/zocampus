@@ -6,12 +6,19 @@ import { useT } from '@/i18n'
 import { getPayslipsFor, type LineItem, type PayslipView } from '@/mock'
 import { DataTable, EmptyState, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { useLiveData } from '@/store'
+import { useDataSource } from '@/data/source'
+import { rememberedSchool } from '@/lib/api'
+import type { CachedPayslip } from '@/store/payrollCache'
 
 /** Payslips by month; a row opens the breakdown with Print and Download. */
 export function PayslipsTab({ staffId }: { staffId: string }) {
   const t = useT('me')
   const c = useT('common')
   const navigate = useNavigate()
+  useLiveData()
+  // Prompt 29: a real session lists the person's own published payslips from the API (never the mock's).
+  const fromApi = useDataSource() === 'api'
   const slips = getPayslipsFor(staffId)
   const [openId, setOpenId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -80,7 +87,15 @@ export function PayslipsTab({ staffId }: { staffId: string }) {
                 <Printer />
                 {c('print')}
               </Button>
-              <Button onClick={() => toast.success(t('pay.downloaded'), { description: fileName(selected.month) })}>
+              <Button
+                onClick={() => {
+                  // The mock only says so; a real payslip opens ready to print or save as a PDF (a new tab, so this
+                  // page stays). Locally the school rides on ?school= (a new tab starts without this tab's memory).
+                  const school = rememberedSchool()
+                  if (fromApi) window.open(`/print/payslip/${selected.id}?print=1${school ? `&school=${school}` : ''}`, '_blank', 'noopener')
+                  else toast.success(t('pay.downloaded'), { description: fileName(selected.month) })
+                }}
+              >
                 <Download />
                 {t('pay.download')}
               </Button>
@@ -96,8 +111,15 @@ export function PayslipsTab({ staffId }: { staffId: string }) {
 
 function PayslipBreakdown({ slip }: { slip: PayslipView }) {
   const t = useT('me')
+  // A real payslip says how many of the month's days were paid when any were lost.
+  const days = 'lopDates' in slip ? (slip as CachedPayslip) : undefined
   return (
     <div className="flex flex-col gap-5" data-testid="payslip-breakdown">
+      {days && days.lopDays > 0 && (
+        <p className="rounded-card bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="payslip-lop">
+          {t('pay.daysPaid', { paid: days.daysPaid, total: days.monthDays })} · {t('pay.lop', { days: days.lopDays })}
+        </p>
+      )}
       <Lines title={t('pay.earnings')} items={slip.earnings} totalLabel={t('pay.col.gross')} total={slip.gross} testId="gross" />
       <Lines title={t('pay.col.deductions')} items={slip.deductions} totalLabel={t('pay.totalDeductions')} total={slip.totalDeductions} testId="deductions" />
       <div className="rounded-card bg-fin-tint p-4 ring-1 ring-fin/20 ring-inset">
@@ -120,8 +142,8 @@ function Lines({ title, items, totalLabel, total, testId }: { title: string; ite
     <section>
       <h3 className="text-xs font-bold tracking-wide text-ink3 uppercase">{title}</h3>
       <dl className="mt-2 divide-y divide-line rounded-card border border-line" data-testid={`payslip-${testId}-lines`}>
-        {items.map((i) => (
-          <div key={i.name} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+        {items.map((i, n) => (
+          <div key={`${i.name}-${n}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
             <dt className="min-w-0 text-ink2">{i.name}</dt>
             <dd className="shrink-0 font-medium text-ink tabular-nums">{formatINR(i.amount)}</dd>
           </div>

@@ -8,6 +8,7 @@ import { LoadGate } from '@/data/LoadGate'
 import { useMyTimetableLoader } from '@/data/timetable/loaders'
 import { combineLoaders } from '@/data/loader'
 import { useMyHrLoader } from '@/data/hr/loaders'
+import { useMyPayslipsLoader } from '@/data/payroll/loaders'
 import { ClaimsTab } from './ClaimsTab'
 import { LeaveTab } from './LeaveTab'
 import { MyTimetable } from './MyTimetable'
@@ -23,8 +24,10 @@ export default function StaffMe() {
   const timetable = useMyTimetableLoader()
   // Prompt 28: their own leave (balances, requests, the calendar days are counted on) and claims.
   const hr = useMyHrLoader()
+  // Prompt 29: their own published payslips.
+  const payslips = useMyPayslipsLoader()
   return role === 'teacher' || role === 'staff' ? (
-    <LoadGate loader={combineLoaders(timetable, hr)}>
+    <LoadGate loader={combineLoaders(timetable, hr, payslips)}>
       <MePage />
     </LoadGate>
   ) : (
