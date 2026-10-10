@@ -23,6 +23,14 @@ export function hrNoticeIds(entries: readonly { id: string; titleKey: string }[]
     .join(',')
 }
 
+/** The ids of the bell's "payslip ready" items, as one string (it changes when one arrives). */
+export function payslipNoticeIds(entries: readonly { id: string; titleKey: string }[]): string {
+  return entries
+    .filter((e) => e.titleKey === 'notice.payslip')
+    .map((e) => e.id)
+    .join(',')
+}
+
 /** How many items the bell fetches (it shows the first five). */
 const BELL_ITEMS = 20
 
@@ -46,6 +54,18 @@ export function useServerNotifications(api: NotificationsApi = notificationsApi)
     if (seenHrItems.current !== null && seenHrItems.current !== hrItems) void client.invalidateQueries({ queryKey: ['hr'] })
     seenHrItems.current = hrItems
   }, [enabled, list.data, hrItems, client])
+  // Prompt 29: a new "payslip ready" item means a run was published: the person's payslips (and the claims it paid)
+  // are read again.
+  const payslipItems = payslipNoticeIds(list.data?.entries ?? [])
+  const seenPayslipItems = useRef<string | null>(null)
+  useEffect(() => {
+    if (!enabled || list.data === undefined) return
+    if (seenPayslipItems.current !== null && seenPayslipItems.current !== payslipItems) {
+      void client.invalidateQueries({ queryKey: ['payroll'] })
+      void client.invalidateQueries({ queryKey: ['hr'] })
+    }
+    seenPayslipItems.current = payslipItems
+  }, [enabled, list.data, payslipItems, client])
   const read = useMutation({ mutationFn: (id: string) => api.markRead(id), onSettled: refresh })
   const readAll = useMutation({ mutationFn: () => api.markAllRead(), onSettled: refresh })
   if (!enabled) return null

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatINR } from '@/lib/format'
-import { DEPARTMENTS, getAllStaff, salaryFromTemplate, school, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type SalaryTemplateId, type Staff } from '@/mock'
-import { useDataStore } from '@/store'
+import { DEPARTMENTS, getAllStaff, getSalaryTemplates, payrollNextEffective, previewSalaryFor, school, schoolSections, subjects, TODAY_ISO, type EmploymentType, type Gender, type SalaryTemplateId, type Staff } from '@/mock'
 import { newIdempotencyKey } from '@/lib/api'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { usePayrollActions } from '@/data/payroll/actions'
+import { useSalarySetupStatus } from '@/data/payroll/loaders'
+import { salarySetupLoaded, salarySetupRefused } from '@/data/payroll/read'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -63,8 +66,16 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
   const [saving, setSaving] = useState(false)
   // One key per opening of the panel: retrying a submission whose answer was lost can't add the person twice.
   const [submissionKey, setSubmissionKey] = useState(newIdempotencyKey)
-  const assignSalaryTemplate = useDataStore((s) => s.assignSalaryTemplate)
-  const templates = useDataStore((s) => s.salaryTemplates)
+  // Prompt 29: HR's templates and the structure's assignment go through the payroll API in a real session. A role
+  // that may not see pay has no templates there: the person is added without a structure (Payroll → Structures).
+  const apiSession = useDataSource() === 'api'
+  const { assignSalaryTemplate } = usePayrollActions()
+  const setupStatus = useSalarySetupStatus(open)
+  const templates = getSalaryTemplates()
+  // "No templates" only once the server has said so (refused for the role, or none); while the setup is still loading
+  // the salary step waits rather than guess. A load that failed adds the person without a structure, and says so.
+  const setupKnown = !apiSession || salarySetupLoaded() || salarySetupRefused() || setupStatus.failed
+  const noTemplates = apiSession && setupKnown && templates.length === 0
   const [step, setStep] = useState(0)
   const [shown, setShown] = useState([false, false, false])
   const [form, setForm] = useState<Form>(blank)
@@ -82,7 +93,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
 
   const template = templates.find((t) => t.id === form.templateId)
   const basic = Number(form.basic) || 0
-  const salary = template && basic ? salaryFromTemplate(template, basic) : undefined
+  const salary = template && basic ? previewSalaryFor(template.id, basic) : undefined
   const gross = salary ? salary.basic + total(salary.allowances) : 0
   const deductions = salary ? total(salary.deductions) : 0
   const extras = template?.components.filter((c) => c.kind !== 'fixed') ?? []
@@ -102,7 +113,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
       subjectIds: form.type === 'teaching' && !form.subjectIds.length ? 'Choose at least one subject.' : '',
     },
     {
-      templateId: form.templateId ? '' : 'Choose a salary structure.',
+      templateId: form.templateId || noTemplates ? '' : 'Choose a salary structure.',
       basic: !template ? '' : basic < template.basicRange[0] || basic > template.basicRange[1] ? `Basic pay for ${template.name} is ${formatINR(template.basicRange[0])} to ${formatINR(template.basicRange[1])}.` : '',
     },
   ]
@@ -117,11 +128,12 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
     setShown((s) => s.map((v, i) => (i === step ? true : v)))
     if (Object.values(errors[step]).some(Boolean)) return
     if (step < 2) {
-      if (step === 1 && !form.templateId) chooseTemplate(form.type === 'teaching' ? 'tgt' : 'office')
+      const usual = form.type === 'teaching' ? 'tgt' : 'office'
+      if (step === 1 && !form.templateId && templates.some((t) => t.id === usual)) chooseTemplate(usual)
       setStep(step + 1)
       return
     }
-    if (!salary || !form.templateId || saving) return
+    if (saving || (!noTemplates && (!salary || !form.templateId))) return
     const d = digits(form.phone)
     setSaving(true)
     let member: Staff
@@ -140,7 +152,7 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
         subjectIds: form.type === 'teaching' ? form.subjectIds : [],
         sectionIds: form.type === 'teaching' ? form.sectionIds : [],
         reportingTo: form.reportingTo || undefined,
-        salary,
+        salary: salary ?? { basic, allowances: [], deductions: [] },
       }, { idempotencyKey: submissionKey })
     } catch (error) {
       toast.error('Staff not added', { description: actionErrorMessage(error) })
@@ -148,7 +160,17 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
     } finally {
       setSaving(false)
     }
-    assignSalaryTemplate(member.id, form.templateId, form.joiningDate)
+    if (form.templateId) {
+      // A structure takes effect from a payroll month that isn't locked: the joining month, or the earliest open one.
+      const earliest = payrollNextEffective()
+      const from = apiSession && form.joiningDate < earliest ? earliest : form.joiningDate
+      try {
+        await assignSalaryTemplate(member.id, form.templateId, from)
+      } catch (error) {
+        // The person is on the staff either way; the structure can be assigned in Payroll → Structures.
+        toast.info('Salary structure not assigned', { description: actionErrorMessage(error) })
+      }
+    }
     toast.success('Staff added', { description: `${member.name} · ${member.employeeId} · ${member.designation}` })
     onOpenChange(false)
     onAdded?.(member)
@@ -171,8 +193,8 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
               Back
             </Button>
           )}
-          <Button onClick={next} disabled={saving}>
-            {step === 2 ? 'Add staff' : 'Next'}
+          <Button onClick={next} disabled={saving || (step >= 1 && !setupKnown)}>
+            {step >= 1 && !setupKnown ? 'Loading salary structures…' : step === 2 ? 'Add staff' : 'Next'}
           </Button>
         </>
       }

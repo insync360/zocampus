@@ -62,6 +62,8 @@ export const MESSAGE_PURPOSES = [
   // Prompt 28: a staff leave request or claim, and its decision, pushed to the staff concerned.
   'staff_leave',
   'staff_claim',
+  // Prompt 29: a month's payslip is ready, pushed to the person it is for.
+  'payslip',
   // Prompt 32: the platform's own email to a school about its invoice (the invoice, or a reminder; migration 0030).
   'platform_invoice',
 ] as const

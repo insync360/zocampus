@@ -46,6 +46,8 @@ const hi: Translation<typeof en> = {
   'payslip.pan': 'PAN',
   'payslip.bank': 'बैंक खाता',
   'payslip.paidOn': 'भुगतान तिथि',
+  'payslip.daysPaid': 'भुगतान के दिन',
+  'payslip.lop': 'वेतन कटौती (दिन)',
   'payslip.earnings': 'आय',
   'payslip.deductions': 'कटौती',
   'payslip.gross': 'कुल आय',

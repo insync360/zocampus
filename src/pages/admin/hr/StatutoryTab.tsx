@@ -1,22 +1,32 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { formatDate, formatDayMonth, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
-import { ESI_WAGE_LIMIT, FORM16, getStaff, getStatutory, PT_MONTHLY, type Form16Record } from '@/mock'
+import { ESI_WAGE_LIMIT, FORM16, getStaff, getStatutory, payrollOpenMonth, PT_MONTHLY, type Form16Record } from '@/mock'
+import { useLiveData } from '@/store'
+import { useIsRealSchool } from '@/lib/schoolStatus'
+import { usePayrollMonthStatus } from '@/data/payroll/loaders'
 import { DataTable, EmptyState, FilterBar, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { FORM16_STATUS, OPEN_MONTH } from './meta'
+import { FORM16_STATUS } from './meta'
 
 /** Statutory: this month's EPF, ESI, Professional Tax and TDS (from the payroll run), with challan data, and Form 16. */
 /** Financial years with Form 16 records, newest first ("2025-26", "2024-25"). */
 const FORM16_YEARS = [...new Set(FORM16.map((f) => f.fy))].sort().reverse()
 /** Challans for the open month fall due in the following month: "15 Oct". */
-const dueNextMonth = (day: number) => {
-  const [y, m] = OPEN_MONTH.split('-').map(Number)
+const dueNextMonth = (openMonth: string, day: number) => {
+  const [y, m] = openMonth.split('-').map(Number)
   return `Due by ${formatDayMonth(new Date(y, m, day))}`
 }
 
 export function StatutoryTab() {
+  useLiveData()
   const [filters, setFilters] = useState<FilterValues>({ fy: FORM16_YEARS[0] })
+  // The statutory side of payroll is Prompt 30's. Until then the figures here are read off the payroll month's
+  // register (the demo school's from the API in a signed-in session), and a real school is told it isn't there yet:
+  // it never sees the demo's Form 16 list or a made-up challan.
+  const realSchool = useIsRealSchool()
+  const OPEN_MONTH = payrollOpenMonth()
+  usePayrollMonthStatus(OPEN_MONTH, !realSchool)
   const st = getStatutory(OPEN_MONTH)
   const month = formatMonthYear(OPEN_MONTH)
   const rows = FORM16.filter((f) => (!filters.fy || f.fy === filters.fy) && (!filters.status || f.status === filters.status))
@@ -27,7 +37,7 @@ export function StatutoryTab() {
       name: 'EPF',
       amount: st.epfEmployee + st.epfEmployer,
       detail: `Employee ${formatINR(st.epfEmployee)} + employer ${formatINR(st.epfEmployer)} · ${st.epfMembers} members`,
-      due: dueNextMonth(15),
+      due: dueNextMonth(OPEN_MONTH, 15),
       file: 'ECR file',
     },
     {
@@ -37,11 +47,11 @@ export function StatutoryTab() {
       detail: st.esiMembers
         ? `${st.esiMembers} staff earn ${formatINR(ESI_WAGE_LIMIT)} a month or less`
         : `Nobody earns ${formatINR(ESI_WAGE_LIMIT)} a month or less, so no ESI is due`,
-      due: dueNextMonth(15),
+      due: dueNextMonth(OPEN_MONTH, 15),
       file: 'ESI contribution file',
     },
-    { id: 'pt', name: 'Professional Tax', amount: st.pt, detail: `${st.ptMembers} staff · Karnataka, ${formatINR(PT_MONTHLY)} a month`, due: dueNextMonth(20), file: 'PT return data' },
-    { id: 'tds', name: 'TDS', amount: st.tds, detail: `${st.tdsMembers} staff · section 192 (salaries)`, due: dueNextMonth(7), file: 'Challan 281 data' },
+    { id: 'pt', name: 'Professional Tax', amount: st.pt, detail: `${st.ptMembers} staff · Karnataka, ${formatINR(PT_MONTHLY)} a month`, due: dueNextMonth(OPEN_MONTH, 20), file: 'PT return data' },
+    { id: 'tds', name: 'TDS', amount: st.tds, detail: `${st.tdsMembers} staff · section 192 (salaries)`, due: dueNextMonth(OPEN_MONTH, 7), file: 'Challan 281 data' },
   ]
 
   const columns: Column<Form16Record>[] = [
@@ -85,6 +95,10 @@ export function StatutoryTab() {
         ) : null,
     },
   ]
+
+  if (realSchool) {
+    return <EmptyState module="hr" title="Not available yet" description="EPF, ESI, professional tax and TDS figures, their files and Form 16 arrive with the statutory side of payroll." />
+  }
 
   return (
     <div className="flex flex-col gap-6">

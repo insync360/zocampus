@@ -4,7 +4,8 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDateLong, formatTime } from '@/lib/format'
 import { useT } from '@/i18n'
-import { NOW_TIME, TODAY } from '@/mock'
+import { schoolNowTime, schoolTodayDate } from '@/data/attendance/today'
+import { useIsRealSchool, useServerSchoolName } from '@/lib/schoolStatus'
 import { useDataStore } from '@/store'
 import { EmptyState } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -76,10 +77,35 @@ export function PrintPage({ docTitle, title, size = 'a4', actions, children }: P
   )
 }
 
+/**
+ * The school a document is printed for. A real (signed-in, non-demo) school is named by its own session and never
+ * borrows the demo school's letterhead: the store's profile (address, board, phone, logo) is the demo's, so a real
+ * school prints its name alone until its own profile is on the print pages. The demo school and the dev switcher
+ * print the store's profile, as before.
+ */
+export function usePrintSchool(): { name: string; real: boolean } {
+  const profile = useDataStore((s) => s.schoolProfile)
+  const real = useIsRealSchool()
+  const serverName = useServerSchoolName()
+  return real ? { name: serverName ?? '', real: true } : { name: profile.name, real: false }
+}
+
 /** The school letterhead, from the store's school profile, so Settings edits show on every print. */
 export function SchoolHeader({ document: docLabel, meta, compact }: { document: string; meta?: string; compact?: boolean }) {
   const t = useT('print')
   const profile = useDataStore((s) => s.schoolProfile)
+  const school = usePrintSchool()
+  if (school.real) {
+    return (
+      <header className={cn('border-b-2 border-ink text-center', compact ? 'pb-2' : 'pb-3')}>
+        <p className={cn('font-extrabold tracking-wide uppercase', compact ? 'text-base' : 'text-lg')}>{school.name}</p>
+        <p className="sr-only">
+          {docLabel}
+          {meta ? ` · ${meta}` : ''}
+        </p>
+      </header>
+    )
+  }
   return (
     <header className={cn('flex items-center gap-4 border-b-2 border-ink', compact ? 'pb-2' : 'pb-3')}>
       <img src={profile.logoUrl} alt="" className={cn('shrink-0', compact ? 'size-10' : 'size-14')} />
@@ -115,12 +141,16 @@ export function DocumentTitle({ children, module = 'rep' }: { children: ReactNod
   return <p className={cn('mt-3 rounded-sm py-1.5 text-center text-[12.5px] font-bold tracking-wide uppercase', tint)}>{children}</p>
 }
 
-/** Generated-on line at the foot of every document. Uses the fixed clock, never the real one. */
+/**
+ * Generated-on line at the foot of every document. The school's clock: the mock's fixed day and time for the demo
+ * school and the dev switcher (a document printed twice carries the same timestamp), the real day and time in India
+ * for a real school.
+ */
 export function PrintFooter({ note }: { note?: string }) {
   const t = useT('print')
   return (
     <footer className="mt-6 flex flex-wrap items-end justify-between gap-2 border-t border-line pt-2 text-[10px] text-ink3">
-      <span>{t('generated', { date: formatDateLong(TODAY), time: formatTime(NOW_TIME) })}</span>
+      <span>{t('generated', { date: formatDateLong(schoolTodayDate()), time: formatTime(schoolNowTime()) })}</span>
       <span className="text-right">{note ?? t('computerGenerated')}</span>
     </footer>
   )

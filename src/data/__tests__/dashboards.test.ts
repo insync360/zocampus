@@ -362,7 +362,7 @@ describe('reports and compliance from the server', () => {
   it('says where each report stands for a real school', () => {
     expect(reportAvailability('attendance-register')).toEqual({ state: 'live' })
     expect(reportAvailability('library-overdue')).toEqual({ state: 'v1.1' })
-    expect(reportAvailability('payroll-register').state).toBe('pending')
+    expect(reportAvailability('payroll-register')).toEqual({ state: 'live' })
     expect(reportAvailability('exam-analysis')).toEqual({ state: 'live' })
   })
 })

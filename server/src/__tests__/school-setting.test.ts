@@ -101,6 +101,18 @@ describe('app.exam_purge and app.marks_moderation', () => {
     expect(load).toContain("set_config('app.exam_purge', '', true)")
   })
 
+  // Prompt 29: the payroll records' bypass (migration 0029). app.payroll_purge lets a transaction delete a demo,
+  // training or draft school's locked runs, payslips, loans and adjustments: only the seed's reset sets it
+  // (reset_training_sandbox sets it inside the database).
+  it('app.payroll_purge is set only by the seed’s reset, for the transaction only, and cleared after', () => {
+    expect(setsSetting('payroll_purge').test("SELECT set_config('app.payroll_purge', ${schoolId}, true)")).toBe(true)
+    expect(filesSetting('payroll_purge')).toEqual(['db/seed/load.ts'])
+    const load = readFileSync(join(SRC, 'db/seed/load.ts'), 'utf8')
+    expect(callsOf(load, 'payroll_purge')).toHaveLength(2)
+    for (const call of callsOf(load, 'payroll_purge')) expect(call.endsWith(', true)')).toBe(true)
+    expect(load).toContain("set_config('app.payroll_purge', '', true)")
+  })
+
   it('app.marks_moderation is set only by the moderation write, for the transaction only, and cleared after', () => {
     expect(filesSetting('marks_moderation')).toEqual(['exams/moderation.ts'])
     const source = readFileSync(join(SRC, 'exams/moderation.ts'), 'utf8')

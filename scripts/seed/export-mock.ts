@@ -20,7 +20,7 @@ import {
   subjects,
   TODAY_ISO,
 } from '@/mock/data/school'
-import { leaveRequests, staff } from '@/mock/data/staff'
+import { leaveRequests, payslips, staff } from '@/mock/data/staff'
 import { reimbursementClaims } from '@/mock/data/staffMe'
 import { DEFAULT_LEAVE_TYPES } from '@shared/hr'
 import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
@@ -59,7 +59,14 @@ import { timetableSlots } from '@/mock/data/timetable'
 import { initialSubjectTeachers } from '@/mock/data/timetableConsole'
 import { announcements, messageThreads, parentQueries, PTM, ptmTakenSlots } from '@/mock/data/comms'
 import { COMM_TEMPLATES, ptmTakenBy, QUERY_TEAM } from '@/mock/data/communication'
-import { HOLIDAYS } from '@/mock/data/hr'
+import {
+  ATTENDANCE_NOT_LOCKED,
+  HOLIDAYS,
+  OTHER_DEDUCTIONS,
+  PAYROLL_RUNS,
+  salaryAssignments,
+  STAFF_BANK,
+} from '@/mock/data/hr'
 import { calendarEvents } from '@/mock/data/school'
 import type { Announcement, Student } from '@/mock/types'
 
@@ -626,14 +633,18 @@ export function buildAarambh() {
       appliedOn: l.appliedOn,
       guardianKey: l.appliedBy,
     })),
-    staffAttendance: staffAttendance.map((d) => ({
-      staffKey: d.staffId,
-      date: d.date,
-      status: d.status as Exclude<AttendanceStatus, 'holiday'>,
-      ...(d.checkIn ? { checkIn: d.checkIn } : {}),
-      ...(d.checkOut ? { checkOut: d.checkOut } : {}),
-      source: APP_CHECKIN_STAFF.includes(d.staffId) && d.date === TODAY_ISO ? ('app' as const) : ('device' as const),
-    })),
+    // Prompt 29: the mock's payroll flags the transport crew's attendance as "not locked" (theirs comes from the bus
+    // log): their days of the open payroll month are not in yet, which is what the payroll run flags.
+    staffAttendance: staffAttendance
+      .filter((d) => !attendanceStillOpen(d.staffId, d.date))
+      .map((d) => ({
+        staffKey: d.staffId,
+        date: d.date,
+        status: d.status as Exclude<AttendanceStatus, 'holiday'>,
+        ...(d.checkIn ? { checkIn: d.checkIn } : {}),
+        ...(d.checkOut ? { checkOut: d.checkOut } : {}),
+        source: APP_CHECKIN_STAFF.includes(d.staffId) && d.date === TODAY_ISO ? ('app' as const) : ('device' as const),
+      })),
     // The timetable (Prompt 12): the sample sections' week and their subject teachers.
     timetableSlots: timetableSlots.map((l) => ({
       sectionKey: l.sectionId,
@@ -788,8 +799,89 @@ export function buildAarambh() {
           }
         : {}),
     })),
+    // Payroll (Prompt 29): everyone's structure since the year opened (HR's template, the staff record's basic pay
+    // and TDS), salary accounts (made-up numbers ending in the mock's four digits; two people have given none),
+    // Kiran Kumar's salary advance, and July and August as they were paid.
+    salaryStructures: staff.map((s) => {
+      const tds = s.salary.deductions.find((d) => d.name === 'TDS')?.amount ?? 0
+      return {
+        staffKey: s.id,
+        templateKey: salaryAssignments.find((a) => a.staffId === s.id)!.templateId,
+        effectiveMonth: PAYROLL_YEAR_START,
+        basicPay: s.salary.basic,
+        ...(tds ? { tdsMonthly: tds } : {}),
+      }
+    }),
+    staffBankAccounts: staff.flatMap((s, i) => {
+      const bank = STAFF_BANK[s.id]
+      if (!bank) return []
+      return [
+        {
+          staffKey: s.id,
+          holderName: s.name,
+          bankName: bank.bank,
+          ifsc: BANK_IFSC[bank.bank] ?? 'SBIN0040512',
+          // Twelve digits: a fixed, made-up prefix and the four the mock shows ("•••• 4821").
+          accountNumber: `50${String(100000 + i * 7919).slice(0, 6)}${bank.accountNo.replace(/\D/g, '').slice(-4)}`,
+        },
+      ]
+    }),
+    staffLoans: Object.entries(OTHER_DEDUCTIONS).flatMap(([staffKey, lines]) =>
+      lines.map((line, i) => ({
+        key: `loan-${staffKey}-${i + 1}`,
+        staffKey,
+        kind: 'advance' as const,
+        description: line.name,
+        // An August advance repaid over three months from the open payroll month.
+        principal: line.amount * 3,
+        instalment: line.amount,
+        startMonth: OPEN_PAYROLL_MONTH,
+        createdOn: '2026-08-20',
+        createdByKey: ACCOUNTANT_KEY,
+      })),
+    ),
+    payrollHistory: PAYROLL_RUNS.filter((r) => r.status === 'processed').map((r) => ({
+      month: r.month,
+      lockedOn: r.lockedOn!,
+      payslipsOn: r.payslipsOn!,
+      paidOn: r.paidOn!,
+      lockedByKey: r.lockedBy ?? ACCOUNTANT_KEY,
+      payslips: payslips
+        .filter((p) => p.month === r.month)
+        .map((p) => ({
+          staffKey: p.staffId,
+          earnings: p.earnings.map((l) => ({ code: PAY_CODE[l.name] ?? 'other', name: l.name, amount: l.amount })),
+          deductions: p.deductions.map((l) => ({ code: PAY_CODE[l.name] ?? 'other', name: l.name, amount: l.amount })),
+        })),
+    })),
   }
 }
+
+/** The payroll month the mock has still to run, and the month every structure has been in force since. */
+const OPEN_PAYROLL_MONTH = PAYROLL_RUNS.find((r) => r.status === 'open')!.month
+const PAYROLL_YEAR_START = '2026-04'
+/** The mock's payslip line names as the API's codes (shared/payroll.ts DEFAULT_SALARY_TEMPLATES). */
+const PAY_CODE: Record<string, string> = {
+  Basic: 'basic',
+  HRA: 'hra',
+  DA: 'da',
+  'Transport allowance': 'ta',
+  'Provident fund': 'pf',
+  'Professional tax': 'pt',
+  TDS: 'tds',
+}
+const BANK_IFSC: Record<string, string> = {
+  'Canara Bank': 'CNRB0000417',
+  'State Bank of India': 'SBIN0040512',
+  'HDFC Bank': 'HDFC0001234',
+  'ICICI Bank': 'ICIC0000628',
+  'Karnataka Bank': 'KARB0000052',
+}
+const OPEN_ATTENDANCE_STAFF = new Set(
+  staff.filter((s) => ATTENDANCE_NOT_LOCKED.includes(s.department)).map((s) => s.id),
+)
+const attendanceStillOpen = (staffId: string, date: string) =>
+  OPEN_ATTENDANCE_STAFF.has(staffId) && date.startsWith(OPEN_PAYROLL_MONTH)
 
 /** Who decided the mock's leave and claims, and who paid: the principal and the accountant. */
 const PRINCIPAL_KEY = 'stf-meera'

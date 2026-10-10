@@ -31,6 +31,8 @@ export async function resetDemoSchool(
     now: Date
     /** Where the simulated payment gateway is allowed (never real production): connect it again after the reload. */
     simulatedGateway?: { secrets: AuthSecrets }
+    /** Seals the demo's salary bank accounts (Prompt 29) under the key the API opens them with. */
+    secrets?: AuthSecrets
   },
 ): Promise<DemoResetResult> {
   await withPlatform(platform, async (tx) => {
@@ -66,7 +68,7 @@ export async function resetDemoSchool(
       'This demo school was not created from the mock data, so it can’t be reloaded from it.',
     )
   }
-  const loaded = await loadSchool(app, platform, data, { now: input.now, reset: true })
+  const loaded = await loadSchool(app, platform, data, { now: input.now, reset: true, secrets: input.secrets })
   const relinkedPeople = await relinkExistingUsers(app, input.schoolId, demoUsers(data), { now: input.now })
   // Online payment (Prompt 19): the reset deleted the demo's gateway account with its fee records.
   if (input.simulatedGateway) {

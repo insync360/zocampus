@@ -109,6 +109,25 @@ import {
   cachedWorkingDays,
   previewLeaveDays,
 } from '@/data/hr/read'
+// Prompt 29: payroll runs, salary structures and payslips from the API.
+import {
+  asCachedRow,
+  cachedAssignment,
+  cachedAssignmentCount,
+  cachedBank,
+  cachedNextEffective,
+  cachedOpenMonth,
+  cachedPayrollRows,
+  cachedPayrollRun,
+  cachedPayrollRuns,
+  cachedPayslip,
+  cachedPayslipsOf,
+  cachedSalary,
+  cachedSalaryPreview,
+  cachedTemplates as cachedSalaryTemplates,
+} from '@/data/payroll/read'
+import { salaryFromTemplate } from './data/staffRecords'
+import type { SalaryTemplate } from './types'
 import { policyFrom } from '@/data/hr/normalize'
 import type { HrStaffRef } from '@/store/hrCache'
 import {
@@ -718,6 +737,7 @@ export interface NotificationItem {
     | 'notice.claimApproved'
     | 'notice.claimRejected'
     | 'notice.claimPaid'
+    | 'notice.payslip'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -1573,6 +1593,9 @@ export function getUpcomingApprovedLeave(staffId: string): LeaveRequest[] {
 
 /** Payslips, newest first, from the payslips fixture (July and August; HR's processed payroll months). */
 export function getPayslipsFor(staffId: string): PayslipView[] {
+  // Prompt 29: a real session reads the API's payslips (a person's own once published; the office's view of a staff
+  // member's locked ones). Never the mock's, the demo school included: its payroll is seeded on the server.
+  if (api()) return cachedPayslipsOf(staffId)
   return staffPayslips
     .filter((p) => p.staffId === staffId)
     .sort((a, b) => b.month.localeCompare(a.month))
@@ -1581,6 +1604,8 @@ export function getPayslipsFor(staffId: string): PayslipView[] {
 
 /** "stf-priya-2026-08" → that payslip. */
 export function getPayslip(id: string): PayslipView | undefined {
+  // A real session's payslip id is the API's own.
+  if (api()) return cachedPayslip(id)
   return getPayslipsFor(id.slice(0, -8)).find((p) => p.id === id)
 }
 
@@ -3733,6 +3758,8 @@ export function getLeavePolicies(): LeavePolicy[] {
 
 /** A staff member's salary structure today and any change scheduled for later. */
 export function getSalaryAssignment(staffId: string): { current?: SalaryAssignment; upcoming?: SalaryAssignment } {
+  // Prompt 29: the person's structure in force this month and the next change on record, from the API.
+  if (api()) return cachedAssignment(staffId)
   const mine = live()
     .salaryAssignments.filter((a) => a.staffId === staffId)
     .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
@@ -3740,6 +3767,8 @@ export function getSalaryAssignment(staffId: string): { current?: SalaryAssignme
 }
 
 export function getPayrollRun(month: string): PayrollRun | undefined {
+  // Prompt 29: the API's run (draft and calculated read as open; locked and published as processed).
+  if (api()) return cachedPayrollRun(month)
   return live().payrollRuns.find((r) => r.month === month)
 }
 
@@ -3808,6 +3837,9 @@ function computePayrollRow(s: Staff, month: string): PayrollRow {
 
 /** A payroll month's rows: as locked (runs locked in the app), from the payslips fixture (July, August), or calculated live (the open month). */
 export function getPayrollRows(month: string): PayrollRow[] {
+  // Prompt 29: the month's register as the API worked it out (a stored run, or the preview of a month not run yet).
+  // What hasn't loaded, or what the role may not see, is no rows: never the mock's, the demo school included.
+  if (api()) return cachedPayrollRows(month)
   const run = getPayrollRun(month)
   if (run?.rows) return run.rows
   const slips = staffPayslips.filter((p) => p.month === month)
@@ -3816,6 +3848,59 @@ export function getPayrollRows(month: string): PayrollRow[] {
   return getAllStaff()
     .filter((s) => s.joiningDate <= `${month}-${String(daysInMonth(month)).padStart(2, '0')}`)
     .map((s) => computePayrollRow(s, month))
+}
+
+/** Every payroll month on record, oldest first, ending with the month to run (HR → Payroll run's month list). */
+export function getPayrollRuns(): PayrollRun[] {
+  return api() ? cachedPayrollRuns() : live().payrollRuns
+}
+
+/** The payroll month the office is working on: September in the mock; the API's open (or next) month otherwise. */
+export function payrollOpenMonth(): string {
+  if (api()) return cachedOpenMonth() ?? hrToday().slice(0, 7)
+  const runs = live().payrollRuns
+  return (runs.find((r) => r.status === 'open') ?? runs[runs.length - 1])?.month ?? TODAY_ISO.slice(0, 7)
+}
+
+/** The earliest date a salary change can take effect: 1 October in the mock; after the latest locked run on the API. */
+export function payrollNextEffective(): string {
+  if (api()) return cachedNextEffective() ?? `${hrToday().slice(0, 7)}-01`
+  const [y, m] = payrollOpenMonth().split('-').map(Number) as [number, number]
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
+}
+
+/** HR's salary templates (Payroll → Structures): the mock's five, or the school's own from the API. */
+export function getSalaryTemplates(): SalaryTemplate[] {
+  return api() ? cachedSalaryTemplates() : live().salaryTemplates
+}
+
+/** How many structure assignments are on record (the Structures tab's count). */
+export function getSalaryAssignmentCount(): number {
+  return api() ? cachedAssignmentCount() : live().salaryAssignments.length
+}
+
+/**
+ * A person's monthly pay by their salary structure: the staff record's in the mock; the API's structure in a real
+ * session (in force this month, or `upcoming`: the next change on record). Nothing loaded: an empty salary.
+ */
+export function getStaffSalary(staffId: string, which: 'current' | 'upcoming' = 'current'): Staff['salary'] {
+  if (api()) return cachedSalary(staffId, which)
+  return getStaff(staffId)?.salary ?? { basic: 0, allowances: [], deductions: [] }
+}
+
+/** What a template pays on a basic: the mock's rule, or the server's own (shared/payroll.ts) in a real session. */
+export function previewSalaryFor(templateId: string, basic: number, staffId?: string): Staff['salary'] | undefined {
+  if (api()) return cachedSalaryPreview(templateId, basic, staffId)
+  const template = live().salaryTemplates.find((t) => t.id === templateId)
+  return template ? salaryFromTemplate(template, basic) : undefined
+}
+
+/** Whether a salary bank account is on file for the person (the bank sheet's count, the "missing" exception). */
+export function staffHasBank(staffId: string, row?: PayrollRow): boolean {
+  if (!api()) return Boolean(STAFF_BANK[staffId])
+  // The register's own flag is the account the run would pay (a locked run's never changes).
+  const cached = row ? asCachedRow(row) : undefined
+  return cached ? cached.hasBank : Boolean(cachedBank(staffId))
 }
 
 type PayrollAmount = 'basic' | 'allowances' | 'reimbursements' | 'gross' | 'pf' | 'esi' | 'pt' | 'tds' | 'other' | 'net'

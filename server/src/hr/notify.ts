@@ -30,7 +30,7 @@ import { pushNotifications } from '../notifications/push'
 /** ₹1,250, or ₹640.50 when there are paise: as the app writes money. */
 const money = (paise: number) => (paise % 100 === 0 ? formatINR(paise / 100) : formatINRPaise(paise / 100))
 
-interface Notice {
+export interface Notice {
   userId: string
   key: NotificationKey
   vars: Record<string, string>
@@ -41,7 +41,7 @@ interface Notice {
 }
 
 /** Writes the bell items; returns the ids of those actually added. */
-async function writeNotices(scope: SchoolScope, clock: Clock, notices: readonly Notice[]): Promise<string[]> {
+export async function writeNotices(scope: SchoolScope, clock: Clock, notices: readonly Notice[]): Promise<string[]> {
   if (!notices.length) return []
   const now = clock.now()
   const values = notices.map(

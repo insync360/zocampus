@@ -87,6 +87,9 @@ export default {
   'notice.claimApproved': 'Your claim {number} of {amount} was approved',
   'notice.claimRejected': 'Your claim {number} of {amount} was not approved',
   'notice.claimPaid': 'Your claim {number} of {amount} was paid',
+  // Prompt 29: the same words as the push (PUSH_TEXT); the bell writes {monthName} in the reader's language from the
+  // month the notice carries ("2026-09" → "September 2026"). Never an amount.
+  'notice.payslip': 'Your payslip for {monthName} is ready',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

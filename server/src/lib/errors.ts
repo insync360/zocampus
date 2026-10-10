@@ -110,6 +110,25 @@ export function toErrorResponse(error: unknown): MappedError {
     const status = error.status as ContentfulStatusCode
     return { status, body: { error: { code: codeForStatus(status), message: error.message } }, internal: false }
   }
+  // Payroll's database guards (migration 0029: PR001 the run's states, PR002 a locked run or a structure in a locked
+  // month, PR003 a claim and its payroll). The routes check first and say exactly why; this is for whatever slips
+  // past them (a race, a path nobody thought of): a refusal the person can act on, never a 500.
+  const pg = pgCodeOf(error)
+  if (pg === 'PR001' || pg === 'PR002' || pg === 'PR003') {
+    return {
+      // PR001 also guards the sums (a payslip that doesn't add up, a loan over-recovered): if one of those ever fires
+      // it is a bug in the calculation, so it is logged and reported like any unexpected error, and still answers 409.
+      internal: pg === 'PR001',
+      status: 409,
+      body: {
+        error: {
+          code: 'conflict',
+          message: 'Payroll for that month is locked, or no longer as it was. Reload and try again.',
+          details: { reason: 'payroll_guard' },
+        },
+      },
+    }
+  }
   return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }
 }
 

@@ -9,6 +9,8 @@ import { openFetchedLink } from '@/data/openLink'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
+import { addMonths } from '@shared/payroll'
+import { usePayrollStatus } from '@/data/payroll/loaders'
 import { AttachmentPreview, DataTable, Dialog, EmptyState, FilterBar, StatTileLight, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,8 +31,14 @@ export function ClaimsTab() {
   const canDecide = !apiSession || mayDecide
   const canPay = !apiSession || mayPay
   const today = hrToday()
-  /** The payroll month an approved claim is paid with: the open month (a real school: this month). */
-  const payMonth = apiSession ? today.slice(0, 7) : OPEN_MONTH
+  // Prompt 29: the payroll runs from the API (for a role that may see pay; otherwise the server's refusal says why).
+  usePayrollStatus(apiSession && mayPay)
+  const thisMonth = today.slice(0, 7)
+  /**
+   * The payroll month an approved claim is paid with: the open month. A real school: this month, or the next once
+   * this month's payroll is locked (a locked month takes no more claims).
+   */
+  const payMonth = apiSession ? (getPayrollRun(thisMonth)?.status === 'processed' ? addMonths(thisMonth, 1) : thisMonth) : OPEN_MONTH
   const [busy, setBusy] = useState(false)
   /** Runs a write, then says so; a refusal shows the server's reason. */
   async function run(write: () => Promise<void>, done: () => void, failed: string) {
@@ -52,8 +60,8 @@ export function ClaimsTab() {
 
   const all = getAllClaims()
   const rows = all.filter((c) => (!filters.status || c.status === filters.status) && (!filters.type || c.type === filters.type))
-  // Payroll is still the mock's (Prompt 29): a real session never reads its runs to lock a claim's button.
-  const payrollLocked = !apiSession && getPayrollRun(payMonth)?.status === 'processed'
+  // A real session reads the API's runs (getPayrollRun), never the mock's.
+  const payrollLocked = getPayrollRun(payMonth)?.status === 'processed'
   const monthName = formatMonthYear(payMonth).split(' ')[0]
   // Summed in paise, so amounts with paise add up exactly.
   const sumOf = (list: ReimbursementClaim[]) => list.reduce((s, c) => s + Math.round(c.amount * 100), 0) / 100
@@ -175,7 +183,7 @@ export function ClaimsTab() {
           </span>
         ) : c.status === 'approved' && c.payout === 'payroll' && apiSession && canPay ? (
           // Set for a payroll month and not paid yet: the office can still pay it separately instead (the server lets the
-          // payout be chosen again until the claim is paid), so it never waits on a payroll run that hasn't happened.
+          // payout be chosen again until that month's payroll is locked with it; after that it refuses, and says so).
           <Button
             size="sm"
             variant="outline"

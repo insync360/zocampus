@@ -134,6 +134,8 @@ const hi: Translation<typeof en> = {
   'pay.earnings': 'आय',
   'pay.totalDeductions': 'कुल कटौतियाँ',
   'pay.equation': 'कुल वेतन {gross} − कटौतियाँ {deductions} = शुद्ध वेतन {net}',
+  'pay.daysPaid': 'भुगतान के दिन: {total} में से {paid}',
+  'pay.lop': 'वेतन कटौती (दिन): {days}',
 
   'tt.empty.title': 'इस सप्ताह कोई पीरियड नहीं',
   'tt.empty.desc': 'समय-सारिणी प्रकाशित होने पर दफ़्तर आपके पीरियड जोड़ता है।',
