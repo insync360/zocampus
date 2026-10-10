@@ -133,9 +133,10 @@ async function schoolOpenOn({ tx }: SchoolScope, date: string): Promise<boolean>
   return (row?.working_days ?? [1, 2, 3, 4, 5, 6]).includes(weekday)
 }
 
-async function studentCounts({ tx }: SchoolScope, sections: number): Promise<ApiDashboardStudents> {
-  const { rows } = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM students WHERE status = 'active'`)
-  return { count: rows[0]?.n ?? 0, sections }
+/** The school's active students: the ones every list, count and report here is about. */
+async function activeStudentIds({ tx }: SchoolScope): Promise<Set<string>> {
+  const { rows } = await tx.execute<{ id: string }>(sql`SELECT id FROM students WHERE status = 'active'`)
+  return new Set(rows.map((r) => r.id))
 }
 
 async function staffToday({ tx }: SchoolScope, date: string): Promise<ApiDashboardStaff> {
@@ -192,7 +193,12 @@ export async function computeSchoolFacts(scope: SchoolScope, clock: Clock): Prom
   // ── Attendance: the console's Today, read once ──
   const overview = await overviewOn(scope, day.today)
   const totals = schoolAttendance(overview.sections)
-  const studentYear = await studentYearAttendance(scope, yearStartsOn, day.today)
+  // Only active students: someone who has left keeps their registers, but is in no list, count or alert here (the
+  // "below 75%" count must be the students the list and the report show).
+  const active = await activeStudentIds(scope)
+  const studentYear = new Map(
+    [...(await studentYearAttendance(scope, yearStartsOn, day.today))].filter(([studentId]) => active.has(studentId)),
+  )
   let below = 0
   for (const y of studentYear.values()) if (isBelowThreshold(percentOf(y.score, y.days))) below += 1
   const attendance: ApiDashboardAttendance = {
@@ -274,7 +280,7 @@ export async function computeSchoolFacts(scope: SchoolScope, clock: Clock): Prom
     time,
     yearStartsOn,
     computedAt: now,
-    students: await studentCounts(scope, overview.sections.length),
+    students: { count: active.size, sections: overview.sections.length },
     attendance,
     staff,
     syllabus,

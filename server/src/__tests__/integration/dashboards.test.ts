@@ -380,6 +380,30 @@ describe('the school dashboard: every figure equals its source', { timeout: 60_0
   })
 })
 
+describe('students who have left', { timeout: 60_000 }, () => {
+  it('are in no count, list or alert, though their registers stay', async () => {
+    pastTheCache()
+    const before = await dashboard()
+    expect(before.attendance).toMatchObject({ belowThreshold: 2, studentsCounted: 4 })
+    // Dev (50% this year) is withdrawn.
+    await q(`UPDATE students SET status = 'withdrawn' WHERE id = $1`, [students.dev])
+    pastTheCache()
+    const after = await dashboard()
+    expect(after.students!.count).toBe(3)
+    expect(after.attendance).toMatchObject({ belowThreshold: 1, studentsCounted: 3 })
+    // The alert, the report and the per-student figures name the same students.
+    expect(after.alerts.find((a) => a.kind === 'low-attendance')).toMatchObject({ count: 1 })
+    const report = await ok<ApiBelowThresholdReport>('admin', '/reports/below-threshold')
+    expect(report.rows.map((r) => r.id)).toEqual([students.asha])
+    expect(report.studentsCounted).toBe(3)
+    const figures = await ok<ApiStudentFigures>('admin', '/dashboard/students')
+    expect(figures.students.map((s) => s.studentId)).not.toContain(students.dev)
+    expect(figures.students.filter((s) => s.attendancePct != null && s.attendancePct < 75)).toHaveLength(1)
+    await q(`UPDATE students SET status = 'active' WHERE id = $1`, [students.dev])
+    pastTheCache()
+  })
+})
+
 describe('the cache: 60 seconds per school, dropped by the school’s own writes', { timeout: 60_000 }, () => {
   it('keeps a figure for 60 seconds, then reads it afresh', async () => {
     pastTheCache()
