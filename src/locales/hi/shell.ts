@@ -85,6 +85,7 @@ const hi: Translation<typeof en> = {
   'notice.claimApproved': '{amount} का आपका दावा {number} स्वीकृत हो गया',
   'notice.claimRejected': '{amount} का आपका दावा {number} स्वीकृत नहीं हुआ',
   'notice.claimPaid': '{amount} के आपके दावे {number} का भुगतान हो गया',
+  'notice.payslip': '{month} की आपकी वेतन पर्ची तैयार है',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

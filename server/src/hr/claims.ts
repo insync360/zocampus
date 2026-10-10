@@ -286,10 +286,32 @@ export async function setClaimPayout(
   actor: HrActor,
   today: string,
 ): Promise<{ before: ApiClaim; after: ApiClaim }> {
+  // Under the school's payroll lock (Prompt 29): a payout can't slip between a run being worked out and being locked.
+  await lockSeries(scope, 'payroll')
   const row = await lockedClaim(scope, id)
   if (!row) throw new AppError('not_found', 'No such claim.')
   if ((actor.staffId && actor.staffId === row.staff_id) || (row.submitted_by && row.submitted_by === actor.userId)) {
     throw new AppError('forbidden', "You can't pay your own claim.", { details: { reason: 'own_claim' } })
+  }
+  // A claim on a locked run's payslip is paid with that run and no other way; and a month whose payroll is locked
+  // takes no more claims (migration 0029's claim guard refuses both for every writer).
+  const { rows: inRun } = await scope.tx.execute<{ month: string }>(sql`
+    SELECT r.month FROM payslip_lines l JOIN payroll_runs r ON r.school_id = l.school_id AND r.id = l.run_id
+     WHERE l.claim_id = ${id} AND r.status IN ('locked', 'published')`)
+  if (inRun[0]) {
+    throw refusal('in_locked_payroll', `This claim is in the locked payroll of ${inRun[0].month}: it is paid with it.`, {
+      month: inRun[0].month,
+    })
+  }
+  if (body.method === 'payroll') {
+    const { rows: locked } = await scope.tx.execute(
+      sql`SELECT 1 FROM payroll_runs WHERE month = ${body.payrollMonth} AND status IN ('locked', 'published')`,
+    )
+    if (locked.length) {
+      throw refusal('payroll_locked', "That month's payroll is locked. Choose a later month, or pay it separately.", {
+        month: body.payrollMonth,
+      })
+    }
   }
   // Never before the claim was made. The demo school's day is fixed (10 September 2026) while a claim made through
   // the API is stamped by the real clock, so there the bound is the school's day itself.

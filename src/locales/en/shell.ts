@@ -87,6 +87,8 @@ export default {
   'notice.claimApproved': 'Your claim {number} of {amount} was approved',
   'notice.claimRejected': 'Your claim {number} of {amount} was not approved',
   'notice.claimPaid': 'Your claim {number} of {amount} was paid',
+  // Prompt 29: {month} is written in the reader's language ("September 2026"). Never an amount.
+  'notice.payslip': 'Your payslip for {month} is ready',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',
