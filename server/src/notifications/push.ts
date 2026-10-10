@@ -43,6 +43,10 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.message': 'message',
   // Prompt 26: an exam's results are out for the person's child.
   'notice.results': 'results',
+  // Prompt 19: an online fee payment received, failed or held for the office, to the student's family.
+  'notice.feePaid': 'fee_payment',
+  'notice.feePaymentFailed': 'fee_payment',
+  'notice.feePaymentHeld': 'fee_payment',
 }
 
 export type PushOutcome = {

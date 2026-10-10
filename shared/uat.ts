@@ -55,6 +55,8 @@ export const MESSAGE_PURPOSES = [
   'message',
   // Prompt 26: the push telling a parent their child's results are out (migration 0026).
   'results',
+  // Prompt 19: an online fee payment received, failed or held, pushed to the family.
+  'fee_payment',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

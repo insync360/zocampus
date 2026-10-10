@@ -71,6 +71,10 @@ const hi: Translation<typeof en> = {
   'notice.message': '{name} का नया संदेश',
   // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
   'notice.results': '{name} के {exam} के परिणाम आ गए हैं',
+  // Prompt 19: an online fee payment (the push text in shared/notifications.ts is the same).
+  'notice.feePaid': '{name} के लिए {amount} प्राप्त हुए। रसीद {receipt}',
+  'notice.feePaymentFailed': '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया',
+  'notice.feePaymentHeld': 'विद्यालय कार्यालय {name} के लिए {amount} के भुगतान की जाँच कर रहा है',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

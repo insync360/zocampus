@@ -40,6 +40,8 @@ export const JOB_SCHEDULES = {
   authCleanup: { name: 'auth-cleanup', cron: '45 * * * *' }, // hourly: ended sessions, codes and lockouts
   // Daily at 00:30 IST: each school's late fees from its rule (Prompt 18, src/fees/late-fee-job.ts).
   lateFees: { name: 'late-fees', cron: '30 0 * * *' },
+  // Nightly at 01:15 IST: each school's online payments against its gateway (Prompt 19, src/payments/reconcile.ts).
+  gatewayReconcile: { name: 'gateway-reconcile', cron: '15 1 * * *' },
 } as const satisfies Record<string, JobSchedule>
 
 export interface JobDeps {
@@ -49,13 +51,16 @@ export interface JobDeps {
   authCleanup?: (now: Date) => Promise<Record<string, number>>
   /** Charges today's late fees in every school with an active rule (src/fees/late-fee-job.ts). */
   lateFees?: () => Promise<Record<string, number>>
+  /** Reconciles every school that takes online payments with its gateway (src/payments/reconcile.ts). */
+  gatewayReconcile?: () => Promise<Record<string, number>>
 }
 
 /** The recurring jobs this build runs. */
-export function recurringJobs({ clock, stores, authCleanup, lateFees }: JobDeps): RecurringJob[] {
+export function recurringJobs({ clock, stores, authCleanup, lateFees, gatewayReconcile }: JobDeps): RecurringJob[] {
   return [
     ...(authCleanup ? [{ ...JOB_SCHEDULES.authCleanup, run: async () => authCleanup(clock.now()) }] : []),
     ...(lateFees ? [{ ...JOB_SCHEDULES.lateFees, run: lateFees }] : []),
+    ...(gatewayReconcile ? [{ ...JOB_SCHEDULES.gatewayReconcile, run: gatewayReconcile }] : []),
     {
       ...JOB_SCHEDULES.idempotencyCleanup,
       run: async () => ({ deleted: await stores.idempotency.deleteExpired(clock.now()) }),

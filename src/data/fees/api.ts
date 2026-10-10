@@ -1,4 +1,4 @@
-// Calls for the fees API (Prompts 16–18). The contracts are shared/fee-setup.ts, shared/fee-counter.ts and
+// Calls for the fees API (Prompts 16–19). The contracts are shared/fee-setup.ts, shared/fee-counter.ts and
 // shared/fee-concessions.ts; the server is server/src/routes/fees.ts, fees-counter.ts and fees-concessions.ts. Writes carry an Idempotency-Key (a fresh one per call unless the
 // caller passes one: the counter keeps one per opening of its form) and the CSRF header (src/lib/api.ts).
 import type {
@@ -30,6 +30,22 @@ import type {
   RefundBody,
   RefundDecisionBody,
 } from '@shared/fee-concessions'
+import type {
+  ApiGatewayAccount,
+  ApiGatewaySettings,
+  ApiGatewayTest,
+  ApiOnlineOrder,
+  ApiOnlineOrderCreated,
+  ApiReconciliation,
+  ApiReconciliationRun,
+  CreateOrderBody,
+  OnlinePayConfig,
+  ResolveMismatchBody,
+  ResolveMismatchResult,
+  ReturnBody,
+  SaveGatewayBody,
+} from '@shared/fee-online'
+import type { PaymentMode as GatewayMode } from '@shared/uat'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createFeesApi(client: ApiClient = api) {
@@ -61,6 +77,20 @@ export function createFeesApi(client: ApiClient = api) {
       client.post<ApiRefund>('/v1/fees/refunds', body, { idempotencyKey }),
     decideRefund: (id: string, body: RefundDecisionBody, idempotencyKey: string) =>
       client.post<ApiRefund>(`/v1/fees/refunds/${id}/decide`, body, { idempotencyKey }),
+    // Prompt 19: online payment through the school's gateway (shared/fee-online.ts).
+    onlineConfig: () => client.get<OnlinePayConfig>('/v1/fees/online/config'),
+    createOrder: (body: CreateOrderBody, idempotencyKey: string) =>
+      client.post<ApiOnlineOrderCreated>('/v1/fees/online/orders', body, { idempotencyKey }),
+    order: (id: string) => client.get<ApiOnlineOrder>(`/v1/fees/online/orders/${id}`),
+    orderReturn: (id: string, body: ReturnBody) => client.post<ApiOnlineOrder>(`/v1/fees/online/orders/${id}/return`, body),
+    reconciliation: () => client.get<ApiReconciliation>('/v1/fees/online/reconciliation'),
+    reconcile: (idempotencyKey: string) => client.post<ApiReconciliationRun>('/v1/fees/online/reconcile', {}, { idempotencyKey }),
+    resolveMismatch: (id: string, body: ResolveMismatchBody, idempotencyKey: string) =>
+      client.post<ResolveMismatchResult>(`/v1/fees/online/mismatches/${id}/resolve`, body, { idempotencyKey }),
+    gatewaySettings: () => client.get<ApiGatewaySettings>('/v1/settings/payment-gateway'),
+    saveGateway: (mode: GatewayMode, body: SaveGatewayBody, idempotencyKey: string) =>
+      client.put<ApiGatewayAccount>(`/v1/settings/payment-gateway/${mode}`, body, { idempotencyKey }),
+    testGateway: (mode: GatewayMode) => client.post<ApiGatewayTest>(`/v1/settings/payment-gateway/${mode}/test`, {}),
   }
 }
 

@@ -17,6 +17,8 @@ export const API_BASE = '/api'
 /** The server's error codes (server/src/lib/errors.ts), plus the client's own for failures with no response. */
 export type ApiErrorCode =
   | 'bad_request'
+  // Online payment (Prompt 19): an earlier payment for the account is still being confirmed.
+  | 'payment_pending'
   | 'validation_failed'
   | 'school_required'
   | 'invalid_credentials'

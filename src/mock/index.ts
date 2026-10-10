@@ -626,7 +626,7 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.message' | 'notice.homework' | 'notice.syllabusNudge' | 'notice.results'
+  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.message' | 'notice.homework' | 'notice.syllabusNudge' | 'notice.results' | 'notice.feePaid' | 'notice.feePaymentFailed' | 'notice.feePaymentHeld'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */

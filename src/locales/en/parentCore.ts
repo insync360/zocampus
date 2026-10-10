@@ -215,6 +215,20 @@ export default {
   'pay.paidBy': 'Paid by',
   'pay.towards': 'Towards',
   'pay.balanceDue': 'Balance due',
+  // Online payment through the school's gateway (Prompt 19)
+  'pay.gatewayNote': 'Payment is taken securely by the school’s payment gateway. You choose UPI, card or net banking on the next screen.',
+  'pay.testMode': 'Test mode: no real money moves.',
+  'pay.starting': 'Opening the payment page…',
+  'pay.confirming': 'Confirming your payment with the bank…',
+  'pay.failedNotCharged': 'The payment didn’t go through and nothing was added to the fees. You can try again.',
+  'pay.pending': 'An earlier payment is still being confirmed by the bank. Please wait for it before paying again: nothing is lost, and the receipt will appear here.',
+  'pay.expired': 'This payment wasn’t completed in time. Start it again.',
+  'pay.title.held': 'Payment being checked',
+  'pay.held': 'The school office is checking this payment. You will be notified as soon as it is done.',
+  'pay.stillWaiting':
+    'We are still waiting for the bank’s confirmation. You can close this: the receipt will appear here as soon as the payment is confirmed, and nothing is charged twice.',
+  'pay.viewReceipt': 'View receipt',
+  'pay.gatewayLoadFailed': 'The payment page could not be opened. Check your connection and try again.',
 
   // Apply leave panel
   'leave.reason.sick': 'Sick',

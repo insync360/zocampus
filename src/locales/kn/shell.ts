@@ -71,6 +71,10 @@ const kn: Translation<typeof en> = {
   'notice.message': 'ಹೊಸ ಸಂದೇಶ: {name}',
   // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
   'notice.results': '{exam} ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ: {name}',
+  // Prompt 19: an online fee payment (the push text in shared/notifications.ts is the same).
+  'notice.feePaid': '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}',
+  'notice.feePaymentFailed': '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ',
+  'notice.feePaymentHeld': 'ಶಾಲಾ ಕಚೇರಿ {amount} ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

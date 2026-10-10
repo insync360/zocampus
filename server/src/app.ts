@@ -7,6 +7,8 @@
 //                                                   and the calendar: Prompt 22)
 //   /api/platform/*                                 platform console API: the team's sign-in and the console (Prompt 7)
 //   /api/webhooks/messaging/:provider               messaging providers' delivery callbacks, signature-checked (Prompt 21)
+//   /api/webhooks/payments/:provider/:token         payment gateways' webhooks, signature-checked (Prompt 19)
+//   /api/sim-gateway/*                              the simulated gateway's pay page API; never in production (Prompt 19)
 //   /api/dev/*                                      development and tests only: the code outbox
 //
 // Unknown routes get a typed 404. Route modules opt in to idempotent(), rateLimit() and validate() per route.
@@ -37,6 +39,10 @@ import { feeConcessionRoutes } from './routes/fees-concessions'
 import { homeworkRoutes } from './routes/homework'
 import { syllabusRoutes } from './routes/syllabus'
 import { feeCounterRoutes } from './routes/fees-counter'
+import { feeOnlineRoutes } from './routes/fees-online'
+import { paymentWebhookRoutes } from './routes/payment-webhooks'
+import { settingsGatewayRoutes } from './routes/settings-gateway'
+import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
@@ -96,6 +102,18 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   app.route('/api', healthRoutes())
   // Prompt 21: providers' delivery callbacks. No session, no cookies (so no CSRF check): the signature is the permission.
   app.route('/api/webhooks/messaging', messagingCallbackRoutes())
+  // Prompt 19: payment gateways' webhooks. No session, no cookies (so no CSRF check): the signature, checked with the
+  // secret of the one gateway account the URL names, is the permission.
+  app.route('/api/webhooks/payments', paymentWebhookRoutes())
+  // The simulated gateway (development, tests, staging when switched on; never production): its pay page's API, and
+  // its webhooks, which come back in through the route above like any gateway's.
+  if (deps.payments.isWired('simulated')) {
+    app.route('/api/sim-gateway', simGatewayRoutes())
+    deps.payments.deliverSimWebhook = async (hook) => {
+      const response = await app.request(hook.path, { method: 'POST', headers: hook.headers, body: hook.body })
+      return { status: response.status }
+    }
+  }
 
   // Sign-in (Prompt 5). CSRF checks run on every cookie-carrying write; authenticate() finds the session (it never
   // throws) before any route, so idempotent() and the routes see userId and schoolId.
@@ -152,6 +170,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', feeCounterRoutes())
   // Prompt 18: concessions, late fees and refunds (shared/fee-concessions.ts).
   v1.route('/', feeConcessionRoutes())
+  // Prompt 19: online payment through the school's gateway (shared/fee-online.ts), and its settings.
+  v1.route('/', feeOnlineRoutes())
+  v1.route('/', settingsGatewayRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

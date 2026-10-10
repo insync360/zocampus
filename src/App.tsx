@@ -33,6 +33,7 @@ import PrintReportCard from '@/pages/print/PrintReportCard'
 import PrintCertificate from '@/pages/print/PrintCertificate'
 import PrintRegister from '@/pages/print/PrintRegister'
 import PrintTimetable from '@/pages/print/PrintTimetable'
+import SimGatewayPay from '@/pages/sim-gateway/SimGatewayPay'
 // #region track-staff imports
 import TeacherClass from '@/pages/staff/class/TeacherClass'
 import TeacherMarks from '@/pages/staff/marks/TeacherMarks'
@@ -201,6 +202,8 @@ export default function App() {
       <Route path="/print/certificate/:id" element={<PrintCertificate />} />
       <Route path="/print/report-card/:studentId/:examId" element={<PrintReportCard />} />
       <Route path="/print/register/:sectionId/:month" element={<PrintRegister />} />
+      {/* The simulated payment gateway's pay page (Prompt 19): "the gateway's site", so no app shell and no sign-in. */}
+      <Route path="/sim-gateway/pay" element={<SimGatewayPay />} />
       <Route
         path="/styleguide"
         element={

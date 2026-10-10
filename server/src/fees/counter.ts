@@ -126,6 +126,111 @@ async function receiptOfKey({ tx, schoolId }: SchoolScope, key: string) {
   return rows[0] ?? null
 }
 
+export interface PostPaymentInput {
+  account: Pick<typeof feeAccounts.$inferSelect, 'id' | 'structureId' | 'academicYearId'>
+  /**
+   * The counter day the payment belongs to (its receipt's date, its day-end and the financial year that numbers it).
+   * The caller holds that day's shared lock, has seen it open, and holds the account's lock.
+   */
+  day: string
+  amountPaise: number
+  mode: PaymentMode
+  channel: 'counter' | 'online'
+  reference: string | null
+  bank: string | null
+  remarks: string | null
+  actor: FeeActor
+  idempotencyKey: string | null
+  payerGuardianId: string | null
+  payerName: string | null
+  /** An online payment's gateway payment (src/payments/record.ts); null at the counter. */
+  gatewayPaymentId: string | null
+  now: Date
+}
+
+/**
+ * Writes a payment: the fee payment, one ledger entry per due it pays (oldest dues first; what is more than is owed is
+ * held as credit) and its receipt, numbered last from the school's gapless series. The one place a receipt is issued:
+ * the counter (collectPayment) and online payments (src/payments/record.ts) both come through here, each inside its own
+ * single transaction, with the counter day's shared lock and the account's lock already held.
+ */
+export async function postPayment(
+  scope: SchoolScope,
+  input: PostPaymentInput,
+): Promise<{ paymentId: string; receiptId: string; receiptNo: string }> {
+  const { tx, schoolId } = scope
+  const { account, day } = input
+  const { reading, structure } = await accountReading(scope, account, account.academicYearId, day)
+  let parts
+  try {
+    parts = allocatePayment(reading, input.amountPaise)
+  } catch (error) {
+    if (error instanceof FeeRuleError) throw new AppError('bad_request', error.message)
+    throw error
+  }
+
+  // Last: the number, held under the series row's lock until this transaction ends.
+  const financialYear = academicYearOf(day)
+  const number = await takeReceiptNumber(scope, financialYear)
+
+  // The receipt's balance after (a credit when the payment is more than is owed) has the ledger's bounds.
+  if (Math.abs(reading.balancePaise - input.amountPaise) > MAX_AMOUNT_PAISE) {
+    throw new AppError('bad_request', 'That would hold more credit than an account can.')
+  }
+  const paymentId = uuidv7(input.now.getTime())
+  const receiptId = uuidv7(input.now.getTime())
+  await tx.insert(feePayments).values({
+    id: paymentId,
+    schoolId,
+    accountId: account.id,
+    amountPaise: input.amountPaise,
+    mode: input.mode,
+    channel: input.channel,
+    reference: input.reference,
+    bank: input.bank,
+    remarks: input.remarks,
+    paidOn: day,
+    collectedAt: input.now,
+    collectedBy: input.actor.userId,
+    collectedByName: input.actor.name,
+    idempotencyKey: input.idempotencyKey,
+    payerGuardianId: input.payerGuardianId,
+    payerName: input.payerName,
+    gatewayPaymentId: input.gatewayPaymentId,
+  })
+  const lines = parts.map((p) => ({ label: paymentPartLabel(p), amountPaise: p.amountPaise }))
+  const head = lines.map((l) => l.label).join(', ')
+  await tx.insert(feeReceipts).values({
+    id: receiptId,
+    schoolId,
+    paymentId,
+    financialYear,
+    seq: number.seq,
+    receiptNo: number.no,
+    issuedOn: day,
+    lines,
+    head: head.slice(0, 200),
+    balanceAfterPaise: reading.balancePaise - input.amountPaise,
+  })
+  await tx.insert(ledgerEntries).values(
+    parts.map((p) => ({
+      id: uuidv7(input.now.getTime()),
+      schoolId,
+      accountId: account.id,
+      entryType: 'payment' as const,
+      amountPaise: -p.amountPaise,
+      instalmentId: p.instalmentId,
+      structureId: p.instalmentId ? structure.id : null,
+      effectiveOn: day,
+      description: `${paymentPartLabel(p)} · receipt ${number.no}`.slice(0, 200),
+      paymentId,
+      createdBy: input.actor.userId,
+      createdByName: input.actor.name,
+    })),
+  )
+  return { paymentId, receiptId, receiptNo: number.no }
+}
+
 /**
  * Takes a payment at the counter and issues its receipt (see the file header). Returns the receipt, and whether it
  * was already taken under this Idempotency-Key (nothing new written).
@@ -134,7 +239,7 @@ export async function collectPayment(
   scope: SchoolScope,
   input: CollectInput,
 ): Promise<{ receipt: ApiReceipt; replayed: boolean }> {
-  const { tx, schoolId } = scope
+  const { tx } = scope
   const reference = blankToNull(input.reference)
   const bank = blankToNull(input.bank)
   const payerGuardianId = input.payerGuardianId ?? null
@@ -189,73 +294,22 @@ export async function collectPayment(
     payerName = rows[0].name.trim().slice(0, 200)
   }
   await lockAccounts(scope, [account.id])
-  const { reading, structure } = await accountReading(scope, account, year.id, today)
-  let parts
-  try {
-    parts = allocatePayment(reading, input.amountPaise)
-  } catch (error) {
-    if (error instanceof FeeRuleError) throw new AppError('bad_request', error.message)
-    throw error
-  }
-
-  // Last: the number, held under the series row's lock until this transaction ends.
-  const financialYear = academicYearOf(today)
-  const number = await takeReceiptNumber(scope, financialYear)
-
-  // The receipt's balance after (a credit when the payment is more than is owed) has the ledger's bounds.
-  if (Math.abs(reading.balancePaise - input.amountPaise) > MAX_AMOUNT_PAISE) {
-    throw new AppError('bad_request', 'That would hold more credit than an account can.')
-  }
-  const paymentId = uuidv7(input.now.getTime())
-  const receiptId = uuidv7(input.now.getTime())
-  await tx.insert(feePayments).values({
-    id: paymentId,
-    schoolId,
-    accountId: account.id,
+  const { receiptId } = await postPayment(scope, {
+    account,
+    day: today,
     amountPaise: input.amountPaise,
     mode: input.mode,
     channel: 'counter',
     reference,
     bank,
     remarks,
-    paidOn: today,
-    collectedAt: input.now,
-    collectedBy: input.actor.userId,
-    collectedByName: input.actor.name,
+    actor: input.actor,
     idempotencyKey: input.idempotencyKey,
     payerGuardianId,
     payerName,
+    gatewayPaymentId: null,
+    now: input.now,
   })
-  const lines = parts.map((p) => ({ label: paymentPartLabel(p), amountPaise: p.amountPaise }))
-  const head = lines.map((l) => l.label).join(', ')
-  await tx.insert(feeReceipts).values({
-    id: receiptId,
-    schoolId,
-    paymentId,
-    financialYear,
-    seq: number.seq,
-    receiptNo: number.no,
-    issuedOn: today,
-    lines,
-    head: head.slice(0, 200),
-    balanceAfterPaise: reading.balancePaise - input.amountPaise,
-  })
-  await tx.insert(ledgerEntries).values(
-    parts.map((p) => ({
-      id: uuidv7(input.now.getTime()),
-      schoolId,
-      accountId: account.id,
-      entryType: 'payment' as const,
-      amountPaise: -p.amountPaise,
-      instalmentId: p.instalmentId,
-      structureId: p.instalmentId ? structure.id : null,
-      effectiveOn: today,
-      description: `${paymentPartLabel(p)} · receipt ${number.no}`.slice(0, 200),
-      paymentId,
-      createdBy: input.actor.userId,
-      createdByName: input.actor.name,
-    })),
-  )
   return { receipt: (await readReceipt(scope, receiptId))!, replayed: false }
 }
 
@@ -280,6 +334,14 @@ export async function cancelReceipt(
     SELECT p.id AS payment_id, p.account_id FROM fee_receipts r JOIN fee_payments p ON p.id = r.payment_id
      WHERE r.id = ${input.receiptId}`)
   const { payment_id: paymentId, account_id: accountId } = rows[0]!
+  // An online payment's money is with the gateway, not in the drawer: undoing the receipt would leave the family's
+  // money taken and nothing on the account. Money handed back is a refund.
+  if (before.channel === 'online') {
+    throw new AppError(
+      'conflict',
+      `Receipt ${before.receiptNo} is an online payment: its money is with the payment gateway, so it can’t be cancelled. Refund it instead.`,
+    )
+  }
   // The receipt's counter day, shared (as a collection holds it): a cancellation never slips in while that day closes.
   await lockCounterDay(scope, before.issuedOn, false)
   // Once its day is closed the day's money is counted and banked: only a cheque or DD can still be cancelled (it
@@ -359,6 +421,7 @@ type ReceiptRow = {
   collected_at: Date | string
   collected_by_name: string
   payer_name: string | null
+  channel: 'counter' | 'online'
   refunds: {
     id: string
     amount_paise: number | string
@@ -390,7 +453,7 @@ async function receiptRows({ tx }: SchoolScope, where: ReturnType<typeof sql>): 
   const { rows } = await tx.execute<ReceiptRow>(sql`
     SELECT r.id, r.receipt_no, r.financial_year, r.issued_on::text AS issued_on, r.lines, r.head,
            r.balance_after_paise, p.amount_paise, p.mode, p.reference, p.bank, p.remarks, p.collected_at,
-           p.collected_by_name, p.payer_name,
+           p.collected_by_name, p.payer_name, p.channel,
            (SELECT coalesce(json_agg(json_build_object(
                      'id', f.id, 'amount_paise', f.amount_paise, 'mode', f.mode, 'reference', f.reference,
                      'reason', f.reason, 'requested_by_name', f.requested_by_name,
@@ -452,7 +515,7 @@ function toApiReceipt(r: ReceiptRow): ApiReceipt {
     },
     amountPaise: Number(r.amount_paise),
     mode: r.mode,
-    channel: 'counter',
+    channel: r.channel,
     reference: r.reference,
     bank: r.bank,
     remarks: r.remarks,

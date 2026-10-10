@@ -21,7 +21,10 @@ import type { ModuleKey } from './modules'
  * notice.homework (Prompt 24, COM-8): new homework for the person's child's class (its title and subject are data).
  * notice.syllabusNudge (Prompt 24): the principal or the office asks a teacher to update a class-subject's syllabus
  * progress. notice.results (Prompt 26, ACA-5): an exam's results are out (or a report card was reissued) for the
- * person's child. It names the child and the exam, never a mark.
+ * person's child. It names the child and the exam, never a mark. notice.feePaid, notice.feePaymentFailed and
+ * notice.feePaymentHeld (Prompt 19, FEE-8): an online fee payment was received (with its receipt number), failed at
+ * the gateway, or is being checked by the school office; for the student's family, in the bell and pushed. They carry
+ * the child's first name and the amount, nothing else.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -31,6 +34,9 @@ export const NOTIFICATION_KEYS = [
   'notice.homework',
   'notice.syllabusNudge',
   'notice.results',
+  'notice.feePaid',
+  'notice.feePaymentFailed',
+  'notice.feePaymentHeld',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -101,6 +107,11 @@ export function circularLink(circularId: string, forParent: boolean): string {
   return forParent
     ? `/parent/inbox?tab=circulars&id=${encodeURIComponent(circularId)}`
     : `/staff?circular=${encodeURIComponent(circularId)}`
+}
+
+/** Where a fee payment's bell item opens: the parent's fees, on that child. */
+export function feePaymentLink(studentId: string): string {
+  return `/parent/fees?child=${encodeURIComponent(studentId)}`
 }
 
 /** Where an absent alert opens: the parent's attendance, on that child. */
@@ -188,6 +199,28 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Results published', body: '{exam} results are out for {name}' },
     hi: { title: 'परिणाम प्रकाशित', body: '{name} के {exam} के परिणाम आ गए हैं' },
     kn: { title: 'ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ', body: '{exam} ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ: {name}' },
+  },
+  // Prompt 19: an online fee payment. The amount is written as the app writes money (₹20,000) in every language.
+  'notice.feePaid': {
+    en: { title: 'Fee payment received', body: '{amount} received for {name}. Receipt {receipt}' },
+    hi: { title: 'शुल्क भुगतान प्राप्त', body: '{name} के लिए {amount} प्राप्त हुए। रसीद {receipt}' },
+    kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ಸ್ವೀಕೃತ', body: '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}' },
+  },
+  'notice.feePaymentFailed': {
+    en: {
+      title: 'Fee payment failed',
+      body: 'The payment of {amount} for {name} did not go through. Nothing was charged to the fees',
+    },
+    hi: {
+      title: 'शुल्क भुगतान विफल',
+      body: '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया',
+    },
+    kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ವಿಫಲ', body: '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ' },
+  },
+  'notice.feePaymentHeld': {
+    en: { title: 'Fee payment being checked', body: 'The school office is checking a payment of {amount} for {name}' },
+    hi: { title: 'शुल्क भुगतान की जाँच', body: 'विद्यालय कार्यालय {name} के लिए {amount} के भुगतान की जाँच कर रहा है' },
+    kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ಪರಿಶೀಲನೆ', body: 'ಶಾಲಾ ಕಚೇರಿ {amount} ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
   'notice.message': {
