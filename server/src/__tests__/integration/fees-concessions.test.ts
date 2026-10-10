@@ -976,6 +976,10 @@ describe('review guards, second pass', { timeout: 60_000 }, () => {
     expect(mine.body.ledger.every((e) => e.note === null)).toBe(true)
     expect(mine.body.guardians).toEqual([])
     expect(mine.body.payers).toEqual([])
+    expect(office.instalments.some((i) => i.paidBy.length > 0)).toBe(true)
+    expect(mine.body.instalments.every((i) => i.paidBy.length === 0)).toBe(true)
+    expect(mine.body.ledger.every((e) => e.payerName === null)).toBe(true)
+    expect(mine.body.payments.every((x) => x.payerName === null)).toBe(true)
     const shown = await parent.get<ApiReceipt>(`/api/v1/fees/receipts/${receipt.id}`)
     expect(shown.status).toBe(200)
     expect(shown.body.refunds).toEqual([
@@ -988,6 +992,7 @@ describe('review guards, second pass', { timeout: 60_000 }, () => {
         decidedByName: null,
       }),
     ])
+    expect(shown.body.payerName).toBeNull()
     // And none of the writes or the office's lists.
     for (const [method, path, body] of [
       [

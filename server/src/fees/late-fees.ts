@@ -201,7 +201,10 @@ async function chargesFor(
       const takesBack =
         (e.entryType === 'refund' && !reversed.has(e.id)) ||
         (e.entryType === 'reversal' &&
-          (e.reversedEntryType === 'payment' || e.reversedEntryType === 'imported_payment'))
+          (e.reversedEntryType === 'payment' ||
+            e.reversedEntryType === 'imported_payment' ||
+            // An advance brought forward that was undone (the import's undo): a credit taken back too.
+            (e.reversedEntryType === 'opening_balance' && e.amountPaise > 0)))
       if (takesBack && e.effectiveOn > takenBackOn) takenBackOn = e.effectiveOn
     }
     const notBefore = takenBackOn ? addDays(takenBackOn, 1) : null

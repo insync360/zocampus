@@ -239,7 +239,9 @@ export function feeRoutes() {
       if (principal.scope !== 'school') {
         return c.json({
           ...account,
-          ledger: account.ledger.map((e) => ({ ...e, note: null })),
+          instalments: account.instalments.map((i) => ({ ...i, paidBy: [] })),
+          ledger: account.ledger.map((e) => ({ ...e, note: null, payerName: null })),
+          payments: account.payments.map((x) => ({ ...x, payerName: null })),
           guardians: [],
           payers: [],
         })

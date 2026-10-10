@@ -222,12 +222,16 @@ describe('a refund comes out of the payment it gives back', () => {
     expect(reading.balancePaise).toBe(r(17_000))
   })
 
-  it('a refund that names no payment (or more than its payment has left) takes the newest credit', () => {
+  it('a refund that names no payment takes the newest credit; more than its payment has left, the rest likewise', () => {
     const a = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-06-05', paymentId: 'pa' })
     const b = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-07-05', paymentId: 'pb' })
-    const refund = entry({ type: 'refund', amountPaise: r(12_000), effectiveOn: today, refundsPaymentId: 'pb' })
-    const reading = read([...terms(), a, b, refund])
+    const unnamed = read([...terms(), a, b, entry({ type: 'refund', amountPaise: r(12_000), effectiveOn: today })])
+    expect(unnamed.instalments.map((i) => i.remainingPaise)).toEqual([r(2_000), r(10_000), r(10_000)])
+    expect(unnamed.instalments[0]!.paidFrom).toEqual([{ entryId: a.id, amountPaise: r(8_000) }])
+    const over = entry({ type: 'refund', amountPaise: r(12_000), effectiveOn: today, refundsPaymentId: 'pa' })
+    const reading = read([...terms(), a, b, over])
     expect(reading.instalments.map((i) => i.remainingPaise)).toEqual([r(2_000), r(10_000), r(10_000)])
+    expect(reading.instalments[0]!.paidFrom).toEqual([{ entryId: b.id, amountPaise: r(8_000) }])
   })
 })
 

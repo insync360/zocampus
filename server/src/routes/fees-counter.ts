@@ -69,12 +69,13 @@ const RECEIPT_FIELDS = { balanceAfterPaise: 'fee_dues' } as const
 
 /**
  * A receipt as a family reads it: its refunds' amounts, modes, days and status, not the office's reasons and notes or
- * who asked and approved (Prompt 18).
+ * who asked and approved, nor which guardian paid (Prompt 18).
  */
 function forFamily(principal: Principal, receipt: ApiReceipt): ApiReceipt {
   if (principal.scope === 'school') return receipt
   return {
     ...receipt,
+    payerName: null,
     refunds: receipt.refunds.map((f) => ({ ...f, reason: '', note: null, requestedByName: '', decidedByName: null })),
   }
 }

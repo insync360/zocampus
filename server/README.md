@@ -1139,7 +1139,8 @@ now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, th
   a label for the office, not a gate (anyone with Finance approve decides any rule's requests).
 - **What a family sees.** A parent reads their child's account and receipts (Prompts 16–17) without the office's side
   of them: ledger notes (why a concession or refund was asked for) are blank, `guardians` and `payers` are empty, and a
-  receipt's refunds carry the amount, mode, days and status but not the reason, the note or who asked and decided.
+  receipt's refunds carry the amount, mode, days and status but not the reason, the note or who asked and decided;
+  which guardian paid (`paidBy`, `payerName`) is blank too.
 - **Two guardians paying parts of one instalment.** A payment may name one of the student's guardians as the payer
   (kept on `fee_payments` with the name as it was). The account shows each payer's share of each due (`paidBy`, from
   the credits that paid it as the ledger reads, oldest dues first) and each payer's total (`payers`).
