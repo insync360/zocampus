@@ -369,6 +369,7 @@ describe('Fees → Reports', () => {
 
 describe('reminders', () => {
   it('estimate and send name the API’s ids; a send carries its Idempotency-Key and refreshes the list', async () => {
+    // (the defaulters stub pages by cursor: both pages load)
     signInServer('accountant')
     const run: ApiReminderRun = {
       id: U(800),
@@ -387,10 +388,11 @@ describe('reminders', () => {
     const api = createFeesApi(client)
     await queryClient.fetchQuery({ queryKey: reportKeys.defaulters, queryFn: () => loadDefaulters(api) })
     const actions = reminderActions(api, queryClient)
-    // A student the API doesn't know (a mock id) is never sent.
-    await actions.estimateReminders(['stu-rahul', 'stu-nobody'], true)
+    // The list's own API ids go as they are (a student this role's people list doesn't hold is still reminded).
+    expect(getFeeDefaulters().map((d) => d.apiStudentId)).toEqual([RAHUL_API, U(501)])
+    await actions.estimateReminders([RAHUL_API], true)
     expect(calls.find((c) => c.path === '/v1/fees/reminders/estimate')?.body).toEqual({ studentIds: [RAHUL_API], paid: true })
-    expect(await actions.sendReminders(['stu-rahul'], false, U(77))).toEqual(run)
+    expect(await actions.sendReminders([RAHUL_API], false, U(77))).toEqual(run)
     expect(calls.find((c) => c.path === '/v1/fees/reminders')).toMatchObject({
       body: { studentIds: [RAHUL_API], paid: false },
       options: { idempotencyKey: U(77) },

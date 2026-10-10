@@ -74,7 +74,8 @@ function MoneyPage() {
   const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0)
   const reminderCost = Math.round(fees.outstandingStudents * REMINDER_COST.whatsapp)
   // API sessions: who would be reminded and what it would bill, asked when the dialog opens (the gateway's own plan).
-  const idsKey = defaulters.map((d) => d.student.id).join(',')
+  // The API's ids, as the server's list gave them (the principal's people list may not hold these students).
+  const idsKey = defaulters.flatMap((d) => d.apiStudentId ?? []).join(',')
   const defaulterIds = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
   const estimate = useQuery({
     queryKey: [...reportKeys.all, 'reminder-estimate', defaulterIds, true],

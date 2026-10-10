@@ -258,7 +258,8 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
   const [sending, setSending] = useState(false)
   // One key for this opening of the dialog: a double click or a retry is the same send.
   const idempotencyKey = useMemo(() => newIdempotencyKey(), [])
-  const ids = useMemo(() => rows.map((d) => d.student.id), [rows])
+  // The API's ids, as the server's list gave them.
+  const ids = useMemo(() => rows.flatMap((d) => d.apiStudentId ?? []), [rows])
   const estimate = useQuery({
     queryKey: [...reportKeys.all, 'reminder-estimate', ids, paid],
     queryFn: () => estimateReminders(ids, paid),

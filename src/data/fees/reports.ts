@@ -22,7 +22,6 @@ import { queryClient as appQueryClient } from '@/data/queryClient'
 import { useDataSource } from '@/data/source'
 import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
 import { loadStudents, peopleKeys } from '@/data/people/loaders'
-import { apiIdOf } from '@/data/people/read'
 import { useFeesCache } from '@/store/feesCache'
 import { feesApi, type FeesApi } from './api'
 import { feesKeys, loadCache } from './loaders'
@@ -181,20 +180,17 @@ export function useChequesStatus(): void {
 // ── Actions ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ReminderActions {
-  /** Who a send would remind now, and what its paid messages would cost. The app's student ids. */
+  /** Who a send would remind now, and what its paid messages would cost. The API's student ids (FeeDefaulter.apiStudentId). */
   estimateReminders: (studentIds: string[], paid: boolean) => Promise<ApiReminderEstimate>
   /** Sends the reminders (one Idempotency-Key per opening of the dialog). */
   sendReminders: (studentIds: string[], paid: boolean, idempotencyKey?: string) => Promise<ApiReminderRun>
 }
 
-/** The API's ids for the app's students; a student the API doesn't know is left out (the server counts the rest). */
-const apiIds = (studentIds: readonly string[]) => studentIds.flatMap((id) => apiIdOf(id) ?? [])
-
 export function reminderActions(api: FeesApi = feesApi, client: QueryClient = appQueryClient): ReminderActions {
   return {
-    estimateReminders: (studentIds, paid) => api.estimateReminders({ studentIds: apiIds(studentIds), paid }),
+    estimateReminders: (studentIds, paid) => api.estimateReminders({ studentIds: [...studentIds], paid }),
     sendReminders: async (studentIds, paid, idempotencyKey = newIdempotencyKey()) => {
-      const run = await api.sendReminders({ studentIds: apiIds(studentIds), paid }, idempotencyKey)
+      const run = await api.sendReminders({ studentIds: [...studentIds], paid }, idempotencyKey)
       // The list's "Last reminder" column.
       await client.invalidateQueries({ queryKey: reportKeys.defaulters })
       return run
