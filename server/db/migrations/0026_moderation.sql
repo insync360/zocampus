@@ -281,7 +281,9 @@ BEGIN
     v_ctx := nullif(current_setting('app.marks_moderation', true), '')::jsonb;
     v_reason := btrim(coalesce(v_ctx ->> 'reason', ''));
     IF v_ctx IS NOT NULL AND v_reason <> '' AND (v_ctx ->> 'userId') IS NOT NULL THEN
+      -- The same mark again changes nothing at all on a locked paper (not even who entered it).
       IF TG_OP = 'UPDATE' AND (NEW.marks, NEW.absent) IS NOT DISTINCT FROM (OLD.marks, OLD.absent) THEN
+        NEW.entered_by := OLD.entered_by;
         RETURN NEW;
       END IF;
       -- An INSERT ... ON CONFLICT DO UPDATE runs this for the INSERT first and then again for the UPDATE it becomes:
@@ -485,7 +487,9 @@ BEGIN
     -- (The values are plain keys: no quote or comma in any of them.)
     SELECT array_agg(m[1] ORDER BY ord) INTO vals
       FROM regexp_matches(def, '''([^'']+)''::text', 'g') WITH ORDINALITY AS r(m, ord);
-    IF vals IS NULL OR def !~ 'ANY \(ARRAY\[' OR EXISTS (SELECT 1 FROM unnest(vals) v WHERE v !~ '^[A-Za-z0-9_.]+$') THEN
+    -- The whole definition must be that one list and nothing else: a CHECK with any other condition is not rebuilt.
+    IF vals IS NULL
+       OR def !~ ('^CHECK \(\(' || target.col || ' = ANY \(ARRAY\[(''[A-Za-z0-9_.]+''::text(, )?)+\]\)\)\)$') THEN
       RAISE EXCEPTION '0026: could not read the values of % from %', target.con, def;
     END IF;
     IF target.val = ANY (vals) THEN

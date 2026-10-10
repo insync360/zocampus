@@ -5,17 +5,17 @@ import { MIN_MODERATION_REASON, MAX_MODERATION_REASON } from '@shared/exams'
 import { gradeFor } from '@shared/onboarding-catalog'
 import { gradingScaleText, MAX_REPORT_REMARK } from '@shared/report-cards'
 import { cn } from '@/lib/utils'
-import { formatDate, formatDateTime, formatDayMonth, parseISODate } from '@/lib/format'
+import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { useCan } from '@/lib/permissions'
-import { CO_SCHOLASTIC_SCALE, fullName, getReportCard, getReportCardRoster, getStudent, getSubject, school, sectionLabel, TODAY_ISO, type Exam } from '@/mock'
+import { CO_SCHOLASTIC_SCALE, fullName, getReportCard, getReportCardRoster, getStudent, getSubject, school, sectionLabel, type Exam } from '@/mock'
 import { gradeOfPct } from '@/data/exams/grading'
 import { useModerationActions } from '@/data/exams/moderation-actions'
-import { cachedExamsToday } from '@/data/exams/read'
 import { useSectionCardsLoader } from '@/data/exams/results-loaders'
 import type { ReportCardView } from '@/data/exams/results-read'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
-import { useDataStore } from '@/store'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { useDataStore, useSession } from '@/store'
 import { Dialog, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -215,12 +215,14 @@ type Card = ReportCardView
 export function ReportCardSheet({ card, exam, className }: { card: Card; exam: Exam; className?: string }) {
   const { student, result } = card
   // A frozen card carries the school as it was when issued; the mock's card reads the mock school.
+  // (The app's own crest stands in only for the demo school, whose crest it is; a real school's card has none until
+  // its logo is frozen with the card.)
   const profileLogo = useDataStore((s) => s.schoolProfile.logoUrl)
-  const head = card.school ? { ...card.school, logoUrl: card.school.logoUrl ?? profileLogo } : school
+  const demo = useSession((s) => s.school?.subdomain) === DEMO_SCHOOL
+  const head = card.school ? { ...card.school, logoUrl: card.school.logoUrl ?? (demo ? profileLogo : null) } : school
   const scheme = card.gradingScheme ?? 'cbse'
   const fullMax = result.rows.reduce((a, r) => a + r.maxMarks, 0)
   const marked = result.rows.filter((r) => r.marks != null).length
-  const today = cachedExamsToday() || TODAY_ISO
   const details: [string, string][] = [
     ["Student's name", fullName(student)],
     ['Class and section', card.classLabel ?? sectionLabel(student.sectionId)],
@@ -358,7 +360,7 @@ export function ReportCardSheet({ card, exam, className }: { card: Card; exam: E
       <p className="mt-3 text-[10.5px] text-ink3">Grading scale (scholastic): {gradingScaleText(scheme)}</p>
       {card.version != null && card.version > 1 && card.issuedAt && (
         <p className="mt-1 text-[10.5px] text-ink3">
-          Reissued after a correction · version {card.version} · {formatDateTime(card.issuedAt, today)}
+          Reissued after a correction · version {card.version} · {formatDate(parseISODate(card.issuedAt.slice(0, 10)), { year: true })}
         </p>
       )}
 

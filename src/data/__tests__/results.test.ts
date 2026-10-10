@@ -303,6 +303,33 @@ describe('a parent’s results', () => {
     expect(getReportCard('stu-rahul', 'ex-mid')).toBeUndefined()
   })
 
+  it('two children who sat the same exam in different classes each get it on their own Marks tab', async () => {
+    signInServer('aarambh', 'parent')
+    knowRahul()
+    const ANANYA = U(2007)
+    const SEC_6B = U(2)
+    const ananya = students.find((x) => x.id === 'stu-ananya')!
+    usePeopleCache.setState((st) => ({ apiId: { ...st.apiId, 'stu-ananya': ANANYA }, appId: { ...st.appId, [ANANYA]: 'stu-ananya' } }))
+    const hers = studentResults(true)
+    const sister: StudentResults = {
+      ...hers,
+      studentId: ANANYA,
+      sectionId: SEC_6B,
+      results: hers.results.map((r) => ({
+        ...r,
+        card: { ...r.card, total: 41, student: { ...r.card.student, id: ANANYA, admissionNo: ananya.admissionNo, firstName: 'Ananya', rollNo: 7, sectionId: SEC_6B, className: '6', sectionName: 'B' } },
+      })),
+      refs: { ...hers.refs, sections: [{ id: SEC_6B, className: '6', sectionName: 'B', label: '6-B' }] },
+    }
+    await loadStudentResults('stu-rahul', stub({ '/results': studentResults(true) }).api)
+    await loadStudentResults('stu-ananya', stub({ '/results': sister }).api)
+    expect(getExamsForSection('sec-10a').map((e) => e.id)).toEqual(['ex-ut1', 'ex-mid'])
+    expect(getExamsForSection('sec-6b').map((e) => e.id)).toEqual(['ex-ut1', 'ex-mid'])
+    expect(getExamResult('ex-ut1', 'stu-ananya')?.total).toBe(41)
+    expect(getExamResult('ex-ut1', 'stu-rahul')?.total).toBe(22)
+    expect(getReportCard('stu-ananya', 'ex-ut1')?.classLabel).toBe('6-B')
+  })
+
   it('a child the API refuses (or doesn’t have) loads as no results: the screen shows its own empty state', async () => {
     signInServer('aarambh', 'parent')
     knowRahul()

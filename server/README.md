@@ -1633,10 +1633,13 @@ averages, attendance; the frozen card; the analysis). Code: `src/exams/moderatio
   attendance from the start of the year to the publishing day (a half day counts 0.5); co-scholastic grades and the
   class teacher's remark (`report_card_notes`). A card's content never changes and a card is never deleted
   (trigger `report_cards_guard`).
-- **A correction after publishing** is a moderation edit on a published paper (kind `correction`). The cards stay as
-  issued (staff see `outdated: true` on a card whose result would differ now) until
-  `POST …/report-cards/reissue` writes the next version for the students named: only the result changes, the old
-  version stays in the table (`is_current false`), and the family gets a new bell item.
+- **A correction after publishing** is a moderation edit on a published paper (kind `correction`), made for the
+  class the cards were issued to (a student who has left the section since still has a card to correct). The cards
+  stay as issued (staff see `outdated: true` on a card whose result would differ now) until
+  `POST …/report-cards/reissue` writes the next version for the students named: only the result changes, ranked
+  among the same classmates the card was issued with, the old version stays in the table (`is_current false`), and
+  the family gets a new bell item. A correction that moves a classmate's rank leaves that classmate's card
+  `outdated` too, until it is reissued as well.
 - **What a family can read:** only `GET /students/:id/results`, only for their own children (anyone else's, or no
   student at all, is the same 403), and only cards of published exams (the query joins on the exam's status). Their
   copy leaves out the class averages and the staff's `outdated` flag (`forFamily`); the rank stays, as on the card

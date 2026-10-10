@@ -9,7 +9,7 @@ import { cachedExamStaffName, cachedExamsToday } from '@/data/exams/read'
 import { actionErrorMessage } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { useT, type Key } from '@/i18n'
-import { Avatar, ModuleChip, toast } from '@/components/app'
+import { Avatar, ConfirmDialog, ModuleChip, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { dateRange, leaveDays } from '../me/leave'
 import { daysLabel } from './labels'
@@ -28,6 +28,8 @@ interface CardView {
   onApprove: () => void | Promise<void>
   /** Absent when there is nothing to send back to (a signed-in session's exam ready to publish). */
   onReject?: () => void | Promise<void>
+  /** Asked before onApprove runs, for a step that can't be undone (publishing results). */
+  confirm?: { title: string; description: string }
 }
 
 /** One request in the principal's "Waiting for you", with Approve / Reject that update the store and toast. */
@@ -42,6 +44,7 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
   const { approvePaper, sendBackPaper, publishExam } = useModerationActions()
   const api = useDataSource() === 'api'
   const [busy, setBusy] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const view = describe(item)
 
   /** Runs one decision; a refusal (already approved, sent back or published by someone else) is said, not hidden. */
@@ -78,11 +81,21 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
             {view.rejectLabel}
           </Button>
         )}
-        <Button size="sm" onClick={() => void run(view.onApprove)} disabled={busy}>
+        <Button size="sm" onClick={() => (view.confirm ? setConfirmOpen(true) : void run(view.onApprove))} disabled={busy}>
           <Check />
           {view.approveLabel}
         </Button>
       </div>
+      {view.confirm && (
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={view.confirm.title}
+          description={view.confirm.description}
+          confirmLabel={view.approveLabel}
+          onConfirm={() => void run(view.onApprove)}
+        />
+      )}
     </li>
   )
 
@@ -176,6 +189,8 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           meta: t('waiting.exam.meta'),
           approveLabel: t('waiting.publish'),
           rejectLabel: t('waiting.sendBack'),
+          // Publishing can't be undone: every family sees the results and the report cards are frozen.
+          confirm: { title: t('waiting.publishConfirm.title', { exam: name }), description: t('waiting.publishConfirm.desc') },
           onApprove: async () => {
             // Same action as the exam cell's Publish results: dated today, report cards, and the audit log.
             await publishExam(i.examId)

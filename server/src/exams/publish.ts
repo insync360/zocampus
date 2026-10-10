@@ -82,6 +82,17 @@ export async function publishExam(
   // An exam that wasn't settled yet (every paper approved while it still said marks entry) moves on first.
   await syncExamStatus(scope, examId)
   const cards = await buildCards(scope, { ...exam, publishedOn: options.today }, { asOf: options.today })
+  // Checked again on the cards themselves: a student who joined a class after the papers were counted would
+  // otherwise get a card with a blank on it.
+  const blank = cards.filter((card) => card.data.subjects.some((s) => s.marks === null && !s.absent))
+  if (blank.length) {
+    const n = blank.length
+    throw new AppError(
+      'transition_blocked',
+      `Results can’t be published: ${n} ${n === 1 ? 'student has' : 'students have'} a paper with no marks. Nothing was published.`,
+      { details: blank.map((card) => ({ code: 'student_incomplete', studentId: card.studentId })) },
+    )
+  }
   const reportCards = await freezeCards(scope, examId, cards, {
     issuedAt: options.at,
     issuedBy: options.by,
@@ -222,11 +233,13 @@ export async function reissueCards(
       details: { studentIds: missing },
     })
   }
-  // Built for the classes the cards were issued in: the rank is among those classmates, on the marks as they are now.
+  // Built for the classes the cards were issued in, as they were issued (frozenClass): the rank is among the same
+  // classmates, on the marks as they are now.
   const built = await buildCards(scope, exam, {
     asOf: exam.publishedOn ?? options.today,
     sectionIds: [...new Set(current.map((c) => c.section_id))],
     studentIds,
+    frozenClass: true,
   })
   const changed = built.filter((card) => {
     const was = currentOf.get(card.studentId)!
@@ -238,7 +251,21 @@ export async function reissueCards(
     const { subjects, total, totalMax, fullMax, pct, grade, rank, rankOf, classAvgTotal, classAvgPct } = card.data
     return {
       ...card,
-      data: { ...was, subjects, total, totalMax, fullMax, pct, grade, rank, rankOf, classAvgTotal, classAvgPct },
+      data: {
+        ...was,
+        subjects,
+        total,
+        totalMax,
+        fullMax,
+        pct,
+        grade,
+        rank,
+        rankOf,
+        classAvgTotal,
+        classAvgPct,
+        // The grades above are by the scheme in force now; the card's scale footnote must be the same one.
+        gradingScheme: card.data.gradingScheme,
+      },
     }
   })
   await freezeCards(scope, examId, cards, { issuedAt: options.at, issuedBy: options.by, reason, nowMs: options.nowMs })

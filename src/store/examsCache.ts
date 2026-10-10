@@ -201,9 +201,19 @@ export const useExamsCache = create<ExamsCacheState>()((set) => ({
       const known = new Map(s.exams.map((e) => [e.id, e]))
       for (const exam of input.exams) {
         const have = known.get(exam.id)
-        // The list's own entry (every class and paper of the exam) is richer than a student's view of it: it only
-        // learns that results are out.
-        known.set(exam.id, have ? (exam.status === 'published' ? { ...have, status: 'published' } : have) : exam)
+        // The list's own entry (every class and paper of the exam) is richer than a student's view of it: it learns
+        // that results are out, and any class it didn't name yet (a parent's second child sat the same exam in
+        // another class).
+        known.set(
+          exam.id,
+          have
+            ? {
+                ...have,
+                status: exam.status === 'published' ? 'published' : have.status,
+                sectionIds: [...new Set([...have.sectionIds, ...exam.sectionIds])],
+              }
+            : exam,
+        )
       }
       return {
         exams: [...known.values()],

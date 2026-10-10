@@ -86,6 +86,9 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
   const correcting = api && cell.status === 'published' && canModerate
   const readOnly = cell.status === 'moderated' || (cell.status === 'published' && !correcting) || (api && cell.status === 'submitted' && !canModerate)
   const entering = cell.status === 'draft' || cell.status === 'not_started'
+  // On a paper the teacher still has, the exam cell fills blanks only (signed-in sessions): a mark she entered is
+  // hers until she submits, after which changing it needs a reason and is recorded.
+  const lockedEntry = api && entering
 
   // The table shows the saved marks with this panel's unsaved edits over them. `seen` remembers the saved mark each
   // edit was made on: that is what the server is told the change was made over.
@@ -133,7 +136,15 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
   const changedRows = (): SeenMark[] =>
     changedEntries.flatMap((e) =>
       e.entry.kind === 'ok' || e.entry.kind === 'absent'
-        ? [{ studentId: e.row.studentId, marks: e.entry.kind === 'ok' ? e.entry.value : null, absent: e.entry.kind === 'absent', seen: seen.current[e.row.studentId] ?? valueOf(e.row) }]
+        ? [
+            {
+              studentId: e.row.studentId,
+              marks: e.entry.kind === 'ok' ? e.entry.value : null,
+              absent: e.entry.kind === 'absent',
+              // What was saved when the edit began (null is an answer too: the student had no mark then).
+              seen: e.row.studentId in seen.current ? seen.current[e.row.studentId] : valueOf(e.row),
+            },
+          ]
         : [],
     )
 
@@ -179,16 +190,28 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
     const ref = { examId: exam.id, sectionId, subjectId }
     setBusy(true)
     try {
-      if (entering) {
-        // The teacher hasn't submitted: the exam cell's marks go in as marks entry, the paper is submitted on her
-        // behalf, then approved. Each step is its own request; a refusal stops here with the paper as the server has it.
-        if (changed) await actions.enterMarks(ref, changedRows())
-        await actions.submitPaper({ ...ref, by: userId })
-      } else if (changed) {
-        await actions.moderateMarks(ref, reason.trim(), changedRows())
+      let savedMarks = false
+      try {
+        if (entering) {
+          // The teacher hasn't submitted: the exam cell's marks go in as marks entry, the paper is submitted on her
+          // behalf, then approved. Each step is its own request; a refusal stops with the paper as the server has it.
+          if (changed) {
+            await actions.enterMarks(ref, changedRows())
+            savedMarks = true
+            resetEdits()
+          }
+          await actions.submitPaper({ ...ref, by: userId })
+        } else if (changed) {
+          await actions.moderateMarks(ref, reason.trim(), changedRows())
+          savedMarks = true
+          resetEdits()
+        }
+        await actions.approvePaper({ ...ref, by: userId })
+        done()
+      } catch (error) {
+        // The marks may be in even though the approval isn't: say so, so nobody types them again.
+        refused(error, savedMarks ? "The marks were saved, but the paper wasn't approved" : "The paper wasn't approved")
       }
-      await actions.approvePaper({ ...ref, by: userId })
-      done()
     } catch (error) {
       refused(error, "The paper wasn't approved")
     } finally {
@@ -316,7 +339,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
             ? `Submitted by ${getStaff(sub.by)?.name ?? teacher}, ${formatDateTime(sub.at, today)}. Check the marks, change any that need it, then approve.`
             : `All ${cell.total} marks are in from ${teacher}. Check them, change any that need it, then approve.`
           : cell.status === 'draft'
-            ? `${teacher} hasn't submitted this paper: ${cell.entered} of ${cell.total} marks are in. Remind them, or fill the blanks from their marks sheet and approve it yourself.`
+            ? `${teacher} hasn't submitted this paper: ${cell.entered} of ${cell.total} marks are in. Remind them, or fill the blanks from their marks sheet and approve it yourself.${lockedEntry ? ' The marks already entered are theirs until the paper is submitted.' : ''}`
             : `No marks yet from ${teacher}. Remind them, or fill the marks in from their sheet and approve.`
 
   const loading = api && loader.status === 'pending'
@@ -480,7 +503,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
                         {row.student.firstName} {row.student.lastName}
                       </td>
                       <td className="px-3 py-1.5">
-                        {readOnly ? (
+                        {readOnly || (lockedEntry && was !== '') ? (
                           <span className="font-semibold text-ink tabular-nums">{raw || '—'}</span>
                         ) : (
                           <div>

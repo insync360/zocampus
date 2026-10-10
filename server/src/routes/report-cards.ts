@@ -43,7 +43,7 @@ import { AppError } from '../lib/errors'
 import { learningRefs, postedAtFor, schoolDay } from '../learning/common'
 import { buildCards, sectionCards, studentCards, withOutdated } from '../exams/cards'
 import { pushResults, reissueCards } from '../exams/publish'
-import { currentYear, findExam, gradingSchemeOf } from '../exams/read'
+import { currentYear, findExam, gradingSchemeOf, lockExam } from '../exams/read'
 import { examAnalysis, examHasSection, resultStudent, saveNote, sectionExams } from '../exams/results'
 import { byExamAndStudent, byId, bySection, reissueBody, reportCardNoteBody } from './exams-schemas'
 
@@ -132,6 +132,7 @@ export function reportCardRoutes() {
             const live = await buildCards(scope, exam, {
               asOf: exam.publishedOn ?? (await schoolDay(scope, clock)).today,
               sectionIds: [sectionId],
+              frozenClass: true,
             })
             cards = withOutdated(cards, live)
           }
@@ -183,6 +184,9 @@ export function reportCardRoutes() {
         // The class teacher writes her own class's; the exam cell anyone's. 403 for any other class, or no student.
         await authorize(c, 'academics.marks.enter', { sectionId: student?.sectionId ?? null })
         if (!student) throw new AppError('not_found', 'No such student.')
+        // Held against a publish (which takes the exam for itself): a remark is saved before the cards are frozen, or
+        // refused after, never accepted and then left off the card.
+        if (!(await lockExam(scope, examId, 'share'))) throw new AppError('not_found', 'No such exam.')
         const exam = await findExam(scope, examId)
         if (!exam) throw new AppError('not_found', 'No such exam.')
         if (exam.status === 'published') {

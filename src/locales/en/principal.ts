@@ -75,6 +75,8 @@ export default {
   'waiting.sentBackToTeachers': 'Sent back to teachers',
   // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
   'waiting.failed': "That didn't go through",
+  'waiting.publishConfirm.title': 'Publish {exam} results?',
+  'waiting.publishConfirm.desc': 'Parents see the marks in their app, report cards are frozen as they are now, and no teacher can change a mark afterwards. This can’t be undone.',
 
   // Send circular panel
   'circular.title': 'Send circular',

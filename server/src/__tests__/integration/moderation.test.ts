@@ -1277,6 +1277,81 @@ describe('ties, absences and attendance on the card', () => {
   })
 })
 
+describe('a class that changes after results are out', () => {
+  it('a student who leaves changes nobody’s card: nothing reads as outdated, his mark can still be corrected and his card reissued among the same classmates', async () => {
+    const e = await approvedExam({ 'own.mat': [20, 22], 'own.eng': [18, 12] })
+    const admin = await p.as('admin')
+    expect((await publish(admin, e.exam.id)).status).toBe(200)
+    const cards = async () =>
+      (await admin.get<SectionReportCards>(`/api/v1/exams/${e.exam.id}/report-cards?sectionId=${p.sections.own}`)).body
+        .cards
+    expect((await cards()).map((x) => [x.student.rollNo, x.total, x.rank, x.rankOf, x.outdated])).toEqual([
+      [1, 38, 1, 2, false],
+      [2, 34, 2, 2, false],
+    ])
+    // Roll 2 moves to the other class after the results went out.
+    const leaver = roster.own[1]!
+    await p.h.db.pool.query(
+      `UPDATE enrolments SET section_id = $2, roll_no = 9 WHERE student_id = $1 AND school_id = $3`,
+      [leaver, p.sections.other, p.h.a.id],
+    )
+    try {
+      // The class the cards were issued to is still the class they are compared with: nothing is "outdated".
+      expect((await cards()).map((x) => [x.student.rollNo, x.rank, x.rankOf, x.outdated])).toEqual([
+        [1, 1, 2, false],
+        [2, 2, 2, false],
+      ])
+      // His English mark was wrong: it is corrected on the published paper although he has left the class…
+      const corrected = await moderate(admin, e.paper('own', 'eng'), {
+        reason: 'Answer sheet re-checked',
+        rows: [{ ...mark(leaver, 23), expected: val(12) }],
+      })
+      expect(corrected.status, JSON.stringify(corrected.body)).toBe(200)
+      // …which leaves both cards behind: his total, and his classmate's rank.
+      expect((await cards()).map((x) => [x.student.rollNo, x.total, x.outdated])).toEqual([
+        [1, 38, true],
+        [2, 34, true],
+      ])
+      const reissued = await admin.post<ReissueResult>(
+        `/api/v1/exams/${e.exam.id}/report-cards/reissue`,
+        { studentIds: [roster.own[0], leaver], reason: 'Answer sheet re-checked' },
+        key(),
+      )
+      expect(reissued.status, JSON.stringify(reissued.body)).toBe(200)
+      expect(reissued.body.reissued).toBe(2)
+      expect((await cards()).map((x) => [x.student.rollNo, x.total, x.rank, x.rankOf, x.version, x.outdated])).toEqual([
+        [1, 38, 2, 2, 2, false],
+        [2, 45, 1, 2, 2, false],
+      ])
+    } finally {
+      await p.h.db.pool.query(
+        `UPDATE enrolments SET section_id = $2, roll_no = 2 WHERE student_id = $1 AND school_id = $3`,
+        [leaver, p.sections.own, p.h.a.id],
+      )
+    }
+  })
+
+  it('a student who joins a class after its papers were approved blocks publishing rather than getting a blank card', async () => {
+    const e = await approvedExam()
+    const joiner = roster.other[1]!
+    await p.h.db.pool.query(
+      `UPDATE enrolments SET section_id = $2, roll_no = 3 WHERE student_id = $1 AND school_id = $3`,
+      [joiner, p.sections.own, p.h.a.id],
+    )
+    try {
+      const r = await publish(await p.as('admin'), e.exam.id)
+      expect([r.status, r.body.error?.code]).toEqual([409, 'transition_blocked'])
+      expect(await q('SELECT 1 FROM report_cards WHERE exam_id = $1', [e.exam.id])).toEqual([])
+      expect(await examStatus(e.exam.id)).toBe('moderation')
+    } finally {
+      await p.h.db.pool.query(
+        `UPDATE enrolments SET section_id = $2, roll_no = 2 WHERE student_id = $1 AND school_id = $3`,
+        [joiner, p.sections.other, p.h.a.id],
+      )
+    }
+  })
+})
+
 describe('school isolation', () => {
   it('school B never moderates, approves, publishes or reads school A’s results', async () => {
     const e = await newExam()

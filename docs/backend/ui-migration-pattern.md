@@ -356,8 +356,8 @@ Prompt 25's exams cache, on the contracts in `shared/exams.ts` and `shared/repor
   saved marks, and remembers the saved mark each edit was made on (`seen`); the actions send it as `expected`. A
   `409 marks_changed` (`isMarksChanged`) keeps the edits, shows the marks as they are now and asks the person to save
   again; a paper that moved on (`isMovedOn`: approved, sent back or published by someone else) reloads.
-- **What the panel does by status** in an API session: a draft takes the exam cell's marks as entry, then Approve
-  submits it on the teacher's behalf and approves; a submitted paper's changes need a reason (the same field goes to
+- **What the panel does by status** in an API session: on a draft the exam cell fills blanks only (a mark the
+  teacher entered is hers until she submits), then Approve submits it on the teacher's behalf and approves; a submitted paper's changes need a reason (the same field goes to
   the teacher with Send back); an approved one is read-only with Reopen; a published one takes corrections ("Save
   correction"), after which Report card preview offers "Reissue report card" on the cards left behind. "Nudge
   teacher" has no API and is hidden; "Fill blanks from marks sheet" reads a real .xlsx or .csv.
@@ -371,12 +371,14 @@ Prompt 25's exams cache, on the contracts in `shared/exams.ts` and `shared/repor
 - **Grades follow the school's scheme** everywhere a result shows (the card's frozen grades, the analysis's bands and
   top-grade tile); CBSE in the mock.
 - **The teacher's Marks** shows who sent a paper back and why, and every mark the exam cell changed with its reason.
+- **The principal publishes behind a confirm** too (Today's "Waiting for you"), as the exam cell does.
 
 Known gaps after Prompt 26: the class teacher's remark is written from the exam cell's preview (one student at a time)
 or the API; teachers have no screen for remarks or co-scholastic grades yet. A real school's card shows "Not graded"
 for co-scholastic areas until they are entered through the API. The exam cell can't yet nudge a teacher from a paper.
-The principal publishes from Today's "Waiting for you" but has no report-card preview of her own. A school's logo on
-the card is the app's (the school profile's), not frozen with the card.
+The principal publishes from Today's "Waiting for you" but has no report-card preview of her own. A real school's
+card has no crest yet (the logo isn't frozen with the card; the demo school's shows the app's). Reissue is one student
+at a time from the preview (the API takes up to 200).
 
 ## The fee counter (Prompt 17)
 

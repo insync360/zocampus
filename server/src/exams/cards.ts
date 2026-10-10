@@ -50,12 +50,15 @@ interface SectionInfo extends Record<string, unknown> {
 
 /**
  * The cards of the exam's classes from the marks as they are now (see the header). `sectionIds` limits the work to
- * those classes; `studentIds` only the answer (a rank needs the whole class either way).
+ * those classes; `studentIds` only the answer (a rank needs the whole class either way). `frozenClass`: for a
+ * published exam, the class is the students its cards were issued to (with the roll numbers on them), not whoever is
+ * in the section today, so a student who has since joined or left changes nobody's rank and a card is compared, and
+ * reissued, against the classmates it was ranked among.
  */
 export async function buildCards(
   scope: SchoolScope,
   exam: CardExam,
-  options: { asOf: string; sectionIds?: readonly string[]; studentIds?: readonly string[] },
+  options: { asOf: string; sectionIds?: readonly string[]; studentIds?: readonly string[]; frozenClass?: boolean },
 ): Promise<BuiltCard[]> {
   const { tx, schoolId } = scope
   const scheme: GradingSchemeKey = await gradingSchemeOf(scope)
@@ -106,11 +109,20 @@ export async function buildCards(
     last_name: string | null
     dob: string | null
     roll_no: number | null
-  }>(sql`
+  }>(
+    options.frozenClass
+      ? sql`
+    SELECT c.section_id, s.id, s.admission_no, s.first_name, s.last_name, s.dob::text AS dob,
+           (c.data #>> '{student,rollNo}')::int AS roll_no
+      FROM report_cards c JOIN students s ON s.school_id = c.school_id AND s.id = c.student_id
+     WHERE c.exam_id = ${exam.id} AND c.is_current AND c.section_id = ANY(${uuidArray(sectionIds)})
+     ORDER BY c.section_id, roll_no NULLS LAST, s.first_name, s.id`
+      : sql`
     SELECT en.section_id, s.id, s.admission_no, s.first_name, s.last_name, s.dob::text AS dob, en.roll_no
       FROM enrolments en JOIN students s ON s.school_id = en.school_id AND s.id = en.student_id
      WHERE en.section_id = ANY(${uuidArray(sectionIds)}) AND en.status = 'active'
-     ORDER BY en.section_id, en.roll_no NULLS LAST, s.first_name, s.id`)
+     ORDER BY en.section_id, en.roll_no NULLS LAST, s.first_name, s.id`,
+  )
   const studentIds = roster.map((r) => r.id)
   if (!studentIds.length) return []
 
@@ -349,4 +361,33 @@ export function withOutdated(cards: readonly ApiReportCard[], live: readonly Bui
     const fresh = now.get(card.student.id)
     return { ...card, outdated: fresh !== undefined && fresh !== resultFingerprint(card) }
   })
+}
+
+/**
+ * A published paper's class: the students of its section whose report card was issued for the exam, in roll order.
+ * A correction is made on that class (a student who has left the section since still has a card to correct).
+ */
+export async function frozenRoster(
+  { tx }: SchoolScope,
+  examId: string,
+  sectionId: string,
+): Promise<{ id: string; admissionNo: string; firstName: string; lastName: string; rollNo: number }[]> {
+  const { rows } = await tx.execute<{
+    id: string
+    admission_no: string
+    first_name: string
+    last_name: string | null
+    roll_no: number | null
+  }>(sql`
+    SELECT s.id, s.admission_no, s.first_name, s.last_name, (c.data #>> '{student,rollNo}')::int AS roll_no
+      FROM report_cards c JOIN students s ON s.school_id = c.school_id AND s.id = c.student_id
+     WHERE c.exam_id = ${examId} AND c.section_id = ${sectionId} AND c.is_current
+     ORDER BY roll_no NULLS LAST, s.first_name, s.id`)
+  return rows.map((r) => ({
+    id: r.id,
+    admissionNo: r.admission_no,
+    firstName: r.first_name,
+    lastName: r.last_name ?? '',
+    rollNo: r.roll_no ?? 0,
+  }))
 }
