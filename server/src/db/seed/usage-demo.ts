@@ -162,7 +162,11 @@ export async function seedUsageDemo(
   const { schoolId: pilotId } = await loadSchool(
     app,
     platform,
-    { ...pilot, school: { ...pilot.school, plan: 'monthly', monthlyPricePaise: 1_000_000 } },
+    // The address is made up (Prompt 32: an invoice needs the recipient's address).
+    {
+      ...pilot,
+      school: { ...pilot.school, plan: 'monthly', monthlyPricePaise: 1_000_000, address: '000 Placeholder Road' },
+    },
     { now },
   )
   // Its office administrator, as loaded (the loader normalises the phone), becomes the admin who signs the handover.
