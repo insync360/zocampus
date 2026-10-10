@@ -13,6 +13,7 @@ import { decideConcession, requestConcession } from '../../../fees/concessions'
 import { cancelReceipt, collectPayment } from '../../../fees/counter'
 import { runLateFees, writeLateFeeRule } from '../../../fees/late-fees'
 import { decideRefund, requestRefund } from '../../../fees/refunds'
+import { sendReminders } from '../../../fees/reminders'
 import { closeDay, recordDeposit } from '../../../fees/day-end'
 import { feeYear, writeStructureVersion } from '../../../fees/setup'
 import { uuidv7 } from '../../../lib/uuid'
@@ -157,5 +158,20 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       now,
     })
     await decideRefund(scope, { refundId: refund.id, decision: 'approved', actor, now })
+    // Prompt 20: a reminder run for every account with something overdue (fee_reminder_runs, fee_reminders).
+    const { rows: everyone } = await scope.tx.execute<{ student_id: string }>(sql`SELECT student_id FROM fee_accounts`)
+    const { run } = await sendReminders(
+      scope,
+      { enqueue: async () => uuidv7() },
+      {
+        studentIds: everyone.map((r) => r.student_id),
+        paid: false,
+        today: '2026-10-02',
+        now,
+        actor,
+        estimatedPaise: 0,
+      },
+    )
+    if (!run.accounts) throw new Error('leak fixture: no account was reminded')
   })
 }

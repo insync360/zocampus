@@ -40,6 +40,8 @@ export const SCHOOL_QUEUES = {
   'syllabus-nudge-push': idsOnly({ planId: z.uuid() }),
   // Messages (Prompt 23): push a new message's bell items to the other side's devices (src/threads/notify.ts).
   'message-push': idsOnly({ messageId: z.uuid() }),
+  // Fee reminders (Prompt 20): hand a run's paid messages and pushes to the gateway (src/fees/reminders.ts).
+  'fee-reminder-send': idsOnly({ runId: z.uuid() }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

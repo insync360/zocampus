@@ -1,4 +1,4 @@
-// Drizzle definitions of the tables migrations 0017, 0019 and 0022 create (Prompts 16–18): fee structures
+// Drizzle definitions of the tables migrations 0017, 0019, 0022 and 0025 create (Prompts 16–18 and 20): fee structures
 // (versioned), their heads and instalments, route fees and who rides, one-time heads, concession rules (versioned), fee
 // accounts and the append-only ledger, the counter's records, and concession requests, late-fee rules and refunds. The
 // migrations are the source of truth (constraints, RLS, grants, the triggers); these must match their columns. School
@@ -346,6 +346,35 @@ export const feeRefundDecisions = pgTable('fee_refund_decisions', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
+// ── Fee reminders (migration 0025, Prompt 20): who was reminded about which due on which day. Not money. ───────────
+
+export const feeReminderRuns = pgTable('fee_reminder_runs', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  sentOn: date('sent_on').notNull(),
+  paid: boolean('paid').notNull(),
+  batchId: uuid('batch_id').notNull(),
+  estimatedPaise: paise('estimated_paise').notNull(),
+  createdBy: uuid('created_by'),
+  createdByName: text('created_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+  dispatchedAt: timestamptz('dispatched_at'),
+  settledAt: timestamptz('settled_at'),
+})
+
+export const feeReminders = pgTable('fee_reminders', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  runId: uuid('run_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  /** The instalment's id, or 'brought_forward' or 'refund' (shared/fee-reports.ts dueKeyOf). */
+  dueKey: text('due_key').notNull(),
+  instalmentId: uuid('instalment_id'),
+  sentOn: date('sent_on').notNull(),
+  channel: text('channel', { enum: ['app', 'whatsapp', 'sms'] }).notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
 export const feesSchema = {
   feeStructures,
   feeHeads,
@@ -366,4 +395,6 @@ export const feesSchema = {
   lateFeeRules,
   feeRefunds,
   feeRefundDecisions,
+  feeReminderRuns,
+  feeReminders,
 }

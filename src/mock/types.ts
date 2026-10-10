@@ -930,13 +930,17 @@ export interface ChequeEntry {
   depositedOn?: ISODate
   clearedOn?: ISODate
   note?: string
+  /** API sessions (Prompt 20): the student as the register names them, so no student lookup is needed. */
+  studentName?: string
+  classLabel?: string
 }
 
 /** The latest fee reminder sent to a student's family. */
 export interface FeeReminder {
   studentId: string
   sentOn: ISODate
-  channel: 'whatsapp' | 'sms'
+  /** 'app' (API sessions, Prompt 20): in the app and by push only. */
+  channel: 'whatsapp' | 'sms' | 'app'
 }
 
 /** A closed counter day. Totals are computed from the payments. */

@@ -20,7 +20,8 @@ import type { ModuleKey } from './modules'
  * teacher thread, for the other side, in the bell and pushed. It names who wrote, never what they wrote.
  * notice.homework (Prompt 24, COM-8): new homework for the person's child's class (its title and subject are data).
  * notice.syllabusNudge (Prompt 24): the principal or the office asks a teacher to update a class-subject's syllabus
- * progress.
+ * progress. notice.feeReminder (Prompt 20, FEE-9): fees are overdue for the person's child: the child's first name
+ * and the amount overdue when it was sent, in the bell and pushed. Only ever written for the child's own guardians.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -29,6 +30,7 @@ export const NOTIFICATION_KEYS = [
   'notice.message',
   'notice.homework',
   'notice.syllabusNudge',
+  'notice.feeReminder',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -99,6 +101,11 @@ export function circularLink(circularId: string, forParent: boolean): string {
   return forParent
     ? `/parent/inbox?tab=circulars&id=${encodeURIComponent(circularId)}`
     : `/staff?circular=${encodeURIComponent(circularId)}`
+}
+
+/** Where a fee reminder opens: the parent's fees, on that child. */
+export function feeReminderLink(studentId: string): string {
+  return `/parent/fees?child=${encodeURIComponent(studentId)}`
 }
 
 /** Where an absent alert opens: the parent's attendance, on that child. */
@@ -180,6 +187,12 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Syllabus update', body: 'Please update syllabus progress for {class}' },
     hi: { title: 'पाठ्यक्रम अपडेट', body: 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें' },
     kn: { title: 'ಪಠ್ಯಕ್ರಮ ನವೀಕರಣ', body: 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}' },
+  },
+  // Prompt 20. The amount is written as the app writes money (₹18,400), the same in every language.
+  'notice.feeReminder': {
+    en: { title: 'Fee reminder', body: '{amount} of school fees is overdue for {name}' },
+    hi: { title: 'फ़ीस अनुस्मारक', body: '{name} की {amount} की स्कूल फ़ीस बकाया है' },
+    kn: { title: 'ಶುಲ್ಕ ಜ್ಞಾಪನೆ', body: 'ಶಾಲಾ ಶುಲ್ಕ {amount} ಬಾಕಿ ಇದೆ: {name}' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
   'notice.message': {

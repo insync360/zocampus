@@ -71,6 +71,7 @@ export default {
   'notice.syllabusNudge': 'Please update syllabus progress for {class}',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'New message from {name}',
+  'notice.feeReminder': '{amount} of school fees is overdue for {name}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

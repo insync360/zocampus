@@ -69,6 +69,7 @@ const kn: Translation<typeof en> = {
   'notice.syllabusNudge': 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'ಹೊಸ ಸಂದೇಶ: {name}',
+  'notice.feeReminder': 'ಶಾಲಾ ಶುಲ್ಕ {amount} ಬಾಕಿ ಇದೆ: {name}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

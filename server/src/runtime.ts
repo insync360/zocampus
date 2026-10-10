@@ -24,6 +24,7 @@ import { pushMessage } from './threads/notify'
 import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
 import { runLateFeeJob } from './fees/late-fee-job'
+import { dispatchReminders } from './fees/reminders'
 import { pushHomework, pushNudges } from './learning/notify'
 
 export interface RuntimeOptions {
@@ -157,6 +158,12 @@ export function createRuntime({
         queue: 'circular-resend',
         handle: async ({ schoolId, circularId, batchId }) =>
           dispatchResend(circularJobDeps(), schoolId, circularId as string, batchId as string),
+      },
+      // Fee reminders (Prompt 20): a run's paid messages and pushes, for the accounts that still owe.
+      {
+        queue: 'fee-reminder-send',
+        handle: async ({ schoolId, runId }) =>
+          dispatchReminders({ db, clock, log, gateway: messaging.gateway, config }, schoolId, runId as string),
       },
       // Messages (Prompt 23): a new message's bell items, pushed to the other side's devices.
       {

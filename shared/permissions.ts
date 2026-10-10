@@ -104,6 +104,12 @@ export const FIXED_ACTIONS = {
   // publishes them). A submitted paper is locked to everyone here; moderation and publishing are Prompt 26's.
   'academics.marks.enter': ['teacher', 'admin'],
   'academics.exams.manage': ['admin'],
+  // Fee reminders and exports (Prompt 20, FEE-9). The office, the accountant and the principal send reminders to
+  // families with fees overdue (through the message gateway: the school's channels, test mode and monthly cap) and
+  // take fee reports out of School OS as files (CSV, Tally XML; every export is audited). Both also need the school's
+  // Finance view, so switching Finance off for a role switches these off too.
+  'finance.remind': ['admin', 'principal', 'accountant'],
+  'finance.export': ['admin', 'principal', 'accountant'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -128,6 +134,8 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'communication.queries.manage': 'communication.edit',
   'academics.marks.enter': 'academics.edit',
   'academics.exams.manage': 'academics.edit',
+  'finance.remind': 'finance.view',
+  'finance.export': 'finance.view',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

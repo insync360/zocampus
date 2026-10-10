@@ -116,6 +116,9 @@ const KNOWN_SCHOOL_TABLES = [
   'late_fee_rules',
   'fee_refunds',
   'fee_refund_decisions',
+  // Prompt 20: fee reminders.
+  'fee_reminder_runs',
+  'fee_reminders',
 ]
 
 let db: TestDatabase
