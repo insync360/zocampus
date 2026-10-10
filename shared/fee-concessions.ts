@@ -158,6 +158,8 @@ export interface ApiLateFeeRun {
   accounts: number
   /** Why nothing was charged, when the rule says so. */
   skipped: 'no_rule' | 'inactive' | null
+  /** Accounts left alone because their ledger couldn't be read (they need looking at). */
+  unreadable?: number
 }
 
 // ── Refunds ──────────────────────────────────────────────────────────────────────────────────────────────────────────

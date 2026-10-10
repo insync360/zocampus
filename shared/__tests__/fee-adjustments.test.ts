@@ -194,6 +194,43 @@ describe('refunds in the ledger read back', () => {
   })
 })
 
+describe('a refund comes out of the payment it gives back', () => {
+  it('the father’s Term 1 payment refunded: the mother’s payment stands and pays the oldest due', () => {
+    const father = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-06-05', paymentId: 'pf' })
+    const mother = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-07-08', paymentId: 'pm' })
+    const refund = entry({ type: 'refund', amountPaise: r(10_000), effectiveOn: today, refundsPaymentId: 'pf' })
+    const reading = read([...terms(), father, mother, refund])
+    expect(reading.balancePaise).toBe(r(20_000))
+    expect(reading.instalments.map((i) => [i.name, i.remainingPaise, i.paidFrom])).toEqual([
+      ['Term 1', 0, [{ entryId: mother.id, amountPaise: r(10_000) }]],
+      ['Term 2', r(10_000), []],
+      ['Term 3', r(10_000), []],
+    ])
+  })
+
+  it('part of a payment refunded: its newest part (the advance) goes first, other payments are untouched', () => {
+    const first = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-06-05', paymentId: 'p1' })
+    const firstAdvance = entry({ type: 'payment', amountPaise: -r(2_000), effectiveOn: '2026-06-05', paymentId: 'p1' })
+    const later = entry({ type: 'payment', amountPaise: -r(3_000), effectiveOn: '2026-07-01', paymentId: 'p2' })
+    const refund = entry({ type: 'refund', amountPaise: r(2_000), effectiveOn: today, refundsPaymentId: 'p1' })
+    const reading = read([...terms(), first, firstAdvance, later, refund])
+    expect(reading.instalments[1]).toMatchObject({
+      name: 'Term 2',
+      paidPaise: r(3_000),
+      paidFrom: [{ entryId: later.id, amountPaise: r(3_000) }],
+    })
+    expect(reading.balancePaise).toBe(r(17_000))
+  })
+
+  it('a refund that names no payment (or more than its payment has left) takes the newest credit', () => {
+    const a = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-06-05', paymentId: 'pa' })
+    const b = entry({ type: 'payment', amountPaise: -r(10_000), effectiveOn: '2026-07-05', paymentId: 'pb' })
+    const refund = entry({ type: 'refund', amountPaise: r(12_000), effectiveOn: today, refundsPaymentId: 'pb' })
+    const reading = read([...terms(), a, b, refund])
+    expect(reading.instalments.map((i) => i.remainingPaise)).toEqual([r(2_000), r(10_000), r(10_000)])
+  })
+})
+
 describe('who paid an instalment', () => {
   it('two payments for one term: each one’s share, as the ledger reads it', () => {
     const father = entry({ type: 'payment', amountPaise: -r(6_000), effectiveOn: '2026-06-05' })
@@ -332,6 +369,20 @@ describe('lateFeeCharges: the daily rule', () => {
     const fromToday = { ...perDay, effectiveFrom: '2026-10-03' }
     expect(lateFeeCharges(fromToday, [term3], [], '2026-10-03', noHolidays).map((c) => c.period)).toEqual([
       '2026-10-03',
+    ])
+  })
+
+  it('an instalment opened again (a refund, a cancelled receipt) is late from the day after, never for the days it stood paid', () => {
+    const reopened = { ...term3, notBefore: '2026-10-02' }
+    expect(lateFeeCharges(perDay, [reopened], [], '2026-10-03', noHolidays).map((c) => c.period)).toEqual([
+      '2026-10-02',
+      '2026-10-03',
+    ])
+    const weekly = { ...perDay, per: 'week' as const }
+    // Weeks run from the first late day (23 Sep, 30 Sep, 7 Oct): the week of 30 Sep began before it was opened again.
+    expect(lateFeeCharges(weekly, [reopened], [], '2026-10-06', noHolidays)).toEqual([])
+    expect(lateFeeCharges(weekly, [reopened], [], '2026-10-07', noHolidays).map((c) => c.period)).toEqual([
+      '2026-10-07',
     ])
   })
 

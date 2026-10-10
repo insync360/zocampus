@@ -8,10 +8,12 @@
 // rule, src/fees/late-fee-job.ts; finance staff can run it for their school now, the same thing):
 //   1. one run per school at a time (an advisory lock);
 //   2. the rule's latest version this year (none, or off: nothing to do);
-//   3. the school's holidays (the one holiday list, 0008: attendance and the calendar read it too);
-//   4. every account's ledger read back as of today (allocateLedger), and the late fees it asks for
+//   3. the school's closed days: its holidays (the one holiday list, 0008: attendance and the calendar read it too) and
+//      Sundays;
+//   4. the account of every student still at the school, its ledger read back as of today (allocateLedger), and the late fees it asks for
 //      (shared/fee-adjustments.ts lateFeeCharges): only what is still owed today, never a holiday, never a period
-//      already charged (waived ones included), never past the cap;
+//      already charged (waived ones included), never past the cap, never for days before money was last taken back from
+//      the account (a refund, a cancelled receipt: an instalment that stood paid is late from the day after);
 //   5. the accounts that get one are locked (lockAccounts) and read again, so a payment taken meanwhile is counted, at
 //      most MAX_ACCOUNTS_PER_RUN of them per transaction (each holds an advisory lock until commit): the caller runs it
 //      again for the rest it found, a slice at a time, each in a new transaction (runLateFeesInChunks);
@@ -19,17 +21,17 @@
 //      last guard: a second run the same day, at the same moment or later, charges nothing. A change of rule (per day
 //      ↔ per week, other grace days) never charges days an earlier charge already covers.
 // The day is always the school's IST date from the injected clock.
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { lateFeeCharges, type ChargedLateFee, type LateFeeRuleTerms } from '@shared/fee-adjustments'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { addDays, lateFeeCharges, type ChargedLateFee, type LateFeeRuleTerms } from '@shared/fee-adjustments'
 import type { ApiLateFeeRule, ApiLateFeeRun, LateFeeRuleBody } from '@shared/fee-concessions'
 import { allocateLedger, FeeRuleError, rupeesOfPaise, type PlanInstalment } from '@shared/fee-ledger'
-import { auditLog } from '../db/core-schema'
+import { auditLog, students } from '../db/core-schema'
 import { feeAccounts, lateFeeRules, ledgerEntries } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { lockSeries } from '../people/common'
-import { ledgerLine, lockAccounts } from './accounts'
+import { ledgerLine, lockAccounts, paymentsOfRefunds } from './accounts'
 import type { FeeActor } from './setup'
 import { yearOrThrow } from './concessions'
 
@@ -116,12 +118,17 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** "23 Sep" */
 const dayMonth = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
 
-/** The school's holidays as a lookup (the one holiday list: holidays, 0008). */
+const isSunday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 0
+
+/**
+ * The days the school is closed, as a lookup: its holidays (the one holiday list: holidays, 0008) and Sundays (closed
+ * everywhere else too: messaging hours, PTMs, the timetable), when nobody could have paid at the counter.
+ */
 async function holidayLookup({ tx }: SchoolScope): Promise<(iso: string) => boolean> {
   const { rows } = await tx.execute<{ starts_on: string; ends_on: string }>(
     sql`SELECT starts_on::text AS starts_on, ends_on::text AS ends_on FROM holidays`,
   )
-  return (iso) => rows.some((h) => h.starts_on <= iso && iso <= h.ends_on)
+  return (iso) => isSunday(iso) || rows.some((h) => h.starts_on <= iso && iso <= h.ends_on)
 }
 
 type AccountRow = { id: string; structureId: string }
@@ -131,7 +138,7 @@ export const MAX_ACCOUNTS_PER_RUN = 200
 
 /** The late fees each account asks for today, from its ledger as it stands. */
 async function chargesFor(
-  { tx }: SchoolScope,
+  scope: SchoolScope,
   accounts: readonly AccountRow[],
   plans: ReadonlyMap<string, PlanInstalment[]>,
   terms: LateFeeRuleTerms,
@@ -140,6 +147,7 @@ async function chargesFor(
   daysOfRule: ReadonlyMap<string, number>,
 ) {
   if (!accounts.length) return []
+  const { tx } = scope
   const entries = await tx
     .select()
     .from(ledgerEntries)
@@ -157,12 +165,20 @@ async function chargesFor(
     if (list) list.push(e)
     else byAccount.set(e.accountId, [e])
   }
+  const line = ledgerLine(
+    entries.some((e) => e.refundId)
+      ? await paymentsOfRefunds(
+          scope,
+          accounts.map((a) => a.id),
+        )
+      : new Map<string, string>(),
+  )
   return accounts.flatMap((account) => {
     const mine = byAccount.get(account.id) ?? []
     const plan = plans.get(account.structureId) ?? []
     let reading
     try {
-      reading = allocateLedger(plan, mine.map(ledgerLine), today)
+      reading = allocateLedger(plan, mine.map(line), today)
     } catch (error) {
       // An account that can't be read is left alone (and reported) rather than stopping the school's run.
       if (error instanceof FeeRuleError) return [{ account, charges: [], unreadable: true }]
@@ -178,9 +194,20 @@ async function chargesFor(
         reversed: reversed.has(e.id),
         days: daysOfRule.get(e.lateFeeRuleId ?? '') ?? 1,
       }))
+    // Money taken back (a refund given, a receipt cancelled) may have opened again an instalment that stood paid: it is
+    // late from the day after, never for the days before (no backlog of back-dated late fees in one night).
+    let takenBackOn = ''
+    for (const e of mine) {
+      const takesBack =
+        (e.entryType === 'refund' && !reversed.has(e.id)) ||
+        (e.entryType === 'reversal' &&
+          (e.reversedEntryType === 'payment' || e.reversedEntryType === 'imported_payment'))
+      if (takesBack && e.effectiveOn > takenBackOn) takenBackOn = e.effectiveOn
+    }
+    const notBefore = takenBackOn ? addDays(takenBackOn, 1) : null
     const owed = reading.instalments
       .filter((i) => i.kind === 'instalment' && i.id !== null)
-      .map((i) => ({ id: i.id!, name: i.name, dueDate: i.dueDate, remainingPaise: i.remainingPaise }))
+      .map((i) => ({ id: i.id!, name: i.name, dueDate: i.dueDate, remainingPaise: i.remainingPaise, notBefore }))
     return [{ account, charges: lateFeeCharges(terms, owed, charged, today, isHoliday), unreadable: false }]
   })
 }
@@ -230,10 +257,12 @@ export async function runLateFees(
     .from(lateFeeRules)
     .where(eq(lateFeeRules.academicYearId, year.id))
   const daysOfRule = new Map(versions.map((v) => [v.id, v.per === 'week' ? 7 : 1]))
+  // Students still at the school: one who has left (withdrawn, graduated) gets no more late fees on what they owe.
   const accounts: AccountRow[] = await tx
     .select({ id: feeAccounts.id, structureId: feeAccounts.structureId })
     .from(feeAccounts)
-    .where(eq(feeAccounts.academicYearId, year.id))
+    .innerJoin(students, eq(students.id, feeAccounts.studentId))
+    .where(and(eq(feeAccounts.academicYearId, year.id), eq(students.status, 'active')))
   const { rows: planRows } = await tx.execute<{
     id: string
     structure_id: string

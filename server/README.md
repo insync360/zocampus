@@ -1104,9 +1104,11 @@ now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, th
   day it is made). The daily job `late-fees` (00:30 IST) asks `late_fee_schools()` (0022: SECURITY DEFINER, app_user,
   ids only) which schools have an active rule and works each in its own `withSchool`: one run per school at a time
   (an advisory lock), every account read back as of the school's IST date (the injected clock), the late fees
-  `lateFeeCharges` asks for (only on what is still owed today; never on a holiday, from the one holiday list, 0008;
-  never a period already in the ledger, waived ones included; never past the cap; a missed day is caught up, never
-  before the rule took effect), then the accounts that get one locked and read again, and one `late_fee` entry per
+  `lateFeeCharges` asks for (only on what is still owed today; never on a holiday, from the one holiday list, 0008,
+  nor on a Sunday; never a period already in the ledger, waived ones included; never past the cap; a missed day is
+  caught up, never before the rule took effect, and never for days before money was last taken back from the account
+  by a refund or a cancelled receipt, so an instalment that stood paid is late from the day after it was opened again,
+  with no back-dated backlog; only for students still at the school, never one withdrawn or graduated), then the accounts that get one locked and read again, and one `late_fee` entry per
   instalment and period, at most 200 accounts per transaction (each account lock is held until commit; the run goes
   on in a new transaction while accounts are left, `runLateFeesInChunks`). A unique key on (account, instalment,
   period) is the last guard: **run twice the same day, or at the same moment, it charges once.** A new period must also
@@ -1126,12 +1128,18 @@ now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, th
   by composite keys), with the amount, how it is handed back (cash, UPI, card, cheque, net banking) and why; never more
   than the receipt took, counting every refund on it that isn't rejected (checked under `lockAccounts`). Not against a
   cheque or DD receipt: it may still bounce (clearing isn't recorded yet), and a bounce cancels the receipt. Approved (once),
-  it is one `refund` entry (positive: what was handed back comes out of credit, newest first, or is owed again),
-  naming the refund. This is how cash, UPI or card money is handed back **after its day was closed** (a receipt can't
+  it is one `refund` entry (positive), naming the refund: what was handed back comes out of the payment it was paid
+  in (that payment's newest part first: the advance before the dues), so another guardian's payment still stands and
+  still pays the oldest due; a due that payment had paid is owed again. This is how cash, UPI or card money is handed back **after its day was closed** (a receipt can't
   be cancelled then), and how credit is paid back. A receipt with a refund waiting or given can't be cancelled, and a
-  cancelled receipt can't be refunded, so money is never returned twice. Nothing is deleted. Known limits (open
-  decisions): cash handed back isn't taken out of any day's counter totals (the refund form says so), and one person
-  holding Finance edit and approve (the default accountant) may ask for and approve the same refund or concession.
+  cancelled receipt can't be refunded, so money is never returned twice. Nothing is deleted. `GET /fees/refunds` lists
+  this year's and every refund still waiting, whatever its year. Known limits (open decisions): cash handed back isn't
+  taken out of any day's counter totals (the refund form says so); one person holding Finance edit and approve (the
+  default accountant) may ask for and approve the same refund or concession; and a concession rule's `approverRole` is
+  a label for the office, not a gate (anyone with Finance approve decides any rule's requests).
+- **What a family sees.** A parent reads their child's account and receipts (Prompts 16–17) without the office's side
+  of them: ledger notes (why a concession or refund was asked for) are blank, `guardians` and `payers` are empty, and a
+  receipt's refunds carry the amount, mode, days and status but not the reason, the note or who asked and decided.
 - **Two guardians paying parts of one instalment.** A payment may name one of the student's guardians as the payer
   (kept on `fee_payments` with the name as it was). The account shows each payer's share of each due (`paidBy`, from
   the credits that paid it as the ledger reads, oldest dues first) and each payer's total (`payers`).

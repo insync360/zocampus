@@ -18,7 +18,7 @@ import {
 } from '@shared/fee-ledger'
 import type { ApiAccountPayment, ApiFeeAccount, GenerateAccountsResult } from '@shared/fee-setup'
 import type { PaymentMode } from '@shared/types/fees'
-import { concessionRules, feeAccounts, ledgerEntries } from '../db/fees-schema'
+import { concessionRules, feeAccounts, feeRefunds, ledgerEntries } from '../db/fees-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
@@ -260,15 +260,33 @@ export async function accountLedger({ tx }: SchoolScope, accountId: string) {
   )
 }
 
-export const ledgerLine = (e: typeof ledgerEntries.$inferSelect): LedgerLine => ({
-  id: e.id,
-  type: e.entryType,
-  amountPaise: e.amountPaise,
-  instalmentId: e.instalmentId,
-  effectiveOn: e.effectiveOn,
-  reversesEntryId: e.reversesEntryId,
-  ruleId: e.concessionRuleId,
-})
+/** The payment each refund hands money back from (through its receipt), for these accounts' refunds. */
+export async function paymentsOfRefunds(
+  { tx }: SchoolScope,
+  accountIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (!accountIds.length) return new Map()
+  const rows = await tx
+    .select({ id: feeRefunds.id, paymentId: feeRefunds.paymentId })
+    .from(feeRefunds)
+    .where(inArray(feeRefunds.accountId, [...accountIds]))
+  return new Map(rows.map((r) => [r.id, r.paymentId]))
+}
+
+/** A ledger row as the money rules read it. `paymentOfRefund`: paymentsOfRefunds, so a refund names its payment. */
+export const ledgerLine =
+  (paymentOfRefund: ReadonlyMap<string, string>) =>
+  (e: typeof ledgerEntries.$inferSelect): LedgerLine => ({
+    id: e.id,
+    type: e.entryType,
+    amountPaise: e.amountPaise,
+    instalmentId: e.instalmentId,
+    effectiveOn: e.effectiveOn,
+    reversesEntryId: e.reversesEntryId,
+    ruleId: e.concessionRuleId,
+    paymentId: e.paymentId,
+    refundsPaymentId: e.refundId ? (paymentOfRefund.get(e.refundId) ?? null) : null,
+  })
 
 /** An account's plan, ledger and reading (what is paid and due, oldest dues first) as of a day. */
 export async function accountReading(
@@ -285,7 +303,10 @@ export async function accountReading(
   const structure = await structureById(scope, account.structureId, info.class_id, yearId)
   const plan = structure.instalments.map((p) => ({ id: p.id, seq: p.seq, name: p.name, dueDate: p.dueDate }))
   const entries = await accountLedger(scope, account.id)
-  const reading = allocateLedger(plan, entries.map(ledgerLine), today)
+  const line = ledgerLine(
+    entries.some((e) => e.refundId) ? await paymentsOfRefunds(scope, [account.id]) : new Map<string, string>(),
+  )
+  const reading = allocateLedger(plan, entries.map(line), today)
   return { info, structure, plan, entries, reading }
 }
 

@@ -531,7 +531,7 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
   const valid = !errors.amount && !errors.reference && !errors.bank
   // A mock session refuses more than is due: say so as it's typed. An API session holds the rest as credit.
   const overDue = amount > account.due && !takesCredit
-  const credit = takesCredit && amount > account.due ? amount - account.due : 0
+  const credit = takesCredit && amount > account.due ? (Math.round(amount * 100) - Math.round(account.due * 100)) / 100 : 0
   const chips: [string, number][] = next && nextAmount !== account.due ? [[next.name, nextAmount], ['Full due', account.due]] : [['Full due', account.due]]
 
   async function submit(e: FormEvent) {

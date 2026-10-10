@@ -93,11 +93,14 @@ export async function readRefund(scope: SchoolScope, id: string): Promise<ApiRef
   return refund ?? null
 }
 
-/** Refunds this year, waiting ones first (then the newest); only one status when asked. */
+/**
+ * Refunds this year, and every refund still waiting whatever its year (one asked for against last year's receipt must
+ * not drop out of the queue), waiting ones first (then the newest); only one status when asked.
+ */
 export async function listRefunds(scope: SchoolScope, status?: 'pending' | 'approved' | 'rejected') {
   const year = await yearOrThrow(scope)
   const filter = status === 'pending' ? sql`d.id IS NULL` : status ? sql`d.decision = ${status}` : sql`true`
-  return toRefunds(scope, await refundRows(scope, sql`a.academic_year_id = ${year.id} AND ${filter}`))
+  return toRefunds(scope, await refundRows(scope, sql`(a.academic_year_id = ${year.id} OR d.id IS NULL) AND ${filter}`))
 }
 
 /** A receipt as a refund needs it: its payment, account, amount, and whether it stands. */

@@ -30,6 +30,7 @@ import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
 import type { ApiReceipt } from '@shared/fee-counter'
 import { rupeesOfPaise } from '@shared/fee-ledger'
+import type { Principal } from '@shared/permissions'
 import {
   cancelBody,
   closingParam,
@@ -65,6 +66,18 @@ const receiptForAudit = (r: ApiReceipt) => ({
 })
 
 const RECEIPT_FIELDS = { balanceAfterPaise: 'fee_dues' } as const
+
+/**
+ * A receipt as a family reads it: its refunds' amounts, modes, days and status, not the office's reasons and notes or
+ * who asked and approved (Prompt 18).
+ */
+function forFamily(principal: Principal, receipt: ApiReceipt): ApiReceipt {
+  if (principal.scope === 'school') return receipt
+  return {
+    ...receipt,
+    refunds: receipt.refunds.map((f) => ({ ...f, reason: '', note: null, requestedByName: '', decidedByName: null })),
+  }
+}
 
 export function feeCounterRoutes() {
   const r = new Hono<AppEnv>()
@@ -122,7 +135,8 @@ export function feeCounterRoutes() {
       throw error
     })
     if (!receipt) throw new AppError('not_found', 'No such receipt.')
-    return c.json(hideFields(await principalOf(c), receipt, RECEIPT_FIELDS))
+    const principal = await principalOf(c)
+    return c.json(hideFields(principal, forFamily(principal, receipt), RECEIPT_FIELDS))
   })
 
   r.post(

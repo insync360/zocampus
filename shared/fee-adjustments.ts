@@ -73,6 +73,11 @@ export interface LateFeeInstalment {
   dueDate: string
   /** What is still owed on the instalment today (allocateLedger). */
   remainingPaise: number
+  /**
+   * No period before this day is charged: the day after money that had paid the account was last taken back (a refund,
+   * a cancelled receipt), so an instalment that stood paid is never charged for the days it was.
+   */
+  notBefore?: string | null
 }
 
 /** A late fee already in the ledger for an instalment and period (a waived one is reversed: never charged again). */
@@ -112,7 +117,9 @@ const MAX_LOOKBACK_DAYS = 366
  * before it is skipped whole, so the first weekly fee falls on a week's start); periods already in the ledger (waived
  * ones included) never again, so running twice on a day charges once, and a missed run catches up. Nor is any day an
  * earlier charge on the instalment already covered, so changing the rule (per day ↔ per week, other grace days) never
- * charges the same days twice: a new period must start after the last day already covered. The fees on
+ * charges the same days twice: a new period must start after the last day already covered. Nor any period before
+ * the instalment's `notBefore` (money taken back opened it again: it is late from then, not for the days it stood
+ * paid). The fees on
  * one instalment never add up to more than the cap (the last one trimmed to fit). A fixed fee is its amount; a
  * percentage is of what is still owed on the instalment today, to the paisa.
  */
@@ -130,6 +137,7 @@ export function lateFeeCharges(
     if (inst.remainingPaise <= 0) continue
     const firstLate = dayNumber(inst.dueDate) + rule.graceDays + 1
     if (firstLate > todayN) continue
+    const startN = inst.notBefore ? Math.max(fromN, dayNumber(inst.notBefore)) : fromN
     const mine = charged.filter((c) => c.instalmentId === inst.id)
     const done = new Set(mine.map((c) => c.period))
     // The last day an earlier charge (under any version of the rule, waived ones included) already covers.
@@ -148,13 +156,13 @@ export function lateFeeCharges(
       return true
     }
     if (rule.per === 'day') {
-      for (let d = Math.max(firstLate, fromN); d <= todayN; d++) {
+      for (let d = Math.max(firstLate, startN); d <= todayN; d++) {
         if (d <= coveredThrough || done.has(isoOfDay(d)) || isHoliday(isoOfDay(d))) continue
         if (!charge(d, d)) break
       }
     } else {
       for (let start = firstLate; start <= todayN; start += 7) {
-        if (start < fromN || start <= coveredThrough || done.has(isoOfDay(start))) continue
+        if (start < startN || start <= coveredThrough || done.has(isoOfDay(start))) continue
         let on = start
         while (on <= Math.min(start + 6, todayN) && isHoliday(isoOfDay(on))) on++
         if (on > Math.min(start + 6, todayN)) continue

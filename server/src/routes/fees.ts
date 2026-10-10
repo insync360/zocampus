@@ -234,6 +234,16 @@ export function feeRoutes() {
         readAccount(scope, studentId, await yearOrThrow(scope, year), clock.todayIST()),
       )
       if (!account) throw new AppError('not_found', 'This student has no fee account for that year.')
+      // A family reads its dues, payments and ledger, not the office's notes on them (why a concession or a refund was
+      // asked for), nor who else is a guardian or what each guardian paid (Prompt 18).
+      if (principal.scope !== 'school') {
+        return c.json({
+          ...account,
+          ledger: account.ledger.map((e) => ({ ...e, note: null })),
+          guardians: [],
+          payers: [],
+        })
+      }
       return c.json(account)
     },
   )

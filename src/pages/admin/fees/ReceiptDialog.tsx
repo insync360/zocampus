@@ -91,7 +91,9 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
   const canAskRefund = useCan('finance.edit') && source === 'api'
   const canDecideRefund = canCancel
   const standing = (payment?.refunds ?? []).filter((f) => f.status !== 'rejected')
-  const refundable = payment ? payment.amount - standing.reduce((t, f) => t + f.amount, 0) : 0
+  // In paise: rupee amounts with paise don't subtract exactly as floats.
+  const paise = (rupees: number) => Math.round(rupees * 100)
+  const refundable = payment ? (paise(payment.amount) - standing.reduce((t, f) => t + paise(f.amount), 0)) / 100 : 0
   const [refunding, setRefunding] = useState<{
     amount: string
     mode: RefundMode
@@ -106,7 +108,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
     ? ''
     : !refundAmount
       ? 'Enter the amount to hand back.'
-      : refundAmount > refundable
+      : paise(refundAmount) > paise(refundable)
         ? `Only ${formatINR(refundable)} of this receipt can still be refunded.`
         : refunding.reason.trim().length < CONCESSION_LIMITS.minReason
           ? `Give a reason of at least ${CONCESSION_LIMITS.minReason} characters.`

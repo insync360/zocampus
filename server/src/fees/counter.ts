@@ -22,7 +22,7 @@
 // Who paid (Prompt 18): a payment may name one of the student's guardians (checked here), kept on the payment with the
 // name as it was, so two guardians paying parts of one instalment each show on the account.
 import { and, eq, sql } from 'drizzle-orm'
-import { allocatePayment, FeeRuleError, paymentPartLabel, rupeesOfPaise } from '@shared/fee-ledger'
+import { allocatePayment, FeeRuleError, MAX_AMOUNT_PAISE, paymentPartLabel, rupeesOfPaise } from '@shared/fee-ledger'
 import {
   COUNTER_MODE_NEEDS,
   type ApiReceipt,
@@ -202,6 +202,10 @@ export async function collectPayment(
   const financialYear = academicYearOf(today)
   const number = await takeReceiptNumber(scope, financialYear)
 
+  // The receipt's balance after (a credit when the payment is more than is owed) has the ledger's bounds.
+  if (Math.abs(reading.balancePaise - input.amountPaise) > MAX_AMOUNT_PAISE) {
+    throw new AppError('bad_request', 'That would hold more credit than an account can.')
+  }
   const paymentId = uuidv7(input.now.getTime())
   const receiptId = uuidv7(input.now.getTime())
   await tx.insert(feePayments).values({

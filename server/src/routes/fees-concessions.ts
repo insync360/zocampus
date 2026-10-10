@@ -24,7 +24,7 @@
 // key on account, instalment and period charges each period once).
 import { Hono, type Context } from 'hono'
 import { rupeesOfPaise } from '@shared/fee-ledger'
-import type { ApiConcessionRequest, ApiLateFeeRule, ApiRefund } from '@shared/fee-concessions'
+import type { ApiConcessionRequest, ApiLateFeeRule, ApiLateFeeRun, ApiRefund } from '@shared/fee-concessions'
 import { audit, auditContextOf } from '../audit/audit'
 import { findUserById } from '../auth/users'
 import { decideConcession, readConcessions, requestConcession, setRuleActive } from '../fees/concessions'
@@ -236,7 +236,7 @@ export function feeConcessionRoutes() {
     const actor = await withSchoolFor(c, (scope) => actorOf(scope))
     // In chunks of accounts, each its own transaction (account locks are held until commit) with its own audit entry;
     // the answer is stored for a replay in a last one.
-    const { unreadable: _, ...run } = await runLateFeesInChunks(
+    const run: ApiLateFeeRun = await runLateFeesInChunks(
       (fn) => withSchoolFor(c, fn),
       { today: clock.todayIST(), actor, now: clock.now() },
       async (scope, chunk) => {

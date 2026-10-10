@@ -640,7 +640,14 @@ describe('the late-fee job: from the school’s rule, once per instalment and pe
   it('run twice the same day: exactly one charge per overdue instalment', async () => {
     // Overdue now: Bharat's Term 1 and Term 2, Dev's three terms (Asha and Chitra owe nothing).
     const first = await runNow()
-    expect(first).toEqual({ date: '2026-10-02', charged: 5, amountPaise: rupees(250), accounts: 2, skipped: null })
+    expect(first).toEqual({
+      date: '2026-10-02',
+      charged: 5,
+      amountPaise: rupees(250),
+      accounts: 2,
+      skipped: null,
+      unreadable: 0,
+    })
     const second = await runNow()
     expect(second).toMatchObject({ charged: 0, amountPaise: 0 })
     // The daily job itself, the same day: nothing more either.
@@ -901,6 +908,158 @@ describe('concurrent writers on one account', { timeout: 60_000 }, () => {
       await q<{ seq: string }>(`SELECT seq FROM fee_receipts WHERE school_id = $1 ORDER BY seq`, [p.h.a.id])
     ).map((r) => Number(r.seq))
     expect(seqs).toEqual(seqs.map((_, i) => i + 1))
+  })
+})
+
+describe('review guards, second pass', { timeout: 60_000 }, () => {
+  const refund = async (receiptId: string, amountPaise: number, reason: string) => {
+    const asked = await write<ApiRefund>('accountant', 'POST', '/fees/refunds', {
+      receiptId,
+      amountPaise,
+      mode: 'cash',
+      reason,
+    })
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+    return asked.body
+  }
+  const approve = async (id: string) => {
+    const r = await write<ApiRefund>('principal', 'POST', `/fees/refunds/${id}/decide`, { decision: 'approved' })
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+  }
+  const shares = (a: ApiFeeAccount, name: string) =>
+    a.instalments.flatMap((i) => i.paidBy.filter((x) => x.name === name)).reduce((sum, x) => sum + x.amountPaise, 0)
+
+  it('a refund comes out of the payment it gives back: the other guardian’s payment still stands', async () => {
+    at('2026-10-13')
+    const before = await account(students.bharat)
+    const [g1, g2] = before.guardians
+    expect(g2).toBeDefined()
+    expect(before.balancePaise).toBeGreaterThan(rupees(1_000))
+    const fathers = await collect({
+      studentId: students.bharat,
+      amountPaise: rupees(700),
+      mode: 'cash',
+      payerGuardianId: g1!.id,
+    })
+    await collect({ studentId: students.bharat, amountPaise: rupees(300), mode: 'cash', payerGuardianId: g2!.id })
+    const asked = await refund(fathers.id, rupees(700), 'Paid twice by mistake')
+    await approve(asked.id)
+    const after = await account(students.bharat)
+    // The whole of the first payment is gone; the second (the newest credit) still pays ₹300 of what is owed.
+    expect(shares(after, g1!.name)).toBe(shares(before, g1!.name))
+    expect(shares(after, g2!.name)).toBe(shares(before, g2!.name) + rupees(300))
+    expect(after.balancePaise).toBe(before.balancePaise - rupees(300))
+    expect(after.balancePaise).toBe(await ledgerSum(students.bharat))
+  })
+
+  it('a family reads its account and receipts without the office’s notes, the guardians or who paid what', async () => {
+    const child = (
+      await q<{ student_id: string }>(
+        `SELECT sg.student_id FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+          WHERE g.school_id = $1 AND g.phone = $2 LIMIT 1`,
+        [p.h.a.id, p.h.phoneA],
+      )
+    )[0]!.student_id
+    const receipt = await collect({ studentId: child, amountPaise: rupees(500), mode: 'cash' })
+    await refund(receipt.id, rupees(100), 'Office reason: counted wrongly')
+    const office = await account(child)
+    expect(office.guardians.length).toBeGreaterThan(0)
+    const officeReceipt = (await (await as('accountant')).get<ApiReceipt>(`/api/v1/fees/receipts/${receipt.id}`)).body
+    expect(officeReceipt.refunds[0]).toMatchObject({ reason: 'Office reason: counted wrongly', status: 'pending' })
+    expect(officeReceipt.refunds[0]!.requestedByName).not.toBe('')
+
+    const parent = await p.asParent()
+    const mine = await parent.get<ApiFeeAccount>(`/api/v1/fees/accounts/${child}`)
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+    expect(mine.body.balancePaise).toBe(office.balancePaise)
+    expect(mine.body.ledger.length).toBe(office.ledger.length)
+    expect(mine.body.ledger.every((e) => e.note === null)).toBe(true)
+    expect(mine.body.guardians).toEqual([])
+    expect(mine.body.payers).toEqual([])
+    const shown = await parent.get<ApiReceipt>(`/api/v1/fees/receipts/${receipt.id}`)
+    expect(shown.status).toBe(200)
+    expect(shown.body.refunds).toEqual([
+      expect.objectContaining({
+        amountPaise: rupees(100),
+        status: 'pending',
+        reason: '',
+        note: null,
+        requestedByName: '',
+        decidedByName: null,
+      }),
+    ])
+    // And none of the writes or the office's lists.
+    for (const [method, path, body] of [
+      [
+        'POST',
+        '/api/v1/fees/refunds',
+        { receiptId: receipt.id, amountPaise: 100, mode: 'cash', reason: 'Give it back' },
+      ],
+      ['POST', `/api/v1/fees/refunds/${officeReceipt.refunds[0]!.id}/decide`, { decision: 'approved' }],
+      ['POST', '/api/v1/fees/concessions/requests', { studentId: child, ruleKey: 'merit', reason: 'Please' }],
+      ['POST', '/api/v1/fees/late-fees/run', {}],
+    ] as const) {
+      expect((await parent.request(method, path, body, key())).status, path).toBe(403)
+    }
+    expect((await parent.get('/api/v1/fees/refunds')).status).toBe(403)
+    expect((await parent.get('/api/v1/fees/concessions')).status).toBe(403)
+    expect((await parent.get('/api/v1/fees/late-fee-rule')).status).toBe(403)
+  })
+
+  it('late fees: an instalment opened again by a refund is late from the day after, not for the days it stood paid', async () => {
+    // Monday 12 Oct was the concurrency test's day; today is Tuesday 13 Oct. Dev pays everything he owes.
+    const owed = (await account(students.dev)).balancePaise
+    expect(owed).toBeGreaterThan(rupees(2_000))
+    const receipt = await collect({ studentId: students.dev, amountPaise: owed, mode: 'cash' })
+    const current = (await (await as('accountant')).get<ApiLateFeeRule>('/api/v1/fees/late-fee-rule')).body
+    const on = await write<ApiLateFeeRule>('accountant', 'PUT', '/fees/late-fee-rule', {
+      baseVersion: current.version,
+      kind: 'fixed',
+      amountPaise: rupees(50),
+      per: 'day',
+      graceDays: 7,
+      capPaise: rupees(5_000),
+      active: true,
+    })
+    expect(on.body).toMatchObject({ active: true, effectiveFrom: '2026-10-13' })
+    await runNow()
+    const since = async () => (await lateFees(students.dev)).filter((f) => f.period >= '2026-10-13')
+    expect(await since()).toEqual([])
+
+    at('2026-10-15')
+    const asked = await refund(receipt.id, rupees(2_000), 'Paid twice by mistake')
+    await approve(asked.id)
+    expect(terms(await account(students.dev)).some(([, , remaining]) => Number(remaining) > 0)).toBe(true)
+    // The same night: nothing for 13, 14 or 15 Oct, when the instalment stood paid.
+    await runNow()
+    expect(await since()).toEqual([])
+    at('2026-10-16')
+    await runNow()
+    const charged = await since()
+    expect(charged.length).toBeGreaterThan(0)
+    expect(charged.every((f) => f.period === '2026-10-16' && f.amount === rupees(50))).toBe(true)
+    expect((await account(students.dev)).balancePaise).toBe(await ledgerSum(students.dev))
+  })
+
+  it('late fees: none on a Sunday, and none for a student who has left', async () => {
+    at('2026-10-17')
+    await q(`UPDATE students SET status = 'withdrawn' WHERE id = $1`, [students.dev])
+    await runNow()
+    expect((await lateFees(students.dev)).some((f) => f.period === '2026-10-17')).toBe(false)
+    await q(`UPDATE students SET status = 'active' WHERE id = $1`, [students.dev])
+    // Sunday 18 Oct: the school is closed (a run that day only catches up Saturday, missed while he was marked as left).
+    at('2026-10-18')
+    await runNow()
+    at('2026-10-19')
+    await runNow()
+    const periods = (await lateFees(students.dev)).map((f) => f.period)
+    expect(periods).toContain('2026-10-17')
+    expect(periods).toContain('2026-10-19')
+    expect(
+      await q(
+        `SELECT count(*)::int AS n FROM ledger_entries WHERE entry_type = 'late_fee' AND late_fee_period = '2026-10-18'`,
+      ),
+    ).toEqual([{ n: 0 }])
   })
 })
 

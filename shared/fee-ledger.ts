@@ -275,6 +275,10 @@ export interface LedgerLine {
   effectiveOn: string
   reversesEntryId: string | null
   ruleId?: string | null
+  /** A payment entry: the payment it is part of. */
+  paymentId?: string | null
+  /** A refund entry: the payment (through its receipt) the money is handed back from. */
+  refundsPaymentId?: string | null
 }
 
 /**
@@ -336,8 +340,8 @@ export function ledgerBalance(entries: readonly Pick<LedgerLine, 'amountPaise'>[
  * a positive opening balance is a due of its own ("Brought forward", due on its date), the oldest; an instalment's late
  * fees are one due of their own ("Term 3 late fee", from the first one's day); payments and advances are credits,
  * applied to the dues in due-date order (FEE-2: oldest dues first), each due recording the day of the credit that
- * completed it. A refund (money handed back) takes credit back, the newest first: an advance refunded is gone, and a
- * payment refunded leaves its due open again. Credit left after every due is the advance: a later charge (a late fee)
+ * completed it. A refund (money handed back) takes credit back, from the payment it names (its newest part first), then
+ * the newest credit: an advance refunded is gone, and a payment refunded leaves a due open again. Credit left after every due is the advance: a later charge (a late fee)
  * uses it up when the ledger is next read (FEE-7). Throws when the ledger can't be read (a reversal of an entry that
  * isn't there, an entry for an instalment outside the plan) and when its figures don't add up to the sum of the
  * ledger.
@@ -371,7 +375,7 @@ export function allocateLedger(
   type Due = { id: string | null; kind: DueKind; seq: number; name: string; dueDate: string; amount: number }
   // `order`: where the entry is in the ledger (the order entries went in), so two credits of one day apply in the order
   // they were made.
-  type Credit = { on: string; amount: number; key: string; order: number }
+  type Credit = { on: string; amount: number; key: string; order: number; paymentId?: string | null }
   const position = new Map(entries.map((e, i) => [e.id, i]))
   const dues: Due[] = []
   const credits: Credit[] = []
@@ -379,6 +383,7 @@ export function allocateLedger(
   let opening = 0
   let refunded = 0
   let lastRefundOn = ''
+  const refunds: { amount: number; paymentId: string | null }[] = []
   for (const e of live) {
     if (e.type === 'charge' || e.type === 'concession') {
       if (!e.instalmentId || !buckets.has(e.instalmentId)) {
@@ -405,7 +410,13 @@ export function allocateLedger(
       // A payment is a credit like any other: whatever instalment it was taken for, the money goes to the oldest dues
       // first, so cancelling an earlier receipt moves a later payment back onto the older due (FEE-2).
       if (e.amountPaise >= 0) throw new FeeRuleError('A payment must reduce what is owed.')
-      credits.push({ on: e.effectiveOn, amount: -e.amountPaise, key: e.id, order: position.get(e.id)! })
+      credits.push({
+        on: e.effectiveOn,
+        amount: -e.amountPaise,
+        key: e.id,
+        order: position.get(e.id)!,
+        paymentId: e.paymentId ?? null,
+      })
     } else if (e.type === 'late_fee') {
       // The late fees on one instalment are one due of their own, from the first one's day.
       if (!e.instalmentId || !planOf.has(e.instalmentId)) {
@@ -421,6 +432,7 @@ export function allocateLedger(
       // Money handed back takes back credit (below).
       if (e.amountPaise <= 0) throw new FeeRuleError('A refund must add to what is owed.')
       refunded += e.amountPaise
+      refunds.push({ amount: e.amountPaise, paymentId: e.refundsPaymentId ?? null })
       if (e.effectiveOn > lastRefundOn) lastRefundOn = e.effectiveOn
     } else {
       throw new FeeRuleError(`The ledger has an entry of an unknown type: ${String(e.type)}.`)
@@ -456,9 +468,21 @@ export function allocateLedger(
   }
 
   credits.sort((a, b) => a.on.localeCompare(b.on) || a.order - b.order || a.key.localeCompare(b.key))
-  // A refund gives back money the family paid: it comes out of the credits, the newest first. More than every credit
-  // (it can't happen through the API: a refund is never more than its receipt) is owed again, as a due of its own.
-  let toTakeBack = refunded
+  // A refund gives back money the family paid. It comes out of the payment it names (through its receipt), that
+  // payment's newest part first (the advance before the dues), so another payer's payment stands; whatever is left
+  // (a refund that names no payment) comes out of the credits, the newest first. More than every credit (it can't
+  // happen through the API: a refund is never more than its receipt) is owed again, as a due of its own.
+  let toTakeBack = 0
+  for (const refund of refunds) {
+    let rest = refund.amount
+    for (let i = credits.length - 1; i >= 0 && rest > 0 && refund.paymentId; i--) {
+      if (credits[i]!.paymentId !== refund.paymentId) continue
+      const take = Math.min(credits[i]!.amount, rest)
+      credits[i]!.amount -= take
+      rest -= take
+    }
+    toTakeBack += rest
+  }
   for (let i = credits.length - 1; i >= 0 && toTakeBack > 0; i--) {
     const take = Math.min(credits[i]!.amount, toTakeBack)
     credits[i]!.amount -= take
