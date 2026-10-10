@@ -26,6 +26,7 @@ const kn: Translation<typeof en> = {
   'pill.moderatedCell': 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಮಾಡರೇಟ್ ಮಾಡಿದೆ',
   'pill.awaitingHod': 'ಸಲ್ಲಿಸಲಾಗಿದೆ · HOD ಗಾಗಿ ಕಾಯುತ್ತಿದೆ',
   'pill.inModeration': 'ಮಾಡರೇಶನ್‌ನಲ್ಲಿದೆ',
+  'pill.notOpen': 'ಅಂಕ ನಮೂದು ತೆರೆದಿಲ್ಲ',
   'pill.unsaved': 'ಉಳಿಸದ ಬದಲಾವಣೆಗಳು',
   'pill.notSubmitted': 'ಸಲ್ಲಿಸಿಲ್ಲ',
   'action.import': 'Excel ನಿಂದ ಆಮದು ಮಾಡಿ',
@@ -38,6 +39,7 @@ const kn: Translation<typeof en> = {
   'lock.approvedBy': '{name} ಅವರು {when} ಸಲ್ಲಿಸಿದ್ದಾರೆ, {approver} ಅನುಮೋದಿಸಿದ್ದಾರೆ. ಅಂಕಗಳು ಲಾಕ್ ಆಗಿಯೇ ಇರುತ್ತವೆ.',
   'lock.submittedBy': '{name} ಅವರು {when} ಸಲ್ಲಿಸಿದ್ದಾರೆ. HOD ಮಾಡರೇಟ್ ಮಾಡುವವರೆಗೆ ಅಂಕಗಳು ಲಾಕ್ ಆಗಿವೆ.',
   'lock.inModeration': 'ಈ ಪರೀಕ್ಷೆ ಮಾಡರೇಶನ್‌ನಲ್ಲಿದೆ. ಅಂಕಗಳು ಓದಲು ಮಾತ್ರ.',
+  'lock.notOpen': 'ಈ ಪರೀಕ್ಷೆಯ ಅಂಕ ನಮೂದು ಇನ್ನೂ ತೆರೆದಿಲ್ಲ. ಪರೀಕ್ಷಾ ವಿಭಾಗ ಅದನ್ನು ತೆರೆಯುತ್ತದೆ.',
   'lock.theExamCell': 'ಪರೀಕ್ಷಾ ವಿಭಾಗ',
   'lock.theTeacher': 'ಶಿಕ್ಷಕರು',
   'lock.thePrincipal': 'ಪ್ರಾಂಶುಪಾಲರು',
@@ -77,6 +79,8 @@ const kn: Translation<typeof en> = {
   'toast.fixFirst': { one: 'ಮೊದಲು {count} ಅಂಕ ಸರಿಪಡಿಸಿ', other: 'ಮೊದಲು {count} ಅಂಕಗಳನ್ನು ಸರಿಪಡಿಸಿ' },
   'toast.fixFirstDesc': 'ಅಂಕಗಳು 0 ಮತ್ತು {max} ನಡುವೆ ಇರಬೇಕು.',
   'toast.draftSaved': 'ಕರಡು ಉಳಿಸಲಾಗಿದೆ',
+  'toast.submitFailed': 'ಅಂಕಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಲಿಲ್ಲ',
+  'toast.saveFailed': 'ಅಂಕಗಳನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ',
   'toast.draftSavedDesc': '{label} · {total} ರಲ್ಲಿ {entered} ನಮೂದು',
   'toast.submitted': 'ಅಂಕಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿದೆ',
   'toast.submittedDesc': '{exam} · {label} · ಮಾಡರೇಶನ್‌ಗಾಗಿ HOD ಗೆ ಕಳುಹಿಸಲಾಗಿದೆ',
@@ -103,6 +107,7 @@ const kn: Translation<typeof en> = {
   'import.drop': 'ನಿಮ್ಮ Excel ಫೈಲ್ ಅನ್ನು ಇಲ್ಲಿ ಬಿಡಿ',
   'import.browse': 'ಅಥವಾ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ · .xlsx ಅಥವಾ .csv',
   'import.templateToast': 'ಟೆಂಪ್ಲೇಟ್ ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ',
+  'import.readFailed': 'ಫೈಲ್ ಓದಲಾಗಲಿಲ್ಲ',
   'import.templateDesc': 'Marks-template.xlsx · ರೋಲ್, ಹೆಸರು, ಅಂಕಗಳು',
   'import.template': 'ಟೆಂಪ್ಲೇಟ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ',
   'import.problemsAria': 'ಸರಿಪಡಿಸಬೇಕಾದ ಸಾಲುಗಳು',
@@ -114,6 +119,9 @@ const kn: Translation<typeof en> = {
   'import.pillReady': 'ಸಿದ್ಧ',
   'import.error.overMax': 'ಅಂಕ {marks} ಗರಿಷ್ಠ {max} ಮೀರಿದೆ',
   'import.error.notFound': 'ರೋಲ್ {roll} ಸಿಗಲಿಲ್ಲ',
+  'import.error.duplicate': 'ರೋಲ್ {roll} ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಬಾರಿ ಇದೆ',
+  'import.error.blank': 'ರೋಲ್ {roll} ಗೆ ಅಂಕಗಳಿಲ್ಲ',
+  'import.error.notAMark': '{value} 0 ರಿಂದ {max} ವರೆಗಿನ ಅಂಕವಲ್ಲ',
 }
 
 export default kn

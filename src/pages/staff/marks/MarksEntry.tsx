@@ -18,7 +18,11 @@ import {
   type MarksImportRow,
   type Student,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { isPaperLocked, useExamsActions } from '@/data/exams/actions'
+import { cachedExamsToday, cachedPaper } from '@/data/exams/read'
+import { isApiSource } from '@/data/source'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Avatar, DataTable, EmptyState, PageHeader, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -49,27 +53,49 @@ interface MarksEntryProps {
 export function MarksEntry({ exam, exams, classSubject, options, teacherId, onExamChange, onClassChange }: MarksEntryProps) {
   const t = useT('marks')
   const c = useT('common')
-  const saveMarks = useDataStore((s) => s.saveMarks)
-  const submitMarks = useDataStore((s) => s.submitMarks)
+  // Prompt 25: in an API session these save through the API (the server checks every mark and locks the paper on submit).
+  const { saveMarks, submitMarks } = useExamsActions()
   const tableRef = useRef<HTMLDivElement>(null)
 
   const { sectionId, subjectId } = classSubject
   const label = labelOf(classSubject)
-  const paper = exam.subjects.find((s) => s.subjectId === subjectId)
+  // In an API session the class-subject must have a paper of its own in this exam (another class's doesn't count).
+  const paper = isApiSource() && !cachedPaper(exam.id, sectionId, subjectId) ? undefined : exam.subjects.find((s) => s.subjectId === subjectId)
   const max = paper?.maxMarks ?? 0
   const stored = getMarks(exam.id, sectionId, subjectId)
   const roster = stored.map((m) => m.student)
   const submission = getMarkSubmission(exam.id, sectionId, subjectId)
   const publishedOn = getExamPublishedOn(exam.id)
   const published = exam.status === 'published'
-  const locked = published || exam.status === 'moderation' || Boolean(submission)
+  // A draft exam doesn't take marks until the exam cell opens marks entry (the server refuses them too).
+  const notOpen = exam.status === 'draft'
+  const locked = published || exam.status === 'moderation' || notOpen || Boolean(submission)
 
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(stored.map((m) => [m.studentId, m.marks == null ? '' : String(m.marks)])))
-  const [absent, setAbsent] = useState<Record<string, boolean>>(() => Object.fromEntries(stored.map((m) => [m.studentId, m.absent])))
+  // The table shows the saved marks with this screen's unsaved edits over them: only the rows the teacher touched are
+  // held here, so marks saved elsewhere (another device, the exam cell) show through, and a save sends only her changes.
+  const [edits, setEdits] = useState<{ values: Record<string, string>; absent: Record<string, boolean> }>({ values: {}, absent: {} })
+  const savedValues = Object.fromEntries(stored.map((m) => [m.studentId, m.marks == null ? '' : String(m.marks)]))
+  const savedAbsent = Object.fromEntries(stored.map((m) => [m.studentId, m.absent]))
+  // A locked paper shows what is saved, never an edit that didn't reach the server.
+  const values: Record<string, string> = locked ? savedValues : { ...savedValues, ...edits.values }
+  const absent: Record<string, boolean> = locked ? savedAbsent : { ...savedAbsent, ...edits.absent }
   const [dirty, setDirty] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importRun, setImportRun] = useState(0)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  // One key per set of marks: a retry after a lost answer is the same submit; any edit makes it a new one.
+  const [submitKey, setSubmitKey] = useState(newIdempotencyKey)
+  // The edits as of the latest event (a save's answer arrives later than the render that sent it).
+  const editsNow = useRef(edits)
+  function edit(valuePatch: Record<string, string>, absentPatch: Record<string, boolean>) {
+    const p = editsNow.current
+    const next = { values: { ...p.values, ...valuePatch }, absent: { ...p.absent, ...absentPatch } }
+    editsNow.current = next
+    setEdits(next)
+    setSubmitKey(newIdempotencyKey())
+    setDirty(true)
+  }
 
   const parsed = (id: string): ParsedMark => (absent[id] ? { state: 'empty' } : parseMark(values[id] ?? '', max))
   const indexOf = new Map(roster.map((s, i) => [s.id, i]))
@@ -87,14 +113,11 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
 
   // ── Editing ──
   function setValue(id: string, v: string) {
-    setValues((p) => ({ ...p, [id]: v }))
-    setDirty(true)
+    edit({ [id]: v }, {})
   }
 
   function setAbsentFor(id: string, on: boolean) {
-    setAbsent((p) => ({ ...p, [id]: on }))
-    if (on) setValues((p) => ({ ...p, [id]: '' }))
-    setDirty(true)
+    edit(on ? { [id]: '' } : {}, { [id]: on })
   }
 
   /** Focuses the nearest enabled marks input from `from` in direction `dir`. */
@@ -128,9 +151,10 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     if (cells.length <= 1) return
     e.preventDefault()
     const targets = roster.slice(index, index + cells.length)
-    setValues((p) => ({ ...p, ...Object.fromEntries(targets.map((s, i) => [s.id, ABSENT_TEXT.test(cells[i]) ? '' : cells[i]])) }))
-    setAbsent((p) => ({ ...p, ...Object.fromEntries(targets.map((s, i) => [s.id, ABSENT_TEXT.test(cells[i])])) }))
-    setDirty(true)
+    edit(
+      Object.fromEntries(targets.map((s, i) => [s.id, ABSENT_TEXT.test(cells[i]) ? '' : cells[i]])),
+      Object.fromEntries(targets.map((s, i) => [s.id, ABSENT_TEXT.test(cells[i])])),
+    )
     const extra = cells.length - targets.length
     const range = t('toast.pastedRange', { from: targets[0].rollNo, to: targets[targets.length - 1].rollNo })
     toast.info(t('toast.pasted', { count: targets.length }), {
@@ -145,6 +169,34 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
       return { examId: exam.id, studentId: s.id, subjectId, marks: p.state === 'ok' ? p.value : null, absent: Boolean(absent[s.id]) }
     })
 
+  /**
+   * The rows a save or a submit sends. In an API session only the rows that differ from what is saved (the server
+   * keeps every other row as it is, so nothing saved elsewhere is overwritten or cleared); the mock store takes all.
+   */
+  function rowsToSend(): Mark[] {
+    const all = toMarks()
+    if (!isApiSource()) return all
+    const was = new Map(stored.map((m) => [m.studentId, m]))
+    return all.filter((m) => {
+      const before = was.get(m.studentId)
+      return !before || before.marks !== m.marks || before.absent !== m.absent
+    })
+  }
+
+  /**
+   * After a save or a submit the saved marks are the screen's: drop the edits that were sent. A row the teacher
+   * changed while the save was on its way (`sent` is what the screen held when it left) stays, still unsaved.
+   */
+  function afterSaved(sent: typeof edits) {
+    const now = editsNow.current
+    const keep = <T,>(current: Record<string, T>, was: Record<string, T>) =>
+      Object.fromEntries(Object.entries(current).filter(([id, v]) => !(id in was) || was[id] !== v))
+    const next = { values: keep(now.values, sent.values), absent: keep(now.absent, sent.absent) }
+    editsNow.current = next
+    setEdits(next)
+    setDirty(Object.keys(next.values).length + Object.keys(next.absent).length > 0)
+  }
+
   function blockOnErrors() {
     if (!errorIds.length) return false
     toast.error(t('toast.fixFirst', { count: errorIds.length }), { description: t('toast.fixFirstDesc', { max }) })
@@ -152,26 +204,46 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     return true
   }
 
-  function saveDraft() {
-    if (blockOnErrors()) return
-    saveMarks(toMarks())
-    setDirty(false)
-    toast.success(t('toast.draftSaved'), { description: t('toast.draftSavedDesc', { label, entered, total: roster.length }) })
+  async function saveDraft() {
+    if (saving || blockOnErrors()) return
+    setSaving(true)
+    try {
+      const sent = editsNow.current
+      await saveMarks({ examId: exam.id, sectionId, subjectId, marks: rowsToSend() })
+      afterSaved(sent)
+      toast.success(t('toast.draftSaved'), { description: t('toast.draftSavedDesc', { label, entered, total: roster.length }) })
+    } catch (error) {
+      toast.error(t('toast.saveFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function confirmSubmit() {
-    if (blockOnErrors() || !complete) return
-    submitMarks({ examId: exam.id, sectionId, subjectId, by: teacherId, marks: toMarks() })
-    setConfirmOpen(false)
-    setDirty(false)
-    toast.success(t('toast.submitted'), { description: t('toast.submittedDesc', { exam: exam.name, label }) })
+  async function confirmSubmit() {
+    if (saving || blockOnErrors() || !complete) return
+    setSaving(true)
+    try {
+      const sent = editsNow.current
+      await submitMarks({ examId: exam.id, sectionId, subjectId, by: teacherId, marks: rowsToSend() }, { idempotencyKey: submitKey })
+      setConfirmOpen(false)
+      afterSaved(sent)
+      toast.success(t('toast.submitted'), { description: t('toast.submittedDesc', { exam: exam.name, label }) })
+    } catch (error) {
+      // Locked meanwhile (submitted from another device, or by the exam cell): the screen reloads it locked.
+      if (isPaperLocked(error)) setConfirmOpen(false)
+      toast.error(t('toast.submitFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   function importRows(rows: MarksImportRow[]) {
     const valid = rows.filter((r): r is MarksImportRow & { studentId: string } => !r.error && Boolean(r.studentId))
-    setValues((p) => ({ ...p, ...Object.fromEntries(valid.map((r) => [r.studentId, String(r.marks)])) }))
-    setAbsent((p) => ({ ...p, ...Object.fromEntries(valid.map((r) => [r.studentId, false])) }))
-    setDirty(true)
+    // "AB" in an API session's sheet marks the student absent.
+    edit(
+      Object.fromEntries(valid.map((r) => [r.studentId, r.absent ? '' : String(r.marks)])),
+      Object.fromEntries(valid.map((r) => [r.studentId, Boolean(r.absent)])),
+    )
     const skipped = rows.length - valid.length
     const filled = t('toast.importedDesc', { count: valid.length })
     toast.success(t('toast.imported'), { description: skipped ? `${filled} · ${t('toast.importedSkipped', { count: skipped })}` : filled })
@@ -245,6 +317,8 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     </StatusPill>
   ) : exam.status === 'moderation' ? (
     <StatusPill variant="warn">{t('pill.inModeration')}</StatusPill>
+  ) : notOpen ? (
+    <StatusPill>{t('pill.notOpen')}</StatusPill>
   ) : (
     <StatusPill>{dirty ? t('pill.unsaved') : t('pill.notSubmitted')}</StatusPill>
   )
@@ -264,18 +338,26 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
         <FileSpreadsheet />
         {t('action.import')}
       </Button>
-      <Button variant="outline" onClick={saveDraft}>
+      <Button variant="outline" onClick={saveDraft} disabled={saving}>
         <Save />
         {t('action.saveDraft')}
       </Button>
-      <Button disabled={!complete} onClick={() => !blockOnErrors() && setConfirmOpen(true)} aria-describedby="marks-progress-note">
+      <Button
+        disabled={!complete || saving}
+        onClick={() => {
+          if (blockOnErrors()) return
+          setConfirmOpen(true)
+        }}
+        aria-describedby="marks-progress-note"
+      >
         <Send />
         {t('action.submit')}
       </Button>
     </>
   )
 
-  const when = submission ? formatDateTime(submission.at, TODAY_ISO) : ''
+  // The school's day (the API's in a real session) for "Today, 1:10 PM".
+  const when = submission ? formatDateTime(submission.at, (isApiSource() ? cachedExamsToday() : null) || TODAY_ISO) : ''
   const lockNote = published
     ? publishedOn
       ? t('lock.publishedOn', { date: formatDate(parseISODate(publishedOn)) })
@@ -292,7 +374,9 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
         : t('lock.submittedBy', { name: getStaff(submission.by)?.name ?? t('lock.theTeacher'), when })
       : exam.status === 'moderation'
         ? t('lock.inModeration')
-        : undefined
+        : notOpen
+          ? t('lock.notOpen')
+          : undefined
 
   const columns: Column<Student>[] = [
     { id: 'roll', header: c('roll'), width: '72px', align: 'right', hideable: false, cell: (s) => <span className="font-semibold text-ink2 tabular-nums">{s.rollNo}</span> },
@@ -489,6 +573,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
             sectionId={sectionId}
             subjectId={subjectId}
             max={max}
+            roster={roster}
             onImport={importRows}
           />
           <SubmitMarksDialog
@@ -498,6 +583,7 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
             max={max}
             stats={stats}
             onConfirm={confirmSubmit}
+            busy={saving}
           />
         </>
       )}

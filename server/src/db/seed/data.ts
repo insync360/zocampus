@@ -3,6 +3,7 @@
 // Amounts are in rupees here, as in the mock; the loader stores paise.
 import { z } from 'zod'
 import { FEE_FREQUENCIES, FEE_HEAD_CATEGORIES } from '@shared/fee-ledger'
+import { EXAM_STATUSES, PAPER_STATUSES } from '@shared/exams'
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/, 'must be HH:mm')
@@ -431,6 +432,42 @@ export const seedDataSchema = z.object({
         sectionKeys: z.array(key).min(1),
         invitedAt: istLocal.optional(),
         bookings: z.array(z.object({ staffKey: key, time: hhmm, studentKey: key, guardianKey: key })),
+      }),
+    )
+    .default([]),
+  // Exams and marks (Prompt 25). Optional, so older files still load. Each exam with its status (and the day results
+  // went out, for a published one) and its papers (section × subject), each paper with its status and the marks entered
+  // (a number, or absent; a student with neither has no mark yet).
+  exams: z
+    .array(
+      z.object({
+        key,
+        name: z.string().min(1).max(80),
+        term: z.string().min(1).max(40),
+        status: z.enum(EXAM_STATUSES),
+        publishedOn: isoDate.optional(),
+        papers: z.array(
+          z.object({
+            sectionKey: key,
+            subjectKey: key,
+            maxMarks: z.number().int().min(1).max(200),
+            date: isoDate,
+            status: z.enum(PAPER_STATUSES).default('draft'),
+            marks: z
+              .array(
+                z.object({
+                  studentKey: key,
+                  marks: z
+                    .number()
+                    .min(0)
+                    .refine((v) => Number.isInteger(v * 2), 'whole or half marks')
+                    .nullable(),
+                  absent: z.boolean(),
+                }),
+              )
+              .default([]),
+          }),
+        ),
       }),
     )
     .default([]),

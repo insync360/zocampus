@@ -55,6 +55,8 @@ import {
 } from './batches'
 import { validateOpeningBalanceRows, type OpeningBalanceRecord } from '@shared/opening-balance-rules'
 import { commitOpeningBalances, openingBalanceContext } from './opening-balances'
+import { validatePastMarksRows, type PastMarksRecord } from '@shared/past-marks-rules'
+import { commitPastMarks, pastMarksContext } from './past-marks'
 import { readSheet, SheetError, type Sheet } from './sheet'
 import { commitStaff, staffContext } from './staff'
 import { commitStudents, studentContext } from './students'
@@ -140,6 +142,17 @@ export const KINDS: Record<ImportKind, KindHandler> = {
             committedByName: batch.committedByName ?? null,
           })
         },
+      }
+    },
+  },
+  // Prompt 25: last year's marks, one past_marks row per student, exam and subject (src/imports/past-marks.ts).
+  marks: {
+    series: 'academics.past_marks',
+    async check(scope, _today, rows) {
+      const ctx = await pastMarksContext(scope)
+      return {
+        results: validatePastMarksRows(rows, ctx),
+        write: (results, options) => commitPastMarks(scope, results as ImportRowResult<PastMarksRecord>[], options),
       }
     },
   },

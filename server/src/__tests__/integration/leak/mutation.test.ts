@@ -11,6 +11,7 @@ import { loadThreadsFixture } from './threads-fixture'
 import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
+import { loadExamsFixture } from './exams-fixture'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
@@ -48,6 +49,8 @@ beforeAll(async () => {
   await loadCircularsFixture(db.pool, b.schoolId)
   await loadLearningFixture(db.pool, a.schoolId)
   await loadLearningFixture(db.pool, b.schoolId)
+  await loadExamsFixture(db.pool, a.schoolId)
+  await loadExamsFixture(db.pool, b.schoolId)
   await loadThreadsFixture(db.pool, a.schoolId)
   await loadThreadsFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }

@@ -2,8 +2,15 @@ import { useEffect, useState } from 'react'
 import { CalendarRange } from 'lucide-react'
 import { formatDate, formatTime, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { getHoliday, getStudentsBySection, sectionLabel, sections, subjects, TERMS, TODAY_ISO } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { getAllExams, getHoliday, getSchoolSubjects, getStudentsBySection, getTimetableSections, sectionLabel, sections, subjects, TERMS, TODAY_ISO, type Subject } from '@/mock'
+import { useDataStore, useLiveData, useSession } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { useDataSource } from '@/data/source'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { useAdminTimetableLoader } from '@/data/timetable/loaders'
+import { useExamsActions } from '@/data/exams/actions'
+import { useCommsActions } from '@/data/comms/actions'
+import { actionErrorMessage } from '@/data/people/actions'
 import { SidePanel, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -13,13 +20,16 @@ import { Field } from '../students/studentsUi'
 import { addDaysISO, sectionsText } from './academicsUi'
 
 const EXAM_SUBJECTS = subjects.filter((s) => s.id !== 'sub-lib')
-const CORE = ['sub-mat', 'sub-sci', 'sub-eng', 'sub-sst', 'sub-hin', 'sub-kan']
+/** The core papers, by subject code (a real school's subjects have the API's ids). */
+const CORE_CODES = ['MAT', 'SCI', 'ENG', 'SST', 'HIN', 'KAN']
+const isCore = (s: Subject) => CORE_CODES.includes(s.code)
 const DEFAULT_TERM = TERMS[1]
 /** Papers start after the morning assembly and register, 30 minutes into the day (school starts 8:30). */
 const EXAM_START = '09:00'
 
 type PaperRow = { on: boolean; max: string; date: string }
-const blankRows = (): Record<string, PaperRow> => Object.fromEntries(EXAM_SUBJECTS.map((s) => [s.id, { on: CORE.includes(s.id), max: CORE.includes(s.id) ? '80' : '50', date: '' }]))
+const blankRows = (list: Subject[]): Record<string, PaperRow> => Object.fromEntries(list.map((s) => [s.id, { on: isCore(s), max: isCore(s) ? '80' : '50', date: '' }]))
+const NO_ROW: PaperRow = { on: false, max: '50', date: '' }
 
 /** Closed: Sundays and school holidays. */
 const closedReason = (iso: string) => (parseISODate(iso).getDay() === 0 ? 'Sunday' : getHoliday(iso))
@@ -33,33 +43,46 @@ function nextSchoolDay(iso: string) {
 
 /** Create exam: name, term, classes, subjects with max marks and dates, and "Send exam timetable to parents". */
 export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (examId: string) => void }) {
-  const data = useLiveData()
-  const addExam = useDataStore((s) => s.addExam)
+  useLiveData()
+  // Prompt 25: in an API session the exam is created on the server, and the timetable is a circular per class.
+  const { addExam } = useExamsActions()
+  const { sendCircular } = useCommsActions()
   const addAnnouncement = useDataStore((s) => s.addAnnouncement)
+  const fromApi = useDataSource() === 'api'
+  const demo = useSession((s) => s.school?.subdomain) === DEMO_SCHOOL
+  useAdminTimetableLoader()
+  // A real school's classes and subjects are its own (the API's); the demo keeps its four sample classes.
+  const sectionOptions = fromApi && !demo ? getTimetableSections().map((x) => ({ id: x.id })) : sections
+  const examSubjects = fromApi && !demo ? getSchoolSubjects() : EXAM_SUBJECTS
+  const [creating, setCreating] = useState(false)
+  const [createKey, setCreateKey] = useState(newIdempotencyKey)
   const [name, setName] = useState('')
   const [term, setTerm] = useState<string>(DEFAULT_TERM.name)
-  const [sectionIds, setSectionIds] = useState<string[]>(sections.map((s) => s.id))
-  const [rows, setRows] = useState<Record<string, PaperRow>>(blankRows)
+  const [sectionIds, setSectionIds] = useState<string[]>(sectionOptions.map((s) => s.id))
+  const [rows, setRows] = useState<Record<string, PaperRow>>(() => blankRows(examSubjects))
   const [from, setFrom] = useState(nextSchoolDay(DEFAULT_TERM.start))
   const [send, setSend] = useState(true)
   const [tried, setTried] = useState(false)
 
   useEffect(() => {
     if (!open) return
+    setCreateKey(newIdempotencyKey())
     setName('')
     setTerm(DEFAULT_TERM.name)
-    setSectionIds(sections.map((s) => s.id))
-    setRows(blankRows())
+    setSectionIds(sectionOptions.map((s) => s.id))
+    setRows(blankRows(examSubjects))
     setFrom(nextSchoolDay(DEFAULT_TERM.start))
     setSend(true)
     setTried(false)
+    // Only on opening (the lists are rebuilt on every render).
   }, [open])
 
-  const setRow = (id: string, patch: Partial<PaperRow>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }))
-  const chosen = EXAM_SUBJECTS.filter((s) => rows[s.id].on)
+  const setRow = (id: string, patch: Partial<PaperRow>) => setRows((r) => ({ ...r, [id]: { ...(r[id] ?? NO_ROW), ...patch } }))
+  const rowOf = (id: string): PaperRow => rows[id] ?? NO_ROW
+  const chosen = examSubjects.filter((s) => rowOf(s.id).on)
 
   function rowError(id: string) {
-    const r = rows[id]
+    const r = rowOf(id)
     if (!r.on) return ''
     const max = Number(r.max)
     if (!/^\d+$/.test(r.max.trim()) || max < 1 || max > 200) return 'Max marks: 1 to 200.'
@@ -70,7 +93,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
     return ''
   }
 
-  const duplicate = data.exams.some((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase())
+  const duplicate = getAllExams().some((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase())
   const errors = {
     name: !name.trim() ? 'Enter the exam name.' : duplicate ? 'An exam with this name already exists.' : '',
     classes: sectionIds.length ? '' : 'Choose at least one class.',
@@ -98,26 +121,52 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
     toast.info(`Dates filled for ${chosen.length} papers`, { description: 'One paper a school day, skipping Sundays and holidays' })
   }
 
-  function create() {
+  async function create() {
     setTried(true)
-    if (Object.values(errors).some(Boolean)) return
-    const papers = chosen.map((s) => ({ subjectId: s.id, maxMarks: Number(rows[s.id].max), date: rows[s.id].date })).sort((a, b) => a.date.localeCompare(b.date))
-    const ordered = sections.map((s) => s.id).filter((id) => sectionIds.includes(id))
-    const exam = addExam({ name: name.trim(), term, sectionIds: ordered, subjects: papers })
+    if (creating || Object.values(errors).some(Boolean)) return
+    const papers = chosen.map((s) => ({ subjectId: s.id, maxMarks: Number(rowOf(s.id).max), date: rowOf(s.id).date })).sort((a, b) => a.date.localeCompare(b.date))
+    const ordered = sectionOptions.map((s) => s.id).filter((id) => sectionIds.includes(id))
+    setCreating(true)
+    let exam
+    try {
+      exam = await addExam({ name: name.trim(), term, sectionIds: ordered, subjects: papers }, { idempotencyKey: createKey })
+    } catch (error) {
+      toast.error("The exam wasn't created", { description: actionErrorMessage(error) })
+      setCreating(false)
+      return
+    }
+    let sent = send
     if (send) {
-      const lines = papers.map((p) => `${formatDate(parseISODate(p.date))} · ${subjects.find((s) => s.id === p.subjectId)?.name} (${p.maxMarks} marks)`).join('\n')
+      const lines = papers.map((p) => `${formatDate(parseISODate(p.date))} · ${examSubjects.find((s) => s.id === p.subjectId)?.name} (${p.maxMarks} marks)`).join('\n')
       for (const id of ordered) {
-        addAnnouncement({
+        const notice = {
           title: `${exam.name}: exam timetable`,
           body: `Dear parents, here is the ${exam.name} timetable for Class ${sectionLabel(id)}:\n${lines}\nPapers start at ${formatTime(EXAM_START)}.`,
           audience: `Class ${sectionLabel(id)} parents`,
-          channels: ['push', 'whatsapp'],
+          channels: ['push', 'whatsapp'] as ('push' | 'whatsapp')[],
           sentBy: 'Exam cell',
-        })
+        }
+        if (!fromApi) {
+          addAnnouncement(notice)
+          continue
+        }
+        // A real session: a circular to the class's parents through the API (Prompt 22), which works out its own reach.
+        const [className = '', ...rest] = sectionLabel(id).split('-')
+        try {
+          await sendCircular({
+            ...notice,
+            audienceSpec: { kind: 'section', className, sectionName: rest.join('-') },
+            reach: { recipients: 0, whatsapp: 0, sms: 0 },
+          })
+        } catch (error) {
+          sent = false
+          toast.error(`The ${sectionLabel(id)} timetable circular wasn't sent`, { description: actionErrorMessage(error) })
+        }
       }
     }
+    setCreating(false)
     onOpenChange(false)
-    toast.success('Exam created', { description: send ? `${exam.name} · timetable sent to parents of ${sectionsText(ordered)}` : `${exam.name} · ${papers.length} papers` })
+    toast.success('Exam created', { description: sent ? `${exam.name} · timetable sent to parents of ${sectionsText(ordered)}` : `${exam.name} · ${papers.length} papers` })
     onCreated(exam.id)
   }
 
@@ -133,7 +182,9 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={create}>Create exam</Button>
+          <Button onClick={create} disabled={creating}>
+            Create exam
+          </Button>
         </>
       }
     >
@@ -161,7 +212,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-ink2">Classes</legend>
           <div className="grid grid-cols-4 gap-2">
-            {sections.map((s) => {
+            {sectionOptions.map((s) => {
               const id = `exam-class-${s.id}`
               const checked = sectionIds.includes(s.id)
               return (
@@ -206,8 +257,8 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
                 </tr>
               </thead>
               <tbody>
-                {EXAM_SUBJECTS.map((s) => {
-                  const r = rows[s.id]
+                {examSubjects.map((s) => {
+                  const r = rowOf(s.id)
                   const err = tried ? rowError(s.id) : ''
                   return (
                     <tr key={s.id} className="border-t border-line align-top">
@@ -245,7 +296,7 @@ export function CreateExamPanel({ open, onOpenChange, onCreated }: { open: boole
           <span>
             <span className="block text-sm font-semibold text-ink">Send exam timetable to parents</span>
             <span className="block text-sm text-ink3">
-              A circular to the parents of {sectionIds.length ? sectionsText(sections.map((s) => s.id).filter((id) => sectionIds.includes(id))) : 'the chosen classes'} in the app and on WhatsApp.
+              A circular to the parents of {sectionIds.length ? sectionsText(sectionOptions.map((s) => s.id).filter((id) => sectionIds.includes(id))) : 'the chosen classes'} in the app and on WhatsApp.
             </span>
           </span>
         </label>

@@ -15,6 +15,7 @@ import { loadThreadsFixture } from './threads-fixture'
 import { loadFeesFixture } from './fees-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
+import { loadExamsFixture } from './exams-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
@@ -49,6 +50,8 @@ const KNOWN_SCHOOL_TABLES = [
   'concession_rules',
   'day_closings',
   'enrolments',
+  'exam_papers',
+  'exams',
   'fee_accounts',
   'fee_heads',
   'fee_payments',
@@ -67,11 +70,13 @@ const KNOWN_SCHOOL_TABLES = [
   'import_rows',
   'instalments',
   'ledger_entries',
+  'marks',
   'message_log',
   'message_templates',
   'notifications',
   'number_series',
   'one_time_heads',
+  'past_marks',
   'push_subscriptions',
   'role_permissions',
   'route_fees',
@@ -142,6 +147,8 @@ beforeAll(async () => {
   await loadCircularsFixture(db.pool, b.schoolId)
   await loadLearningFixture(db.pool, a.schoolId)
   await loadLearningFixture(db.pool, b.schoolId)
+  await loadExamsFixture(db.pool, a.schoolId)
+  await loadExamsFixture(db.pool, b.schoolId)
   await loadThreadsFixture(db.pool, a.schoolId)
   await loadThreadsFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }

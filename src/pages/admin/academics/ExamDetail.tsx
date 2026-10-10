@@ -1,9 +1,15 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCheck, FileText, PlayCircle, Send } from 'lucide-react'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getExamMatrix, getExamPublishedOn, getMarks, getStudentsBySection, getSubject, sectionLabel, subjectShort, TEACHING, type Exam, type Mark, type PaperCell } from '@/mock'
+import { useExamsActions } from '@/data/exams/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { LoadGate } from '@/data/LoadGate'
+import { useExamsLoader } from '@/data/exams/loaders'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { useDataSource } from '@/data/source'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { ConfirmDialog, EmptyState, PageHeader, SectionCard, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -22,9 +28,16 @@ const paperMarks = (examId: string, sectionId: string, subjectId: string): Mark[
 export default function ExamDetail() {
   return (
     <AdminOnly>
-      <ExamPage />
+      <ExamsGate>
+        <ExamPage />
+      </ExamsGate>
     </AdminOnly>
   )
+}
+
+/** Prompt 25: this year's exams and papers from the API before the page shows. */
+function ExamsGate({ children }: { children: ReactNode }) {
+  return <LoadGate loader={useExamsLoader()}>{children}</LoadGate>
 }
 
 function ExamPage() {
@@ -41,7 +54,12 @@ function ExamPage() {
   const [cardOpen, setCardOpen] = useState(false)
   const moderatePaper = useDataStore((s) => s.moderatePaper)
   const publishExam = useDataStore((s) => s.publishExam)
-  const setExamStatus = useDataStore((s) => s.setExamStatus)
+  const { setExamStatus } = useExamsActions()
+  // Moderation and publishing reach the API with Prompt 26. Until then a real school's exam cell sees the paper
+  // status only: nothing here may say "approved" or "published" when the server knows nothing of it. (The demo
+  // school keeps the demo's moderation, on its own session data.)
+  const subdomain = useSession((s) => s.school?.subdomain)
+  const moderationLater = useDataSource() === 'api' && subdomain !== DEMO_SCHOOL
   const matrix = getExamMatrix(examId)
 
   if (!matrix) {
@@ -107,9 +125,14 @@ function ExamPage() {
           </Button>
           {exam.status === 'draft' ? (
             <Button
-              onClick={() => {
-                setExamStatus(exam.id, 'marks_entry')
-                toast.success('Marks entry opened', { description: `${exam.name} · teachers can enter marks now` })
+              onClick={async () => {
+                // Prompt 25: through the API in a real session (draft → marks entry).
+                try {
+                  await setExamStatus(exam.id, 'marks_entry')
+                  toast.success('Marks entry opened', { description: `${exam.name} · teachers can enter marks now` })
+                } catch (error) {
+                  toast.error("Marks entry wasn't opened", { description: actionErrorMessage(error) })
+                }
               }}
             >
               <PlayCircle />
@@ -117,7 +140,7 @@ function ExamPage() {
             </Button>
           ) : (
             !published && (
-              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish} aria-describedby="publish-note">
+              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish || moderationLater} aria-describedby="publish-note">
                 <Send />
                 Publish results
               </Button>
@@ -139,7 +162,7 @@ function ExamPage() {
             title="Papers by subject and class"
             aside={published ? `Published${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}` : `${counts.moderated} of ${cells.length} moderated`}
             action={
-              submitted.length > 0 && !published ? (
+              submitted.length > 0 && !published && !moderationLater ? (
                 <Button variant="outline" onClick={() => setApproveAllOpen(true)}>
                   <CheckCheck />
                   Approve all submitted ({submitted.length})
@@ -156,7 +179,11 @@ function ExamPage() {
               ))}
               {!published && (
                 <p id="publish-note" className="ml-auto text-xs text-ink3">
-                  {readyToPublish ? 'Every paper is moderated. You can publish results.' : 'Publish results unlocks when every paper is moderated.'}
+                  {moderationLater
+                    ? 'Moderation and publishing are not switched on for your school yet.'
+                    : readyToPublish
+                      ? 'Every paper is moderated. You can publish results.'
+                      : 'Publish results unlocks when every paper is moderated.'}
                 </p>
               )}
             </div>
@@ -164,6 +191,10 @@ function ExamPage() {
               exam={exam}
               cellOf={(sectionId, subjectId) => cells.find((c) => c.sectionId === sectionId && c.subjectId === subjectId)!}
               onOpen={(sectionId, subjectId) => {
+                if (moderationLater) {
+                  toast.info('Moderation is not switched on yet', { description: 'Teachers enter and submit marks now. Checking and approving them here comes next.' })
+                  return
+                }
                 setCell({ sectionId, subjectId })
                 setPanelOpen(true)
               }}
@@ -178,7 +209,7 @@ function ExamPage() {
             <EmptyState
               module="aca"
               title="Analysis appears once results are published"
-              description={`${counts.moderated} of ${cells.length} papers are moderated. Moderate the rest, then publish results to see subject averages, the grade spread and toppers.`}
+              description={moderationLater ? 'Subject averages, the grade spread and toppers show here once results are published.' : `${counts.moderated} of ${cells.length} papers are moderated. Moderate the rest, then publish results to see subject averages, the grade spread and toppers.`}
               action={{ label: 'Go to paper status', onClick: () => setTab('status') }}
             />
           )}

@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
-import { cbseGrade } from '@/lib/grades'
 import { useT } from '@/i18n'
 import { Dialog, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { gradeVariant, namesText, round1, type MarksStats } from './grading'
+import { gradeOfPct, gradeVariant, namesText, round1, type MarksStats } from './grading'
 
 interface SubmitMarksDialogProps {
   open: boolean
@@ -12,10 +11,12 @@ interface SubmitMarksDialogProps {
   max: number
   stats: MarksStats
   onConfirm: () => void
+  /** The submit is on its way (an API session): the confirm button waits. */
+  busy?: boolean
 }
 
 /** Confirmation with the class average and the highest and lowest marks. */
-export function SubmitMarksDialog({ open, onOpenChange, title, max, stats, onConfirm }: SubmitMarksDialogProps) {
+export function SubmitMarksDialog({ open, onOpenChange, title, max, stats, onConfirm, busy = false }: SubmitMarksDialogProps) {
   const t = useT('marks')
   const c = useT('common')
   const avgPct = stats.average == null ? null : (stats.average / max) * 100
@@ -32,7 +33,9 @@ export function SubmitMarksDialog({ open, onOpenChange, title, max, stats, onCon
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('back')}
           </Button>
-          <Button onClick={onConfirm}>{t('submit.confirm')}</Button>
+          <Button onClick={onConfirm} disabled={busy}>
+            {t('submit.confirm')}
+          </Button>
         </>
       }
     >
@@ -44,8 +47,8 @@ export function SubmitMarksDialog({ open, onOpenChange, title, max, stats, onCon
             avgPct != null && (
               <span className="flex items-center gap-1.5">
                 {round1(avgPct)}%
-                <StatusPill size="sm" variant={gradeVariant(cbseGrade(avgPct))}>
-                  {cbseGrade(avgPct)}
+                <StatusPill size="sm" variant={gradeVariant(gradeOfPct(avgPct))}>
+                  {gradeOfPct(avgPct)}
                 </StatusPill>
               </span>
             )

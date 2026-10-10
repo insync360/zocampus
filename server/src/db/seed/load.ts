@@ -42,6 +42,8 @@ import {
   studentRoutes,
 } from '../fees-schema'
 import { loadFees } from './fees'
+import { loadExams } from './exams'
+import { examPapers, exams, marks as examMarks, pastMarks } from '../exams-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
 import { seedId } from './ids'
@@ -856,6 +858,9 @@ export async function loadSchool(
       }
     }
 
+    // Exams, papers and marks (Prompt 25): loaded where missing, like homework.
+    await loadExams({ tx, schoolId }, data.exams, { id, sectionId, currentYearId })
+
     // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
     // replies and bookings), like the circulars above.
     {
@@ -1086,6 +1091,12 @@ const RESET_ORDER = [
   homework,
   syllabusChapters,
   syllabusPlans,
+  // Exams (Prompt 25): marks name students and their paper; papers name sections, subjects and staff; past marks name
+  // students and subjects.
+  examMarks,
+  examPapers,
+  exams,
+  pastMarks,
   // Imports first (their rows refer to their batch; nothing refers to them).
   importRecords,
   importRows,

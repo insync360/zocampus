@@ -31,6 +31,7 @@ const EDIT_REASONS: Record<string, (n: number) => string> = {
   enrolments: (n) =>
     `${n} ${n === 1 ? 'student’s class or roll number has' : 'students’ class or roll number have'} changed since the import.`,
   staff: (n) => `${n} staff ${n === 1 ? 'record has' : 'records have'} been changed since the import.`,
+  past_marks: (n) => `${n} of last year’s ${n === 1 ? 'marks has' : 'marks have'} been changed since the import.`,
 }
 
 /** Why a reference blocks an undo, by "<referring table>.<column>"; anything else gets the general wording. */
@@ -57,6 +58,10 @@ const REFERENCE_REASONS: Record<string, (n: number) => string> = {
     `${n} ${n === 1 ? 'student has a fee account' : 'students have fee accounts'} now; fee records are never deleted.`,
   'student_routes.student_id': (n) =>
     `${n} ${n === 1 ? 'student has been put on a bus route' : 'students have been put on bus routes'}.`,
+  // Exams (Prompt 25).
+  'marks.student_id': (n) => `${n} exam ${n === 1 ? 'mark has' : 'marks have'} been entered for these students.`,
+  'past_marks.student_id': (n) =>
+    `${n} of last year’s ${n === 1 ? 'marks has' : 'marks have'} been imported for these students.`,
 }
 
 export interface BatchRecords {
@@ -78,6 +83,8 @@ export const UNDOABLE_TABLES = [
   'enrolments',
   'staff',
   'ledger_entries',
+  // Last year's marks (Prompt 25).
+  'past_marks',
 ] as const
 
 /** Tables whose rows an undo never deletes. */

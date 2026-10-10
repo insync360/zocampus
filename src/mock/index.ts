@@ -67,6 +67,19 @@ import {
   plansLoaded,
 } from '@/data/learning/read'
 import { BEHIND_GAP, isStale, syllabusProgress, weekStartOf } from '@shared/learning'
+import { paperStage } from '@shared/exams'
+import {
+  cachedExam,
+  cachedExamMeta,
+  cachedExamSection,
+  cachedExamSubject,
+  cachedExams,
+  cachedPaper,
+  cachedPaperMarks,
+  cachedPapersOf,
+  examsLoaded,
+} from '@/data/exams/read'
+import type { PaperEntry } from '@/store/examsCache'
 import {
   cachedCorrections as cachedOfficeCorrections,
   cachedDailyAttendance,
@@ -141,7 +154,7 @@ export * from './styleguide'
 import { homeworkSeenBy } from './data/staffClass'
 import { buildMarksImportRows, examPublishedOn } from './data/staffMarks'
 import { sum, toISO } from './data/util'
-import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PaperCell, PaperStatus, PayslipView, ReimbursementClaim, StudentRemark } from './types'
+import type { ClassSubject, LeaveRequest, MarkSubmission, MarksImportRow, PaperCell, PaperStatus, PayslipView, ReimbursementClaim, StudentRemark, Subject } from './types'
 import { attendancePctOf } from './data/students'
 import { payslips as staffPayslips } from './data/staff'
 import { LEAVE_ENTITLEMENT, LEAVE_TYPE_NAME, PAYSLIP_PAID_ON } from './data/staffMe'
@@ -281,6 +294,27 @@ const api = isApiSource
 const demoFallback = () => useSession.getState().school?.subdomain === DEMO_SCHOOL
 
 /**
+ * Exams (Prompt 25): the exams cache once the list has loaded in an API session; before that the mock for the demo
+ * school only, and nothing for any other school.
+ */
+const examsFromApi = () => api() && (examsLoaded() || !demoFallback())
+/** An exam by id: the cache's in an API session (falling back to the mock for the demo school), else the mock's. */
+const findExam = (examId: string): Exam | undefined => {
+  if (api()) {
+    const cached = cachedExam(examId)
+    if (cached || !demoFallback()) return cached
+  }
+  return live().exams.find((e) => e.id === examId)
+}
+/** A paper's submission as the teacher's screen shows it (submitted, or approved once Prompt 26 moderates it). */
+const submissionOf = (p: PaperEntry): MarkSubmission | undefined =>
+  p.status === 'submitted'
+    ? { examId: p.examId, sectionId: p.sectionId, subjectId: p.subjectId, by: p.submittedBy ?? '', at: p.submittedAt ?? '' }
+    : p.status === 'moderated' || p.status === 'approved'
+      ? { examId: p.examId, sectionId: p.sectionId, subjectId: p.subjectId, by: p.submittedBy ?? '', at: p.submittedAt ?? '', status: 'approved' }
+      : undefined
+
+/**
  * The timetable the selectors read (Prompt 12): the mock store in a dev-switcher session; in an API session the
  * timetable cache once a load has answered; before that the mock for the demo school only, and nothing at all for any
  * other school (never the demo's timetable).
@@ -293,13 +327,14 @@ function tt(): TimetableView {
 
 // ── Lookups ───────────────────────────────────────────────────────────────────
 export const fullName = (s: Pick<Student, 'firstName' | 'lastName'>) => `${s.firstName} ${s.lastName}`
-export const getSection = (id: string) => (api() ? (cachedSection(id) ?? cachedTimetableSection(id)) : undefined) ?? sections.find((s) => s.id === id)
+export const getSection = (id: string) =>
+  (api() ? (cachedSection(id) ?? cachedTimetableSection(id) ?? cachedExamSection(id)) : undefined) ?? sections.find((s) => s.id === id)
 /** "sec-10a" → "10-A" */
 export const sectionLabel = (id: string) => {
   const s = getSection(id) ?? schoolSections.find((x) => x.id === id)
   return s ? `${s.className}-${s.sectionName}` : id
 }
-export const getSubject = (id: string) => (api() ? cachedTimetableSubject(id) : undefined) ?? subjects.find((s) => s.id === id)
+export const getSubject = (id: string) => (api() ? (cachedTimetableSubject(id) ?? cachedExamSubject(id)) : undefined) ?? subjects.find((s) => s.id === id)
 /** Fixture staff, then staff added in the console this session. */
 export const getStaff = (id: string) => {
   if (api()) {
@@ -481,7 +516,20 @@ export function isHomeworkDone(studentId: string, homeworkId: string): boolean {
 
 /** Marks for one exam and subject, for every student in the section, in roll order. */
 export function getMarks(examId: string, sectionId: string, subjectId: string): (Mark & { student: Student })[] {
+  // Prompt 25: a paper loaded from the API (the teacher's entry table): its class and marks.
+  const loaded = api() ? cachedPaperMarks(examId, sectionId, subjectId) : undefined
+  if (loaded) {
+    const byStudent = new Map(loaded.marks.map((m) => [m.studentId, m]))
+    return loaded.students.map((student) => ({
+      ...(byStudent.get(student.id) ?? { examId, studentId: student.id, subjectId, marks: null, absent: false }),
+      student,
+    }))
+  }
   const roster = getStudentsBySection(sectionId)
+  // A real school never reads the demo's marks: a paper not loaded yet is blank.
+  if (api() && !demoFallback()) {
+    return roster.map((student) => ({ examId, studentId: student.id, subjectId, marks: null, absent: false, student }))
+  }
   const byStudent = new Map(
     live()
       .marks.filter((m) => m.examId === examId && m.subjectId === subjectId)
@@ -813,8 +861,8 @@ export function getCurrentPeriod(time: string = NOW_TIME): number | 'lunch' | un
 
 /** Exams that include the section, in date order of their first paper. */
 export function getExamsForSection(sectionId: string): Exam[] {
-  return live()
-    .exams.filter((e) => e.sectionIds.includes(sectionId))
+  return (examsFromApi() ? cachedExams() : live().exams)
+    .filter((e) => e.sectionIds.includes(sectionId))
     .sort((a, b) => (a.subjects[0]?.date ?? '').localeCompare(b.subjects[0]?.date ?? ''))
 }
 
@@ -1022,6 +1070,19 @@ export function getTeacherPlans(teacherId: string) {
 
 /** Exams in marks entry where the teacher still has blank (not absent) marks, with the sections affected. */
 export function getPendingMarkExams(teacherId: string) {
+  // Prompt 25: the API lists a teacher's own papers, each with its entered and total counts.
+  if (examsFromApi()) {
+    return cachedExams()
+      .filter((e) => e.status === 'marks_entry')
+      .flatMap((exam) => {
+        const open = cachedPapersOf(exam.id).filter((p) => p.status === 'draft' && p.entered < p.total)
+        return [...new Set(open.map((p) => p.subjectId))].map((subjectId) => ({
+          exam,
+          subjectId,
+          sectionIds: open.filter((p) => p.subjectId === subjectId).map((p) => p.sectionId),
+        }))
+      })
+  }
   const teacher = getStaff(teacherId)
   const { exams, marks } = live()
   return exams
@@ -1211,17 +1272,26 @@ export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = learning
 // ── Marks entry (Prompt 12) ──
 /** When a published exam's results went out to parents. */
 export function getExamPublishedOn(examId: string): string | undefined {
+  if (api()) {
+    const meta = cachedExamMeta(examId)
+    if (meta || !demoFallback()) return meta?.publishedOn ?? undefined
+  }
   return live().examPublications[examId] ?? examPublishedOn[examId]
 }
 
 /** The teacher's submission of an exam's marks for a class and subject, if submitted (the marks are then locked). */
 export function getMarkSubmission(examId: string, sectionId: string, subjectId: string) {
+  // Prompt 25: the paper's own status from the API (a teacher's submit locks it).
+  if (api()) {
+    const paper = cachedPaper(examId, sectionId, subjectId)
+    if (paper || !demoFallback()) return paper ? submissionOf(paper) : undefined
+  }
   return live().markSubmissions.find((m) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId)
 }
 
 /** A mock Excel upload for the class: a row per student with two deliberate errors (marks above the maximum, an unknown roll). */
 export function getMarksImportPreview(examId: string, sectionId: string, subjectId: string): MarksImportRow[] {
-  const max = live().exams.find((e) => e.id === examId)?.subjects.find((s) => s.subjectId === subjectId)?.maxMarks ?? 100
+  const max = findExam(examId)?.subjects.find((s) => s.subjectId === subjectId)?.maxMarks ?? 100
   return buildMarksImportRows(getStudentsBySection(sectionId), max)
 }
 
@@ -1341,12 +1411,17 @@ export const isStaleSyllabus = (r: { lastUpdated?: string }) => (api() ? isStale
 
 /** Every exam, newest first (by its first paper). */
 export function getAllExams(): Exam[] {
-  return [...live().exams].sort((a, b) => (b.subjects[0]?.date ?? '').localeCompare(a.subjects[0]?.date ?? ''))
+  return [...(examsFromApi() ? cachedExams() : live().exams)].sort((a, b) => (b.subjects[0]?.date ?? '').localeCompare(a.subjects[0]?.date ?? ''))
 }
 
 /** Marks entry progress: papers (class × subject) where every student has marks or is marked absent. */
 export function getExamProgress(examId: string) {
-  const exam = live().exams.find((e) => e.id === examId)
+  // Prompt 25: the API's papers carry their entered and total counts.
+  if (api() && cachedExam(examId)) {
+    const papers = cachedPapersOf(examId)
+    return { done: papers.filter((p) => p.total > 0 && p.entered === p.total).length, total: papers.length }
+  }
+  const exam = findExam(examId)
   let done = 0
   let total = 0
   for (const sectionId of exam?.sectionIds ?? []) {
@@ -1439,7 +1514,14 @@ export function getAllLeaveRequests(): LeaveRequest[] {
  * Mid-term shows 17 of 24, like getExamProgress); a draft when some marks are in; otherwise not started.
  */
 export function getPaperStatus(examId: string, sectionId: string, subjectId: string): PaperCell {
-  const exam = live().exams.find((e) => e.id === examId)
+  // Prompt 25: a paper from the API, by the shared rule (shared/exams.ts paperStage).
+  const paper = api() ? cachedPaper(examId, sectionId, subjectId) : undefined
+  const cachedExamOf = paper ? cachedExam(examId) : undefined
+  if (paper && cachedExamOf) {
+    const status = paperStage(cachedExamOf.status, paper.status, paper.entered, paper.total)
+    return { examId, sectionId, subjectId, status, entered: paper.entered, total: paper.total, submission: submissionOf(paper) }
+  }
+  const exam = findExam(examId)
   const rows = getMarks(examId, sectionId, subjectId)
   const entered = rows.filter((m) => m.marks != null || m.absent).length
   const submission = getMarkSubmission(examId, sectionId, subjectId)
@@ -1458,7 +1540,7 @@ export function getPaperStatus(examId: string, sectionId: string, subjectId: str
 
 /** Every paper of an exam (subjects × sections) with counts by status. Ready to publish once every paper is moderated. */
 export function getExamMatrix(examId: string) {
-  const exam = live().exams.find((e) => e.id === examId)
+  const exam = findExam(examId)
   if (!exam) return undefined
   const cells = exam.subjects.flatMap(({ subjectId }) => exam.sectionIds.map((sectionId) => getPaperStatus(examId, sectionId, subjectId)))
   const counts: Record<PaperStatus, number> = { not_started: 0, draft: 0, submitted: 0, moderated: 0, published: 0 }
@@ -2556,6 +2638,11 @@ export function getSectionSubjects(sectionId: string): { subjectId: string; perW
     return cachedTimetableSubjects().map((x) => ({ subjectId: x.id, perWeek: byCode.get(x.code) ?? 0 }))
   }
   return Object.entries(plan).map(([subjectId, perWeek]) => ({ subjectId, perWeek }))
+}
+
+/** The school's subjects: a real school's from the API (the timetable's), the demo's and the mock's fixture list. */
+export function getSchoolSubjects(): Subject[] {
+  return api() && !demoFallback() ? cachedTimetableSubjects() : subjects
 }
 
 /** Who takes a subject in a section (Timetable → Settings). */

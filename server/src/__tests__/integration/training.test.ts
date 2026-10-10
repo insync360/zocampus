@@ -379,6 +379,10 @@ describe('resetting a sandbox', () => {
       'homework',
       'syllabus_chapters', // syllabus plans name the staff the reset deletes (Prompt 24)
       'syllabus_plans',
+      'marks', // marks name the students; papers and exams the sections, subjects and staff (Prompt 25)
+      'exam_papers',
+      'exams',
+      'past_marks', // last year's marks name the students (Prompt 25)
       'thread_messages', // messages, queries and PTM bookings name the people the reset deletes (Prompt 23)
       'message_threads',
       'query_messages',

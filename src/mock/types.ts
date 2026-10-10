@@ -472,6 +472,10 @@ export interface MarksImportRow {
   /** The matched student; missing when the roll and name aren't in the class. */
   studentId?: string
   error?: string
+  /** An API session's sheet (Prompt 25): "AB" in the marks cell, what the cell said, and what's wrong (shared/exams.ts). */
+  absent?: boolean
+  marksText?: string
+  errorCode?: 'not_found' | 'over_max' | 'not_a_mark' | 'blank' | 'duplicate'
 }
 
 export type RemarkCategory = 'positive' | 'attention' | 'academic' | 'behaviour'
