@@ -171,7 +171,8 @@ export async function saveAccount(
     const sameKey = before?.provider === 'razorpay' && before.keyId === keyId
     // A different key's secret is a different secret: never keep the old one beside a new key id.
     if (!sameKey && !keySecret) throw new AppError('bad_request', 'Enter the key secret.')
-    if (before?.provider !== 'razorpay' && !webhookSecret) throw new AppError('bad_request', 'Enter the webhook secret.')
+    if (before?.provider !== 'razorpay' && !webhookSecret)
+      throw new AppError('bad_request', 'Enter the webhook secret.')
   }
   const secretsChanged = Boolean(keySecret || webhookSecret)
   const sealed = {

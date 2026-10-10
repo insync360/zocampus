@@ -13,6 +13,7 @@ import { loadAuthFixture } from './auth-fixture'
 import { loadCircularsFixture } from './circulars-fixture'
 import { loadThreadsFixture } from './threads-fixture'
 import { loadFeesFixture } from './fees-fixture'
+import { loadPaymentsFixture } from './payments-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
 import { loadExamsFixture } from './exams-fixture'
@@ -116,6 +117,16 @@ const KNOWN_SCHOOL_TABLES = [
   'late_fee_rules',
   'fee_refunds',
   'fee_refund_decisions',
+  // Prompt 19: online payment through the school's gateway.
+  'gateway_accounts',
+  'gateway_events',
+  'gateway_mismatch_resolutions',
+  'gateway_mismatches',
+  'gateway_orders',
+  'gateway_payments',
+  'gateway_reconciliation_runs',
+  'gateway_settlements',
+  'sim_gateway_payments',
 ]
 
 let db: TestDatabase
@@ -141,6 +152,8 @@ beforeAll(async () => {
   await loadTimetableFixture(app, b.schoolId)
   await loadFeesFixture(app, a.schoolId)
   await loadFeesFixture(app, b.schoolId)
+  await loadPaymentsFixture(app, a.schoolId)
+  await loadPaymentsFixture(app, b.schoolId)
   await loadMessagingFixture(db.pool, a.schoolId)
   await loadMessagingFixture(db.pool, b.schoolId)
   await loadCircularsFixture(db.pool, a.schoolId)
@@ -355,6 +368,76 @@ describe('the leak suite', { timeout: 30_000 }, () => {
         [db.schema],
       )
       expect(rows).toEqual([{ platform: false, app: true }])
+    })
+  })
+
+  describe('gateway_webhook_account and gateway_schools (SECURITY DEFINER, app_user only; Prompt 19)', () => {
+    it('a webhook token resolves to its own school and account ids only; anything else to nothing', async () => {
+      const { rows: accounts } = await db.pool.query<{ id: string; school_id: string; webhook_token: string }>(
+        'SELECT id, school_id, webhook_token FROM gateway_accounts WHERE school_id = ANY($1) ORDER BY school_id',
+        [[ctx.schoolA, ctx.schoolB]],
+      )
+      expect(accounts).toHaveLength(2)
+      const client = await db.appPool.connect()
+      try {
+        for (const account of accounts) {
+          const r = await client.query('SELECT * FROM gateway_webhook_account($1, $2)', [
+            'simulated',
+            account.webhook_token,
+          ])
+          expect(r.fields.map((f) => f.name)).toEqual(['school_id', 'account_id'])
+          expect(r.rows).toEqual([{ school_id: account.school_id, account_id: account.id }])
+          // The token under another provider's name, a prefix, a pattern: nothing.
+          for (const [provider, token] of [
+            ['razorpay', account.webhook_token],
+            ['simulated', account.webhook_token.slice(0, -1)],
+            ['simulated', '%'],
+            ['%', account.webhook_token],
+            ['simulated', ''],
+          ]) {
+            const probe = await client.query('SELECT * FROM gateway_webhook_account($1, $2)', [provider, token])
+            expect(probe.rows, `${provider} ${token}`).toEqual([])
+          }
+        }
+        const schools = await client.query('SELECT * FROM gateway_schools()')
+        expect(schools.fields.map((f) => f.name)).toEqual(['id'])
+        expect(schools.rows.map((x: { id: string }) => x.id).sort()).toEqual([ctx.schoolA, ctx.schoolB].sort())
+        // Still nothing of a school's own rows without a school: no account, no sealed secret, no order.
+        for (const table of ['gateway_accounts', 'gateway_orders', 'gateway_payments', 'gateway_events']) {
+          expect((await client.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n, table).toBe(0)
+        }
+      } finally {
+        client.release()
+      }
+      const { rows } = await db.pool.query(
+        `SELECT p.proname, has_function_privilege('platform_app', p.oid, 'EXECUTE') AS platform,
+                has_function_privilege('app_user', p.oid, 'EXECUTE') AS app
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = $1 AND p.proname IN ('gateway_webhook_account', 'gateway_schools') ORDER BY 1`,
+        [db.schema],
+      )
+      expect(rows).toEqual([
+        { proname: 'gateway_schools', platform: false, app: true },
+        { proname: 'gateway_webhook_account', platform: false, app: true },
+      ])
+    })
+
+    it('platform_app reads that a school has a gateway, never the sealed secrets or the raw events', async () => {
+      const client = await db.platformPool.connect()
+      try {
+        for (const column of ['key_secret_sealed', 'webhook_secret_sealed', 'webhook_token', 'key_id']) {
+          await expect(client.query(`SELECT ${column} FROM gateway_accounts`), column).rejects.toMatchObject({
+            code: '42501',
+          })
+        }
+        await expect(client.query('SELECT payload FROM gateway_events')).rejects.toMatchObject({ code: '42501' })
+        const seen = await client.query('SELECT provider, mode, enabled FROM gateway_accounts WHERE school_id = $1', [
+          ctx.schoolA,
+        ])
+        expect(seen.rows).toEqual([{ provider: 'simulated', mode: 'test', enabled: true }])
+      } finally {
+        client.release()
+      }
     })
   })
 

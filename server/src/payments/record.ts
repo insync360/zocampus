@@ -80,7 +80,9 @@ export async function orderOfProviderId(
   const [order] = await tx
     .select()
     .from(gatewayOrders)
-    .where(and(eq(gatewayOrders.gatewayAccountId, gatewayAccountId), eq(gatewayOrders.providerOrderId, providerOrderId)))
+    .where(
+      and(eq(gatewayOrders.gatewayAccountId, gatewayAccountId), eq(gatewayOrders.providerOrderId, providerOrderId)),
+    )
   return order ?? null
 }
 
@@ -193,10 +195,7 @@ async function insertMismatch(
 }
 
 /** A mismatch about a payment already on our books (reconciliation's, or a refund webhook's). True when it is new. */
-export function noteMismatch(
-  scope: SchoolScope,
-  row: Parameters<typeof insertMismatch>[1],
-): Promise<boolean> {
+export function noteMismatch(scope: SchoolScope, row: Parameters<typeof insertMismatch>[1]): Promise<boolean> {
   return insertMismatch(scope, row)
 }
 
@@ -257,7 +256,8 @@ export async function recordCaptured(
     capturedAt: capturedAtOf(payment, order, now),
   }
   await tx.insert(gatewayPayments).values(row)
-  const amount = payment.currency === 'INR' ? rupeesOfPaise(payment.amountPaise) : `${payment.currency} ${payment.amountPaise / 100}`
+  const amount =
+    payment.currency === 'INR' ? rupeesOfPaise(payment.amountPaise) : `${payment.currency} ${payment.amountPaise / 100}`
 
   if (reason) {
     await insertMismatch(scope, {
@@ -296,7 +296,13 @@ export async function recordCaptured(
     scope,
     'fee_payment.online',
     { type: 'fee_receipt', id: posted.receiptId, key: posted.receiptNo },
-    { receiptNo: posted.receiptNo, amount, mode: modeOfGatewayMethod(payment.method), gatewayPayment: payment.id, source },
+    {
+      receiptNo: posted.receiptNo,
+      amount,
+      mode: modeOfGatewayMethod(payment.method),
+      gatewayPayment: payment.id,
+      source,
+    },
   )
   const notifications = await notifyFamily(
     scope,
@@ -339,7 +345,8 @@ export async function postOnline(
     channel: 'online',
     reference: gatewayPayment.providerPaymentId,
     bank: null,
-    remarks: input.remarks ?? (known ? null : `Paid by ${gatewayPayment.method.replaceAll('_', ' ')} through the gateway`),
+    remarks:
+      input.remarks ?? (known ? null : `Paid by ${gatewayPayment.method.replaceAll('_', ' ')} through the gateway`),
     actor: input.actor ?? ONLINE_ACTOR,
     idempotencyKey: null,
     payerGuardianId: order.payerGuardianId,

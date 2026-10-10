@@ -133,7 +133,10 @@ export async function reconcileSchool(
   } catch (error) {
     const message =
       error instanceof GatewayError || error instanceof AppError ? error.message : 'The gateway could not be asked.'
-    deps.log.warn({ school_id: schoolId, provider: account.provider, reason: message }, 'reconciliation: gateway failed')
+    deps.log.warn(
+      { school_id: schoolId, provider: account.provider, reason: message },
+      'reconciliation: gateway failed',
+    )
     return finish('failed', message.slice(0, 300))
   }
 
@@ -188,7 +191,12 @@ export async function reconcileSchool(
             await tx
               .select({ id: feePayments.gatewayPaymentId })
               .from(feePayments)
-              .where(inArray(feePayments.gatewayPaymentId, held.map((h) => h.payment.id)))
+              .where(
+                inArray(
+                  feePayments.gatewayPaymentId,
+                  held.map((h) => h.payment.id),
+                ),
+              )
           ).map((r) => r.id)
         : [],
     )

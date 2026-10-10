@@ -44,7 +44,12 @@ export class RazorpayAdapter implements GatewayAdapter {
 
   constructor(private readonly fetchImpl: Fetch) {}
 
-  private async call(creds: GatewayCredentials, method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  private async call(
+    creds: GatewayCredentials,
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<unknown> {
     let response: Response
     try {
       response = await this.fetchImpl(`${RAZORPAY_API}${path}`, {

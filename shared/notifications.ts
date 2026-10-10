@@ -198,8 +198,14 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ಸ್ವೀಕೃತ', body: '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}' },
   },
   'notice.feePaymentFailed': {
-    en: { title: 'Fee payment failed', body: 'The payment of {amount} for {name} did not go through. Nothing was charged to the fees' },
-    hi: { title: 'शुल्क भुगतान विफल', body: '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया' },
+    en: {
+      title: 'Fee payment failed',
+      body: 'The payment of {amount} for {name} did not go through. Nothing was charged to the fees',
+    },
+    hi: {
+      title: 'शुल्क भुगतान विफल',
+      body: '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया',
+    },
     kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ವಿಫಲ', body: '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ' },
   },
   'notice.feePaymentHeld': {

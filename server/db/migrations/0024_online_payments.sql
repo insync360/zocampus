@@ -375,7 +375,11 @@ GRANT SELECT (id, school_id, mode, provider, enabled, last_tested_at, last_test_
 GRANT SELECT, INSERT, DELETE ON gateway_orders, gateway_payments, gateway_events, gateway_mismatches,
   gateway_mismatch_resolutions, gateway_settlements, gateway_reconciliation_runs, sim_gateway_payments TO app_user;
 GRANT SELECT ON gateway_orders, gateway_payments, gateway_mismatches, gateway_mismatch_resolutions,
-  gateway_settlements, gateway_reconciliation_runs TO platform_app;
+  gateway_settlements, gateway_reconciliation_runs, sim_gateway_payments TO platform_app;
+-- The platform sees that events arrived and what was done with them, never the raw payloads (they carry what the
+-- gateway knows of the payer).
+GRANT SELECT (id, school_id, gateway_account_id, provider, event_id, event_type, source, outcome, received_at, created_at)
+  ON gateway_events TO platform_app;
 
 -- ── 11. Notifications and the message log ───────────────────────────────────────────────────────────────────────────
 -- Every earlier value stays (0021's lists; 0023 added none).

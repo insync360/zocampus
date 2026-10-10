@@ -24,13 +24,7 @@ import { AppError } from '../lib/errors'
 import { accountById, credentialsOf } from '../payments/accounts'
 import { sameSignature } from '../payments/gateway'
 import { orderOfProviderId } from '../payments/record'
-import {
-  checkoutToken,
-  returnSignature,
-  simMakePayment,
-  simOrderCaptured,
-  simWebhookFor,
-} from '../payments/simulated'
+import { checkoutToken, returnSignature, simMakePayment, simOrderCaptured, simWebhookFor } from '../payments/simulated'
 import { simOrderQuery, simPayBody } from './fees-online-schemas'
 
 const notFound = () => new AppError('not_found', 'This payment page has expired or is not valid.')

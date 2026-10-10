@@ -100,7 +100,8 @@ async function main() {
       filesBucket: process.env.FILES_BUCKET || undefined,
       filesDir: process.env.FILES_DIR || undefined,
     })
-    const nodeEnv = process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'test' ? 'test' : 'development'
+    const nodeEnv =
+      process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'test' ? 'test' : 'development'
     const simulatedGateway = toPaymentsConfig(
       {
         APP_ENV: process.env.APP_ENV,
@@ -127,7 +128,10 @@ async function main() {
       if (data.school.isDemo && simulatedGateway) {
         const secrets = new AuthSecrets(
           process.env.AUTH_SECRET || DEV_AUTH_SECRET,
-          (process.env.AUTH_SECRET_PREVIOUS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+          (process.env.AUTH_SECRET_PREVIOUS ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
         )
         const made = await connectDemoGateway(app, schoolId, secrets)
         log.info({ school: data.school.name, made }, 'simulated payment gateway ready (no real money)')

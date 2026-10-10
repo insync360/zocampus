@@ -99,7 +99,11 @@ async function orderStatus(id: string) {
 }
 
 /** A payment as the gateway would report it. */
-const gatewayPayment = (providerOrderId: string, amountPaise: number, over: Partial<GatewayPayment> = {}): GatewayPayment => ({
+const gatewayPayment = (
+  providerOrderId: string,
+  amountPaise: number,
+  over: Partial<GatewayPayment> = {},
+): GatewayPayment => ({
   id: simId('pay_sim_'),
   orderId: providerOrderId,
   amountPaise,
@@ -140,7 +144,12 @@ async function simPay(
   })
   return {
     status: res.status,
-    body: (await res.json()) as { orderId: string; providerPaymentId: string; status: string; signature: string | null },
+    body: (await res.json()) as {
+      orderId: string
+      providerPaymentId: string
+      status: string
+      signature: string | null
+    },
   }
 }
 
@@ -204,7 +213,12 @@ describe('Settings → Integrations: the school connects its gateway', () => {
     const config = await (await p.asParent()).get<OnlinePayConfig>('/api/v1/fees/online/config')
     expect(config.body).toEqual({ enabled: false, provider: null, mode: 'test' })
     const parent = await p.asParent()
-    const r = await parent.request('POST', '/api/v1/fees/online/orders', { studentId: child, amountPaise: rupees(100) }, key())
+    const r = await parent.request(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: child, amountPaise: rupees(100) },
+      key(),
+    )
     expect(r.status).toBe(409)
     expect(JSON.stringify(r.body)).toContain('fee counter')
   })
@@ -214,12 +228,23 @@ describe('Settings → Integrations: the school connects its gateway', () => {
     const razorpay = await admin.request(
       'PUT',
       '/api/v1/settings/payment-gateway/test',
-      { provider: 'razorpay', keyId: 'rzp_test_AbCdEfGh123456', keySecret: 'not-a-real-secret', webhookSecret: 'not-a-real-hook', enabled: true },
+      {
+        provider: 'razorpay',
+        keyId: 'rzp_test_AbCdEfGh123456',
+        keySecret: 'not-a-real-secret',
+        webhookSecret: 'not-a-real-hook',
+        enabled: true,
+      },
       key(),
     )
     expect(razorpay.status).toBe(400)
     expect(JSON.stringify(razorpay.body)).toContain('staging and production')
-    const live = await admin.request('PUT', '/api/v1/settings/payment-gateway/live', { provider: 'simulated', enabled: true }, key())
+    const live = await admin.request(
+      'PUT',
+      '/api/v1/settings/payment-gateway/live',
+      { provider: 'simulated', enabled: true },
+      key(),
+    )
     expect(live.status).toBe(400)
     expect(await q(`SELECT 1 FROM gateway_accounts WHERE school_id = $1`, [p.h.a.id])).toHaveLength(0)
   })
@@ -250,7 +275,11 @@ describe('Settings → Integrations: the school connects its gateway', () => {
     const everything = [
       JSON.stringify(r.body),
       JSON.stringify((await admin.get('/api/v1/settings/payment-gateway')).body),
-      JSON.stringify(await q(`SELECT before, after FROM audit_log WHERE school_id = $1 AND action LIKE 'gateway_account.%'`, [p.h.a.id])),
+      JSON.stringify(
+        await q(`SELECT before, after FROM audit_log WHERE school_id = $1 AND action LIKE 'gateway_account.%'`, [
+          p.h.a.id,
+        ]),
+      ),
       JSON.stringify(p.h.runtime.logs),
     ].join('\n')
     for (const secret of [credsA.keySecret, credsA.webhookSecret, row!.key_secret_sealed, row!.webhook_secret_sealed]) {
@@ -271,24 +300,47 @@ describe('Settings → Integrations: the school connects its gateway', () => {
       expect(r.status, person).toBe(200)
       expect(r.body).toMatchObject({ effectiveMode: 'test', live: null, providers: ['simulated'] })
       expect(Object.keys(r.body.test!).sort()).toEqual(
-        ['enabled', 'keyIdMasked', 'lastTestMessage', 'lastTestOk', 'lastTestedAt', 'mode', 'provider', 'updatedAt', 'updatedByName', 'webhookUrl'].sort(),
+        [
+          'enabled',
+          'keyIdMasked',
+          'lastTestMessage',
+          'lastTestOk',
+          'lastTestedAt',
+          'mode',
+          'provider',
+          'updatedAt',
+          'updatedByName',
+          'webhookUrl',
+        ].sort(),
       )
     }
     const admin = await p.as('admin')
     const test = await admin.request<ApiGatewayTest>('POST', '/api/v1/settings/payment-gateway/test/test')
     expect(test.status, JSON.stringify(test.body)).toBe(200)
     expect(test.body).toMatchObject({ ok: true, account: { lastTestOk: true } })
-    expect((await (await p.as('accountant')).request('POST', '/api/v1/settings/payment-gateway/test/test')).status).toBe(403)
+    expect(
+      (await (await p.as('accountant')).request('POST', '/api/v1/settings/payment-gateway/test/test')).status,
+    ).toBe(403)
     expect((await admin.request('POST', '/api/v1/settings/payment-gateway/live/test')).status).toBe(404)
   })
 
   it('switching it off stops new orders; switching it on again keeps the same secrets and webhook address', async () => {
     const admin = await p.as('admin')
-    const off = await admin.request<ApiGatewayAccount>('PUT', '/api/v1/settings/payment-gateway/test', { provider: 'simulated', enabled: false }, key())
+    const off = await admin.request<ApiGatewayAccount>(
+      'PUT',
+      '/api/v1/settings/payment-gateway/test',
+      { provider: 'simulated', enabled: false },
+      key(),
+    )
     expect(off.body.enabled).toBe(false)
     const config = await (await p.asParent()).get<OnlinePayConfig>('/api/v1/fees/online/config')
     expect(config.body.enabled).toBe(false)
-    const on = await admin.request<ApiGatewayAccount>('PUT', '/api/v1/settings/payment-gateway/test', { provider: 'simulated', enabled: true }, key())
+    const on = await admin.request<ApiGatewayAccount>(
+      'PUT',
+      '/api/v1/settings/payment-gateway/test',
+      { provider: 'simulated', enabled: true },
+      key(),
+    )
     expect(on.body.enabled).toBe(true)
     const again = await withSchool(p.h.appDb, p.h.a.id, async (scope) =>
       credentialsOf(p.h.runtime.deps.auth.secrets, (await accountOfMode(scope, 'test'))!),
@@ -311,7 +363,9 @@ describe('a parent pays online', () => {
     expect((await post({ studentId: child, amountPaise: 50 })).status).toBe(400)
     expect((await post({ studentId: child, amountPaise: rupees(100), schoolId: p.h.b.id })).status).toBe(400)
     for (const person of ['accountant', 'admin', 'teacher'] as const) {
-      const r = await (await p.as(person)).request('POST', '/api/v1/fees/online/orders', { studentId: child, amountPaise: rupees(100) }, key())
+      const r = await (
+        await p.as(person)
+      ).request('POST', '/api/v1/fees/online/orders', { studentId: child, amountPaise: rupees(100) }, key())
       expect(r.status, person).toBe(403)
     }
     expect(await q(`SELECT 1 FROM gateway_orders WHERE school_id = $1`, [p.h.a.id])).toHaveLength(0)
@@ -320,11 +374,28 @@ describe('a parent pays online', () => {
   it('the order is the server’s record; a retry with the same key is the same order', async () => {
     const parent = await p.asParent()
     const headers = key()
-    const first = await parent.request<ApiOnlineOrderCreated>('POST', '/api/v1/fees/online/orders', { studentId: child, amountPaise: rupees(10_000) }, headers)
+    const first = await parent.request<ApiOnlineOrderCreated>(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: child, amountPaise: rupees(10_000) },
+      headers,
+    )
     expect(first.status, JSON.stringify(first.body)).toBe(201)
-    expect(first.body.order).toMatchObject({ studentId: child, amountPaise: rupees(10_000), status: 'created', provider: 'simulated', mode: 'test', receiptId: null })
+    expect(first.body.order).toMatchObject({
+      studentId: child,
+      amountPaise: rupees(10_000),
+      status: 'created',
+      provider: 'simulated',
+      mode: 'test',
+      receiptId: null,
+    })
     expect(first.body.checkout).toMatchObject({ provider: 'simulated' })
-    const again = await parent.request<ApiOnlineOrderCreated>('POST', '/api/v1/fees/online/orders', { studentId: child, amountPaise: rupees(10_000) }, headers)
+    const again = await parent.request<ApiOnlineOrderCreated>(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: child, amountPaise: rupees(10_000) },
+      headers,
+    )
     expect(again.status).toBe(201)
     expect(again.body.order.id).toBe(first.body.order.id)
     expect(await q(`SELECT 1 FROM gateway_orders WHERE school_id = $1`, [p.h.a.id])).toHaveLength(1)
@@ -341,7 +412,12 @@ describe('a parent pays online', () => {
       expect(r.body.status).toBe('created')
       // The checkout of the order made above.
       const headers = key()
-      const made = await parent.request<ApiOnlineOrderCreated>('POST', '/api/v1/fees/online/orders', { studentId: child, amountPaise: rupees(10_000) }, headers)
+      const made = await parent.request<ApiOnlineOrderCreated>(
+        'POST',
+        '/api/v1/fees/online/orders',
+        { studentId: child, amountPaise: rupees(10_000) },
+        headers,
+      )
       return made.body
     })()
     const paid = await simPay(created, { outcome: 'success' })
@@ -387,9 +463,21 @@ describe('a parent pays online', () => {
   it('the accountant sees it on the day-end as online money, and can’t cancel its receipt', async () => {
     const accountant = await p.as('accountant')
     const day = await accountant.get<ApiDayEnd>('/api/v1/fees/day-end')
-    expect(day.body.totals).toMatchObject({ count: 1, totalPaise: rupees(10_000), digitalPaise: rupees(10_000), onlinePaise: rupees(10_000), onlineCount: 1, cashPaise: 0 })
+    expect(day.body.totals).toMatchObject({
+      count: 1,
+      totalPaise: rupees(10_000),
+      digitalPaise: rupees(10_000),
+      onlinePaise: rupees(10_000),
+      onlineCount: 1,
+      cashPaise: 0,
+    })
     expect(day.body.receipts[0]).toMatchObject({ receiptNo: 'AY26-0001', channel: 'online' })
-    const cancel = await accountant.request('POST', `/api/v1/fees/receipts/${day.body.receipts[0]!.id}/cancel`, { reason: 'Trying to undo an online payment' }, key())
+    const cancel = await accountant.request(
+      'POST',
+      `/api/v1/fees/receipts/${day.body.receipts[0]!.id}/cancel`,
+      { reason: 'Trying to undo an online payment' },
+      key(),
+    )
     expect(cancel.status).toBe(409)
     expect(JSON.stringify(cancel.body)).toContain('Refund it instead')
   })
@@ -425,9 +513,14 @@ describe('recorded exactly once', () => {
     expect(await ledgerSum(child)).toBe(before.ledger - rupees(1_000))
     expect(await q(`SELECT 1 FROM fee_payments WHERE reference = $1`, [payment.id])).toHaveLength(1)
     // Receipt numbers stayed gapless through all of it.
-    const seqs = (await q<{ seq: string }>(`SELECT seq FROM fee_receipts WHERE school_id = $1 ORDER BY seq`, [p.h.a.id])).map((r) => Number(r.seq))
+    const seqs = (
+      await q<{ seq: string }>(`SELECT seq FROM fee_receipts WHERE school_id = $1 ORDER BY seq`, [p.h.a.id])
+    ).map((r) => Number(r.seq))
     expect(seqs).toEqual(seqs.map((_, i) => i + 1))
-    const [series] = await q<{ n: string }>(`SELECT next_value AS n FROM number_series WHERE school_id = $1 AND kind = 'receipt'`, [p.h.a.id])
+    const [series] = await q<{ n: string }>(
+      `SELECT next_value AS n FROM number_series WHERE school_id = $1 AND kind = 'receipt'`,
+      [p.h.a.id],
+    )
     expect(Number(series!.n)).toBe(seqs.length + 1)
   })
 
@@ -439,7 +532,10 @@ describe('recorded exactly once', () => {
     expect((await deliver(credsA, second)).body.outcome).toBe('held')
     expect(await receiptCount(child)).toBe(before.receipts)
     expect(await ledgerSum(child)).toBe(before.ledger)
-    const [held] = await q<{ status: string; hold_reason: string }>(`SELECT status, hold_reason FROM gateway_payments WHERE provider_payment_id = $1`, [second.id])
+    const [held] = await q<{ status: string; hold_reason: string }>(
+      `SELECT status, hold_reason FROM gateway_payments WHERE provider_payment_id = $1`,
+      [second.id],
+    )
     expect(held).toEqual({ status: 'held', hold_reason: 'order_already_paid' })
   })
 })
@@ -454,14 +550,25 @@ describe('the signature is the permission', () => {
     expect((await deliver(credsA, payment, { signature: 'not-hex' })).status).toBe(401)
     // Signed for ₹700, then the body says ₹7: the signature no longer matches the bytes.
     const hook = simWebhookFor(credsA, payment)
-    const tampered = await deliver(credsA, payment, { signature: hook.headers['x-sim-signature'], body: hook.body.replace('"amount":70000', '"amount":700') })
+    const tampered = await deliver(credsA, payment, {
+      signature: hook.headers['x-sim-signature'],
+      body: hook.body.replace('"amount":70000', '"amount":700'),
+    })
     expect(tampered.status).toBe(401)
     expect((await deliver(credsA, payment, { token: 'x'.repeat(43) })).status).toBe(404)
     // No signature header at all.
-    const bare = await p.h.app.request(hook.path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: hook.body })
+    const bare = await p.h.app.request(hook.path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: hook.body,
+    })
     expect(bare.status).toBe(401)
     // A provider this server doesn't have.
-    const razorpay = await p.h.app.request(hook.path.replace('/simulated/', '/razorpay/'), { method: 'POST', headers: hook.headers, body: hook.body })
+    const razorpay = await p.h.app.request(hook.path.replace('/simulated/', '/razorpay/'), {
+      method: 'POST',
+      headers: hook.headers,
+      body: hook.body,
+    })
     expect(razorpay.status).toBe(404)
     expect(await ledgerSum(child)).toBe(before.ledger)
     expect((await q(`SELECT 1 FROM gateway_events`)).length).toBe(before.events)
@@ -489,14 +596,21 @@ describe('the signature is the permission', () => {
     expect(viaB).toMatchObject({ status: 200, body: { outcome: 'ignored' } })
     // School A's address with school B's signature: not A's secret.
     const mixed = simWebhookFor(credsB, payment)
-    const res = await p.h.app.request(mixed.path.replace(credsB.webhookToken, credsA.webhookToken), { method: 'POST', headers: mixed.headers, body: mixed.body })
+    const res = await p.h.app.request(mixed.path.replace(credsB.webhookToken, credsA.webhookToken), {
+      method: 'POST',
+      headers: mixed.headers,
+      body: mixed.body,
+    })
     expect(res.status).toBe(401)
     expect(await ledgerSum(child)).toBe(before)
     expect((await orderStatus(created.order.id)).status).toBe('created')
     expect(await q(`SELECT 1 FROM gateway_payments WHERE provider_payment_id = $1`, [payment.id])).toHaveLength(0)
     expect(await q(`SELECT 1 FROM fee_payments WHERE school_id = $1`, [p.h.b.id])).toHaveLength(0)
     // The event is on B's books as ignored, and nowhere on A's.
-    const events = await q<{ school_id: string; outcome: string }>(`SELECT school_id, outcome FROM gateway_events WHERE provider_payment_id = $1`, [payment.id])
+    const events = await q<{ school_id: string; outcome: string }>(
+      `SELECT school_id, outcome FROM gateway_events WHERE provider_payment_id = $1`,
+      [payment.id],
+    )
     expect(events).toEqual([{ school_id: p.h.b.id, outcome: 'ignored' }])
     // The real one, from school A's gateway, still records it.
     expect((await deliver(credsA, payment)).body.outcome).toBe('recorded')
@@ -506,7 +620,13 @@ describe('the signature is the permission', () => {
     await withSchool(p.h.appDb, p.h.c.id, async (scope) => {
       const { rows } = await scope.tx.execute<{ id: string }>(sql`SELECT id FROM students LIMIT 1`)
       await expect(
-        prepareOrder(scope, { studentId: rows[0]!.id, amountPaise: rupees(100), payerPhone: null, today: '2026-10-02', now: now() }),
+        prepareOrder(scope, {
+          studentId: rows[0]!.id,
+          amountPaise: rupees(100),
+          payerPhone: null,
+          today: '2026-10-02',
+          now: now(),
+        }),
       ).rejects.toMatchObject({ code: 'conflict' })
     })
   })
@@ -528,15 +648,43 @@ describe('the amount is the order’s', () => {
     const list = await accountant.get<ApiReconciliation>('/api/v1/fees/online/reconciliation')
     expect(list.status).toBe(200)
     const mismatch = list.body.mismatches.find((m) => m.providerPaymentId === payment.id)!
-    expect(mismatch).toMatchObject({ kind: 'amount_mismatch', held: true, gatewayAmountPaise: rupees(1_500), expectedAmountPaise: rupees(2_000), foundBy: 'webhook', resolution: null, receiptNo: null })
+    expect(mismatch).toMatchObject({
+      kind: 'amount_mismatch',
+      held: true,
+      gatewayAmountPaise: rupees(1_500),
+      expectedAmountPaise: rupees(2_000),
+      foundBy: 'webhook',
+      resolution: null,
+      receiptNo: null,
+    })
     expect(mismatch.student.id).toBe(child)
-    const held = await q(`SELECT 1 FROM notifications WHERE school_id = $1 AND title_key = 'notice.feePaymentHeld'`, [p.h.a.id])
+    const held = await q(`SELECT 1 FROM notifications WHERE school_id = $1 AND title_key = 'notice.feePaymentHeld'`, [
+      p.h.a.id,
+    ])
     expect(held.length).toBeGreaterThan(0)
 
     // Posting needs Finance approve, and a note.
     const admin = await p.as('admin')
-    expect((await admin.request('POST', `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`, { action: 'post', note: 'Checked on the dashboard' }, key())).status).toBe(403)
-    expect((await accountant.request('POST', `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`, { action: 'post', note: 'ok' }, key())).status).toBe(400)
+    expect(
+      (
+        await admin.request(
+          'POST',
+          `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+          { action: 'post', note: 'Checked on the dashboard' },
+          key(),
+        )
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await accountant.request(
+          'POST',
+          `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+          { action: 'post', note: 'ok' },
+          key(),
+        )
+      ).status,
+    ).toBe(400)
     const posted = await accountant.request<ResolveMismatchResult>(
       'POST',
       `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
@@ -548,7 +696,12 @@ describe('the amount is the order’s', () => {
     expect(posted.body.mismatch).toMatchObject({ held: false, resolution: { action: 'posted' } })
     expect(await ledgerSum(child)).toBe(before.ledger - rupees(1_500))
     // Once: a second resolution is refused, and the webhook arriving yet again changes nothing.
-    const again = await accountant.request('POST', `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`, { action: 'post', note: 'Posting it a second time' }, key())
+    const again = await accountant.request(
+      'POST',
+      `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+      { action: 'post', note: 'Posting it a second time' },
+      key(),
+    )
     expect(again.status).toBe(409)
     expect((await deliver(credsA, payment)).body.outcome).toBe('duplicate')
     expect(await receiptCount(child)).toBe(before.receipts + 1)
@@ -585,10 +738,16 @@ describe('the browser is never proof', () => {
     expect(paid.body.status).toBe('captured')
     const parent = await p.asParent()
     // A made-up "success" from the browser is ignored outright.
-    const forged = await parent.post<ApiOnlineOrder>(`/api/v1/fees/online/orders/${created.order.id}/return`, { providerPaymentId: paid.body.providerPaymentId, signature: 'cd'.repeat(32) })
+    const forged = await parent.post<ApiOnlineOrder>(`/api/v1/fees/online/orders/${created.order.id}/return`, {
+      providerPaymentId: paid.body.providerPaymentId,
+      signature: 'cd'.repeat(32),
+    })
     expect(forged.body.status).toBe('created')
     // The signed return is noted, and still proves nothing.
-    const back = await parent.post<ApiOnlineOrder>(`/api/v1/fees/online/orders/${created.order.id}/return`, { providerPaymentId: paid.body.providerPaymentId, signature: paid.body.signature })
+    const back = await parent.post<ApiOnlineOrder>(`/api/v1/fees/online/orders/${created.order.id}/return`, {
+      providerPaymentId: paid.body.providerPaymentId,
+      signature: paid.body.signature,
+    })
     expect(back.status, JSON.stringify(back.body)).toBe(200)
     expect(back.body).toMatchObject({ status: 'processing', receiptId: null })
     expect(await ledgerSum(child)).toBe(before.ledger)
@@ -596,20 +755,42 @@ describe('the browser is never proof', () => {
 
     // The accountant reconciles (the nightly job does the same).
     const accountant = await p.as('accountant')
-    expect((await (await p.as('admin')).request('POST', '/api/v1/fees/online/reconcile', undefined, key())).status).toBe(403)
-    const run = await accountant.request<ApiReconciliationRun>('POST', '/api/v1/fees/online/reconcile', undefined, key())
+    expect(
+      (await (await p.as('admin')).request('POST', '/api/v1/fees/online/reconcile', undefined, key())).status,
+    ).toBe(403)
+    const run = await accountant.request<ApiReconciliationRun>(
+      'POST',
+      '/api/v1/fees/online/reconcile',
+      undefined,
+      key(),
+    )
     expect(run.status, JSON.stringify(run.body)).toBe(200)
     expect(run.body).toMatchObject({ status: 'ok', triggeredBy: 'manual', recovered: 1, held: 0 })
     expect(await ledgerSum(child)).toBe(before.ledger - rupees(600))
     expect(await receiptCount(child)).toBe(before.receipts + 1)
     expect((await orderStatus(created.order.id)).status).toBe('paid')
-    const [row] = await q<{ source: string }>(`SELECT source FROM gateway_payments WHERE provider_payment_id = $1`, [paid.body.providerPaymentId])
+    const [row] = await q<{ source: string }>(`SELECT source FROM gateway_payments WHERE provider_payment_id = $1`, [
+      paid.body.providerPaymentId,
+    ])
     expect(row!.source).toBe('reconciliation')
     // Reconciling again, the job running, and the late webhook finally arriving: nothing more.
-    const second = await accountant.request<ApiReconciliationRun>('POST', '/api/v1/fees/online/reconcile', undefined, key())
+    const second = await accountant.request<ApiReconciliationRun>(
+      'POST',
+      '/api/v1/fees/online/reconcile',
+      undefined,
+      key(),
+    )
     expect(second.body.recovered).toBe(0)
     const deps = p.h.runtime.deps
-    await runReconciliationJob({ db: deps.db, clock: deps.clock, log: deps.log, payments: deps.payments, secrets: deps.auth.secrets, gateway: deps.messaging.gateway, enqueue: deps.jobs.enqueue })
+    await runReconciliationJob({
+      db: deps.db,
+      clock: deps.clock,
+      log: deps.log,
+      payments: deps.payments,
+      secrets: deps.auth.secrets,
+      gateway: deps.messaging.gateway,
+      enqueue: deps.jobs.enqueue,
+    })
     const late = gatewayPayment(created.providerOrderId, rupees(600), { id: paid.body.providerPaymentId })
     expect((await deliver(credsA, late)).body.outcome).toBe('duplicate')
     expect(await receiptCount(child)).toBe(before.receipts + 1)
@@ -623,14 +804,30 @@ describe('what the counter did meanwhile', () => {
     // An order for everything due (made straight through the service: this student's parent isn't signed in here).
     const order = await withSchool(p.h.appDb, p.h.a.id, async (scope) => {
       const { prepareOrder: prepare, saveOrder } = await import('../../payments/orders')
-      const prepared = await prepare(scope, { studentId: notMine, amountPaise: rupees(30_000), payerPhone: null, today: '2026-10-02', now: now() })
+      const prepared = await prepare(scope, {
+        studentId: notMine,
+        amountPaise: rupees(30_000),
+        payerPhone: null,
+        today: '2026-10-02',
+        now: now(),
+      })
       const providerOrderId = simId('order_sim_')
-      const api = await saveOrder(scope, prepared, { providerOrderId, createdBy: '00000000-0000-4000-8000-000000000001', idempotencyKey: null, now: now() })
+      const api = await saveOrder(scope, prepared, {
+        providerOrderId,
+        createdBy: '00000000-0000-4000-8000-000000000001',
+        idempotencyKey: null,
+        now: now(),
+      })
       return { api, providerOrderId }
     })
     // Before the gateway confirms, the family pays the whole year at the counter.
     const accountant = await p.as('accountant')
-    const counter = await accountant.request<ApiReceipt>('POST', '/api/v1/fees/counter/collect', { studentId: notMine, amountPaise: rupees(30_000), mode: 'cash' }, key())
+    const counter = await accountant.request<ApiReceipt>(
+      'POST',
+      '/api/v1/fees/counter/collect',
+      { studentId: notMine, amountPaise: rupees(30_000), mode: 'cash' },
+      key(),
+    )
     expect(counter.status, JSON.stringify(counter.body)).toBe(201)
     expect((await account(notMine)).balancePaise).toBe(0)
 
@@ -676,7 +873,12 @@ describe('reconciliation with the gateway', () => {
     // Every payment above made with a hand-signed webhook isn't in the simulated gateway's own book.
     p.h.runtime.clock.advance(15 * 60_000)
     const accountant = await p.as('accountant')
-    const run = await accountant.request<ApiReconciliationRun>('POST', '/api/v1/fees/online/reconcile', undefined, key())
+    const run = await accountant.request<ApiReconciliationRun>(
+      'POST',
+      '/api/v1/fees/online/reconcile',
+      undefined,
+      key(),
+    )
     expect(run.body.status).toBe('ok')
     expect(run.body.mismatches).toBeGreaterThan(0)
     const list = await accountant.get<ApiReconciliation>('/api/v1/fees/online/reconciliation')
@@ -684,10 +886,17 @@ describe('reconciliation with the gateway', () => {
     expect(missing.length).toBe(run.body.mismatches)
     expect(missing.every((m) => m.receiptNo !== null && !m.held && m.foundBy === 'reconciliation')).toBe(true)
     // The payments made on the gateway's own page are not among them.
-    const simBook = (await q<{ id: string }>(`SELECT provider_payment_id AS id FROM sim_gateway_payments`)).map((r) => r.id)
+    const simBook = (await q<{ id: string }>(`SELECT provider_payment_id AS id FROM sim_gateway_payments`)).map(
+      (r) => r.id,
+    )
     expect(missing.some((m) => simBook.includes(m.providerPaymentId))).toBe(false)
     // A second run finds nothing new.
-    const again = await accountant.request<ApiReconciliationRun>('POST', '/api/v1/fees/online/reconcile', undefined, key())
+    const again = await accountant.request<ApiReconciliationRun>(
+      'POST',
+      '/api/v1/fees/online/reconcile',
+      undefined,
+      key(),
+    )
     expect(again.body.mismatches).toBe(0)
     expect(list.body.runs.length).toBeGreaterThan(1)
 
@@ -702,7 +911,12 @@ describe('reconciliation with the gateway', () => {
     expect(dismissed.body).toMatchObject({ receipt: null, mismatch: { resolution: { action: 'dismissed' } } })
     expect(await ledgerSum(child)).toBe(before)
     // A payment that is on the account can't be "posted" again.
-    const post = await accountant.request('POST', `/api/v1/fees/online/mismatches/${missing[1]!.id}/resolve`, { action: 'post', note: 'Posting a recorded payment' }, key())
+    const post = await accountant.request(
+      'POST',
+      `/api/v1/fees/online/mismatches/${missing[1]!.id}/resolve`,
+      { action: 'post', note: 'Posting a recorded payment' },
+      key(),
+    )
     expect(post.status).toBe(400)
   })
 
@@ -714,14 +928,25 @@ describe('reconciliation with the gateway', () => {
     const deps = p.h.runtime.deps
     try {
       const run = await reconcileSchool(
-        { db: deps.db, clock: deps.clock, log: deps.log, payments: deps.payments, secrets: deps.auth.secrets, gateway: deps.messaging.gateway, enqueue: deps.jobs.enqueue },
+        {
+          db: deps.db,
+          clock: deps.clock,
+          log: deps.log,
+          payments: deps.payments,
+          secrets: deps.auth.secrets,
+          gateway: deps.messaging.gateway,
+          enqueue: deps.jobs.enqueue,
+        },
         p.h.a.id,
         { triggeredBy: 'job', actor: { userId: null, name: 'Reconciliation job' } },
       )
       expect(run).toMatchObject({ status: 'ok', triggeredBy: 'job' })
       // The payments made on the simulated gateway's page settled the day after they were made.
       expect(run!.settled).toBeGreaterThan(0)
-      const settled = await q<{ fee_paise: string; amount_paise: string; settlement_id: string }>(`SELECT fee_paise, amount_paise, settlement_id FROM gateway_settlements WHERE school_id = $1`, [p.h.a.id])
+      const settled = await q<{ fee_paise: string; amount_paise: string; settlement_id: string }>(
+        `SELECT fee_paise, amount_paise, settlement_id FROM gateway_settlements WHERE school_id = $1`,
+        [p.h.a.id],
+      )
       expect(settled.length).toBe(run!.settled)
       expect(settled.every((s) => Number(s.fee_paise) === Math.round(Number(s.amount_paise) * 0.02))).toBe(true)
       expect(run!.mismatches).toBeGreaterThan(0)
@@ -733,7 +958,9 @@ describe('reconciliation with the gateway', () => {
     const unsettled = list.body.mismatches.filter((m) => m.kind === 'unsettled')
     expect(unsettled.length).toBeGreaterThan(0)
     // Never one of the settled payments.
-    const settledIds = (await q<{ id: string }>(`SELECT provider_payment_id AS id FROM gateway_settlements`)).map((r) => r.id)
+    const settledIds = (await q<{ id: string }>(`SELECT provider_payment_id AS id FROM gateway_settlements`)).map(
+      (r) => r.id,
+    )
     expect(unsettled.some((m) => settledIds.includes(m.providerPaymentId))).toBe(false)
   })
 
@@ -763,9 +990,20 @@ describe('what the database itself refuses', () => {
          VALUES ($1, $2, $3, 100, 'upi', 'online', 'pay_dup_1234567', '2026-10-02', now(), 'Test', $4)`,
         [id, p.h.a.id, fp!.account_id, gatewayPaymentId],
       )
-    await expect(insert('00000000-0000-7000-8000-00000000aaaa', fp!.gateway_payment_id)).rejects.toMatchObject({ constraint: 'fee_payments_one_per_gateway_payment' })
-    await expect(insert('00000000-0000-7000-8000-00000000aaab', null)).rejects.toMatchObject({ constraint: 'fee_payments_online_shape' })
-    for (const table of ['gateway_orders', 'gateway_payments', 'gateway_events', 'gateway_mismatches', 'gateway_settlements', 'gateway_reconciliation_runs']) {
+    await expect(insert('00000000-0000-7000-8000-00000000aaaa', fp!.gateway_payment_id)).rejects.toMatchObject({
+      constraint: 'fee_payments_one_per_gateway_payment',
+    })
+    await expect(insert('00000000-0000-7000-8000-00000000aaab', null)).rejects.toMatchObject({
+      constraint: 'fee_payments_online_shape',
+    })
+    for (const table of [
+      'gateway_orders',
+      'gateway_payments',
+      'gateway_events',
+      'gateway_mismatches',
+      'gateway_settlements',
+      'gateway_reconciliation_runs',
+    ]) {
       await expect(p.h.db.pool.query(`UPDATE ${table} SET school_id = school_id`), table).rejects.toThrow(/append-only/)
       // (Row-level: every one of these has rows by now.)
       await expect(p.h.db.pool.query(`DELETE FROM ${table}`), table).rejects.toThrow(/financial record/)
@@ -777,18 +1015,28 @@ describe('what the database itself refuses', () => {
          VALUES (gen_random_uuid(), $1, $2, $3, $4, 'v1:00000000:x', 'v1:00000000:y', $5, 'Test')`,
         [p.h.c.id, mode, provider, keyId, 'z'.repeat(40)],
       )
-    await expect(account('live', 'simulated', 'sim_0123456789abcdef01')).rejects.toMatchObject({ constraint: 'gateway_accounts_simulated_is_test' })
-    await expect(account('test', 'razorpay', 'rzp_live_AbCdEfGh123456')).rejects.toMatchObject({ constraint: 'gateway_accounts_razorpay_key_mode' })
-    await expect(account('live', 'razorpay', 'rzp_test_AbCdEfGh123456')).rejects.toMatchObject({ constraint: 'gateway_accounts_razorpay_key_mode' })
+    await expect(account('live', 'simulated', 'sim_0123456789abcdef01')).rejects.toMatchObject({
+      constraint: 'gateway_accounts_simulated_is_test',
+    })
+    await expect(account('test', 'razorpay', 'rzp_live_AbCdEfGh123456')).rejects.toMatchObject({
+      constraint: 'gateway_accounts_razorpay_key_mode',
+    })
+    await expect(account('live', 'razorpay', 'rzp_test_AbCdEfGh123456')).rejects.toMatchObject({
+      constraint: 'gateway_accounts_razorpay_key_mode',
+    })
   })
 
   it('the platform console can see that a school has a gateway, never its sealed secrets', async () => {
     const client = await p.h.db.platformPool.connect()
     try {
-      const seen = await client.query(`SELECT provider, mode, enabled FROM gateway_accounts WHERE school_id = $1`, [p.h.a.id])
+      const seen = await client.query(`SELECT provider, mode, enabled FROM gateway_accounts WHERE school_id = $1`, [
+        p.h.a.id,
+      ])
       expect(seen.rows).toEqual([{ provider: 'simulated', mode: 'test', enabled: true }])
       await expect(client.query(`SELECT key_secret_sealed FROM gateway_accounts`)).rejects.toThrow(/permission denied/)
-      await expect(client.query(`SELECT webhook_secret_sealed FROM gateway_accounts`)).rejects.toThrow(/permission denied/)
+      await expect(client.query(`SELECT webhook_secret_sealed FROM gateway_accounts`)).rejects.toThrow(
+        /permission denied/,
+      )
       await expect(client.query(`SELECT * FROM gateway_events`)).rejects.toThrow(/permission denied/)
     } finally {
       client.release()
@@ -796,11 +1044,18 @@ describe('what the database itself refuses', () => {
   })
 
   it('a secret sealed for one school opens for no other', async () => {
-    const [a] = await q<{ key_secret_sealed: string; webhook_secret_sealed: string }>(`SELECT key_secret_sealed, webhook_secret_sealed FROM gateway_accounts WHERE school_id = $1`, [p.h.a.id])
+    const [a] = await q<{ key_secret_sealed: string; webhook_secret_sealed: string }>(
+      `SELECT key_secret_sealed, webhook_secret_sealed FROM gateway_accounts WHERE school_id = $1`,
+      [p.h.a.id],
+    )
     await withSchool(p.h.appDb, p.h.b.id, async (scope) => {
       const row = (await accountOfMode(scope, 'test'))!
       expect(() =>
-        credentialsOf(p.h.runtime.deps.auth.secrets, { ...row, keySecretSealed: a!.key_secret_sealed, webhookSecretSealed: a!.webhook_secret_sealed }),
+        credentialsOf(p.h.runtime.deps.auth.secrets, {
+          ...row,
+          keySecretSealed: a!.key_secret_sealed,
+          webhookSecretSealed: a!.webhook_secret_sealed,
+        }),
       ).toThrow(/can’t be read/)
     })
   })

@@ -136,7 +136,11 @@ export function paymentOfEntity(entity: unknown): GatewayPayment {
   if (!isRecord(entity)) throw new Error('gateway payment: not an object')
   const { id, order_id: orderId, amount, currency, status, method, amount_refunded: refunded, created_at: at } = entity
   if (typeof id !== 'string' || !/^[A-Za-z0-9_]{6,30}$/.test(id)) throw new Error('gateway payment: bad id')
-  if (orderId !== null && orderId !== undefined && (typeof orderId !== 'string' || !/^[A-Za-z0-9_]{6,40}$/.test(orderId))) {
+  if (
+    orderId !== null &&
+    orderId !== undefined &&
+    (typeof orderId !== 'string' || !/^[A-Za-z0-9_]{6,40}$/.test(orderId))
+  ) {
     throw new Error('gateway payment: bad order id')
   }
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 0) {
@@ -168,7 +172,8 @@ export function eventOfBody(text: string, eventId: string | undefined): GatewayE
   if (!isRecord(body) || typeof body.event !== 'string' || !/^[a-z_.]{3,60}$/.test(body.event)) {
     throw new Error('gateway event: no event name')
   }
-  if (typeof eventId !== 'string' || !/^[A-Za-z0-9_.:-]{6,100}$/.test(eventId)) throw new Error('gateway event: no event id')
+  if (typeof eventId !== 'string' || !/^[A-Za-z0-9_.:-]{6,100}$/.test(eventId))
+    throw new Error('gateway event: no event id')
   const payload = isRecord(body.payload) ? body.payload : {}
   const payment = isRecord(payload.payment) ? payload.payment.entity : undefined
   return { eventId, type: body.event, payment: payment === undefined ? null : paymentOfEntity(payment) }

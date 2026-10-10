@@ -82,11 +82,19 @@ export function feeOnlineRoutes() {
             if (!order) return null
             const found = await orderWithStudent(scope, order.id)
             if (found?.studentId !== input.studentId || order.amountPaise !== input.amountPaise) {
-              throw new AppError('idempotency_key_reused', 'This Idempotency-Key was already used for a different order.')
+              throw new AppError(
+                'idempotency_key_reused',
+                'This Idempotency-Key was already used for a different order.',
+              )
             }
             const gateway = await accountById(scope, order.gatewayAccountId)
             const { rows } = await scope.tx.execute<{ name: string }>(sql`SELECT name FROM schools`)
-            return { order, gateway: gateway!, api: (await readOrder(scope, order.id, now))!, schoolName: rows[0]!.name }
+            return {
+              order,
+              gateway: gateway!,
+              api: (await readOrder(scope, order.id, now))!,
+              schoolName: rows[0]!.name,
+            }
           })
         : null
       if (earlier) {
@@ -125,13 +133,24 @@ export function feeOnlineRoutes() {
         }))
       } catch (error) {
         if (error instanceof GatewayError) {
-          c.var.log.warn({ provider: adapter.provider, reason: error.message }, 'online payment: the gateway refused an order')
-          throw new AppError('service_unavailable', 'The payment gateway isn’t answering. Please try again in a minute.')
+          c.var.log.warn(
+            { provider: adapter.provider, reason: error.message },
+            'online payment: the gateway refused an order',
+          )
+          throw new AppError(
+            'service_unavailable',
+            'The payment gateway isn’t answering. Please try again in a minute.',
+          )
         }
         throw error
       }
       const body = await withSchoolFor(c, async (scope) => {
-        const order = await saveOrder(scope, prepared, { providerOrderId, createdBy: session.userId, idempotencyKey: key, now })
+        const order = await saveOrder(scope, prepared, {
+          providerOrderId,
+          createdBy: session.userId,
+          idempotencyKey: key,
+          now,
+        })
         const created: ApiOnlineOrderCreated = {
           order,
           checkout: adapter.checkout(creds, {
@@ -209,11 +228,23 @@ export function feeOnlineRoutes() {
       const actorOf = await actorFor(c)
       const actor = await readSchool(c, (scope) => actorOf(scope))
       const run = await reconcileSchool(
-        { db, clock, log: c.var.log ?? log, payments, secrets: auth.secrets, gateway: messaging.gateway, enqueue: jobs.enqueue },
+        {
+          db,
+          clock,
+          log: c.var.log ?? log,
+          payments,
+          secrets: auth.secrets,
+          gateway: messaging.gateway,
+          enqueue: jobs.enqueue,
+        },
         session.schoolId,
         { triggeredBy: 'manual', actor: { userId: actor.userId, name: actor.name } },
       )
-      if (!run) throw new AppError('conflict', 'The school has no payment gateway switched on, so there is nothing to reconcile.')
+      if (!run)
+        throw new AppError(
+          'conflict',
+          'The school has no payment gateway switched on, so there is nothing to reconcile.',
+        )
       await withSchoolFor(c, async (scope) => {
         await audit(scope, ctx, 'gateway.reconcile', { type: 'gateway_reconciliation_run', id: run.id }, null, {
           status: run.status,
@@ -274,7 +305,11 @@ export function feeOnlineRoutes() {
         }
       })
       if (push.how === 'inline') {
-        await pushFeeNotifications({ db, clock, gateway: messaging.gateway, log: c.var.log ?? log }, session.schoolId, push.ids)
+        await pushFeeNotifications(
+          { db, clock, gateway: messaging.gateway, log: c.var.log ?? log },
+          session.schoolId,
+          push.ids,
+        )
       }
       return c.json(body)
     },
