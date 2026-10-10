@@ -1,5 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useDefaultersStatus, useFeeSummaryStatus, useOutstandingStatus } from '@/data/fees/reports'
+import { feeSummaryDay } from '@/data/fees/reports-read'
+import { useDataSource } from '@/data/source'
 import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, formatNumber, parseISODate } from '@/lib/format'
 import {
   feeStructures,
@@ -65,7 +67,7 @@ export function FeeCollectionReport() {
         emptyState={<EmptyState compact module="fin" title="No collections match these filters" description="Clear the filters to see the last 30 days." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
       <ReportNote>
-        Whole school, the same series as the admin dashboard and Fees → Reports ({formatMonthYear(TODAY_ISO.slice(0, 7)).split(' ')[0]} to date is {formatINR(fees.collectedThisMonth)}; today{' '}
+        Whole school, the same series as the admin dashboard and Fees → Reports ({formatMonthYear((feeSummaryDay() ?? TODAY_ISO).slice(0, 7)).split(' ')[0]} to date is {formatINR(fees.collectedThisMonth)}; today{' '}
         {formatINR(fees.collectedToday)}).
       </ReportNote>
     </div>
@@ -80,6 +82,7 @@ export function OutstandingReport() {
   const [values, setValues] = useReportFilters([])
   useOutstandingStatus()
   useFeeSummaryStatus()
+  const fromApi = useDataSource() === 'api'
   const rows = getOutstandingByClass().filter((r) => !values.overdue || r.overdue > 0)
   const sum = (k: 'due' | 'overdue' | 'students') => rows.reduce((s, r) => s + r[k], 0)
   const fees = getSchoolFeeStats()
@@ -93,7 +96,7 @@ export function OutstandingReport() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BarPanel title="Outstanding by class" aside={`Includes ${LAST_TERM.name}, due ${formatDayMonth(parseISODate(LAST_TERM.dueDate))}`} data={rows.map((r) => ({ label: sectionLabel(r.sectionId), value: r.due }))} color={FIN} name="Outstanding" format={formatINRShort} />
+      <BarPanel title="Outstanding by class" aside={fromApi ? 'Still due, including what is not due yet' : `Includes ${LAST_TERM.name}, due ${formatDayMonth(parseISODate(LAST_TERM.dueDate))}`} data={rows.map((r) => ({ label: r.label ?? sectionLabel(r.sectionId), value: r.due }))} color={FIN} name="Outstanding" format={formatINRShort} />
       <DataTable
         label="Outstanding by class"
         data={rows}
@@ -161,13 +164,19 @@ export function ConcessionReport() {
 /** Students with fees past the due date (Fees → Defaulters). */
 export function DefaultersReport() {
   const navigate = useNavigate()
+  useDefaultersStatus()
+  const all = getFeeDefaulters()
+  const classOf = (d: FeeDefaulter) => d.classLabel ?? sectionLabel(d.student.sectionId)
+  // An API session lists the classes the server's list names; the mock its four sample sections.
+  const classOptions = all.some((d) => d.classLabel)
+    ? [...new Set(all.map(classOf))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((c) => ({ value: c, label: c }))
+    : SECTION_OPTIONS.map((o) => ({ value: o.label, label: o.label }))
   const FILTERS: FilterDef[] = [
-    { type: 'select', id: 'section', label: 'Class', options: SECTION_OPTIONS },
+    { type: 'select', id: 'section', label: 'Class', options: classOptions },
     { type: 'select', id: 'days', label: 'Overdue', allLabel: 'Any', options: [{ value: '30', label: '30+ days' }, { value: '60', label: '60+ days' }, { value: '90', label: '90+ days' }] },
   ]
   const [values, setValues] = useReportFilters(['section', 'days'])
-  useDefaultersStatus()
-  const rows = getFeeDefaulters().filter((d) => (!values.section || (d.classLabel ?? sectionLabel(d.student.sectionId)) === sectionLabel(String(values.section))) && (!values.days || d.daysOverdue >= Number(values.days)))
+  const rows = all.filter((d) => (!values.section || classOf(d) === values.section) && (!values.days || d.daysOverdue >= Number(values.days)))
   const sum = (k: 'overdue' | 'due') => rows.reduce((s, d) => s + d[k], 0)
 
   const columns: Column<FeeDefaulter>[] = [

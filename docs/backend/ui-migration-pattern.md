@@ -398,8 +398,7 @@ cache's `summary`, `defaulters`, `collections`, `outstanding` and `cheques`:
 - **Loaders:** `useFeeSummaryLoader` (gates the admin dashboard), `useDefaultersLoader` (the Defaulters tab),
   `useFeeReportsLoader` (the Reports tab), `usePrincipalMoneyLoader`; `useFeeSummaryStatus`, `useDefaultersStatus`,
   `useOutstandingStatus` and `useChequesStatus` fill figures without holding a page (the principal's Today, the fees
-  page's tab count, the reports viewer, Day-end's deposit slip). A load the role may not make (403: Finance view or the
-  `fee_dues` rule is off for it) reads as nothing, so its screen still opens, with no fee figures rather than the demo's.
+  page's tab count, the reports viewer, Day-end's deposit slip). A load the role may not make (403: Finance view or the `fee_dues` rule is off for it) is remembered as refused, so its screen still opens and says "Not shown for your role": `getFeeFiguresState()` (`ready`, `no-dues`, `hidden`, `loading`) tells a screen whether a figure may be a number, and anything else is drawn as "—", never as ₹0, 100% or "nothing overdue". The defaulters list is asked for in one page (one reading of the ledgers).
   Every counter write marks them stale (`feesKeys.reports`), so the tiles and the list move with a collection.
 - **Actions:** `useReminderActions()` (`estimateReminders`, `sendReminders`: the app's student ids in, the API's out,
   one Idempotency-Key per opening of the dialog) and `downloadFeeExport(body)` (POST /fees/exports through the API

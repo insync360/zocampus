@@ -10,7 +10,7 @@ import { useDataStore, useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
-import { defaultersDay } from '@/data/fees/reports-read'
+import { defaultersDay, defaultersRefused } from '@/data/fees/reports-read'
 import { downloadFeeExport, reportKeys, useDefaultersLoader, useReminderActions } from '@/data/fees/reports'
 import { Avatar, DataTable, Dialog, EmptyState, FilterBar, MoneyText, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -68,6 +68,7 @@ function Defaulters() {
   const [reminding, setReminding] = useState<FeeDefaulter[] | null>(null)
   const [exporting, setExporting] = useState(false)
 
+  const refused = fromApi && defaultersRefused()
   const all = getFeeDefaulters()
   // The server's day in an API session (money is never dated by the browser).
   const today = fromApi ? (defaultersDay() ?? TODAY_ISO) : TODAY_ISO
@@ -195,6 +196,11 @@ function Defaulters() {
     }
   }
 
+  // A role without the fee-dues rule: say so, never "every instalment has been paid".
+  if (refused) {
+    return <EmptyState module="fin" title="Not shown for your role" description="The school has switched fee dues off for your role (Settings → Roles & permissions)." />
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-ink2">
@@ -257,7 +263,8 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
   const [paid, setPaid] = useState(true)
   const [sending, setSending] = useState(false)
   // One key for this opening of the dialog: a double click or a retry is the same send.
-  const idempotencyKey = useMemo(() => newIdempotencyKey(), [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new key when the paid box changes: it is a different send
+  const idempotencyKey = useMemo(() => newIdempotencyKey(), [paid])
   // The API's ids, as the server's list gave them.
   const ids = useMemo(() => rows.flatMap((d) => d.apiStudentId ?? []), [rows])
   const estimate = useQuery({
@@ -320,7 +327,7 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!e || e.accounts === 0 || sending} onClick={() => void send()}>
+          <Button disabled={!e || estimate.isFetching || e.accounts === 0 || sending} onClick={() => void send()}>
             <Send />
             Send reminders
           </Button>
@@ -402,8 +409,8 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
             </table>
             {e.notReached > 0 && (
               <p className="text-sm text-ink2">
-                {e.notReached} paid {e.notReached === 1 ? 'message' : 'messages'} will be held back (the monthly messaging cap, or the school's test mode). Those
-                families still get the reminder in the app.
+                {e.notReached} paid {e.notReached === 1 ? 'message' : 'messages'} will not go by WhatsApp or SMS (the monthly messaging cap, the school's test
+                mode, or a channel that isn't set up). Those families still get the reminder in the app.
               </p>
             )}
             {sample && e.accounts > 0 && (
@@ -414,6 +421,7 @@ function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: (
                 </p>
                 <p className="rounded-card bg-paper2 px-4 py-3 text-sm text-ink2">
                   School fees of {formatINR(sample.overdue)} for {sample.student.firstName} are overdue. Please pay in the app or at the school office.
+                  <span className="mt-1 block text-xs text-ink3">A family with more than one child on the list gets one message with the total.</span>
                 </p>
               </div>
             )}

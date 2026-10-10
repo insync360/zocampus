@@ -22,8 +22,8 @@
 //      enqueues the fee-reminder-send job.
 //   2. dispatchReminders (the job; or the request after its commit when the queue isn't running): claims the run once
 //      (dispatched_at), reads the accounts' ledgers AGAIN and drops any that paid in between, then hands the paid
-//      messages and the pushes to the gateway. A crash between the claim and the gateway loses that run's paid
-//      messages and pushes (the bell items stay): chosen over the risk of sending twice, as for circulars.
+//      pushes and then the paid messages to the gateway. A crash between the claim and the gateway loses that run's
+//      paid messages and pushes (the bell items stay): chosen over the risk of sending twice, as for circulars.
 //
 // The estimate (estimateReminders) runs the same plan without writing, and prices the paid messages with the gateway's
 // own estimate, so the cost shown before sending is what the send bills while the quotes hold.
@@ -56,7 +56,11 @@ import { feeYear, type FeeActor, type FeeYear } from './setup'
 export type ReminderDeps = Pick<CircularDeps, 'db' | 'clock' | 'log' | 'gateway' | 'config'>
 
 /** Paid messages per gateway dispatch (each dispatch reserves its billed estimate under the cap, then sends). */
-const PAID_BATCH = 500
+export const PAID_BATCH = 500
+/** How often a batch the gateway refused before sending, and a failed round of pushes, are tried. */
+const BATCH_ATTEMPTS = 3
+const PUSH_ATTEMPTS = 3
+const RETRY_MS = 300
 
 interface Target {
   account: AccountRef
@@ -506,47 +510,67 @@ export async function dispatchReminders(
   })
   if ('skipped' in claimed) return claimed
 
-  let delivered = 0
-  let billed = 0
-  try {
-    for (let i = 0; i < claimed.messages.length; i += PAID_BATCH) {
-      const result = await deps.gateway.dispatch(claimed.messages.slice(i, i + PAID_BATCH), {
-        scope: { schools: [schoolId] },
-        batchId: claimed.batchId,
-      })
-      delivered += result.delivered
-      billed += result.billedPaise
-    }
-  } catch (error) {
-    // The gateway throws only before it sends (the school's policy, its spend lock). With nothing handed over yet,
-    // give the claim back so the job's retry sends the run; after a first batch went, never (that would send it twice).
-    if (!delivered && !billed) {
-      await withSchool(deps.db, schoolId, ({ tx }) =>
-        tx.execute(sql`
-          UPDATE fee_reminder_runs SET dispatched_at = NULL
-           WHERE id = ${runId}::uuid AND dispatched_at = ${at}::timestamptz`),
-      )
-    }
-    throw error
-  }
-
-  // The pushes, through Prompt 15's sender (it claims each bell item once and logs to message_log as fee_reminder).
+  // The pushes first (free, never capped), through Prompt 15's sender: it claims each bell item once (pushed_at) and
+  // logs to message_log as fee_reminder. A transient failure releases its items, so it is tried again here; whatever
+  // still fails stays in the bell, and is logged.
   let pushed = 0
-  if (claimed.bellKeys.length) {
+  for (let attempt = 1; claimed.bellKeys.length && attempt <= PUSH_ATTEMPTS; attempt++) {
     const items = await withSchool(deps.db, schoolId, async ({ tx }) => {
       const { rows } = await tx.execute<{ id: string }>(sql`
         SELECT id FROM notifications
          WHERE dedupe_key = ANY(${sql.param(claimed.bellKeys)}::text[]) AND pushed_at IS NULL`)
       return rows.map((r) => r.id)
     })
+    if (!items.length) break
     try {
-      if (items.length) pushed = (await pushNotifications(deps, schoolId, items)).delivered
+      pushed += (await pushNotifications(deps, schoolId, items)).delivered
+      break
     } catch (error) {
-      // Transient push failures were released for another try; the paid messages above went and must not go again.
       deps.log.warn(
-        { err: { name: (error as Error)?.name, message: (error as Error)?.message } },
-        'fee reminder push retry pending',
+        { err: { name: (error as Error)?.name, message: (error as Error)?.message }, runId, attempt },
+        attempt < PUSH_ATTEMPTS
+          ? 'fee reminder pushes failed; trying again'
+          : 'fee reminder pushes failed; left in the bell',
       )
+      if (attempt < PUSH_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, RETRY_MS * attempt))
+    }
+  }
+
+  // The paid messages, a batch at a time. The gateway throws only BEFORE it sends anything of a batch (the school's
+  // policy, its spend lock), so a batch that threw is safe to hand over again and is tried a few times. If the very
+  // first batch can't be handed over, the claim is given back and the job's retry sends the run. Once any batch has
+  // been handed over the claim is never given back (that batch would go twice): what is left is logged, not sent.
+  let delivered = 0
+  let billed = 0
+  let handedOver = 0
+  batches: for (let i = 0; i < claimed.messages.length; i += PAID_BATCH) {
+    const batch = claimed.messages.slice(i, i + PAID_BATCH)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const result = await deps.gateway.dispatch(batch, { scope: { schools: [schoolId] }, batchId: claimed.batchId })
+        delivered += result.delivered
+        billed += result.billedPaise
+        handedOver += batch.length
+        break
+      } catch (error) {
+        if (attempt < BATCH_ATTEMPTS) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_MS * attempt))
+          continue
+        }
+        if (handedOver === 0) {
+          await withSchool(deps.db, schoolId, ({ tx }) =>
+            tx.execute(sql`
+              UPDATE fee_reminder_runs SET dispatched_at = NULL
+               WHERE id = ${runId}::uuid AND dispatched_at = ${at}::timestamptz`),
+          )
+          throw error
+        }
+        deps.log.error(
+          { err: error, runId, handedOver, notSent: claimed.messages.length - handedOver },
+          'fee reminder messages could not all be handed to the gateway (the rest are not sent)',
+        )
+        break batches
+      }
     }
   }
   await withSchool(deps.db, schoolId, ({ tx }) =>

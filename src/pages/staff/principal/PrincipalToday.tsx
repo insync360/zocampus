@@ -6,7 +6,7 @@ import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
-import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getPrincipalQueue, getSchoolFeeStats, NOW_TIME, schoolStats, TODAY, type AttentionKind } from '@/mock'
+import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getFeeFiguresState, getPrincipalQueue, getSchoolFeeStats, NOW_TIME, schoolStats, TODAY, type AttentionKind } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { useT, type Key } from '@/i18n'
 import { AlertRow, EmptyState, PageHeader, SectionCard, StatTile } from '@/components/app'
@@ -69,6 +69,8 @@ function PrincipalToday() {
   // Prompt 20: the fee tile and the fees alert are the server's figures (without holding the page for them).
   useFeeSummaryStatus()
   const fees = getSchoolFeeStats()
+  // "—" until the figures are known, and where this role may not see them: never ₹0 for "unknown".
+  const feeState = getFeeFiguresState()
   const alerts = getAttentionAlerts()
   const queue = getPrincipalQueue()
   const ask = (q: string) => {
@@ -138,8 +140,8 @@ function PrincipalToday() {
         <StatTile
           module="fin"
           label={t('today.tile.collectedToday')}
-          value={formatINRShort(fees.collectedToday)}
-          sub={t('today.tile.outstandingSub', { amount: formatINRShort(fees.outstanding) })}
+          value={feeState === 'ready' || feeState === 'no-dues' ? formatINRShort(fees.collectedToday) : '—'}
+          sub={feeState === 'ready' ? t('today.tile.outstandingSub', { amount: formatINRShort(fees.outstanding) }) : feeState === 'loading' ? '' : t('fees.notShown')}
           onClick={() => navigate('/staff/money')}
         />
         <StatTile

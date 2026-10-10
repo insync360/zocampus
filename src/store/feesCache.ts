@@ -40,6 +40,10 @@ export interface FeesCacheState {
   collections: ApiCollectionReport | null
   outstanding: ApiOutstandingReport | null
   cheques: ApiCheque[] | null
+  /** The register holds more cheques than the report returns (the newest are shown). */
+  chequesTruncated: boolean
+  /** Loads this role may not make (403: Finance view or the fee_dues rule is off for it): shown as "not shown", never as zero. */
+  refused: { summary: boolean; defaulters: boolean; outstanding: boolean }
 
   ingestSetup: (setup: ApiFeeSetup) => void
   /** One class after a structure save (its new version). */
@@ -62,7 +66,8 @@ export interface FeesCacheState {
   putDefaulters: (list: NonNullable<FeesCacheState['defaulters']>) => void
   putCollections: (report: ApiCollectionReport) => void
   putOutstanding: (report: ApiOutstandingReport) => void
-  putCheques: (cheques: ApiCheque[]) => void
+  putCheques: (cheques: ApiCheque[], truncated?: boolean) => void
+  setRefused: (what: keyof FeesCacheState['refused'], refused: boolean) => void
   reset: () => void
 }
 
@@ -79,6 +84,8 @@ const EMPTY = {
   collections: null,
   outstanding: null,
   cheques: null,
+  chequesTruncated: false,
+  refused: { summary: false, defaulters: false, outstanding: false },
 }
 
 export const useFeesCache = create<FeesCacheState>()((set) => ({
@@ -122,6 +129,7 @@ export const useFeesCache = create<FeesCacheState>()((set) => ({
   putDefaulters: (defaulters) => set({ defaulters }),
   putCollections: (collections) => set({ collections }),
   putOutstanding: (outstanding) => set({ outstanding }),
-  putCheques: (cheques) => set({ cheques }),
+  putCheques: (cheques, truncated = false) => set({ cheques, chequesTruncated: truncated }),
+  setRefused: (what, refused) => set((s) => ({ refused: { ...s.refused, [what]: refused } })),
   reset: () => set((s) => ({ generation: s.generation + 1, ...EMPTY })),
 }))

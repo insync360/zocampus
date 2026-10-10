@@ -281,12 +281,38 @@ export async function planExport(run: Transaction, input: ExportInput): Promise<
       return csv(
         report.days.length,
         (async function* () {
-          yield BOM + csvRow(['Date', 'Receipts', ...REPORT_MODES.map((m) => MODE_LABEL[m]), 'Total'])
+          // The receipts that stand, and beside them what was cancelled of the day: a day closed at the counter keeps
+          // its frozen total, which includes a cheque that bounced after the close.
+          yield BOM +
+            csvRow([
+              'Date',
+              'Receipts',
+              ...REPORT_MODES.map((m) => MODE_LABEL[m]),
+              'Total',
+              'Cancelled receipts',
+              'Cancelled amount',
+            ])
           yield report.days
-            .map((d) => csvRow([d.date, d.count, ...REPORT_MODES.map((m) => money(d.byMode[m])), money(d.totalPaise)]))
+            .map((d) =>
+              csvRow([
+                d.date,
+                d.count,
+                ...REPORT_MODES.map((m) => money(d.byMode[m])),
+                money(d.totalPaise),
+                d.cancelledCount,
+                money(d.cancelledPaise),
+              ]),
+            )
             .join('')
           const sum = (m: PaymentMode) => report.days.reduce((s, d) => s + d.byMode[m], 0)
-          yield csvRow(['Total', report.count, ...REPORT_MODES.map((m) => money(sum(m))), money(report.totalPaise)])
+          yield csvRow([
+            'Total',
+            report.count,
+            ...REPORT_MODES.map((m) => money(sum(m))),
+            money(report.totalPaise),
+            report.cancelledCount,
+            money(report.cancelledPaise),
+          ])
         })(),
       )
     }
@@ -295,11 +321,11 @@ export async function planExport(run: Transaction, input: ExportInput): Promise<
         await countOf(
           run,
           sql`SELECT count(*)::int AS n FROM (
-                SELECT 1 FROM ledger_entries le
+                SELECT 1 FROM ledger_entries le LEFT JOIN concession_rules cr ON cr.id = le.concession_rule_id
                  WHERE le.entry_type = 'concession'
                    AND le.effective_on BETWEEN ${range!.from}::date AND ${range!.to}::date
                    AND NOT EXISTS (SELECT 1 FROM ledger_entries rv WHERE rv.reverses_entry_id = le.id)
-                 GROUP BY le.account_id, le.concession_rule_id, le.effective_on) x`,
+                 GROUP BY le.account_id, coalesce(cr.name, 'Concession'), le.effective_on) x`,
         ),
         (async function* () {
           yield BOM + csvRow(['Date', 'Student', 'Admission no', 'Class', 'Concession', 'Amount'])

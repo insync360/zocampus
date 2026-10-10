@@ -12,7 +12,7 @@ import { sql } from 'drizzle-orm'
 import { accountHeads, type FeeFrequency, type FeeHeadCategory } from '@shared/fee-ledger'
 import type { ApiFeeStudent } from '@shared/fee-concessions'
 import {
-  collectionTotals,
+  collectionAccumulator,
   headSplit,
   partKindOf,
   REPORT_LIMITS,
@@ -95,6 +95,8 @@ export async function receiptPage(
   after: ReceiptCursor | null,
   limit: number,
   where = sql`TRUE`,
+  /** Oldest first (the exports), or newest first (the cheque register). */
+  order: 'asc' | 'desc' = 'asc',
 ): Promise<ReceiptFact[]> {
   const { rows } = await scope.tx.execute<{
     id: string
@@ -147,10 +149,10 @@ export async function receiptPage(
      WHERE r.issued_on BETWEEN ${range.from}::date AND ${range.to}::date AND ${where}
        ${
          after
-           ? sql`AND (r.issued_on, r.financial_year, r.seq) > (${after.issuedOn}::date, ${after.financialYear}, ${after.seq}::bigint)`
+           ? sql`AND (r.issued_on, r.financial_year, r.seq) ${order === 'asc' ? sql`>` : sql`<`} (${after.issuedOn}::date, ${after.financialYear}, ${after.seq}::bigint)`
            : sql``
        }
-     ORDER BY r.issued_on, r.financial_year, r.seq
+     ORDER BY ${order === 'asc' ? sql`r.issued_on, r.financial_year, r.seq` : sql`r.issued_on DESC, r.financial_year DESC, r.seq DESC`}
      LIMIT ${limit}`)
   const heads = await structureHeads(
     scope,
@@ -224,39 +226,16 @@ async function refundedIn({ tx }: SchoolScope, range: ReportRange): Promise<numb
 
 /** Collections in a range by day, mode, class, section and head (see the header). */
 export async function collectionReport(scope: SchoolScope, range: ReportRange): Promise<ApiCollectionReport> {
-  const counted: CollectedReceipt[] = []
-  let cancelledCount = 0
-  let cancelledPaise = 0
+  // Each page is added up and dropped: only the totals are kept.
+  const totals = collectionAccumulator()
   let after: ReceiptCursor | null = null
   for (;;) {
     const page = await receiptPage(scope, range, after, REPORT_LIMITS.exportPage)
-    for (const r of page) {
-      if (r.cancelled) {
-        cancelledCount++
-        cancelledPaise += r.amountPaise
-        continue
-      }
-      // Only what the totals need is kept from each page.
-      counted.push({
-        issuedOn: r.issuedOn,
-        amountPaise: r.amountPaise,
-        mode: r.mode,
-        cancelled: false,
-        sectionLabel: r.sectionLabel,
-        className: r.className,
-        heads: r.heads,
-      })
-    }
+    totals.add(page)
     if (page.length < REPORT_LIMITS.exportPage) break
     after = cursorOf(page[page.length - 1]!)
   }
-  return {
-    ...range,
-    ...collectionTotals(counted),
-    cancelledCount,
-    cancelledPaise,
-    refundedPaise: await refundedIn(scope, range),
-  }
+  return { ...range, ...totals.totals(), refundedPaise: await refundedIn(scope, range) }
 }
 
 /** The dashboards' fee tiles and the daily series (see ApiFeeSummary). */
@@ -474,21 +453,16 @@ export function chequeOf(r: ReceiptFact): ApiCheque {
 
 /** Cheques and DDs received in the range, newest first. */
 export async function chequeReport(scope: SchoolScope, range: ReportRange): Promise<ApiChequeReport> {
+  // Newest first, so a register longer than the report holds keeps the latest cheques (the ones still in play).
   const out: ApiCheque[] = []
-  let after: ReceiptCursor | null = null
-  let truncated = false
+  let before: ReceiptCursor | null = null
   for (;;) {
-    const page = await receiptPage(scope, range, after, REPORT_LIMITS.exportPage, CHEQUES_ONLY)
+    const page = await receiptPage(scope, range, before, REPORT_LIMITS.exportPage, CHEQUES_ONLY, 'desc')
     out.push(...page.map(chequeOf))
-    if (page.length < REPORT_LIMITS.exportPage) break
-    if (out.length >= REPORT_ROWS) {
-      truncated = true
-      break
-    }
-    after = cursorOf(page[page.length - 1]!)
+    if (page.length < REPORT_LIMITS.exportPage || out.length > REPORT_ROWS) break
+    before = cursorOf(page[page.length - 1]!)
   }
-  truncated ||= out.length > REPORT_ROWS
-  return { ...range, rows: out.slice(0, REPORT_ROWS).reverse(), truncated }
+  return { ...range, rows: out.slice(0, REPORT_ROWS), truncated: out.length > REPORT_ROWS }
 }
 
 /** Refunds approved in the range, newest first. */

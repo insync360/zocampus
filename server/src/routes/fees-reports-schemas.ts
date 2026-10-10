@@ -19,7 +19,7 @@ export const defaultersQuery = z.object({
     .string()
     .regex(/^\d{1,7}$/)
     .optional(),
-  limit: z.coerce.number().int().min(1).max(REPORT_LIMITS.defaultersPage).default(REPORT_LIMITS.defaultersPage),
+  limit: z.coerce.number().int().min(1).max(REPORT_LIMITS.defaultersMax).default(REPORT_LIMITS.defaultersPage),
 })
 
 export const reminderBody = z.strictObject({

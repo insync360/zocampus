@@ -13,6 +13,7 @@ import {
   getCollectionByHead,
   getCollectionByMode,
   getCollectionSeries,
+  getFeeFiguresState,
   getOutstandingByClass,
   getSchoolFeeStats,
   getStudent,
@@ -28,7 +29,7 @@ import { useCan } from '@/lib/permissions'
 import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
-import { feeSummaryDay } from '@/data/fees/reports-read'
+import { chequesTruncated, feeSummaryDay, outstandingRefused } from '@/data/fees/reports-read'
 import { defaultExportRange, downloadFeeExport, useFeeReportsLoader } from '@/data/fees/reports'
 import { DataTable, EmptyState, FilterBar, MoneyText, SectionCard, StatTileLight, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -72,6 +73,7 @@ function Reports() {
   const today = fromApi ? (feeSummaryDay() ?? TODAY_ISO) : TODAY_ISO
 
   const fees = getSchoolFeeStats()
+  const duesShown = getFeeFiguresState() === 'ready'
   const series = getCollectionSeries(by)
   const heads = getCollectionByHead()
   const headTotal = heads.reduce((s, h) => s + h.amount, 0)
@@ -183,7 +185,7 @@ function Reports() {
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex items-baseline gap-2">
           <h2 className="text-base font-bold text-ink">Whole school</h2>
-          <span className="text-sm text-ink3">{fromApi ? `Academic year ${school.academicYear} to date` : formatNumberStudents(schoolStats.students)}</span>
+          <span className="text-sm text-ink3">{fromApi ? 'This academic year to date' : formatNumberStudents(schoolStats.students)}</span>
         </div>
         {fromApi ? (
           canExport && (
@@ -208,8 +210,8 @@ function Reports() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub={formatDate(parseISODate(today))} />
         <StatTileLight module="fin" label="This month" value={formatINRShort(fees.collectedThisMonth)} sub={formatMonthYear(today.slice(0, 7))} />
-        <StatTileLight module="fin" label="Outstanding" value={formatINRShort(fees.outstanding)} sub={`${fees.outstandingStudents} students`} />
-        <StatTileLight module="fin" label="Collection rate" value={pct(fees.collectionRate)} sub="Of fees due so far" />
+        <StatTileLight module="fin" label="Outstanding" value={duesShown ? formatINRShort(fees.outstanding) : '—'} sub={duesShown ? `${fees.outstandingStudents} students` : 'Not shown for your role'} />
+        <StatTileLight module="fin" label="Collection rate" value={duesShown ? pct(fees.collectionRate) : '—'} sub={duesShown ? 'Of fees due so far' : 'Not shown for your role'} />
       </div>
 
       <SectionCard
@@ -419,7 +421,10 @@ function Reports() {
         )}
 
         <SectionCard title="Outstanding by class" aside={fromApi ? 'Still due, including what is not due yet' : 'Still due, including Term 3'}>
-          <div className="p-5">
+          {fromApi && outstandingRefused() ? (
+            <EmptyState compact module="fin" title="Not shown for your role" description="The school has switched fee dues off for your role (Settings → Roles & permissions)." />
+          ) : (
+            <div className="p-5">
             <ClassColumns data={outstanding} dataKey="due" name="Outstanding" />
             <MiniTable
               caption="Outstanding by class"
@@ -427,6 +432,7 @@ function Reports() {
               rows={outstanding.map((c) => [c.label, String(c.students), formatINR(c.overdue), formatINR(c.due)])}
             />
           </div>
+          )}
         </SectionCard>
       </div>
 
@@ -436,6 +442,9 @@ function Reports() {
         <h2 id="cheques-title" className="text-base font-bold text-ink">
           Cheque status
         </h2>
+        {fromApi && chequesTruncated() && (
+          <p className="text-sm text-ink2">Showing the latest 1,000 cheques and DDs. Download "Cheques and DDs" for the whole register.</p>
+        )}
         <DataTable
           label="Cheque status"
           data={cheques}

@@ -30,6 +30,7 @@ import type {
   RefundBody,
   RefundDecisionBody,
 } from '@shared/fee-concessions'
+import { REPORT_LIMITS } from '@shared/fee-reports'
 import type {
   ApiChequeReport,
   ApiCollectionReport,
@@ -74,7 +75,8 @@ export function createFeesApi(client: ApiClient = api) {
       client.post<ApiRefund>(`/v1/fees/refunds/${id}/decide`, body, { idempotencyKey }),
     // Prompt 20: the dashboards' summary, defaulters, reminders, reports and exports.
     summary: () => client.get<ApiFeeSummary>('/v1/fees/summary'),
-    defaulters: (cursor?: string) => client.get<ApiDefaultersPage>('/v1/fees/defaulters', { query: { cursor } }),
+    defaulters: (cursor?: string) =>
+      client.get<ApiDefaultersPage>('/v1/fees/defaulters', { query: { cursor, limit: REPORT_LIMITS.defaultersMax } }),
     estimateReminders: (body: ReminderBody) => client.post<ApiReminderEstimate>('/v1/fees/reminders/estimate', body),
     sendReminders: (body: ReminderBody, idempotencyKey: string) =>
       client.post<ApiReminderRun>('/v1/fees/reminders', body, { idempotencyKey }),

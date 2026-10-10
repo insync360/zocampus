@@ -47,7 +47,8 @@ describe('tallyVoucher', () => {
     expect(amounts(xml)).toEqual(['13333.67', '3333.42', '3333.41', '-20000.50'])
     const paise = amounts(xml).map((a) => Math.round(Number(a) * 100))
     expect(paise.reduce((s, a) => s + a, 0)).toBe(0)
-    expect(xml).toContain('<VOUCHER VCHTYPE="Receipt" ACTION="Create">')
+    // The receipt's own id: importing the file again alters this voucher instead of adding another.
+    expect(xml).toContain('<VOUCHER REMOTEID="zocampus-receipt-r1" VCHTYPE="Receipt" ACTION="Create">')
     expect(xml).toContain('<DATE>20261010</DATE>')
     expect(xml).toContain('<VOUCHERNUMBER>AY26-0336</VOUCHERNUMBER>')
     expect(xml).toContain('<LEDGERNAME>Fees - Tuition</LEDGERNAME>')

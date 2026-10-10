@@ -289,6 +289,9 @@ export interface ApiCollectionDay {
   totalPaise: number
   /** By mode, in MODE_ORDER. */
   byMode: Record<PaymentMode, number>
+  /** Receipts issued that day and since cancelled (in none of the figures above). */
+  cancelledCount: number
+  cancelledPaise: number
 }
 
 export interface ApiCollectionSlice {
@@ -305,7 +308,7 @@ const zeroModes = (): Record<PaymentMode, number> => ({ cash: 0, cheque: 0, dd: 
 export interface CollectionTotals {
   count: number
   totalPaise: number
-  /** Only days that took money, oldest first. */
+  /** Days that issued a receipt, oldest first. */
   days: ApiCollectionDay[]
   byMode: ApiCollectionSlice[]
   byClass: ApiCollectionSlice[]
@@ -319,50 +322,85 @@ const NO_CLASS = 'No class'
 export const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
 
 /**
- * Adds receipts up by day, mode, class, section and head. Cancelled receipts count for nothing, so every view's total
- * is the same: the money the receipts that stand took, exactly what day-end counts for each day.
+ * Adds receipts up by day, mode, class, section and head, a receipt (or a page of them) at a time, so a long period is
+ * never held in memory. Cancelled receipts count for nothing in any total, so every view's total is the same: the money
+ * the receipts that stand took. Each day also says what was cancelled of it (`cancelledCount`, `cancelledPaise`): a
+ * day closed at the counter keeps its frozen total, which still includes a cheque that bounced after the close, so a
+ * closed day's day-end total is the day's total here plus what was cancelled after it closed.
  */
-export function collectionTotals(receipts: readonly CollectedReceipt[]): CollectionTotals {
+export function collectionAccumulator(): {
+  add(receipts: readonly CollectedReceipt[]): void
+  totals(): CollectionTotals & { cancelledCount: number; cancelledPaise: number }
+} {
   const days = new Map<string, ApiCollectionDay>()
   const modes = new Map<string, ApiCollectionSlice>()
   const classes = new Map<string, ApiCollectionSlice>()
   const sections = new Map<string, ApiCollectionSlice>()
   const heads = new Map<string, ApiCollectionSlice>()
-  const bump = (map: Map<string, ApiCollectionSlice>, key: string, paise: number, count = 1) => {
+  const bump = (map: Map<string, ApiCollectionSlice>, key: string, paise: number) => {
     const was = map.get(key) ?? { key, count: 0, amountPaise: 0 }
-    was.count += count
+    was.count += 1
     was.amountPaise += paise
     map.set(key, was)
   }
   let count = 0
   let total = 0
-  for (const r of receipts) {
-    if (r.cancelled) continue
-    if (r.heads.reduce((s, h) => s + h.amountPaise, 0) !== r.amountPaise) {
-      throw new Error('collectionTotals: a receipt’s heads don’t add up to it')
-    }
-    count++
-    total += r.amountPaise
-    const day = days.get(r.issuedOn) ?? { date: r.issuedOn, count: 0, totalPaise: 0, byMode: zeroModes() }
-    day.count++
-    day.totalPaise += r.amountPaise
-    day.byMode[r.mode] += r.amountPaise
-    days.set(r.issuedOn, day)
-    bump(modes, r.mode, r.amountPaise)
-    bump(classes, r.className ?? NO_CLASS, r.amountPaise)
-    bump(sections, r.sectionLabel ?? NO_CLASS, r.amountPaise)
-    // A head's count is the receipts that paid towards it.
-    for (const h of r.heads) bump(heads, h.name, h.amountPaise)
-  }
+  let cancelledCount = 0
+  let cancelledPaise = 0
   return {
-    count,
-    totalPaise: total,
-    days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
-    byMode: REPORT_MODES.flatMap((m) => (modes.has(m) ? [modes.get(m)!] : [])),
-    byClass: [...classes.values()].sort((a, b) => byName(a.key, b.key)),
-    bySection: [...sections.values()].sort((a, b) => byName(a.key, b.key)),
-    byHead: [...heads.values()].sort((a, b) => b.amountPaise - a.amountPaise || a.key.localeCompare(b.key)),
+    add(receipts) {
+      for (const r of receipts) {
+        const day = days.get(r.issuedOn) ?? {
+          date: r.issuedOn,
+          count: 0,
+          totalPaise: 0,
+          byMode: zeroModes(),
+          cancelledCount: 0,
+          cancelledPaise: 0,
+        }
+        days.set(r.issuedOn, day)
+        if (r.cancelled) {
+          day.cancelledCount++
+          day.cancelledPaise += r.amountPaise
+          cancelledCount++
+          cancelledPaise += r.amountPaise
+          continue
+        }
+        if (r.heads.reduce((s, h) => s + h.amountPaise, 0) !== r.amountPaise) {
+          throw new Error('collectionTotals: a receipt’s heads don’t add up to it')
+        }
+        count++
+        total += r.amountPaise
+        day.count++
+        day.totalPaise += r.amountPaise
+        day.byMode[r.mode] += r.amountPaise
+        bump(modes, r.mode, r.amountPaise)
+        bump(classes, r.className ?? NO_CLASS, r.amountPaise)
+        bump(sections, r.sectionLabel ?? NO_CLASS, r.amountPaise)
+        // A head's count is the receipts that paid towards it.
+        for (const h of r.heads) bump(heads, h.name, h.amountPaise)
+      }
+    },
+    totals: () => ({
+      count,
+      totalPaise: total,
+      cancelledCount,
+      cancelledPaise,
+      days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+      byMode: REPORT_MODES.flatMap((m) => (modes.has(m) ? [modes.get(m)!] : [])),
+      byClass: [...classes.values()].sort((a, b) => byName(a.key, b.key)),
+      bySection: [...sections.values()].sort((a, b) => byName(a.key, b.key)),
+      byHead: [...heads.values()].sort((a, b) => b.amountPaise - a.amountPaise || a.key.localeCompare(b.key)),
+    }),
   }
+}
+
+/** collectionAccumulator over one list. */
+export function collectionTotals(receipts: readonly CollectedReceipt[]): CollectionTotals {
+  const acc = collectionAccumulator()
+  acc.add(receipts)
+  const { cancelledCount: _n, cancelledPaise: _p, ...totals } = acc.totals()
+  return totals
 }
 
 // ── The API's answers ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -377,6 +415,8 @@ export const REPORT_LIMITS = {
   /** Students one reminder request may name. */
   reminderStudents: 5_000,
   defaultersPage: 200,
+  /** The most one page may ask for: a whole school's list in one reading of the ledgers. */
+  defaultersMax: 5_000,
 } as const
 
 /** GET /v1/fees/summary. The dues figures need the fee_dues field rule (absent without it). */

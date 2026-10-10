@@ -247,6 +247,8 @@ export default {
   'money.queue': 'Queue reminders',
   'money.queued': 'Reminders queued',
   'money.queuedDesc': "{count} parents · WhatsApp, with SMS where a parent doesn't use it",
+  'fees.notShown': 'Not shown for your role',
+  'fees.notShownDesc': 'The school has switched fee dues off for your role. Ask the office to change it in Settings.',
   'money.expenses.notYet': 'Expenses are not on School OS yet',
   'money.expenses.notYetDesc': 'This month’s expenses will show here once they are recorded on School OS.',
   'money.dialog.descApi': '{count} students · {inApp} in the app · {paid} by WhatsApp or SMS · ≈ {cost}',

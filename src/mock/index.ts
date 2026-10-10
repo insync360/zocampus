@@ -224,6 +224,8 @@ import {
   concessionsLoaded,
 } from '@/data/fees/concessions'
 import {
+  cachedFeeFiguresState,
+  type FeeFiguresState,
   cachedCheques,
   cachedCollectionByClass,
   cachedCollectionByHead,
@@ -2405,6 +2407,18 @@ export function getSchoolFeeStats(): SchoolStats['fees'] {
     collectionRate: Math.min(1, 1 - outstanding / billedSoFar),
   }
 }
+
+/**
+ * Whether the whole-school fee figures may be shown as numbers (Prompt 20). A dev-switcher session, and the demo
+ * school until the API answers, show the mock's ('ready'). In an API session: 'ready', 'no-dues' (collections only),
+ * 'hidden' (this role may not read them) or 'loading'. Screens show "—" for a figure that isn't known.
+ */
+export function getFeeFiguresState(): FeeFiguresState {
+  if (!api()) return 'ready'
+  if (!feeSummaryLoaded() && demoFallback()) return 'ready'
+  return cachedFeeFiguresState()
+}
+export type { FeeFiguresState }
 
 const NO_FEE_STATS: SchoolStats['fees'] = { collectedToday: 0, collectedThisMonth: 0, outstanding: 0, outstandingStudents: 0, collectionRate: 1 }
 

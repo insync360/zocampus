@@ -49,7 +49,7 @@ export function NewSchoolBody({
   structure: SetupProgress['structure'] | null
   canOpen: (to: string) => boolean
   /** Prompt 20: the school's own fee figures (from its ledger), once loaded for a role that may see them. */
-  fees?: { collectedToday: number; collectedThisMonth: number; outstanding: number; outstandingStudents: number } | null
+  fees?: { collectedToday: number; collectedThisMonth: number; outstanding: number; outstandingStudents: number; duesShown: boolean } | null
   /** The 30-day collection card, once the school has collected anything. */
   feeCard?: ReactNode
 }) {
@@ -74,7 +74,7 @@ export function NewSchoolBody({
         {fees ? (
           <>
             <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub={`${formatINRShort(fees.collectedThisMonth)} this month`} onClick={go('/admin/fees')} />
-            <StatTileLight module="fin" label="Outstanding" value={formatINR(fees.outstanding)} sub={`${fees.outstandingStudents} students`} onClick={go('/admin/fees')} />
+            <StatTileLight module="fin" label="Outstanding" value={fees.duesShown ? formatINR(fees.outstanding) : '—'} sub={fees.duesShown ? `${fees.outstandingStudents} students` : 'Not shown for your role'} onClick={go('/admin/fees')} />
           </>
         ) : (
           <>

@@ -18,7 +18,10 @@
 //
 // Not validated against a running Tally (none is available to the build): the unit tests check the structure, that
 // every voucher balances and that the text is escaped. Refunds are not exported (a payment voucher is a decision for
-// the school's accountant: which ledger a refund goes against).
+// the school's accountant: which ledger a refund goes against), and a receipt cancelled after it was exported is simply
+// absent from the next export: the cancelled-receipts report for the same dates lists what to reverse in Tally.
+// Each voucher carries REMOTEID (the receipt's own id), so importing a file or an overlapping period again alters the
+// voucher it made the first time instead of adding a second one.
 import { paiseToDecimal } from '@shared/fee-reports'
 import type { PaymentMode } from '@shared/types/fees'
 import type { ReceiptFact } from './reports'
@@ -99,7 +102,7 @@ export function tallyVoucher(r: ReceiptFact): string {
   ].join(' · ')
   return (
     `    <TALLYMESSAGE xmlns:UDF="TallyUDF">\n` +
-    `     <VOUCHER VCHTYPE="Receipt" ACTION="Create">\n` +
+    `     <VOUCHER REMOTEID="zocampus-receipt-${xmlText(r.id)}" VCHTYPE="Receipt" ACTION="Create">\n` +
     `      <DATE>${tallyDate(r.issuedOn)}</DATE>\n` +
     `      <VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>\n` +
     `      <VOUCHERNUMBER>${xmlText(r.receiptNo)}</VOUCHERNUMBER>\n` +

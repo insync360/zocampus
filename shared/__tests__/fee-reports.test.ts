@@ -6,6 +6,7 @@ import {
   ageingBucket,
   BROUGHT_FORWARD_HEAD,
   BROUGHT_FORWARD_KEY,
+  collectionAccumulator,
   collectionTotals,
   csvCell,
   csvRow,
@@ -258,6 +259,32 @@ describe('collectionTotals: every view adds up to the same money', () => {
     // Classes in natural order: 2 before 10.
     expect(t.byClass.map((c) => c.key)).toEqual(['2', '10', 'No class'])
     expect(t.byMode.map((m) => m.key)).toEqual(['cash', 'cheque', 'upi'])
+  })
+
+  it('says what was cancelled of each day, in none of the totals; pages add up like one list', () => {
+    const acc = collectionAccumulator()
+    acc.add(receipts.slice(0, 2))
+    acc.add(receipts.slice(2))
+    const t = acc.totals()
+    expect(t).toMatchObject({ count: 4, totalPaise: rupees(22_800), cancelledCount: 1, cancelledPaise: rupees(99_000) })
+    expect(t.days.map((d) => [d.date, d.totalPaise, d.cancelledCount, d.cancelledPaise])).toEqual([
+      ['2026-10-09', rupees(15_000), 1, rupees(99_000)],
+      ['2026-10-10', rupees(7_800), 0, 0],
+    ])
+    expect({ ...t, cancelledCount: undefined, cancelledPaise: undefined }).toMatchObject(collectionTotals(receipts))
+    // A day whose only receipt was cancelled is still listed, at nothing.
+    const only = collectionAccumulator()
+    only.add([receipt({ amountPaise: 500, cancelled: true, heads: [] })])
+    expect(only.totals().days).toEqual([
+      {
+        date: '2026-10-09',
+        count: 0,
+        totalPaise: 0,
+        byMode: { cash: 0, cheque: 0, dd: 0, upi: 0, card: 0, netbanking: 0 },
+        cancelledCount: 1,
+        cancelledPaise: 500,
+      },
+    ])
   })
 
   it('refuses a receipt whose heads don’t add up to it', () => {

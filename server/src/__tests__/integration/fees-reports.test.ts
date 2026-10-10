@@ -395,6 +395,11 @@ describe('defaulters and dues, read from the ledger', { timeout: 30_000 }, () =>
     expect(second.items.map((d) => d.student.admissionNo)).toEqual([admission.asha])
     expect(second.nextCursor).toBeNull()
     expect((await get('accountant', '/fees/defaulters?bucket=old')).status).toBe(400)
+    // The app asks for the whole list at once (one reading of the ledgers); more than that is refused.
+    expect(
+      (await ok<ApiDefaultersPage>('accountant', `/fees/defaulters?limit=${REPORT_LIMITS.defaultersMax}`)).items,
+    ).toHaveLength(2)
+    expect((await get('accountant', `/fees/defaulters?limit=${REPORT_LIMITS.defaultersMax + 1}`)).status).toBe(400)
   })
 
   it('the summary’s tiles are the same figures, and move when a payment is collected', async () => {
@@ -418,7 +423,12 @@ describe('defaulters and dues, read from the ledger', { timeout: 30_000 }, () =>
     expect(before.daily[0]!.date).toBe('2026-08-07')
     expect(before.monthly).toEqual([{ month: '2026-10', amountPaise: rupees(71_000), count: 3 }])
 
-    await collect({ studentId: students.asha, amountPaise: rupees(5_000), mode: 'cash' })
+    await collect({
+      studentId: students.asha,
+      amountPaise: rupees(5_000),
+      mode: 'cash',
+      remarks: 'Father promised the balance by the 15th',
+    })
     const after = await ok<ApiFeeSummary>('admin', '/fees/summary')
     expect(after.collectedTodayPaise).toBe(rupees(76_000))
     expect(after.outstandingPaise).toBe(rupees(45_000))
@@ -462,8 +472,21 @@ describe('who may read what', { timeout: 30_000 }, () => {
     expect(own.body.guardians).toEqual([])
     expect(own.body.payers).toEqual([])
     expect(own.body.ledger.every((e) => e.note === null && e.payerName === null)).toBe(true)
+    // Nor the cashier's remarks, nor which member of staff took a payment or wrote an entry.
+    const office = await account(students.asha)
+    expect(office.payments.some((x) => x.remarks === 'Father promised the balance by the 15th')).toBe(true)
+    expect(office.payments.every((x) => x.kind !== 'receipt' || x.collectedByName)).toBe(true)
+    expect(own.body.payments.every((x) => x.remarks === null && x.collectedByName === null)).toBe(true)
+    expect(own.body.ledger.every((e) => e.createdByName === '' && e.reason === null)).toBe(true)
+    expect(JSON.stringify(own.body)).not.toContain('promised')
+    expect(JSON.stringify(own.body)).not.toContain('(accountant)')
     // Their own receipt opens; another family's account and receipt are "not found".
     const receiptId = own.body.payments.find((x) => x.kind === 'receipt')!.id
+    const remarked = office.payments.find((x) => x.remarks)!.id
+    const mine = await parent.get<ApiReceipt>(`/api/v1/fees/receipts/${remarked}`)
+    expect(mine.status).toBe(200)
+    expect(mine.body).toMatchObject({ remarks: null, collectedByName: '', payerName: null, amountPaise: rupees(5_000) })
+    expect(JSON.stringify(mine.body)).not.toContain('promised')
     expect((await parent.get(`/api/v1/fees/receipts/${receiptId}`)).status).toBe(200)
     const other = await parent.get(`/api/v1/fees/accounts/${students.dev}`)
     expect(other.status).toBe(404)
@@ -583,6 +606,12 @@ describe('collections agree with day-end', { timeout: 30_000 }, () => {
       cancelledCount: 1,
       cancelledPaise: rupees(2_000),
     })
+    expect(report.days[0]).toMatchObject({
+      count: 4,
+      totalPaise: rupees(76_000),
+      cancelledCount: 1,
+      cancelledPaise: rupees(2_000),
+    })
     const day = await ok<ApiDayEnd>('accountant', '/fees/day-end')
     expect(report.totalPaise).toBe(day.totals.totalPaise)
 
@@ -693,7 +722,19 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
 
   it('collections by day is the report, and the defaulters export is the list', async () => {
     const byDay = cells((await exportFile(await as('accountant'), { kind: 'collections_by_day' })).text)
-    expect(byDay[0]).toEqual(['Date', 'Receipts', 'Cash', 'Cheque', 'DD', 'UPI', 'Card', 'Net banking', 'Total'])
+    expect(byDay[0]).toEqual([
+      'Date',
+      'Receipts',
+      'Cash',
+      'Cheque',
+      'DD',
+      'UPI',
+      'Card',
+      'Net banking',
+      'Total',
+      'Cancelled receipts',
+      'Cancelled amount',
+    ])
     expect(byDay[1]).toEqual([
       '2026-10-05',
       '4',
@@ -704,6 +745,8 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
       '0.00',
       '0.00',
       '76000.00',
+      '1',
+      '2000.00',
     ])
     expect(byDay[2]![0]).toBe('Total')
 
@@ -735,6 +778,10 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
     }
     expect(credited).toBe(rupees(76_000))
     expect(file.text).not.toContain('000999')
+    // Each voucher names its receipt, so importing the file twice doesn't double the books.
+    expect(new Set([...file.text.matchAll(/REMOTEID="(zocampus-receipt-[0-9a-f-]{36})"/g)].map((m) => m[1])).size).toBe(
+      4,
+    )
     expect(file.text).toContain('<LEDGER NAME="Fees - Tuition" ACTION="Create">')
     expect(file.text).toContain('<LEDGERNAME>Fees - Advance (credit)</LEDGERNAME>')
     // Every opening tag has its closing tag.
@@ -750,7 +797,6 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
     expect((await exportFile(accountant, { kind: 'receipts', from: '2026-10-06', to: '2026-10-05' })).status).toBe(400)
     expect((await exportFile(accountant, { kind: 'receipts', from: '2020-01-01', to: '2026-10-05' })).status).toBe(400)
     expect((await exportFile(accountant, { kind: 'receipts', schoolId: p.h.b.id })).status).toBe(400)
-    expect(REPORT_LIMITS.exportMaxRows).toBeGreaterThan(REPORT_LIMITS.exportPage)
   })
 })
 
@@ -955,6 +1001,17 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
       ['Asha', '₹15,000', `/parent/fees?child=${students.asha}`],
       ['Dev', '₹30,000', `/parent/fees?child=${students.dev}`],
     ])
+    // Dev's father reads Dev's account now: the bounced cheque shows as cancelled, without why or by whom.
+    const parent = await p.asParent()
+    const devAccount = await parent.get<ApiFeeAccount>(`/api/v1/fees/accounts/${students.dev}`)
+    expect(devAccount.status).toBe(200)
+    const bounced = devAccount.body.payments.find((x) => x.status === 'cancelled')!
+    expect(devAccount.body.ledger.filter((e) => e.type === 'reversal')).toHaveLength(1)
+    expect(devAccount.body.ledger.every((e) => e.reason === null && e.createdByName === '')).toBe(true)
+    const cancelledReceipt = await parent.get<ApiReceipt>(`/api/v1/fees/receipts/${bounced.id}`)
+    expect(cancelledReceipt.body.status).toBe('cancelled')
+    expect(cancelledReceipt.body.cancellation).toMatchObject({ reason: '', byName: '' })
+    expect(JSON.stringify(devAccount.body) + JSON.stringify(cancelledReceipt.body)).not.toContain('bounced')
     // Claimed once: the job running again sends nothing.
     expect(await dispatchReminders(deps, p.h.a.id, run.id!)).toEqual({ skipped: 'already_dispatched' })
     expect(await dispatchReminders(deps, p.h.a.id, randomUUID())).toEqual({ skipped: 'no_run' })
@@ -1020,6 +1077,93 @@ describe('reminders through the message gateway', { timeout: 60_000 }, () => {
       { channel: 'whatsapp', status: 'suppressed_cap', billed: 0 },
     ])
     expect((await bell()).at(-1)).toMatchObject({ pushed: true, vars: { name: 'Asha' } })
+    await setMessaging([])
+  })
+})
+
+describe('after the day is closed, and when the gateway fails', { timeout: 60_000 }, () => {
+  it('a cheque bounced after its day closed: the closing keeps its frozen total, and the report says what was cancelled of it', async () => {
+    at('2026-10-10')
+    const cheque = await collect({
+      studentId: students.asha,
+      amountPaise: rupees(2_000),
+      mode: 'cheque',
+      reference: '000555',
+      bank: 'SBI',
+    })
+    const closed = await post<ApiDayEnd>('accountant', '/fees/day-end/close', {})
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200)
+    at('2026-10-12')
+    const bounced = await post<ApiReceipt>('principal', `/fees/receipts/${cheque.id}/cancel`, {
+      reason: 'Returned unpaid',
+    })
+    expect(bounced.status, JSON.stringify(bounced.body)).toBe(200)
+
+    const day = await ok<ApiDayEnd>('accountant', '/fees/day-end?date=2026-10-10')
+    const report = await ok<ApiCollectionReport>(
+      'accountant',
+      '/fees/reports/collections?from=2026-10-10&to=2026-10-10',
+    )
+    // The books as they stand: the bounced cheque is no collection. The closing still counted it.
+    expect(report.days).toHaveLength(1)
+    expect(report.days[0]).toMatchObject({ totalPaise: 0, count: 0, cancelledCount: 1, cancelledPaise: rupees(2_000) })
+    expect(day.totals.totalPaise).toBe(rupees(2_000))
+    expect(day.totals.totalPaise).toBe(report.days[0]!.totalPaise + report.days[0]!.cancelledPaise)
+    const cheques = await ok<ApiChequeReport>('accountant', '/fees/reports/cheques?from=2026-10-10&to=2026-10-12')
+    expect(cheques.rows.map((c) => [c.number, c.status, c.closedOn])).toEqual([['000555', 'bounced', '2026-10-10']])
+    // Asha owes what she owed before it.
+    expect((await account(students.asha)).balancePaise).toBe(rupees(15_000))
+  })
+
+  it('a gateway that can’t take the first batch gives the run back for the job’s retry; nothing is sent twice', async () => {
+    at('2026-10-13')
+    await setMessaging(['whatsapp', 'sms'])
+    const sent: string[] = []
+    const good = pricedDeps(sent)
+    let refusals = 0
+    const down: ReminderDeps = {
+      ...good,
+      gateway: {
+        estimate: good.gateway.estimate.bind(good.gateway),
+        // Pushes go through; the paid batch is refused before anything is sent (as a spend-lock timeout would).
+        dispatch: async (
+          messages: Parameters<MessageGateway['dispatch']>[0],
+          options: Parameters<MessageGateway['dispatch']>[1],
+        ) => {
+          if (messages.some((m) => m.channel !== 'push')) {
+            refusals++
+            throw new Error('gateway down')
+          }
+          return good.gateway.dispatch(messages, options)
+        },
+      } as unknown as MessageGateway,
+    }
+    const { run } = await withSchool(p.h.appDb, p.h.a.id, (scope) =>
+      sendReminders(
+        scope,
+        { enqueue: recordingEnqueue([]) },
+        {
+          studentIds: [students.asha],
+          paid: true,
+          today: '2026-10-13',
+          now: p.h.runtime.clock.now(),
+          actor: { userId: null, name: 'Reports Test' },
+          estimatedPaise: 0,
+        },
+      ),
+    )
+    await expect(dispatchReminders(down, p.h.a.id, run.id!)).rejects.toThrow('gateway down')
+    // Tried a few times, then given back.
+    expect(refusals).toBe(3)
+    expect(await q(`SELECT dispatched_at FROM fee_reminder_runs WHERE id = $1`, [run.id])).toEqual([
+      { dispatched_at: null },
+    ])
+    expect(sent.filter((x) => !x.startsWith('push:'))).toEqual([])
+    // The push went with the first try (free, claimed once); the retry sends the paid message and no second push.
+    const retried = await dispatchReminders(good, p.h.a.id, run.id!)
+    expect(retried).toMatchObject({ messages: 1, delivered: 1, pushed: 0 })
+    expect(sent.filter((x) => !x.startsWith('push:'))).toHaveLength(1)
+    expect(sent.filter((x) => x.startsWith('push:'))).toHaveLength(1)
     await setMessaging([])
   })
 })

@@ -11,7 +11,7 @@ import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { feeSummaryDay } from '@/data/fees/reports-read'
 import { reportKeys, usePrincipalMoneyLoader, useReminderActions } from '@/data/fees/reports'
-import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
+import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { useT } from '@/i18n'
 import { DataTable, Dialog, EmptyState, MoneyText, PageHeader, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
@@ -53,6 +53,11 @@ function MoneyPage() {
   const [sending, setSending] = useState(false)
   const [sendKey, setSendKey] = useState(() => newIdempotencyKey())
   const fees = getSchoolFeeStats()
+  // A figure this role may not see reads "—" (never ₹0 or 100%).
+  const feeState = getFeeFiguresState()
+  const collected = feeState === 'ready' || feeState === 'no-dues'
+  const duesShown = feeState === 'ready'
+  const hidden = t('fees.notShown')
   // The server's day in an API session (money is never dated by the browser's clock).
   const today = fromApi ? (feeSummaryDay() ?? TODAY_ISO) : TODAY_ISO
   const monthToDate = `${formatDayMonth(parseISODate(`${today.slice(0, 7)}-01`))} – ${formatDayMonth(parseISODate(today))}`
@@ -153,10 +158,10 @@ function MoneyPage() {
       <PageHeader module="fin" title={t('money.title')} subtitle={t('money.subtitle')} />
 
       <section aria-label={t('money.glance')} className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTileLight module="fin" label={t('money.tile.collectedToday')} value={formatINR(fees.collectedToday)} sub={t('money.tile.collectedTodaySub')} />
-        <StatTileLight module="fin" label={t('money.tile.thisMonth')} value={formatINR(fees.collectedThisMonth)} sub={monthToDate} />
-        <StatTileLight module="fin" label={t('money.tile.outstanding')} value={formatINR(fees.outstanding)} sub={t('money.tile.outstandingSub', { count: fees.outstandingStudents })} />
-        <StatTileLight module="fin" label={t('money.tile.collection')} value={pct(fees.collectionRate)} sub={t('money.tile.collectionSub')} />
+        <StatTileLight module="fin" label={t('money.tile.collectedToday')} value={collected ? formatINR(fees.collectedToday) : '—'} sub={collected ? t('money.tile.collectedTodaySub') : hidden} />
+        <StatTileLight module="fin" label={t('money.tile.thisMonth')} value={collected ? formatINR(fees.collectedThisMonth) : '—'} sub={collected ? monthToDate : hidden} />
+        <StatTileLight module="fin" label={t('money.tile.outstanding')} value={duesShown ? formatINR(fees.outstanding) : '—'} sub={duesShown ? t('money.tile.outstandingSub', { count: fees.outstandingStudents }) : hidden} />
+        <StatTileLight module="fin" label={t('money.tile.collection')} value={duesShown ? pct(fees.collectionRate) : '—'} sub={duesShown ? t('money.tile.collectionSub') : hidden} />
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -212,7 +217,12 @@ function MoneyPage() {
                   </p>
                 </>
               ) : (
-                <EmptyState compact module="fin" title={t('money.nothingOverdue')} description={t('money.nothingOverdueDesc')} />
+                <EmptyState
+                  compact
+                  module="fin"
+                  title={duesShown ? t('money.nothingOverdue') : hidden}
+                  description={duesShown ? t('money.nothingOverdueDesc') : t('fees.notShownDesc')}
+                />
               )}
             </div>
           </SectionCard>
@@ -265,7 +275,14 @@ function MoneyPage() {
               getRowId={(d) => d.student.id}
               controls={false}
               pageSize={10}
-              emptyState={<EmptyState compact module="fin" title={t('money.noOverdueTitle')} description={t('money.noOverdueDesc')} />}
+              emptyState={
+                <EmptyState
+                  compact
+                  module="fin"
+                  title={duesShown ? t('money.noOverdueTitle') : hidden}
+                  description={duesShown ? t('money.noOverdueDesc') : t('fees.notShownDesc')}
+                />
+              }
             />
           </div>
         </SectionCard>

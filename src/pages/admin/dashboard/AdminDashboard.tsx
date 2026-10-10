@@ -7,6 +7,7 @@ import {
   admissionsThisWeek,
   getAttentionAlerts,
   getFeeCollection,
+  getFeeFiguresState,
   getInbox,
   getSchoolFeeStats,
   getSchoolRegisters,
@@ -40,7 +41,6 @@ import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { combineLoaders } from '@/data/loader'
 import { useFeeSummaryLoader } from '@/data/fees/reports'
-import { feeSummaryLoaded } from '@/data/fees/reports-read'
 
 /** Where each "Needs attention" alert lands in the console, with its filter. */
 const ALERT_ROUTE: Record<AttentionKind, string> = {
@@ -109,6 +109,9 @@ function AdminDashboard() {
   const { staffAttendance, academicProgress } = schoolStats
   // Whole-school fee figures including this session's collections (counter and online).
   const fees = getSchoolFeeStats()
+  // A figure this role may not see reads "—" (never ₹0).
+  const feeState = getFeeFiguresState()
+  const collected = feeState === 'ready' || feeState === 'no-dues'
   const quickActions = QUICK_ACTIONS.filter((q) => canOpen(q.to))
   // The dev switcher reads the store; a signed-in session the server (hidden until it has answered).
   const setupDone = server ? (serverSetup.status === 'ready' ? serverSetup.progress.done : null) : data.setupStepsDone
@@ -144,8 +147,8 @@ function AdminDashboard() {
           <NewSchoolBody
             structure={serverSetup.status === 'ready' ? serverSetup.progress.structure : null}
             canOpen={canOpen}
-            fees={feeSummaryLoaded() && canOpen('/admin/fees') ? fees : null}
-            feeCard={feeSummaryLoaded() && canOpen('/admin/fees') && getFeeCollection(60).total > 0 ? <FeeCollectionCard openTo="/admin/fees" /> : null}
+            fees={collected && canOpen('/admin/fees') ? { ...fees, duesShown: feeState === 'ready' } : null}
+            feeCard={collected && canOpen('/admin/fees') && getFeeCollection(60).total > 0 ? <FeeCollectionCard openTo="/admin/fees" /> : null}
           />
         </div>
       </>
@@ -295,8 +298,8 @@ function AdminDashboard() {
             sub={`${pct(staffAttendance.rate)} present`}
             onClick={go('/admin/staff')}
           />
-          <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub={`${formatINRShort(fees.collectedThisMonth)} this month`} onClick={go('/admin/fees')} />
-          <StatTileLight module="fin" label="Outstanding" value={formatINR(fees.outstanding)} sub={`${fees.outstandingStudents} students`} onClick={go('/admin/fees')} />
+          <StatTileLight module="fin" label="Collected today" value={collected ? formatINR(fees.collectedToday) : '—'} sub={collected ? `${formatINRShort(fees.collectedThisMonth)} this month` : 'Not shown for your role'} onClick={go('/admin/fees')} />
+          <StatTileLight module="fin" label="Outstanding" value={feeState === 'ready' ? formatINR(fees.outstanding) : '—'} sub={feeState === 'ready' ? `${fees.outstandingStudents} students` : 'Not shown for your role'} onClick={go('/admin/fees')} />
           <StatTileLight module="aca" label="Syllabus" value={pct(academicProgress.actual)} sub={`Expected ${pct(academicProgress.expected)}`} onClick={go('/admin/academics')} />
         </div>
 

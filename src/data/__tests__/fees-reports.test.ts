@@ -22,6 +22,7 @@ import {
   getCollectionByMode,
   getCollectionSeries,
   getFeeCollection,
+  getFeeFiguresState,
   getFeeDefaulters,
   getOutstandingByClass,
   getSchoolFeeStats,
@@ -35,7 +36,7 @@ import { createFeesApi } from '@/data/fees/api'
 import { apiActions } from '@/data/fees/counter-actions'
 import { feesKeys } from '@/data/fees/loaders'
 import { loadCheques, loadCollections, loadDefaulters, loadFeeSummary, loadOutstanding, reminderActions, reportKeys } from '@/data/fees/reports'
-import { defaultersDay, feeSummaryDay } from '@/data/fees/reports-read'
+import { chequesTruncated, defaultersDay, defaultersRefused, feeSummaryDay, outstandingRefused } from '@/data/fees/reports-read'
 
 const U = (n: number) => `0199c000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const RAHUL_API = U(500)
@@ -236,6 +237,7 @@ describe('the fee tiles and the collection series', () => {
       collectionRate: 0.7,
     })
     expect(feeSummaryDay()).toBe('2026-10-10')
+    expect(getFeeFiguresState()).toBe('ready')
     const thirty = getFeeCollection(30)
     expect(thirty.current).toHaveLength(30)
     expect(thirty.current[29]).toEqual({ date: '2026-10-10', amount: 20_000 })
@@ -252,7 +254,10 @@ describe('the fee tiles and the collection series', () => {
     signInServer('accountant')
     expect(getSchoolFeeStats().outstandingStudents).toBe(127)
     expect(getFeeCollection(30).current).toHaveLength(30)
+    // The demo shows the mock's figures until the API answers; a real school shows "—" until then.
+    expect(getFeeFiguresState()).toBe('ready')
     signInServer('accountant', 'real-school')
+    expect(getFeeFiguresState()).toBe('loading')
     expect(getSchoolFeeStats()).toEqual({ collectedToday: 0, collectedThisMonth: 0, outstanding: 0, outstandingStudents: 0, collectionRate: 1 })
     expect(getFeeCollection(30)).toMatchObject({ current: [], total: 0, changePct: null })
     expect(getCollectionSeries('day')).toEqual([])
@@ -275,6 +280,10 @@ describe('the fee tiles and the collection series', () => {
     await loadFeeSummary(api)
     await loadDefaulters(api)
     await loadOutstanding(api)
+    // Not the demo's 127 students, and not "nothing is owed" either: the screens are told it is hidden.
+    expect(getFeeFiguresState()).toBe('hidden')
+    expect(defaultersRefused()).toBe(true)
+    expect(outstandingRefused()).toBe(true)
     // Not the demo's 127 students: nothing.
     expect(getSchoolFeeStats()).toEqual({ collectedToday: 0, collectedThisMonth: 0, outstanding: 0, outstandingStudents: 0, collectionRate: 1 })
     expect(getFeeDefaulters()).toEqual([])
@@ -285,8 +294,15 @@ describe('the fee tiles and the collection series', () => {
     await expect(loadFeeSummary(broken)).rejects.toThrow(/no stub/)
   })
 
-  it('a session on the mock never reads the cache', async () => {
-    signInServer('accountant')
+  it('a role without the fee-dues rule gets the collections, and its dues read as not shown', async () => {
+    signInServer('admin')
+    const { outstandingPaise: _o, outstandingStudents: _s, duePaise: _d, dueStudents: _n, collectionRate: _r, ...collectionsOnly } = summary()
+    await loadFeeSummary(createFeesApi(stubClient({ 'GET /v1/fees/summary': () => collectionsOnly }).client))
+    expect(getFeeFiguresState()).toBe('no-dues')
+    expect(getSchoolFeeStats().collectedToday).toBe(20_000)
+  })
+
+  it('a session on the mock never reads the cache', async () => {signInServer('accountant')
     await loadFeeSummary(createFeesApi(stubClient(everything()).client))
     useSession.setState({ source: 'mock' })
     expect(getSchoolFeeStats().outstandingStudents).toBe(127)
@@ -335,6 +351,7 @@ describe('Fees → Reports', () => {
     ])
     expect(getCollectionByClass()).toEqual([{ sectionId: '10-A', label: '10-A', amount: 76_000, count: 3 }])
     expect(getOutstandingByClass()).toEqual([{ sectionId: U(40), label: '10-A', due: 50_000, overdue: 45_000, students: 3 }])
+    expect(chequesTruncated()).toBe(false)
     expect(getCheques()).toEqual([
       {
         id: U(700),

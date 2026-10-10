@@ -246,6 +246,8 @@ const hi: Translation<typeof en> = {
   'money.queue': 'रिमाइंडर कतार में डालें',
   'money.queued': 'रिमाइंडर कतार में डाले गए',
   'money.queuedDesc': '{count} अभिभावक · WhatsApp पर, और जो इसे इस्तेमाल नहीं करते उन्हें SMS',
+  'fees.notShown': 'आपकी भूमिका के लिए नहीं दिखाया जाता',
+  'fees.notShownDesc': 'स्कूल ने आपकी भूमिका के लिए बकाया फ़ीस देखना बंद किया है। इसे बदलने के लिए कार्यालय से सेटिंग्स में कहें।',
   'money.expenses.notYet': 'खर्च अभी School OS पर नहीं हैं',
   'money.expenses.notYetDesc': 'इस महीने के खर्च School OS पर दर्ज होने के बाद यहाँ दिखेंगे।',
   'money.dialog.descApi': '{count} विद्यार्थी · ऐप में {inApp} · WhatsApp या SMS से {paid} · ≈ {cost}',

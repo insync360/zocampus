@@ -39,11 +39,11 @@ export const reportKeys = {
  * A load this role may not make (403: Finance view or the fee_dues rule is off for it) answers as "nothing", so a
  * screen held for it still opens, with no fee figures rather than the demo's.
  */
-async function orNothing<T>(load: () => Promise<T>, nothing: T): Promise<T> {
+async function orNothing<T>(load: () => Promise<T>, nothing: T): Promise<{ answer: T; refused: boolean }> {
   try {
-    return await load()
+    return { answer: await load(), refused: false }
   } catch (error) {
-    if (error instanceof ApiError && error.status === 403) return nothing
+    if (error instanceof ApiError && error.status === 403) return { answer: nothing, refused: true }
     throw error
   }
 }
@@ -62,8 +62,9 @@ const NO_SUMMARY: ApiFeeSummary = {
 /** The dashboards' fee tiles and daily series. */
 export async function loadFeeSummary(api: FeesApi = feesApi): Promise<string> {
   const cache = loadCache()
-  const summary = await orNothing(() => api.summary(), NO_SUMMARY)
+  const { answer: summary, refused } = await orNothing(() => api.summary(), NO_SUMMARY)
   cache().putSummary(summary)
+  cache().setRefused('summary', refused)
   return summary.today
 }
 
@@ -74,11 +75,15 @@ const NO_DEFAULTERS: ApiDefaultersPage = {
   totals: { students: 0, overduePaise: 0, duePaise: 0, ageing: emptyAgeing() },
 }
 
-/** The whole defaulters list, a page at a time (the screen filters and sorts it). */
+/**
+ * The whole defaulters list (the screen filters and sorts it): asked for in one page, so the server reads the ledgers
+ * once and the list is one moment's; more pages only for a school larger than a page holds.
+ */
 export async function loadDefaulters(api: FeesApi = feesApi): Promise<number> {
   const cache = loadCache()
   const items: ApiDefaulter[] = []
-  let page = await orNothing(() => api.defaulters(), NO_DEFAULTERS)
+  const first = await orNothing(() => api.defaulters(), NO_DEFAULTERS)
+  let page = first.answer
   items.push(...page.items)
   // Bounded: the list is the school's students at most.
   for (let guard = 0; page.nextCursor && guard < 500; guard++) {
@@ -86,6 +91,7 @@ export async function loadDefaulters(api: FeesApi = feesApi): Promise<number> {
     items.push(...page.items)
   }
   cache().putDefaulters({ today: page.today, items, totals: page.totals })
+  cache().setRefused('defaulters', first.refused)
   return items.length
 }
 
@@ -105,15 +111,16 @@ const NO_OUTSTANDING: ApiOutstandingReport = {
 
 export async function loadOutstanding(api: FeesApi = feesApi): Promise<number> {
   const cache = loadCache()
-  const report = await orNothing(() => api.outstanding(), NO_OUTSTANDING)
+  const { answer: report, refused } = await orNothing(() => api.outstanding(), NO_OUTSTANDING)
   cache().putOutstanding(report)
+  cache().setRefused('outstanding', refused)
   return report.rows.length
 }
 
 export async function loadCheques(api: FeesApi = feesApi): Promise<number> {
   const cache = loadCache()
   const report = await api.cheques()
-  cache().putCheques(report.rows)
+  cache().putCheques(report.rows, report.truncated)
   return report.rows.length
 }
 

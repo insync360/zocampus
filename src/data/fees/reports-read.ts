@@ -18,6 +18,25 @@ export const collectionsLoaded = () => Boolean(cache().collections)
 export const outstandingLoaded = () => Boolean(cache().outstanding)
 export const chequesLoaded = () => Boolean(cache().cheques)
 
+/**
+ * What the fee figures on a screen may say (API sessions): 'ready' (the server's figures, dues included), 'no-dues'
+ * (collections only: the role has no fee_dues rule), 'hidden' (the role may not read fee figures at all) or 'loading'
+ * (not answered yet). A figure that isn't known is shown as "—", never as zero or 100%.
+ */
+export type FeeFiguresState = 'ready' | 'no-dues' | 'hidden' | 'loading'
+
+export function cachedFeeFiguresState(): FeeFiguresState {
+  const { summary, refused } = cache()
+  if (!summary) return 'loading'
+  if (refused.summary) return 'hidden'
+  return summary.outstandingPaise === undefined ? 'no-dues' : 'ready'
+}
+
+/** The role may not read the defaulters (or what each class owes): the screen says so instead of "nothing overdue". */
+export const defaultersRefused = () => cache().refused.defaulters
+export const outstandingRefused = () => cache().refused.outstanding
+export const chequesTruncated = () => cache().chequesTruncated
+
 /** The server's day the summary was worked out for ("today" on the fee tiles in an API session). */
 export const feeSummaryDay = (): string | undefined => cache().summary?.today || undefined
 
@@ -70,7 +89,8 @@ export function cachedDefaulters(): DefaulterView[] | undefined {
   return cache().defaulters?.items.map((d) => ({
     api: d,
     studentId: studentAppId(d.student.id, d.student.admissionNo),
-    classLabel: d.student.sectionLabel ?? '—',
+    // The same label the dues report gives an account without a section.
+    classLabel: d.student.sectionLabel ?? 'No class',
     overdue: toRupees(d.overduePaise),
     due: toRupees(d.duePaise),
     since: d.since,

@@ -246,6 +246,8 @@ const kn: Translation<typeof en> = {
   'money.queue': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಸರದಿಗೆ ಸೇರಿಸಿ',
   'money.queued': 'ಜ್ಞಾಪನೆಗಳು ಸರದಿಯಲ್ಲಿವೆ',
   'money.queuedDesc': '{count} ಪೋಷಕರು · WhatsApp ನಲ್ಲಿ, ಅದನ್ನು ಬಳಸದವರಿಗೆ SMS',
+  'fees.notShown': 'ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ತೋರಿಸುವುದಿಲ್ಲ',
+  'fees.notShownDesc': 'ಶಾಲೆಯು ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ಶುಲ್ಕ ಬಾಕಿ ನೋಡುವುದನ್ನು ಆಫ್ ಮಾಡಿದೆ. ಬದಲಾಯಿಸಲು ಕಚೇರಿಯನ್ನು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಕೇಳಿ.',
   'money.expenses.notYet': 'ಖರ್ಚುಗಳು ಇನ್ನೂ School OS ನಲ್ಲಿ ಇಲ್ಲ',
   'money.expenses.notYetDesc': 'ಈ ತಿಂಗಳ ಖರ್ಚುಗಳು School OS ನಲ್ಲಿ ದಾಖಲಾದ ನಂತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'money.dialog.descApi': '{count} ವಿದ್ಯಾರ್ಥಿಗಳು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · WhatsApp ಅಥವಾ SMS ಮೂಲಕ {paid} · ≈ {cost}',
