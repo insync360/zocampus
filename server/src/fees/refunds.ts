@@ -227,6 +227,9 @@ export async function decideRefund(
     const receipt = (await receiptFacts(scope, refund.receiptId))!
     // Can't happen through the API (a cancellation refuses a receipt with a refund), but money rules are checked twice.
     if (receipt.cancelled) throw new AppError('conflict', `Receipt ${receipt.receipt_no} is cancelled.`)
+    if (receipt.mode === 'cheque' || receipt.mode === 'dd') {
+      throw new AppError('conflict', `Receipt ${receipt.receipt_no} was paid by cheque or DD, which may still bounce.`)
+    }
     if (refund.amountPaise + (await heldBack(scope, refund.receiptId, refund.id)) > receipt.amountPaise) {
       throw new AppError('conflict', `Receipt ${receipt.receipt_no} can't be refunded more than it took.`)
     }

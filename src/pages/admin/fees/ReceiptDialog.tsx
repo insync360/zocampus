@@ -374,7 +374,8 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                   </p>
                 ) : (
                   <p id="refund-hint" className="text-xs text-ink3">
-                    It waits for approval. Approved, it goes in the ledger against this receipt; nothing is deleted.
+                    It waits for approval. Approved, it goes in the ledger against this receipt; nothing is deleted. Cash handed
+                    back isn&apos;t taken out of a day&apos;s counter totals.
                   </p>
                 )}
               </div>

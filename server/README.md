@@ -1128,8 +1128,9 @@ now carries `kind` and `paidBy` on each due, `lateFeePaise`, `refundedPaise`, th
   it is one `refund` entry (positive: what was handed back comes out of credit, newest first, or is owed again),
   naming the refund. This is how cash, UPI or card money is handed back **after its day was closed** (a receipt can't
   be cancelled then), and how credit is paid back. A receipt with a refund waiting or given can't be cancelled, and a
-  cancelled receipt can't be refunded, so money is never returned twice. Nothing is deleted. Refunds don't change a
-  closed day's frozen totals (see the open question in the prompt's report).
+  cancelled receipt can't be refunded, so money is never returned twice. Nothing is deleted. Known limits (open
+  decisions): cash handed back isn't taken out of any day's counter totals (the refund form says so), and one person
+  holding Finance edit and approve (the default accountant) may ask for and approve the same refund or concession.
 - **Two guardians paying parts of one instalment.** A payment may name one of the student's guardians as the payer
   (kept on `fee_payments` with the name as it was). The account shows each payer's share of each due (`paidBy`, from
   the credits that paid it as the ledger reads, oldest dues first) and each payer's total (`payers`).

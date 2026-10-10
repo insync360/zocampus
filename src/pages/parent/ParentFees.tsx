@@ -92,7 +92,9 @@ function ParentFees() {
   const paidPct = account.annualFee ? Math.round((account.paid / account.annualFee) * 100) : 0
   const next = account.instalments.find((i) => instalmentRemaining(i) > 0)
   const nextPill = next ? duePill(next) : undefined
-  const paidCount = account.instalments.filter((i) => instalmentRemaining(i) === 0).length
+  // Plan instalments only (an API account also lists late fees as dues of their own, Prompt 18).
+  const planInstalments = account.instalments.filter((i) => (i.kind ?? 'instalment') === 'instalment')
+  const paidCount = planInstalments.filter((i) => instalmentRemaining(i) === 0).length
   const grossFees = account.heads.reduce((s, h) => s + h.amount, 0)
   const openPay = (amount: number) => setPay({ open: true, amount })
   /** Everything outstanding up to and including this instalment (payments settle the oldest first). */
@@ -228,7 +230,7 @@ function ParentFees() {
             )}
           </section>
 
-          <SectionCard title={t('fees.instalments')} aside={t('fees.paidCount', { paid: paidCount, total: account.instalments.length })}>
+          <SectionCard title={t('fees.instalments')} aside={t('fees.paidCount', { paid: paidCount, total: planInstalments.length })}>
             <ul className="divide-y divide-line">
               {account.instalments.map((inst) => {
                 const remaining = instalmentRemaining(inst)

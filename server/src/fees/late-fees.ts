@@ -14,7 +14,7 @@
 //      already charged (waived ones included), never past the cap;
 //   5. the accounts that get one are locked (lockAccounts) and read again, so a payment taken meanwhile is counted, at
 //      most MAX_ACCOUNTS_PER_RUN of them per transaction (each holds an advisory lock until commit): the caller runs it
-//      again while `more` says so, each time in a new transaction (runLateFeesInChunks);
+//      again for the rest it found, a slice at a time, each in a new transaction (runLateFeesInChunks);
 //   6. one 'late_fee' entry per instalment and period. The ledger's unique key on (account, instalment, period) is the
 //      last guard: a second run the same day, at the same moment or later, charges nothing. A change of rule (per day
 //      ↔ per week, other grace days) never charges days an earlier charge already covers.
@@ -188,8 +188,15 @@ async function chargesFor(
 /** Today's late fees for the scope's school (see the file header). */
 export async function runLateFees(
   scope: SchoolScope,
-  input: { today: string; actor: FeeActor; now: Date; maxAccounts?: number },
-): Promise<ApiLateFeeRun & { unreadable: number; more: boolean }> {
+  input: {
+    today: string
+    actor: FeeActor
+    now: Date
+    maxAccounts?: number
+    /** Only these accounts (a later chunk of a run that already found them): no school-wide look first. */
+    accountIds?: readonly string[]
+  },
+): Promise<ApiLateFeeRun & { unreadable: number; more: boolean; rest: string[] }> {
   const { tx, schoolId } = scope
   const maxAccounts = input.maxAccounts ?? MAX_ACCOUNTS_PER_RUN
   const nothing = (skipped: ApiLateFeeRun['skipped']) => ({
@@ -200,6 +207,7 @@ export async function runLateFees(
     skipped,
     unreadable: 0,
     more: false,
+    rest: [] as string[],
   })
   await lockSeries(scope, 'fees.late-fees')
   const year = await yearOrThrow(scope)
@@ -244,9 +252,16 @@ export async function runLateFees(
     ])
   }
   // A first look without locks; then only the accounts that get a fee are locked and read again.
-  const first = await chargesFor(scope, accounts, plans, terms, input.today, isHoliday, daysOfRule)
-  const unreadable = first.filter((x) => x.unreadable).length
-  const all = first.filter((x) => x.charges.length).map((x) => x.account)
+  const wanted = input.accountIds ? new Set(input.accountIds) : null
+  let all: AccountRow[]
+  let unreadable = 0
+  if (wanted) {
+    all = accounts.filter((a) => wanted.has(a.id))
+  } else {
+    const first = await chargesFor(scope, accounts, plans, terms, input.today, isHoliday, daysOfRule)
+    unreadable = first.filter((x) => x.unreadable).length
+    all = first.filter((x) => x.charges.length).map((x) => x.account)
+  }
   if (!all.length) return { ...nothing(null), unreadable }
   const candidates = all.slice(0, maxAccounts)
   await lockAccounts(
@@ -295,6 +310,8 @@ export async function runLateFees(
     skipped: null,
     unreadable,
     more: all.length > candidates.length,
+    // The accounts left for later chunks (found by this run's school-wide look; never read again for that).
+    rest: all.slice(maxAccounts).map((a) => a.id),
   }
 }
 
@@ -318,19 +335,25 @@ export async function runLateFeesInChunks(
   } as ApiLateFeeRun & {
     unreadable: number
   }
-  for (;;) {
-    const run = await transaction(async (scope) => {
-      const result = await runLateFees(scope, input)
+  const size = input.maxAccounts ?? MAX_ACCOUNTS_PER_RUN
+  const chunk = (accountIds?: string[]) =>
+    transaction(async (scope) => {
+      const result = await runLateFees(scope, { ...input, ...(accountIds ? { accountIds } : {}) })
       if (result.charged) await each(scope, result)
       return result
     })
+  // The first chunk looks across the school once; the rest work through the accounts it found, a slice each.
+  const first = await chunk()
+  const runs = [first]
+  for (let i = 0; i < first.rest.length; i += size) runs.push(await chunk(first.rest.slice(i, i + size)))
+  for (const run of runs) {
     total.charged += run.charged
     total.amountPaise += run.amountPaise
     total.accounts += run.accounts
-    total.unreadable = Math.max(total.unreadable, run.unreadable)
-    total.skipped = run.skipped
-    if (!run.more || !run.charged) return total
   }
+  total.unreadable = first.unreadable
+  total.skipped = first.skipped
+  return total
 }
 
 /** The audit entry of a run nobody signed in for (the daily job): actor 'system'. */

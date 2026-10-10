@@ -17,6 +17,11 @@
 //
 // Every write: permission first, zod, an Idempotency-Key, one transaction (withSchoolFor), the account's lock where it
 // touches the ledger, and an audit entry in the same transaction. The day is always the server's IST date.
+//
+// The one exception: POST /fees/late-fees/run (like the daily job) commits a transaction per 200 accounts, each with its
+// own audit entry, so a large school never holds thousands of account locks at once; the answer is stored for a replay
+// in a last one. A request that dies partway leaves the chunks it committed; running again is safe (the ledger's unique
+// key on account, instalment and period charges each period once).
 import { Hono, type Context } from 'hono'
 import { rupeesOfPaise } from '@shared/fee-ledger'
 import type { ApiConcessionRequest, ApiLateFeeRule, ApiRefund } from '@shared/fee-concessions'
