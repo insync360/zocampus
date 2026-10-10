@@ -2,14 +2,14 @@ import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { maskAccount } from '@shared/payroll'
 import { useT } from '@/i18n'
-import { amountInWords, formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
+import { amountInWords, formatDate, formatMonthYear, parseISODate } from '@/lib/format'
 import { getPayslip, getStaff, STAFF_BANK, type LineItem } from '@/mock'
-import { useDataStore, useLiveData } from '@/store'
+import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { usePayslipLoader } from '@/data/payroll/loaders'
-import { cachedPayslip } from '@/data/payroll/read'
-import { DetailRow, DocumentTitle, NothingToPrint, PrintFooter, PrintPage, SchoolHeader, SignatureLine } from './printUi'
+import { cachedPayslip, formatPay } from '@/data/payroll/read'
+import { DetailRow, DocumentTitle, NothingToPrint, PrintFooter, PrintPage, SchoolHeader, SignatureLine, usePrintSchool } from './printUi'
 
 /**
  * /print/payslip/:id — a month's payslip (Priya's August net is ₹75,600). Staff-facing, so it follows the active
@@ -30,7 +30,7 @@ function PrintPayslipPage({ id }: { id: string }) {
   useLiveData()
   const t = useT('print')
   const c = useT('common')
-  const profile = useDataStore((s) => s.schoolProfile)
+  const school = usePrintSchool()
   const fromApi = useDataSource() === 'api'
   const slip = getPayslip(id)
   // A real payslip carries the person as they were when it was made; the mock looks them up.
@@ -100,16 +100,16 @@ function PrintPayslipPage({ id }: { id: string }) {
           <tfoot>
             <tr className="bg-paper2 font-bold">
               <td className={cell}>{t('payslip.gross')}</td>
-              <td className={`${cell} text-right tabular-nums`}>{formatINR(slip.gross)}</td>
+              <td className={`${cell} text-right tabular-nums`}>{formatPay(slip.gross)}</td>
               <td className={cell}>{t('payslip.totalDeductions')}</td>
-              <td className={`${cell} text-right tabular-nums`}>{formatINR(slip.totalDeductions)}</td>
+              <td className={`${cell} text-right tabular-nums`}>{formatPay(slip.totalDeductions)}</td>
             </tr>
           </tfoot>
         </table>
 
         <div className="mt-3 flex items-baseline justify-between gap-6 border border-ink/25 bg-fin-tint px-3 py-2">
           <span className="font-bold">{t('payslip.net')}</span>
-          <span className="text-base font-extrabold tabular-nums">{formatINR(slip.net)}</span>
+          <span className="text-base font-extrabold tabular-nums">{formatPay(slip.net)}</span>
         </div>
         {/* Payslips print the amount in English words in every language (src/lib/format.ts). */}
         <p className="mt-1">
@@ -118,7 +118,7 @@ function PrintPayslipPage({ id }: { id: string }) {
         </p>
 
         <div className="mt-12 flex justify-end">
-          <SignatureLine role={t('payslip.signature')} name={t('payslip.forSchool', { school: profile.name })} className="w-60" />
+          <SignatureLine role={t('payslip.signature')} name={school.name ? t('payslip.forSchool', { school: school.name }) : ''} className="w-60" />
         </div>
         <PrintFooter />
       </div>
@@ -131,9 +131,9 @@ function Row({ earning, deduction }: { earning?: LineItem; deduction?: LineItem 
   return (
     <tr>
       <td className={cell}>{earning?.name ?? ''}</td>
-      <td className={`${cell} text-right tabular-nums`}>{earning ? formatINR(earning.amount) : ''}</td>
+      <td className={`${cell} text-right tabular-nums`}>{earning ? formatPay(earning.amount) : ''}</td>
       <td className={cell}>{deduction?.name ?? ''}</td>
-      <td className={`${cell} text-right tabular-nums`}>{deduction ? formatINR(deduction.amount) : ''}</td>
+      <td className={`${cell} text-right tabular-nums`}>{deduction ? formatPay(deduction.amount) : ''}</td>
     </tr>
   )
 }

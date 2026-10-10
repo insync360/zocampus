@@ -527,6 +527,19 @@ describe('settling a locked month in a later run', () => {
     expect(trueUpLabel('2026-09', 3)).toBe('Loss of pay for September 2026 (1.5 days)')
   })
 
+  it('days not on the staff and days lost are both unpaid: a last working day set after the lock is recovered', () => {
+    // Locked as a full month; the person turns out to have left on the 20th (ten days, twenty half days, unpaid).
+    expect(fixedEarningsAt(full, 30, 20, 0)).toBe(fixedEarningsAt(full, 30, 0, 20))
+    expect(lopTrueUpPaise(full, 30, 0, 0, 20)).toBe(fixedEarningsAt(full, 30, 20, 0) - rs(79_600))
+    // Never more unpaid than the month has.
+    expect(fixedEarningsAt(full, 30, 40, 40)).toBe(0)
+  })
+
+  it('a month that paid nothing is settled from the structure, not from the lines it never had', () => {
+    // Joined on the 31st of a 31-day month and absent that day: nothing paid. The absence is removed: one day is due.
+    expect(lopTrueUpPaise(fullEarnings(rs(30_000), TGT), 31, 0, 62, 60)).toBe(rs(968 + 387 + 97 + 52))
+  })
+
   it('nothing changed: nothing to settle', () => {
     expect(lopTrueUpPaise(full, 30, 0, 3, 3)).toBe(0)
   })

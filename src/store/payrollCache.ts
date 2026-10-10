@@ -21,8 +21,11 @@ export interface CachedRun extends PayrollRun {
   gross: number
   deductions: number
   net: number
-  /** The exact figure a lock sends back as what the approver was shown. */
+  /** The exact figures, and the server's fingerprint of them: what a lock sends back as what the approver was shown. */
   netPaise: number
+  grossPaise: number
+  deductionsPaise: number
+  digest: string | null
   lockedByName?: string
   calculatedByName?: string
 }
@@ -78,6 +81,13 @@ export interface CachedBank {
   updatedOn: string
 }
 
+/** Someone a month's run does not pay, and why (amount in rupees for a recovery the office makes outside payroll). */
+export interface CachedNotOnPayroll {
+  name: string
+  reason: 'no_structure' | 'recovery_due'
+  amount?: number
+}
+
 export interface PayrollCacheState {
   /** Bumped by reset(): a load that started before a sign-out or role switch must not write into the new session. */
   generation: number
@@ -90,7 +100,12 @@ export interface PayrollCacheState {
   nextMonth: string | null
   /** Month → register rows (a stored run's, or the preview of a month not run yet). */
   rows: Record<string, CachedPayrollRow[]>
+  /** Month → who the run does not pay (loaded with the month's rows). */
+  notOnPayroll: Record<string, CachedNotOnPayroll[]>
+  /** Null until GET /payroll/structures answers (or is refused: then `setupRefused`). */
   setup: { month: string; earliestEffectiveMonth: string | null } | null
+  /** The structures were refused (403): nothing of them is kept or drawn. */
+  setupRefused: boolean
   templates: CachedTemplate[] | null
   /** Staff app id → structure. */
   structures: Record<string, CachedStructure>
@@ -103,16 +118,22 @@ export interface PayrollCacheState {
   /** Payslip ids asked for and not found or refused. */
   payslipsMissing: Record<string, true>
   ingestRuns: (list: CachedRun[], meta: { today: string; currentMonth: string; nextMonth: string | null }) => void
-  ingestRun: (run: CachedRun, rows?: CachedPayrollRow[]) => void
+  ingestRun: (run: CachedRun, rows?: CachedPayrollRow[], notOnPayroll?: CachedNotOnPayroll[]) => void
   dropRun: (month: string) => void
+  /** A 403 on the runs or a month: every run and register cached earlier in the session goes. */
   setRefused: () => void
+  /** A 403 on the structures: templates and everyone's structure go. */
+  refuseSetup: () => void
   ingestSetup: (setup: { month: string; earliestEffectiveMonth: string | null }, templates: CachedTemplate[], structures: Record<string, CachedStructure>) => void
   ingestStructure: (staffId: string, structure: CachedStructure, earliestEffectiveMonth: string | null) => void
   ingestBank: (accounts: Record<string, CachedBank> | null) => void
   ingestBankAccount: (staffId: string, account: CachedBank) => void
   /** `loaded`: a staff id whose payslips are all here (those no longer listed drop out). */
   ingestPayslips: (list: CachedPayslip[], loaded?: string) => void
+  /** Refused or not found: the payslip goes from the cache too (it may have been cached earlier in the session). */
   markPayslipMissing: (id: string) => void
+  /** A 403 on a payslip list: every cached payslip goes (one person's, or all). */
+  clearPayslips: (staffId?: string) => void
   reset: () => void
 }
 
@@ -123,7 +144,9 @@ const empty = () => ({
   currentMonth: null as string | null,
   nextMonth: null as string | null,
   rows: {} as Record<string, CachedPayrollRow[]>,
+  notOnPayroll: {} as Record<string, CachedNotOnPayroll[]>,
   setup: null as { month: string; earliestEffectiveMonth: string | null } | null,
+  setupRefused: false,
   templates: null as CachedTemplate[] | null,
   structures: {} as Record<string, CachedStructure>,
   bank: null as Record<string, CachedBank> | null,
@@ -138,20 +161,25 @@ export const usePayrollCache = create<PayrollCacheState>()((set) => ({
   generation: 0,
   ...empty(),
   ingestRuns: (list, meta) => set({ runs: [...list].sort(byMonth), refused: false, ...meta }),
-  ingestRun: (run, rows) =>
+  ingestRun: (run, rows, notOnPayroll) =>
     set((s) => ({
       // A month with no run yet (a preview) is not a run: the runs list stays the server's.
       runs: run.apiId ? [...(s.runs ?? []).filter((r) => r.month !== run.month), run].sort(byMonth) : s.runs,
       rows: rows ? { ...s.rows, [run.month]: rows } : s.rows,
+      notOnPayroll: notOnPayroll ? { ...s.notOnPayroll, [run.month]: notOnPayroll } : s.notOnPayroll,
+      refused: false,
     })),
   dropRun: (month) =>
     set((s) => {
       const rows = { ...s.rows }
+      const notOnPayroll = { ...s.notOnPayroll }
       delete rows[month]
-      return { runs: (s.runs ?? []).filter((r) => r.month !== month), rows }
+      delete notOnPayroll[month]
+      return { runs: (s.runs ?? []).filter((r) => r.month !== month), rows, notOnPayroll }
     }),
-  setRefused: () => set({ runs: [], refused: true }),
-  ingestSetup: (setup, templates, structures) => set({ setup, templates, structures }),
+  setRefused: () => set({ runs: [], rows: {}, notOnPayroll: {}, refused: true, nextMonth: null }),
+  refuseSetup: () => set({ setup: null, setupRefused: true, templates: [], structures: {} }),
+  ingestSetup: (setup, templates, structures) => set({ setup, setupRefused: false, templates, structures }),
   ingestStructure: (staffId, structure, earliestEffectiveMonth) =>
     set((s) => ({
       structures: { ...s.structures, [staffId]: structure },
@@ -169,6 +197,16 @@ export const usePayrollCache = create<PayrollCacheState>()((set) => ({
       }
       return { payslips, payslipsMissing: missing, payslipsLoaded: loaded ? { ...s.payslipsLoaded, [loaded]: true } : s.payslipsLoaded }
     }),
-  markPayslipMissing: (id) => set((s) => ({ payslipsMissing: { ...s.payslipsMissing, [id]: true } })),
+  markPayslipMissing: (id) =>
+    set((s) => {
+      const payslips = { ...s.payslips }
+      delete payslips[id]
+      return { payslips, payslipsMissing: { ...s.payslipsMissing, [id]: true } }
+    }),
+  clearPayslips: (staffId) =>
+    set((s) => ({
+      payslips: staffId ? Object.fromEntries(Object.entries(s.payslips).filter(([, p]) => p.staffId !== staffId)) : {},
+      payslipsLoaded: staffId ? { ...s.payslipsLoaded, [staffId]: true } : {},
+    })),
   reset: () => set((s) => ({ generation: s.generation + 1, ...empty() })),
 }))

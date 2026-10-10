@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download, Printer } from 'lucide-react'
-import { amountInWords, formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
+import { amountInWords, formatDate, formatMonthYear, parseISODate } from '@/lib/format'
+import { formatPay } from '@/data/payroll/read'
 import { useT } from '@/i18n'
 import { getPayslipsFor, type LineItem, type PayslipView } from '@/mock'
 import { DataTable, EmptyState, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
@@ -33,16 +34,16 @@ export function PayslipsTab({ staffId }: { staffId: string }) {
       hideable: false,
       cell: (p) => <span className="font-semibold text-ink">{formatMonthYear(p.month)}</span>,
     },
-    { id: 'gross', header: t('pay.col.gross'), align: 'right', sortable: true, accessor: (p) => p.gross, cell: (p) => <MoneyText amount={p.gross} tone="muted" /> },
+    { id: 'gross', header: t('pay.col.gross'), align: 'right', sortable: true, accessor: (p) => p.gross, cell: (p) => (Number.isInteger(p.gross) ? <MoneyText amount={p.gross} tone="muted" /> : <span className="text-ink3 tabular-nums">{formatPay(p.gross)}</span>) },
     {
       id: 'deductions',
       header: t('pay.col.deductions'),
       align: 'right',
       sortable: true,
       accessor: (p) => p.totalDeductions,
-      cell: (p) => <MoneyText amount={p.totalDeductions} tone="muted" />,
+      cell: (p) => (Number.isInteger(p.totalDeductions) ? <MoneyText amount={p.totalDeductions} tone="muted" /> : <span className="text-ink3 tabular-nums">{formatPay(p.totalDeductions)}</span>),
     },
-    { id: 'net', header: t('pay.col.net'), align: 'right', sortable: true, accessor: (p) => p.net, cell: (p) => <MoneyText amount={p.net} /> },
+    { id: 'net', header: t('pay.col.net'), align: 'right', sortable: true, accessor: (p) => p.net, cell: (p) => (Number.isInteger(p.net) ? <MoneyText amount={p.net} /> : <span className="font-semibold text-ink tabular-nums">{formatPay(p.net)}</span>) },
     { id: 'paid', header: t('pay.col.paid'), width: '160px', cell: (p) => <span className="whitespace-nowrap text-ink2">{formatDate(parseISODate(p.paidOn))}</span> },
     {
       id: 'status',
@@ -125,13 +126,13 @@ function PayslipBreakdown({ slip }: { slip: PayslipView }) {
       <div className="rounded-card bg-fin-tint p-4 ring-1 ring-fin/20 ring-inset">
         <p className="text-xs font-semibold text-ink2">{t('pay.col.net')}</p>
         <p className="text-3xl font-extrabold text-fin tabular-nums" data-testid="payslip-net">
-          {formatINR(slip.net)}
+          {formatPay(slip.net)}
         </p>
         {/* Amount in words stays English in every language, as printed on Indian payslips (src/lib/format.ts). */}
         <p className="mt-1 text-xs text-ink3">{amountInWords(slip.net)}</p>
       </div>
       <p className="text-xs text-ink3">
-        {t('pay.equation', { gross: formatINR(slip.gross), deductions: formatINR(slip.totalDeductions), net: formatINR(slip.gross - slip.totalDeductions) })}
+        {t('pay.equation', { gross: formatPay(slip.gross), deductions: formatPay(slip.totalDeductions), net: formatPay(slip.net) })}
       </p>
     </div>
   )
@@ -145,13 +146,13 @@ function Lines({ title, items, totalLabel, total, testId }: { title: string; ite
         {items.map((i, n) => (
           <div key={`${i.name}-${n}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
             <dt className="min-w-0 text-ink2">{i.name}</dt>
-            <dd className="shrink-0 font-medium text-ink tabular-nums">{formatINR(i.amount)}</dd>
+            <dd className="shrink-0 font-medium text-ink tabular-nums">{formatPay(i.amount)}</dd>
           </div>
         ))}
         <div className="flex items-center justify-between gap-3 bg-paper2 px-4 py-2.5 text-sm">
           <dt className="min-w-0 font-bold text-ink">{totalLabel}</dt>
           <dd className="shrink-0 font-bold text-ink tabular-nums" data-testid={`payslip-${testId}`}>
-            {formatINR(total)}
+            {formatPay(total)}
           </dd>
         </div>
       </dl>

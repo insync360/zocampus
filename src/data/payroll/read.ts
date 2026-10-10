@@ -2,8 +2,9 @@
 // and structures, masked salary accounts and payslips. Nothing here falls back to the mock: the demo school's payroll
 // is seeded on the server, so what hasn't loaded (or what the role may not see) is honestly empty.
 import { addMonths, monthStart, resolveStructure } from '@shared/payroll'
+import { formatINR, formatINRPaise } from '@/lib/format'
 import type { PayrollRow, SalaryAssignment, Staff } from '@/mock/types'
-import { usePayrollCache, type CachedBank, type CachedPayrollRow, type CachedPayslip, type CachedRun, type CachedTemplate } from '@/store/payrollCache'
+import { usePayrollCache, type CachedBank, type CachedNotOnPayroll, type CachedPayrollRow, type CachedPayslip, type CachedRun, type CachedTemplate } from '@/store/payrollCache'
 import { assignmentFrom, salaryFrom } from './normalize'
 
 const cache = () => usePayrollCache.getState()
@@ -23,6 +24,9 @@ function nextRun(month: string): CachedRun {
     deductions: 0,
     net: 0,
     netPaise: 0,
+    grossPaise: 0,
+    deductionsPaise: 0,
+    digest: null,
   }
 }
 
@@ -37,6 +41,19 @@ export const cachedPayrollRun = (month: string): CachedRun | undefined => cached
 export const payrollRunsLoaded = () => cache().runs !== null
 /** The role was refused pay (403): screens say so, and draw no figure. */
 export const payrollRefused = () => cache().refused
+/** The salary structures have loaded (templates, everyone's structure, the earliest effective month). */
+export const salarySetupLoaded = () => cache().setup !== null
+/** The structures were refused (403). */
+export const salarySetupRefused = () => cache().setupRefused
+/** Whether this person has a structure in force (false also while nothing has loaded: ask salarySetupLoaded first). */
+export const hasStructure = (staffId: string) => Boolean(cache().structures[staffId]?.current)
+/** Who a month's run does not pay (no structure, or a recovery with no pay to take it from). */
+export const cachedNotOnPayroll = (month: string): CachedNotOnPayroll[] => cache().notOnPayroll[month] ?? []
+
+/** Pay in rupees as a payslip writes it: ₹75,600, or ₹76,240.50 when there are paise (never rounded away). */
+export function formatPay(rupees: number): string {
+  return Number.isInteger(rupees) ? formatINR(rupees) : formatINRPaise(rupees)
+}
 
 /** The month the office is working on: the open run's, else the next to run, else the latest, else this month. */
 export function cachedOpenMonth(): string | undefined {

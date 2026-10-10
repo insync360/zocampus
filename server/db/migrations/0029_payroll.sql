@@ -156,6 +156,11 @@ CREATE TABLE payroll_runs (
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'calculated', 'locked', 'published')),
   month_days smallint NOT NULL CHECK (month_days BETWEEN 28 AND 31),
   working_days smallint NOT NULL DEFAULT 0 CHECK (working_days BETWEEN 0 AND 31),
+  -- The weekdays the school worked when the month was calculated (1 = Monday … 6 = Saturday). A later run settles
+  -- this month on these, so changing the working week afterwards never rewrites a locked month's loss of pay.
+  working_weekdays smallint[],
+  -- shared/payroll.ts ApiNotOnPayroll[]: who the run does not pay and why, as the reviewer was shown.
+  not_on_payroll jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(not_on_payroll) = 'array'),
   -- The school's day the figures were worked out on.
   as_of date,
   -- Salary day, set when the run is locked.
@@ -254,6 +259,9 @@ CREATE TABLE payslips (
   not_employed_half_days smallint NOT NULL CHECK (not_employed_half_days BETWEEN 0 AND 62),
   -- shared/payroll.ts LopDay[] and PayrollException[]: what the reviewer was shown.
   lop_days jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(lop_days) = 'array'),
+  -- The structure's fixed monthly earnings before any pro-rating (paise, one per earning). What a later run settles
+  -- this month from; kept here because a month that paid nothing has no earning lines to read them from.
+  full_earnings jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(full_earnings) = 'array'),
   exceptions jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(exceptions) = 'array'),
   gross_paise bigint NOT NULL CHECK (gross_paise >= 0),
   deductions_paise bigint NOT NULL CHECK (deductions_paise >= 0),
@@ -753,7 +761,7 @@ GRANT UPDATE (holder_name, bank_name, ifsc, account_sealed, account_last4, updat
 GRANT UPDATE (status, cancelled_by, cancelled_by_name, cancelled_at, cancel_reason) ON staff_loans TO app_user;
 GRANT UPDATE (status, applied_run_id, cancelled_by, cancelled_by_name, cancelled_at, cancel_reason)
   ON payroll_adjustments TO app_user;
-GRANT UPDATE (status, working_days, as_of, pay_date, calc_digest, headcount, gross_paise, deductions_paise, net_paise,
+GRANT UPDATE (status, working_days, working_weekdays, not_on_payroll, as_of, pay_date, calc_digest, headcount, gross_paise, deductions_paise, net_paise,
               calculated_by, calculated_by_name, calculated_at, locked_by, locked_by_name, locked_at, published_by,
               published_by_name, published_at)
   ON payroll_runs TO app_user;

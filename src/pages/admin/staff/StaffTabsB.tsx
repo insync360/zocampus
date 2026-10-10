@@ -32,7 +32,7 @@ import {
   type SyllabusGapRow,
 } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
-import { DataTable, EmptyState, MoneyText, SectionCard, SidePanel, StatusPill, toast, type Column } from '@/components/app'
+import { DataTable, EmptyState, MoneyText, SectionCard, SidePanel, Skeleton, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -43,7 +43,7 @@ import { useCan } from '@/lib/permissions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { usePayrollActions } from '@/data/payroll/actions'
 import { useStaffPayrollStatus } from '@/data/payroll/loaders'
-import { cachedEffectiveMonths } from '@/data/payroll/read'
+import { cachedEffectiveMonths, formatPay, hasStructure, salarySetupLoaded, salarySetupRefused } from '@/data/payroll/read'
 import { SalariesHidden } from '@/pages/admin/hr/SalariesHidden'
 import { Field, useStaffName } from '../students/studentsUi'
 
@@ -163,12 +163,12 @@ function Lines({ items, total, totalLabel }: { items: LineItem[]; total: number;
       {items.map((i) => (
         <div key={i.name} className="flex justify-between px-5 py-2 text-sm">
           <dt className="text-ink2">{i.name}</dt>
-          <dd className="text-ink tabular-nums">{formatINR(i.amount)}</dd>
+          <dd className="text-ink tabular-nums">{formatPay(i.amount)}</dd>
         </div>
       ))}
       <div className="flex justify-between bg-paper2 px-5 py-2.5 text-sm font-bold text-ink">
         <dt>{totalLabel}</dt>
-        <dd className="tabular-nums">{formatINR(total)}</dd>
+        <dd className="tabular-nums">{formatPay(total)}</dd>
       </div>
     </>
   )
@@ -188,8 +188,23 @@ export function PayrollTab({ member }: { member: Staff }) {
   const mayManage = useCan('payroll.manage')
   // Prompt 29: the person's structure (with HR's templates) and locked payslips from the API; nothing is asked for
   // when the role may not see pay.
-  useStaffPayrollStatus(member.id, seesPay)
+  const status = useStaffPayrollStatus(member.id, seesPay)
   if (!seesPay) return <SalariesHidden />
+  // A real session: pay that isn't known is never drawn as ₹0. Refused, still loading, failed, or no structure yet.
+  if (apiSession && salarySetupRefused()) {
+    return <EmptyState module="hr" title="Not shown for your role" description="Salary figures are limited to roles that may see salaries." />
+  }
+  if (apiSession && !salarySetupLoaded()) {
+    return status.failed ? (
+      <EmptyState module="hr" title="Pay couldn't be loaded" description="The salary structure and payslips didn't load." action={{ label: 'Try again', onClick: status.retry }} />
+    ) : (
+      <div className="flex flex-col gap-3" role="status" aria-label="Loading pay">
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    )
+  }
+  const structured = !apiSession || hasStructure(member.id)
   const templates = getSalaryTemplates()
   // A real session: the pay the API's structure gives this month (never the mock's, never the staff record's guess).
   const salary = apiSession ? getStaffSalary(member.id) : member.salary
@@ -244,6 +259,7 @@ export function PayrollTab({ member }: { member: Staff }) {
             )
           }
         >
+          {structured ? (
           <dl aria-label="Salary structure">
             <p className="px-5 pt-3 pb-1 text-xs font-bold tracking-wide text-ink3 uppercase">Earnings</p>
             <Lines items={earnings} total={gross} totalLabel="Gross" />
@@ -251,11 +267,16 @@ export function PayrollTab({ member }: { member: Staff }) {
             <Lines items={salary.deductions} total={deductions} totalLabel="Total deductions" />
             <div className="flex items-baseline justify-between bg-fin-tint px-5 py-3.5">
               <dt className="text-sm font-bold text-ink">Net pay</dt>
-              <dd className="text-2xl font-extrabold text-fin tabular-nums">{formatINR(net)}</dd>
+              <dd className="text-2xl font-extrabold text-fin tabular-nums">{formatPay(net)}</dd>
             </div>
           </dl>
+          ) : (
+            <EmptyState compact module="hr" title="No salary structure yet" description="This person is not on a payroll run until a structure is assigned." />
+          )}
           <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3 text-xs text-ink3">
-            {latest ? (
+            {!structured ? (
+              <span>Assign a structure to put this person on payroll.</span>
+            ) : latest ? (
               latest.net === net ? (
                 <StatusPill variant="good" size="sm">
                   Matches the {formatMonthYear(latest.month)} payslip
@@ -330,7 +351,7 @@ export function PayrollTab({ member }: { member: Staff }) {
             <Lines items={viewing.deductions} total={viewing.totalDeductions} totalLabel="Total deductions" />
             <div className="bg-fin-tint px-5 py-3.5">
               <dt className="text-sm font-bold text-ink">Net pay</dt>
-              <dd className="text-2xl font-extrabold text-fin tabular-nums">{formatINR(viewing.net)}</dd>
+              <dd className="text-2xl font-extrabold text-fin tabular-nums">{formatPay(viewing.net)}</dd>
               <dd className="text-xs text-ink3">{amountInWords(viewing.net)}</dd>
             </div>
           </dl>
@@ -354,16 +375,18 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
   const { assignSalaryTemplate: assign } = usePayrollActions()
   const { current, upcoming } = getSalaryAssignment(member.id)
   // A real session: the three months from the earliest the server takes (after the latest locked run).
+  // Never the mock's months in a real session: until the server's setup has loaded there is nothing to choose.
   const months = apiSession ? cachedEffectiveMonths() : EFFECTIVE_MONTHS
+  const noMonth = apiSession ? '' : EFFECTIVE_MONTHS[0]
   const salary = apiSession ? getStaffSalary(member.id) : member.salary
   const [templateId, setTemplateId] = useState<SalaryTemplateId | ''>('')
-  const [effectiveFrom, setEffectiveFrom] = useState(months[0] ?? EFFECTIVE_MONTHS[0])
+  const [effectiveFrom, setEffectiveFrom] = useState(months[0] ?? noMonth)
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   useEffect(() => {
     if (!open) return
     setTemplateId(upcoming?.templateId ?? current?.templateId ?? '')
-    setEffectiveFrom(upcoming && months.includes(upcoming.effectiveFrom) ? upcoming.effectiveFrom : (months[0] ?? EFFECTIVE_MONTHS[0]))
+    setEffectiveFrom(upcoming && months.includes(upcoming.effectiveFrom) ? upcoming.effectiveFrom : (months[0] ?? noMonth))
     setSubmitted(false)
     // Reset when the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -376,7 +399,7 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
 
   async function submit() {
     setSubmitted(true)
-    if (error || !templateId || saving) return
+    if (error || !templateId || saving || !effectiveFrom) return
     setSaving(true)
     try {
       await assign(member.id, templateId, effectiveFrom)
@@ -402,7 +425,7 @@ function EditStructurePanel({ member, open, onOpenChange }: { member: Staff; ope
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={saving} onClick={() => void submit()}>
+          <Button disabled={saving || !effectiveFrom} onClick={() => void submit()}>
             Save structure
           </Button>
         </>

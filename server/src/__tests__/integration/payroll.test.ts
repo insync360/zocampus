@@ -30,6 +30,8 @@ import { createPeopleHarness, PASSWORD, type PeopleHarness, type Person } from '
 let p: PeopleHarness
 
 const rs = (rupees: number) => rupees * 100
+/** A digest nobody calculated. */
+const NO_DIGEST = 'a'.repeat(64)
 const PAYROLL = '/api/v1/payroll'
 type Refusal = { error: { code: string; message: string; details?: { reason?: string } & Record<string, unknown> } }
 
@@ -444,6 +446,7 @@ describe('the run', () => {
 
   it('a draft has nothing to lock, and no bank sheet', async () => {
     const lock = await post<Refusal>('accountant', `/runs/${september.id}/lock`, {
+      expectedDigest: NO_DIGEST,
       expectedNetPaise: 0,
       expectedHeadcount: 0,
     })
@@ -546,7 +549,13 @@ describe('the run', () => {
       expect((await post(who, '/runs', { month: '2026-09' })).status, who).toBe(403)
       expect((await post(who, `/runs/${september.id}/calculate`)).status, who).toBe(403)
       expect(
-        (await post(who, `/runs/${september.id}/lock`, { expectedNetPaise: 1, expectedHeadcount: 1 })).status,
+        (
+          await post(who, `/runs/${september.id}/lock`, {
+            expectedDigest: NO_DIGEST,
+            expectedNetPaise: 1,
+            expectedHeadcount: 1,
+          })
+        ).status,
         who,
       ).toBe(403)
       expect((await bankFile(who, september.id!)).status, who).toBe(403)
@@ -557,7 +566,13 @@ describe('the run', () => {
     // The principal reads, and neither runs, locks nor exports.
     expect((await post('principal', `/runs/${september.id}/calculate`)).status).toBe(403)
     expect(
-      (await post('principal', `/runs/${september.id}/lock`, { expectedNetPaise: 1, expectedHeadcount: 1 })).status,
+      (
+        await post('principal', `/runs/${september.id}/lock`, {
+          expectedDigest: NO_DIGEST,
+          expectedNetPaise: 1,
+          expectedHeadcount: 1,
+        })
+      ).status,
     ).toBe(403)
     expect((await bankFile('principal', september.id!)).status).toBe(403)
     // The teacher's own payslip exists in the open run, and is not theirs to see yet.
@@ -572,14 +587,14 @@ describe('the run', () => {
   })
 
   it('nothing is locked that isn’t exactly what was calculated and shown', async () => {
-    const expected = { expectedNetPaise: september.netPaise, expectedHeadcount: 4 }
-    // Totals other than the ones on screen: someone calculated again since.
-    const changed = await post<Refusal>('accountant', `/runs/${september.id}/lock`, {
-      ...expected,
-      expectedNetPaise: september.netPaise + 100,
-    })
-    expect(changed.status).toBe(409)
-    expect(changed.body.error.details?.reason).toBe('changed')
+    let expected = { expectedDigest: september.digest!, expectedNetPaise: september.netPaise, expectedHeadcount: 4 }
+    expect(expected.expectedDigest).toMatch(/^[0-9a-f]{64}$/)
+    // Totals, or a calculation, other than the ones on screen: someone calculated again since.
+    for (const other of [{ expectedNetPaise: september.netPaise + 100 }, { expectedDigest: NO_DIGEST }]) {
+      const changed = await post<Refusal>('accountant', `/runs/${september.id}/lock`, { ...expected, ...other })
+      expect(changed.status).toBe(409)
+      expect(changed.body.error.details?.reason).toBe('changed')
+    }
     // An absence recorded after the calculation: the figures are stale.
     await absent('principal', '2026-09-07')
     const stale = await post<Refusal>('accountant', `/runs/${september.id}/lock`, expected)
@@ -600,10 +615,31 @@ describe('the run', () => {
     expect((await post<Refusal>('accountant', `/runs/${september.id}/lock`, expected)).body.error.details?.reason).toBe(
       'stale',
     )
-    // And a claim paid some other way meanwhile.
     expect(await q(`SELECT status FROM payroll_runs WHERE id = $1`, [september.id])).toEqual([{ status: 'calculated' }])
-    const again = await post<ApiPayrollRunDetail>('accountant', `/runs/${september.id}/calculate`)
+    let again = await post<ApiPayrollRunDetail>('accountant', `/runs/${september.id}/calculate`)
     expect(again.body.run.netPaise).toBe(september.netPaise)
+    // The same money to a different account is a different calculation, even when the new number ends in the same
+    // four digits: locking the old one would pay the old account.
+    expect(again.body.run.digest).not.toBe(expected.expectedDigest)
+    expected = { ...expected, expectedDigest: again.body.run.digest! }
+    const sameEnding = `111111${ACCOUNTS.otherTeacher.slice(-4)}11`.slice(0, 8) + ACCOUNTS.otherTeacher.slice(-4)
+    expect(sameEnding).not.toBe(ACCOUNTS.otherTeacher)
+    const holder = '=HYPERLINK("http://evil.example","Teacher Two")'
+    const swap = (accountNumber: string) =>
+      send('accountant', 'PUT', `/bank-accounts/${p.staffIds.otherTeacher}`, {
+        holderName: holder,
+        bankName: 'State Bank of India',
+        ifsc: 'SBIN0040512',
+        accountNumber,
+      })
+    expect((await swap(sameEnding)).status).toBe(200)
+    expect((await post<Refusal>('accountant', `/runs/${september.id}/lock`, expected)).body.error.details?.reason).toBe(
+      'stale',
+    )
+    expect((await swap(ACCOUNTS.otherTeacher)).status).toBe(200)
+    again = await post<ApiPayrollRunDetail>('accountant', `/runs/${september.id}/calculate`)
+    september = again.body.run
+    expected = { ...expected, expectedDigest: september.digest! }
     // A salary day outside the month and the one after is refused.
     expect(
       (await post('accountant', `/runs/${september.id}/lock`, { ...expected, payDate: '2026-12-01' })).status,
@@ -617,7 +653,7 @@ describe('the run', () => {
   })
 
   it('two people locking at once lock it once', async () => {
-    const body = { expectedNetPaise: september.netPaise, expectedHeadcount: 4 }
+    const body = { expectedDigest: september.digest!, expectedNetPaise: september.netPaise, expectedHeadcount: 4 }
     const [a, b] = await Promise.all([
       post<ApiPayrollRunDetail>('accountant', `/runs/${september.id}/lock`, body),
       post<ApiPayrollRunDetail>('admin', `/runs/${september.id}/lock`, body),
@@ -650,6 +686,7 @@ describe('a locked run never changes', () => {
       await send<Refusal>('accountant', 'DELETE', `/runs/${september.id}`),
       await post<Refusal>('accountant', '/runs', { month: '2026-09' }),
       await post<Refusal>('accountant', `/runs/${september.id}/lock`, {
+        expectedDigest: september.digest!,
         expectedNetPaise: september.netPaise,
         expectedHeadcount: 4,
       }),
@@ -993,7 +1030,7 @@ describe('the next run settles what a locked month got wrong', () => {
     // The trail says the month was locked and where the difference goes.
     expect((await audits('staff_leave.cancel')).at(-1)!.after).toMatchObject({
       lockedPayrollMonths: ['2026-09'],
-      settledIn: 'the next payroll run',
+      settledIn: 'a later payroll run',
     })
     // And an absence in September that the device only delivered in October.
     await absent('otherTeacher', '2026-09-04')
@@ -1156,6 +1193,7 @@ describe('the next run settles what a locked month got wrong', () => {
     const id = october.run.id!
     // The day moved on since the calculation: the figures didn't, so it still locks.
     const locked = await post<ApiPayrollRunDetail>('accountant', `/runs/${id}/lock`, {
+      expectedDigest: october.run.digest!,
       expectedNetPaise: october.run.netPaise,
       expectedHeadcount: 4,
       payDate: '2026-11-02',
@@ -1231,6 +1269,7 @@ describe('the next run settles what a locked month got wrong', () => {
     expect(teacher.netPaise).toBeLessThan(0)
     expect(teacher.exceptions.map((x) => x.code)).toContain('negative_net')
     const lock = await post<Refusal>('accountant', `/runs/${run!.id}/lock`, {
+      expectedDigest: again.body.run.digest!,
       expectedNetPaise: again.body.run.netPaise,
       expectedHeadcount: 4,
     })
@@ -1243,5 +1282,192 @@ describe('the next run settles what a locked month got wrong', () => {
       ),
     ).toBe('PR001')
     expect(await q(`SELECT status FROM payroll_runs WHERE id = $1`, [run!.id])).toEqual([{ status: 'calculated' }])
+  })
+})
+
+// School B, from nothing, for the cases school A's story doesn't reach. Its staff: P-001, T-001, T-002 and N-001 (the
+// admin signed in, who can't set their own pay). TGT on ₹30,000 is ₹46,600 gross, ₹44,600 net.
+describe('who a run does not pay, and what it still settles', () => {
+  const staffB: Record<string, string> = {}
+  const lockB = async (detail: ApiPayrollRunDetail) => {
+    const r = await post<ApiPayrollRunDetail>('adminB', `/runs/${detail.run.id}/lock`, {
+      expectedDigest: detail.run.digest!,
+      expectedNetPaise: detail.run.netPaise,
+      expectedHeadcount: detail.run.headcount,
+    })
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    return r.body
+  }
+  const runB = async (month: string) => {
+    const created = await post<ApiPayrollRun>('adminB', '/runs', { month })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const r = await post<ApiPayrollRunDetail>('adminB', `/runs/${created.body.id}/calculate`)
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    return r.body
+  }
+  const rowB = (detail: ApiPayrollRunDetail, employeeId: string) =>
+    detail.rows.find((r) => r.staff.employeeId === employeeId)
+  const absentB = (employeeId: string, date: string) =>
+    q(
+      `INSERT INTO staff_attendance (school_id, staff_id, attendance_date, status, source, recorded_at)
+       VALUES ($1, $2, $3, 'absent', 'device', now())`,
+      [p.h.b.id, staffB[employeeId], date],
+    )
+  let claimId: string
+  let november: ApiPayrollRunDetail
+
+  it('someone with no structure is named on the run, stored with it, and their claim is neither paid nor in the way', async () => {
+    for (const row of await q<{ id: string; employee_id: string }>(
+      `SELECT id, employee_id FROM staff WHERE school_id = $1`,
+      [p.h.b.id],
+    )) {
+      staffB[row.employee_id] = row.id
+    }
+    for (const [employeeId, templateKey, basic] of [
+      ['T-001', 'tgt', 30_000],
+      ['P-001', 'pgt', 60_000],
+    ] as const) {
+      const r = await send('adminB', 'PUT', `/structures/${staffB[employeeId]}`, {
+        templateKey,
+        effectiveMonth: '2026-11',
+        basicPayPaise: rs(basic),
+      })
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+    }
+    // T-002 has an approved claim set for November, and no structure.
+    const [claim] = await q<{ id: string }>(
+      `INSERT INTO staff_claims (id, school_id, claim_no, staff_id, claim_type, amount_paise, expense_date, description,
+                                 status, submitted_at, decided_at, decided_by_name, payout, payroll_month, payout_set_at)
+       VALUES (gen_random_uuid(), $1, 901, $2, 'travel', 48000, '2026-11-10', 'Bus fare', 'approved', now(), now(),
+               'Principal', 'payroll', '2026-11', now()) RETURNING id`,
+      [p.h.b.id, staffB['T-002']],
+    )
+    claimId = claim!.id
+    november = await runB('2026-11')
+    expect(november.rows.map((r) => r.staff.employeeId).sort()).toEqual(['P-001', 'T-001'])
+    expect(november.notOnPayroll.map((n) => [n.staff.employeeId, n.reason]).sort()).toEqual([
+      ['N-001', 'no_structure'],
+      ['T-002', 'no_structure'],
+    ])
+    expect(rowB(november, 'T-001')!.netPaise).toBe(rs(44_600))
+    // The stored run remembers who it left out.
+    const stored = await get<ApiPayrollRunDetail>('adminB', `/runs/${november.run.id}`)
+    expect(stored.body.notOnPayroll).toEqual(november.notOnPayroll)
+    november = await lockB(november)
+    expect(november.notOnPayroll).toHaveLength(2)
+    // Publishing pays the claims on the payslips and nothing else: T-002's stays approved, and can be moved.
+    const published = await post<ApiPayrollRun>('adminB', `/runs/${november.run.id}/publish`)
+    expect(published.status, JSON.stringify(published.body)).toBe(200)
+    expect(await claimNow(claimId)).toMatchObject({ status: 'approved', payroll_month: '2026-11' })
+    const moved = await (
+      await as('adminB')
+    ).post<ApiClaim>(`/api/v1/hr/claims/${claimId}/payout`, { method: 'payroll', payrollMonth: '2026-12' }, key())
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200)
+  })
+
+  it('months are run in order: none can be skipped', async () => {
+    moveClock('2027-01-05T10:00:00+05:30')
+    const skipped = await post<Refusal>('adminB', '/runs', { month: '2027-01' })
+    expect(skipped.status).toBe(409)
+    expect(skipped.body.error.details).toMatchObject({ reason: 'month_skipped', nextMonth: '2026-12' })
+    expect((await get<ApiPayrollRuns>('adminB', '/runs')).body.nextMonth).toBe('2026-12')
+  })
+
+  it('someone who has left is not forgotten: pay owed is paid, and pay to recover is reported, never silently dropped', async () => {
+    // T-001 left on 30 November (locked at the full month); the device then delivers an absence for the 30th.
+    await q(`UPDATE staff SET status = 'left', last_working_day = '2026-11-30' WHERE id = $1`, [staffB['T-001']])
+    await absentB('T-001', '2026-11-30')
+    // T-002 gets a structure from December, joins on the 31st, and is recorded absent that day: a payslip of nothing.
+    expect(
+      (
+        await send('adminB', 'PUT', `/structures/${staffB['T-002']}`, {
+          templateKey: 'tgt',
+          effectiveMonth: '2026-12',
+          basicPayPaise: rs(30_000),
+        })
+      ).status,
+    ).toBe(200)
+    await q(`UPDATE staff SET joining_date = '2026-12-31' WHERE id = $1`, [staffB['T-002']])
+    await absentB('T-002', '2026-12-31')
+    let december = await runB('2026-12')
+    // T-001 has no pay to recover a day from: no payslip, and the run says what is owed (₹46,600 − ₹45,047).
+    expect(rowB(december, 'T-001')).toBeUndefined()
+    expect(december.notOnPayroll.find((n) => n.staff.employeeId === 'T-001')).toMatchObject({
+      reason: 'recovery_due',
+      amountPaise: rs(1_553),
+    })
+    // T-002's claim, moved to December, is on a payslip that otherwise pays nothing.
+    const joiner = rowB(december, 'T-002')!
+    expect(joiner).toMatchObject({ paidHalfDays: 0, lopHalfDays: 2, grossPaise: 48_000, reimbursementsPaise: 48_000 })
+    december = await lockB(december)
+    expect((await post('adminB', `/runs/${december.run.id}/publish`)).status).toBe(200)
+    expect(await claimNow(claimId)).toMatchObject({ status: 'paid', payroll_month: '2026-12' })
+
+    // The absence of the 30th was a device fault, and so was T-002's on the 31st: both are removed.
+    await q(`DELETE FROM staff_attendance WHERE school_id = $1 AND attendance_date IN ('2026-11-30', '2026-12-31')`, [
+      p.h.b.id,
+    ])
+    moveClock('2027-01-28T10:00:00+05:30')
+    const january = await runB('2027-01')
+    // T-001: nothing to recover any more, nothing owed: not on the run at all.
+    expect(rowB(january, 'T-001')).toBeUndefined()
+    expect(january.notOnPayroll.find((n) => n.staff.employeeId === 'T-001')).toBeUndefined()
+    // T-002: December paid nothing and had no earning lines; the day is still returned, from the structure the
+    // payslip recorded (one day of 31: ₹968 + ₹387 + ₹97 + ₹52).
+    const settled = rowB(january, 'T-002')!
+    expect(settled.earnings.find((l) => l.code === 'lop_trueup')).toMatchObject({
+      label: 'Loss of pay returned for December 2026 (1 day)',
+      amountPaise: rs(1_504),
+      forMonth: '2026-12',
+    })
+    expect(settled.netPaise).toBe(rs(44_600 + 1_504))
+  })
+
+  it('a leaver who is owed pay gets a payslip for it', async () => {
+    // P-001 leaves on 31 January; the January run is locked with a day's absence that is then corrected.
+    await absentB('P-001', '2027-01-29')
+    const [run] = await q<{ id: string }>(`SELECT id FROM payroll_runs WHERE school_id = $1 AND month = '2027-01'`, [
+      p.h.b.id,
+    ])
+    const again = await post<ApiPayrollRunDetail>('adminB', `/runs/${run!.id}/calculate`)
+    expect(rowB(again.body, 'P-001')!.lopHalfDays).toBe(2)
+    await lockB(again.body)
+    await q(`UPDATE staff SET status = 'left', last_working_day = '2027-01-31' WHERE id = $1`, [staffB['P-001']])
+    await q(`DELETE FROM staff_attendance WHERE school_id = $1 AND staff_id = $2 AND attendance_date = '2027-01-29'`, [
+      p.h.b.id,
+      staffB['P-001'],
+    ])
+    moveClock('2027-02-26T10:00:00+05:30')
+    const february = await runB('2027-02')
+    const gone = rowB(february, 'P-001')!
+    expect(gone).toMatchObject({ paidHalfDays: 0, lopHalfDays: 0 })
+    expect(gone.earnings.map((l) => l.code)).toEqual(['lop_trueup'])
+    expect(gone.netPaise).toBe(gone.earnings[0]!.amountPaise)
+    expect(gone.netPaise).toBeGreaterThan(0)
+    expect(gone.deductions).toEqual([])
+  })
+
+  it('a change of the working week never rewrites a locked month', async () => {
+    // February is calculated on Monday to Saturday. T-002 is absent on Saturday the 6th: a day lost.
+    await absentB('T-002', '2027-02-06')
+    const [run] = await q<{ id: string }>(`SELECT id FROM payroll_runs WHERE school_id = $1 AND month = '2027-02'`, [
+      p.h.b.id,
+    ])
+    const february = await post<ApiPayrollRunDetail>('adminB', `/runs/${run!.id}/calculate`)
+    expect(rowB(february.body, 'T-002')!.lopHalfDays).toBe(2)
+    await lockB(february.body)
+    // In March the school moves to Monday to Friday.
+    await q(
+      `INSERT INTO timetable_settings (school_id, academic_year_id, periods_per_day, bells, lunch_after, lunch_starts,
+                                       lunch_ends, working_days)
+       SELECT $1, y.id, 2, '[{"period":1,"startTime":"09:00","endTime":"09:45"},{"period":2,"startTime":"09:45","endTime":"10:30"}]'::jsonb,
+              1, '11:00', '11:30', '{1,2,3,4,5}' FROM academic_years y WHERE y.school_id = $1 AND y.is_current
+       ON CONFLICT (school_id, academic_year_id) DO UPDATE SET working_days = EXCLUDED.working_days`,
+      [p.h.b.id],
+    )
+    moveClock('2027-03-29T10:00:00+05:30')
+    const march = await runB('2027-03')
+    expect(rowB(march, 'T-002')!.earnings.filter((l) => l.code === 'lop_trueup')).toEqual([])
+    expect(march.run.workingDays).toBe(23)
   })
 })

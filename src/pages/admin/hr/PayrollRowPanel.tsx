@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BANK_ACCOUNT_NUMBER, IFSC, maskAccount, PAYROLL_EXCEPTION_LABEL, type LopDay, type PayLine } from '@shared/payroll'
-import { formatDate, formatINR, parseISODate } from '@/lib/format'
+import { formatDate, parseISODate } from '@/lib/format'
 import { useLiveData } from '@/store'
 import { StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -8,10 +8,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { actionErrorMessage } from '@/data/people/actions'
 import { usePayrollActions } from '@/data/payroll/actions'
-import { bankLoaded, cachedBank } from '@/data/payroll/read'
+import { bankLoaded, cachedBank, formatPay } from '@/data/payroll/read'
 import type { CachedPayrollRow } from '@/store/payrollCache'
 
-const rupees = (paise: number) => formatINR(paise / 100)
+const rupees = (paise: number) => formatPay(paise / 100)
 
 const LOP_SOURCE: Record<LopDay['source'], string> = {
   unpaid_leave: 'Leave without pay',
@@ -33,7 +33,7 @@ function Lines({ title, lines, totalLabel, total }: { title: string; lines: PayL
         ))}
         <div className="flex items-center justify-between bg-paper2 px-4 py-2.5 text-sm font-bold text-ink">
           <dt>{totalLabel}</dt>
-          <dd className="tabular-nums">{formatINR(total)}</dd>
+          <dd className="tabular-nums">{formatPay(total)}</dd>
         </div>
       </dl>
     </section>
@@ -46,7 +46,8 @@ function Lines({ title, lines, totalLabel, total }: { title: string; lines: PayL
  * bank account, masked.
  */
 export function ApiPayslipPanel({ row, canManage }: { row: CachedPayrollRow; canManage: boolean }) {
-  const deductions = row.pf + row.esi + row.pt + row.tds + row.other
+  // The payslip's own total, in whole paise (adding rupee floats could drift by a paisa).
+  const deductions = row.deductionLines.reduce((sum, l) => sum + l.amountPaise, 0) / 100
   return (
     <div className="flex flex-col gap-5">
       {row.exceptionDetails.length > 0 && (
@@ -85,10 +86,10 @@ export function ApiPayslipPanel({ row, canManage }: { row: CachedPayrollRow; can
       <div className="rounded-card bg-hr-tint p-4 ring-1 ring-hr/20 ring-inset">
         <p className="text-xs font-semibold text-ink2">Net pay</p>
         <p className="text-3xl font-extrabold text-ink tabular-nums" data-testid="hr-payslip-net">
-          {formatINR(row.net)}
+          {formatPay(row.net)}
         </p>
         <p className="mt-1 text-xs text-ink3">
-          Gross {formatINR(row.gross)} − deductions {formatINR(deductions)} = {formatINR(row.gross - deductions)}
+          Gross {formatPay(row.gross)} − deductions {formatPay(deductions)} = {formatPay(row.net)}
         </p>
       </div>
       {canManage && <BankBlock key={row.staffId} staffId={row.staffId} name={row.staffName} />}
@@ -107,7 +108,19 @@ function BankBlock({ staffId, name }: { staffId: string; name: string }) {
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [form, setForm] = useState({ holderName: '', bankName: '', ifsc: '', accountNumber: '' })
-  useEffect(() => () => setShown(null), [])
+  // A number on screen goes when the panel closes or another row opens (this block unmounts), and after a minute.
+  useEffect(() => {
+    if (!shown) return
+    const timer = window.setTimeout(() => setShown(null), 60_000)
+    return () => window.clearTimeout(timer)
+  }, [shown])
+  const blank = { holderName: '', bankName: '', ifsc: '', accountNumber: '' }
+  /** Leaves the form: nothing typed (an account number least of all) stays in memory. */
+  function cancelEdit() {
+    setEditing(false)
+    setTried(false)
+    setForm(blank)
+  }
 
   if (!bankLoaded()) return null
 
@@ -188,7 +201,7 @@ function BankBlock({ staffId, name }: { staffId: string; name: string }) {
           {field('ifsc', 'IFSC code', { placeholder: 'HDFC0001234' })}
           {field('accountNumber', 'Account number', { inputMode: 'numeric' })}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setEditing(false)}>
+            <Button variant="outline" onClick={cancelEdit}>
               Cancel
             </Button>
             <Button disabled={busy} onClick={() => void save()}>

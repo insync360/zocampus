@@ -381,12 +381,16 @@ export async function settlePayrollClaims(
   month: string,
   paidOn: string,
   actor: Pick<HrActor, 'userId' | 'name'>,
+  /** Prompt 29: only these claims (the ones on the run's payslips). Left out: every claim set for the month. */
+  onlyIds?: readonly string[],
 ): Promise<ApiClaim[]> {
+  if (onlyIds && !onlyIds.length) return []
   const { rows } = await scope.tx.execute<{ id: string }>(sql`
     UPDATE staff_claims
        SET status = 'paid', paid_on = ${paidOn}::date, paid_by = ${actor.userId}::uuid, paid_by_name = ${actor.name},
            paid_at = ${clock.now().toISOString()}::timestamptz
      WHERE status = 'approved' AND payout = 'payroll' AND payroll_month = ${month}
+       ${onlyIds ? sql`AND id = ANY(${sql.param([...onlyIds])}::uuid[])` : sql``}
      RETURNING id`)
   if (!rows.length) return []
   const { rows: paid } = await scope.tx.execute<ClaimRow>(

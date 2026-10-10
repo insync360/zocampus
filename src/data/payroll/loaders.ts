@@ -22,7 +22,7 @@ import { loadStaff, peopleKeys, StaleLoadError } from '@/data/people/loaders'
 import { staffRefsFrom } from '@/data/hr/normalize'
 import { hrStaffApiId } from '@/data/hr/read'
 import { payrollApi, type PayrollApi } from './api'
-import { bankFrom, payslipFrom, rowFrom, runFrom, templateFrom } from './normalize'
+import { bankFrom, notOnPayrollFrom, payslipFrom, rowFrom, runFrom, templateFrom } from './normalize'
 
 export const payrollKeys = {
   all: ['payroll'] as const,
@@ -87,6 +87,7 @@ export function ingestRunDetail(cache: ReturnType<typeof payrollLoadCache>, deta
   cache().ingestRun(
     runFrom(detail.run),
     detail.rows.map((r) => rowFrom(r, bridge())),
+    notOnPayrollFrom(detail.notOnPayroll),
   )
 }
 
@@ -98,8 +99,13 @@ export async function loadPayrollMonth(month: string, api: PayrollApi = payrollA
     ingestRunDetail(cache, detail)
     return detail.rows.length
   } catch (error) {
-    // Refused, or a month that can't be shown (ahead of today): no rows, never the mock's.
-    if (refused(error) || (error instanceof ApiError && error.status === 400)) {
+    // Refused: nothing of pay cached earlier in the session is kept. A month that can't be shown (ahead of today):
+    // no rows. Never the mock's.
+    if (refused(error)) {
+      cache().setRefused()
+      return 0
+    }
+    if (error instanceof ApiError && error.status === 400) {
       cache()
       return 0
     }
@@ -124,7 +130,7 @@ export async function loadSalarySetup(api: PayrollApi = payrollApi): Promise<boo
     return true
   } catch (error) {
     if (refused(error)) {
-      cache().ingestSetup({ month: '', earliestEffectiveMonth: null }, [], {})
+      cache().refuseSetup()
       return false
     }
     throw error
@@ -162,7 +168,8 @@ export async function loadMyPayslips(api: PayrollApi = payrollApi): Promise<bool
     return true
   } catch (error) {
     if (refused(error)) {
-      cache()
+      // No staff record, or no longer allowed: nothing cached earlier stays.
+      cache().clearPayslips()
       return false
     }
     throw error
@@ -187,7 +194,7 @@ export async function loadStaffPayslips(staffId: string, api: PayrollApi = payro
     return items.length
   } catch (error) {
     if (refused(error)) {
-      cache().ingestPayslips([], staffId)
+      cache().clearPayslips(staffId)
       return 0
     }
     throw error
@@ -222,6 +229,20 @@ function useApiQuery<T>(key: readonly unknown[], load: () => Promise<T>, enabled
  * /admin/hr for a role that sees pay: the runs, the templates and structures, the staff directory, and (for the office
  * that runs payroll) the masked salary accounts. `enabled` false (salaries hidden for the role): nothing is fetched.
  */
+/** What an ungated payroll load tells its screen: still loading, failed with nothing to show, and how to ask again. */
+export interface PayrollStatus {
+  loading: boolean
+  failed: boolean
+  retry: () => void
+}
+
+const IDLE: PayrollStatus = { loading: false, failed: false, retry: () => undefined }
+
+function statusOf(queries: readonly Pick<UseQueryResult, 'isPending' | 'isError' | 'data' | 'refetch'>[]): PayrollStatus {
+  const failed = queries.filter((q) => q.isError && q.data === undefined)
+  return { loading: queries.some((q) => q.isPending), failed: failed.length > 0, retry: () => failed.forEach((q) => void q.refetch()) }
+}
+
 export function usePayrollConsoleLoader(enabled: boolean, withBank: boolean): Loader {
   const source = useDataSource()
   const runs = useApiQuery(payrollKeys.runs, () => loadPayrollRuns(), enabled)
@@ -232,11 +253,11 @@ export function usePayrollConsoleLoader(enabled: boolean, withBank: boolean): Lo
 }
 
 /** One month's register (the Payroll run tab and the payroll report). Not a gate: the table fills when it answers. */
-export function usePayrollMonthStatus(month: string | undefined, enabled = true): { loading: boolean; failed: boolean; retry: () => void } {
+export function usePayrollMonthStatus(month: string | undefined, enabled = true): PayrollStatus {
   const source = useDataSource()
   const query = useApiQuery(payrollKeys.month(month ?? ''), () => loadPayrollMonth(month!), enabled && Boolean(month))
-  if (source !== 'api' || !enabled || !month) return { loading: false, failed: false, retry: () => undefined }
-  return { loading: query.isPending, failed: query.isError && query.data === undefined, retry: () => void query.refetch() }
+  if (source !== 'api' || !enabled || !month) return IDLE
+  return statusOf([query])
 }
 
 /** The runs and structures without holding the page (the claims queue, the principal's Money, the payroll report). */
@@ -244,9 +265,12 @@ export function usePayrollStatus(enabled = true): void {
   useApiQuery(payrollKeys.runs, () => loadPayrollRuns(), enabled)
 }
 
-export function useSalarySetupStatus(enabled = true): void {
+export function useSalarySetupStatus(enabled = true): PayrollStatus {
+  const source = useDataSource()
   const staff = useApiQuery(peopleKeys.staffList, () => loadStaff(), enabled)
-  useApiQuery(payrollKeys.setup, () => loadSalarySetup(), enabled && staff.isSuccess)
+  const setup = useApiQuery(payrollKeys.setup, () => loadSalarySetup(), enabled && staff.isSuccess)
+  if (source !== 'api' || !enabled) return IDLE
+  return statusOf([staff, setup])
 }
 
 /** /staff/me: the person's own published payslips. */
@@ -257,10 +281,13 @@ export function useMyPayslipsLoader(): Loader {
 }
 
 /** The staff profile's Payroll tab: the person's structure (with the templates) and locked payslips. Not a gate. */
-export function useStaffPayrollStatus(staffId: string, enabled = true): void {
-  useApiQuery(payrollKeys.setup, () => loadSalarySetup(), enabled)
+export function useStaffPayrollStatus(staffId: string, enabled = true): PayrollStatus {
+  const source = useDataSource()
+  const setup = useApiQuery(payrollKeys.setup, () => loadSalarySetup(), enabled)
   useApiQuery(payrollKeys.runs, () => loadPayrollRuns(), enabled)
-  useApiQuery(payrollKeys.staffPayslips(staffId), () => loadStaffPayslips(staffId), enabled && Boolean(staffId))
+  const slips = useApiQuery(payrollKeys.staffPayslips(staffId), () => loadStaffPayslips(staffId), enabled && Boolean(staffId))
+  if (source !== 'api' || !enabled) return IDLE
+  return statusOf(staffId ? [setup, slips] : [setup])
 }
 
 /** /print/payslip/:id: the payslip (one's own once published, or anyone's for the office). */

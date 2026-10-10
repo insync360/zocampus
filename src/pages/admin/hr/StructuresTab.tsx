@@ -25,6 +25,7 @@ import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { usePayrollActions } from '@/data/payroll/actions'
+import { salarySetupRefused } from '@/data/payroll/read'
 import { DataTable, Dialog, EmptyState, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -115,6 +116,11 @@ export function StructuresTab() {
       cell: (s) => <span className="text-ink2">{when(getSalaryAssignment(s.id).current?.effectiveFrom ?? TODAY_ISO)}</span>,
     },
   ]
+
+  // Refused (the salaries rule is off for the role): nothing of anyone's pay is drawn.
+  if (apiSession && salarySetupRefused()) {
+    return <EmptyState module="hr" title="Not shown for your role" description="Salary structures are limited to roles that may see salaries. Ask the office administrator if you need them." />
+  }
 
   return (
     <div className="flex flex-col gap-6">

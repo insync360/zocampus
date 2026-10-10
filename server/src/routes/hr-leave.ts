@@ -113,7 +113,7 @@ const requestView = (r: ApiStaffLeaveRequest) => ({
 async function payrollNote(scope: SchoolScope, r: ApiStaffLeaveRequest) {
   if (r.paid || r.status === 'rejected') return {}
   const months = await lockedPayrollMonths(scope, r.from, r.to)
-  return months.length ? { lockedPayrollMonths: months, settledIn: 'the next payroll run' } : {}
+  return months.length ? { lockedPayrollMonths: months, settledIn: 'a later payroll run' } : {}
 }
 
 export function hrLeaveRoutes() {

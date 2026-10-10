@@ -7,6 +7,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import {
   rowColumns,
+  type ApiNotOnPayroll,
   type ApiPayrollRow,
   type ApiPayrollRun,
   type ApiPayslip,
@@ -29,6 +30,7 @@ export interface RunRow extends Record<string, unknown> {
   as_of: string | null
   pay_date: string | null
   calc_digest: string | null
+  not_on_payroll: ApiNotOnPayroll[]
   headcount: number
   gross_paise: string | number
   deductions_paise: string | number
@@ -43,7 +45,7 @@ export interface RunRow extends Record<string, unknown> {
 
 export const SELECT_RUN = sql`
   SELECT r.id, r.month, r.origin, r.status, r.month_days, r.working_days, r.as_of::text AS as_of,
-         r.pay_date::text AS pay_date, r.calc_digest, r.headcount, r.gross_paise, r.deductions_paise, r.net_paise,
+         r.pay_date::text AS pay_date, r.calc_digest, r.not_on_payroll, r.headcount, r.gross_paise, r.deductions_paise, r.net_paise,
          r.calculated_by_name, r.calculated_at, r.locked_by_name, r.locked_at, r.published_by_name, r.published_at
     FROM payroll_runs r`
 
@@ -63,6 +65,8 @@ export function toRun(r: RunRow): ApiPayrollRun {
     grossPaise: Number(r.gross_paise),
     deductionsPaise: Number(r.deductions_paise),
     netPaise: Number(r.net_paise),
+    // A history run's digest is a placeholder: nothing was calculated here.
+    digest: r.origin === 'run' ? r.calc_digest : null,
     calculatedOn: day(r.calculated_at),
     calculatedByName: r.calculated_by_name,
     lockedOn: day(r.locked_at),

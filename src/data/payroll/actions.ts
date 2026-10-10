@@ -13,7 +13,7 @@ import { newIdempotencyKey } from '@/lib/api'
 import type { PayrollRow, SalaryTemplateChange, SalaryTemplateId } from '@/mock/types'
 import { useDataStore } from '@/store/data'
 import { useSession } from '@/store/session'
-import { usePayrollCache } from '@/store/payrollCache'
+import { usePayrollCache, type CachedRun } from '@/store/payrollCache'
 import { queryClient as appQueryClient } from '@/data/queryClient'
 import { useDataSource, type DataSource } from '@/data/source'
 import { NotOnSchoolOsError } from '@/data/people/actions'
@@ -27,9 +27,12 @@ export interface PayrollActions {
    * API sessions: starts the month's run (or takes the one already open) and works it out; the answer is the run as
    * stored, which the Preview dialog then shows. A mock session has nothing to do (its rows are worked out live).
    */
-  previewPayroll: (month: string, key?: string) => Promise<void>
-  /** "Approve and lock". API sessions lock exactly the totals the cache holds (what the dialog showed). */
-  lockPayroll: (month: string, rows: PayrollRow[], by: string, key?: string) => Promise<void>
+  previewPayroll: (month: string, key?: string, calculateKey?: string) => Promise<void>
+  /**
+   * "Approve and lock". API sessions lock exactly what the dialog showed: `shown` is the run the dialog drew its
+   * totals from (its fingerprint, net and headcount go back to the server, which locks nothing else).
+   */
+  lockPayroll: (month: string, rows: PayrollRow[], by: string, key?: string, shown?: ShownRun) => Promise<void>
   /** "Generate payslips": the staff see their payslips; the month's claims are marked paid. */
   markPayslipsGenerated: (month: string, key?: string) => Promise<void>
   /** Throws an open run's figures away (API sessions only). */
@@ -42,6 +45,9 @@ export interface PayrollActions {
   /** One person's full account number (the server audits the read). Never cached. */
   revealBankAccount: (staffId: string) => Promise<string>
 }
+
+/** The run a lock dialog showed: what the approver approved. */
+export type ShownRun = Pick<CachedRun, 'apiId' | 'digest' | 'netPaise' | 'headcount'>
 
 const notInMock = () => Promise.reject(new Error('Sign in to a school to do this: the demo switcher has no bank accounts.'))
 
@@ -115,19 +121,24 @@ export function apiActions(api: PayrollApi = payrollApi, client: QueryClient = a
   }
 
   return {
-    async previewPayroll(month, key) {
+    async previewPayroll(month, key, calculateKey) {
       const cache = guardedCache()
       const run = await orRefresh(api.createRun(month, key ?? newIdempotencyKey()))
-      const detail = await orRefresh(api.calculate(run.id!, newIdempotencyKey()))
+      const detail = await orRefresh(api.calculate(run.id!, calculateKey ?? newIdempotencyKey()))
+      // The run and its rows go in together: the dialog's totals and the lock's body are this one answer. Nothing is
+      // read again here (a refetch could only show the same stored run, or someone else's later one under the dialog).
       if (cache()) ingestRunDetail(writer(cache), detail)
-      await refresh()
+      void client.invalidateQueries({ queryKey: payrollKeys.runs })
     },
 
-    async lockPayroll(month, _rows, _by, key) {
-      const id = runId(month)
-      const shown = usePayrollCache.getState().runs!.find((r) => r.month === month)!
+    async lockPayroll(month, _rows, _by, key, shown) {
+      const run = shown ?? usePayrollCache.getState().runs?.find((r) => r.month === month)
+      if (!run?.apiId) throw new NotOnSchoolOsError("This month's payroll run isn't on School OS yet. Reload the page and try again.")
+      if (!run.digest) throw new NotOnSchoolOsError('Preview the month first: there is nothing calculated to lock.')
       const cache = guardedCache()
-      const detail = await orRefresh(api.lock(id, { expectedNetPaise: shown.netPaise, expectedHeadcount: shown.headcount }, key ?? newIdempotencyKey()))
+      const detail = await orRefresh(
+        api.lock(run.apiId, { expectedDigest: run.digest, expectedNetPaise: run.netPaise, expectedHeadcount: run.headcount }, key ?? newIdempotencyKey()),
+      )
       if (cache()) ingestRunDetail(writer(cache), detail)
       await refresh()
     },

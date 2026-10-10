@@ -1026,7 +1026,6 @@ describe('payroll with the sealing key (Prompt 29)', () => {
     expect(run.headcount).toBe(36)
     expect(run.notOnPayroll).toEqual([])
     expect(run.rows.find((r) => r.staff.name === 'Priya Sharma')!.slip.netPaise).toBe(7_560_000)
-    expect(run.netPaise).toBe(run.rows.reduce((sum, r) => sum + r.slip.netPaise, 0))
     const flagged = (code: string) =>
       run.rows
         .filter((r) => r.exceptions.some((x) => x.code === code))
@@ -1041,5 +1040,42 @@ describe('payroll with the sealing key (Prompt 29)', () => {
     expect(run.rows.filter((r) => r.lop.lopHalfDays > 0)).toHaveLength(8)
     expect(run.rows.flatMap((r) => r.slip.lines).filter((l) => l.code === 'lop_trueup')).toEqual([])
     expect(run.netPaise).toBe(209_382_600)
+
+    // Run, calculated and locked for real: the locked total of the 36 rows is the sum of the rows and of their lines,
+    // counted in the database, and Priya's payslip is ₹75,600.
+    const { fixedClock } = await import('../../lib/clock')
+    const { calculateRun, createRun, lockRun } = await import('../../payroll/runs')
+    const clock = fixedClock('2026-10-03T04:30:00.000Z')
+    const actor = { userId: '019d4657-0000-7000-8000-00000000abcd', staffId: null, name: 'Seed Test' }
+    const locked = await withSchool(app(), schoolId, async (scope) => {
+      const made = await createRun(scope, clock, '2026-09', actor, '2026-09-10')
+      const { detail } = await calculateRun(scope, clock, made.run.id!, actor, '2026-09-10')
+      return lockRun(
+        scope,
+        clock,
+        made.run.id!,
+        { expectedDigest: detail.run.digest!, expectedNetPaise: detail.run.netPaise, expectedHeadcount: 36 },
+        actor,
+        '2026-09-10',
+      )
+    })
+    expect(locked.detail.run).toMatchObject({
+      status: 'locked',
+      headcount: 36,
+      netPaise: 209_382_600,
+      payDate: '2026-09-30',
+    })
+    const [sums] = (
+      await db.pool.query(
+        `SELECT (SELECT count(*)::int FROM payslips WHERE run_id = $1) AS rows,
+                (SELECT sum(net_paise)::text FROM payslips WHERE run_id = $1) AS net,
+                (SELECT sum(CASE kind WHEN 'earning' THEN amount_paise ELSE -amount_paise END)::text
+                   FROM payslip_lines WHERE run_id = $1) AS lines,
+                (SELECT net_paise::text FROM payslips WHERE run_id = $1 AND staff_id = $2) AS priya`,
+        [locked.detail.run.id, seedId('aarambh', 'staff:stf-priya')],
+      )
+    ).rows
+    expect(sums).toEqual({ rows: 36, net: '209382600', lines: '209382600', priya: '7560000' })
+    expect(locked.detail.rows.reduce((sum, r) => sum + r.netPaise, 0)).toBe(209_382_600)
   })
 })

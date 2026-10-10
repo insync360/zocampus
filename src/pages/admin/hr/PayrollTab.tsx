@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileDown, FileSpreadsheet, FileText, Lock } from 'lucide-react'
 import { formatDate, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import { daysInMonth, getPayrollRows, getPayrollRun, getPayrollRuns, getStaff, getWorkingDays, payrollOpenMonth, payrollTotals, staffHasBank, type PayrollRow } from '@/mock'
 import { useLiveData, useSession } from '@/store'
-import { BestOnLarger, ConfirmDialog, DataTable, Dialog, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
+import { BestOnLarger, ConfirmDialog, DataTable, Dialog, EmptyState, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
+import { newIdempotencyKey } from '@/lib/api'
 import { actionErrorMessage } from '@/data/people/actions'
 import { usePayrollActions } from '@/data/payroll/actions'
 import { usePayrollMonthStatus } from '@/data/payroll/loaders'
-import { asCachedRow, cachedPayrollRun } from '@/data/payroll/read'
+import { asCachedRow, cachedNotOnPayroll, cachedPayrollRun, formatPay, payrollRefused, payrollRowsLoaded } from '@/data/payroll/read'
+import type { CachedNotOnPayroll } from '@/store/payrollCache'
 import { ApiPayslipPanel } from './PayrollRowPanel'
 
 const money = (n: number) => (n ? <MoneyText amount={n} className="font-medium" /> : <span className="text-ink3">—</span>)
@@ -47,11 +49,25 @@ export function PayrollTab() {
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [slipOf, setSlipOf] = useState<{ row?: PayrollRow; open: boolean }>({ open: false })
+  // One Idempotency-Key per thing the person means to do: kept while the same attempt is retried (a lost answer then
+  // replays, never runs twice), renewed once it succeeded; the lock's is renewed each time the dialog opens.
+  const keys = useRef<Record<string, string>>({})
+  const keyFor = (intent: string) => (keys.current[intent] ??= newIdempotencyKey())
+  const done = (...intents: string[]) => intents.forEach((i) => delete keys.current[i])
 
   const run = getPayrollRun(month)
   const processed = run?.status === 'processed'
   const rows = getPayrollRows(month)
   const totals = payrollTotals(rows)
+  // A real session: the register is known once the month has loaded (until then nothing is drawn as a figure), and
+  // the dialog's totals are the stored run's own, the very figures the lock sends back.
+  const known = !apiSession || payrollRowsLoaded(month)
+  const refused = apiSession && payrollRefused()
+  const notPaid = apiSession ? cachedNotOnPayroll(month) : []
+  const shownTotals =
+    apiSession && apiRun?.apiId
+      ? { gross: formatPay(apiRun.gross), deductions: formatPay(apiRun.deductions), net: formatPay(apiRun.net), headcount: apiRun.headcount }
+      : { gross: formatINR(totals.gross), deductions: formatINR(totals.deductions), net: formatINR(totals.net), headcount: totals.headcount }
   const withExceptions = rows.filter((r) => r.exceptions.length)
   const label = formatMonthYear(month)
   const withBank = rows.filter((r) => staffHasBank(r.staffId, r))
@@ -86,16 +102,42 @@ export function PayrollTab() {
     toast.success('Payslips generated', { description: `${rows.length} payslips · ${label} · staff can see them on their Me page` })
   }, [generating, progress, markPayslipsGenerated, month, rows.length, label])
 
+  /** After a refused write the figures were read again: what the month's run is now. */
+  const statusNow = () => cachedPayrollRun(month)?.apiStatus
+
   async function approveAndLock() {
-    // A refusal (the figures changed since they were calculated or shown) keeps the dialog, on the new figures.
-    if (!(await attempt(() => lockPayroll(month, rows, user?.id ?? ''), `${label} payroll not locked`))) return
+    // Exactly the run the dialog is showing: its fingerprint, net and headcount go back to the server.
+    const shown = apiSession ? apiRun : undefined
+    if (busy) return
+    setBusy(true)
+    try {
+      await lockPayroll(month, rows, user?.id ?? '', apiSession ? keyFor(`lock:${month}`) : undefined, shown)
+    } catch (error) {
+      // Locked all the same (someone else did, or this click's answer was lost): say so, never "not locked".
+      if (apiSession && (statusNow() === 'locked' || statusNow() === 'published')) {
+        done(`lock:${month}`)
+        setPreviewOpen(false)
+        toast.info(`${label} payroll is already locked`, { description: 'Nothing was locked twice.' })
+        return
+      }
+      // A refusal (the figures changed since they were calculated or shown) keeps the dialog, on the new figures.
+      toast.error(`${label} payroll not locked`, { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setBusy(false)
+    }
+    done(`lock:${month}`)
     setPreviewOpen(false)
-    toast.success(`${label} payroll locked`, { description: `${rows.length} staff · net ${formatINR(totals.net)}` })
+    toast.success(`${label} payroll locked`, { description: `${shownTotals.headcount} staff · net ${shownTotals.net}` })
   }
 
   /** "Preview": a real session starts the month's run and works it out; the dialog then shows the stored totals. */
   async function openPreview() {
-    if (apiSession && !(await attempt(() => previewPayroll(month), `${label} payroll not calculated`))) return
+    if (apiSession) {
+      if (!(await attempt(() => previewPayroll(month, keyFor(`create:${month}`), keyFor(`calculate:${month}`)), `${label} payroll not calculated`))) return
+      // A new opening of the dialog is a new decision to lock.
+      done(`create:${month}`, `calculate:${month}`, `lock:${month}`)
+    }
     setPreviewOpen(true)
   }
 
@@ -105,9 +147,21 @@ export function PayrollTab() {
       setGenerating(true)
       return
     }
-    if (await attempt(() => markPayslipsGenerated(month), 'Payslips not generated')) {
-      toast.success('Payslips generated', { description: `${rows.length} payslips · ${label} · staff can see them on their Me page` })
+    if (busy) return
+    setBusy(true)
+    try {
+      await markPayslipsGenerated(month, keyFor(`publish:${month}`))
+    } catch (error) {
+      if (statusNow() === 'published') {
+        done(`publish:${month}`)
+        toast.info(`${label} payslips are already published`, { description: 'Nothing was published twice.' })
+      } else toast.error('Payslips not generated', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setBusy(false)
     }
+    done(`publish:${month}`)
+    toast.success('Payslips generated', { description: `${rows.length} payslips · ${label} · staff can see them on their Me page` })
   }
 
   async function bankSheet() {
@@ -122,7 +176,8 @@ export function PayrollTab() {
   }
 
   async function discard() {
-    if (await attempt(() => discardPayroll(month), `${label} run not discarded`)) {
+    if (await attempt(() => discardPayroll(month, keyFor(`discard:${month}`)), `${label} run not discarded`)) {
+      done(`discard:${month}`, `lock:${month}`)
       setDiscarding(false)
       toast.success(`${label} run discarded`, { description: 'Nothing was paid. Preview the month again when you are ready.' })
     }
@@ -187,6 +242,11 @@ export function PayrollTab() {
     },
   ]
 
+  // The role was refused pay (the salaries rule went off, or the role never had it): nothing is drawn as a figure.
+  if (refused) {
+    return <EmptyState module="hr" title="Not shown for your role" description="Payroll figures are limited to roles that may see salaries. Ask the office administrator if you need them." />
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <BestOnLarger className="mb-0" what="A payroll run shows eleven money columns per person." />
@@ -207,6 +267,9 @@ export function PayrollTab() {
           <StatusPill variant="good">Processed</StatusPill>
         ) : calculated ? (
           <StatusPill variant="warn">Calculated · not locked</StatusPill>
+        ) : !known ? (
+          // Not known yet (still loading, or it couldn't be loaded): never "Not run yet" for a month nobody has read.
+          <StatusPill variant="neutral">{monthStatus.failed ? 'Not loaded' : 'Loading…'}</StatusPill>
         ) : (
           <StatusPill variant="warn">Not run yet</StatusPill>
         )}
@@ -276,6 +339,7 @@ export function PayrollTab() {
           </button>
         </p>
       )}
+      {notPaid.length > 0 && <NotOnPayroll list={notPaid} />}
       {!processed && withExceptions.length > 0 && (
         <p className="text-sm text-ink2">
           <span className="font-semibold text-ink">{withExceptions.length} exceptions</span> to review before locking. LOP comes from staff attendance and leave
@@ -292,7 +356,10 @@ export function PayrollTab() {
         defaultDensity="dense"
         pagination={false}
         maxHeight="min(64vh, 640px)"
-        footerRow={{
+        emptyState={
+          known ? undefined : <EmptyState compact module="hr" title={monthStatus.failed ? `${label} couldn't be loaded` : `Loading ${label}…`} description="The register shows once the month has been read." />
+        }
+        footerRow={!known ? undefined : {
           staff: `${totals.headcount} staff`,
           basic: <MoneyText amount={totals.basic} />,
           allowances: <MoneyText amount={totals.allowances} />,
@@ -330,10 +397,10 @@ export function PayrollTab() {
         <dl className="grid grid-cols-2 gap-3">
           {(
             [
-              ['Gross pay', formatINR(totals.gross)],
-              ['Deductions', formatINR(totals.deductions)],
-              ['Net pay', formatINR(totals.net)],
-              ['Headcount', `${totals.headcount} staff`],
+              ['Gross pay', shownTotals.gross],
+              ['Deductions', shownTotals.deductions],
+              ['Net pay', shownTotals.net],
+              ['Headcount', `${shownTotals.headcount} staff`],
             ] as const
           ).map(([k, v]) => (
             <div key={k} className="rounded-card bg-paper2 px-4 py-3">
@@ -342,6 +409,11 @@ export function PayrollTab() {
             </div>
           ))}
         </dl>
+        {notPaid.length > 0 && (
+          <div className="mt-4">
+            <NotOnPayroll list={notPaid} />
+          </div>
+        )}
         {withExceptions.length > 0 && (
           <div className="mt-4">
             <p className="text-sm font-semibold text-ink">{withExceptions.length} exceptions</p>
@@ -398,6 +470,30 @@ export function PayrollTab() {
         tone="destructive"
         onConfirm={() => void discard()}
       />
+    </div>
+  )
+}
+
+/** Who the month's run does not pay, and what to do about it (Prompt 29): nobody is left out silently. */
+function NotOnPayroll({ list }: { list: CachedNotOnPayroll[] }) {
+  const without = list.filter((n) => n.reason === 'no_structure')
+  const recover = list.filter((n) => n.reason === 'recovery_due')
+  return (
+    <div className="flex flex-col gap-1 text-sm text-ink2" role="status" data-testid="payroll-not-paid">
+      {without.length > 0 && (
+        <p>
+          <span className="font-semibold text-ink">
+            {without.length} staff {without.length === 1 ? 'is' : 'are'} not on this payroll:
+          </span>{' '}
+          {without.map((n) => n.name).join(', ')} (no salary structure). Assign a structure, then preview again.
+        </p>
+      )}
+      {recover.map((n) => (
+        <p key={n.name}>
+          <span className="font-semibold text-ink">Not on this payroll:</span> {n.amount !== undefined ? `${formatPay(n.amount)} to recover from ${n.name}` : `a recovery from ${n.name}`} outside payroll (no longer on the
+          staff).
+        </p>
+      ))}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import {
   PAYROLL_EXCEPTION_LABEL,
   RESERVED_CODES,
   type ApiBankAccount,
+  type ApiNotOnPayroll,
   type ApiPayrollRow,
   type ApiPayrollRun,
   type ApiPayslip,
@@ -17,7 +18,7 @@ import {
 import { formatINR } from '@/lib/format'
 import type { LineItem, SalaryAssignment, SalaryComponent, SalaryTemplateId, Staff } from '@/mock/types'
 import type { Bridge } from '@/data/people/bridge'
-import type { CachedBank, CachedPayrollRow, CachedPayslip, CachedRun, CachedTemplate } from '@/store/payrollCache'
+import type { CachedBank, CachedNotOnPayroll, CachedPayrollRow, CachedPayslip, CachedRun, CachedTemplate } from '@/store/payrollCache'
 import { staffIdOf } from '@/data/hr/normalize'
 
 const rupees = (paise: number) => paise / 100
@@ -41,6 +42,9 @@ export function runFrom(r: ApiPayrollRun): CachedRun {
     deductions: rupees(r.deductionsPaise),
     net: rupees(r.netPaise),
     netPaise: r.netPaise,
+    grossPaise: r.grossPaise,
+    deductionsPaise: r.deductionsPaise,
+    digest: r.digest ?? null,
     ...(r.lockedByName ? { lockedByName: r.lockedByName } : {}),
     ...(r.calculatedByName ? { calculatedByName: r.calculatedByName } : {}),
   }
@@ -75,6 +79,13 @@ export function rowFrom(r: ApiPayrollRow, bridge: Bridge): CachedPayrollRow {
     hasBank: r.hasBank,
   }
 }
+
+export const notOnPayrollFrom = (list: readonly ApiNotOnPayroll[] | undefined): CachedNotOnPayroll[] =>
+  (list ?? []).map((n) => ({
+    name: n.staff.name,
+    reason: n.reason,
+    ...(n.amountPaise !== undefined ? { amount: rupees(n.amountPaise) } : {}),
+  }))
 
 export const lineItems = (lines: readonly PayLine[]): LineItem[] => lines.map((l) => ({ name: l.label, amount: rupees(l.amountPaise) }))
 

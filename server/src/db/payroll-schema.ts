@@ -3,7 +3,13 @@
 // the source of truth (constraints, RLS, grants, the state machine and freeze triggers); these must match its columns.
 // School tables: only reachable through withSchool.
 import { bigint, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
-import { PAYROLL_RUN_STATUSES, type LopDay, type PayrollException, type SalaryComponent } from '@shared/payroll'
+import {
+  PAYROLL_RUN_STATUSES,
+  type ApiNotOnPayroll,
+  type LopDay,
+  type PayrollException,
+  type SalaryComponent,
+} from '@shared/payroll'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 const paise = (name: string) => bigint(name, { mode: 'number' })
@@ -95,6 +101,8 @@ export const payrollRuns = pgTable('payroll_runs', {
   status: text('status', { enum: PAYROLL_RUN_STATUSES }).notNull().default('draft'),
   monthDays: smallint('month_days').notNull(),
   workingDays: smallint('working_days').notNull().default(0),
+  workingWeekdays: smallint('working_weekdays').array(),
+  notOnPayroll: jsonb('not_on_payroll').$type<ApiNotOnPayroll[]>().notNull().default([]),
   asOf: date('as_of'),
   payDate: date('pay_date'),
   calcDigest: text('calc_digest'),
@@ -158,6 +166,7 @@ export const payslips = pgTable('payslips', {
   lopAttendanceHalfDays: smallint('lop_attendance_half_days').notNull(),
   notEmployedHalfDays: smallint('not_employed_half_days').notNull(),
   lopDays: jsonb('lop_days').$type<LopDay[]>().notNull().default([]),
+  fullEarnings: jsonb('full_earnings').$type<number[]>().notNull().default([]),
   exceptions: jsonb('exceptions').$type<PayrollException[]>().notNull().default([]),
   grossPaise: paise('gross_paise').notNull(),
   deductionsPaise: paise('deductions_paise').notNull(),

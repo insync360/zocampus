@@ -183,6 +183,7 @@ export async function loadPayroll(
         lopLeaveHalfDays: 0,
         lopAttendanceHalfDays: 0,
         notEmployedHalfDays: 0,
+        fullEarnings: p.earnings.map((l) => paise(l.amount)),
         grossPaise: gross,
         deductionsPaise: deductions,
         netPaise: gross - deductions,

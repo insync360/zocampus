@@ -87,6 +87,7 @@ export const adjustmentListQuery = z.object({ status: z.enum(['pending', 'applie
 export const createRunBody = z.strictObject({ month })
 
 export const lockRunBody = z.strictObject({
+  expectedDigest: z.string().regex(/^[0-9a-f]{64}$/),
   expectedNetPaise: z.number().int(),
   expectedHeadcount: z.number().int().min(0),
   payDate: isoDate.optional(),

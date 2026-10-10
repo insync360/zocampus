@@ -73,7 +73,7 @@ export async function listRuns(scope: SchoolScope, today: string): Promise<ApiPa
 export async function runDetail(scope: SchoolScope, id: string): Promise<ApiPayrollRunDetail | null> {
   const run = await runById(scope, id)
   if (!run) return null
-  return { run: toRun(run), rows: await runRows(scope, id), notOnPayroll: [] }
+  return { run: toRun(run), rows: await runRows(scope, id), notOnPayroll: run.not_on_payroll }
 }
 
 /** A computed month as the register shows it (a preview, or what was just calculated). */
@@ -130,6 +130,7 @@ export async function previewRun(scope: SchoolScope, month: string, today: strin
         grossPaise: 0,
         deductionsPaise: 0,
         netPaise: 0,
+        digest: null,
         calculatedOn: null,
         calculatedByName: null,
         lockedOn: null,
@@ -190,6 +191,16 @@ export async function createRun(
       month: latest.month,
     })
   }
+  // One month at a time, none skipped: a skipped month could never be paid afterwards.
+  if (latest && month !== addMonths(latest.month, 1)) {
+    throw refusal(
+      'month_skipped',
+      `Run ${monthLabel(addMonths(latest.month, 1))} first: payroll months are run in order.`,
+      {
+        nextMonth: addMonths(latest.month, 1),
+      },
+    )
+  }
   await ensureSalaryTemplates(scope, clock)
   const id = uuidv7(clock.now().getTime())
   await scope.tx.insert(payrollRuns).values({
@@ -239,6 +250,7 @@ async function writePayslips(scope: SchoolScope, clock: Clock, runId: string, co
       lopAttendanceHalfDays: r.lop.attendanceHalfDays,
       notEmployedHalfDays: r.lop.notEmployedHalfDays,
       lopDays: r.lop.days,
+      fullEarnings: r.fullEarnings,
       exceptions: r.exceptions,
       grossPaise: r.slip.grossPaise,
       deductionsPaise: r.slip.deductionsPaise,
@@ -302,7 +314,9 @@ export async function calculateRun(
   const ids = await writePayslips(scope, clock, runId, computed)
   await scope.tx.execute(sql`
     UPDATE payroll_runs
-       SET status = 'calculated', working_days = ${computed.workingDays}, as_of = ${today}::date,
+       SET status = 'calculated', working_days = ${computed.workingDays},
+           working_weekdays = ${sql.param(computed.workingWeekdays)}::smallint[],
+           not_on_payroll = ${JSON.stringify(computed.notOnPayroll)}::jsonb, as_of = ${today}::date,
            calc_digest = ${computed.digest}, headcount = ${computed.headcount}, gross_paise = ${computed.grossPaise},
            deductions_paise = ${computed.deductionsPaise}, net_paise = ${computed.netPaise},
            calculated_by = ${actor.userId}::uuid, calculated_by_name = ${actor.name},
@@ -360,10 +374,15 @@ export async function lockRun(
   if (run.status !== 'calculated') {
     throw refusal('not_calculated', 'Calculate the run before locking it.', { status: run.status })
   }
-  if (Number(run.net_paise) !== body.expectedNetPaise || Number(run.headcount) !== body.expectedHeadcount) {
+  if (
+    run.calc_digest !== body.expectedDigest ||
+    Number(run.net_paise) !== body.expectedNetPaise ||
+    Number(run.headcount) !== body.expectedHeadcount
+  ) {
     throw refusal('changed', 'The run was calculated again since you opened it. Check the new totals, then lock.', {
       netPaise: Number(run.net_paise),
       headcount: Number(run.headcount),
+      digest: run.calc_digest,
     })
   }
   const computed = await computeRun(scope, run.month, today)
@@ -432,7 +451,16 @@ export async function publishRun(
   const { rows: onSlips } = await scope.tx.execute<{ claim_id: string }>(
     sql`SELECT claim_id FROM payslip_lines WHERE run_id = ${runId} AND claim_id IS NOT NULL ORDER BY claim_id`,
   )
-  const claims = await settlePayrollClaims(scope, clock, run.month, run.pay_date!, actor)
+  // Only the claims on this run's payslips: one set for the month that no payslip carries stays approved (its
+  // owner has no payslip here), to be given another month or paid separately.
+  const claims = await settlePayrollClaims(
+    scope,
+    clock,
+    run.month,
+    run.pay_date!,
+    actor,
+    onSlips.map((r) => r.claim_id),
+  )
   const settled = claims.map((c) => c.id).sort()
   if (settled.length !== onSlips.length || settled.some((id, i) => id !== onSlips[i]!.claim_id)) {
     throw new AppError(

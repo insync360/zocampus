@@ -7,6 +7,7 @@ import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { usePayrollActions } from '@/data/payroll/actions'
 import { useSalarySetupStatus } from '@/data/payroll/loaders'
+import { salarySetupLoaded, salarySetupRefused } from '@/data/payroll/read'
 import { SidePanel, StepIndicator, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -69,9 +70,12 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
   // that may not see pay has no templates there: the person is added without a structure (Payroll → Structures).
   const apiSession = useDataSource() === 'api'
   const { assignSalaryTemplate } = usePayrollActions()
-  useSalarySetupStatus(open)
+  const setupStatus = useSalarySetupStatus(open)
   const templates = getSalaryTemplates()
-  const noTemplates = apiSession && templates.length === 0
+  // "No templates" only once the server has said so (refused for the role, or none); while the setup is still loading
+  // the salary step waits rather than guess. A load that failed adds the person without a structure, and says so.
+  const setupKnown = !apiSession || salarySetupLoaded() || salarySetupRefused() || setupStatus.failed
+  const noTemplates = apiSession && setupKnown && templates.length === 0
   const [step, setStep] = useState(0)
   const [shown, setShown] = useState([false, false, false])
   const [form, setForm] = useState<Form>(blank)
@@ -189,8 +193,8 @@ export function AddStaffPanel({ open, onOpenChange, onAdded }: { open: boolean; 
               Back
             </Button>
           )}
-          <Button onClick={next} disabled={saving}>
-            {step === 2 ? 'Add staff' : 'Next'}
+          <Button onClick={next} disabled={saving || (step >= 1 && !setupKnown)}>
+            {step >= 1 && !setupKnown ? 'Loading salary structures…' : step === 2 ? 'Add staff' : 'Next'}
           </Button>
         </>
       }

@@ -475,9 +475,9 @@ export function fixedEarningsAt(
   lopHalfDays: number,
 ): number {
   const totalUnits = monthDays * 2
-  const employed = Math.max(0, totalUnits - Math.max(0, notEmployedHalfDays))
-  const paid = employed - Math.min(Math.max(0, lopHalfDays), employed)
-  return fullLines.reduce((sum, line) => sum + prorate(line.fullPaise, paid, totalUnits), 0)
+  // Days not on the staff and days lost are both simply unpaid: pay depends on their sum alone.
+  const unpaid = Math.min(totalUnits, Math.max(0, notEmployedHalfDays) + Math.max(0, lopHalfDays))
+  return fullLines.reduce((sum, line) => sum + prorate(line.fullPaise, totalUnits - unpaid, totalUnits), 0)
 }
 
 /**
@@ -664,6 +664,11 @@ export interface ApiPayrollRun {
   grossPaise: number
   deductionsPaise: number
   netPaise: number
+  /**
+   * What was calculated, as a fingerprint (no figure can be read from it): locking sends it back, so only the figures
+   * the approver was shown are ever locked. Null for a draft, a preview or a history run.
+   */
+  digest: string | null
   calculatedOn: string | null
   calculatedByName: string | null
   lockedOn: string | null
@@ -731,10 +736,15 @@ export function rowColumns(lines: readonly PayLine[]): PayrollColumns {
   }
 }
 
-/** Someone on the staff in the month whom the run does not pay, and why. */
+/**
+ * Someone the run does not pay, and why. no_structure: on the staff in the month with no salary structure in force
+ * (assign one, then calculate again). recovery_due: no longer on the staff, and a locked month's loss of pay has grown
+ * since: there is no pay to recover it from, so the office recovers `amountPaise` outside payroll.
+ */
 export interface ApiNotOnPayroll {
   staff: ApiHrStaff
-  reason: 'no_structure'
+  reason: 'no_structure' | 'recovery_due'
+  amountPaise?: number
 }
 
 /** GET /payroll/runs/:id, GET /payroll/preview?month=, and what the run writes answer with. */
@@ -761,6 +771,8 @@ export interface CreateRunBody {
 
 /** POST /payroll/runs/:id/lock: what the person approving was shown, so nothing else is ever locked. */
 export interface LockRunBody {
+  /** The run's `digest` as it was shown. */
+  expectedDigest: string
   expectedNetPaise: number
   expectedHeadcount: number
   /** Salary day; the month's last day when left out. */

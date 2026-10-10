@@ -19,7 +19,9 @@ import {
   type PayLine,
 } from '@shared/payroll'
 import { ApiError, type ApiClient } from '@/lib/api'
+import { amountInWords } from '@/lib/format'
 import {
+  canSeeSalaries,
   getPayrollRows,
   getPayrollRun,
   getPayrollRuns,
@@ -46,7 +48,19 @@ import { createPayrollApi } from '@/data/payroll/api'
 import { apiActions, payrollActions } from '@/data/payroll/actions'
 import { loadBankAccounts, loadMyPayslips, loadPayrollMonth, loadPayrollRuns, loadPayslip, loadSalarySetup, loadStaffPayslips, payrollKeys } from '@/data/payroll/loaders'
 import { componentFrom, componentsFrom, componentsToApi, payslipFrom, rowFrom, runFrom, templateFrom } from '@/data/payroll/normalize'
-import { cachedBank, cachedEffectiveMonths, cachedLatestLockedRun, cachedPayrollRun, payrollRefused } from '@/data/payroll/read'
+import {
+  cachedBank,
+  cachedEffectiveMonths,
+  cachedLatestLockedRun,
+  cachedNotOnPayroll,
+  cachedPayrollRun,
+  formatPay,
+  hasStructure,
+  payrollRefused,
+  payrollRowsLoaded,
+  salarySetupLoaded,
+  salarySetupRefused,
+} from '@/data/payroll/read'
 import { bridgeFor, identityBridge } from '@/data/people/bridge'
 
 const U = (n: number) => `0199d000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -54,6 +68,7 @@ const PRIYA: ApiHrStaff = { id: U(30), employeeId: 'APS-T-001', name: 'Priya Sha
 const NEHA: ApiHrStaff = { id: U(31), employeeId: 'APS-T-012', name: 'Neha Joshi', designation: 'English teacher', department: 'English' }
 const TGT = DEFAULT_SALARY_TEMPLATES.find((t) => t.key === 'tgt')!
 const rs = (rupees: number) => rupees * 100
+const DIGEST = 'd'.repeat(64)
 
 function signInServer(subdomain = 'aarambh', role: 'teacher' | 'admin' | 'principal' | 'accountant' = 'accountant') {
   useSession.setState({
@@ -76,9 +91,11 @@ const run = (over: Partial<ApiPayrollRun> = {}): ApiPayrollRun => ({
   asOf: '2026-09-10',
   payDate: null,
   headcount: 2,
-  grossPaise: rs(79_600 + 58_600 - 2_652),
+  // The sum of the two rows below (Priya ₹78,198 − ₹4,000; Neha ₹58,600 − ₹2,000): a run is the sum of its rows.
+  grossPaise: rs(78_198 + 58_600),
   deductionsPaise: rs(4_000 + 2_000),
-  netPaise: rs(72_948 + 56_600),
+  netPaise: rs(74_198 + 56_600),
+  digest: DIGEST,
   calculatedOn: '2026-09-10',
   calculatedByName: 'Shalini Kamath',
   lockedOn: null,
@@ -237,7 +254,7 @@ afterEach(() => {
 
 describe('normalizers', () => {
   it('a run: none, draft and calculated are open; locked and published are processed; paise become rupees', () => {
-    expect(runFrom(run())).toMatchObject({ month: '2026-09', status: 'open', apiStatus: 'calculated', apiId: U(100), net: 129_548, netPaise: rs(129_548), headcount: 2, workingDays: 25 })
+    expect(runFrom(run())).toMatchObject({ month: '2026-09', status: 'open', apiStatus: 'calculated', apiId: U(100), net: 130_798, netPaise: rs(130_798), headcount: 2, workingDays: 25 })
     expect(runFrom(run({ status: 'draft' })).status).toBe('open')
     expect(runFrom(run({ id: null, status: 'none' }))).toMatchObject({ status: 'open', apiId: null, apiStatus: 'none' })
     const locked = runFrom(run({ status: 'locked', payDate: '2026-09-30', lockedOn: '2026-09-28', lockedByName: 'Shalini Kamath' }))
@@ -352,6 +369,74 @@ describe('runs and the register', () => {
     expect(cachedBank('stf-priya')).toBeUndefined()
   })
 
+  it('a 403 later in the session clears what was cached: nothing of pay stays on screen once the rule is off', async () => {
+    signInServer('green-valley', 'admin')
+    const open = stub({
+      '/payroll/runs': runsList([run()]),
+      '/payroll/preview': detail(),
+      '/payroll/structures': setup(),
+      '/payroll/bank-accounts': { items: [BANK] },
+      '/payroll/payslips': { items: [payslip()] },
+      [`/payslips/${U(300)}`]: payslip(),
+    }).api
+    await loadPayrollRuns(open)
+    await loadPayrollMonth('2026-09', open)
+    await loadSalarySetup(open)
+    await loadBankAccounts(open)
+    await loadStaffPayslips(PRIYA.id, open)
+    expect(getPayrollRows('2026-09')).toHaveLength(2)
+    expect(payrollRowsLoaded('2026-09')).toBe(true)
+    expect(salarySetupLoaded()).toBe(true)
+    expect(hasStructure(PRIYA.id)).toBe(true)
+    expect(getPayslip(U(300))).toBeDefined()
+    expect(cachedBank(PRIYA.id)).toBeDefined()
+
+    // "HM can see salaries" is switched off: every payroll read now answers 403.
+    const shut = stub({
+      '/payroll/runs': refusal(403),
+      '/payroll/preview': refusal(403),
+      '/payroll/structures': refusal(403),
+      '/payroll/bank-accounts': refusal(403),
+      '/payroll/payslips': refusal(403),
+      [`/payslips/${U(300)}`]: refusal(403),
+    }).api
+    expect(await loadPayrollMonth('2026-09', shut)).toBe(0)
+    expect(payrollRefused()).toBe(true)
+    expect(getPayrollRows('2026-09')).toEqual([])
+    expect(payrollRowsLoaded('2026-09')).toBe(false)
+    expect(getPayrollRuns()).toEqual([])
+    expect(await loadSalarySetup(shut)).toBe(false)
+    expect(salarySetupRefused()).toBe(true)
+    expect(salarySetupLoaded()).toBe(false)
+    expect(getSalaryTemplates()).toEqual([])
+    expect(hasStructure(PRIYA.id)).toBe(false)
+    expect(await loadBankAccounts(shut)).toBe(false)
+    expect(cachedBank(PRIYA.id)).toBeUndefined()
+    // The print page's payslip, cached a moment ago, is gone too: it renders "nothing to print".
+    expect(await loadPayslip(U(300), shut)).toBe(false)
+    expect(getPayslip(U(300))).toBeUndefined()
+    await loadPayslip(U(300), open)
+    expect(await loadStaffPayslips(PRIYA.id, shut)).toBe(0)
+    expect(getPayslipsFor(PRIYA.id)).toEqual([])
+    // Nothing of a figure is left anywhere in the cache.
+    const left = JSON.stringify(usePayrollCache.getState())
+    expect(left).not.toContain('74198')
+    expect(left).not.toContain('75600')
+    expect(left).not.toContain('4821')
+  })
+
+  it('pay follows the salaries field rule of the session, not the role’s name', () => {
+    const permissions = (salaries: boolean) => ({ scope: 'school' as const, modules: {}, fields: { salaries }, actions: [] })
+    signInServer('green-valley', 'admin')
+    // Nothing known of the rule yet: no pay.
+    expect(canSeeSalaries('admin')).toBe(false)
+    useSession.setState({ permissions: permissions(false) })
+    expect(canSeeSalaries('admin')).toBe(false)
+    expect(canSeeSalaries('accountant')).toBe(false)
+    useSession.setState({ permissions: permissions(true) })
+    expect(canSeeSalaries('admin')).toBe(true)
+  })
+
   it('the demo school in an API session reads the API too, never the mock’s fixture', () => {
     signInServer('aarambh')
     expect(getPayrollRows('2026-08')).toEqual([])
@@ -452,21 +537,102 @@ describe('running the month', () => {
     await loadPayrollRuns(api)
     const { client, invalidated } = recordingClient()
     const actions = apiActions(api, client)
-    await actions.previewPayroll('2026-09', 'key-create')
-    expect(calls.slice(-2).map((c) => [c.method, c.path, c.body])).toEqual([
-      ['POST', '/v1/payroll/runs', { month: '2026-09' }],
-      ['POST', `/v1/payroll/runs/${U(100)}/calculate`, {}],
+    await actions.previewPayroll('2026-09', 'key-create', 'key-calc')
+    expect(calls.slice(-2).map((c) => [c.method, c.path, c.body, c.key])).toEqual([
+      ['POST', '/v1/payroll/runs', { month: '2026-09' }, 'key-create'],
+      ['POST', `/v1/payroll/runs/${U(100)}/calculate`, {}, 'key-calc'],
     ])
-    expect(calls.at(-2)?.key).toBe('key-create')
-    expect(calls.at(-1)?.key).toBeTruthy()
-    expect(cachedPayrollRun('2026-09')).toMatchObject({ apiId: U(100), apiStatus: 'calculated', status: 'open', netPaise: rs(129_548) })
-    expect(getPayrollRows('2026-09')).toHaveLength(2)
+    // The run and its rows went in together, from the one answer: what the dialog shows is what the rows add up to.
+    const shown = cachedPayrollRun('2026-09')!
+    expect(shown).toMatchObject({ apiId: U(100), apiStatus: 'calculated', status: 'open', digest: DIGEST, headcount: 2 })
+    const rows = getPayrollRows('2026-09')
+    expect(rows).toHaveLength(2)
+    expect(shown.netPaise).toBe(rs(130_798))
+    expect(Math.round(payrollTotals(rows).net * 100)).toBe(shown.netPaise)
+    expect(Math.round(payrollTotals(rows).gross * 100)).toBe(shown.grossPaise)
+    // Nothing was read again under the dialog: only the runs list is refreshed.
+    expect(invalidated).toEqual([payrollKeys.runs])
 
-    await actions.lockPayroll('2026-09', getPayrollRows('2026-09'), 'stf-shalini', 'key-lock')
-    expect(calls.at(-1)).toEqual({ method: 'POST', path: `/v1/payroll/runs/${U(100)}/lock`, body: { expectedNetPaise: rs(129_548), expectedHeadcount: 2 }, key: 'key-lock' })
+    await actions.lockPayroll('2026-09', rows, 'stf-shalini', 'key-lock', shown)
+    expect(calls.at(-1)).toEqual({
+      method: 'POST',
+      path: `/v1/payroll/runs/${U(100)}/lock`,
+      body: { expectedDigest: DIGEST, expectedNetPaise: shown.netPaise, expectedHeadcount: shown.headcount },
+      key: 'key-lock',
+    })
     expect(getPayrollRun('2026-09')).toMatchObject({ status: 'processed', lockedOn: '2026-09-10', paidOn: '2026-09-30' })
     expect(getPayrollRun('2026-09')?.payslipsOn).toBeUndefined()
     expect(invalidated).toContainEqual(payrollKeys.all)
+  })
+
+  it('a lock sends the run the dialog showed, even when the cache has moved on since', async () => {
+    signInServer()
+    const { api, calls } = stub({ '/payroll/runs': runsList([run()]), '/lock': detail({ status: 'locked', payDate: '2026-09-30', lockedOn: '2026-09-10' }) })
+    await loadPayrollRuns(api)
+    const shown = cachedPayrollRun('2026-09')!
+    // Someone else calculates again while the dialog is open: the cache now holds other figures.
+    usePayrollCache.getState().ingestRun(runFrom(run({ netPaise: rs(1), grossPaise: rs(6_001), digest: 'e'.repeat(64) })))
+    await apiActions(api, recordingClient().client).lockPayroll('2026-09', [], 'stf-shalini', 'key-lock', shown)
+    expect(calls.at(-1)?.body).toEqual({ expectedDigest: DIGEST, expectedNetPaise: rs(130_798), expectedHeadcount: 2 })
+  })
+
+  it('a run with nothing calculated (no fingerprint) is never sent to be locked', async () => {
+    signInServer()
+    const { api, calls } = stub({ '/payroll/runs': runsList([run({ status: 'draft', digest: null })]) })
+    await loadPayrollRuns(api)
+    await expect(apiActions(api, recordingClient().client).lockPayroll('2026-09', [], 'x')).rejects.toThrow(/Preview the month first/)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('a key is the caller’s for the whole attempt: a retry sends the same key, and each write has its own', async () => {
+    signInServer()
+    let fail = true
+    const { api, calls } = stub({
+      '/payroll/runs': (body: unknown) => (body ? run({ status: 'draft', digest: null }) : runsList([AUGUST], '2026-09')),
+      '/calculate': () => {
+        if (fail) return new ApiError({ code: 'internal_error', status: 500, message: 'Lost.' })
+        return detail()
+      },
+    })
+    await loadPayrollRuns(api)
+    const actions = apiActions(api, recordingClient().client)
+    await expect(actions.previewPayroll('2026-09', 'k-create', 'k-calc')).rejects.toMatchObject({ status: 500 })
+    fail = false
+    await actions.previewPayroll('2026-09', 'k-create', 'k-calc')
+    const writes = calls.filter((c) => c.method === 'POST').map((c) => [c.path.split('/').pop(), c.key])
+    expect(writes).toEqual([
+      ['runs', 'k-create'],
+      ['calculate', 'k-calc'],
+      ['runs', 'k-create'],
+      ['calculate', 'k-calc'],
+    ])
+    // Left to itself, an action makes a fresh UUID for each write, never one shared between two.
+    await actions.previewPayroll('2026-09')
+    const [create, calculate] = calls.slice(-2).map((c) => c.key!)
+    expect(create).toMatch(/^[0-9a-f-]{36}$/)
+    expect(calculate).toMatch(/^[0-9a-f-]{36}$/)
+    expect(create).not.toBe(calculate)
+  })
+
+  it('who the run does not pay is kept with the month, and goes with it', async () => {
+    signInServer()
+    const { api } = stub({
+      '/payroll/preview': {
+        ...detail(),
+        notOnPayroll: [
+          { staff: NEHA, reason: 'no_structure' },
+          { staff: PRIYA, reason: 'recovery_due', amountPaise: rs(1_554) },
+        ],
+      },
+    })
+    await loadPayrollMonth('2026-09', api)
+    expect(cachedNotOnPayroll('2026-09')).toEqual([
+      { name: 'Neha Joshi', reason: 'no_structure' },
+      { name: 'Priya Sharma', reason: 'recovery_due', amount: 1_554 },
+    ])
+    expect(cachedNotOnPayroll('2026-08')).toEqual([])
+    usePayrollCache.getState().dropRun('2026-09')
+    expect(cachedNotOnPayroll('2026-09')).toEqual([])
   })
 
   it('a lock the server refuses (stale, changed) reads the figures again and leaves the run open', async () => {
@@ -578,6 +744,26 @@ describe('payslips', () => {
     expect(getPayslip(U(300))).toMatchObject({ gross: 79_600, totalDeductions: 4_000, paidOn: '2026-08-31' })
     // Nobody else's.
     expect(getPayslipsFor('stf-ravi')).toEqual([])
+  })
+
+  it('paise are kept: a claim of ₹640.50 is on the payslip to the paisa, in figures and in words', () => {
+    const slip = payslipFrom(
+      payslip({
+        earnings: [line('earning', 'basic', 'Basic', 52_000), { kind: 'earning', code: 'claim', label: 'Reimbursement CLM-0031', amountPaise: 64_050 }],
+        grossPaise: rs(52_000) + 64_050,
+        deductionsPaise: rs(4_000),
+        netPaise: rs(48_000) + 64_050,
+      }),
+      identityBridge,
+    )
+    expect(slip.earnings[1]).toEqual({ name: 'Reimbursement CLM-0031', amount: 640.5 })
+    expect(slip.net).toBe(48_640.5)
+    expect(formatPay(slip.earnings[1]!.amount)).toBe('₹640.50')
+    expect(formatPay(slip.gross)).toBe('₹52,640.50')
+    expect(formatPay(slip.net)).toBe('₹48,640.50')
+    // Whole rupees stay as the app writes them.
+    expect(formatPay(slip.totalDeductions)).toBe('₹4,000')
+    expect(amountInWords(slip.net)).toMatch(/and fifty paise only$/)
   })
 
   it('someone without a staff record (403) has none, and no error', async () => {
