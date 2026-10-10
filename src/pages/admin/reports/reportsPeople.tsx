@@ -19,6 +19,9 @@ import { useDataStore } from '@/store'
 import { DataTable, EmptyState, FilterBar, MoneyText, SectionCard, StatusPill, type Column, type FilterDef } from '@/components/app'
 import { MODE_COLOUR } from '../fees/chartColours'
 import { BarPanel, PairBarPanel, ReportActions, ReportNote, useReportFilters } from './reportKit'
+import { useDataSource } from '@/data/source'
+import { learningToday } from '@/mock'
+import { classNameOf, useReportExport } from './reportsServer'
 
 const ACA = 'var(--color-aca)'
 const HR = 'var(--color-hr)'
@@ -100,12 +103,18 @@ export function PayrollReport() {
 export function SyllabusReport() {
   // Prompt 24: the plans from the API (not a gate).
   useSyllabusPlansLoader()
+  const fromApi = useDataSource() === 'api'
+  const exportReport = useReportExport()
+  const every = getSchoolSyllabus()
+  // A signed-in session reads a plan's class from its section's label (the API's sections); the mock from its fixture.
+  const planClass = (sectionId: string) => (fromApi ? classNameOf(sectionLabel(sectionId)) : classOf(sectionId))
+  const classes = fromApi ? [...new Set(every.map((r) => planClass(r.sectionId)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) : CLASSES
   const FILTERS: FilterDef[] = [
-    { type: 'select', id: 'class', label: 'Class', options: CLASSES.map((c) => ({ value: c, label: `Class ${c}` })) },
+    { type: 'select', id: 'class', label: 'Class', options: classes.map((c) => ({ value: c, label: `Class ${c}` })) },
     { type: 'toggle', id: 'behind', label: 'More than 10% behind' },
   ]
   const [values, setValues] = useReportFilters(['class'])
-  const rows = getSchoolSyllabus().filter((r) => (!values.class || classOf(r.sectionId) === values.class) && (!values.behind || r.gap > 10))
+  const rows = every.filter((r) => (!values.class || planClass(r.sectionId) === values.class) && (!values.behind || r.gap > 10))
   const avg = (k: 'expectedPct' | 'actualPct') => (rows.length ? rows.reduce((s, r) => s + r[k], 0) / rows.length : 0)
 
   const columns: Column<SyllabusGapRow>[] = [
@@ -146,11 +155,28 @@ export function SyllabusReport() {
         columns={columns}
         getRowId={(r) => r.id}
         defaultDensity="dense"
-        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="syllabus-pacing" title="Syllabus pacing" rows={rows.length} />} />}
+        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={
+              <ReportActions
+                reportId="syllabus-pacing"
+                title="Syllabus pacing"
+                rows={rows.length}
+                onExport={
+                  exportReport
+                    ? () => exportReport({ report: 'syllabus-pacing', ...(typeof values.class === 'string' ? { className: values.class } : {}), ...(values.behind ? { behind: true } : {}) })
+                    : undefined
+                }
+              />
+            }
+          />
+        }
         footerRow={{ class: `${rows.length} plans`, expected: `avg ${Math.round(avg('expectedPct'))}%`, actual: `avg ${Math.round(avg('actualPct'))}%` }}
         emptyState={<EmptyState compact module="aca" title="No plans match" description="Clear the filters to see every tracked plan." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
-      <ReportNote>The sample classes' plans are live (they change when teachers update progress); the others come from the dashboard's snapshot.</ReportNote>
+      <ReportNote>
+        {fromApi
+          ? `Every plan on School OS, with expected progress worked out for ${formatDate(parseISODate(learningToday()))}. The same figures as Academics and the dashboard's Syllabus tile.`
+          : "The sample classes' plans are live (they change when teachers update progress); the others come from the dashboard's snapshot."}
+      </ReportNote>
     </div>
   )
 }

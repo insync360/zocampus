@@ -27,9 +27,9 @@ export type StaffProfileCore = Pick<StaffProfile, 'staffId' | 'employmentType' |
   Partial<Pick<StaffProfile, 'reportingTo' | 'lastDay'>>
 
 /** Module-owned fields kept for students the mock store doesn't know (added through the API). */
-export type StudentExtras = Partial<Pick<Student, 'routeId' | 'stopName' | 'attendancePct' | 'feeStatus' | 'photoUrl'>>
+export type StudentExtras = Partial<Pick<Student, 'routeId' | 'stopName' | 'attendancePct' | 'attendanceDays' | 'feeStatus' | 'feeKnown' | 'photoUrl'>>
 /** Module-owned fields kept for staff the mock doesn't know. */
-export type StaffExtras = Partial<Pick<Staff, 'subjectIds' | 'sectionIds' | 'attendancePct' | 'leaveBalance' | 'salary'>>
+export type StaffExtras = Partial<Pick<Staff, 'subjectIds' | 'sectionIds' | 'attendancePct' | 'attendanceDays' | 'leaveBalance' | 'salary'>>
 
 export interface IdPair {
   appId: string
@@ -100,6 +100,8 @@ export interface PeopleCacheState {
   markNewStaff: (id: string) => void
   setStudentExtras: (id: string, extras: StudentExtras) => void
   setStaffExtras: (id: string, extras: StaffExtras) => void
+  /** Many at once (Prompt 27's per-person figures): one update however large the school. */
+  mergeExtras: (students: Record<string, StudentExtras>, staff: Record<string, StaffExtras>) => void
   /** Forget everything (sign-out, another person or school). */
   reset: () => void
 }
@@ -204,5 +206,13 @@ export const usePeopleCache = create<PeopleCacheState>()((set) => ({
   markNewStaff: (id) => set((s) => ({ newStaffIds: [id, ...s.newStaffIds.filter((x) => x !== id)] })),
   setStudentExtras: (id, extras) => set((s) => ({ studentExtras: { ...s.studentExtras, [id]: { ...s.studentExtras[id], ...extras } } })),
   setStaffExtras: (id, extras) => set((s) => ({ staffExtras: { ...s.staffExtras, [id]: { ...s.staffExtras[id], ...extras } } })),
+  mergeExtras: (students, staff) =>
+    set((s) => {
+      const studentExtras = { ...s.studentExtras }
+      for (const [id, extras] of Object.entries(students)) studentExtras[id] = { ...studentExtras[id], ...extras }
+      const staffExtras = { ...s.staffExtras }
+      for (const [id, extras] of Object.entries(staff)) staffExtras[id] = { ...staffExtras[id], ...extras }
+      return { studentExtras, staffExtras }
+    }),
   reset: () => set((s) => ({ ...empty(), generation: s.generation + 1 })),
 }))

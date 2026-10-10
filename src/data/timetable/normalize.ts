@@ -131,10 +131,11 @@ export function subjectTeachersFrom(rows: ApiSubjectTeacher[], m: IdMap): Record
 
 /** Any timetable response: its lessons, substitutions and names. */
 export function bundleFrom(
-  r: { slots: ApiTimetableSlot[]; substitutions: ApiSubstitution[]; sections: TimetableSection[]; subjects: TimetableSubject[]; teachers: TimetableTeacher[] },
+  r: { slots: ApiTimetableSlot[]; substitutions: ApiSubstitution[]; sections: TimetableSection[]; subjects: TimetableSubject[]; teachers: TimetableTeacher[]; bells?: { period: number; startTime: string; endTime: string }[] },
   m: IdMap,
 ): TimetableBundle {
   return {
+    ...(r.bells ? { bells: r.bells.map((b) => ({ period: b.period, startTime: b.startTime, endTime: b.endTime })) } : {}),
     slots: r.slots.map((s) => slotFrom(s, m)),
     substitutions: r.substitutions.map((s) => substitutionFrom(s, m)),
     sections: r.sections.map((s) => sectionFrom(s, m)),

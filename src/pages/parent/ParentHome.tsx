@@ -33,8 +33,6 @@ import {
   getTodayAttendance,
   sectionLabel,
   subjectShort,
-  TODAY,
-  TODAY_ISO,
   type AttendanceStatus,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
@@ -50,7 +48,7 @@ import { useCommsActions } from '@/data/comms/actions'
 import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
-import { attendanceToday } from '@/data/attendance/today'
+import { attendanceToday, schoolTodayDate } from '@/data/attendance/today'
 import { BusPanel } from './BusPanel'
 
 const ATTENDANCE_TEXT: Record<AttendanceStatus, [Key<'parentCore'>, StatusKey]> = {
@@ -64,7 +62,8 @@ const ATTENDANCE_TEXT: Record<AttendanceStatus, [Key<'parentCore'>, StatusKey]> 
 
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const shiftDays = (n: number) => {
-  const d = new Date(TODAY)
+  // From the school's day: the real date for a real school, the demo's fixed day otherwise.
+  const d = schoolTodayDate()
   d.setDate(d.getDate() + n)
   return d
 }
@@ -164,13 +163,13 @@ function ParentHome() {
 
   const homework = getHomework(child.sectionId)[0]
   if (homework && homework.postedAt.slice(0, 10) >= yesterdayISO) {
-    const hw = { subject: subjectShort(homework.subjectId), title: homework.title, when: formatRelativeDay(homework.dueDate, TODAY_ISO) }
+    const hw = { subject: subjectShort(homework.subjectId), title: homework.title, when: formatRelativeDay(homework.dueDate, attendanceToday()) }
     feed.push({
       id: `hw-${homework.id}`,
       module: 'aca',
-      title: homework.dueDate < TODAY_ISO ? t('home.feed.hwWasDue', hw) : t('home.feed.hwDue', hw),
+      title: homework.dueDate < attendanceToday() ? t('home.feed.hwWasDue', hw) : t('home.feed.hwDue', hw),
       subtitle: `${t('home.feed.postedBy', { name: getStaff(homework.teacherId)?.name ?? t('home.feed.theTeacher') })}${homework.attachmentName ? ` · ${t('home.feed.oneAttachment')}` : ''}`,
-      time: formatDateTime(homework.postedAt, TODAY_ISO),
+      time: formatDateTime(homework.postedAt, attendanceToday()),
       to: '/parent/learning',
     })
   }
@@ -182,7 +181,7 @@ function ParentHome() {
       module: 'com',
       title: notice.title,
       subtitle: `${t('home.feed.from', { name: notice.sentBy })}${notice.unread ? ` · ${t('home.feed.unread')}` : ''}`,
-      time: formatDateTime(notice.sentAt, TODAY_ISO),
+      time: formatDateTime(notice.sentAt, attendanceToday()),
       to: '/parent/inbox',
       onOpen: () => void markAnnouncementRead(notice.id).catch(() => undefined),
     })
@@ -212,7 +211,7 @@ function ParentHome() {
 
   return (
     <>
-      <PageHeader title={t('home.title', { name: child.firstName })} subtitle={formatDateLong(TODAY)} />
+      <PageHeader title={t('home.title', { name: child.firstName })} subtitle={formatDateLong(schoolTodayDate())} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* ── Left column (40%) ── */}
@@ -250,7 +249,7 @@ function ParentHome() {
               compact
               module="att"
               label={c('attendance')}
-              value={`${child.attendancePct}%`}
+              value={child.attendanceDays === 0 ? '—' : `${child.attendancePct}%`}
               sub={t('home.tile.thisTerm')}
               onClick={() => navigate('/parent/attendance')}
             />
@@ -297,7 +296,7 @@ function ParentHome() {
 
         {/* ── Right column (60%) ── */}
         <div className="flex min-w-0 flex-col gap-4">
-          <Card title={c('today')} aside={formatDate(TODAY)}>
+          <Card title={c('today')} aside={formatDate(schoolTodayDate())}>
             {feed.length ? (
               <div className="divide-y divide-line">
                 {feed.map((item) => (
@@ -483,13 +482,13 @@ function ThisWeek({ onPick }: { onPick: (iso: string) => void }) {
         <h2 id="this-week" className="text-base font-bold text-ink">
           {t('home.week.title')}
         </h2>
-        <button type="button" onClick={() => onPick(TODAY_ISO)} className="cursor-pointer rounded-sm text-sm font-semibold text-role hover:underline">
+        <button type="button" onClick={() => onPick(attendanceToday())} className="cursor-pointer rounded-sm text-sm font-semibold text-role hover:underline">
           {t('home.week.calendar')}
         </button>
       </div>
       <div className="mt-3 grid grid-cols-7 gap-1">
         {days.map(({ d, iso, events }) => {
-          const isToday = iso === TODAY_ISO
+          const isToday = iso === attendanceToday()
           const summary = events.map((e) => `${e.title} (${kindOf(e.type)})`).join(', ')
           return (
             <button

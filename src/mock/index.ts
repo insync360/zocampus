@@ -40,7 +40,10 @@ import {
   registerKnown,
   type PeriodRegisterView,
 } from '@/data/attendance/read'
-import { attendanceToday } from '@/data/attendance/today'
+import { attendanceToday, schoolNowTime } from '@/data/attendance/today'
+import { cachedAlerts, cachedSchoolFigures, ready, schoolDashboardLoaded, studentFiguresLoaded, type SchoolFigures } from '@/data/dashboards/read'
+import type { ApiAttentionAlert } from '@shared/dashboards'
+import type { BellPeriod } from './types'
 import {
   cachedEventMeta,
   cachedEvents,
@@ -94,6 +97,7 @@ import {
   staffDaysKnown,
 } from '@/data/attendance/office-read'
 import {
+  cachedBells,
   cachedFreeTeachers,
   cachedTimetableSection,
   cachedTimetableSections,
@@ -310,6 +314,8 @@ const api = isApiSource
  * database is the mock (screens still on the mock keep working). Any other school sees only what the API returned.
  */
 const demoFallback = () => useSession.getState().school?.subdomain === DEMO_SCHOOL
+/** A signed-in session at a real (non-demo) school: nothing from the mock may show there, loaded or not. */
+const realSchool = () => api() && !demoFallback()
 
 /**
  * Exams (Prompt 25): the exams cache once the list has loaded in an API session; before that the mock for the demo
@@ -578,6 +584,8 @@ export interface PendingApproval {
 
 /** What is waiting for the principal: pending leave requests and exams in moderation. */
 export function getPendingApprovals(): PendingApproval[] {
+  // Staff leave arrives with Prompt 28 and moderation with Prompt 26: a real school has nothing waiting here yet.
+  if (realSchool()) return []
   const { leaveRequests, exams } = live()
   const leaves: PendingApproval[] = leaveRequests
     .filter((l) => l.status === 'pending')
@@ -702,19 +710,22 @@ export function searchAll(query: string, scope?: { studentIds?: string[]; teachi
   const empty = { students: [] as SearchResult[], staff: [] as SearchResult[], receipts: [] as SearchResult[] }
   if (q.length < 2) return empty
   const allowed = (id: string) => !scope?.studentIds || scope.studentIds.includes(id)
+  // A real school searches the people the API has given this session (its own students and staff), never the demo's;
+  // receipts aren't searchable there yet.
+  const real = realSchool()
 
-  const students = live()
-    .students.filter((s) => allowed(s.id) && (fullName(s).toLowerCase().includes(q) || s.admissionNo.toLowerCase().includes(q)))
+  const students = (real ? cachedStudents() : live().students)
+    .filter((s) => allowed(s.id) && (fullName(s).toLowerCase().includes(q) || s.admissionNo.toLowerCase().includes(q)))
     .slice(0, 5)
     .map((s) => ({ id: s.id, kind: 'student' as const, title: fullName(s), subtitle: `${sectionLabel(s.sectionId)} · Roll ${s.rollNo} · ${s.admissionNo}` }))
 
-  const people = staff
+  const people = (real ? cachedStaffList() : staff)
     .filter((s) => (!scope?.teachingStaffOnly || s.type === 'teaching') && [s.name, s.employeeId, s.designation].some((v) => v.toLowerCase().includes(q)))
     .slice(0, 5)
     .map((s) => ({ id: s.id, kind: 'staff' as const, title: s.name, subtitle: `${s.designation} · ${s.employeeId}` }))
 
-  const receipts = live()
-    .payments.filter((p) => allowed(p.studentId) && p.receiptNo.toLowerCase().includes(q))
+  const receipts = (real ? [] : live().payments)
+    .filter((p) => allowed(p.studentId) && p.receiptNo.toLowerCase().includes(q))
     .slice(0, 5)
     .map((p) => {
       const s = getStudent(p.studentId)
@@ -870,10 +881,41 @@ export function getSectionTimetable(sectionId: string): TimetableSlot[] {
 }
 
 /** The period in progress at a time ("11:05" → 4), "lunch", or undefined outside school hours. */
-export function getCurrentPeriod(time: string = NOW_TIME): number | 'lunch' | undefined {
-  const p = bellSchedule.find((b) => b.startTime <= time && time < b.endTime)
+/**
+ * The school's bell schedule (Prompt 27): the API's in a signed-in session (every timetable load carries it), the
+ * mock's otherwise. The demo school falls back to the mock until a load answers; any other school never does.
+ */
+export function getBellSchedule(): BellPeriod[] {
+  if (api()) {
+    const bells = cachedBells()
+    if (bells || !demoFallback()) return bells ?? []
+  }
+  return bellSchedule
+}
+
+/** The lunch break: the longest gap between two periods of the school's bell schedule (the mock's fixture otherwise). */
+export function getLunchBreak(): { afterPeriod: number; startTime: string; endTime: string } | undefined {
+  if (!api() || (!cachedBells() && demoFallback())) return lunchBreak
+  const bells = getBellSchedule()
+  let best: { afterPeriod: number; startTime: string; endTime: string } | undefined
+  let longest = 0
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  for (let i = 0; i + 1 < bells.length; i++) {
+    const gap = minutes(bells[i + 1]!.startTime) - minutes(bells[i]!.endTime)
+    if (gap > longest) {
+      longest = gap
+      best = { afterPeriod: bells[i]!.period, startTime: bells[i]!.endTime, endTime: bells[i + 1]!.startTime }
+    }
+  }
+  return best
+}
+
+/** The period (or lunch) at a time of day: now by the school's clock unless a time is given. */
+export function getCurrentPeriod(time: string = schoolNowTime()): number | 'lunch' | undefined {
+  const p = getBellSchedule().find((b) => b.startTime <= time && time < b.endTime)
   if (p) return p.period
-  if (lunchBreak.startTime <= time && time < lunchBreak.endTime) return 'lunch'
+  const lunch = getLunchBreak()
+  if (lunch && lunch.startTime <= time && time < lunch.endTime) return 'lunch'
   return undefined
 }
 
@@ -1077,8 +1119,10 @@ export function getWaitingMessages(staffId: string): MessageThread[] {
 
 /** Calendar events from today through the next `days - 1` days. */
 export function getUpcomingEvents(days = 7) {
-  const end = addDays(TODAY_ISO, days - 1)
-  return getCalendarEvents().filter((e) => (e.endDate ?? e.date) >= TODAY_ISO && e.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+  // The school's day: the real date for a real school, the mock's fixed day otherwise.
+  const today = attendanceToday()
+  const end = addDays(today, days - 1)
+  return getCalendarEvents().filter((e) => (e.endDate ?? e.date) >= today && e.date <= end).sort((a, b) => a.date.localeCompare(b.date))
 }
 
 export function getTeacherPlans(teacherId: string) {
@@ -1404,6 +1448,9 @@ export type PrincipalQueueItem =
  * same list the rest of the app uses. Submitted reimbursement claims and teachers' marks submissions are added on top.
  */
 export function getPrincipalQueue(): PrincipalQueueItem[] {
+  // Leave and claims are Prompt 28's, marks approval and publishing Prompt 26's: until they are on the API a real
+  // school's queue is empty (the demo keeps the mock's).
+  if (realSchool()) return []
   const { leaveRequests, claims, markSubmissions } = live()
   const approvals = getPendingApprovals()
   const leaves = approvals
@@ -1512,6 +1559,13 @@ export const ATTENDANCE_THRESHOLD = 75
  * and Ask AI. These are the sample sections' share (3 chronic absentees in 10-A) of the whole-school STUDENTS_BELOW_75.
  */
 export function getStudentsBelow75(): Student[] {
+  // Prompt 27: in an API session the list is made of the server's per-student figures (this year, the daily view), the
+  // same figures the dashboard's alert counts. A student with no register day is never "below".
+  if (api() && (studentFiguresLoaded() || !demoFallback())) {
+    return cachedStudents()
+      .filter((s) => (s.attendanceDays ?? 0) > 0 && s.attendancePct < ATTENDANCE_THRESHOLD)
+      .sort((a, b) => a.attendancePct - b.attendancePct || a.sectionId.localeCompare(b.sectionId) || a.rollNo - b.rollNo)
+  }
   const withRecords = new Set(live().attendance.map((r) => r.studentId))
   return live()
     .students.filter((s) => withRecords.has(s.id) && s.attendancePct < ATTENDANCE_THRESHOLD)
@@ -1520,6 +1574,8 @@ export function getStudentsBelow75(): Student[] {
 
 /** Every staff leave request: pending first, then newest. */
 export function getAllLeaveRequests(): LeaveRequest[] {
+  // Staff leave isn't on School OS yet (Prompt 28): a real school has no requests to show.
+  if (realSchool()) return []
   return [...live().leaveRequests].sort(
     (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from),
   )
@@ -2296,6 +2352,82 @@ export interface AttentionAlert {
   title: string
   meta: string
   count: number
+  /** API sessions (Prompt 27): the server's alert, so a translated screen words it from the same numbers. */
+  api?: ApiAttentionAlert
+}
+
+const alertPlural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** The server's alert in the console's English (the principal's screens re-word it from `api`). */
+function alertFromApi(a: ApiAttentionAlert): AttentionAlert {
+  const base = { kind: a.kind, status: a.status, count: a.count, api: a }
+  switch (a.kind) {
+    case 'syllabus-behind':
+      return {
+        ...base,
+        title: `${alertPlural(a.count, 'class', 'classes')} more than ${BEHIND_GAP}% behind syllabus`,
+        meta: a.items.map((i) => `${i.classLabel} ${i.subject} (${i.gap}% behind)`).join(', '),
+      }
+    case 'low-attendance':
+      return { ...base, title: `${alertPlural(a.count, 'student', 'students')} below ${a.threshold}% attendance`, meta: 'This year, across the school' }
+    case 'stale-progress':
+      return {
+        ...base,
+        title: `${alertPlural(a.count, 'teacher', 'teachers')} ${a.count === 1 ? "hasn't" : "haven't"} updated progress this week`,
+        meta: a.teachers.join(', '),
+      }
+    case 'fees-pending':
+      return {
+        ...base,
+        title: `${alertPlural(a.count, 'student', 'students')} with pending fees · ${consoleINRShort(a.outstandingPaise / 100)}`,
+        meta: a.feeDue ? `${a.feeDue.title} · ${formatDate(parseISODate(a.feeDue.date))}` : 'Past the due date',
+      }
+    case 'unmarked-registers':
+      return {
+        ...base,
+        title: `${alertPlural(a.count, 'class', 'classes')} not marked by 10:30`,
+        meta: [
+          a.unmarked.map((r) => (r.classTeacher ? `${r.label} (${r.classTeacher})` : r.label)).join(', '),
+          a.late.length ? `marked late: ${a.late.map((r) => `${r.label} at ${formatTime(r.markedAt)}`).join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      }
+  }
+}
+
+/**
+ * The whole-school figures on the dashboards' tiles (Prompt 27). In an API session they are the server's, worked out
+ * from the registers, staff days and syllabus plans (GET /v1/dashboard/school); a figure this role may not see is
+ * 'hidden', one not answered yet 'loading', and a screen prints a number only for 'ready'. A dev-switcher session reads
+ * the mock's constants. The demo school falls back to them until its dashboard loads; any other school never does.
+ */
+export function getSchoolFigures(): SchoolFigures {
+  if (api() && (schoolDashboardLoaded() || !demoFallback())) return cachedSchoolFigures()
+  const { staffAttendance, academicProgress } = consoleStats
+  const registers = getSchoolRegisters()
+  const marked = registers.filter((r) => r.present != null)
+  return {
+    today: TODAY_ISO,
+    students: ready({ count: consoleStats.students, sections: schoolSections.length }),
+    attendance: ready({
+      rate: consoleStats.studentAttendance,
+      present: marked.reduce((s, r) => s + (r.present ?? 0), 0),
+      total: marked.reduce((s, r) => s + r.total, 0),
+      sections: registers.length,
+      sectionsMarked: marked.length,
+      absentToday: getTodayAbsentees().length,
+      belowThreshold: STUDENTS_BELOW_75,
+      threshold: ATTENDANCE_THRESHOLD,
+      studentsCounted: consoleStats.students,
+    }),
+    staff: ready({ present: staffAttendance.present, total: staffAttendance.total, teaching: consoleStats.teachers, rate: staffAttendance.rate }),
+    syllabus: ready({
+      actualPct: Math.round(academicProgress.actual * 100),
+      expectedPct: Math.round(academicProgress.expected * 100),
+      plans: getSchoolSyllabus().length,
+    }),
+  }
 }
 
 /**
@@ -2303,6 +2435,10 @@ export interface AttentionAlert {
  * Alerts with nothing to report are left out.
  */
 export function getAttentionAlerts(): AttentionAlert[] {
+  // Prompt 27: in an API session the alerts are the server's (one list for the admin dashboard and the principal's
+  // Today), built from the registers, the plans and the ledger. The demo school falls back to the mock until its
+  // dashboard loads; any other school never does.
+  if (api() && (schoolDashboardLoaded() || !demoFallback())) return cachedAlerts().map(alertFromApi)
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   const syllabus = getSchoolSyllabus()
   const behindRows = syllabus.filter((r) => r.gap > BEHIND_GAP)

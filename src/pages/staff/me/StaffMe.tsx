@@ -62,7 +62,7 @@ function MePage() {
         <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <div>
             <dt className="text-xs font-semibold text-ink3">{c('attendance')}</dt>
-            <dd className="mt-0.5 text-lg font-bold text-ink tabular-nums">{person.attendancePct}%</dd>
+            <dd className="mt-0.5 text-lg font-bold text-ink tabular-nums">{person.attendanceDays === 0 ? '—' : `${person.attendancePct}%`}</dd>
           </div>
           {person.sectionIds.length > 0 && (
             <div>

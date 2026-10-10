@@ -64,7 +64,7 @@ export function OverviewTab({ student, onOpenTab }: { student: Student; onOpenTa
         <StatTileLight
           module="att"
           label="Attendance"
-          value={month.length || student.attendancePct ? `${student.attendancePct}%` : '—'}
+          value={student.attendanceDays !== 0 && (month.length || student.attendancePct) ? `${student.attendancePct}%` : '—'}
           sub={month.length ? 'This year, including today' : 'No registers yet'}
           onClick={() => onOpenTab('attendance')}
         />
@@ -408,9 +408,9 @@ export function AttendanceTab({ student }: { student: Student }) {
           <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-paper px-5 py-4">
             <div>
               <p className="text-sm text-ink3">Attendance this year</p>
-              <p className="text-3xl font-extrabold text-ink tabular-nums">{records.length || student.attendancePct ? `${student.attendancePct}%` : '—'}</p>
+              <p className="text-3xl font-extrabold text-ink tabular-nums">{student.attendanceDays !== 0 && (records.length || student.attendancePct) ? `${student.attendancePct}%` : '—'}</p>
             </div>
-            <StatusPill variant={attendanceVariant(student.attendancePct)}>{student.attendancePct >= 90 ? 'Good' : student.attendancePct >= 75 ? 'Watch' : 'Below 75%'}</StatusPill>
+            {student.attendanceDays !== 0 && <StatusPill variant={attendanceVariant(student.attendancePct)}>{student.attendancePct >= 90 ? 'Good' : student.attendancePct >= 75 ? 'Watch' : 'Below 75%'}</StatusPill>}
             <Button onClick={() => setCorrectOn(TODAY_ISO)}>
               <Plus />
               Add correction

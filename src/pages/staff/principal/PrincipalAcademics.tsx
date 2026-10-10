@@ -30,6 +30,7 @@ import PlaceholderPage from '@/pages/PlaceholderPage'
 import { BEHIND_GAP } from '@shared/learning'
 import { LoadGate } from '@/data/LoadGate'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
+import { useExamsLoader } from '@/data/exams/loaders'
 import { useLearningActions } from '@/data/learning/actions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { CHAPTER_STATUS, gapStatus, isOverdue, targetRange } from '../class/syllabus'
@@ -340,6 +341,8 @@ function Figure({ label, value }: { label: string; value: string }) {
 // ── Exams ─────────────────────────────────────────────────────────────────────
 function ExamsTab() {
   const t = useT('principal')
+  // Prompt 27: the school's exams from the API (Prompt 25's list), without holding the page for them.
+  useExamsLoader()
   const exams = getAllExams()
   const published = exams.filter((e) => e.status === 'published')
   const [selectedId, setSelectedId] = useState(published[0]?.id)
@@ -414,7 +417,9 @@ function ExamResults({ exam }: { exam: Exam }) {
   const t = useT('principal')
   const tc = useT('common')
   const a = getExamAnalytics(exam.id)
-  if (!a) return null
+  // Class averages and toppers are worked out from published results (Prompt 26): until they are on the API a school's
+  // own exam has no analysis to show, and says so.
+  if (!a) return <EmptyState compact module="aca" title={t('aca.results.notYetTitle')} description={t('aca.results.notYetDesc')} />
   const chart = a.bySubject.map((s) => ({ name: subjectShort(s.subjectId), avg: s.avgPct == null ? null : round1(s.avgPct) }))
 
   return (

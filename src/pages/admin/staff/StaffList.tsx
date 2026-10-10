@@ -6,6 +6,8 @@ import { DEPARTMENTS, getAllStaff, getStaffProfile, getStaffToday, isNewStaff, T
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useStaffListLoader } from '@/data/people/loaders'
+import { useStaffFiguresStatus } from '@/data/dashboards/loaders'
+import { attendanceKnown, leaveKnown } from '@/lib/figures'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
@@ -35,6 +37,8 @@ export default function StaffList() {
 
 function StaffListScreen() {
   useLiveData()
+  // Prompt 27: each person's attendance this year from the API (fills in when it arrives).
+  useStaffFiguresStatus()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
@@ -111,10 +115,10 @@ function StaffListScreen() {
       id: 'attendance',
       header: 'Attendance',
       align: 'right',
-      accessor: (r) => (r.isNew ? null : r.staff.attendancePct),
+      accessor: (r) => (r.isNew || !attendanceKnown(r.staff) ? null : r.staff.attendancePct),
       sortable: true,
       cell: (r) =>
-        r.isNew ? (
+        r.isNew || !attendanceKnown(r.staff) ? (
           <span className="text-ink3" title="No check-ins yet">
             —
           </span>
@@ -125,7 +129,7 @@ function StaffListScreen() {
           </span>
         ),
     },
-    { id: 'leave', header: 'Leave left', accessor: (r) => r.staff.leaveBalance.CL, cell: (r) => <span className="text-xs whitespace-nowrap text-ink2 tabular-nums">{leaveCompact(r.staff)}</span> },
+    { id: 'leave', header: 'Leave left', accessor: (r) => r.staff.leaveBalance.CL, cell: (r) => <span className="text-xs whitespace-nowrap text-ink2 tabular-nums">{leaveKnown(r.staff) ? leaveCompact(r.staff) : '—'}</span> },
     {
       id: 'status',
       header: 'Status',

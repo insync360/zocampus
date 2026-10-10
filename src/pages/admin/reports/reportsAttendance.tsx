@@ -18,6 +18,10 @@ import { useDataStore } from '@/store'
 import { DataTable, EmptyState, FilterBar, StatusPill, type Column, type FilterDef } from '@/components/app'
 import { SERIES_BLUE } from '../fees/chartColours'
 import { BarPanel, ReportActions, ReportNote, useReportFilters } from './reportKit'
+import { useDataSource } from '@/data/source'
+import { useOverviewLoader } from '@/data/attendance/office-loaders'
+import { attendanceToday } from '@/data/attendance/today'
+import { BelowThresholdServerReport, classNameOf, DataGapsServerReport, schoolClassNames, useReportExport } from './reportsServer'
 
 const CLASSES = Array.from({ length: 10 }, (_, i) => String(i + 1))
 const classOf = (sectionId: string) => schoolSections.find((s) => s.id === sectionId)?.className ?? ''
@@ -25,23 +29,30 @@ const pct0 = (n: number) => `${Math.round(n)}%`
 
 /** Today's morning register for every section (the admin dashboard's attendance-by-class figures). */
 export function AttendanceRegisterReport() {
+  // Prompt 14's overview from the API (the console's Today), without holding the report: the rows fill in.
+  useOverviewLoader()
+  const fromApi = useDataSource() === 'api'
+  const exportReport = useReportExport()
+  // A signed-in session lists the school's own classes and dates the report by the school's day.
+  const classes = fromApi ? schoolClassNames() : CLASSES
+  const day = fromApi ? attendanceToday() : TODAY_ISO
   const FILTERS: FilterDef[] = [
-    { type: 'select', id: 'class', label: 'Class', options: CLASSES.map((c) => ({ value: c, label: `Class ${c}` })) },
+    { type: 'select', id: 'class', label: 'Class', options: classes.map((c) => ({ value: c, label: `Class ${c}` })) },
     { type: 'select', id: 'status', label: 'Register', options: [{ value: 'marked', label: 'Marked' }, { value: 'unmarked', label: 'Not marked' }] },
   ]
   const [values, setValues] = useReportFilters(['class', 'status'])
   const all = getSchoolRegisters()
   const rows = all.filter(
     (r) =>
-      (!values.class || r.label.split('-')[0] === values.class) &&
+      (!values.class || classNameOf(r.label) === values.class) &&
       (!values.status || (values.status === 'marked' ? r.present != null : r.present == null)),
   )
   const marked = rows.filter((r) => r.present != null)
   const present = marked.reduce((s, r) => s + (r.present ?? 0), 0)
   const markedTotal = marked.reduce((s, r) => s + r.total, 0)
   const strength = rows.reduce((s, r) => s + r.total, 0)
-  const byClass = CLASSES.map((c) => {
-    const regs = all.filter((r) => r.label.split('-')[0] === c && r.present != null)
+  const byClass = classes.map((c) => {
+    const regs = all.filter((r) => classNameOf(r.label) === c && r.present != null)
     const t = regs.reduce((s, r) => s + r.total, 0)
     return { label: c, value: t ? (regs.reduce((s, r) => s + (r.present ?? 0), 0) / t) * 100 : 0 }
   })
@@ -72,7 +83,7 @@ export function AttendanceRegisterReport() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BarPanel title="Attendance by class" aside={`Today, ${formatDate(parseISODate(TODAY_ISO))} · marked registers`} data={byClass} color={SERIES_BLUE} name="Present" format={pct0} domainMax={100} />
+      <BarPanel title="Attendance by class" aside={`Today, ${formatDate(parseISODate(day))} · marked registers`} data={byClass} color={SERIES_BLUE} name="Present" format={pct0} domainMax={100} />
       <DataTable
         label="Attendance register"
         data={rows}
@@ -81,7 +92,25 @@ export function AttendanceRegisterReport() {
         pagination={false}
         maxHeight="min(60vh, 560px)"
         defaultDensity="dense"
-        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="attendance-register" title="Attendance register" rows={rows.length} />} />}
+        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={
+              <ReportActions
+                reportId="attendance-register"
+                title="Attendance register"
+                rows={rows.length}
+                onExport={
+                  exportReport
+                    ? () =>
+                        exportReport({
+                          report: 'attendance-register',
+                          ...(typeof values.class === 'string' ? { className: values.class } : {}),
+                          ...(values.status === 'marked' || values.status === 'unmarked' ? { status: values.status } : {}),
+                        })
+                    : undefined
+                }
+              />
+            }
+          />
+        }
         footerRow={{
           section: `${rows.length} sections`,
           present: <span className="tabular-nums">{formatNumber(present)}</span>,
@@ -100,6 +129,11 @@ export function AttendanceRegisterReport() {
 
 /** Students in the sample sections under an attendance level, with the whole-school count for 75%. */
 export function BelowThresholdReport() {
+  // Prompt 27: a signed-in session reads the server's report (the whole school, this year).
+  return useDataSource() === 'api' ? <BelowThresholdServerReport /> : <BelowThresholdMockReport />
+}
+
+function BelowThresholdMockReport() {
   const navigate = useNavigate()
   const students = useDataStore((s) => s.students)
   const FILTERS: FilterDef[] = [
@@ -183,6 +217,11 @@ export function BelowThresholdReport() {
 
 /** Students with a field UDISE+ or the board needs still blank (opened from Compliance → Fix). */
 export function DataGapsReport() {
+  // Prompt 27: a signed-in session reads the server's report (the school's own students).
+  return useDataSource() === 'api' ? <DataGapsServerReport /> : <DataGapsMockReport />
+}
+
+function DataGapsMockReport() {
   const navigate = useNavigate()
   const FILTERS: FilterDef[] = [{ type: 'select', id: 'class', label: 'Class', options: CLASSES.map((c) => ({ value: c, label: `Class ${c}` })) }]
   const [values, setValues] = useReportFilters(['class'])

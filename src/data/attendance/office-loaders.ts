@@ -140,7 +140,7 @@ export async function loadStudentDays(studentId: string, from: string, to: strin
   const days = result.days.map((d) => dayFrom(studentId, d, b))
   cache().ingestDays(studentId, { from, to }, days)
   const pct = attendancePercent(days.map((d) => d.status as Exclude<typeof d.status, 'holiday'>))
-  usePeopleCache.getState().setStudentExtras(studentId, { attendancePct: pct ?? 0 })
+  usePeopleCache.getState().setStudentExtras(studentId, { attendancePct: pct ?? 0, attendanceDays: days.length })
   return days.length
 }
 

@@ -20,6 +20,15 @@ export function fromQuery(query: Pick<UseQueryResult, 'isPending' | 'isError' | 
   return { status: 'success', error: null, retry: () => void query.refetch() }
 }
 
+/**
+ * A loader whose refusal (403: the school's permission table hides it from this role) doesn't fail the page: the
+ * screen opens and says "Not shown for your role" where the data would be. Any other failure still shows.
+ */
+export function allowRefused(loader: Loader): Loader {
+  const refused = loader.status === 'error' && (loader.error as { status?: number } | null)?.status === 403
+  return refused ? READY : loader
+}
+
 /** Several loaders as one: an error wins (retry re-runs the failed ones), then pending, then ready. */
 export function combineLoaders(...loaders: Loader[]): Loader {
   const failed = loaders.filter((l) => l.status === 'error')

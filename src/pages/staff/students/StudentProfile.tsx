@@ -84,7 +84,7 @@ export function StudentProfile({ student, teacherId, role, readOnly = false, tab
             <p className="mt-0.5 text-sm text-ink2">{t('profile.meta', { section: sectionLabel(student.sectionId), roll: student.rollNo, house: student.house })}</p>
             <p className="mt-0.5 text-xs text-ink3">{t('profile.admissionNo', { no: student.admissionNo })}</p>
           </div>
-          <StatusPill variant={attendanceVariant(student.attendancePct)}>{t('profile.attendance', { pct: student.attendancePct })}</StatusPill>
+          {student.attendanceDays !== 0 && <StatusPill variant={attendanceVariant(student.attendancePct)}>{t('profile.attendance', { pct: student.attendancePct })}</StatusPill>}
         </div>
         {guardians.length > 0 && (
           <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
@@ -250,7 +250,7 @@ function Overview({ student, role }: { student: Student; role: AppRole | null })
       <SectionCard title={c('fees')}>
         {showFees && account ? (
           <div className="flex flex-wrap items-center gap-3 p-5 text-sm text-ink2">
-            <StatusPill variant={FEE_VARIANT[student.feeStatus]}>{feeLabel}</StatusPill>
+            {student.feeKnown !== false && <StatusPill variant={FEE_VARIANT[student.feeStatus]}>{feeLabel}</StatusPill>}
             {account.due > 0 ? (
               <span>{t.rich('overview.dueOf', { due: <MoneyText amount={account.due} />, annual: <MoneyText amount={account.annualFee} tone="muted" /> })}</span>
             ) : (

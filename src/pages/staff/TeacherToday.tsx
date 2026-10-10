@@ -8,8 +8,12 @@ import { EVENT_STYLE, type StatusKey } from '@/lib/design'
 import { formatDate, formatDateLong, formatDayMonth, formatTime, parseISODate } from '@/lib/format'
 import { useT, type Key } from '@/i18n'
 import {
-  bellSchedule,
+  getAllLeaveRequests,
+  getBellSchedule,
   getCurrentPeriod,
+  getLunchBreak,
+  getScopedSectionIds,
+  getTeacherClassSubjects,
   getPendingMarkExams,
   getPeriodRegister,
   getStaff,
@@ -23,18 +27,17 @@ import {
   getUpcomingEvents,
   getWaitingMessages,
   getStudent,
-  lunchBreak,
-  NOW_TIME,
   sectionLabel,
   sections,
   subjectShort,
   learningToday,
   isStaleSyllabus,
-  TODAY_ISO,
   type TimetableSlot,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
-import { attendanceToday } from '@/data/attendance/today'
+import { attendanceToday, schoolNowTime } from '@/data/attendance/today'
+import { useDataSource } from '@/data/source'
+import { useTeacherStudentsLoader } from '@/data/people/loaders'
 import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { useThreadsLoader } from '@/data/threads/loaders'
 import { WaitingMessagesPanel } from './WaitingMessagesPanel'
@@ -60,7 +63,7 @@ interface Reminder {
 
 /** /staff for teachers: the day, generated from the timetable. Left 25% · centre 50% · right 25%. */
 export default function TeacherToday() {
-  const data = useLiveData()
+  useLiveData()
   const navigate = useNavigate()
   const t = useT('teacher')
   const c = useT('common')
@@ -74,6 +77,14 @@ export default function TeacherToday() {
   // Prompt 23: the teacher's threads from the API (the waiting messages), without holding up the page. A message's
   // notification opens the panel (?messages=open).
   useThreadsLoader()
+  // Prompt 27: her own class's students (the Students tile), without holding up the page.
+  useTeacherStudentsLoader()
+  const fromApi = useDataSource() === 'api'
+  // The school's clock and bell schedule: the real time and the school's own periods in a signed-in session at a real
+  // school; the demo's fixed 1:10 PM and fixture otherwise.
+  const NOW_TIME = schoolNowTime()
+  const bellSchedule = getBellSchedule()
+  const lunchBreak = getLunchBreak()
   const [params, setParams] = useSearchParams()
   const messagesOpen = params.get('messages') === 'open'
   const setMessagesOpen = (open: boolean) =>
@@ -116,9 +127,12 @@ export default function TeacherToday() {
   const record = getStaffToday(teacherId)
 
   // ── Quick stats ──
-  const classes = teacher?.sectionIds ?? []
-  const studentCount = classes.reduce((n, sec) => n + getStudentsBySection(sec).length, 0)
-  const ownSection = sections.find((s) => s.classTeacherId === teacherId)
+  // A signed-in session: the classes she teaches are the timetable's, and her students are her own class's (the
+  // sections the API scopes her to, as /staff/students lists them). The dev switcher keeps the mock's staff record.
+  const ownSections = fromApi ? (getScopedSectionIds() ?? []) : (teacher?.sectionIds ?? [])
+  const classes = fromApi ? [...new Set(getTeacherClassSubjects(teacherId).map((cs) => cs.sectionId))] : (teacher?.sectionIds ?? [])
+  const studentCount = ownSections.reduce((n, sec) => n + getStudentsBySection(sec).length, 0)
+  const ownSection = fromApi ? (ownSections[0] ? { id: ownSections[0] } : undefined) : sections.find((s) => s.classTeacherId === teacherId)
   const plans = getTeacherPlans(teacherId)
   const mainPlan = plans.find((p) => p.sectionId === ownSection?.id) ?? plans[0]
   const progress = mainPlan ? getSyllabusProgress(mainPlan) : undefined
@@ -167,7 +181,8 @@ export default function TeacherToday() {
       onClick: () => setMessagesOpen(true),
     })
   }
-  for (const leave of data.leaveRequests.filter((l) => l.staffId === teacherId && l.status === 'approved' && l.from >= TODAY_ISO)) {
+  // Staff leave isn't on the API yet (Prompt 28): a real school has none to remind her of.
+  for (const leave of getAllLeaveRequests().filter((l) => l.staffId === teacherId && l.status === 'approved' && l.from >= attendanceToday())) {
     reminders.push({
       id: `leave-${leave.id}`,
       status: 'good',
@@ -230,7 +245,7 @@ export default function TeacherToday() {
             module="stu"
             label={t('today.tile.students')}
             value={String(studentCount)}
-            sub={t('today.tile.across', { count: classes.length })}
+            sub={t('today.tile.across', { count: ownSections.length })}
             icon={false}
             onClick={() => navigate('/staff/students')}
           />
@@ -360,7 +375,7 @@ export default function TeacherToday() {
                       </div>
                     )}
                   </li>
-                  {bell.period === lunchBreak.afterPeriod && (
+                  {lunchBreak && bell.period === lunchBreak.afterPeriod && (
                     <li className="grid grid-cols-[76px_minmax(0,1fr)] gap-3" aria-current={now === 'lunch' ? 'time' : undefined}>
                       <p className={cn('pt-1.5 text-right text-xs text-ink3 tabular-nums', lunchBreak.endTime <= NOW_TIME && 'opacity-60')}>{formatTime(lunchBreak.startTime)}</p>
                       <div className="flex items-center justify-between gap-2 rounded-control bg-paper2 px-4 py-2 text-xs font-semibold tracking-wide text-ink3 uppercase">

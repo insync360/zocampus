@@ -76,6 +76,13 @@ export interface Student {
   /** 0–100, from the attendance history */
   attendancePct: number
   feeStatus: FeeStatus
+  /**
+   * API sessions (Prompt 27): register days behind `attendancePct` this year. 0 means there is no figure to show (no
+   * register yet, or the role may not see attendance): screens print "—", never 0%. Undefined in the mock.
+   */
+  attendanceDays?: number
+  /** API sessions: false when `feeStatus` isn't known (no fee account, or hidden from the role): screens print "—". */
+  feeKnown?: boolean
 }
 
 export type Language = 'en' | 'hi' | 'kn'
@@ -102,6 +109,10 @@ export interface Staff {
   joiningDate: ISODate
   /** 0–100 */
   attendancePct: number
+  /** API sessions (Prompt 27): days recorded behind `attendancePct` this year; 0 = no figure ("—"). */
+  attendanceDays?: number
+  /** API sessions at a real school: false until staff leave is on School OS (the balance prints "—"). */
+  leaveKnown?: boolean
   leaveBalance: { CL: number; SL: number; EL: number }
   salary: { basic: number; allowances: LineItem[]; deductions: LineItem[] }
 }
