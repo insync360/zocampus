@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { ModuleKey } from '@/lib/design'
 import { formatDate, formatDateTime, formatINR, parseISODate } from '@/lib/format'
@@ -44,18 +44,22 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
   const { approvePaper, sendBackPaper, publishExam } = useModerationActions()
   const api = useDataSource() === 'api'
   const [busy, setBusy] = useState(false)
+  const running = useRef(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const view = describe(item)
 
   /** Runs one decision; a refusal (already approved, sent back or published by someone else) is said, not hidden. */
   async function run(action: (() => void | Promise<void>) | undefined) {
-    if (!action) return
+    // One decision at a time: a second click while the first is on its way does nothing.
+    if (!action || running.current) return
+    running.current = true
     setBusy(true)
     try {
       await action()
     } catch (error) {
       toast.error(t('waiting.failed'), { description: actionErrorMessage(error) })
     } finally {
+      running.current = false
       setBusy(false)
     }
   }

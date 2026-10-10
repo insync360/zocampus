@@ -120,6 +120,7 @@ export async function saveRows(
   roster: readonly ApiPaperStudent[],
   rows: readonly MarkRowInput[],
   enteredBy: string,
+  options: { blanksOnly?: boolean } = {},
 ): Promise<{ before: Record<string, AuditMark>; after: Record<string, AuditMark> }> {
   const { tx, schoolId } = scope
   const problems = rowProblems(rows, roster, found.paper.maxMarks)
@@ -136,6 +137,15 @@ export async function saveRows(
     const blank = row.marks === null && !row.absent
     const same = blank ? !was : was !== undefined && was.absent === row.absent && was.marks === row.marks
     if (same) continue
+    // The exam cell completes a paper the teacher still has; a mark already entered is the teacher's until the paper
+    // is submitted, after which changing it is a moderation edit with a reason and a trail.
+    if (options.blanksOnly && was) {
+      throw new AppError(
+        'conflict',
+        'A mark already entered on this paper is the teacher’s until it is submitted. Fill the blanks here; change a mark once the paper is submitted, with a reason.',
+        { details: { studentId: row.studentId } },
+      )
+    }
     before[row.studentId] = auditOf(was)
     after[row.studentId] = blank ? null : auditOf(row)
     if (blank) clear.push(row.studentId)

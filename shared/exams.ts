@@ -129,6 +129,8 @@ export type PublishBlocker =
   | { code: 'no_papers' }
   | { code: 'paper_not_approved'; paperId: string; status: PaperStatus }
   | { code: 'paper_incomplete'; paperId: string; blanks: number }
+  /** Found when the cards were built: a student of a class (one who joined as results went out) with a paper blank. */
+  | { code: 'student_incomplete'; studentId: string }
 
 /**
  * Publishing is all-or-nothing: every paper approved, with marks or absent for every student of its class. Empty

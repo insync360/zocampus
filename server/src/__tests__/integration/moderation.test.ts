@@ -540,7 +540,7 @@ describe('moderation: the exam cell’s edits', () => {
 })
 
 describe('the exam cell entering marks on a paper the teacher still has', () => {
-  it('names the mark it saw, so it never overwrites what the teacher typed meanwhile', async () => {
+  it('fills blanks only, naming what it saw: it never overwrites what the teacher typed', async () => {
     const e = await newExam()
     const paperId = e.paper('own', 'mat')
     const put = (b: Browser, rows: unknown[]) =>
@@ -556,13 +556,16 @@ describe('the exam cell entering marks on a paper the teacher still has', () => 
     expect(stale.body.error?.details).toEqual([{ studentId: roster.own[0], expected: null, actual: val(17) }])
     // Nothing of the refused save was kept, roll 2's row included.
     expect(await q('SELECT marks FROM marks WHERE paper_id = $1', [paperId])).toEqual([{ marks: '17.0' }])
-    // On what is there now, it saves.
-    const fresh = await put(admin, [
-      { ...mark(roster.own[0]!, 17.5), expected: val(17) },
-      { ...mark(roster.own[1]!, 9), expected: null },
-    ])
+    // A mark the teacher entered is hers until she submits: the exam cell can't change it here, even on what it sees.
+    const over = await put(admin, [{ ...mark(roster.own[0]!, 17.5), expected: val(17) }])
+    expect([over.status, over.body.error?.code]).toEqual([409, 'conflict'])
+    expect(await q('SELECT marks FROM marks WHERE paper_id = $1', [paperId])).toEqual([{ marks: '17.0' }])
+    // The blank it fills.
+    const fresh = await put(admin, [{ ...mark(roster.own[1]!, 9), expected: null }])
     expect(fresh.status, JSON.stringify(fresh.body)).toBe(200)
     expect(fresh.body.paper).toMatchObject({ status: 'draft', entered: 2, moderations: 0 })
+    // The teacher still changes her own.
+    expect((await put(await p.as('teacher'), [mark(roster.own[0]!, 18)])).status).toBe(200)
     // A draft's marks are entry, not moderation: no trail row, the ordinary audit entry.
     expect(await q('SELECT 1 FROM mark_moderations WHERE paper_id = $1', [paperId])).toEqual([])
   })

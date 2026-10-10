@@ -1734,6 +1734,9 @@ averages, attendance; the frozen card; the analysis). Code: `src/exams/moderatio
   `correction`). So no route, job or hand-written SQL as `app_user` changes a locked mark without its trail, and an
   approved paper takes no change at all until it is reopened. `mark_moderations` is append-only and takes rows only
   from that trigger.
+- **The exam cell on a draft fills blanks only.** On a paper the teacher still has, anyone but a teacher
+  (`PUT …/marks`, `POST …/submit`) may enter a mark where there is none; changing or clearing one already entered is
+  `409 conflict`. A teacher's mark changes only by her own hand, or after she submits, as a moderation edit.
 - **Never over a mark you didn't see.** Every row of a moderation edit names the mark it was made on (`expected`:
   marks or absent; `null` for "no mark"). If the saved mark is anything else the request is `409 marks_changed` with
   each conflict in `details`, and nothing is written. The exam cell's entry on a draft paper (`PUT …/marks`) sends

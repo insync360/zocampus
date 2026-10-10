@@ -21,7 +21,13 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { can, type PermissionRecord } from '@shared/permissions'
-import { markProblemMessage, type ExamList, type MarkRowProblem, type PaperMarks } from '@shared/exams'
+import {
+  markProblemMessage,
+  type ApiPaperStudent,
+  type ExamList,
+  type MarkRowProblem,
+  type PaperMarks,
+} from '@shared/exams'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import type { SchoolScope } from '../db/school-scope'
@@ -32,6 +38,7 @@ import { rateLimit } from '../http/rate-limit'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
 import { learningRefs, postedAtFor, schoolDay, taughtClassSubjects, teachesClassSubject } from '../learning/common'
+import { frozenRoster } from '../exams/cards'
 import { syncExamStatus } from '../exams/moderation'
 import {
   findPaper,
@@ -96,11 +103,32 @@ export async function loadPaper(
   return locked
 }
 
+/**
+ * Whether the caller only fills blanks on a draft paper: the exam cell (anyone who isn't the paper's teacher). A mark
+ * a teacher entered is hers until she submits; the exam cell changes one after that, as a moderation edit.
+ */
+async function fillsOnly(c: Context<AppEnv>): Promise<boolean> {
+  return (await principalOf(c)).role !== 'teacher'
+}
+
+/**
+ * A paper's class. A published paper's is the students its report cards were issued to (someone who has left the
+ * section since still has a mark to read and correct; someone who joined after has none); before that, the section
+ * as it is. A published exam with no cards (seeded before report cards existed) falls back to the section.
+ */
+export async function classOfPaper(scope: SchoolScope, found: PaperWithExam): Promise<ApiPaperStudent[]> {
+  if (found.paper.status === 'published') {
+    const frozen = await frozenRoster(scope, found.exam.id, found.paper.sectionId)
+    if (frozen.length) return frozen
+  }
+  return paperRoster(scope, found.paper.sectionId)
+}
+
 /** The paper with its class, marks, the exam cell's changes to them, the grading scheme and the records it names. */
 export async function paperBody(scope: SchoolScope, id: string): Promise<PaperMarks> {
   const found = (await findPaper(scope, id))!
   const [students, marks, moderations, gradingScheme] = [
-    await paperRoster(scope, found.paper.sectionId),
+    await classOfPaper(scope, found),
     await paperMarks(scope, id),
     await paperModerations(scope, id),
     await gradingSchemeOf(scope),
@@ -214,7 +242,7 @@ export function examRoutes() {
         const found = await loadPaper(c, scope, id, 'academics.marks.enter', { lock: true })
         assertOpen(found)
         const roster = await paperRoster(scope, found.paper.sectionId)
-        const changed = await saveRows(scope, found, roster, rows, ctx.actorId)
+        const changed = await saveRows(scope, found, roster, rows, ctx.actorId, { blanksOnly: await fillsOnly(c) })
         // A save that changed nothing (the same draft sent again) leaves no audit entry.
         if (Object.keys(changed.after).length) {
           await audit(
@@ -252,7 +280,7 @@ export function examRoutes() {
         assertOpen(found)
         const roster = await paperRoster(scope, found.paper.sectionId)
         if (!roster.length) throw new AppError('conflict', 'There are no students in this class to submit marks for.')
-        const changed = await saveRows(scope, found, roster, rows, ctx.actorId)
+        const changed = await saveRows(scope, found, roster, rows, ctx.actorId, { blanksOnly: await fillsOnly(c) })
         // A blank blocks the submit (as the screen does): every student needs marks or absent.
         const blanks = await blankStudents(scope, id, roster)
         if (blanks.length) {

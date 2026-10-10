@@ -38,11 +38,10 @@ import {
   sendBackPaper,
   type PaperActor,
 } from '../exams/moderation'
-import { frozenRoster } from '../exams/cards'
 import { publishExam, pushResults } from '../exams/publish'
 import { examPapers, findExam, lockExam, paperRoster, type PaperWithExam } from '../exams/read'
 import { blankStudents } from '../exams/write'
-import { loadPaper, paperBody } from './exams'
+import { classOfPaper, loadPaper, paperBody } from './exams'
 import { approveAllBody, byId, moderateBody, sendBackBody } from './exams-schemas'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
@@ -89,10 +88,7 @@ export function examModerationRoutes() {
           const found = await loadPaper(c, scope, id, 'academics.marks.moderate', { lock: 'share' })
           // A published paper is corrected for the class its report cards were issued to (a student who has left the
           // section since still has a card); a submitted one for the class as it is.
-          const roster =
-            found.paper.status === 'published'
-              ? await frozenRoster(scope, found.exam.id, found.paper.sectionId)
-              : await paperRoster(scope, found.paper.sectionId)
+          const roster = await classOfPaper(scope, found)
           const changed = await moderateMarks(scope, found, roster, rows, reason, await actorOf(c, scope))
           // The same edit sent again changes nothing and leaves no entry.
           if (Object.keys(changed.after).length) {

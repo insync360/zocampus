@@ -111,7 +111,9 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sectionId, subjectId])
 
-  const valueAt = (studentId: string) => edits[studentId] ?? saved[studentId] ?? ''
+  // On a paper the teacher still has, a mark that is saved is shown as saved and can't be edited here: an edit made
+  // while it was still blank is dropped once someone (the teacher) has entered it.
+  const valueAt = (studentId: string) => (lockedEntry && saved[studentId] ? saved[studentId] : (edits[studentId] ?? saved[studentId] ?? ''))
   const entries = rows.map((r) => ({ row: r, raw: valueAt(r.studentId), entry: parseEntry(valueAt(r.studentId), max) }))
   const scored = entries.flatMap((e) => (e.entry.kind === 'ok' ? [e.entry.value] : []))
   const blanks = entries.filter((e) => e.entry.kind === 'empty').length
