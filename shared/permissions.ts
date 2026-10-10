@@ -343,7 +343,8 @@ export interface SupportPrincipal {
 
 /**
  * Everything a support view may do: look. Module views of the v1 modules and the read-only settings, never an edit,
- * an approval, a send, a payment, an export, a student's documents or notes, or the payment gateway's settings. The
+ * an approval, a send, a payment, an export, a student's documents or notes, anything about pay (salaries, payslips,
+ * bank accounts), or the payment gateway's settings. The
  * server's route allowlist (server/src/support/readable.ts) is narrower still; this is the second lock.
  */
 export const SUPPORT_VIEW_ACTIONS: ReadonlySet<Action> = new Set<Action>([

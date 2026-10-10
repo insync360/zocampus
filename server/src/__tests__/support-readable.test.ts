@@ -108,7 +108,7 @@ describe('what a support view may read', () => {
       expect(route, route).toMatch(/^GET \/api\/v1\//)
       if (route === 'GET /api/v1/me') continue
       expect(route, route).not.toMatch(
-        /download|attachment|export|documents|notes|health|\/me$|payment-gateway|online\/(config|orders)|threads|queries|notifications|push|invites|imports|users|leave\/(requests|unpaid)|\/leave$|recipients|receipt$|support\//,
+        /payroll|payslip|salar|bank|loans|download|attachment|export|documents|notes|health|\/me$|payment-gateway|online\/(config|orders)|threads|queries|notifications|push|invites|imports|users|leave\/(requests|unpaid)|\/leave$|recipients|receipt$|support\//,
       )
     }
   })

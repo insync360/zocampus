@@ -24,8 +24,9 @@
 --    view (src/db/school-scope.ts); app_school_writable() (0006) now answers false while it is set, so 0006's
 --    RESTRICTIVE policies refuse every INSERT, UPDATE and DELETE by app_user on every school table, present and
 --    future, whatever route was reached. And the tables that hold secrets or the most private records
---    (gateway keys, invite and push tokens, documents, health notes, office notes, private messages) get a
---    RESTRICTIVE SELECT policy that shows a support view no row at all.
+--    (gateway keys, invite and push tokens, documents, health notes, office notes, private messages, and everything
+--    about pay: salaries, bank accounts, loans, payroll runs and payslips) get a RESTRICTIVE SELECT policy that
+--    shows a support view no row at all.
 -- 4. support_tickets and support_ticket_messages: a school's tickets to the platform team. School tables (a school
 --    sees only its own). A message marked internal is a platform-only note: a RESTRICTIVE policy keeps every internal
 --    row from app_user, so no query the school's API runs can return one; app_user can't write one either, nor a
@@ -347,7 +348,9 @@ $$;
 REVOKE ALL ON FUNCTION support_grants_guard(), support_sessions_guard(), support_records_are_kept() FROM PUBLIC;
 
 -- Tables a support view never reads a row of: secrets (gateway keys and raw gateway events, invite tokens, push
--- endpoints and keys) and the most private records (documents, health, office notes, private messages and queries).
+-- endpoints and keys), the most private records (documents, health, office notes, private messages and queries), and
+-- pay (0029: salary templates and structures, bank accounts, whose numbers are sealed, loans, adjustments, payroll
+-- runs, payslips and their lines).
 -- RESTRICTIVE: it only ever narrows what the school policy allows, and only inside a support view.
 DO $$
 DECLARE
@@ -355,7 +358,9 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'gateway_accounts', 'gateway_events', 'staff_invites', 'push_subscriptions', 'student_documents',
-    'staff_documents', 'student_health', 'student_notes', 'thread_messages', 'query_messages'
+    'staff_documents', 'student_health', 'student_notes', 'thread_messages', 'query_messages',
+    'salary_templates', 'salary_template_versions', 'staff_salary_structures', 'staff_bank_accounts', 'staff_loans',
+    'payroll_adjustments', 'payroll_runs', 'payslips', 'payslip_lines'
   ] LOOP
     EXECUTE format(
       'CREATE POLICY %I ON %I AS RESTRICTIVE FOR SELECT TO app_user USING (NOT (SELECT app_support_view()))',

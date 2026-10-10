@@ -373,6 +373,16 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'student_notes',
       'thread_messages',
       'query_messages',
+      // Pay (Prompt 29): salaries, bank accounts, loans, runs and payslips.
+      'salary_templates',
+      'salary_template_versions',
+      'staff_salary_structures',
+      'staff_bank_accounts',
+      'staff_loans',
+      'payroll_adjustments',
+      'payroll_runs',
+      'payslips',
+      'payslip_lines',
     ]
     const problems: string[] = []
     const rollback = new Error('rollback')

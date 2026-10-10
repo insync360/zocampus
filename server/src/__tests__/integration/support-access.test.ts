@@ -15,6 +15,7 @@ import { supportScope, type SupportContext } from '../../support/context'
 import { SUPPORT_READABLE } from '../../support/readable'
 import { Browser } from './auth-harness'
 import { pgCode } from './leak/leak-checks'
+import { loadPayrollFixture } from './leak/payroll-fixture'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
 import { messageLog, platformPeople, setState, type PlatformPeople } from './platform-harness'
 
@@ -441,6 +442,92 @@ describe('the support view', { timeout: 180_000 }, () => {
     expect(refused.every((r) => r.entity_id === grantId && r.actor_id === supportUserId)).toBe(true)
     // A sign-out of the school session's kind is a write too; the view is still there afterwards.
     expect((await view.get('/api/v1/me')).status).toBe(200)
+    await endAll()
+  })
+
+  it('pay is out of reach: no salary, payslip, loan, bank account or transfer sheet, by any route or query', async () => {
+    await endAll()
+    await loadPayrollFixture(p.h.db.pool, p.h.a.id)
+    await p.h.db.pool.query(`UPDATE staff SET basic_pay_paise = 4321000 WHERE school_id = $1`, [p.h.a.id])
+    const { view, grantId } = await openView(60)
+    const routes = routeRegistrations(p.h.app.routes).filter((r) => r.path.startsWith('/api/v1/payroll'))
+    expect(routes.map((r) => `${r.method} ${r.path}`)).toEqual(
+      expect.arrayContaining([
+        'GET /api/v1/payroll/runs',
+        'GET /api/v1/payroll/runs/:id',
+        'GET /api/v1/payroll/payslips',
+        'GET /api/v1/payroll/payslips/me',
+        'GET /api/v1/payroll/payslips/:id',
+        'GET /api/v1/payroll/structures',
+        'GET /api/v1/payroll/bank-accounts',
+        'GET /api/v1/payroll/loans',
+        'POST /api/v1/payroll/bank-accounts/:staffId/reveal',
+        'POST /api/v1/payroll/exports/bank-file',
+      ]),
+    )
+    const staffId = (
+      await p.h.db.pool.query('SELECT staff_id FROM staff_bank_accounts WHERE school_id = $1', [p.h.a.id])
+    ).rows[0].staff_id as string
+    const payslipId = (await p.h.db.pool.query('SELECT id FROM payslips WHERE school_id = $1', [p.h.a.id])).rows[0]
+      .id as string
+    for (const r of routes) {
+      const url = r.path
+        .replace(':staffId', staffId)
+        .replace('/payslips/:id', `/payslips/${payslipId}`)
+        .replaceAll(/:[a-zA-Z]+/g, '00000000-0000-4000-8000-000000000001')
+      const reply = await view.request<Refusal>(r.method, url, r.method === 'GET' ? undefined : {}, key())
+      expect(reply.status, `${r.method} ${r.path}`).toBe(403)
+      expect(reply.body.error.code, `${r.method} ${r.path}`).toBe(
+        r.method === 'GET' ? 'support_not_allowed' : 'support_read_only',
+      )
+    }
+    // What it may read about staff carries no pay: the salaries rule is off for a support view.
+    const list = await view.get('/api/v1/staff')
+    const one = await view.get(`/api/v1/staff/${staffId}`)
+    expect(list.status).toBe(200)
+    expect(one.status).toBe(200)
+    const text = JSON.stringify([list.body, one.body, (await view.get('/api/v1/dashboard/school')).body])
+    expect(text).not.toMatch(/basicPay|salary|payslip|accountNumber|account_sealed|ifsc/i)
+    for (const value of ['4321000', '3000000', '2800000', 'only-this-school-may-read-it', 'LEAK0000001', 'Leak Bank']) {
+      expect(text.includes(value), value).toBe(false)
+    }
+    // The school's own admin, for contrast, does see the pay it is allowed to.
+    const admin = await p.as('admin')
+    expect(JSON.stringify((await admin.get(`/api/v1/staff/${staffId}`)).body)).toContain('4321000')
+    // And in the database a support view's transaction sees no row of any pay table.
+    const app = createDatabase(p.h.db.appPool)
+    const context: SupportContext = {
+      sessionId: '00000000-0000-4000-8000-000000000001',
+      grantId,
+      schoolId: p.h.a.id,
+      platformUserId: supportUserId,
+      name: 'Support',
+      kind: 'consent',
+      reason: REASON,
+      grantedBy: adminName,
+      expiresAt: new Date(p.h.runtime.clock.now().getTime() + 30 * MIN),
+    }
+    for (const table of [
+      'salary_templates',
+      'salary_template_versions',
+      'staff_salary_structures',
+      'staff_bank_accounts',
+      'staff_loans',
+      'payroll_adjustments',
+      'payroll_runs',
+      'payslips',
+      'payslip_lines',
+    ]) {
+      const count = (inView: boolean) => {
+        const read = () =>
+          withSchool(app, p.h.a.id, ({ tx }) =>
+            tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)}`),
+          )
+        return (inView ? supportScope.run(context, read) : read()).then((r) => r.rows[0]!.n)
+      }
+      expect(await count(true), table).toBe(0)
+      expect(await count(false), table).toBeGreaterThan(0)
+    }
     await endAll()
   })
 

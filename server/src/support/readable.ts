@@ -10,6 +10,9 @@
 //     messages between parents and teachers, parents' queries, leave reasons, unpaid leave (pay);
 //   - secrets and anything near them: the payment gateway's settings and online-payment config, push config, users
 //     and invites;
+//   - pay (Prompt 29): salary structures, payroll runs, payslips, bank accounts (and their audited "reveal"), loans
+//     and the bank transfer sheet. Nothing under /payroll is ever readable, and the database shows a support view no
+//     row of those tables (migration 0031);
 //   - "my own" pages (a support view is nobody at the school): notifications, my leave, my claims, my timetable.
 export const SUPPORT_READABLE: ReadonlySet<string> = new Set(
   [

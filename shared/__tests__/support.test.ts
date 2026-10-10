@@ -135,6 +135,12 @@ describe('the principal of a support view', () => {
       'reports.export',
       'hr.leave.decide',
       'hr.claims.pay',
+      // Pay (Prompt 29): never, in any form.
+      'payroll.view',
+      'payroll.manage',
+      'payroll.lock',
+      'payroll.export',
+      'payroll.payslips.own',
       'support.tickets.raise',
       'support.tickets.view_all',
       'support.access.view',
