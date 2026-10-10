@@ -246,6 +246,7 @@ const hi: Translation<typeof en> = {
   'money.nothingOverdueDesc': 'जिन कक्षाओं की फ़ीस नियत तारीख़ के बाद भी बाकी है, वे यहाँ दिखेंगी।',
   'money.expenses.title': 'इस महीने के खर्च',
   'money.expenses.note': 'वेतन महीने के अंत में पेरोल से दिया जाता है और इसमें शामिल नहीं है।',
+  'money.payroll.locked': 'वेतन: {month} का पेरोल {count} कर्मचारियों के लिए {amount} (शुद्ध) पर लॉक है · वेतन दिवस {date}',
   'money.defaulters.title': 'शीर्ष बकायेदार',
   'money.defaulters.aside': '{count} बकाया',
   'money.sendReminders': 'सभी बकाया वालों को रिमाइंडर भेजें',

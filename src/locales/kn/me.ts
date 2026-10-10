@@ -134,6 +134,8 @@ const kn: Translation<typeof en> = {
   'pay.earnings': 'ಗಳಿಕೆಗಳು',
   'pay.totalDeductions': 'ಒಟ್ಟು ಕಡಿತಗಳು',
   'pay.equation': 'ಒಟ್ಟು ವೇತನ {gross} − ಕಡಿತಗಳು {deductions} = ನಿವ್ವಳ ವೇತನ {net}',
+  'pay.daysPaid': 'ಪಾವತಿಸಿದ ದಿನಗಳು: {total} ರಲ್ಲಿ {paid}',
+  'pay.lop': 'ವೇತನ ಕಡಿತ (ದಿನಗಳು): {days}',
 
   'tt.empty.title': 'ಈ ವಾರ ಯಾವುದೇ ಅವಧಿಗಳಿಲ್ಲ',
   'tt.empty.desc': 'ವೇಳಾಪಟ್ಟಿ ಪ್ರಕಟವಾದಾಗ ಕಚೇರಿ ನಿಮ್ಮ ಅವಧಿಗಳನ್ನು ಸೇರಿಸುತ್ತದೆ.',

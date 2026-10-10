@@ -112,9 +112,21 @@ async function main() {
       },
       nodeEnv,
     ).simulated
+    const sealing = new AuthSecrets(
+      process.env.AUTH_SECRET || DEV_AUTH_SECRET,
+      (process.env.AUTH_SECRET_PREVIOUS ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
     for (const data of schools) {
       // With --reset, the delete and the reload are one transaction: a failed load leaves the school as it was.
-      const { schoolId, counts, deleted } = await loadSchool(app, platform, data, { now: systemClock.now(), reset })
+      const { schoolId, counts, deleted } = await loadSchool(app, platform, data, {
+        now: systemClock.now(),
+        reset,
+        // Seals the seed's salary bank accounts (Prompt 29), under the key the API opens them with.
+        secrets: sealing,
+      })
       if (deleted) log.info({ school: data.school.name, deleted }, 'reset: school rows deleted')
       log.info({ school: data.school.name, schoolId, counts }, 'seeded')
       if (filesDir) {

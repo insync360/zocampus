@@ -46,6 +46,8 @@ const kn: Translation<typeof en> = {
   'payslip.pan': 'PAN',
   'payslip.bank': 'ಬ್ಯಾಂಕ್ ಖಾತೆ',
   'payslip.paidOn': 'ಪಾವತಿ ದಿನಾಂಕ',
+  'payslip.daysPaid': 'ಪಾವತಿಸಿದ ದಿನಗಳು',
+  'payslip.lop': 'ವೇತನ ಕಡಿತ (ದಿನಗಳು)',
   'payslip.earnings': 'ಗಳಿಕೆ',
   'payslip.deductions': 'ಕಡಿತ',
   'payslip.gross': 'ಒಟ್ಟು ಗಳಿಕೆ',

@@ -378,10 +378,8 @@ export const REPORT_AVAILABILITY: Record<ReportId, ReportAvailability> = {
   'outstanding-by-class': { state: 'live' },
   'concession-register': { state: 'live' },
   defaulters: { state: 'live' },
-  'payroll-register': {
-    state: 'pending',
-    reason: 'Payroll isn’t on School OS yet. This report arrives with the payroll run.',
-  },
+  // Prompt 29: the same rows as HR → Payroll run, from the payroll API.
+  'payroll-register': { state: 'live' },
   'syllabus-pacing': { state: 'live' },
   // Prompt 26: the analysis is worked out from the published exam's frozen report cards.
   'exam-analysis': { state: 'live' },

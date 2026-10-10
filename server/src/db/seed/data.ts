@@ -10,6 +10,9 @@ const hhmm = z.string().regex(/^\d{2}:\d{2}$/, 'must be HH:mm')
 const key = z.string().min(1).max(80)
 /** An IST wall-clock time, "YYYY-MM-DDTHH:mm". */
 const istLocal = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+/** A payroll month, "2026-09". */
+const payrollMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+const payCode = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/)
 const yearLabel = z.string().regex(/^\d{4}-\d{2}$/)
 /** Whole rupees or rupees and paise, positive. */
 const rupees = z
@@ -642,6 +645,67 @@ export const seedDataSchema = z.object({
           .optional(),
         paidOn: isoDate.optional(),
         paidByKey: key.optional(),
+      }),
+    )
+    .default([]),
+  // Payroll (Prompt 29). Each person's salary structure (a template of shared/payroll.ts DEFAULT_SALARY_TEMPLATES, the
+  // basic pay and monthly TDS in rupees, in force from a month); salary bank accounts (made-up numbers: the loader
+  // seals them); loans being repaid from pay; and the months paid before School OS, as their payslips were.
+  salaryStructures: z
+    .array(
+      z.object({
+        staffKey: key,
+        templateKey: z
+          .string()
+          .regex(/^[a-z][a-z0-9_-]{0,23}$/)
+          .optional(),
+        effectiveMonth: payrollMonth,
+        basicPay: z.number().int().nonnegative(),
+        tdsMonthly: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .default([]),
+  staffBankAccounts: z
+    .array(
+      z.object({
+        staffKey: key,
+        holderName: z.string().min(1).max(120),
+        bankName: z.string().min(1).max(80),
+        ifsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/),
+        accountNumber: z.string().regex(/^[0-9]{9,18}$/),
+      }),
+    )
+    .default([]),
+  staffLoans: z
+    .array(
+      z.object({
+        key,
+        staffKey: key,
+        kind: z.enum(['advance', 'loan']),
+        description: z.string().min(1).max(120),
+        principal: rupees,
+        instalment: rupees,
+        startMonth: payrollMonth,
+        createdOn: isoDate,
+        createdByKey: key.optional(),
+      }),
+    )
+    .default([]),
+  payrollHistory: z
+    .array(
+      z.object({
+        month: payrollMonth,
+        lockedOn: isoDate,
+        payslipsOn: isoDate,
+        paidOn: isoDate,
+        lockedByKey: key.optional(),
+        payslips: z.array(
+          z.object({
+            staffKey: key,
+            earnings: z.array(z.object({ code: payCode, name: z.string().min(1).max(120), amount: rupees })),
+            deductions: z.array(z.object({ code: payCode, name: z.string().min(1).max(120), amount: rupees })),
+          }),
+        ),
       }),
     )
     .default([]),

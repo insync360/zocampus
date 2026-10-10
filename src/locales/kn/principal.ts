@@ -246,6 +246,7 @@ const kn: Translation<typeof en> = {
   'money.nothingOverdueDesc': 'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ತರಗತಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'money.expenses.title': 'ಈ ತಿಂಗಳ ಖರ್ಚುಗಳು',
   'money.expenses.note': 'ಸಂಬಳವನ್ನು ತಿಂಗಳ ಕೊನೆಯಲ್ಲಿ ವೇತನಪಟ್ಟಿ ಮೂಲಕ ನೀಡಲಾಗುತ್ತದೆ, ಅದು ಇಲ್ಲಿ ಸೇರಿಲ್ಲ.',
+  'money.payroll.locked': 'ಸಂಬಳ: {month} ವೇತನಪಟ್ಟಿ {count} ಸಿಬ್ಬಂದಿಗೆ {amount} (ನಿವ್ವಳ) ಮೊತ್ತಕ್ಕೆ ಲಾಕ್ ಆಗಿದೆ · ಸಂಬಳದ ದಿನ {date}',
   'money.defaulters.title': 'ಹೆಚ್ಚು ಬಾಕಿದಾರರು',
   'money.defaulters.aside': '{count} ಅವಧಿ ಮೀರಿದೆ',
   'money.sendReminders': 'ಬಾಕಿ ಇರುವ ಎಲ್ಲರಿಗೂ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿ',

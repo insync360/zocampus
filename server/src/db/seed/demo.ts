@@ -33,6 +33,13 @@ export const TEST_SCHOOL_B: SeedData = (() => {
         appliedOn: '2026-09-10',
       },
     ],
+    // Prompt 29, kept minimal: each person's salary structure since the year opened, so a run has someone to pay.
+    salaryStructures: data.staff.map((s) => ({
+      staffKey: s.key,
+      templateKey: s.type === 'teaching' ? 'tgt' : 'office',
+      effectiveMonth: '2026-04',
+      basicPay: s.basicPay ?? 30_000,
+    })),
     staffClaims: [
       {
         number: 1,

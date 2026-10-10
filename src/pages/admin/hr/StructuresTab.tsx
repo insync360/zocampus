@@ -3,22 +3,48 @@ import { useNavigate } from 'react-router-dom'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDayMonth, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
-import { getAllStaff, getSalaryAssignment, getStaff, TODAY_ISO, type SalaryComponent, type SalaryComponentKind, type SalaryTemplate, type SalaryTemplateId, type Staff } from '@/mock'
-import { useDataStore, useSession } from '@/store'
+import {
+  getAllStaff,
+  getSalaryAssignment,
+  getSalaryAssignmentCount,
+  getSalaryTemplates,
+  getStaff,
+  getStaffSalary,
+  hrToday,
+  payrollNextEffective,
+  payrollOpenMonth,
+  TODAY_ISO,
+  type SalaryComponent,
+  type SalaryComponentKind,
+  type SalaryTemplate,
+  type SalaryTemplateId,
+  type Staff,
+} from '@/mock'
+import { useLiveData, useSession } from '@/store'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { usePayrollActions } from '@/data/payroll/actions'
+import { salarySetupRefused } from '@/data/payroll/read'
 import { DataTable, Dialog, EmptyState, FilterBar, SidePanel, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { componentValue, KIND_LABEL, NEXT_EFFECTIVE, OPEN_MONTH } from './meta'
+import { componentValue, KIND_LABEL } from './meta'
 
 const when = (iso: string) => formatDate(parseISODate(iso), { year: true })
 
 /** Salary structures: template cards with their components, the component editor (effective-dated) and assignments to staff. */
 export function StructuresTab() {
+  useLiveData()
   const navigate = useNavigate()
-  const templates = useDataStore((s) => s.salaryTemplates)
-  const assignments = useDataStore((s) => s.salaryAssignments)
+  // Prompt 29: the school's templates and everyone's structure from the API in a real session.
+  const apiSession = useDataSource() === 'api'
+  const mayManage = useCan('payroll.manage')
+  const canManage = !apiSession || mayManage
+  const templates = getSalaryTemplates()
+  const assignmentCount = getSalaryAssignmentCount()
   const [editing, setEditing] = useState<{ id?: SalaryTemplateId; open: boolean }>({ open: false })
   const [assigning, setAssigning] = useState<{ staff: Staff; templateId: SalaryTemplateId } | null>(null)
   const [filters, setFilters] = useState<FilterValues>({})
@@ -44,7 +70,15 @@ export function StructuresTab() {
         </button>
       ),
     },
-    { id: 'basic', header: 'Basic', align: 'right', accessor: (s) => s.salary.basic, sortable: true, cell: (s) => <span className="tabular-nums">{formatINR(s.salary.basic)}</span> },
+    {
+      id: 'basic',
+      header: 'Basic',
+      align: 'right',
+      accessor: (s) => getStaffSalary(s.id).basic,
+      sortable: true,
+      // Someone with no structure yet has no basic pay on record: a dash, never ₹0.
+      cell: (s) => (getSalaryAssignment(s.id).current || !apiSession ? <span className="tabular-nums">{formatINR(getStaffSalary(s.id).basic)}</span> : <span className="text-ink3">—</span>),
+    },
     {
       id: 'template',
       header: 'Structure',
@@ -54,7 +88,7 @@ export function StructuresTab() {
         const { current, upcoming } = getSalaryAssignment(s.id)
         return (
           <span className="flex flex-wrap items-center gap-2">
-            <Select value={upcoming?.templateId ?? current?.templateId} onValueChange={(v) => setAssigning({ staff: s, templateId: v as SalaryTemplateId })}>
+            <Select disabled={!canManage} value={upcoming?.templateId ?? current?.templateId} onValueChange={(v) => setAssigning({ staff: s, templateId: v as SalaryTemplateId })}>
               <SelectTrigger size="sm" aria-label={`Salary structure for ${s.name}`} className="w-32 bg-paper">
                 <SelectValue />
               </SelectTrigger>
@@ -83,11 +117,16 @@ export function StructuresTab() {
     },
   ]
 
+  // Refused (the salaries rule is off for the role): nothing of anyone's pay is drawn.
+  if (apiSession && salarySetupRefused()) {
+    return <EmptyState module="hr" title="Not shown for your role" description="Salary structures are limited to roles that may see salaries. Ask the office administrator if you need them." />
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4">
         {templates.map((t) => (
-          <TemplateCard key={t.id} template={t} staffCount={countOn(t.id)} onEdit={() => setEditing({ id: t.id, open: true })} />
+          <TemplateCard key={t.id} template={t} staffCount={countOn(t.id)} onEdit={canManage ? () => setEditing({ id: t.id, open: true }) : undefined} />
         ))}
       </div>
 
@@ -96,7 +135,7 @@ export function StructuresTab() {
           <h2 id="assign-title" className="text-base font-bold text-ink">
             Assign to staff
           </h2>
-          <span className="text-sm text-ink3">{assignments.length} assignments on record</span>
+          <span className="text-sm text-ink3">{assignmentCount} assignments on record</span>
         </div>
         <DataTable
           label="Salary structure by staff member"
@@ -133,10 +172,12 @@ export function StructuresTab() {
   )
 }
 
-function TemplateCard({ template: t, staffCount, onEdit }: { template: SalaryTemplate; staffCount: number; onEdit: () => void }) {
+function TemplateCard({ template: t, staffCount, onEdit }: { template: SalaryTemplate; staffCount: number; onEdit?: () => void }) {
+  const apiSession = useDataSource() === 'api'
   const earnings = t.components.filter((c) => !c.deduction)
   const deductions = t.components.filter((c) => c.deduction)
-  const scheduled = t.changes.filter((c) => c.effectiveFrom > TODAY_ISO)
+  // A real session lists what the server has scheduled (later than this month by its own day).
+  const scheduled = t.changes.filter((c) => c.effectiveFrom > (apiSession ? hrToday() : TODAY_ISO))
   return (
     <section className="flex flex-col rounded-card border border-line bg-paper" aria-labelledby={`tpl-${t.id}`}>
       <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
@@ -160,12 +201,14 @@ function TemplateCard({ template: t, staffCount, onEdit }: { template: SalaryTem
           </p>
         ))}
       </div>
-      <footer className="border-t border-line px-4 py-2.5">
-        <Button variant="ghost" size="sm" onClick={onEdit}>
-          <Pencil />
-          Edit components
-        </Button>
-      </footer>
+      {onEdit && (
+        <footer className="border-t border-line px-4 py-2.5">
+          <Button variant="ghost" size="sm" onClick={onEdit}>
+            <Pencil />
+            Edit components
+          </Button>
+        </footer>
+      )}
     </section>
   )
 }
@@ -194,13 +237,17 @@ const LOCKED = new Set(['basic', 'pf', 'pt'])
 
 /** Edit a template's components. Changes take effect from a date in the next payroll month or later, so the open run doesn't change. */
 function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: SalaryTemplateId; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const templates = useDataStore((s) => s.salaryTemplates)
-  const schedule = useDataStore((s) => s.scheduleSalaryChange)
+  const apiSession = useDataSource() === 'api'
+  const templates = getSalaryTemplates()
+  const { scheduleSalaryChange: schedule } = usePayrollActions()
   const user = useSession((s) => s.currentUser)
   const template = templates.find((t) => t.id === templateId)
+  const NEXT_EFFECTIVE = payrollNextEffective()
+  const OPEN_MONTH = payrollOpenMonth()
   const [draft, setDraft] = useState<SalaryComponent[]>([])
   const [effectiveFrom, setEffectiveFrom] = useState(NEXT_EFFECTIVE)
   const [tried, setTried] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open || !template) return
@@ -214,8 +261,8 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
 
   const update = (i: number, patch: Partial<SalaryComponent>) => setDraft((d) => d.map((c, j) => (j === i ? { ...c, ...patch } : c)))
 
-  function save() {
-    if (!template) return
+  async function save() {
+    if (!template || saving) return
     const before = new Map(template.components.map((c) => [c.id, c]))
     const after = new Set(draft.map((c) => c.id))
     const parts = [
@@ -236,8 +283,18 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
       return
     }
     const summary = parts.join('; ')
-    schedule(template.id, { effectiveFrom, summary: summary.charAt(0).toUpperCase() + summary.slice(1), components: draft, by: user?.id ?? '' })
-    toast.success(`Change scheduled from ${when(effectiveFrom)}`, { description: `${template.name}: ${summary}` })
+    setSaving(true)
+    try {
+      await schedule(template.id, { effectiveFrom, summary: (summary.charAt(0).toUpperCase() + summary.slice(1)).slice(0, 300), components: draft, by: user?.id ?? '' })
+    } catch (error) {
+      // The server's reason (a locked month, a component it can't take): the panel stays open.
+      toast.error('Change not scheduled', { description: actionErrorMessage(error) })
+      return
+    } finally {
+      setSaving(false)
+    }
+    // A real session's change takes effect from a payroll month.
+    toast.success(`Change scheduled from ${apiSession ? formatMonthYear(effectiveFrom.slice(0, 7)) : when(effectiveFrom)}`, { description: `${template.name}: ${summary}` })
     onOpenChange(false)
   }
 
@@ -253,7 +310,9 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>Schedule change</Button>
+          <Button disabled={saving} onClick={() => void save()}>
+            Schedule change
+          </Button>
         </>
       }
     >
@@ -331,7 +390,9 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
           </Label>
           <Input id="effective-from" type="date" min={NEXT_EFFECTIVE} value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value < NEXT_EFFECTIVE ? NEXT_EFFECTIVE : e.target.value)} className="w-48" />
           <p className="text-xs text-ink3">
-            The earliest is {formatDayMonth(parseISODate(NEXT_EFFECTIVE))}, so the {formatMonthYear(OPEN_MONTH)} run keeps today's structure.
+            {apiSession
+              ? `It applies from the payroll month of this date. The earliest is ${formatDayMonth(parseISODate(NEXT_EFFECTIVE))}: a locked payroll month never changes.`
+              : `The earliest is ${formatDayMonth(parseISODate(NEXT_EFFECTIVE))}, so the ${formatMonthYear(OPEN_MONTH)} run keeps today's structure.`}
           </p>
         </div>
       </div>
@@ -340,9 +401,12 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
 }
 
 function AssignDialog({ target, onClose }: { target: { staff: Staff; templateId: SalaryTemplateId } | null; onClose: () => void }) {
-  const templates = useDataStore((s) => s.salaryTemplates)
-  const assign = useDataStore((s) => s.assignSalaryTemplate)
+  const templates = getSalaryTemplates()
+  const { assignSalaryTemplate: assign } = usePayrollActions()
+  const NEXT_EFFECTIVE = payrollNextEffective()
   const [effectiveFrom, setEffectiveFrom] = useState(NEXT_EFFECTIVE)
+  const [saving, setSaving] = useState(false)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setEffectiveFrom(NEXT_EFFECTIVE), [target])
   const name = templates.find((t) => t.id === target?.templateId)?.name
 
@@ -359,10 +423,20 @@ function AssignDialog({ target, onClose }: { target: { staff: Staff; templateId:
             Cancel
           </Button>
           <Button
-            onClick={() => {
-              if (!target) return
-              assign(target.staff.id, target.templateId, effectiveFrom)
-              toast.success('Structure assigned', { description: `${getStaff(target.staff.id)?.name} · ${name} from ${when(effectiveFrom)}` })
+            disabled={saving}
+            onClick={async () => {
+              if (!target || saving) return
+              setSaving(true)
+              try {
+                await assign(target.staff.id, target.templateId, effectiveFrom)
+              } catch (error) {
+                // The server's reason (your own pay, a locked month): the dialog stays open.
+                toast.error('Structure not assigned', { description: actionErrorMessage(error) })
+                return
+              } finally {
+                setSaving(false)
+              }
+              toast.success('Structure assigned', { description: `${getStaff(target.staff.id)?.name ?? target.staff.name} · ${name} from ${when(effectiveFrom)}` })
               onClose()
             }}
           >
