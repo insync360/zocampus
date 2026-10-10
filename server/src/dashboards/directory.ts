@@ -110,6 +110,17 @@ export async function directoryPage(
   return rows.map(toRow)
 }
 
+/** The ids of the students a filter matches, in the directory's order (an export lists them once, then pages by id). */
+export async function directoryIds({ tx }: SchoolScope, filter: DirectoryFilter, limit: number): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    SELECT s.id ${FROM}
+     WHERE ${conditions(filter)}
+     ORDER BY e.sort_order NULLS LAST, e.class_name NULLS LAST, e.section_name NULLS LAST, e.roll_no NULLS LAST,
+              s.first_name, s.id
+     LIMIT ${limit}`)
+  return rows.map((r) => r.id)
+}
+
 /** The ids and admission numbers of the students in a scope (for the per-student figures). */
 export async function scopedStudents(
   { tx }: SchoolScope,

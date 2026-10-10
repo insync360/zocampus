@@ -673,8 +673,13 @@ empty or "not available yet" state. "Demo only" = shown for the demo school (its
 | Academic-year select, school logo | mock list and profile | Open: still the demo's (not a figure; listed for the shell's own prompt) |
 
 Known gaps after Prompt 27: the dashboards' figures (not the fee tiles) can be up to 60 seconds old when the change
-came through the other API server, a job or a gateway webhook (the school's own writes through the same server show at
-once); exam analysis has no export; a real school's admin staff list still prints a section's id where it has not
+came through the other API server, a job or a gateway webhook (the school's own writes to attendance, fees, people,
+syllabus, the calendar or the timetable through the same server show at once); a teacher's own attendance on
+`/staff/me` has no API figure yet (a real school prints "—"; the demo school still prints the mock's); Teacher
+Today's lunch row is the longest gap in the school's bell schedule, not the timetable's own lunch setting; the admin
+dashboard still waits on `GET /fees/summary`, which answers 404 for a school with no current academic year; a
+student's attendance % is counted from the school's academic year on the server and from 1 April by the parent's own
+screens (the same day for every April–March school); exam analysis has no export; a real school's admin staff list still prints a section's id where it has not
 loaded that section's name; teacher remarks, monthly progress reports and scheduled report emails have no API; staff
 leave, claims and payroll figures wait for Prompts 28–30; the academic-year select and logo in the top bar are still
 the demo's.

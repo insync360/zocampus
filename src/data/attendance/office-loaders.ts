@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api'
 import { useAttendanceCache } from '@/store/attendanceCache'
 import { useAttendanceOfficeCache } from '@/store/attendanceOfficeCache'
 import { usePeopleCache } from '@/store/peopleCache'
+import { useDashboardsCache } from '@/store/dashboardsCache'
 import { useSession } from '@/store/session'
 import { useDataSource } from '@/data/source'
 import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
@@ -140,7 +141,11 @@ export async function loadStudentDays(studentId: string, from: string, to: strin
   const days = result.days.map((d) => dayFrom(studentId, d, b))
   cache().ingestDays(studentId, { from, to }, days)
   const pct = attendancePercent(days.map((d) => d.status as Exclude<typeof d.status, 'holiday'>))
-  usePeopleCache.getState().setStudentExtras(studentId, { attendancePct: pct ?? 0, attendanceDays: days.length })
+  // Once the server's per-student figures are in (Prompt 27: the school's own academic year), they are the figure:
+  // these days (from 1 April, or one month) must not overwrite it with a different year's.
+  if (!useDashboardsCache.getState().studentFigures) {
+    usePeopleCache.getState().setStudentExtras(studentId, { attendancePct: pct ?? 0, attendanceDays: days.length })
+  }
   return days.length
 }
 

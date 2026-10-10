@@ -1895,12 +1895,19 @@ from an account's dues, the syllabus averages, the "Needs attention" list) are `
 - **Cached per school for 60 seconds** (`cache.ts`, in this process's memory; each API server has its own, there is no
   Redis). Both a short TTL and explicit invalidation:
   - an entry is used for at most 60 s by the injected clock, and never across the IST day changing;
-  - any write by someone at the school through this server drops the school's entry at once (`invalidateOnWrite`, a
-    reviewed middleware on `/api/v1`), so whoever marked a register or took a payment sees it on the dashboard
-    straight away; a write through the other server, a job or a gateway webhook shows within 60 s;
+  - a successful write by someone at the school to a module the figures are made of (attendance, fees, students,
+    sections, staff, syllabus, the calendar, the timetable, imports, setup; `writesFigures`) through this server
+    drops the school's entry at once (`invalidateOnWrite`, a reviewed middleware on `/api/v1`), so whoever marked a
+    register or took a payment sees it on the dashboard straight away. A refused or failed write, and a write to
+    anything else (a message, a notification, a homework tick, an export), leaves it alone, so ordinary traffic
+    doesn't cost the school its aggregate. A write through the other server, a job or a gateway webhook shows
+    within 60 s;
   - a computation that was running when the school wrote is never stored (a generation check), and requests that
     arrive while one runs share it (one computation per school at a time).
-    The cached value is role-independent; the route cuts it down per request. Nothing is persisted, so nothing can
+    The cached value is role-independent; the route cuts it down per request. Only whole-school callers use it: a
+    teacher's or a parent's `/dashboard/students` reads just their own students' marks and accounts
+    (`scopedStudentFigures`, by the student index), and an export other than below-threshold reads only the school's
+    day, so neither works the whole school out. Nothing is persisted, so nothing can
     drift from the registers or the ledger. The fee tiles on the screens still read `GET /fees/summary` (never cached).
 - **Cost.** A fixed number of statements whatever the school's size (about a dozen, plus the ledger reading's one per
   500 accounts, as the fee summary does); no per-student or per-section query. The one statement that grows with the
@@ -1915,7 +1922,8 @@ from an account's dues, the syllabus averages, the "Needs attention" list) are `
   pattern: `POST`, `reports.export` (a fixed action for the admin, the principal and the accountant; it also needs
   the school's Reports view) plus the report's own module, planned first (rows counted; over 50,000 refused, never cut
   short), **audited before the first byte** (`report.export`: who, which report, as of which day, how many rows, the
-  filters), then written a page of 500 at a time (the students list is read a page per transaction). CSV is UTF-8
+  filters), then written a page of 500 at a time (the missing-data file lists its students' ids once, then reads a page
+  per transaction by id, so a record changed meanwhile can't shift the pages; its totals row counts the rows written). CSV is UTF-8
   with a byte-order mark, CRLF, and text cells that a spreadsheet would run as a formula get a leading apostrophe
   (`csvCell`). Guardian phones appear only with the `guardian_phones` field rule. The fee reports keep their own
   exports (`POST /fees/exports`).

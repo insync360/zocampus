@@ -5,6 +5,7 @@ import { getStaff, getStaffLeaveRequests, getStaffProfile, isNewStaff } from '@/
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useStaffProfileLoader } from '@/data/people/loaders'
+import { useStaffFiguresStatus } from '@/data/dashboards/loaders'
 import { Avatar, EmptyState, PageHeader, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { AttendanceTab, DocumentsTab, OverviewTab, StaffLeaveTab } from './StaffTabsA'
 import { AppraisalTab, PayrollTab, TimetableTab } from './StaffTabsB'
@@ -33,6 +34,8 @@ export default function StaffProfile() {
 
 function StaffProfileScreen({ id }: { id: string }) {
   useLiveData()
+  // Prompt 27: this year's attendance figure from the API (fills in when it arrives).
+  useStaffFiguresStatus()
   const navigate = useNavigate()
   const [tab, setTab] = useTabParam('overview')
   const member = getStaff(id)

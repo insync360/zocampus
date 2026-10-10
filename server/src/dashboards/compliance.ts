@@ -79,8 +79,9 @@ async function counts({ tx, schoolId }: SchoolScope, feeFrom: string, feeTo: str
            (SELECT count(*)::int ${enrolled} AND c.name = ${BOARD_CLASS}) AS board_students,
            (SELECT count(*)::int ${enrolled} AND c.name = ${BOARD_CLASS} AND ${noApaar}) AS board_no_apaar,
            (SELECT count(*)::int ${enrolled} AND c.name = ${BOARD_CLASS} AND ${noGuardian}) AS board_no_guardian,
-           (SELECT count(DISTINCT f.class_id)::int FROM fee_structures f
-              JOIN academic_years y ON y.school_id = f.school_id AND y.id = f.academic_year_id AND y.is_current
+           (SELECT count(DISTINCT c.id)::int ${enrolled} AND EXISTS (
+              SELECT 1 FROM fee_structures f
+               WHERE f.school_id = c.school_id AND f.class_id = c.id AND f.academic_year_id = y.id)
            ) AS classes_with_structure,
            (SELECT count(*)::int FROM concession_decisions q
              WHERE q.decision = 'approved' AND q.decided_on >= ${feeFrom}::date) AS concessions,
@@ -225,6 +226,7 @@ export async function complianceChecks(
   } else {
     hidden('cbse-loc', 'candidates', `Class ${BOARD_CLASS} candidates`)
     hidden('cbse-loc', 'apaar', 'APAAR ID for every candidate')
+    hidden('cbse-loc', 'parents', 'Parent details')
   }
   notHeld(
     'cbse-loc',

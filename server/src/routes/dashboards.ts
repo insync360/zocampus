@@ -35,7 +35,8 @@ import type { SchoolFactsCache } from '../dashboards/cache'
 import { complianceChecks } from '../dashboards/compliance'
 import { scopedStudents, staffOnRolls } from '../dashboards/directory'
 import { planReportExport, type Transaction } from '../dashboards/exports'
-import { computeSchoolFacts, type SchoolFacts } from '../dashboards/facts'
+import { computeSchoolFacts, scopedStudentFigures, type SchoolFacts } from '../dashboards/facts'
+import { schoolDay } from '../learning/common'
 import { belowThresholdReport, dataGapsReport } from '../dashboards/reports'
 import { withSchool } from '../db/school-scope'
 import { authorizeList, hideFields, permission, withSchoolFor } from '../http/permission'
@@ -128,8 +129,20 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
     const principal = await principalOf(c)
     const attendance = can(principal, 'attendance.view')
     const feeStatus = can(principal, 'finance.view') && canSeeField(principal, 'fee_dues')
-    const facts = await factsOf(c)
     const students = await readSchool(c, (s) => scopedStudents(s, scope))
+    // The office reads the school's kept figures; a teacher or a parent has only their own students' worked out
+    // (a few students by the student index), never the whole school's.
+    const facts =
+      'all' in scope
+        ? await factsOf(c)
+        : await readSchool(c, (s) =>
+            scopedStudentFigures(
+              s,
+              c.var.deps.clock,
+              students.map((x) => x.id),
+              { attendance, feeStatus },
+            ),
+          )
     const body: ApiStudentFigures = {
       today: facts.today,
       from: facts.yearStartsOn,
@@ -220,11 +233,12 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
       const { db } = c.var.deps
       const schoolId = signedIn(c).schoolId
       const run: Transaction = (fn) => withSchool(db, schoolId, fn)
-      const facts = await factsOf(c)
+      // Only the below-threshold file needs the school's figures; the others need just the school's day.
+      const today = (await run((scope) => schoolDay(scope, c.var.deps.clock))).today
       const plan = await planReportExport(run, {
         body: input,
-        today: facts.today,
-        facts: () => Promise.resolve(facts),
+        today,
+        facts: () => factsOf(c),
         showPhones: canSeeField(principal, 'guardian_phones'),
       })
       const { report, ...filters } = input
@@ -234,7 +248,7 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
           report,
           file: plan.fileName,
           rows: plan.rows,
-          asOf: facts.today,
+          asOf: today,
           ...(Object.keys(filters).length ? { filters } : {}),
         }),
       )

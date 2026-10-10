@@ -15,7 +15,7 @@ import { overviewOn } from '../attendance/office'
 import type { SchoolScope } from '../db/school-scope'
 import { learningRefs } from '../learning/common'
 import { listPlans } from '../learning/syllabus'
-import { countDirectory, directoryPage } from './directory'
+import { countDirectory, directoryPage, scopedStudents } from './directory'
 import type { SchoolFacts } from './facts'
 
 const ALL = { all: true } as const
@@ -30,11 +30,18 @@ export async function belowThresholdReport(
   options: { threshold: number; sectionId?: string; cap?: number },
 ): Promise<ApiBelowThresholdReport> {
   const cap = options.cap ?? REPORT_ROW_CAP
+  // One section: "students counted" and "the lowest" are that section's, like the rows.
+  const inSection = options.sectionId
+    ? new Set((await scopedStudents(scope, { sectionIds: [options.sectionId] })).map((s) => s.id))
+    : null
   const pctOf = new Map<string, { pct: number; days: number }>()
   let lowest: number | null = null
+  let counted = 0
   for (const [id, y] of facts.studentYear) {
+    if (inSection && !inSection.has(id)) continue
     const pct = percentOf(y.score, y.days)
     if (pct === null) continue
+    counted += 1
     if (lowest === null || pct < lowest) lowest = pct
     if (isBelowThreshold(pct, options.threshold)) pctOf.set(id, { pct, days: y.days })
   }
@@ -50,7 +57,7 @@ export async function belowThresholdReport(
     from: facts.yearStartsOn,
     threshold: options.threshold,
     rows: rows.slice(0, cap),
-    studentsCounted: facts.studentYear.size,
+    studentsCounted: counted,
     lowestPct: lowest,
     truncated: rows.length > cap,
   }

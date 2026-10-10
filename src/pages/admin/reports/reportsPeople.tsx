@@ -122,6 +122,10 @@ export function SyllabusReport() {
   const rows = every.filter((r) => (!values.class || planClass(r.sectionId) === values.class) && (!values.behind || r.gap > 10))
   const avg = (k: 'expectedPct' | 'actualPct') => (rows.length ? rows.reduce((s, r) => s + r[k], 0) / rows.length : 0)
 
+  if (fromApi && !canSeeAcademics) {
+    return <EmptyState module="aca" title="Not shown for your role" description="The school has switched Academics off for your role (Settings → Roles & permissions)." />
+  }
+
   const columns: Column<SyllabusGapRow>[] = [
     { id: 'class', header: 'Class', accessor: (r) => sectionLabel(r.sectionId), sortable: true, hideable: false, cell: (r) => <span className="font-semibold text-ink">{sectionLabel(r.sectionId)}</span> },
     { id: 'subject', header: 'Subject', accessor: (r) => getSubject(r.subjectId)?.name ?? r.subjectId, sortable: true },

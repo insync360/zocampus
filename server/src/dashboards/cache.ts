@@ -3,10 +3,12 @@
 //
 //   - Short TTL: an entry is used for at most SCHOOL_STATS_TTL_MS by the injected clock, and never across the school's
 //     day (IST) changing.
-//   - Explicit invalidation: any successful write by someone at the school through this server drops the school's
-//     entry at once (invalidateOnWrite, installed on /api/v1), so the person who marked a register or took a payment
-//     sees it on the dashboard straight away. A write through the other server, a job or a gateway webhook is seen
-//     within the TTL.
+//   - Explicit invalidation: a successful write by someone at the school to a module the figures are made of
+//     (attendance, fees, students, staff, syllabus, the calendar, the timetable, imports, setup) through this server
+//     drops the school's entry at once (invalidateOnWrite, installed on /api/v1), so the person who marked a register
+//     or took a payment sees it on the dashboard straight away. A refused or failed write, and a write to anything
+//     else (a message, a notification, a homework tick), leaves it alone. A write through the other server, a job or
+//     a gateway webhook is seen within the TTL.
 //   - A computation that was running when the entry was dropped is not stored (the generation check), so a figure
 //     read before a write can never be kept after it.
 //   - One computation per school at a time: requests that arrive while it runs wait for it.
@@ -30,6 +32,21 @@ export interface SchoolFactsCache {
   get(schoolId: string, clock: Clock, compute: () => Promise<SchoolFacts>): Promise<SchoolFacts>
   /** Drops the school's entry (a write happened). */
   invalidate(schoolId: string): void
+  /**
+   * A write is starting: whatever is being worked out now may read from before its commit, so it is not kept. The
+   * entry already kept stays (the write may yet fail).
+   */
+  writeStarted(schoolId: string): void
+  /**
+   * A write is starting: whatever is being worked out now may read from before its commit, so it is not kept. The
+   * entry already kept stays (the write may yet fail).
+   */
+  writeStarted(schoolId: string): void
+  /**
+   * A write is starting: whatever is being worked out now may read from before its commit, so it is not kept. The
+   * entry already kept stays (the write may yet fail).
+   */
+  writeStarted(schoolId: string): void
   /** Schools with an entry (for tests). */
   size(): number
 }
@@ -68,13 +85,14 @@ export function createSchoolFactsCache(ttlMs: number = SCHOOL_STATS_TTL_MS): Sch
       running.set(schoolId, { generation, promise })
       return promise
     },
+    // A school's generation is never forgotten (one number per school this server has seen): forgetting one could
+    // let a computation from before a write be stored after it.
     invalidate(schoolId) {
       entries.delete(schoolId)
       generations.set(schoolId, generationOf(schoolId) + 1)
-      if (generations.size > MAX_SCHOOLS * 4) {
-        // Only schools with nothing kept or running: their next computation starts a new count.
-        for (const id of generations.keys()) if (!entries.has(id) && !running.has(id)) generations.delete(id)
-      }
+    },
+    writeStarted(schoolId) {
+      generations.set(schoolId, generationOf(schoolId) + 1)
     },
     size: () => entries.size,
   }
@@ -83,20 +101,30 @@ export function createSchoolFactsCache(ttlMs: number = SCHOOL_STATS_TTL_MS): Sch
 const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
- * Drops the signed-in school's figures after any write that didn't fail. It runs after the handler (so after the
- * write's commit) and never answers a request itself.
+ * The modules the figures are made of. A write anywhere else (messages, notifications, homework ticks, exports,
+ * settings) changes no figure and must not cost the school its cached aggregate. A module missing from this list only
+ * means its writes show within the TTL instead of at once.
+ */
+const FEEDS_FIGURES =
+  /^\/api\/v1\/(attendance|fees|students|sections|guardians|enrolments|staff|syllabus|calendar|timetable|imports|setup)(\/|$)/
+
+/** Whether a request is a write to a module the dashboards' figures are made of. */
+export function writesFigures(method: string, path: string): boolean {
+  return !READS.has(method) && FEEDS_FIGURES.test(path)
+}
+
+/**
+ * Drops the signed-in school's figures after a write that feeds them and didn't fail. It runs around the handler (so
+ * the drop comes after the write's commit) and never answers a request itself.
  */
 export function invalidateOnWrite(cache: SchoolFactsCache): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    // Before as well: a figure computed while the write is in flight must not be kept past its commit.
-    const write = !READS.has(c.req.method)
     const schoolId = c.var.session?.schoolId
-    if (write && schoolId) cache.invalidate(schoolId)
-    try {
-      await next()
-    } finally {
-      const after = c.var.session?.schoolId ?? schoolId
-      if (write && after) cache.invalidate(after)
-    }
+    const write = Boolean(schoolId) && writesFigures(c.req.method, c.req.path)
+    // A figure being worked out while the write is in flight must not be kept past its commit.
+    if (write) cache.writeStarted(schoolId!)
+    await next()
+    // Refused or failed (4xx, 5xx): nothing was written, and what is kept stays good.
+    if (write && c.res.status < 400) cache.invalidate(schoolId!)
   }
 }

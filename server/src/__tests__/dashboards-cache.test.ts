@@ -3,7 +3,7 @@
 // when the school wrote is never kept.
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
-import { createSchoolFactsCache, invalidateOnWrite } from '../dashboards/cache'
+import { createSchoolFactsCache, invalidateOnWrite, writesFigures } from '../dashboards/cache'
 import type { SchoolFacts } from '../dashboards/facts'
 import type { AppEnv } from '../http/types'
 import { fixedClock } from '../lib/clock'
@@ -123,13 +123,16 @@ describe('invalidateOnWrite', () => {
       await next()
     })
     a.use('*', invalidateOnWrite(cache))
-    a.get('/read', (c) => c.text('ok'))
-    a.post('/write', (c) => c.text('ok'))
-    a.post('/fails', (c) => c.text('no', 500))
+    a.get('/api/v1/attendance/overview', (c) => c.text('ok'))
+    a.post('/api/v1/attendance/registers', (c) => c.text('ok', 201))
+    a.post('/api/v1/fees/counter/collect', (c) => c.text('refused', 409))
+    a.post('/api/v1/students', (c) => c.text('broken', 500))
+    a.post('/api/v1/threads/1/messages', (c) => c.text('ok', 201))
+    a.post('/api/v1/reports/exports', (c) => c.text('file'))
     return a
   }
 
-  it('drops the signed-in school’s facts after a write, and nothing on a read or for another school', async () => {
+  it('drops the school’s facts after a successful write to a module they are made of, and only then', async () => {
     const cache = createSchoolFactsCache()
     const clock = fixedClock('2026-10-05T05:30:00.000Z')
     const a = counter()
@@ -139,20 +142,57 @@ describe('invalidateOnWrite', () => {
       await cache.get('b', clock, b.compute)
     }
     const server = app(cache)
+    const post = (path: string, school?: string) =>
+      server.request(path, { method: 'POST', headers: school ? { 'x-test-school': school } : {} })
     await warm()
-    await server.request('/read', { headers: { 'x-test-school': 'a' } })
+    await server.request('/api/v1/attendance/overview', { headers: { 'x-test-school': 'a' } })
     await warm()
     expect([a.calls, b.calls]).toEqual([1, 1])
-    await server.request('/write', { method: 'POST', headers: { 'x-test-school': 'a' } })
+    // A register is submitted at school A: A's facts go, B's stay.
+    await post('/api/v1/attendance/registers', 'a')
     await warm()
     expect([a.calls, b.calls]).toEqual([2, 1])
     // No session (a sign-in, a public route): nothing to drop.
-    await server.request('/write', { method: 'POST' })
+    await post('/api/v1/attendance/registers')
+    // A refused write and a failed one changed nothing: the kept facts stay.
+    await post('/api/v1/fees/counter/collect', 'a')
+    await post('/api/v1/students', 'a')
+    // A message and an export change no figure.
+    await post('/api/v1/threads/1/messages', 'a')
+    await post('/api/v1/reports/exports', 'a')
     await warm()
     expect([a.calls, b.calls]).toEqual([2, 1])
-    // A write that failed may still have changed nothing; dropping is always safe.
-    await server.request('/fails', { method: 'POST', headers: { 'x-test-school': 'b' } })
-    await warm()
-    expect([a.calls, b.calls]).toEqual([2, 2])
+  })
+
+  it('knows which writes feed the figures', () => {
+    expect(writesFigures('POST', '/api/v1/attendance/registers')).toBe(true)
+    expect(writesFigures('PUT', '/api/v1/attendance/headcounts')).toBe(true)
+    expect(writesFigures('POST', '/api/v1/fees/counter/collect')).toBe(true)
+    expect(writesFigures('PATCH', '/api/v1/students/abc')).toBe(true)
+    expect(writesFigures('POST', '/api/v1/syllabus/plans/1/chapters/2/progress')).toBe(true)
+    expect(writesFigures('GET', '/api/v1/attendance/overview')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/homework/1/seen')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/notifications/read')).toBe(false)
+    expect(writesFigures('POST', '/api/v1/feesx')).toBe(false)
+  })
+
+  it('a computation running while a write is in flight is not kept, even if the write then fails', async () => {
+    const cache = createSchoolFactsCache()
+    const clock = fixedClock('2026-10-05T05:30:00.000Z')
+    let release!: () => void
+    const slow = cache.get(
+      'a',
+      clock,
+      () =>
+        new Promise<SchoolFacts>((resolve) => {
+          release = () => resolve(facts(1))
+        }),
+    )
+    cache.writeStarted('a')
+    release()
+    await slow
+    const c = counter()
+    await cache.get('a', clock, c.compute)
+    expect(c.calls).toBe(1)
   })
 })

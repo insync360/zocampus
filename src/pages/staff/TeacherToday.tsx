@@ -244,7 +244,7 @@ export default function TeacherToday() {
             compact
             module="stu"
             label={t('today.tile.students')}
-            value={String(studentCount)}
+            value={fromApi && getScopedSectionIds() === null ? '—' : String(studentCount)}
             sub={t('today.tile.across', { count: ownSections.length })}
             icon={false}
             onClick={() => navigate('/staff/students')}

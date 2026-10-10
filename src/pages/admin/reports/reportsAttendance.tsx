@@ -60,6 +60,10 @@ export function AttendanceRegisterReport() {
     return { label: c, value: t ? (regs.reduce((s, r) => s + (r.present ?? 0), 0) / t) * 100 : 0 }
   })
 
+  if (fromApi && !canSee) {
+    return <EmptyState module="att" title="Not shown for your role" description="The school has switched Attendance off for your role (Settings → Roles & permissions)." />
+  }
+
   const columns: Column<SchoolRegisterRow>[] = [
     { id: 'section', header: 'Section', accessor: (r) => r.label, sortable: true, hideable: false, cell: (r) => <span className="font-semibold text-ink">{r.label}</span> },
     { id: 'teacher', header: 'Class teacher', accessor: (r) => r.classTeacher, sortable: true },

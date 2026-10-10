@@ -67,7 +67,7 @@ export interface SchoolFacts {
 }
 
 /** The academic year the school's day is in (else the current one): its first day. */
-async function yearStart({ tx }: SchoolScope, today: string): Promise<string> {
+export async function yearStart({ tx }: SchoolScope, today: string): Promise<string> {
   const { rows } = await tx.execute<{ starts_on: string }>(sql`
     SELECT starts_on::text AS starts_on FROM academic_years
      ORDER BY (starts_on <= ${today}::date AND ends_on >= ${today}::date) DESC, is_current DESC, starts_on DESC
@@ -89,7 +89,11 @@ export async function studentYearAttendance(
   { tx }: SchoolScope,
   from: string,
   to: string,
+  /** Only these students (a teacher's class, a parent's children): their marks alone are read, by the student index. */
+  studentIds?: readonly string[],
 ): Promise<Map<string, YearAttendance>> {
+  if (studentIds && !studentIds.length) return new Map()
+  const only = studentIds ? sql`AND m.student_id = ANY(${sql.param([...studentIds])}::uuid[])` : sql``
   const { rows } = await tx.execute<{ student_id: string; days: number; score: string }>(sql`
     SELECT d.student_id, count(*)::int AS days,
            sum(CASE d.status WHEN 'present' THEN 1 WHEN 'late' THEN 1 WHEN 'halfday' THEN 0.5 ELSE 0 END) AS score
@@ -97,11 +101,35 @@ export async function studentYearAttendance(
         SELECT DISTINCT ON (m.student_id, r.register_date) m.student_id, m.status
           FROM attendance_registers r
           JOIN attendance_marks m ON m.school_id = r.school_id AND m.register_id = r.id
-         WHERE r.register_date BETWEEN ${from}::date AND ${to}::date
+         WHERE r.register_date BETWEEN ${from}::date AND ${to}::date ${only}
          ORDER BY m.student_id, r.register_date, r.period DESC NULLS LAST
       ) d
      GROUP BY d.student_id`)
   return new Map(rows.map((r) => [r.student_id, { days: r.days, score: Number(r.score) }]))
+}
+
+/**
+ * The figures of a few students (a teacher's class, a parent's children), read for them alone: no whole-school
+ * aggregate is worked out or cached for a scoped caller. The same statements and rules as computeSchoolFacts.
+ */
+export async function scopedStudentFigures(
+  scope: SchoolScope,
+  clock: Clock,
+  studentIds: readonly string[],
+  want: { attendance: boolean; feeStatus: boolean },
+): Promise<Pick<SchoolFacts, 'today' | 'yearStartsOn' | 'studentYear' | 'feeStatus'>> {
+  const day = await schoolDay(scope, clock)
+  const yearStartsOn = await yearStart(scope, day.today)
+  const studentYear = want.attendance
+    ? await studentYearAttendance(scope, yearStartsOn, day.today, studentIds)
+    : new Map<string, YearAttendance>()
+  const feeStatus = new Map<string, FeeStatus>()
+  const year = want.feeStatus && studentIds.length ? await feeYear(scope) : null
+  if (year) {
+    const dues = await schoolDues(scope, year.id, clock.todayIST(), { studentIds })
+    for (const r of dues.rows) feeStatus.set(r.account.studentId, feeStatusOf(r.dues))
+  }
+  return { today: day.today, yearStartsOn, studentYear, feeStatus }
 }
 
 /** Each staff member's recorded days and score this year (one row per person per day in staff_attendance). */

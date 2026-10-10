@@ -16,7 +16,7 @@ import {
 import { csvRow } from '@shared/fee-reports'
 import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
-import { countDirectory, directoryPage } from './directory'
+import { directoryIds, directoryPage } from './directory'
 import type { SchoolFacts } from './facts'
 import { attendanceRegisterRows, belowThresholdReport, syllabusPacingRows } from './reports'
 
@@ -181,7 +181,10 @@ export async function planReportExport(run: Transaction, input: ReportExportInpu
     }
     case 'data-gaps': {
       const filter = { scope: ALL, missingApaar: true, className: body.className }
-      const count = await run((scope) => countDirectory(scope, filter))
+      // The students are listed once (ids only, in the file's order), so a record changed while the file is written
+      // can't shift the pages; the totals row counts the rows actually written.
+      const ids = await run((scope) => directoryIds(scope, filter, REPORT_EXPORT_MAX_ROWS + 1))
+      const count = ids.length
       const showPhones = input.showPhones
       async function* pages(): AsyncGenerator<string> {
         yield BOM +
@@ -194,10 +197,13 @@ export async function planReportExport(run: Transaction, input: ReportExportInpu
             'Parent',
             ...(showPhones ? ['Parent phone'] : []),
           ])
-        for (let offset = 0; offset < count; offset += REPORT_EXPORT_PAGE) {
+        let written = 0
+        for (let at = 0; at < ids.length; at += REPORT_EXPORT_PAGE) {
+          const chunk = ids.slice(at, at + REPORT_EXPORT_PAGE)
           // Each page in its own short transaction, written before the next is read.
-          const page = await run((scope) => directoryPage(scope, filter, REPORT_EXPORT_PAGE, offset))
-          if (!page.length) break
+          const page = await run((scope) => directoryPage(scope, { ...filter, studentIds: chunk }, chunk.length))
+          written += page.length
+          if (!page.length) continue
           yield page
             .map((s) =>
               csvRow([
@@ -212,7 +218,7 @@ export async function planReportExport(run: Transaction, input: ReportExportInpu
             )
             .join('')
         }
-        yield csvRow(['Total', `${count} ${count === 1 ? 'student' : 'students'} without an APAAR ID`])
+        yield csvRow(['Total', `${written} ${written === 1 ? 'student' : 'students'} without an APAAR ID`])
       }
       return plan(count, pages())
     }

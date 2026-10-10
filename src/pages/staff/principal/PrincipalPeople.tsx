@@ -375,6 +375,8 @@ function StaffTab() {
   const unmarked = getAttentionAlerts().find((a) => a.kind === 'unmarked-registers')
   const leaves = getAllLeaveRequests()
   const pending = leaves.filter((l) => l.status === 'pending').length
+  // A principal the school has taken Attendance from sees "Not shown for your role", not "0 of 0 marked".
+  const attendanceHidden = getSchoolFigures().attendance.state === 'hidden'
   // Staff leave arrives with HR (Prompt 28): a real school has no requests or balances on School OS yet.
   const realSchool = useIsRealSchool()
 
@@ -541,9 +543,15 @@ function StaffTab() {
   return (
     <div className="flex flex-col gap-5">
       <p className="flex flex-wrap items-center gap-2 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="registers-note">
-        <StatusDot variant={unmarked ? 'warn' : 'good'} />
-        {t('people.registersNote', { marked, total: registers.length })}
-        {unmarked && <span>{t('people.alertLine', alertText(unmarked, t))}</span>}
+        {attendanceHidden ? (
+          t('fees.notShown')
+        ) : (
+          <>
+            <StatusDot variant={unmarked ? 'warn' : 'good'} />
+            {t('people.registersNote', { marked, total: registers.length })}
+            {unmarked && <span>{t('people.alertLine', alertText(unmarked, t))}</span>}
+          </>
+        )}
       </p>
 
       <DataTable

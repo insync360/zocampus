@@ -79,7 +79,7 @@ export function OverviewTab({ member, onOpenTab }: { member: Staff; onOpenTab: (
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTileLight module="hr" label="Attendance" value={isNew ? '—' : `${member.attendancePct}%`} sub={isNew ? 'No check-ins yet' : 'Last 60 school days'} onClick={() => onOpenTab('attendance')} />
+        <StatTileLight module="hr" label="Attendance" value={isNew || member.attendanceDays === 0 ? '—' : `${member.attendancePct}%`} sub={isNew || member.attendanceDays === 0 ? 'No check-ins yet' : member.attendanceDays === undefined ? 'Last 60 school days' : 'This year'} onClick={() => onOpenTab('attendance')} />
         <StatTileLight
           module="aca"
           label="Periods a week"

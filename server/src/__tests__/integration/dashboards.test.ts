@@ -537,6 +537,40 @@ describe('who sees what', { timeout: 60_000 }, () => {
     expect(Object.keys(counsellor.students[0]!).sort()).toEqual(['admissionNo', 'studentId'])
   })
 
+  it('a teacher with no class of her own gets nobody (an empty scope is never "everyone")', async () => {
+    await q(`UPDATE sections SET class_teacher_id = NULL WHERE id = $1`, [p.sections.own])
+    sessions.delete('teacher')
+    try {
+      const none = await ok<ApiStudentFigures>('teacher', '/dashboard/students')
+      expect(none.students).toEqual([])
+    } finally {
+      await q(`UPDATE sections SET class_teacher_id = $2 WHERE id = $1`, [p.sections.own, p.staffIds.teacher])
+      sessions.delete('teacher')
+    }
+    expect((await ok<ApiStudentFigures>('teacher', '/dashboard/students')).students).toHaveLength(2)
+  })
+
+  it('a scoped caller’s figures, read for their own students alone, are the office’s figures for those students', async () => {
+    pastTheCache()
+    const teacher = await ok<ApiStudentFigures>('teacher', '/dashboard/students')
+    const office = await ok<ApiStudentFigures>('admin', '/dashboard/students')
+    const officeOf = new Map(office.students.map((s) => [s.studentId, s]))
+    expect(teacher.students).toHaveLength(2)
+    for (const s of teacher.students) {
+      expect([s.attendancePct, s.attendanceDays]).toEqual([
+        officeOf.get(s.studentId)!.attendancePct,
+        officeOf.get(s.studentId)!.attendanceDays,
+      ])
+    }
+    expect([teacher.today, teacher.from]).toEqual([office.today, office.from])
+    // A parent sees their child's fee status too: the account's own.
+    const parent = await p.asParent()
+    const mine = (await parent.get<ApiStudentFigures>('/api/v1/dashboard/students')).body
+    expect(mine.shows).toEqual({ attendance: true, feeStatus: true })
+    expect(mine.students[0]!.feeStatus).toBe(officeOf.get(mine.students[0]!.studentId)!.feeStatus)
+    expect(mine.students[0]!.attendancePct).toBe(officeOf.get(mine.students[0]!.studentId)!.attendancePct)
+  })
+
   it('guardian phones follow the field rule in the reports and their exports', async () => {
     let report = await ok<ApiBelowThresholdReport>('principal', '/reports/below-threshold')
     expect(report.rows[0]!.guardianPhone).toMatch(/^\+91/)
