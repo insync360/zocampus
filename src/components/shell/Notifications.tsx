@@ -20,6 +20,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { NAV } from './nav'
 
+const LEAVE_TYPE_CODES = ['CL', 'SL', 'EL', 'LOP']
+
 const DESTINATIONS: Record<NotificationItem['kind'], string[]> = {
   announcement: ['/parent/inbox', '/admin/communication'],
   approval: ['/staff/people', '/admin/staff'],
@@ -59,7 +61,8 @@ export function Notifications({ role }: { role: AppRole }) {
     const { leaveType, date, ...rest } = n.titleVars ?? {}
     return t(n.titleKey, {
       ...rest,
-      ...(leaveType ? { type: m(`leaveType.${leaveType}` as 'leaveType.CL') } : {}),
+      // A leave type the app names is written in the reader's language; another school's own code keeps the server's name.
+      ...(leaveType && LEAVE_TYPE_CODES.includes(leaveType) ? { type: m(`leaveType.${leaveType}` as 'leaveType.CL') } : {}),
       // A date value is an ISO day, written in the reader's language ("10 Sep").
       ...(date ? { date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDayMonth(parseISODate(date), lang) : date } : {}),
     })

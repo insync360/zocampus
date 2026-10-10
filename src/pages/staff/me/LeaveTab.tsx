@@ -1,10 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { CalendarPlus } from 'lucide-react'
+import { cancelLeaveProblem } from '@shared/hr'
 import { formatDate, parseISODate } from '@/lib/format'
 import { useT } from '@/i18n'
-import { getLeaveBalance, getStaffLeaveRequests, TODAY_ISO, TOMORROW_ISO, type LeaveRequest, type LeaveType } from '@/mock'
-import { useDataStore } from '@/store'
-import { DataTable, EmptyState, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
+import { newIdempotencyKey } from '@/lib/api'
+import { getLeaveBalance, getLeaveTypeOptions, getStaffLeaveRequests, hrToday, type LeaveRequest, type LeaveType } from '@/mock'
+import { addDays } from '@/mock/data/util'
+import { useHrActions } from '@/data/hr/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { ConfirmDialog, DataTable, EmptyState, SidePanel, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,24 +17,45 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { dateRange, daysText, leaveDays, REQUEST_STATUS } from './leave'
 
-type Balance = ReturnType<typeof getLeaveBalance>
+type TypeOption = ReturnType<typeof getLeaveTypeOptions>[number]
 
-/** Leave type names by code; the codes (CL, SL, EL) stay as they are in every language. */
-const LEAVE_NAME = { CL: 'leaveType.CL', SL: 'leaveType.SL', EL: 'leaveType.EL' } as const satisfies Record<LeaveType, string>
+/** Leave type names by code; the codes (CL, SL, EL, LOP) stay as they are in every language. */
+const LEAVE_NAME = { CL: 'leaveType.CL', SL: 'leaveType.SL', EL: 'leaveType.EL', LOP: 'leaveType.LOP' } as const satisfies Record<LeaveType, string>
 
 /** Balance tiles, "Apply leave" and the requests table. New requests go to the principal (pending). */
 export function LeaveTab({ staffId }: { staffId: string }) {
   const t = useT('me')
   const c = useT('common')
+  const { cancelLeaveRequest } = useHrActions()
   const balance = getLeaveBalance(staffId)
+  const options = getLeaveTypeOptions(staffId)
   const requests = getStaffLeaveRequests(staffId)
+  const today = hrToday()
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
+  const [cancelling, setCancelling] = useState<LeaveRequest | null>(null)
+  const [busy, setBusy] = useState(false)
   const openPanel = () => {
     setRun((n) => n + 1)
     setOpen(true)
   }
   const pendingDays = (type: LeaveType) => requests.filter((r) => r.type === type && r.status === 'pending').reduce((d, r) => d + leaveDays(r), 0)
+  /** A code the app names is written in the reader's language; a school's own type keeps the name the school gave it. */
+  const typeName = (type: LeaveType, fallback: string) => (LEAVE_NAME[type] ? t(LEAVE_NAME[type]) : fallback)
+  // The applicant withdraws a pending request, or an approved one that hasn't started (shared/hr.ts).
+  const canCancel = (r: LeaveRequest) => cancelLeaveProblem({ status: r.status, from: r.from, staffId }, { staffId, mayDecide: false }, today) === null
+
+  async function cancel(r: LeaveRequest) {
+    setBusy(true)
+    try {
+      await cancelLeaveRequest(r.id)
+      toast.success(t('leave.cancelled'), { description: `${r.type} · ${dateRange(r.from, r.to)}` })
+    } catch (error) {
+      toast.error(t('leave.cancelFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const columns: Column<LeaveRequest>[] = [
     { id: 'type', header: t('col.type'), width: '80px', sortable: true, accessor: (r) => r.type, cell: (r) => <span className="font-semibold text-ink">{r.type}</span> },
@@ -65,19 +90,32 @@ export function LeaveTab({ staffId }: { staffId: string }) {
         </StatusPill>
       ),
     },
+    {
+      id: 'actions',
+      header: t('leave.col.actions'),
+      width: '100px',
+      align: 'right',
+      hideable: false,
+      cell: (r) =>
+        canCancel(r) ? (
+          <Button size="sm" variant="ghost" disabled={busy} aria-label={t('leave.cancel.aria', { type: r.type, range: dateRange(r.from, r.to) })} onClick={() => setCancelling(r)}>
+            {t('leave.cancel')}
+          </Button>
+        ) : null,
+    },
   ]
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid items-end gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
-        {balance.map((b) => {
+        {balance.slice(0, 3).map((b) => {
           const pending = pendingDays(b.type)
           return (
             <StatTileLight
               key={b.type}
               module="hr"
               icon={false}
-              label={t('leave.tile', { name: t(LEAVE_NAME[b.type]), type: b.type })}
+              label={t('leave.tile', { name: typeName(b.type, b.name), type: b.type })}
               value={`${b.left}/${b.total}`}
               sub={pending ? t('leave.waiting', { days: daysText(pending) }) : t('leave.daysLeft')}
             />
@@ -101,44 +139,81 @@ export function LeaveTab({ staffId }: { staffId: string }) {
         }
       />
 
-      <StaffLeavePanel key={run} open={open} onOpenChange={setOpen} staffId={staffId} balance={balance} />
+      <StaffLeavePanel key={run} open={open} onOpenChange={setOpen} staffId={staffId} options={options} today={today} waiting={pendingDays} typeName={typeName} />
+      <ConfirmDialog
+        open={Boolean(cancelling)}
+        onOpenChange={(o) => !o && setCancelling(null)}
+        title={t('leave.cancel.title')}
+        description={cancelling ? t('leave.cancel.desc', { type: cancelling.type, range: dateRange(cancelling.from, cancelling.to), days: daysText(leaveDays(cancelling)) }) : undefined}
+        confirmLabel={t('leave.cancel.confirm')}
+        cancelLabel={t('leave.cancel.keep')}
+        tone="destructive"
+        onConfirm={() => {
+          if (cancelling) void cancel(cancelling)
+        }}
+      />
     </div>
   )
 }
 
-function StaffLeavePanel({ open, onOpenChange, staffId, balance }: { open: boolean; onOpenChange: (o: boolean) => void; staffId: string; balance: Balance }) {
+interface PanelProps {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  staffId: string
+  options: TypeOption[]
+  today: string
+  /** Days of a type already waiting for approval: they are held, so a new request can't take them too. */
+  waiting: (type: LeaveType) => number
+  typeName: (type: LeaveType, fallback: string) => string
+}
+
+function StaffLeavePanel({ open, onOpenChange, staffId, options, today, waiting, typeName }: PanelProps) {
   const t = useT('me')
   const c = useT('common')
-  const addLeaveRequest = useDataStore((s) => s.addLeaveRequest)
-  const [type, setType] = useState<LeaveType>('CL')
-  const [from, setFrom] = useState(TOMORROW_ISO)
-  const [to, setTo] = useState(TOMORROW_ISO)
+  const { addLeaveRequest } = useHrActions()
+  const tomorrow = addDays(today, 1)
+  const [type, setType] = useState<LeaveType>(options[0]?.type ?? 'CL')
+  const [from, setFrom] = useState(tomorrow)
+  const [to, setTo] = useState(tomorrow)
   const [halfDay, setHalfDay] = useState(false)
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
+  const [saving, setSaving] = useState(false)
+  // One key per opening of the form: a resend of the same request is made once.
+  const [key] = useState(newIdempotencyKey)
 
   const end = halfDay ? from : to
-  const days = from && end ? leaveDays({ from, to: end, halfDay }) : 0
-  const left = balance.find((b) => b.type === type)?.left ?? 0
+  const days = from && end && end >= from ? leaveDays({ from, to: end, halfDay }) : 0
+  const chosen = options.find((b) => b.type === type)
+  // Leave without pay has no balance (null); every other type has what is left, less what is already asked for.
+  const left = chosen?.left == null ? null : chosen.left - waiting(type)
   const dateError = !from || !end
     ? t('leave.err.dates')
-    : from < TODAY_ISO
+    : from < today
       ? t('leave.err.past')
       : end < from
         ? t('leave.err.order')
         : days === 0
           ? t('leave.err.working')
-          : days > left
-            ? t('leave.err.balance', { left, type })
+          : left !== null && days > left
+            ? t('leave.err.balance', { left: Math.max(0, left), type })
             : undefined
   const reasonError = tried && !reason.trim() ? t('leave.err.reason') : undefined
 
-  function submit() {
+  async function submit() {
     setTried(true)
-    if (dateError || !reason.trim()) return
-    addLeaveRequest({ staffId, type, from, to: end, reason: reason.trim(), ...(halfDay ? { halfDay: true } : {}) })
-    onOpenChange(false)
-    toast.success(t('leave.toast'), { description: t('leave.toastDesc', { type, range: dateRange(from, end), days: daysText(days) }) })
+    if (dateError || !reason.trim() || saving) return
+    setSaving(true)
+    try {
+      const created = await addLeaveRequest({ staffId, type, from, to: end, reason: reason.trim(), ...(halfDay ? { halfDay: true } : {}), key })
+      onOpenChange(false)
+      toast.success(t('leave.toast'), { description: t('leave.toastDesc', { type, range: dateRange(from, end), days: daysText(leaveDays(created)) }) })
+    } catch (error) {
+      // The server's refusal (an overlapping request, not enough balance) in its own words; the panel stays open.
+      toast.error(t('leave.failed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -152,7 +227,9 @@ function StaffLeavePanel({ open, onOpenChange, staffId, balance }: { open: boole
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={submit}>{t('leave.apply')}</Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {t('leave.apply')}
+          </Button>
         </>
       }
     >
@@ -163,9 +240,11 @@ function StaffLeavePanel({ open, onOpenChange, staffId, balance }: { open: boole
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {balance.map((b) => (
+              {options.map((b) => (
                 <SelectItem key={b.type} value={b.type}>
-                  {t('leave.option', { name: t(LEAVE_NAME[b.type]), type: b.type, left: b.left })}
+                  {b.left === null
+                    ? t('leave.optionUnpaid', { name: typeName(b.type, b.name), type: b.type })
+                    : t('leave.option', { name: typeName(b.type, b.name), type: b.type, left: b.left })}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -187,7 +266,7 @@ function StaffLeavePanel({ open, onOpenChange, staffId, balance }: { open: boole
             <Input
               id="leave-from"
               type="date"
-              min={TODAY_ISO}
+              min={today}
               value={from}
               onChange={(e) => {
                 setFrom(e.target.value)
@@ -196,7 +275,7 @@ function StaffLeavePanel({ open, onOpenChange, staffId, balance }: { open: boole
             />
           </Field>
           <Field label={t('leave.to')} htmlFor="leave-to">
-            <Input id="leave-to" type="date" min={from || TODAY_ISO} value={end} disabled={halfDay} onChange={(e) => setTo(e.target.value)} />
+            <Input id="leave-to" type="date" min={from || today} value={end} disabled={halfDay} onChange={(e) => setTo(e.target.value)} />
           </Field>
         </div>
         {dateError ? (
@@ -204,7 +283,11 @@ function StaffLeavePanel({ open, onOpenChange, staffId, balance }: { open: boole
             {dateError}
           </p>
         ) : (
-          <p className="-mt-3 text-xs text-ink3">{t('leave.summary', { days: daysText(days), range: dateRange(from, end), left: left - days, type })}</p>
+          <p className="-mt-3 text-xs text-ink3">
+            {left === null
+              ? t('leave.summaryUnpaid', { days: daysText(days), range: dateRange(from, end) })
+              : t('leave.summary', { days: daysText(days), range: dateRange(from, end), left: left - days, type })}
+          </p>
         )}
 
         <Field label={c('reason')} htmlFor="leave-reason" error={reasonError}>

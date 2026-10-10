@@ -27,6 +27,9 @@ import { readAccount } from '../../fees/accounts'
 import { feeYear } from '../../fees/setup'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { loadFeesFixture } from './leak/fees-fixture'
+import { balancesFor } from '../../hr/balances'
+import { currentHrStaff, hrStaffById, leaveTypesOf, yearContaining } from '../../hr/common'
+import { staffOnFullDayLeave } from '../../hr/leave'
 
 let db: TestDatabase
 const app = () => createDatabase(db.appPool)
@@ -60,6 +63,14 @@ const AARAMBH_COUNTS = {
   attendance_corrections: 4,
   student_leave_requests: 3,
   staff_attendance: 2196,
+  // Staff leave and claims (Prompt 28): four leave types; the mock's seven requests (four approved, five working
+  // days between them) and eight claims; the balance ledger: a grant per person and type (36 × 3), the approved
+  // requests' four debits, and an opening adjustment wherever the mock's balance isn't the whole quota.
+  leave_types: 4,
+  staff_leave_requests: 7,
+  staff_leave_days: 5,
+  leave_balance_entries: 200,
+  staff_claims: 8,
   // Fees (Prompt 16): Classes 1–10 this year and last (4 heads, 3 terms each), six routes and 77 riders, two one-time
   // heads, five concession rules, an account per student; the ledger holds 3 charges each, the sibling discount for
   // 4 younger children and 3 merit scholarships (3 instalments each), and the mock's 335 payments.
@@ -77,7 +88,7 @@ const AARAMBH_COUNTS = {
 async function tableCounts(schoolId: string) {
   const { rows } = await db.pool.query(
     `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
-       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','fee_structures','fee_heads','instalments','route_fees','student_routes','one_time_heads','concession_rules','fee_accounts','ledger_entries','audit_log']) AS t`,
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','leave_types','staff_leave_requests','staff_leave_days','leave_balance_entries','staff_claims','fee_structures','fee_heads','instalments','route_fees','student_routes','one_time_heads','concession_rules','fee_accounts','ledger_entries','audit_log']) AS t`,
     [schoolId],
   )
   return Object.fromEntries(rows.map((r) => [r.t, r.n]))
@@ -241,6 +252,74 @@ describe('db:seed', () => {
         SELECT a.status, to_char(a.check_in, 'HH24:MI') AS check_in, a.source FROM staff_attendance a
           JOIN staff st ON st.id = a.staff_id WHERE st.name = 'Priya Sharma' AND a.attendance_date = '2026-09-10'`)
       expect(priya.rows).toEqual([{ status: 'present', check_in: '08:21', source: 'app' }])
+    })
+  })
+
+  it("carries staff leave and claims (Prompt 28): the mock's balances as a ledger, its requests and its claims", async () => {
+    const schoolId = schoolIdFor('aarambh')
+    await withSchool(app(), schoolId, async (scope) => {
+      const year = (await yearContaining(scope, '2026-09-10'))!
+      const types = await leaveTypesOf(scope)
+      expect(types.map((t) => [t.code, t.quotaHalfDays])).toEqual([
+        ['CL', 24],
+        ['SL', 20],
+        ['EL', 30],
+        ['LOP', null],
+      ])
+      const priya = (await hrStaffById(scope, seedId('aarambh', 'staff:stf-priya')))!
+      // The mock's Priya: CL 8 of 12, SL 10 of 10, EL 11 of 15, with nothing waiting.
+      const balances = await balancesFor(scope, year, types, [priya])
+      expect(balances.map((b) => [b.typeCode, b.availableHalfDays, b.entitledHalfDays, b.pendingHalfDays])).toEqual([
+        ['CL', 16, 24, 0],
+        ['SL', 20, 20, 0],
+        ['EL', 22, 30, 0],
+      ])
+      // Her two approved casual leaves are debits; the rest of what she had used came before School OS.
+      const { rows: entries } = await scope.tx.execute<{ kind: string; half_days: number }>(sql`
+        SELECT e.kind, e.half_days FROM leave_balance_entries e JOIN leave_types t ON t.id = e.leave_type_id
+         WHERE e.staff_id = ${priya.id} AND t.code = 'CL' ORDER BY e.kind, e.half_days`)
+      expect(entries.map((e) => [e.kind, Number(e.half_days)])).toEqual([
+        ['adjustment', -4],
+        ['grant', 24],
+        ['leave', -2],
+        ['leave', -2],
+      ])
+      // Every staff member's balance is what the mock says is left: never negative, never above the quota.
+      const everyone = await balancesFor(scope, year, types, await currentHrStaff(scope))
+      expect(everyone).toHaveLength(36 * 3)
+      expect(everyone.every((b) => b.availableHalfDays >= 0 && b.availableHalfDays <= b.entitledHalfDays)).toBe(true)
+      const { rows: requests } = await scope.tx.execute<{ name: string; code: string; days: number }>(sql`
+        SELECT st.name, t.code, r.half_days AS days FROM staff_leave_requests r
+          JOIN staff st ON st.id = r.staff_id JOIN leave_types t ON t.id = r.leave_type_id
+         WHERE r.status = 'pending' ORDER BY r.from_date`)
+      expect(requests.map((r) => [r.name, r.code, Number(r.days)])).toEqual([
+        ['Ravi Kumar', 'SL', 2],
+        ['Anitha Rao', 'CL', 4],
+      ])
+      // Sanjay is on approved leave on the demo's day: the timetable's cover list and staff attendance read it.
+      expect(await staffOnFullDayLeave(scope, '2026-09-10')).toEqual([seedId('aarambh', 'staff:stf-sanjay')])
+      const { rows: claims } = await scope.tx.execute<{
+        claim_no: number
+        status: string
+        amount_paise: string
+        payout: string | null
+      }>(sql`SELECT claim_no, status, amount_paise, payout FROM staff_claims ORDER BY claim_no`)
+      expect(claims.map((c) => [Number(c.claim_no), c.status, Number(c.amount_paise), c.payout])).toEqual([
+        [19, 'rejected', 240_000, null],
+        [30, 'paid', 54_000, 'payroll'],
+        [31, 'paid', 64_000, 'payroll'],
+        [32, 'approved', 230_000, null],
+        [33, 'submitted', 96_000, null],
+        [34, 'submitted', 185_000, null],
+        [35, 'submitted', 149_900, null],
+        [36, 'approved', 125_000, null],
+      ])
+      // A bill's key is inside the school's own claims prefix.
+      const { rows: keys } = await scope.tx.execute<{ receipt_key: string }>(
+        sql`SELECT receipt_key FROM staff_claims WHERE receipt_key IS NOT NULL`,
+      )
+      expect(keys.length).toBe(7)
+      expect(keys.every((k) => k.receipt_key.startsWith(`schools/${schoolId}/claims/`))).toBe(true)
     })
   })
 

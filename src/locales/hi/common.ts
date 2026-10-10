@@ -43,6 +43,7 @@ const hi: Translation<typeof en> = {
   'status.approved': 'स्वीकृत',
   'status.declined': 'अस्वीकृत',
   'status.rejected': 'नामंज़ूर',
+  'status.cancelled': 'रद्द',
   'status.resolved': 'हल हो गया',
   'status.inProgress': 'प्रगति पर',
   'status.open': 'खुला',

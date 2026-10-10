@@ -1,19 +1,14 @@
 import type { StatusKey } from '@/lib/design'
 import { formatDate, parseISODate } from '@/lib/format'
 import { translate } from '@/i18n'
-import type { LeaveRequest } from '@/mock'
+import { leaveDaysOf, type LeaveRequest } from '@/mock'
 
-/** Working days (Monday–Saturday) from `from` to `to`, inclusive. A half day counts 0.5. */
-export function leaveDays({ from, to, halfDay }: { from: string; to: string; halfDay?: boolean }): number {
-  if (halfDay) return 0.5
-  let n = 0
-  const d = parseISODate(from)
-  const end = parseISODate(to)
-  while (d <= end) {
-    if (d.getDay() !== 0) n += 1
-    d.setDate(d.getDate() + 1)
-  }
-  return n
+/**
+ * Working days a request takes: weekly offs and the school's holidays left out, a half day 0.5. One rule everywhere
+ * (leaveDaysOf): a request the API holds carries the server's count; a preview is counted on the school's calendar.
+ */
+export function leaveDays(request: { from: string; to: string; halfDay?: boolean; days?: number }): number {
+  return leaveDaysOf(request)
 }
 
 /** "Half day", "1 day", "3 days" in the active language (English in the console). */
@@ -42,5 +37,11 @@ export const REQUEST_STATUS: Record<LeaveRequest['status'], { label: string; var
       return translate('common', 'status.rejected')
     },
     variant: 'bad',
+  },
+  cancelled: {
+    get label() {
+      return translate('common', 'status.cancelled')
+    },
+    variant: 'neutral',
   },
 }

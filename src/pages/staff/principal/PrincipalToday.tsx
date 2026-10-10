@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
+import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
@@ -42,6 +43,8 @@ function PrincipalToday() {
   useLiveData()
   // Prompt 24: the syllabus plans behind the behind / stale alerts, without holding up the page.
   useSyllabusPlansLoader()
+  // Prompt 28: staff leave requests, balances and claims waiting for the principal, without holding up the page.
+  useHrOfficeStatus()
   const t = useT('principal')
   const tc = useT('common')
   const navigate = useNavigate()

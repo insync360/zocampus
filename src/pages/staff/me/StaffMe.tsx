@@ -6,6 +6,8 @@ import { Avatar, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabPar
 import PlaceholderPage from '@/pages/PlaceholderPage'
 import { LoadGate } from '@/data/LoadGate'
 import { useMyTimetableLoader } from '@/data/timetable/loaders'
+import { combineLoaders } from '@/data/loader'
+import { useMyHrLoader } from '@/data/hr/loaders'
 import { ClaimsTab } from './ClaimsTab'
 import { LeaveTab } from './LeaveTab'
 import { MyTimetable } from './MyTimetable'
@@ -19,8 +21,10 @@ export default function StaffMe() {
   const role = useSession((s) => s.currentRole)
   // A teacher's week comes from the API in a real session (whether to show the Timetable tab depends on it).
   const timetable = useMyTimetableLoader()
+  // Prompt 28: their own leave (balances, requests, the calendar days are counted on) and claims.
+  const hr = useMyHrLoader()
   return role === 'teacher' || role === 'staff' ? (
-    <LoadGate loader={timetable}>
+    <LoadGate loader={combineLoaders(timetable, hr)}>
       <MePage />
     </LoadGate>
   ) : (

@@ -56,6 +56,7 @@ const kn: Translation<typeof en> = {
   'waiting.claimApproved': 'ಕ್ಲೇಮ್ ಅನುಮೋದಿಸಲಾಗಿದೆ',
   'waiting.claimApprovedDesc': '{who} · {amount} · ಮುಂದಿನ ಸಂಬಳದೊಂದಿಗೆ ಪಾವತಿ',
   'waiting.claimRejected': 'ಕ್ಲೇಮ್ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
+  'waiting.notSaved': 'ಉಳಿಸಲಾಗಿಲ್ಲ',
   'claimType.Travel': 'ಪ್ರಯಾಣ',
   'claimType.Other': 'ಇತರೆ',
   'waiting.marks.detail': 'ಮಾಡರೇಶನ್‌ಗೆ ಕಳುಹಿಸಲಾಗಿದೆ',

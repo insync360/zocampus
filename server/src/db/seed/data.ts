@@ -571,6 +571,66 @@ export const seedDataSchema = z.object({
       ),
     })
     .optional(),
+  // Staff leave and claims (Prompt 28). The school's leave types (half days: a full day is 2); each person's days left
+  // today per type (the loader turns them into ledger entries: the year's grant, the seeded approved requests' debits
+  // and one "taken before School OS" adjustment); leave requests (keys such as "lv-1"; a decided one names who
+  // decided); reimbursement claims by their number ("CLM-0036" is 36), in rupees.
+  leaveTypes: z
+    .array(
+      z.object({
+        code: z.string().regex(/^[A-Z]{2,5}$/),
+        name: z.string().min(1).max(60),
+        paid: z.boolean(),
+        quotaHalfDays: z.number().int().min(1).max(730).optional(),
+        carryForwardMaxHalfDays: z.number().int().min(0).max(730),
+        sortOrder: z.number().int().min(0).max(99),
+      }),
+    )
+    .default([]),
+  staffLeaveBalances: z
+    .array(z.object({ staffKey: key, typeCode: z.string(), leftHalfDays: z.number().int().min(0).max(730) }))
+    .default([]),
+  staffLeaveRequests: z
+    .array(
+      z.object({
+        key,
+        staffKey: key,
+        typeCode: z.string(),
+        // Not from/to: see studentLeaves.
+        firstDay: isoDate,
+        lastDay: isoDate,
+        halfDay: z.boolean().optional(),
+        reason: z.string().min(1).max(500),
+        status: z.enum(['pending', 'approved', 'rejected']),
+        appliedOn: isoDate,
+        decidedByKey: key.optional(),
+      }),
+    )
+    .default([]),
+  staffClaims: z
+    .array(
+      z.object({
+        number: z.number().int().min(1).max(999_999),
+        staffKey: key,
+        type: z.enum(['travel', 'other']),
+        amount: rupees,
+        expenseDate: isoDate,
+        description: z.string().min(1).max(300),
+        receiptName: z.string().min(1).max(120).optional(),
+        status: z.enum(['submitted', 'approved', 'rejected', 'paid']),
+        submittedOn: isoDate,
+        note: z.string().min(1).max(200).optional(),
+        decidedByKey: key.optional(),
+        payout: z.enum(['payroll', 'separate']).optional(),
+        payrollMonth: z
+          .string()
+          .regex(/^\d{4}-\d{2}$/)
+          .optional(),
+        paidOn: isoDate.optional(),
+        paidByKey: key.optional(),
+      }),
+    )
+    .default([]),
 })
 
 /** A seed file as written (the student-file, timetable and attendance arrays may be left out). */

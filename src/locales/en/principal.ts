@@ -56,6 +56,7 @@ export default {
   'waiting.claimApproved': 'Claim approved',
   'waiting.claimApprovedDesc': '{who} · {amount} · paid with the next salary',
   'waiting.claimRejected': 'Claim rejected',
+  'waiting.notSaved': 'Not saved',
   'claimType.Travel': 'Travel',
   'claimType.Other': 'Other',
   'waiting.marks.detail': 'Sent for moderation',

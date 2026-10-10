@@ -204,7 +204,8 @@ export interface AssignResult {
 
 /**
  * Assigns a substitute to one lesson on one date (replacing an earlier one). The substitute must be a teacher who is
- * free then: not teaching that period, not already covering it, and not away that day (being covered themselves).
+ * free then: not teaching that period, not already covering it, and not away that day (being covered themselves, or
+ * on approved leave for the whole day: Prompt 28).
  */
 export async function assignSubstitute(
   scope: SchoolScope,
@@ -251,6 +252,12 @@ export async function assignSubstitute(
   if (why === 'absent_covers') {
     throw new AppError('conflict', 'This lesson’s teacher is covering another class that day. Remove that cover first.')
   }
+
+  // Prompt 28: a teacher on approved leave for the whole day can't cover (half a day's leave still can).
+  const { rows: onLeave } = await tx.execute(sql`
+    SELECT 1 FROM staff_leave_days
+     WHERE staff_id = ${body.substituteId} AND leave_date = ${body.date}::date AND half_days = 2`)
+  if (onLeave.length) throw new AppError('conflict', 'That teacher is on approved leave that day.')
 
   const { rows: existing } = await tx.execute<{ id: string; substitute_id: string }>(sql`
     SELECT id, substitute_id FROM substitutions

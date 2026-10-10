@@ -43,6 +43,7 @@ import { authorize, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
+import { staffOnFullDayLeave } from '../hr/leave'
 import { uuidArray } from '../people/common'
 import { byId } from './people-schemas'
 import { readSchool } from './students'
@@ -248,6 +249,8 @@ export function timetableRoutes() {
           day,
           period,
           subjectId,
+          // Prompt 28: a teacher on approved leave for the whole day can't cover.
+          away: await staffOnFullDayLeave(scope, date),
         })
       })
       return c.json(body)

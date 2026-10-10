@@ -54,6 +54,8 @@ import {
   simGatewayPayments,
 } from '../payments-schema'
 import { loadExams } from './exams'
+import { loadHr } from './hr'
+import { leaveBalanceEntries, leaveTypes, staffClaims, staffLeaveDays, staffLeaveRequests } from '../hr-schema'
 import { examPapers, exams, marks as examMarks, pastMarks } from '../exams-schema'
 import { seedDefaultPermissions } from '../../permissions/defaults'
 import { uuidv7 } from '../../lib/uuid'
@@ -872,6 +874,12 @@ export async function loadSchool(
     // Exams, papers and marks (Prompt 25): loaded where missing, like homework.
     await loadExams({ tx, schoolId }, data.exams, { id, sectionId, currentYearId })
 
+    // Staff leave and claims (Prompt 28): types, the balance ledger, requests and claims, loaded where missing.
+    await loadHr({ tx, schoolId }, data, {
+      id,
+      currentYear: { id: currentYearId, startsOn: current.startsOn, endsOn: current.endsOn },
+    })
+
     // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
     // replies and bookings), like the circulars above.
     {
@@ -1142,6 +1150,14 @@ const RESET_ORDER = [
   sectionHeadcounts,
   studentLeaveRequests,
   staffAttendance,
+  // Staff leave and claims (Prompt 28): the days and the ledger name their request; requests and claims name staff,
+  // a leave type and the year. The ledger and the claims have a delete guard (migration 0027): only a school whose
+  // data isn't real (demo, training, draft) can be reset once it has any.
+  staffLeaveDays,
+  leaveBalanceEntries,
+  staffLeaveRequests,
+  staffClaims,
+  leaveTypes,
   // The timetable (Prompt 12) refers to sections, subjects, staff and the year.
   substitutions,
   timetableSlots,

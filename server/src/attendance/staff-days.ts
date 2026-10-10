@@ -2,6 +2,11 @@
 // the app (the server's clock sets the times; after the first bell is late); the biometric devices' records arrive as
 // `device` rows (the seed loads the demo's); the office corrects or fills a day by hand, with a reason (audited).
 // Repositories take a SchoolScope (withSchool); the routes decide who may call them.
+//
+// Approved staff leave (Prompt 28, staff_leave_days) is read WITH these rows, never copied into them: a day of
+// approved leave with no check-in reads as `leave` (or `halfday` for half a day), even where the office had marked
+// the person absent; a day with a check-in keeps its times (the person came) and reads as `halfday` when half the
+// day was leave. So a cancelled leave, or a day that became a holiday, simply stops showing.
 import { sql, type SQL } from 'drizzle-orm'
 import {
   checkInStatus,
@@ -35,7 +40,31 @@ const SELECT_DAY = sql`
   SELECT a.staff_id, st.employee_id, a.attendance_date::text AS attendance_date, a.status,
          to_char(a.check_in, 'HH24:MI') AS check_in, to_char(a.check_out, 'HH24:MI') AS check_out, a.source,
          a.reason, a.recorded_by_name, a.recorded_at
-    FROM staff_attendance a
+    FROM (
+      -- The recorded days, except a day without a check-in that approved leave covers (the leave is the day).
+      SELECT sa.school_id, sa.staff_id, sa.attendance_date,
+             CASE WHEN sa.check_in IS NOT NULL AND EXISTS (
+                         SELECT 1 FROM staff_leave_days d
+                          WHERE d.school_id = sa.school_id AND d.staff_id = sa.staff_id
+                            AND d.leave_date = sa.attendance_date AND d.half_days = 1)
+                  THEN 'halfday' ELSE sa.status END AS status,
+             sa.check_in, sa.check_out, sa.source, sa.reason, sa.recorded_by_name, sa.recorded_at
+        FROM staff_attendance sa
+       WHERE sa.check_in IS NOT NULL
+          OR NOT EXISTS (SELECT 1 FROM staff_leave_days d
+                          WHERE d.school_id = sa.school_id AND d.staff_id = sa.staff_id
+                            AND d.leave_date = sa.attendance_date)
+      UNION ALL
+      -- Approved leave on a day without a check-in: recorded by whoever approved it.
+      SELECT d.school_id, d.staff_id, d.leave_date, CASE WHEN d.half_days = 2 THEN 'leave' ELSE 'halfday' END,
+             NULL::time, NULL::time, 'manual', lt.name || ' (approved)', r.decided_by_name, r.decided_at
+        FROM staff_leave_days d
+        JOIN staff_leave_requests r ON r.school_id = d.school_id AND r.id = d.leave_request_id
+        JOIN leave_types lt ON lt.school_id = r.school_id AND lt.id = r.leave_type_id
+       WHERE NOT EXISTS (SELECT 1 FROM staff_attendance sa
+                          WHERE sa.school_id = d.school_id AND sa.staff_id = d.staff_id
+                            AND sa.attendance_date = d.leave_date AND sa.check_in IS NOT NULL)
+    ) a
     JOIN staff st ON st.school_id = a.school_id AND st.id = a.staff_id`
 
 const toDay = (r: StaffDayRow): ApiStaffDay => ({
@@ -120,7 +149,8 @@ export async function checkIn(
     throw new AppError('conflict', "You're on leave today.", { details: { reason: 'on_leave' } })
   }
   const time = nowTime(clock)
-  const status = checkInStatus(time, await dayStart(scope))
+  // Half a day's approved leave: she checks in for the other half, and the day stays a half day.
+  const status: StaffDayStatus = existing?.status === 'halfday' ? 'halfday' : checkInStatus(time, await dayStart(scope))
   const values = {
     status,
     checkIn: time,

@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader, useSchoolLeaveLoader } from '@/data/attendance/office-loaders'
 import { combineLoaders } from '@/data/loader'
+import { useHrActions } from '@/data/hr/actions'
+import { useHrOfficeStatus } from '@/data/hr/loaders'
+import { actionErrorMessage } from '@/data/people/actions'
 import { Check, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatNumber, formatTime, parseISODate } from '@/lib/format'
@@ -26,7 +29,7 @@ import {
   type Staff,
   type Student,
 } from '@/mock'
-import { useDataStore, useLiveData, useSession } from '@/store'
+import { useLiveData, useSession } from '@/store'
 import { useT, type CommonKey } from '@/i18n'
 import {
   Avatar,
@@ -69,6 +72,7 @@ const REQUEST_STATUS: Record<LeaveRequest['status'], { key: CommonKey; variant: 
   pending: { key: 'status.pending', variant: 'neutral' },
   approved: { key: 'status.approved', variant: 'good' },
   rejected: { key: 'status.rejected', variant: 'bad' },
+  cancelled: { key: 'status.cancelled', variant: 'neutral' },
 }
 /** Staff attendance bands: 95+ good, 90–95 attention, below 90 action. */
 const staffVariant = (pct: number): StatusKey => (pct >= 95 ? 'good' : pct >= 90 ? 'warn' : 'bad')
@@ -308,7 +312,23 @@ function StaffTab() {
   const t = useT('principal')
   const tc = useT('common')
   const todayStatus = useTodayStatus()
-  const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
+  const { setLeaveStatus } = useHrActions()
+  // Prompt 28: every staff leave request and balance, without holding up the page.
+  useHrOfficeStatus()
+  const [deciding, setDeciding] = useState(false)
+  /** Approve or reject, then say so; a refusal (their own request, one already decided) shows the server's reason. */
+  async function decide(id: string, status: 'approved' | 'rejected', text: string) {
+    setDeciding(true)
+    try {
+      await setLeaveStatus(id, status)
+      if (status === 'approved') toast.success(t('waiting.leaveApproved'), { description: text })
+      else toast.info(t('waiting.leaveRejected'), { description: text })
+    } catch (error) {
+      toast.error(t('waiting.notSaved'), { description: actionErrorMessage(error) })
+    } finally {
+      setDeciding(false)
+    }
+  }
   const [filters, setFilters] = useState<FilterValues>({})
   const registers = getSchoolRegisters()
   const marked = registers.filter((r) => r.present != null).length
@@ -441,20 +461,16 @@ function StaffTab() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                setLeaveStatus(l.id, 'rejected')
-                toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` })
-              }}
+              disabled={deciding}
+              onClick={() => void decide(l.id, 'rejected', `${who} · ${l.type} · ${range}`)}
             >
               <X />
               {tc('reject')}
             </Button>
             <Button
               size="sm"
-              onClick={() => {
-                setLeaveStatus(l.id, 'approved')
-                toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` })
-              }}
+              disabled={deciding}
+              onClick={() => void decide(l.id, 'approved', `${who} · ${l.type} · ${range}`)}
             >
               <Check />
               {tc('approve')}

@@ -23,6 +23,11 @@ import type { ModuleKey } from './modules'
  * progress. notice.feePaid, notice.feePaymentFailed and notice.feePaymentHeld (Prompt 19, FEE-8): an online fee payment
  * was received (with its receipt number), failed at the gateway, or is being checked by the school office; for the
  * student's family, in the bell and pushed. They carry the child's first name and the amount, nothing else.
+ * notice.leave, notice.leaveApproved, notice.leaveRejected and notice.leaveCancelled (Prompt 28, HR-1): a staff member
+ * asked for leave (for the people who decide it), and what became of it (for the person who asked). They carry the
+ * leave type and its first day, never the reason (which may be about someone's health). notice.claim,
+ * notice.claimApproved, notice.claimRejected and notice.claimPaid (HR-2): the same for a reimbursement claim, with its
+ * number and amount.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -34,6 +39,14 @@ export const NOTIFICATION_KEYS = [
   'notice.feePaid',
   'notice.feePaymentFailed',
   'notice.feePaymentHeld',
+  'notice.leave',
+  'notice.leaveApproved',
+  'notice.leaveRejected',
+  'notice.leaveCancelled',
+  'notice.claim',
+  'notice.claimApproved',
+  'notice.claimRejected',
+  'notice.claimPaid',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -212,6 +225,49 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Fee payment being checked', body: 'The school office is checking a payment of {amount} for {name}' },
     hi: { title: 'शुल्क भुगतान की जाँच', body: 'विद्यालय कार्यालय {name} के लिए {amount} के भुगतान की जाँच कर रहा है' },
     kn: { title: 'ಶುಲ್ಕ ಪಾವತಿ ಪರಿಶೀಲನೆ', body: 'ಶಾಲಾ ಕಚೇರಿ {amount} ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}' },
+  },
+  // Prompt 28: staff leave. {type} is the leave type's name for a request (the bell translates the code it also
+  // carries) and its code (CL) for a decision; codes stay as they are in every language. Never the reason.
+  'notice.leave': {
+    en: { title: 'Leave request', body: '{name} requested {type}' },
+    hi: { title: 'छुट्टी का अनुरोध', body: '{name} ने {type} का अनुरोध किया' },
+    kn: { title: 'ರಜೆ ವಿನಂತಿ', body: '{name} ಅವರು {type} ಕೋರಿದ್ದಾರೆ' },
+  },
+  'notice.leaveApproved': {
+    en: { title: 'Leave approved', body: 'Your {type} leave from {date} was approved' },
+    hi: { title: 'छुट्टी स्वीकृत', body: '{date} से आपकी {type} छुट्टी स्वीकृत हो गई' },
+    kn: { title: 'ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ', body: '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆ ಅನುಮೋದಿಸಲಾಗಿದೆ' },
+  },
+  'notice.leaveRejected': {
+    en: { title: 'Leave not approved', body: 'Your {type} leave from {date} was not approved' },
+    hi: { title: 'छुट्टी अस्वीकृत', body: '{date} से आपकी {type} छुट्टी स्वीकृत नहीं हुई' },
+    kn: { title: 'ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ' },
+  },
+  'notice.leaveCancelled': {
+    en: { title: 'Leave cancelled', body: 'Your {type} leave from {date} was cancelled by the school office' },
+    hi: { title: 'छुट्टी रद्द', body: '{date} से आपकी {type} छुट्टी विद्यालय कार्यालय ने रद्द कर दी' },
+    kn: { title: 'ರಜೆ ರದ್ದಾಗಿದೆ', body: '{date} ರಿಂದ ನಿಮ್ಮ {type} ರಜೆಯನ್ನು ಶಾಲಾ ಕಚೇರಿ ರದ್ದುಪಡಿಸಿದೆ' },
+  },
+  // Prompt 28: reimbursement claims. The amount is written as the app writes money (₹1,250) in every language.
+  'notice.claim': {
+    en: { title: 'Reimbursement claim', body: '{name} submitted a claim of {amount}' },
+    hi: { title: 'प्रतिपूर्ति दावा', body: '{name} ने {amount} का दावा जमा किया' },
+    kn: { title: 'ಮರುಪಾವತಿ ಕ್ಲೇಮ್', body: '{amount} ಕ್ಲೇಮ್ ಸಲ್ಲಿಸಲಾಗಿದೆ: {name}' },
+  },
+  'notice.claimApproved': {
+    en: { title: 'Claim approved', body: 'Your claim {number} of {amount} was approved' },
+    hi: { title: 'दावा स्वीकृत', body: '{amount} का आपका दावा {number} स्वीकृत हो गया' },
+    kn: { title: 'ಕ್ಲೇಮ್ ಅನುಮೋದಿಸಲಾಗಿದೆ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದಿಸಲಾಗಿದೆ' },
+  },
+  'notice.claimRejected': {
+    en: { title: 'Claim not approved', body: 'Your claim {number} of {amount} was not approved' },
+    hi: { title: 'दावा अस्वीकृत', body: '{amount} का आपका दावा {number} स्वीकृत नहीं हुआ' },
+    kn: { title: 'ಕ್ಲೇಮ್ ಅನುಮೋದನೆಯಾಗಿಲ್ಲ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದನೆಯಾಗಿಲ್ಲ' },
+  },
+  'notice.claimPaid': {
+    en: { title: 'Claim paid', body: 'Your claim {number} of {amount} was paid' },
+    hi: { title: 'दावे का भुगतान', body: '{amount} के आपके दावे {number} का भुगतान हो गया' },
+    kn: { title: 'ಕ್ಲೇಮ್ ಪಾವತಿಸಲಾಗಿದೆ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
   'notice.message': {

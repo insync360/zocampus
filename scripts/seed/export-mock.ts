@@ -20,7 +20,9 @@ import {
   subjects,
   TODAY_ISO,
 } from '@/mock/data/school'
-import { staff } from '@/mock/data/staff'
+import { leaveRequests, staff } from '@/mock/data/staff'
+import { reimbursementClaims } from '@/mock/data/staffMe'
+import { DEFAULT_LEAVE_TYPES } from '@shared/hr'
 import { staffDocumentFiles, staffProfiles } from '@/mock/data/staffRecords'
 import { studentDocuments, studentHealth, studentNotes } from '@/mock/data/studentRecords'
 import {
@@ -711,7 +713,67 @@ export function buildAarambh() {
       },
     ],
     fees: buildFees(),
+    // Staff leave and claims (Prompt 28): the API's four leave types, each person's days left (the mock's balances, in
+    // half days), the mock's seven leave requests (decided ones by the principal) and its eight claims (decided by the
+    // principal; the paid ones went out with that month's salary, through the accountant).
+    leaveTypes: DEFAULT_LEAVE_TYPES.map((t) => ({
+      code: t.code,
+      name: t.name,
+      paid: t.paid,
+      ...(t.quotaHalfDays !== null ? { quotaHalfDays: t.quotaHalfDays } : {}),
+      carryForwardMaxHalfDays: t.carryForwardMaxHalfDays,
+      sortOrder: t.sortOrder,
+    })),
+    staffLeaveBalances: staff.flatMap((s) =>
+      (['CL', 'SL', 'EL'] as const).map((typeCode) => ({
+        staffKey: s.id,
+        typeCode,
+        leftHalfDays: s.leaveBalance[typeCode] * 2,
+      })),
+    ),
+    staffLeaveRequests: leaveRequests.map((l) => ({
+      key: l.id,
+      staffKey: l.staffId,
+      typeCode: l.type,
+      firstDay: l.from,
+      lastDay: l.to,
+      ...(l.halfDay ? { halfDay: true } : {}),
+      reason: l.reason,
+      status: l.status,
+      appliedOn: l.appliedOn,
+      ...(l.status !== 'pending' ? { decidedByKey: PRINCIPAL_KEY } : {}),
+    })),
+    staffClaims: reimbursementClaims.map((c) => ({
+      number: Number(c.id.replace(/\D/g, '')),
+      staffKey: c.staffId,
+      type: c.type === 'Travel' ? ('travel' as const) : ('other' as const),
+      amount: c.amount,
+      expenseDate: c.date,
+      description: c.description,
+      ...(c.receiptName ? { receiptName: c.receiptName } : {}),
+      status: c.status,
+      submittedOn: c.submittedOn,
+      ...(c.note ? { note: c.note } : {}),
+      ...(c.status !== 'submitted' ? { decidedByKey: PRINCIPAL_KEY } : {}),
+      ...(c.status === 'paid'
+        ? {
+            payout: 'payroll' as const,
+            payrollMonth: c.submittedOn.slice(0, 7),
+            paidOn: monthEnd(c.submittedOn.slice(0, 7)),
+            paidByKey: ACCOUNTANT_KEY,
+          }
+        : {}),
+    })),
   }
+}
+
+/** Who decided the mock's leave and claims, and who paid: the principal and the accountant. */
+const PRINCIPAL_KEY = 'stf-meera'
+const ACCOUNTANT_KEY = 'stf-shalini'
+/** "2026-08" → "2026-08-31": salary day, when a claim paid with payroll went out. */
+function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return `${month}-${String(new Date(Date.UTC(y!, m!, 0)).getUTCDate()).padStart(2, '0')}`
 }
 
 export function render(): string {

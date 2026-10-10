@@ -10,11 +10,23 @@ import { StatutoryTab } from './StatutoryTab'
 import { HolidaysTab } from './HolidaysTab'
 import { SalariesHidden } from './SalariesHidden'
 import { OPEN_MONTH } from './meta'
+import { LoadGate } from '@/data/LoadGate'
+import { useHrConsoleLoader } from '@/data/hr/loaders'
 
 const TABS = ['leave', 'payroll', 'structures', 'claims', 'statutory', 'holidays']
 
 /** /admin/hr (menu: Payroll): leave, payroll run, salary structures, claims, statutory filings and holidays. Tabs live in ?tab=. */
 export default function AdminHR() {
+  // Prompt 28: the staff directory, everyone's leave balances, every leave request and claim, and the holiday list.
+  const loader = useHrConsoleLoader()
+  return (
+    <LoadGate loader={loader}>
+      <AdminHRScreen />
+    </LoadGate>
+  )
+}
+
+function AdminHRScreen() {
   useLiveData()
   const [param, setTab] = useTabParam('leave')
   const tab = TABS.includes(param) ? param : 'leave'

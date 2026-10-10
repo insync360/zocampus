@@ -56,6 +56,7 @@ const hi: Translation<typeof en> = {
   'waiting.claimApproved': 'दावा स्वीकृत',
   'waiting.claimApprovedDesc': '{who} · {amount} · अगले वेतन के साथ भुगतान',
   'waiting.claimRejected': 'दावा अस्वीकृत',
+  'waiting.notSaved': 'सहेजा नहीं गया',
   'claimType.Travel': 'यात्रा',
   'claimType.Other': 'अन्य',
   'waiting.marks.detail': 'मॉडरेशन के लिए भेजा गया',

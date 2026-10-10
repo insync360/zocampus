@@ -407,6 +407,10 @@ describe('resetting a sandbox', () => {
       'section_headcounts', // head counts, leave and staff days go with the sections' people and staff (0015)
       'student_leave_requests',
       'staff_attendance',
+      'staff_leave_days', // staff leave and claims name the staff the reset deletes (0027): days and ledger first
+      'leave_balance_entries',
+      'staff_leave_requests',
+      'staff_claims',
       'substitutions', // the timetable names the staff the reset deletes (0012)
       'timetable_slots',
       'subject_teachers',
@@ -430,6 +434,7 @@ describe('resetting a sandbox', () => {
       'bell_periods',
       'timetable_settings', // the builder's school day stays with the structure
       'holidays',
+      'leave_types', // the school's leave types stay with the structure, like its holidays (Prompt 28)
       'message_templates',
       'calendar_events', // the school calendar stays with the structure, like its holidays (Prompt 22)
       'number_series',

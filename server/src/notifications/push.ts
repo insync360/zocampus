@@ -45,6 +45,15 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.feePaid': 'fee_payment',
   'notice.feePaymentFailed': 'fee_payment',
   'notice.feePaymentHeld': 'fee_payment',
+  // Prompt 28: a staff leave request or claim for the people who decide it, and its outcome for the person who asked.
+  'notice.leave': 'staff_leave',
+  'notice.leaveApproved': 'staff_leave',
+  'notice.leaveRejected': 'staff_leave',
+  'notice.leaveCancelled': 'staff_leave',
+  'notice.claim': 'staff_claim',
+  'notice.claimApproved': 'staff_claim',
+  'notice.claimRejected': 'staff_claim',
+  'notice.claimPaid': 'staff_claim',
 }
 
 export type PushOutcome = {

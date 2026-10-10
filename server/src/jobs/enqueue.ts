@@ -43,6 +43,9 @@ export const SCHOOL_QUEUES = {
   // Online fee payments (Prompt 19): push a payment's bell items (received, failed, held) to the family's devices
   // (src/payments/notify.ts).
   'fee-payment-push': idsOnly({ notificationIds: z.array(z.uuid()).min(1).max(50) }),
+  // Staff leave and claims (Prompt 28): push a request's or a decision's bell items to the staff concerned
+  // (src/hr/notify.ts).
+  'staff-notice-push': idsOnly({ notificationIds: z.array(z.uuid()).min(1).max(50) }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

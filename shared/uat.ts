@@ -55,6 +55,9 @@ export const MESSAGE_PURPOSES = [
   'message',
   // Prompt 19: an online fee payment received, failed or held, pushed to the family.
   'fee_payment',
+  // Prompt 28: a staff leave request or claim, and its decision, pushed to the staff concerned.
+  'staff_leave',
+  'staff_claim',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

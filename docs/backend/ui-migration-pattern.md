@@ -435,3 +435,49 @@ account is read again on close; the parent's notification brings them back); the
 online payment's mode but not "online" as a channel; "Download receipt" is still the mock's toast; `student.feeStatus`
 and the dashboard's fee tiles don't follow an online payment until Prompt 20; a deployment with a strict
 Content-Security-Policy must allow `checkout.razorpay.com` (script and frame).
+
+## Staff leave, holidays and claims (Prompt 28)
+
+`src/data/hr/*` and `src/store/hrCache.ts`, on the contract in `shared/hr.ts` (whose pure rules the app uses too:
+`leaveHalfDays` for the apply panel's preview, `workingDaysInMonth`, `cancelLeaveProblem`, `claimReceiptProblem`). Days
+arrive as integer half days and are shown as days (÷ 2); money arrives as paise and is shown in rupees
+(`formatClaimAmount`: ₹1,250, or ₹640.50 when there are paise).
+
+- **No mock leave, claims or HR holidays in an API session**, the demo included (the seed loads them): an unloaded
+  screen shows its empty state, never the mock's rows. A dev-switcher session reads the mock store as before.
+- **Selectors keep their names** and read the HR cache in an API session: `getStaffLeaveRequests`, `getLeaveBalance`
+  (CL, SL, EL always, zero until loaded; left = available, total = the year's entitlement), `getClaims`, `getAllClaims`,
+  `getPendingStaffLeave`, `getStaffLeaveDecided`, `getStaffOnLeave` (pending and approved only), `getStaffLeaveBalances`
+  (the staff HR's balances list names), `leaveDaysOf` (the server's count for a request it holds, the shared rule for a
+  preview), `getHolidays`, `findHoliday`, `getWorkingDays` (the school's own working weekdays), `getAllLeaveRequests`,
+  `getPrincipalQueue` / `getPendingApprovals` (their leave and claims; marks and exams as before),
+  `getStaffLeaveForCover` (whole-day approved leave from `GET /hr/leave/away`; the note is the type's name, never the
+  reason). `getNotifications` adds no mock leave approvals (the server's `notice.leave` item is the bell's). New:
+  `getLeavePolicies()` (replaces the console's direct read of `LEAVE_POLICIES`), `getLeaveTypeOptions(staffId)` (the
+  balance types plus leave without pay), `getUpcomingApprovedLeave(staffId)` (Teacher Today's reminder, which read the
+  store directly) and `hrToday()`. `getStaff` also finds someone only HR's responses named.
+- **Shapes:** `LeaveType` gained `LOP`; `LeaveRequest` gained the `cancelled` status and `days` (the server's count);
+  a claim's app id is its number (`CLM-0037`), with the API's id kept in the cache for calls.
+- **Loaders:** `useMyHrLoader()` gates `/staff/me` (own leave and claims; someone without a staff record loads as
+  empty); `useHrConsoleLoader()` gates `/admin/hr` (the staff directory, balances, every request and claim, the holiday
+  list); `useHrOfficeStatus()` fills the principal's Today and People and the admin staff profile's Leave tab without
+  holding the page; `useMyLeaveStatus()` (Teacher Today) and `useStaffAwayStatus(from, to)` (the timetable console's
+  away list) likewise. A 403 loads as empty. Query keys sit under `['hr', ...]`.
+- **Actions** (`useHrActions`): `addLeaveRequest`, `cancelLeaveRequest` (new; the mock store has it too),
+  `setLeaveStatus` (the principal), `decideLeave` (HR's, with a note), `submitClaim` (a real file in an API session:
+  ticket, PUT, then the claim naming the upload; a retry under the same key reuses the upload), `setClaimStatus`, and,
+  in place of the store's `updateClaim`, `decideClaim`, `payClaimInPayroll(id, month)` and `payClaimSeparately`;
+  `claimReceiptLink` (opened with `openFetchedLink`); `saveHoliday` / `removeHoliday`, which answer with `recounted`
+  (approved requests counted again) and also invalidate the calendar's queries, so `getHoliday` follows everywhere.
+  Every write invalidates `['hr']`: balances move with each decision.
+- **Permissions in the UI** (API sessions): Approve / Reject on leave need `hr.leave.decide`, on claims
+  `hr.claims.decide`; the payout buttons `hr.claims.pay`; holiday Add / Edit / Remove `hr.edit`. The API also refuses
+  anyone deciding their own request or claim, and the screen shows its reason.
+- **Dates:** these screens use `hrToday()` (`attendanceToday()` in an API session), and the claims queue's payroll month
+  is today's month in a real school (the demo's fixed September otherwise).
+
+Known gaps after Prompt 28: the staff apply panel still refuses a start date before today (the API takes leave up to
+7 days back); HR's balance adjustments, unpaid-leave report and leave-type policy have no screen (API only); the
+principal's and the admin's own leave has no screen (`/staff/me` is the teacher's and non-teaching staff's); the payroll
+run, salary structures and statutory tabs stay on the mock (Prompts 29–30), so a claim set to "pay in payroll" is not
+yet marked paid by a payroll lock in an API session; the who's-away calendar pages six months around today.

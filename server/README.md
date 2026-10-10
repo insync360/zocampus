@@ -1689,6 +1689,92 @@ writes, the sheet preview), `src/routes/exams.ts`, `src/imports/past-marks.ts`, 
   10-A ("32 of 40 entered"), blank for 9-B and 8-A, Social Science blank, so the exam cell opens at 17 of 24. A
   re-seed inserts only (marks the school changed stay); `--reset` and the training sandbox's reset clear them.
 
+## Staff leave, holidays and claims (Prompt 28; PRD HR-1, HR-2)
+
+Contract and rules: `shared/hr.ts` (counting a request's days on the school's calendar, the year's entitlement, the
+balance derived from the ledger, who decides and who cancels, a claim's states). Code: `src/hr/` (`common.ts`,
+`balances.ts`, `leave.ts`, `holidays.ts`, `claims.ts`, `notify.ts`), `src/routes/hr-leave.ts`, `hr-holidays.ts`,
+`hr-claims.ts` (zod in `hr-schemas.ts`), migration 0027.
+
+Prompt 14 made `student_leave_requests` (a parent applies for a child) and `staff_attendance`; it made no staff leave
+table. Staff leave has a type, a balance, pay and a different approver, so it has its own tables; the two Prompt 14
+tables are unchanged.
+
+| Endpoint (`/api/v1`)                      | Who                                             | What                                                                                                                                                              |
+| ----------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /hr/leave/me`                        | `hr.leave.apply`, own staff record              | `ApiMyLeave`: the year, the school's day, leave types, the calendar (working weekdays, holidays), the person's balances and requests                              |
+| `POST /hr/leave/requests`                 | `hr.leave.apply`, own staff record              | apply (`typeCode`, `from`, `to`, `halfDay?`, `reason`): 201, pending; audited `staff_leave.apply`; the deciders' bells                                            |
+| `POST /hr/leave/requests/:id/decision`    | `hr.leave.decide` (principal, admin)            | approve or reject with a note; never one's own (403 `own_request`); once (409 `already_decided`); audited `staff_leave.approve` / `.reject`; the applicant's bell |
+| `POST /hr/leave/requests/:id/cancel`      | `hr.leave.apply`                                | the applicant (pending, or approved and not started), or someone who decides leave (anyone else's, at any time); audited `staff_leave.cancel`                     |
+| `GET /hr/leave/requests`                  | `hr.view`, whole school                         | `Page<ApiStaffLeaveRequest>`, waiting first: `status`, `staffId`, `from`, `to`, `page`, `limit`                                                                   |
+| `GET /hr/leave/balances`                  | `hr.view`, whole school                         | every current staff member's balance per type                                                                                                                     |
+| `POST /hr/leave/adjustments`              | `hr.edit`, whole school                         | an adjustment entry (`staffId`, `typeCode`, signed `halfDays`, `reason`); never one's own balance; audited `leave_balance.adjust`                                 |
+| `GET /hr/leave/away?from=&to=`            | `hr.view`, whole school                         | who is on approved leave on which days (≤ 62 days): the who's-away calendar and the timetable's cover list. Never a reason                                        |
+| `GET /hr/leave/unpaid?month=YYYY-MM`      | `hr.view`, whole school                         | approved leave without pay in the month, per person: payroll's loss of pay (Prompt 29)                                                                            |
+| `GET /hr/holidays`                        | anyone signed in at the school                  | the current year's holiday list and working weekdays                                                                                                              |
+| `POST /hr/holidays`, `PUT`/`DELETE …/:id` | `hr.edit`, whole school                         | add, change, remove a holiday; each answers `{ holiday, recounted }`; audited `holiday.create` / `.update` / `.delete`                                            |
+| `POST /hr/claims/receipt-uploads`         | `hr.claims.submit`, own staff record            | a signed PUT link for the bill (PDF, JPEG or PNG, ≤ 10 MB)                                                                                                        |
+| `POST /hr/claims`                         | `hr.claims.submit`, own staff record            | submit (`type`, `amountPaise`, `expenseDate`, `description`, `receipt?`): 201, `CLM-0001` …; audited `staff_claim.submit`; the deciders' bells                    |
+| `GET /hr/claims/me`                       | `hr.claims.submit`, own staff record            | the person's own claims                                                                                                                                           |
+| `GET /hr/claims`                          | `hr.view`, whole school                         | `Page<ApiClaim>`, waiting first: `status`, `staffId`, `payrollMonth`, `page`, `limit`                                                                             |
+| `POST /hr/claims/:id/decision`            | `hr.claims.decide` (principal, admin)           | approve or reject with a note; never one's own (403 `own_claim`); once (409); audited `staff_claim.approve` / `.reject`                                           |
+| `POST /hr/claims/:id/payout`              | `hr.claims.pay` (admin, accountant)             | `{ method: 'payroll', payrollMonth }` (stays approved: ready for that run) or `{ method: 'separate', paidOn?, reference? }` (paid now); audited                   |
+| `GET /hr/claims/:id/receipt`              | `hr.claims.submit` (the claimant), or `hr.view` | a 5-minute signed download link                                                                                                                                   |
+
+- **Permissions.** Fixed actions (`shared/permissions.ts`): anyone on the staff applies for their own leave and
+  submits their own claims (their own staff record only; non-teaching staff too, who have no table column). The
+  principal and the admin decide (they also need the school's HR view). The admin and the accountant pay a claim (with
+  HR edit). Holiday edits and balance adjustments are the table's `hr.edit`. A role limited to its own records gets 403
+  for someone else's request, claim or bill whether or not the id exists.
+- **Nobody decides their own.** The route refuses it, and so does the row: a CHECK on `staff_leave_requests` and
+  `staff_claims` (the decider's staff record and account must differ from the applicant's). So the principal's own
+  request goes to an admin, and an admin's to the principal or another admin.
+- **A balance is never stored.** It is the sum of `leave_balance_entries` for the person, type and year: `grant` (the
+  type's quota, pro rata by the months left for someone who joins during the year), `carry_forward` (posted at the year
+  rollover, Prompt 34; the type's cap and the rule `carryForwardHalfDays` are here), `adjustment` (HR, with a reason),
+  `leave` (an approved request's debit), `leave_reversal` (its cancellation) and `leave_recount` (a holiday changed).
+  The table is append-only for every role (UPDATE and TRUNCATE refused by trigger; DELETE only at the demo school, a
+  training sandbox or a draft school). The year's grant is posted the first time anything is written for the person
+  (one per person, type and year: a unique index); until then a read adds it from the same rule, so reads never write.
+  Days are **half days as integers** (a full day is 2).
+- **Day counts** use the school's real calendar: its working weekdays (the timetable's settings; Monday to Saturday
+  until saved; Sunday never) and the one holiday list. A request stays inside one academic year, is at most 92 days,
+  may be applied for up to 7 days after it was taken, and must have at least one working day. Pending requests hold
+  their days: a new request can take only `available − pending`.
+- **Concurrency.** Every write on one person's leave takes that person's advisory lock, and counts days under the
+  calendar's shared lock; a holiday change takes the calendar's exclusive lock. So two applications can't both take the
+  last days of a balance, two approvals of one request can't both debit it (the second gets 409), and no count is made
+  on a holiday list that is changing. Backstops in the database: one `leave` entry per request, and one approved leave
+  per person per day (`staff_leave_days`' primary key).
+- **A holiday change counts leave again.** Adding, moving or removing a holiday (here, or a holiday added from
+  Communication → Calendar) rewrites the days of the approved requests it touches and posts a `leave_recount` entry
+  for the difference, in the same transaction; pending requests get their new count. Changing the timetable's working
+  days does not recount (known gap).
+- **Approved leave elsewhere.** `staff_leave_days` has one row per working day of an approved request. Staff
+  attendance reads them with its own rows (`src/attendance/staff-days.ts`: a day of leave without a check-in reads as
+  `leave`, or `halfday`; a check-in on a day of leave is refused), the timetable leaves a teacher on leave for the
+  whole day out of the free teachers and refuses them as cover, and payroll reads the unpaid rows
+  (`unpaidLeaveIn(scope, month)`). Nothing is copied into `staff_attendance`, so a cancelled leave simply stops showing.
+- **Leave types** are per school (`leave_types`); a school with none has the defaults of `shared/hr.ts` (CL 12 days,
+  SL 10, EL 15, LOP unpaid), written the first time the school writes leave. There is no editor yet.
+- **Claims** are integer paise and never change once submitted: `app_user` may update only the decision, payout and
+  payment columns, and a claim is never deleted at a real school. The bill is uploaded to
+  `schools/<school>/claims/<claimant's staff id>/<upload id>/<file name>`; the claim names the upload and the API
+  rebuilds the key from the session's school and the claimant (never from the request) and checks the stored file's
+  size and type. A CHECK keeps a key inside its school's prefix. For payroll: `claimsForPayroll(scope, month)` lists
+  approved claims set for the month, and `settlePayrollClaims(scope, clock, month, paidOn, actor)` marks them paid in
+  the run's own transaction (`src/hr/claims.ts`).
+- **Notifications** (`src/hr/notify.ts`, through `src/notifications` and the message gateway only): a request or claim
+  reaches the principal's and the admins' bells (`notice.leave`, `notice.claim`), its outcome the applicant's
+  (`notice.leaveApproved` / `Rejected` / `Cancelled`, `notice.claimApproved` / `Rejected` / `Paid`), pushed by the
+  `staff-notice-push` job (purposes `staff_leave`, `staff_claim`). They carry the type and first day, or the claim's
+  number and amount: never a reason or a description.
+- **The school's day** is the IST date, or the demo school's fixed day (10 September 2026).
+- **Seed:** the demo's four leave types, every staff member's balance as a ledger (grant, the seeded approved
+  requests, and a "Leave taken before School OS" adjustment, so Priya reads CL 8 of 12, SL 10 of 10, EL 11 of 15), the
+  mock's seven leave requests (two waiting) and eight claims (three waiting; bills are placeholders locally). Test
+  School B has one waiting request and one waiting claim.
+
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 
 Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:

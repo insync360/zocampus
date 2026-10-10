@@ -4,7 +4,8 @@ import { countTimetableClashes, getSubstitution, getTeachersAway, getTimetable, 
 import { useLiveData } from '@/store'
 import { BestOnLarger, EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { LoadGate } from '@/data/LoadGate'
-import { useAdminTimetableLoader } from '@/data/timetable/loaders'
+import { consoleRange, useAdminTimetableLoader } from '@/data/timetable/loaders'
+import { useStaffAwayStatus } from '@/data/hr/loaders'
 import { ClassTimetableTab } from './ClassTimetableTab'
 import { SettingsTab } from './SettingsTab'
 import { SubstitutionsTab } from './SubstitutionsTab'
@@ -23,6 +24,10 @@ export default function AdminTimetable() {
 
 function AdminTimetableScreen() {
   useLiveData()
+  // Prompt 28: who is on approved leave over the weeks the console shows (the away list), without holding up the page;
+  // a role that may not read HR gets an empty list.
+  const awayRange = consoleRange()
+  useStaffAwayStatus(awayRange.from, awayRange.to)
   const navigate = useNavigate()
   const [tab, setTab] = useTabParam('class')
   const [params, setParams] = useSearchParams()

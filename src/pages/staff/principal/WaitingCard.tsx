@@ -1,8 +1,12 @@
 import { Check, X } from 'lucide-react'
 import type { ModuleKey } from '@/lib/design'
-import { formatDate, formatDateTime, formatINR, parseISODate } from '@/lib/format'
+import { formatDate, formatDateTime, parseISODate } from '@/lib/format'
 import { getAllExams, getExamsForSection, getLeaveBalance, getStaff, sectionLabel, subjectShort, TODAY_ISO, type PrincipalQueueItem, type ReimbursementClaim } from '@/mock'
+import { useState } from 'react'
 import { useDataStore } from '@/store'
+import { useHrActions } from '@/data/hr/actions'
+import { formatClaimAmount } from '@/data/hr/read'
+import { actionErrorMessage } from '@/data/people/actions'
 import { useT, type Key } from '@/i18n'
 import { Avatar, ModuleChip, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -28,8 +32,20 @@ interface CardView {
 export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; principalId: string }) {
   const t = useT('principal')
   const tc = useT('common')
-  const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
-  const setClaimStatus = useDataStore((s) => s.setClaimStatus)
+  const { setLeaveStatus, setClaimStatus } = useHrActions()
+  const [busy, setBusy] = useState(false)
+  /** Runs a leave or claim decision, then says so; a refusal (their own request, one already decided) shows why. */
+  async function decide(run: () => Promise<void>, done: () => void) {
+    setBusy(true)
+    try {
+      await run()
+      done()
+    } catch (error) {
+      toast.error(t('waiting.notSaved'), { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
   const decideMarks = useDataStore((s) => s.decideMarkSubmission)
   const setExamStatus = useDataStore((s) => s.setExamStatus)
   const publishExam = useDataStore((s) => s.publishExam)
@@ -50,11 +66,11 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
         </div>
       </div>
       <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={view.onReject}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={view.onReject}>
           <X />
           {view.rejectLabel}
         </Button>
-        <Button size="sm" onClick={view.onApprove}>
+        <Button size="sm" disabled={busy} onClick={view.onApprove}>
           <Check />
           {view.approveLabel}
         </Button>
@@ -81,14 +97,16 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
             .join(' · '),
           approveLabel: tc('approve'),
           rejectLabel: tc('reject'),
-          onApprove: () => {
-            setLeaveStatus(l.id, 'approved')
-            toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` })
-          },
-          onReject: () => {
-            setLeaveStatus(l.id, 'rejected')
-            toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` })
-          },
+          onApprove: () =>
+            void decide(
+              () => setLeaveStatus(l.id, 'approved'),
+              () => toast.success(t('waiting.leaveApproved'), { description: `${who} · ${l.type} · ${range}` }),
+            ),
+          onReject: () =>
+            void decide(
+              () => setLeaveStatus(l.id, 'rejected'),
+              () => toast.info(t('waiting.leaveRejected'), { description: `${who} · ${l.type} · ${range}` }),
+            ),
         }
       }
       case 'claim': {
@@ -99,19 +117,21 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           who,
           module: 'fin',
           chip: t('waiting.claim.chip'),
-          headline: `${formatINR(c.amount)} · ${t(CLAIM_TYPE[c.type])} · ${c.id}`,
+          headline: `${formatClaimAmount(c.amount)} · ${t(CLAIM_TYPE[c.type])} · ${c.id}`,
           detail: c.description,
           meta: `${receipt} · ${t('waiting.claim.submitted', { date: formatDate(parseISODate(c.submittedOn)) })}`,
           approveLabel: tc('approve'),
           rejectLabel: tc('reject'),
-          onApprove: () => {
-            setClaimStatus(c.id, 'approved')
-            toast.success(t('waiting.claimApproved'), { description: t('waiting.claimApprovedDesc', { who, amount: formatINR(c.amount) }) })
-          },
-          onReject: () => {
-            setClaimStatus(c.id, 'rejected')
-            toast.info(t('waiting.claimRejected'), { description: `${who} · ${c.id}` })
-          },
+          onApprove: () =>
+            void decide(
+              () => setClaimStatus(c.id, 'approved'),
+              () => toast.success(t('waiting.claimApproved'), { description: t('waiting.claimApprovedDesc', { who, amount: formatClaimAmount(c.amount) }) }),
+            ),
+          onReject: () =>
+            void decide(
+              () => setClaimStatus(c.id, 'rejected'),
+              () => toast.info(t('waiting.claimRejected'), { description: `${who} · ${c.id}` }),
+            ),
         }
       }
       case 'marks': {
