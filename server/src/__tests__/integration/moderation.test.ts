@@ -564,6 +564,22 @@ describe('the exam cell entering marks on a paper the teacher still has', () => 
     const fresh = await put(admin, [{ ...mark(roster.own[1]!, 9), expected: null }])
     expect(fresh.status, JSON.stringify(fresh.body)).toBe(200)
     expect(fresh.body.paper).toMatchObject({ status: 'draft', entered: 2, moderations: 0 })
+    // Its own fill-in it may still correct (a typo), but not clear the teacher's mark, mark her student absent, or
+    // slip a change in with a submit.
+    expect((await put(admin, [{ ...mark(roster.own[1]!, 19), expected: val(9) }])).status).toBe(200)
+    expect((await put(admin, [mark(roster.own[0]!, null)])).body.error?.code).toBe('conflict')
+    expect((await put(admin, [mark(roster.own[0]!, null, true)])).body.error?.code).toBe('conflict')
+    const bySubmit = await admin.post<Failed>(
+      `/api/v1/exam-papers/${paperId}/submit`,
+      { rows: [mark(roster.own[0]!, 1)] },
+      key(),
+    )
+    expect([bySubmit.status, bySubmit.body.error?.code]).toEqual([409, 'conflict'])
+    expect(await q('SELECT marks FROM marks WHERE paper_id = $1 ORDER BY marks', [paperId])).toEqual([
+      { marks: '17.0' },
+      { marks: '19.0' },
+    ])
+    expect((await paperRow(paperId)).status).toBe('draft')
     // The teacher still changes her own.
     expect((await put(await p.as('teacher'), [mark(roster.own[0]!, 18)])).status).toBe(200)
     // A draft's marks are entry, not moderation: no trail row, the ordinary audit entry.
@@ -1299,6 +1315,18 @@ describe('a class that changes after results are out', () => {
       [leaver, p.sections.other, p.h.a.id],
     )
     try {
+      // The published paper still shows the class it was sat by: both students, counted as such, for the exam cell
+      // and for the list.
+      const paper = await admin.get<PaperMarks>(`/api/v1/exam-papers/${e.paper('own', 'eng')}/marks`)
+      expect(paper.body.students.map((x) => x.id)).toEqual([roster.own[0], leaver])
+      expect(paper.body.paper).toMatchObject({ status: 'published', entered: 2, total: 2 })
+      const listed = (await admin.get<ExamList>('/api/v1/exams')).body.exams.find((x) => x.id === e.exam.id)!
+      expect(listed.papers.map((x) => [x.entered, x.total])).toEqual([
+        [2, 2],
+        [2, 2],
+        [2, 2],
+        [2, 2],
+      ])
       // The class the cards were issued to is still the class they are compared with: nothing is "outdated".
       expect((await cards()).map((x) => [x.student.rollNo, x.rank, x.rankOf, x.outdated])).toEqual([
         [1, 1, 2, false],
@@ -1322,10 +1350,19 @@ describe('a class that changes after results are out', () => {
       )
       expect(reissued.status, JSON.stringify(reissued.body)).toBe(200)
       expect(reissued.body.reissued).toBe(2)
-      expect((await cards()).map((x) => [x.student.rollNo, x.total, x.rank, x.rankOf, x.version, x.outdated])).toEqual([
-        [1, 38, 2, 2, 2, false],
-        [2, 45, 1, 2, 2, false],
+      expect(
+        (await cards()).map((x) => [x.student.rollNo, x.total, x.rank, x.rankOf, x.classSize, x.version, x.outdated]),
+      ).toEqual([
+        [1, 38, 2, 2, 2, 2, false],
+        [2, 45, 1, 2, 2, 2, false],
       ])
+      // The correction and the reissue carry the real time (the fixed clock's 10:00 on 2 October).
+      const issued = await q<{ at: string }>(
+        `SELECT to_char(max(issued_at) AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS at FROM report_cards
+          WHERE exam_id = $1 AND version = 2`,
+        [e.exam.id],
+      )
+      expect(issued).toEqual([{ at: '2026-10-02 10:00' }])
     } finally {
       await p.h.db.pool.query(
         `UPDATE enrolments SET section_id = $2, roll_no = 2 WHERE student_id = $1 AND school_id = $3`,
@@ -1344,6 +1381,13 @@ describe('a class that changes after results are out', () => {
     try {
       const r = await publish(await p.as('admin'), e.exam.id)
       expect([r.status, r.body.error?.code]).toEqual([409, 'transition_blocked'])
+      // Caught by the papers' own counts (each now has a blank); the per-card check behind it is a backstop.
+      expect((r.body.error!.details as PublishBlocker[]).map((b) => [b.code, 'blanks' in b ? b.blanks : null])).toEqual(
+        [
+          ['paper_incomplete', 1],
+          ['paper_incomplete', 1],
+        ],
+      )
       expect(await q('SELECT 1 FROM report_cards WHERE exam_id = $1', [e.exam.id])).toEqual([])
       expect(await examStatus(e.exam.id)).toBe('moderation')
     } finally {

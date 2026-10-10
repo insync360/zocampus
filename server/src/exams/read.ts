@@ -91,12 +91,24 @@ const PAPER_COLUMNS = sql`
   p.submitted_at, p.decided_by, p.decided_by_role, p.decided_at, p.sent_back_by, p.sent_back_at, p.sent_back_reason,
   (SELECT count(*)::int FROM mark_moderations mm WHERE mm.school_id = p.school_id AND mm.paper_id = p.id) AS moderations,
   c.entered, c.total`
+// The class is the section's active students; for a published paper, the students its report cards were issued to
+// (someone who has left the section since still counts, someone who joined after doesn't), when it has cards.
 const PAPER_COUNTS = sql`
   LEFT JOIN LATERAL (
     SELECT count(*)::int AS total, count(m.student_id)::int AS entered
-      FROM enrolments en
-      LEFT JOIN marks m ON m.school_id = en.school_id AND m.paper_id = p.id AND m.student_id = en.student_id
-     WHERE en.school_id = p.school_id AND en.section_id = p.section_id AND en.status = 'active'
+      FROM (
+        SELECT rc.student_id FROM report_cards rc
+         WHERE p.status = 'published' AND rc.school_id = p.school_id AND rc.exam_id = p.exam_id
+           AND rc.section_id = p.section_id AND rc.is_current
+        UNION ALL
+        SELECT en.student_id FROM enrolments en
+         WHERE en.school_id = p.school_id AND en.section_id = p.section_id AND en.status = 'active'
+           AND NOT (p.status = 'published' AND EXISTS (
+                 SELECT 1 FROM report_cards rc2
+                  WHERE rc2.school_id = p.school_id AND rc2.exam_id = p.exam_id AND rc2.section_id = p.section_id
+                    AND rc2.is_current))
+      ) cls
+      LEFT JOIN marks m ON m.school_id = p.school_id AND m.paper_id = p.id AND m.student_id = cls.student_id
   ) c ON true`
 
 type ExamRow = {

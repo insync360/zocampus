@@ -128,6 +128,14 @@ export async function saveRows(
   const now = await savedMarks(scope, found.paper.id)
   // A sender that names what it saw (the exam cell's panel) never overwrites anything else.
   assertExpected(rows, now)
+  // Whose each saved mark is, when the caller may only fill blanks: its own entries it may still correct.
+  const own = new Set<string>()
+  if (options.blanksOnly) {
+    const { rows: mine } = await tx.execute<{ student_id: string }>(
+      sql`SELECT student_id FROM marks WHERE paper_id = ${found.paper.id} AND entered_by = ${enteredBy}`,
+    )
+    for (const r of mine) own.add(r.student_id)
+  }
   const before: Record<string, AuditMark> = {}
   const after: Record<string, AuditMark> = {}
   const clear: string[] = []
@@ -137,9 +145,10 @@ export async function saveRows(
     const blank = row.marks === null && !row.absent
     const same = blank ? !was : was !== undefined && was.absent === row.absent && was.marks === row.marks
     if (same) continue
-    // The exam cell completes a paper the teacher still has; a mark already entered is the teacher's until the paper
-    // is submitted, after which changing it is a moderation edit with a reason and a trail.
-    if (options.blanksOnly && was) {
+    // The exam cell completes a paper the teacher still has; a mark someone else entered is the teacher's until the
+    // paper is submitted, after which changing it is a moderation edit with a reason and a trail. (A mark the caller
+    // entered itself it may still correct: a typo in its own fill-in.)
+    if (options.blanksOnly && was && !own.has(row.studentId)) {
       throw new AppError(
         'conflict',
         'A mark already entered on this paper is the teacher’s until it is submitted. Fill the blanks here; change a mark once the paper is submitted, with a reason.',

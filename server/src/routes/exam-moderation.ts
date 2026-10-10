@@ -38,6 +38,7 @@ import {
   sendBackPaper,
   type PaperActor,
 } from '../exams/moderation'
+import { frozenRoster } from '../exams/cards'
 import { publishExam, pushResults } from '../exams/publish'
 import { examPapers, findExam, lockExam, paperRoster, type PaperWithExam } from '../exams/read'
 import { blankStudents } from '../exams/write'
@@ -89,7 +90,20 @@ export function examModerationRoutes() {
           // A published paper is corrected for the class its report cards were issued to (a student who has left the
           // section since still has a card); a submitted one for the class as it is.
           const roster = await classOfPaper(scope, found)
-          const changed = await moderateMarks(scope, found, roster, rows, reason, await actorOf(c, scope))
+          const actor = await actorOf(c, scope)
+          if (found.paper.status === 'published') {
+            // A correction is for a student with a report card to reissue: a published class with no cards (an exam
+            // seeded before report cards existed, until the seed has given it its cards) takes none.
+            if (!(await frozenRoster(scope, found.exam.id, found.paper.sectionId)).length) {
+              throw new AppError(
+                'conflict',
+                'This class has no report cards for this exam yet, so there is nothing to correct.',
+              )
+            }
+            // Dated like the publication it follows: the real time, for the demo school too.
+            actor.at = c.var.deps.clock.now()
+          }
+          const changed = await moderateMarks(scope, found, roster, rows, reason, actor)
           // The same edit sent again changes nothing and leaves no entry.
           if (Object.keys(changed.after).length) {
             await audit(

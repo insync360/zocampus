@@ -1806,7 +1806,8 @@ averages, attendance; the frozen card; the analysis). Code: `src/exams/moderatio
   from that trigger.
 - **The exam cell on a draft fills blanks only.** On a paper the teacher still has, anyone but a teacher
   (`PUT …/marks`, `POST …/submit`) may enter a mark where there is none; changing or clearing one already entered is
-  `409 conflict`. A teacher's mark changes only by her own hand, or after she submits, as a moderation edit.
+  `409 conflict` (except a mark the caller entered itself: a typo in its own fill-in). A teacher's mark changes only
+  by her own hand, or after she submits, as a moderation edit.
 - **Never over a mark you didn't see.** Every row of a moderation edit names the mark it was made on (`expected`:
   marks or absent; `null` for "no mark"). If the saved mark is anything else the request is `409 marks_changed` with
   each conflict in `details`, and nothing is written. The exam cell's entry on a draft paper (`PUT …/marks`) sends

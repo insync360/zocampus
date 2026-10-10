@@ -5,7 +5,8 @@
 //   2. every paper must be approved (as it was, or after moderation) with marks or absent for every student of its
 //      class; anything else is 409 transition_blocked naming each paper, and nothing changes;
 //   3. a card is frozen for every student of every class (version 1: marks, grades, rank, attendance, remarks), the
-//      papers and then the exam become published, dated the school's day;
+//      papers and then the exam become published, dated the real day (the server's clock in IST, for the demo school
+//      too: "published on" is when someone pressed Publish);
 //   4. a bell item for each parent account of each student ("results are out for <child>"); the pushes go out through
 //      the message gateway after the commit (the results-push job, or the request when the queue isn't running).
 //
@@ -31,7 +32,7 @@ import { syncExamStatus } from './moderation'
 import { examPapers, findExam, lockExam } from './read'
 
 export interface PublishOptions {
-  /** The day results go out (the school's day). */
+  /** The day results go out (the real day in IST; the seed: the day the demo's exam was published). */
   today: string
   /** When the cards are issued. */
   at: Date
@@ -90,7 +91,7 @@ export async function publishExam(
     throw new AppError(
       'transition_blocked',
       `Results can’t be published: ${n} ${n === 1 ? 'student has' : 'students have'} a paper with no marks. Nothing was published.`,
-      { details: blank.map((card) => ({ code: 'student_incomplete', studentId: card.studentId })) },
+      { details: blank.map((card): PublishBlocker => ({ code: 'student_incomplete', studentId: card.studentId })) },
     )
   }
   const reportCards = await freezeCards(scope, examId, cards, {
