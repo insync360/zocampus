@@ -196,6 +196,70 @@ export function cachedFeeLedger(studentId: string): LedgerRow[] | undefined {
   })
 }
 
+/**
+ * One line of the account's activity (the counter's Ledger list, the parent's refunds): a receipt or a payment made
+ * before School OS (`payment`), money handed back from a receipt, a late fee charged, or a concession taken off.
+ */
+export type AccountActivity =
+  | { kind: 'payment'; id: string; date: string; payment: Payment }
+  | {
+      kind: 'refund' | 'late_fee' | 'concession'
+      id: string
+      date: string
+      /** Refunds: the receipt the money was handed back from. */
+      receiptNo?: string
+      /** What it is, after its kind: "Cash" (how a refund was handed back), "Term 3 (10 Oct)", "Merit (Term 3)". */
+      detail: string
+      /** Rupees, always positive: the kind says which way it goes. */
+      amount: number
+    }
+
+/**
+ * An API account's activity, newest first: every payment (cancelled receipts included, marked), and from the ledger
+ * every refund, late fee and concession that stands (one that was reversed is gone, like its reversal). The fee
+ * charges themselves are the instalments above the list.
+ */
+export function accountActivityOf(api: ApiFeeAccount, payments: readonly Payment[]): AccountActivity[] {
+  const gone = new Set<string>()
+  for (const e of api.ledger) {
+    if (e.type === 'reversal' && e.reversesEntryId) gone.add(e.reversesEntryId).add(e.id)
+  }
+  const rows: { at: string; row: AccountActivity }[] = payments.map((p) => ({
+    at: `${p.date}T${p.time ?? ''}`,
+    row: { kind: 'payment', id: p.id, date: p.date, payment: p },
+  }))
+  for (const e of api.ledger) {
+    if (gone.has(e.id)) continue
+    if (e.type !== 'refund' && e.type !== 'late_fee' && e.type !== 'concession') continue
+    // "Refund of AY26-0336 · Cash", "Late fee · Term 3 (10 Oct)", "Merit scholarship (Term 3)".
+    const detail =
+      e.type === 'concession' ? e.description : e.description.includes(' · ') ? e.description.split(' · ').slice(1).join(' · ') : ''
+    rows.push({
+      at: `${e.effectiveOn}T${istTime(e.createdAt)}`,
+      row: {
+        kind: e.type,
+        id: e.id,
+        date: e.effectiveOn,
+        ...(e.receiptNo ? { receiptNo: e.receiptNo } : {}),
+        detail,
+        amount: toRupees(Math.abs(e.amountPaise)),
+      },
+    })
+  }
+  // Newest first; entries of one moment keep the ledger's order reversed (stable sort over the reversed list).
+  return rows
+    .reverse()
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map((x) => x.row)
+}
+
+/** A student's account activity from the API (see accountActivityOf); undefined until the account is loaded. */
+export function cachedAccountActivity(studentId: string): AccountActivity[] | undefined {
+  const api = cache().accounts[studentId]
+  if (!api) return undefined
+  return accountActivityOf(api, cachedPayments(studentId) ?? [])
+}
+
 /** A student's payments from the API, newest first (receipts as the receipt cache knows them). */
 export function cachedPayments(studentId: string): Payment[] | undefined {
   const api = cache().accounts[studentId]

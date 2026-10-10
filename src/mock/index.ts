@@ -197,10 +197,12 @@ import {
   cachedDayClosings,
   cachedDayEnd,
   cachedFeeAccount,
+  cachedAccountActivity,
   cachedFeeLedger,
   cachedPayments,
   cachedReceiptPayment,
   feeAccountLoaded,
+  type AccountActivity,
 } from '@/data/fees/counter-read'
 import {
   cachedConcessionRegister,
@@ -436,6 +438,15 @@ export function getPayments(studentId: string) {
   return live()
     .payments.filter((p) => p.studentId === studentId)
     .sort((a, b) => `${b.date}${b.time ?? ''}`.localeCompare(`${a.date}${a.time ?? ''}`) || b.receiptNo.localeCompare(a.receiptNo))
+}
+
+/**
+ * A student's account activity, newest first (the counter's Ledger list): payments, and in an API session the refunds,
+ * late fees and concessions in the account's ledger too (Prompt 18). The mock has payments only.
+ */
+export function getAccountActivity(studentId: string): AccountActivity[] {
+  if (api() && (feeAccountLoaded(studentId) || !demoFallback())) return cachedAccountActivity(studentId) ?? []
+  return getPayments(studentId).map((p) => ({ kind: 'payment', id: p.id, date: p.date, payment: p }))
 }
 
 /** One payment (a receipt) by id: the print page. In an API session the receipt the API returned. */

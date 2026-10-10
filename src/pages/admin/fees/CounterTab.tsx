@@ -11,7 +11,7 @@ import {
   getDayClosing,
   getFeeAccount,
   getGuardiansOf,
-  getPayments,
+  getAccountActivity,
   getStaff,
   getStudent,
   searchAll,
@@ -343,7 +343,7 @@ function StudentSearch({ onSelect, autoFocus }: { onSelect: (id: string) => void
 function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; onClear: () => void; onViewReceipt: (p: Payment) => void }) {
   const account = getFeeAccount(student.id)
   const guardian = getGuardiansOf(student.id)[0]
-  const payments = getPayments(student.id)
+  const activity = getAccountActivity(student.id)
   const next = account?.instalments.find((i) => instalmentRemaining(i) > 0)
   const nextPill = next ? instalmentPill(next) : undefined
 
@@ -463,11 +463,32 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
 
           <div>
             <h3 className="mb-1.5 text-xs font-bold tracking-wide text-ink3 uppercase">Ledger</h3>
-            {payments.length === 0 ? (
+            {activity.length === 0 ? (
               <p className="text-sm text-ink3">No payments yet this year.</p>
             ) : (
               <ul className="divide-y divide-line rounded-control border border-line">
-                {payments.map((p) => (
+                {activity.map((row) => {
+                  if (row.kind !== 'payment') {
+                    // A refund, a late fee or a concession: what it is and which way the money goes, in words and sign.
+                    const what = { refund: 'Refund', late_fee: 'Late fee', concession: 'Concession' }[row.kind]
+                    const sign = row.kind === 'late_fee' ? '+' : '−'
+                    const way = { refund: 'handed back', late_fee: 'charged', concession: 'off' }[row.kind]
+                    return (
+                      <li key={row.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                        <span className="w-24 shrink-0 font-semibold text-ink tabular-nums">{row.receiptNo ?? '—'}</span>
+                        <span className="min-w-0 flex-1 truncate text-ink3">
+                          {dayMonth(row.date)} · {what}
+                          {row.detail ? ` · ${row.detail}` : ''}
+                        </span>
+                        <span className="shrink-0 font-medium text-ink tabular-nums">
+                          {sign}
+                          {formatINR(row.amount)} <span className="font-normal text-ink3">{way}</span>
+                        </span>
+                      </li>
+                    )
+                  }
+                  const p = row.payment
+                  return (
                   <li key={p.id}>
                     {/* A payment made before School OS has no receipt to open (the API's ledger, Prompt 17). */}
                     <button
@@ -490,7 +511,8 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
                       )}
                     </button>
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             )}
           </div>

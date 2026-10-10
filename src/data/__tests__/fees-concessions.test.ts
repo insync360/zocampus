@@ -9,7 +9,7 @@ import type { ApiConcessions, ApiConcessionRequest } from '@shared/fee-concessio
 import type { ApiReceipt } from '@shared/fee-counter'
 import type { ApiFeeAccount } from '@shared/fee-setup'
 import { ApiError, type ApiClient, type RequestOptions } from '@/lib/api'
-import { getConcessionRegister, getConcessionRequests, getConcessionRules, getFeeAccount, getFeeLedger } from '@/mock'
+import { getConcessionRegister, getConcessionRequests, getConcessionRules, getAccountActivity, getFeeAccount, getFeeLedger } from '@/mock'
 import { concessionRules as mockRules } from '@/mock/data/fees'
 import { useDataStore } from '@/store/data'
 import { useFeesCache } from '@/store/feesCache'
@@ -287,6 +287,65 @@ describe('the account in an API session', () => {
         balance: -500,
       },
     ])
+  })
+})
+
+describe('the account’s activity (the counter’s Ledger list)', () => {
+  const line = (n: number, over: Partial<ApiFeeAccount['ledger'][number]>): ApiFeeAccount['ledger'][number] => ({
+    id: U(n),
+    type: 'charge',
+    amountPaise: 0,
+    instalmentSeq: null,
+    effectiveOn: '2026-10-03',
+    description: '',
+    note: null,
+    reason: null,
+    reversesEntryId: null,
+    receiptNo: null,
+    payerName: null,
+    createdAt: '2026-10-03T05:00:00.000Z',
+    createdByName: 'Shalini Kamath',
+    ...over,
+  })
+
+  it('lists receipts, refunds (naming the receipt), late fees and concessions, newest first; reversed ones are gone', async () => {
+    signInServer('accountant')
+    const base = account()
+    const api: ApiFeeAccount = {
+      ...base,
+      payments: [
+        {
+          id: U(700),
+          kind: 'receipt',
+          receiptNo: 'AY26-0337',
+          date: '2026-10-03',
+          time: '10:30',
+          amountPaise: 3_050_000,
+          mode: 'cash',
+          head: 'Term 1, Advance (credit)',
+          status: 'issued',
+        } as ApiFeeAccount['payments'][number],
+      ],
+      ledger: [
+        ...base.ledger,
+        line(12, { type: 'concession', amountPaise: -500_000, effectiveOn: '2026-10-04', description: 'Merit scholarship (Term 3)', createdAt: '2026-10-04T05:00:00.000Z' }),
+        line(13, { type: 'late_fee', amountPaise: 5_000, effectiveOn: '2026-10-05', description: 'Late fee · Term 3 (5 Oct)', createdAt: '2026-10-05T05:00:00.000Z' }),
+        line(14, { type: 'late_fee', amountPaise: 5_000, effectiveOn: '2026-10-06', description: 'Late fee · Term 3 (6 Oct)', createdAt: '2026-10-06T05:00:00.000Z' }),
+        line(15, { type: 'reversal', amountPaise: -5_000, effectiveOn: '2026-10-06', description: 'Waived', reversesEntryId: U(14), createdAt: '2026-10-06T06:00:00.000Z' }),
+        line(16, { type: 'refund', amountPaise: 50_000, effectiveOn: '2026-10-07', description: 'Refund of AY26-0337 · Cash', receiptNo: 'AY26-0337', note: 'Paid twice', createdAt: '2026-10-07T05:00:00.000Z' }),
+      ],
+    }
+    const { client } = stubClient({ [`GET /v1/fees/accounts/${RAHUL_API}`]: () => api })
+    await loadFeeAccount('stu-rahul', createFeesApi(client))
+    const rows = getAccountActivity('stu-rahul')
+    expect(rows.map((r) => (r.kind === 'payment' ? ['payment', r.payment.receiptNo, r.payment.amount] : [r.kind, r.receiptNo, r.detail, r.amount]))).toEqual([
+      ['refund', 'AY26-0337', 'Cash', 500],
+      ['late_fee', undefined, 'Term 3 (5 Oct)', 50],
+      ['concession', undefined, 'Merit scholarship (Term 3)', 5_000],
+      ['payment', 'AY26-0337', 30_500],
+    ])
+    // The office's note on the refund is not part of a row.
+    expect(JSON.stringify(rows)).not.toContain('Paid twice')
   })
 })
 

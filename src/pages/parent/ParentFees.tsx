@@ -9,6 +9,7 @@ import {
   fullName,
   getChildrenOf,
   getFeeAccount,
+  getAccountActivity,
   getPayments,
   school,
   sectionLabel,
@@ -89,6 +90,8 @@ function ParentFees() {
 
   // A cancelled receipt (Prompt 17) isn't a payment the family made.
   const payments = getPayments(child.id).filter((p) => !p.cancelled)
+  // Money the school handed back (Prompt 18): the amount, the day and the receipt only, never the office's notes.
+  const refunds = getAccountActivity(child.id).flatMap((a) => (a.kind === 'refund' ? [a] : []))
   const paidPct = account.annualFee ? Math.round((account.paid / account.annualFee) * 100) : 0
   const next = account.instalments.find((i) => instalmentRemaining(i) > 0)
   const nextPill = next ? duePill(next) : undefined
@@ -371,6 +374,25 @@ function ParentFees() {
                 />
               }
             />
+            {refunds.length > 0 && (
+              <div className="mt-3">
+                <h3 className="mb-1.5 text-sm font-bold text-ink">{t('fees.refunds')}</h3>
+                <ul className="divide-y divide-line rounded-control border border-line bg-paper">
+                  {refunds.map((f) => (
+                    <li key={f.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className="min-w-0 truncate text-ink2">
+                        {f.receiptNo
+                          ? t('fees.refundOf', { date: formatDate(parseISODate(f.date)), receipt: f.receiptNo })
+                          : formatDate(parseISODate(f.date))}
+                      </span>
+                      <span className="shrink-0 font-semibold text-ink tabular-nums">
+                        {t('fees.refundAmount', { amount: formatINR(f.amount) })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <p className="mt-2 text-xs text-ink3">{t('fees.lastUpdated', { date: formatDate(parseISODate(TODAY_ISO)) })}</p>
           </section>
         </div>
