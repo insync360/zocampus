@@ -1,4 +1,4 @@
-// The client cache for fees from the API (Prompts 16–17, docs/backend/ui-migration-pattern.md). Loaders
+// The client cache for fees from the API (Prompts 16–20, docs/backend/ui-migration-pattern.md). Loaders
 // (src/data/fees/loaders.ts, counter-loaders.ts) fetch through TanStack Query and write here; the '@/mock' fee selectors
 // read it in a real (API) session. A dev-switcher session never touches it. It keeps the API's answers as they came
 // (paise, API ids); src/data/fees/read.ts and counter-read.ts turn them into the app's shapes (rupees, the app's ids).
@@ -6,6 +6,14 @@ import { create } from 'zustand'
 import type { ApiClassFees, ApiFeeAccount, ApiFeeSetup, ApiInstalmentPlan, ApiRouteFee } from '@shared/fee-setup'
 import type { ApiDayClosing, ApiDayEnd, ApiReceipt } from '@shared/fee-counter'
 import type { ApiConcessionRequest, ApiConcessionRule, ApiConcessions } from '@shared/fee-concessions'
+import type {
+  ApiCheque,
+  ApiCollectionReport,
+  ApiDefaulter,
+  ApiDefaultersPage,
+  ApiFeeSummary,
+  ApiOutstandingReport,
+} from '@shared/fee-reports'
 
 export interface FeesCacheState {
   /** Bumped by reset(): a load that started before a sign-out or role switch must not write into the new session. */
@@ -24,6 +32,14 @@ export interface FeesCacheState {
   closings: ApiDayClosing[] | null
   /** Prompt 18: the Concessions tab (rules, requests, register), once loaded. */
   concessions: ApiConcessions | null
+  /** Prompt 20: the dashboards' fee tiles and daily series, once loaded. */
+  summary: ApiFeeSummary | null
+  /** The whole defaulters list (every page) with its totals, as of the server's day. */
+  defaulters: { today: string; items: ApiDefaulter[]; totals: ApiDefaultersPage['totals'] } | null
+  /** Fees → Reports: this year's collections, what each section owes, and the cheque register. */
+  collections: ApiCollectionReport | null
+  outstanding: ApiOutstandingReport | null
+  cheques: ApiCheque[] | null
 
   ingestSetup: (setup: ApiFeeSetup) => void
   /** One class after a structure save (its new version). */
@@ -42,10 +58,28 @@ export interface FeesCacheState {
   putConcessionRequest: (request: ApiConcessionRequest) => void
   /** A rule after its switch. */
   putConcessionRule: (rule: ApiConcessionRule) => void
+  putSummary: (summary: ApiFeeSummary) => void
+  putDefaulters: (list: NonNullable<FeesCacheState['defaulters']>) => void
+  putCollections: (report: ApiCollectionReport) => void
+  putOutstanding: (report: ApiOutstandingReport) => void
+  putCheques: (cheques: ApiCheque[]) => void
   reset: () => void
 }
 
-const EMPTY = { setup: null, draftPlans: {}, accounts: {}, receipts: {}, dayEnd: null, closings: null, concessions: null }
+const EMPTY = {
+  setup: null,
+  draftPlans: {},
+  accounts: {},
+  receipts: {},
+  dayEnd: null,
+  closings: null,
+  concessions: null,
+  summary: null,
+  defaulters: null,
+  collections: null,
+  outstanding: null,
+  cheques: null,
+}
 
 export const useFeesCache = create<FeesCacheState>()((set) => ({
   generation: 0,
@@ -84,5 +118,10 @@ export const useFeesCache = create<FeesCacheState>()((set) => ({
     set((s) =>
       s.concessions ? { concessions: { ...s.concessions, rules: s.concessions.rules.map((r) => (r.key === rule.key ? rule : r)) } } : {},
     ),
+  putSummary: (summary) => set({ summary }),
+  putDefaulters: (defaulters) => set({ defaulters }),
+  putCollections: (collections) => set({ collections }),
+  putOutstanding: (outstanding) => set({ outstanding }),
+  putCheques: (cheques) => set({ cheques }),
   reset: () => set((s) => ({ generation: s.generation + 1, ...EMPTY })),
 }))

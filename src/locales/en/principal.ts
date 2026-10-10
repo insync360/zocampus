@@ -247,6 +247,16 @@ export default {
   'money.queue': 'Queue reminders',
   'money.queued': 'Reminders queued',
   'money.queuedDesc': "{count} parents · WhatsApp, with SMS where a parent doesn't use it",
+  'money.expenses.notYet': 'Expenses are not on School OS yet',
+  'money.expenses.notYetDesc': 'This month’s expenses will show here once they are recorded on School OS.',
+  'money.dialog.descApi': '{count} students · {inApp} in the app · {paid} by WhatsApp or SMS · ≈ {cost}',
+  'money.dialog.working': 'Working out who will be reminded and the cost…',
+  'money.dialog.bodyApi': 'Every family with fees past the due date gets the reminder in the app, with a push. Where the school has WhatsApp or SMS switched on, each family also gets one message. Families already reminded today are left out.',
+  'money.reminded': 'Reminders sent',
+  'money.remindedDesc': { one: '{count} student’s family reminded', other: '{count} students’ families reminded' },
+  'money.remindNone': 'No reminders sent',
+  'money.remindNoneDesc': 'These families were already reminded today, or nothing is overdue any more.',
+  'money.remindFailed': 'Couldn’t send the reminders',
 
   // Ask AI
   'ask.chatLabel': 'Ask AI chat',

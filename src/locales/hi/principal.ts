@@ -246,6 +246,16 @@ const hi: Translation<typeof en> = {
   'money.queue': 'रिमाइंडर कतार में डालें',
   'money.queued': 'रिमाइंडर कतार में डाले गए',
   'money.queuedDesc': '{count} अभिभावक · WhatsApp पर, और जो इसे इस्तेमाल नहीं करते उन्हें SMS',
+  'money.expenses.notYet': 'खर्च अभी School OS पर नहीं हैं',
+  'money.expenses.notYetDesc': 'इस महीने के खर्च School OS पर दर्ज होने के बाद यहाँ दिखेंगे।',
+  'money.dialog.descApi': '{count} विद्यार्थी · ऐप में {inApp} · WhatsApp या SMS से {paid} · ≈ {cost}',
+  'money.dialog.working': 'किसे रिमाइंडर जाएगा और कितना खर्च होगा, यह देखा जा रहा है…',
+  'money.dialog.bodyApi': 'जिन परिवारों की फ़ीस नियत तारीख़ के बाद भी बाकी है, उन्हें ऐप में पुश के साथ रिमाइंडर मिलेगा। जहाँ स्कूल में WhatsApp या SMS चालू है, वहाँ हर परिवार को एक संदेश भी जाएगा। जिन्हें आज पहले ही रिमाइंडर भेजा जा चुका है, वे छोड़ दिए जाएँगे।',
+  'money.reminded': 'रिमाइंडर भेज दिए गए',
+  'money.remindedDesc': { one: '{count} विद्यार्थी के परिवार को रिमाइंडर भेजा गया', other: '{count} विद्यार्थियों के परिवारों को रिमाइंडर भेजे गए' },
+  'money.remindNone': 'कोई रिमाइंडर नहीं भेजा गया',
+  'money.remindNoneDesc': 'इन परिवारों को आज पहले ही रिमाइंडर भेजा जा चुका है, या अब कुछ भी बकाया नहीं है।',
+  'money.remindFailed': 'रिमाइंडर नहीं भेजे जा सके',
 
   // Ask AI
   'ask.chatLabel': 'AI से पूछें चैट',

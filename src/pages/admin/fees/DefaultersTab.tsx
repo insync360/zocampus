@@ -1,16 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Download, MessageCircle, Send } from 'lucide-react'
 import { formatDate, formatDayMonth, formatINR, formatINRPaise, parseISODate } from '@/lib/format'
+import { newIdempotencyKey } from '@/lib/api'
+import { useCan } from '@/lib/permissions'
 import { fullName, getFeeDefaulters, REMINDER_COST, school, sectionLabel, sections, TODAY_ISO, type FeeDefaulter } from '@/mock'
-import { useDataStore } from '@/store'
+import { useDataStore, useLiveData } from '@/store'
+import { LoadGate } from '@/data/LoadGate'
+import { useDataSource } from '@/data/source'
+import { actionErrorMessage } from '@/data/people/actions'
+import { defaultersDay } from '@/data/fees/reports-read'
+import { downloadFeeExport, reportKeys, useDefaultersLoader, useReminderActions } from '@/data/fees/reports'
 import { Avatar, DataTable, Dialog, EmptyState, FilterBar, MoneyText, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const channelOf = (d: FeeDefaulter): 'whatsapp' | 'sms' => (d.guardian?.hasWhatsApp === false ? 'sms' : 'whatsapp')
+/** The class a row is in: the server's label in an API session, the mock's section otherwise. */
+const classOf = (d: FeeDefaulter) => d.classLabel ?? sectionLabel(d.student.sectionId)
+const CHANNEL_LABEL = { whatsapp: 'WhatsApp', sms: 'SMS', app: 'App' } as const
 
-const FILTERS: FilterDef[] = [
-  { type: 'select', id: 'section', label: 'Class', options: sections.map((s) => ({ value: s.id, label: sectionLabel(s.id) })) },
+const OTHER_FILTERS: FilterDef[] = [
   {
     type: 'select',
     id: 'days',
@@ -33,16 +44,40 @@ const FILTERS: FilterDef[] = [
   },
 ]
 
-/** Defaulters: overdue accounts with filters, bulk reminders (with a cost estimate) and export. */
+/**
+ * Defaulters: overdue accounts with filters, bulk reminders (with a cost estimate) and export. In an API session
+ * (Prompt 20) the list is the server's, read from the ledger on its own day; reminders go through the message gateway
+ * and the export is a real file.
+ */
 export function DefaultersTab() {
+  const loader = useDefaultersLoader()
+  return (
+    <LoadGate loader={loader}>
+      <Defaulters />
+    </LoadGate>
+  )
+}
+
+function Defaulters() {
+  useLiveData()
+  const fromApi = useDataSource() === 'api'
+  const canRemind = useCan('finance.remind')
+  const canExport = useCan('finance.export')
   const [, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
   const [reminding, setReminding] = useState<FeeDefaulter[] | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   const all = getFeeDefaulters()
+  // The server's day in an API session (money is never dated by the browser).
+  const today = fromApi ? (defaultersDay() ?? TODAY_ISO) : TODAY_ISO
+  const classes = fromApi
+    ? [...new Set(all.map(classOf))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    : sections.map((sec) => sectionLabel(sec.id))
+  const FILTERS: FilterDef[] = [{ type: 'select', id: 'section', label: 'Class', options: classes.map((c) => ({ value: c, label: c })) }, ...OTHER_FILTERS]
   const rows = all.filter(
     (d) =>
-      (!filters.section || d.student.sectionId === filters.section) &&
+      (!filters.section || classOf(d) === filters.section) &&
       (!filters.days || d.daysOverdue >= Number(filters.days)) &&
       (!filters.amount || d.due > Number(filters.amount)),
   )
@@ -65,7 +100,7 @@ export function DefaultersTab() {
         </span>
       ),
     },
-    { id: 'class', header: 'Class', accessor: (d) => sectionLabel(d.student.sectionId), sortable: true },
+    { id: 'class', header: 'Class', accessor: classOf, sortable: true },
     {
       id: 'guardian',
       header: 'Guardian phone',
@@ -73,8 +108,9 @@ export function DefaultersTab() {
       cell: (d) =>
         d.guardian ? (
           <span>
-            <span className="block whitespace-nowrap tabular-nums">{d.guardian.phone}</span>
-            <span className="block text-xs text-ink3">{d.guardian.name}</span>
+            {/* The phone is left out for a role without the guardian-phones rule. */}
+            {d.guardian.phone && <span className="block whitespace-nowrap tabular-nums">{d.guardian.phone}</span>}
+            <span className={d.guardian.phone ? 'block text-xs text-ink3' : 'block'}>{d.guardian.name}</span>
           </span>
         ) : (
           '—'
@@ -116,8 +152,8 @@ export function DefaultersTab() {
       cell: (d) =>
         d.lastReminder ? (
           <span className="whitespace-nowrap">
-            {d.lastReminder.sentOn === TODAY_ISO ? 'Today' : formatDate(parseISODate(d.lastReminder.sentOn))}
-            <span className="text-ink3"> · {d.lastReminder.channel === 'sms' ? 'SMS' : 'WhatsApp'}</span>
+            {d.lastReminder.sentOn === today ? 'Today' : formatDate(parseISODate(d.lastReminder.sentOn))}
+            <span className="text-ink3"> · {CHANNEL_LABEL[d.lastReminder.channel]}</span>
           </span>
         ) : (
           <span className="text-ink3">Never</span>
@@ -136,18 +172,42 @@ export function DefaultersTab() {
     },
   ]
 
+  /** The list as a file: the server writes it (and records who took it), with the filters that are on. */
+  async function exportList() {
+    if (!fromApi) {
+      toast.success('Defaulters exported', { description: `${rows.length} students · defaulters-${TODAY_ISO}.csv` })
+      return
+    }
+    setExporting(true)
+    try {
+      const sectionId = filters.section ? all.find((d) => classOf(d) === filters.section)?.apiSectionId : undefined
+      const name = await downloadFeeExport({
+        kind: 'defaulters',
+        ...(sectionId ? { sectionId } : {}),
+        ...(filters.days ? { minDays: Number(filters.days) } : {}),
+        ...(filters.amount ? { minDuePaise: Number(filters.amount) * 100 } : {}),
+      })
+      toast.success('Defaulters exported', { description: `${rows.length} students · ${name}` })
+    } catch (error) {
+      toast.error("Couldn't export the defaulters", { description: actionErrorMessage(error) })
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-ink2">
-        <span className="font-bold text-ink">{rows.length} students</span> with {formatINR(overdueTotal)} overdue. Select rows to send reminders.
+        <span className="font-bold text-ink">{rows.length} students</span> with {formatINR(overdueTotal)} overdue.
+        {!fromApi || canRemind ? ' Select rows to send reminders.' : ''}
       </p>
       <DataTable
         label="Fee defaulters"
         data={rows}
         columns={columns}
         getRowId={(d) => d.student.id}
-        selectable
-        bulkActions={[{ label: 'Send reminders', icon: Send, onClick: (selected) => setReminding(selected) }]}
+        selectable={!fromApi || canRemind}
+        bulkActions={!fromApi || canRemind ? [{ label: 'Send reminders', icon: Send, onClick: (selected) => setReminding(selected) }] : undefined}
         initialSort={{ id: 'days', dir: 'desc' }}
         toolbar={
           <FilterBar
@@ -155,13 +215,12 @@ export function DefaultersTab() {
             values={filters}
             onChange={setFilters}
             actions={
-              <Button
-                variant="outline"
-                onClick={() => toast.success('Defaulters exported', { description: `${rows.length} students · defaulters-${TODAY_ISO}.csv` })}
-              >
-                <Download />
-                Export
-              </Button>
+              (!fromApi || canExport) && (
+                <Button variant="outline" disabled={exporting} onClick={() => void exportList()}>
+                  <Download />
+                  Export
+                </Button>
+              )
             }
           />
         }
@@ -176,8 +235,191 @@ export function DefaultersTab() {
         }
       />
 
-      <ReminderDialog rows={reminding} onOpenChange={(o) => !o && setReminding(null)} />
+      {fromApi ? (
+        reminding && <ApiReminderDialog rows={reminding} onClose={() => setReminding(null)} />
+      ) : (
+        <ReminderDialog rows={reminding} onOpenChange={(o) => !o && setReminding(null)} />
+      )}
     </div>
+  )
+}
+
+const parents = (n: number) => `${n} ${n === 1 ? 'parent' : 'parents'}`
+const students = (n: number) => `${n} ${n === 1 ? 'student' : 'students'}`
+
+/**
+ * API sessions (Prompt 20): the reminder goes through the message gateway. The dialog first asks the server who would
+ * be reminded and what the paid messages would bill (the gateway's own plan: the school's channels, test mode and
+ * monthly cap), and shows that before anything is sent. Sending twice in a day reminds nobody twice.
+ */
+function ApiReminderDialog({ rows, onClose }: { rows: FeeDefaulter[]; onClose: () => void }) {
+  const { estimateReminders, sendReminders } = useReminderActions()
+  const [paid, setPaid] = useState(true)
+  const [sending, setSending] = useState(false)
+  // One key for this opening of the dialog: a double click or a retry is the same send.
+  const idempotencyKey = useMemo(() => newIdempotencyKey(), [])
+  const ids = useMemo(() => rows.map((d) => d.student.id), [rows])
+  const estimate = useQuery({
+    queryKey: [...reportKeys.all, 'reminder-estimate', ids, paid],
+    queryFn: () => estimateReminders(ids, paid),
+    staleTime: 0,
+  })
+  const e = estimate.data
+  // The school's paid channels: a channel that is off has no price.
+  const hasPaid = Boolean(e && (e.perMessagePaise.whatsapp !== null || e.perMessagePaise.sms !== null))
+  const [knownPaid, setKnownPaid] = useState<boolean | null>(null)
+  // Learnt from the first estimate (asked with the paid channels on), and kept while the box is unticked.
+  useEffect(() => {
+    if (e && paid && knownPaid === null) setKnownPaid(hasPaid)
+  }, [e, paid, knownPaid, hasPaid])
+  const sample = rows[0]
+  const skipped = e ? e.skipped.already_today + e.skipped.nothing_due + e.skipped.not_overdue + e.skipped.no_account : 0
+
+  async function send() {
+    setSending(true)
+    try {
+      const run = await sendReminders(ids, paid && Boolean(knownPaid), idempotencyKey)
+      if (run.accounts === 0) {
+        toast.info('No reminders sent', {
+          description: run.skipped.already_today ? 'These families were already reminded today.' : 'Nothing is overdue on these accounts any more.',
+        })
+      } else {
+        const parts = [students(run.accounts), `${run.inApp} in the app`]
+        if (run.paidFamilies) parts.push(`${run.paidFamilies} by WhatsApp or SMS · about ${formatINRPaise(run.estimatedPaise / 100)}`)
+        toast.success('Reminders sent', { description: parts.join(' · ') })
+      }
+      onClose()
+    } catch (error) {
+      toast.error("Couldn't send the reminders", { description: actionErrorMessage(error) })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const channelRows: [string, number, string, string][] = e
+    ? [
+        ['In the app (with a push)', e.inApp, 'Free', formatINRPaise(0)],
+        ...(knownPaid && paid
+          ? ([
+              ['WhatsApp', e.whatsapp, e.perMessagePaise.whatsapp === null ? 'Off' : formatINRPaise(e.perMessagePaise.whatsapp / 100), formatINRPaise(e.estimatedByChannel.whatsapp / 100)],
+              ['SMS', e.sms, e.perMessagePaise.sms === null ? 'Off' : formatINRPaise(e.perMessagePaise.sms / 100), formatINRPaise(e.estimatedByChannel.sms / 100)],
+            ] as [string, number, string, string][])
+          : []),
+      ]
+    : []
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`Send fee reminders to ${parents(rows.length)}?`}
+      description="Every family with the app gets it in the app, with a push. WhatsApp or SMS is one message per family."
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={!e || e.accounts === 0 || sending} onClick={() => void send()}>
+            <Send />
+            Send reminders
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {estimate.isError ? (
+          <p role="alert" className="rounded-card bg-paper2 px-4 py-3 text-sm text-ink2">
+            Couldn't work out the cost: {actionErrorMessage(estimate.error)}{' '}
+            <button type="button" className="cursor-pointer font-semibold text-role underline" onClick={() => void estimate.refetch()}>
+              Try again
+            </button>
+          </p>
+        ) : !e ? (
+          <p className="text-sm text-ink3" aria-live="polite">
+            Working out who will be reminded and the cost…
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-ink2" aria-live="polite">
+              <span className="font-bold text-ink">{students(e.accounts)}</span> will be reminded about {formatINR(e.overduePaise / 100)} overdue.
+              {skipped > 0 && (
+                <>
+                  {' '}
+                  {skipped} left out
+                  {e.skipped.already_today > 0 && `: ${e.skipped.already_today} already reminded today`}
+                  {e.skipped.nothing_due + e.skipped.not_overdue > 0 && `${e.skipped.already_today ? ',' : ':'} ${e.skipped.nothing_due + e.skipped.not_overdue} with nothing overdue now`}
+                  {e.skipped.no_account > 0 && `${e.skipped.already_today + e.skipped.nothing_due + e.skipped.not_overdue ? ',' : ':'} ${e.skipped.no_account} without a fee account`}.
+                </>
+              )}
+            </p>
+            {knownPaid ? (
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
+                <Checkbox checked={paid} onCheckedChange={(v) => setPaid(v === true)} />
+                Also send by WhatsApp or SMS (billed to the school)
+              </label>
+            ) : (
+              <p className="text-sm text-ink3">WhatsApp and SMS are switched off for this school, so reminders go in the app only.</p>
+            )}
+            <table className="w-full text-sm">
+              <caption className="sr-only">Cost estimate</caption>
+              <thead>
+                <tr className="text-xs text-ink3">
+                  <th scope="col" className="py-1.5 text-left font-semibold">
+                    Channel
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-semibold">
+                    Messages
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-semibold">
+                    Rate
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-semibold">
+                    Cost
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {channelRows.map(([label, count, rate, cost]) => (
+                  <tr key={label} className="border-t border-line">
+                    <th scope="row" className="py-2 text-left font-medium text-ink">
+                      {label}
+                    </th>
+                    <td className="py-2 text-right tabular-nums">{count}</td>
+                    <td className="py-2 text-right text-ink3 tabular-nums">{rate}</td>
+                    <td className="py-2 text-right tabular-nums">{cost}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-line">
+                  <th scope="row" colSpan={3} className="py-2 text-left font-bold text-ink">
+                    Estimated cost
+                  </th>
+                  <td className="py-2 text-right font-extrabold text-ink tabular-nums">{formatINRPaise(e.estimatedPaise / 100)}</td>
+                </tr>
+              </tfoot>
+            </table>
+            {e.notReached > 0 && (
+              <p className="text-sm text-ink2">
+                {e.notReached} paid {e.notReached === 1 ? 'message' : 'messages'} will be held back (the monthly messaging cap, or the school's test mode). Those
+                families still get the reminder in the app.
+              </p>
+            )}
+            {sample && e.accounts > 0 && (
+              <div>
+                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink3">
+                  <MessageCircle className="size-3.5" aria-hidden />
+                  Message preview
+                </p>
+                <p className="rounded-card bg-paper2 px-4 py-3 text-sm text-ink2">
+                  School fees of {formatINR(sample.overdue)} for {sample.student.firstName} are overdue. Please pay in the app or at the school office.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
   )
 }
 

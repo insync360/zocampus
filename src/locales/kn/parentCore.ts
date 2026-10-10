@@ -171,6 +171,9 @@ const kn: Translation<typeof en> = {
   'fees.noPaymentsTitle': 'ಇನ್ನೂ ಯಾವುದೇ ಪಾವತಿ ಇಲ್ಲ',
   'fees.noPaymentsDesc': 'ನೀವು ಮಾಡುವ ಪಾವತಿಗಳು ರಸೀದಿಗಳ ಜೊತೆ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   'fees.lastUpdated': 'ಕೊನೆಯ ನವೀಕರಣ {date}. ರಸೀದಿಗಳನ್ನು ಪೋಷಕರ ನೋಂದಾಯಿತ ಇಮೇಲ್‌ಗೂ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.',
+  'fees.creditHeld': 'ಶಾಲೆಯ ಬಳಿ ನಿಮ್ಮ {amount} ಕ್ರೆಡಿಟ್ ಆಗಿ ಇದೆ. ಅದು ಮುಂದಿನ ಶುಲ್ಕಕ್ಕೆ ಹೊಂದಿಸಲ್ಪಡುತ್ತದೆ.',
+  'fees.lateFeesIncluded': 'ಇದರಲ್ಲಿ {amount} ತಡ ಶುಲ್ಕ ಸೇರಿದೆ.',
+  'fees.updatedOn': '{date} ರಂದು ಶಾಲೆಯ ದಾಖಲೆಗಳ ಪ್ರಕಾರ.',
 
   'mode.upi': 'UPI',
   'mode.card': 'ಕಾರ್ಡ್',

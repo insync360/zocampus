@@ -6,6 +6,7 @@ import { formatDateLong, formatINR, formatINRShort, formatNumber, formatTime, pc
 import {
   admissionsThisWeek,
   getAttentionAlerts,
+  getFeeCollection,
   getInbox,
   getSchoolFeeStats,
   getSchoolRegisters,
@@ -37,6 +38,9 @@ import { AdmissionsFunnel, FLUSH_TABLE, HeaderLink, RecentCirculars } from './Wi
 import { useRecentCircularsLoader } from '@/data/comms/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
+import { combineLoaders } from '@/data/loader'
+import { useFeeSummaryLoader } from '@/data/fees/reports'
+import { feeSummaryLoaded } from '@/data/fees/reports-read'
 
 /** Where each "Needs attention" alert lands in the console, with its filter. */
 const ALERT_ROUTE: Record<AttentionKind, string> = {
@@ -71,7 +75,8 @@ const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'w
 export default function AdminDashboardPage() {
   // Prompt 14: today's registers and head counts from the API, the same source as /admin/attendance, so the "sections
   // marked" count is the registers' (a role that can't read them sees none).
-  const loader = useOverviewLoader()
+  // Prompt 20: the fee tiles and the 30-day line are the server's, from the ledger (they move with every collection).
+  const loader = combineLoaders(useOverviewLoader(), useFeeSummaryLoader())
   return (
     <LoadGate loader={loader}>
       <AdminDashboard />
@@ -136,7 +141,12 @@ function AdminDashboard() {
         <PageHeader title="Dashboard" subtitle={`${formatDateLong(TODAY)} · ${schoolName}`} actions={quickActionsMenu} />
         <div className="flex flex-col gap-6">
           {setupBanner}
-          <NewSchoolBody structure={serverSetup.status === 'ready' ? serverSetup.progress.structure : null} canOpen={canOpen} />
+          <NewSchoolBody
+            structure={serverSetup.status === 'ready' ? serverSetup.progress.structure : null}
+            canOpen={canOpen}
+            fees={feeSummaryLoaded() && canOpen('/admin/fees') ? fees : null}
+            feeCard={feeSummaryLoaded() && canOpen('/admin/fees') && getFeeCollection(60).total > 0 ? <FeeCollectionCard openTo="/admin/fees" /> : null}
+          />
         </div>
       </>
     )

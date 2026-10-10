@@ -1,0 +1,237 @@
+// Loaders and actions for Prompt 20's fee screens: the dashboards' fee summary, Fees → Defaulters (the list, the
+// reminder estimate and send) and Fees → Reports (collections, dues, cheques, and the exports). Each loader fetches
+// through TanStack Query, writes the answer into the fees cache (src/store/feesCache.ts) and reports a Loader for
+// <LoadGate>; in a mock session nothing is fetched and the loader is ready at once (the selectors read the mock store).
+// How the selectors read the answers is ./reports-read.ts.
+import { useMemo } from 'react'
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import {
+  emptyAgeing,
+  exportFileName,
+  RANGED_EXPORTS,
+  type ApiDefaulter,
+  type ApiDefaultersPage,
+  type ApiFeeSummary,
+  type ApiOutstandingReport,
+  type ApiReminderEstimate,
+  type ApiReminderRun,
+  type ExportBody,
+} from '@shared/fee-reports'
+import { ApiError, newIdempotencyKey } from '@/lib/api'
+import { queryClient as appQueryClient } from '@/data/queryClient'
+import { useDataSource } from '@/data/source'
+import { combineLoaders, fromQuery, READY, type Loader } from '@/data/loader'
+import { loadStudents, peopleKeys } from '@/data/people/loaders'
+import { apiIdOf } from '@/data/people/read'
+import { useFeesCache } from '@/store/feesCache'
+import { feesApi, type FeesApi } from './api'
+import { feesKeys, loadCache } from './loaders'
+
+export const reportKeys = {
+  all: feesKeys.reports,
+  summary: [...feesKeys.reports, 'summary'] as const,
+  defaulters: [...feesKeys.reports, 'defaulters'] as const,
+  collections: [...feesKeys.reports, 'collections'] as const,
+  outstanding: [...feesKeys.reports, 'outstanding'] as const,
+  cheques: [...feesKeys.reports, 'cheques'] as const,
+}
+
+/**
+ * A load this role may not make (403: Finance view or the fee_dues rule is off for it) answers as "nothing", so a
+ * screen held for it still opens, with no fee figures rather than the demo's.
+ */
+async function orNothing<T>(load: () => Promise<T>, nothing: T): Promise<T> {
+  try {
+    return await load()
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return nothing
+    throw error
+  }
+}
+
+const NO_SUMMARY: ApiFeeSummary = {
+  today: '',
+  yearLabel: '',
+  collectedTodayPaise: 0,
+  receiptsToday: 0,
+  collectedThisMonthPaise: 0,
+  collectedThisYearPaise: 0,
+  daily: [],
+  monthly: [],
+}
+
+/** The dashboards' fee tiles and daily series. */
+export async function loadFeeSummary(api: FeesApi = feesApi): Promise<string> {
+  const cache = loadCache()
+  const summary = await orNothing(() => api.summary(), NO_SUMMARY)
+  cache().putSummary(summary)
+  return summary.today
+}
+
+const NO_DEFAULTERS: ApiDefaultersPage = {
+  today: '',
+  items: [],
+  nextCursor: null,
+  totals: { students: 0, overduePaise: 0, duePaise: 0, ageing: emptyAgeing() },
+}
+
+/** The whole defaulters list, a page at a time (the screen filters and sorts it). */
+export async function loadDefaulters(api: FeesApi = feesApi): Promise<number> {
+  const cache = loadCache()
+  const items: ApiDefaulter[] = []
+  let page = await orNothing(() => api.defaulters(), NO_DEFAULTERS)
+  items.push(...page.items)
+  // Bounded: the list is the school's students at most.
+  for (let guard = 0; page.nextCursor && guard < 500; guard++) {
+    page = await api.defaulters(page.nextCursor)
+    items.push(...page.items)
+  }
+  cache().putDefaulters({ today: page.today, items, totals: page.totals })
+  return items.length
+}
+
+export async function loadCollections(api: FeesApi = feesApi): Promise<number> {
+  const cache = loadCache()
+  const report = await api.collections()
+  cache().putCollections(report)
+  return report.count
+}
+
+const NO_OUTSTANDING: ApiOutstandingReport = {
+  today: '',
+  rows: [],
+  totals: { students: 0, dueStudents: 0, overdueStudents: 0, duePaise: 0, overduePaise: 0, creditPaise: 0, ageing: emptyAgeing() },
+  unreadable: 0,
+}
+
+export async function loadOutstanding(api: FeesApi = feesApi): Promise<number> {
+  const cache = loadCache()
+  const report = await orNothing(() => api.outstanding(), NO_OUTSTANDING)
+  cache().putOutstanding(report)
+  return report.rows.length
+}
+
+export async function loadCheques(api: FeesApi = feesApi): Promise<number> {
+  const cache = loadCache()
+  const report = await api.cheques()
+  cache().putCheques(report.rows)
+  return report.rows.length
+}
+
+function useApiQuery<T>(key: readonly unknown[], load: () => Promise<T>): UseQueryResult<T> {
+  const source = useDataSource()
+  return useQuery({ queryKey: key, queryFn: load, enabled: source === 'api' })
+}
+
+/** The principal's Money: the tiles, the top defaulters and what each class owes. */
+export function usePrincipalMoneyLoader(): Loader {
+  const source = useDataSource()
+  const summary = useApiQuery(reportKeys.summary, () => loadFeeSummary())
+  const list = useApiQuery(reportKeys.defaulters, () => loadDefaulters())
+  const outstanding = useApiQuery(reportKeys.outstanding, () => loadOutstanding())
+  return source === 'api' ? combineLoaders(fromQuery(summary), fromQuery(list), fromQuery(outstanding)) : READY
+}
+
+/** The admin dashboard: held until the fee figures are the server's. */
+export function useFeeSummaryLoader(): Loader {
+  const source = useDataSource()
+  const summary = useApiQuery(reportKeys.summary, () => loadFeeSummary())
+  return source === 'api' ? fromQuery(summary) : READY
+}
+
+/** The fee tiles on a screen that isn't held for them (the principal's Today, the reports library). */
+export function useFeeSummaryStatus(): void {
+  useApiQuery(reportKeys.summary, () => loadFeeSummary())
+}
+
+/** Fees → Defaulters: the students (the app's ids and names) and the list. */
+export function useDefaultersLoader(): Loader {
+  const source = useDataSource()
+  const students = useApiQuery(peopleKeys.students, () => loadStudents())
+  const list = useApiQuery(reportKeys.defaulters, () => loadDefaulters())
+  return source === 'api' ? combineLoaders(fromQuery(students), fromQuery(list)) : READY
+}
+
+/** The fees page's Defaulters count (and the principal's lists), without holding the page for it. */
+export function useDefaultersStatus(): void {
+  useApiQuery(reportKeys.defaulters, () => loadDefaulters())
+}
+
+/** Fees → Reports: the summary, this year's collections, what each section owes and the cheque register. */
+export function useFeeReportsLoader(): Loader {
+  const source = useDataSource()
+  const summary = useApiQuery(reportKeys.summary, () => loadFeeSummary())
+  const collections = useApiQuery(reportKeys.collections, () => loadCollections())
+  const outstanding = useApiQuery(reportKeys.outstanding, () => loadOutstanding())
+  const cheques = useApiQuery(reportKeys.cheques, () => loadCheques())
+  if (source !== 'api') return READY
+  return combineLoaders(fromQuery(summary), fromQuery(collections), fromQuery(outstanding), fromQuery(cheques))
+}
+
+/** What each section owes, on a screen that isn't held for it (the principal's Money chart, the dues report). */
+export function useOutstandingStatus(): void {
+  useApiQuery(reportKeys.outstanding, () => loadOutstanding())
+}
+
+/** The cheque register for Day-end's deposit slip, without holding the tab for it. */
+export function useChequesStatus(): void {
+  useApiQuery(reportKeys.cheques, () => loadCheques())
+}
+
+// ── Actions ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface ReminderActions {
+  /** Who a send would remind now, and what its paid messages would cost. The app's student ids. */
+  estimateReminders: (studentIds: string[], paid: boolean) => Promise<ApiReminderEstimate>
+  /** Sends the reminders (one Idempotency-Key per opening of the dialog). */
+  sendReminders: (studentIds: string[], paid: boolean, idempotencyKey?: string) => Promise<ApiReminderRun>
+}
+
+/** The API's ids for the app's students; a student the API doesn't know is left out (the server counts the rest). */
+const apiIds = (studentIds: readonly string[]) => studentIds.flatMap((id) => apiIdOf(id) ?? [])
+
+export function reminderActions(api: FeesApi = feesApi, client: QueryClient = appQueryClient): ReminderActions {
+  return {
+    estimateReminders: (studentIds, paid) => api.estimateReminders({ studentIds: apiIds(studentIds), paid }),
+    sendReminders: async (studentIds, paid, idempotencyKey = newIdempotencyKey()) => {
+      const run = await api.sendReminders({ studentIds: apiIds(studentIds), paid }, idempotencyKey)
+      // The list's "Last reminder" column.
+      await client.invalidateQueries({ queryKey: reportKeys.defaulters })
+      return run
+    },
+  }
+}
+
+/** API sessions only: the Defaulters tab and the principal's Money send through the API; the mock keeps its store action. */
+export function useReminderActions(): ReminderActions {
+  return useMemo(() => reminderActions(), [])
+}
+
+/** The period Fees → Reports' downloads cover by default: this academic year to the server's day. */
+export function defaultExportRange(): { from: string; to: string } | null {
+  const report = useFeesCache.getState().collections
+  return report ? { from: report.from, to: report.to } : null
+}
+
+/**
+ * Downloads an export (POST /v1/fees/exports: audited on the server) and saves it under the report's file name.
+ * Returns the file's name for the toast.
+ */
+export async function downloadFeeExport(body: ExportBody, api: FeesApi = feesApi): Promise<string> {
+  const blob = await api.exportFile(body)
+  const today = useFeesCache.getState().summary?.today ?? new Date().toISOString().slice(0, 10)
+  const ranged = RANGED_EXPORTS.includes(body.kind)
+  const range = ranged ? (body.from && body.to ? { from: body.from, to: body.to } : defaultExportRange()) : null
+  // Without a known period the server's own default applied: name the file by the day instead.
+  const name = ranged && !range ? `fee-${body.kind.replace(/_/g, '-')}-${today}.${body.kind === 'tally' ? 'xml' : 'csv'}` : exportFileName(body.kind, range, today)
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // After the click has started the download.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return name
+}

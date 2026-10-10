@@ -2858,8 +2858,9 @@ export interface FeeDefaulter {
   student: Student
   /** The mock's account; an API session's row carries its figures instead (Prompt 20). */
   account?: FeeAccount
-  /** API sessions: the student's class as the server names it ("10-A"). */
+  /** API sessions: the student's class as the server names it ("10-A"), and the API's id of that section. */
   classLabel?: string
+  apiSectionId?: string
   /** Past its due date and still unpaid. */
   overdue: number
   /** Everything still due, including instalments not yet due. */
@@ -2897,6 +2898,7 @@ export function getFeeDefaulters(): FeeDefaulter[] {
           feeStatus: 'overdue',
         },
         classLabel: d.classLabel,
+        apiSectionId: d.api.sectionId ?? undefined,
         overdue: d.overdue,
         due: d.due,
         since: d.since,

@@ -246,6 +246,16 @@ const kn: Translation<typeof en> = {
   'money.queue': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಸರದಿಗೆ ಸೇರಿಸಿ',
   'money.queued': 'ಜ್ಞಾಪನೆಗಳು ಸರದಿಯಲ್ಲಿವೆ',
   'money.queuedDesc': '{count} ಪೋಷಕರು · WhatsApp ನಲ್ಲಿ, ಅದನ್ನು ಬಳಸದವರಿಗೆ SMS',
+  'money.expenses.notYet': 'ಖರ್ಚುಗಳು ಇನ್ನೂ School OS ನಲ್ಲಿ ಇಲ್ಲ',
+  'money.expenses.notYetDesc': 'ಈ ತಿಂಗಳ ಖರ್ಚುಗಳು School OS ನಲ್ಲಿ ದಾಖಲಾದ ನಂತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+  'money.dialog.descApi': '{count} ವಿದ್ಯಾರ್ಥಿಗಳು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · WhatsApp ಅಥವಾ SMS ಮೂಲಕ {paid} · ≈ {cost}',
+  'money.dialog.working': 'ಯಾರಿಗೆ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ ಮತ್ತು ವೆಚ್ಚ ಎಷ್ಟು ಎಂದು ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತಿದೆ…',
+  'money.dialog.bodyApi': 'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಆ್ಯಪ್‌ನಲ್ಲಿ ಪುಶ್ ಜೊತೆಗೆ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. ಶಾಲೆಯಲ್ಲಿ WhatsApp ಅಥವಾ SMS ಚಾಲೂ ಇದ್ದರೆ, ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೆ ಒಂದು ಸಂದೇಶವೂ ಹೋಗುತ್ತದೆ. ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಪಡೆದ ಕುಟುಂಬಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.',
+  'money.reminded': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಕಳುಹಿಸಲಾಗಿದೆ',
+  'money.remindedDesc': { one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಕುಟುಂಬಕ್ಕೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ', other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಕುಟುಂಬಗಳಿಗೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ' },
+  'money.remindNone': 'ಯಾವುದೇ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿಲ್ಲ',
+  'money.remindNoneDesc': 'ಈ ಕುಟುಂಬಗಳಿಗೆ ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಹೋಗಿದೆ, ಅಥವಾ ಈಗ ಯಾವುದೂ ಬಾಕಿ ಇಲ್ಲ.',
+  'money.remindFailed': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ',
 
   // Ask AI
   'ask.chatLabel': 'AI ಕೇಳಿ ಚಾಟ್',

@@ -1,7 +1,16 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { BellRing } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { formatDate, formatDayMonth, formatINR, formatINRShort, parseISODate, pct } from '@/lib/format'
+import { formatDate, formatDayMonth, formatINR, formatINRPaise, formatINRShort, parseISODate, pct } from '@/lib/format'
+import { newIdempotencyKey } from '@/lib/api'
+import { useCan } from '@/lib/permissions'
+import { useIsRealSchool } from '@/lib/schoolStatus'
+import { LoadGate } from '@/data/LoadGate'
+import { useDataSource } from '@/data/source'
+import { actionErrorMessage } from '@/data/people/actions'
+import { feeSummaryDay } from '@/data/fees/reports-read'
+import { reportKeys, usePrincipalMoneyLoader, useReminderActions } from '@/data/fees/reports'
 import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { useT } from '@/i18n'
@@ -13,8 +22,20 @@ import { telHref } from '../students/helpers'
 /** /staff/money: fee collection at a glance, what's overdue by class, this month's expenses and the top defaulters. */
 export default function PrincipalMoney() {
   const role = useSession((s) => s.currentRole)
-  return role === 'principal' ? <MoneyPage /> : <PlaceholderPage />
+  return role === 'principal' ? <MoneyLoader /> : <PlaceholderPage />
 }
+
+/** Prompt 20: in an API session the tiles, the chart and the defaulters are the server's, read from the ledger. */
+function MoneyLoader() {
+  const loader = usePrincipalMoneyLoader()
+  return (
+    <LoadGate loader={loader}>
+      <MoneyPage />
+    </LoadGate>
+  )
+}
+
+const classOf = (d: FeeDefaulter) => d.classLabel ?? sectionLabel(d.student.sectionId)
 
 /** A card title that can truncate beside a long aside or button, with the full text on hover. */
 const cardTitle = (text: string) => <span title={text}>{text}</span>
@@ -25,25 +46,57 @@ function MoneyPage() {
   const tc = useT('common')
   const sendFeeReminders = useDataStore((s) => s.sendFeeReminders)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const fromApi = useDataSource() === 'api'
+  const realSchool = useIsRealSchool()
+  const canRemind = useCan('finance.remind')
+  const { estimateReminders, sendReminders } = useReminderActions()
+  const [sending, setSending] = useState(false)
+  const [sendKey, setSendKey] = useState(() => newIdempotencyKey())
   const fees = getSchoolFeeStats()
-  const monthToDate = `${formatDayMonth(parseISODate(`${TODAY_ISO.slice(0, 7)}-01`))} – ${formatDayMonth(parseISODate(TODAY_ISO))}`
-  const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= TODAY_ISO)
+  // The server's day in an API session (money is never dated by the browser's clock).
+  const today = fromApi ? (feeSummaryDay() ?? TODAY_ISO) : TODAY_ISO
+  const monthToDate = `${formatDayMonth(parseISODate(`${today.slice(0, 7)}-01`))} – ${formatDayMonth(parseISODate(today))}`
+  const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= today)
 
   const defaulters = getFeeDefaulters()
   // "Outstanding" on the school tiles means fees past their due date (127 students, ₹6.2L), so the chart shows
   // the overdue part per class. Term 3 (not due until 15 Sep) is listed separately in the table.
   const byClass = getOutstandingByClass()
     .map((r) => ({
-      name: sectionLabel(r.sectionId),
+      name: r.label ?? sectionLabel(r.sectionId),
       overdue: r.overdue,
       upcoming: r.due - r.overdue,
-      students: defaulters.filter((d) => d.student.sectionId === r.sectionId).length,
+      students: defaulters.filter((d) => (r.label ? classOf(d) === r.label : d.student.sectionId === r.sectionId)).length,
     }))
     .sort((a, b) => b.overdue - a.overdue)
   const overdueHere = byClass.reduce((s, r) => s + r.overdue, 0)
   const expenses = expensesThisMonth
   const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0)
   const reminderCost = Math.round(fees.outstandingStudents * REMINDER_COST.whatsapp)
+  // API sessions: who would be reminded and what it would bill, asked when the dialog opens (the gateway's own plan).
+  const idsKey = defaulters.map((d) => d.student.id).join(',')
+  const defaulterIds = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
+  const estimate = useQuery({
+    queryKey: [...reportKeys.all, 'reminder-estimate', defaulterIds, true],
+    queryFn: () => estimateReminders(defaulterIds, true),
+    enabled: fromApi && confirmOpen && defaulterIds.length > 0,
+    staleTime: 0,
+  })
+
+  async function sendApiReminders() {
+    setSending(true)
+    try {
+      const run = await sendReminders(defaulterIds, true, sendKey)
+      setConfirmOpen(false)
+      setSendKey(newIdempotencyKey())
+      if (run.accounts === 0) toast.info(t('money.remindNone'), { description: t('money.remindNoneDesc') })
+      else toast.success(t('money.reminded'), { description: t('money.remindedDesc', { count: run.accounts }) })
+    } catch (error) {
+      toast.error(t('money.remindFailed'), { description: actionErrorMessage(error) })
+    } finally {
+      setSending(false)
+    }
+  }
 
   function queueReminders() {
     sendFeeReminders(defaulters.map((d) => ({ studentId: d.student.id, sentOn: TODAY_ISO, channel: d.guardian?.hasWhatsApp === false ? 'sms' : 'whatsapp' })))
@@ -65,7 +118,7 @@ function MoneyPage() {
         </span>
       ),
     },
-    { id: 'class', header: tc('class'), width: '80px', sortable: true, accessor: (d) => sectionLabel(d.student.sectionId) },
+    { id: 'class', header: tc('class'), width: '80px', sortable: true, accessor: classOf },
     { id: 'due', header: t('money.overdue'), width: '110px', align: 'right', sortable: true, accessor: (d) => d.overdue, cell: (d) => <MoneyText amount={d.overdue} tone="bad" /> },
     {
       id: 'days',
@@ -81,7 +134,10 @@ function MoneyPage() {
       header: t('money.guardian'),
       width: '170px',
       cell: (d) =>
-        d.guardian ? (
+        d.guardian && !d.guardian.phone ? (
+          // The phone is left out for a role without the guardian-phones rule.
+          <span className="text-ink2">{d.guardian.name}</span>
+        ) : d.guardian ? (
           <a href={telHref(d.guardian.phone)} className="rounded-sm whitespace-nowrap text-role hover:underline" aria-label={t('money.call', { name: d.guardian.name })}>
             {d.guardian.phone}
           </a>
@@ -160,6 +216,12 @@ function MoneyPage() {
             </div>
           </SectionCard>
 
+          {realSchool ? (
+            // Expenses aren't recorded on School OS yet: a real school never sees the demo's.
+            <SectionCard title={cardTitle(t('money.expenses.title'))}>
+              <EmptyState compact module="fin" title={t('money.expenses.notYet')} description={t('money.expenses.notYetDesc')} />
+            </SectionCard>
+          ) : (
           <SectionCard title={cardTitle(t('money.expenses.title'))} aside={<MoneyText amount={expenseTotal} tone="muted" />}>
             <ul className="divide-y divide-line">
               {expenses.map((e) => (
@@ -179,16 +241,19 @@ function MoneyPage() {
             </ul>
             <p className="border-t border-line px-5 py-2.5 text-xs text-ink3">{t('money.expenses.note')}</p>
           </SectionCard>
+          )}
         </div>
 
         <SectionCard
           title={cardTitle(t('money.defaulters.title'))}
           aside={t('money.defaulters.aside', { count: defaulters.length })}
           action={
-            <Button size="sm" onClick={() => setConfirmOpen(true)}>
-              <BellRing />
-              {t('money.sendReminders')}
-            </Button>
+            (!fromApi || (canRemind && defaulters.length > 0)) && (
+              <Button size="sm" onClick={() => setConfirmOpen(true)}>
+                <BellRing />
+                {t('money.sendReminders')}
+              </Button>
+            )
           }
         >
           <div className="p-4">
@@ -209,19 +274,44 @@ function MoneyPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t('money.dialog.title')}
-        description={t('money.dialog.desc', { count: fees.outstandingStudents, cost: formatINR(reminderCost) })}
+        description={
+          fromApi
+            ? estimate.data
+              ? t('money.dialog.descApi', {
+                  count: estimate.data.accounts,
+                  inApp: estimate.data.inApp,
+                  paid: estimate.data.whatsapp + estimate.data.sms,
+                  cost: formatINRPaise(estimate.data.estimatedPaise / 100),
+                })
+              : estimate.isError
+                ? actionErrorMessage(estimate.error)
+                : t('money.dialog.working')
+            : t('money.dialog.desc', { count: fees.outstandingStudents, cost: formatINR(reminderCost) })
+        }
         footer={
           <>
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>
               {tc('cancel')}
             </Button>
-            <Button onClick={queueReminders}>{t('money.queue')}</Button>
+            {fromApi ? (
+              <Button disabled={!estimate.data || estimate.data.accounts === 0 || sending} onClick={() => void sendApiReminders()}>
+                {t('money.sendReminders')}
+              </Button>
+            ) : (
+              <Button onClick={queueReminders}>{t('money.queue')}</Button>
+            )}
           </>
         }
       >
         <p className="text-sm text-ink2">
           {/* The fee-due event title is calendar data and stays as written. */}
-          {feeDue ? t('money.dialog.body', { event: feeDue.title, date: formatDate(parseISODate(feeDue.date)) }) : t('money.dialog.bodyNoEvent')}
+          {fromApi
+            ? estimate.data && estimate.data.accounts === 0
+              ? t('money.remindNoneDesc')
+              : t('money.dialog.bodyApi')
+            : feeDue
+              ? t('money.dialog.body', { event: feeDue.title, date: formatDate(parseISODate(feeDue.date)) })
+              : t('money.dialog.bodyNoEvent')}
         </p>
       </Dialog>
     </>

@@ -122,6 +122,7 @@ export async function toApiDefaulters(scope: SchoolScope, rows: readonly Default
         sectionLabel: r.student.sectionLabel,
         rollNo: r.student.rollNo,
       },
+      sectionId: r.student.sectionId,
       guardianName: guardian?.name ?? null,
       guardianPhone: guardian?.phone ?? null,
       duePaise: r.dues.duePaise,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useFeeSummaryStatus } from '@/data/fees/reports'
 import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
@@ -65,6 +66,8 @@ function PrincipalToday() {
 
   const firstName = user?.name.split(' ')[0] ?? ''
   const { studentAttendance, students, staffAttendance, academicProgress } = schoolStats
+  // Prompt 20: the fee tile and the fees alert are the server's figures (without holding the page for them).
+  useFeeSummaryStatus()
   const fees = getSchoolFeeStats()
   const alerts = getAttentionAlerts()
   const queue = getPrincipalQueue()

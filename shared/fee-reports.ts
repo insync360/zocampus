@@ -406,6 +406,8 @@ export interface ApiFeeSummary {
 
 export interface ApiDefaulter {
   student: ApiFeeStudent
+  /** The student's section this year (the list's class filter, and the export's). */
+  sectionId: string | null
   /** The first guardian, as the receipt names the parent. */
   guardianName: string | null
   /** Removed without the guardian_phones field rule. */

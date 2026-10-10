@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { WandSparkles } from 'lucide-react'
-import { formatNumber } from '@/lib/format'
+import { formatINR, formatINRShort, formatNumber } from '@/lib/format'
 import type { SetupProgress } from '@shared/onboarding'
 import { EmptyState, SectionCard, StatTileLight } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -39,7 +40,19 @@ export function SetupBanner({ done, total }: { done: number; total: number }) {
  * mock data, so here they say honestly what will appear once it is recorded on School OS. The student and section
  * counts are the school's own (from GET /api/v1/setup) when this person may read it.
  */
-export function NewSchoolBody({ structure, canOpen }: { structure: SetupProgress['structure'] | null; canOpen: (to: string) => boolean }) {
+export function NewSchoolBody({
+  structure,
+  canOpen,
+  fees,
+  feeCard,
+}: {
+  structure: SetupProgress['structure'] | null
+  canOpen: (to: string) => boolean
+  /** Prompt 20: the school's own fee figures (from its ledger), once loaded for a role that may see them. */
+  fees?: { collectedToday: number; collectedThisMonth: number; outstanding: number; outstandingStudents: number } | null
+  /** The 30-day collection card, once the school has collected anything. */
+  feeCard?: ReactNode
+}) {
   const navigate = useNavigate()
   const go = (to: string) => (canOpen(to) ? () => navigate(to) : undefined)
   const sections = structure ? structure.classes.reduce((n, c) => n + c.sections.length, 0) : null
@@ -58,8 +71,17 @@ export function NewSchoolBody({ structure, canOpen }: { structure: SetupProgress
         />
         <StatTileLight module="att" label="Attendance today" value="—" sub={notYet} />
         <StatTileLight module="hr" label="Staff present" value="—" sub={notYet} />
-        <StatTileLight module="fin" label="Collected today" value="—" sub={notYet} />
-        <StatTileLight module="fin" label="Outstanding" value="—" sub={notYet} />
+        {fees ? (
+          <>
+            <StatTileLight module="fin" label="Collected today" value={formatINR(fees.collectedToday)} sub={`${formatINRShort(fees.collectedThisMonth)} this month`} onClick={go('/admin/fees')} />
+            <StatTileLight module="fin" label="Outstanding" value={formatINR(fees.outstanding)} sub={`${fees.outstandingStudents} students`} onClick={go('/admin/fees')} />
+          </>
+        ) : (
+          <>
+            <StatTileLight module="fin" label="Collected today" value="—" sub={notYet} />
+            <StatTileLight module="fin" label="Outstanding" value="—" sub={notYet} />
+          </>
+        )}
         <StatTileLight module="aca" label="Syllabus" value="—" sub={notYet} />
       </div>
 
@@ -73,9 +95,11 @@ export function NewSchoolBody({ structure, canOpen }: { structure: SetupProgress
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <SectionCard title="Fee collection, last 30 days">
-          <EmptyState compact module="fin" title="No collections yet" description="Shows here once fees are collected on School OS." action={setupAction} />
-        </SectionCard>
+        {feeCard ?? (
+          <SectionCard title="Fee collection, last 30 days">
+            <EmptyState compact module="fin" title="No collections yet" description="Shows here once fees are collected on School OS." action={setupAction} />
+          </SectionCard>
+        )}
         <SectionCard title="Syllabus behind schedule">
           <EmptyState compact module="aca" title="No syllabus plans yet" description="Classes that fall behind their syllabus plan appear here once plans are on School OS." action={setupAction} />
         </SectionCard>

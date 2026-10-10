@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDayMonth, formatINR, formatTime, parseISODate } from '@/lib/format'
 import { instalmentRemaining } from '@/lib/fees'
+import { rememberedSchool } from '@/lib/api'
 import {
   fullName,
   getChildrenOf,
@@ -22,6 +23,7 @@ import { useT } from '@/i18n'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { feesToday } from '@/data/fees/counter-read'
+import { useDataSource } from '@/data/source'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { DataTable, EmptyState, MoneyText, PageHeader, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -37,9 +39,10 @@ const daysUntil = (iso: string) => Math.round((parseISODate(iso).getTime() - par
 const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 
 /**
- * /parent/fees: summary + instalments (55%), fee structure + payment history (45%). In an API session the child's
- * instalments and receipts come from the ledger (Prompt 17: what the counter collects shows here); the rest of the
- * screen moves with Prompt 20.
+ * /parent/fees: summary + instalments (55%), fee structure + payment history (45%). In an API session (Prompts 17
+ * and 20) everything here is the child's own account as the school's ledger reads: instalments and late fees, what
+ * was paid and by which receipt, concessions, credit held, refunds, on the server's day. A receipt opens as the
+ * school issued it (View), or straight into the browser's print dialog to save or print (Download).
  */
 export default function ParentFeesPage() {
   const loader = useChildFeeAccountLoader(useSelectedChildId())
@@ -59,6 +62,7 @@ function ParentFees() {
   const selectedId = useSession((s) => s.selectedChildId)
   const [pay, setPay] = useState({ open: false, amount: 0 })
   const [structureOpen, setStructureOpen] = useState(true)
+  const fromApi = useDataSource() === 'api'
 
   const children = user ? getChildrenOf(user.id) : []
   const child = children.find((ch) => ch.id === selectedId) ?? children[0]
@@ -104,7 +108,14 @@ function ParentFees() {
   const amountUpTo = (inst: FeeInstalment) =>
     account.instalments.filter((i) => i.dueDate <= inst.dueDate).reduce((s, i) => s + instalmentRemaining(i), 0)
   const paymentByReceipt = (receiptNo?: string) => payments.find((p) => p.receiptNo === receiptNo)
-  const downloadReceipt = (receiptNo?: string) => toast.success(t('receiptDownloaded'), { description: receiptNo })
+  // The mock only says so; a real receipt opens ready to print or save as a PDF (a new tab, so this page stays).
+  const downloadReceipt = (receiptNo?: string) => {
+    const id = paymentByReceipt(receiptNo)?.id
+    // Locally the school rides on ?school= (a new tab starts without this tab's memory of it).
+    const school = rememberedSchool()
+    if (fromApi && id) window.open(`/print/receipt/${id}?print=1${school ? `&school=${school}` : ''}`, '_blank', 'noopener')
+    else toast.success(t('receiptDownloaded'), { description: receiptNo })
+  }
   const viewReceipt = (receiptNo?: string) => navigate(`/print/receipt/${paymentByReceipt(receiptNo)?.id ?? receiptNo}`)
 
   const historyColumns: Column<Payment>[] = [
@@ -218,6 +229,11 @@ function ParentFees() {
               </div>
             ) : (
               <p className="mt-4 rounded-control bg-paper2 px-4 py-3 text-sm text-ink2">{t('fees.nothingMore')}</p>
+            )}
+
+            {(account.lateFees ?? 0) > 0 && <p className="mt-2 text-xs text-ink3">{t('fees.lateFeesIncluded', { amount: formatINR(account.lateFees ?? 0) })}</p>}
+            {(account.credit ?? 0) > 0 && (
+              <p className="mt-3 rounded-control bg-fin-tint px-4 py-3 text-sm text-ink2">{t('fees.creditHeld', { amount: formatINR(account.credit ?? 0) })}</p>
             )}
 
             {account.due > 0 ? (
@@ -393,7 +409,9 @@ function ParentFees() {
                 </ul>
               </div>
             )}
-            <p className="mt-2 text-xs text-ink3">{t('fees.lastUpdated', { date: formatDate(parseISODate(TODAY_ISO)) })}</p>
+            <p className="mt-2 text-xs text-ink3">
+              {fromApi ? t('fees.updatedOn', { date: formatDate(parseISODate(feesToday())) }) : t('fees.lastUpdated', { date: formatDate(parseISODate(TODAY_ISO)) })}
+            </p>
           </section>
         </div>
       </div>

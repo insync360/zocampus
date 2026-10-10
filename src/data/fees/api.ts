@@ -1,4 +1,4 @@
-// Calls for the fees API (Prompts 16–18). The contracts are shared/fee-setup.ts, shared/fee-counter.ts and
+// Calls for the fees API (Prompts 16–20). The contracts are shared/fee-setup.ts, shared/fee-counter.ts and
 // shared/fee-concessions.ts; the server is server/src/routes/fees.ts, fees-counter.ts and fees-concessions.ts. Writes carry an Idempotency-Key (a fresh one per call unless the
 // caller passes one: the counter keeps one per opening of its form) and the CSRF header (src/lib/api.ts).
 import type {
@@ -30,6 +30,17 @@ import type {
   RefundBody,
   RefundDecisionBody,
 } from '@shared/fee-concessions'
+import type {
+  ApiChequeReport,
+  ApiCollectionReport,
+  ApiDefaultersPage,
+  ApiFeeSummary,
+  ApiOutstandingReport,
+  ApiReminderEstimate,
+  ApiReminderRun,
+  ExportBody,
+  ReminderBody,
+} from '@shared/fee-reports'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createFeesApi(client: ApiClient = api) {
@@ -61,6 +72,16 @@ export function createFeesApi(client: ApiClient = api) {
       client.post<ApiRefund>('/v1/fees/refunds', body, { idempotencyKey }),
     decideRefund: (id: string, body: RefundDecisionBody, idempotencyKey: string) =>
       client.post<ApiRefund>(`/v1/fees/refunds/${id}/decide`, body, { idempotencyKey }),
+    // Prompt 20: the dashboards' summary, defaulters, reminders, reports and exports.
+    summary: () => client.get<ApiFeeSummary>('/v1/fees/summary'),
+    defaulters: (cursor?: string) => client.get<ApiDefaultersPage>('/v1/fees/defaulters', { query: { cursor } }),
+    estimateReminders: (body: ReminderBody) => client.post<ApiReminderEstimate>('/v1/fees/reminders/estimate', body),
+    sendReminders: (body: ReminderBody, idempotencyKey: string) =>
+      client.post<ApiReminderRun>('/v1/fees/reminders', body, { idempotencyKey }),
+    collections: () => client.get<ApiCollectionReport>('/v1/fees/reports/collections'),
+    outstanding: () => client.get<ApiOutstandingReport>('/v1/fees/reports/outstanding'),
+    cheques: () => client.get<ApiChequeReport>('/v1/fees/reports/cheques'),
+    exportFile: (body: ExportBody) => client.postForFile('/v1/fees/exports', body),
   }
 }
 

@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useDefaultersStatus, useFeeSummaryStatus, useOutstandingStatus } from '@/data/fees/reports'
 import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, formatNumber, parseISODate } from '@/lib/format'
 import {
   feeStructures,
@@ -28,6 +29,8 @@ export function FeeCollectionReport() {
   const FILTERS: FilterDef[] = [{ type: 'select', id: 'period', label: 'Period', allLabel: 'Last 30 days, by day', options: [{ value: 'month', label: 'By month' }] }]
   const [values, setValues] = useReportFilters(['period'])
   const by = values.period === 'month' ? 'month' : 'day'
+  // Prompt 20: the server's series in an API session.
+  useFeeSummaryStatus()
   const series = getCollectionSeries(by)
   const fees = getSchoolFeeStats()
   const rows = [...series].reverse()
@@ -75,12 +78,14 @@ type OutstandingRow = ReturnType<typeof getOutstandingByClass>[number]
 export function OutstandingReport() {
   const FILTERS: FilterDef[] = [{ type: 'toggle', id: 'overdue', label: 'Classes with overdue fees' }]
   const [values, setValues] = useReportFilters([])
+  useOutstandingStatus()
+  useFeeSummaryStatus()
   const rows = getOutstandingByClass().filter((r) => !values.overdue || r.overdue > 0)
   const sum = (k: 'due' | 'overdue' | 'students') => rows.reduce((s, r) => s + r[k], 0)
   const fees = getSchoolFeeStats()
 
   const columns: Column<OutstandingRow>[] = [
-    { id: 'class', header: 'Class', accessor: (r) => sectionLabel(r.sectionId), sortable: true, hideable: false },
+    { id: 'class', header: 'Class', accessor: (r) => r.label ?? sectionLabel(r.sectionId), sortable: true, hideable: false },
     { id: 'students', header: 'Students with dues', align: 'right', accessor: (r) => r.students, sortable: true },
     { id: 'overdue', header: 'Overdue', align: 'right', accessor: (r) => r.overdue, sortable: true, cell: (r) => <MoneyText amount={r.overdue} tone={r.overdue ? 'default' : 'muted'} /> },
     { id: 'due', header: 'Outstanding', align: 'right', accessor: (r) => r.due, sortable: true, cell: (r) => <MoneyText amount={r.due} /> },
@@ -161,7 +166,8 @@ export function DefaultersReport() {
     { type: 'select', id: 'days', label: 'Overdue', allLabel: 'Any', options: [{ value: '30', label: '30+ days' }, { value: '60', label: '60+ days' }, { value: '90', label: '90+ days' }] },
   ]
   const [values, setValues] = useReportFilters(['section', 'days'])
-  const rows = getFeeDefaulters().filter((d) => (!values.section || d.student.sectionId === values.section) && (!values.days || d.daysOverdue >= Number(values.days)))
+  useDefaultersStatus()
+  const rows = getFeeDefaulters().filter((d) => (!values.section || (d.classLabel ?? sectionLabel(d.student.sectionId)) === sectionLabel(String(values.section))) && (!values.days || d.daysOverdue >= Number(values.days)))
   const sum = (k: 'overdue' | 'due') => rows.reduce((s, d) => s + d[k], 0)
 
   const columns: Column<FeeDefaulter>[] = [
@@ -177,8 +183,8 @@ export function DefaultersReport() {
         </button>
       ),
     },
-    { id: 'class', header: 'Class', accessor: (d) => sectionLabel(d.student.sectionId), sortable: true },
-    { id: 'phone', header: 'Parent phone', cell: (d) => <span className="tabular-nums">{d.guardian?.phone ?? '—'}</span> },
+    { id: 'class', header: 'Class', accessor: (d) => d.classLabel ?? sectionLabel(d.student.sectionId), sortable: true },
+    { id: 'phone', header: 'Parent phone', cell: (d) => <span className="tabular-nums">{d.guardian?.phone || '—'}</span> },
     { id: 'overdue', header: 'Overdue', align: 'right', accessor: (d) => d.overdue, sortable: true, cell: (d) => <MoneyText amount={d.overdue} /> },
     { id: 'due', header: 'Total due', align: 'right', accessor: (d) => d.due, sortable: true, cell: (d) => <MoneyText amount={d.due} tone="muted" /> },
     {

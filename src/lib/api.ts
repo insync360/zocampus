@@ -255,7 +255,35 @@ export function createApiClient({
     }
   }
 
+  /**
+   * A POST that answers with a file (a CSV or XML export) instead of JSON: the file's bytes, as the server sent them.
+   * The same headers as any write (CSRF, the school), and the same typed errors when the server refuses.
+   */
+  async function postForFile(path: string, body: unknown, options: RequestOptions = {}): Promise<Blob> {
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    for (const [name, value] of Object.entries(options.headers ?? {})) headers[name.toLowerCase()] = value
+    const csrf = csrfToken()
+    if (csrf && !headers['x-csrf-token']) headers['x-csrf-token'] = csrf
+    const schoolName = school()
+    if (schoolName && !headers['x-school']) headers['x-school'] = schoolName
+    let response: Response
+    try {
+      response = await (fetchImpl ?? globalThis.fetch)(buildUrl(baseUrl, path, options.query), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body ?? {}),
+        credentials: 'include',
+        signal: options.signal,
+      })
+    } catch {
+      throw new ApiError({ code: 'network_error', status: 0, message: 'Could not reach School OS. Check the connection.' })
+    }
+    if (!response.ok) throw await toApiError(response, null)
+    return response.blob()
+  }
+
   return {
+    postForFile,
     get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options),
     post: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
     put: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, body, options),
