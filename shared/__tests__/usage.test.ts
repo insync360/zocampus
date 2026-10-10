@@ -12,6 +12,7 @@ import {
   istDayStart,
   marginBand,
   marginBp,
+  monthCanClose,
   monthFirstDay,
   monthHasEnded,
   monthLastDay,
@@ -77,7 +78,10 @@ describe('margin', () => {
 
   it('names where it stands against the 80% target', () => {
     expect(marginBand(1_000_000, 800_000)).toBe('on_target')
-    expect(marginBand(1_000_000, 799_999)).toBe('below_target')
+    expect(marginBand(1_000_000, 799_900)).toBe('below_target')
+    // Judged on the rounded figure that is shown: 79.996% reads "80.0%", so it must not say "Below target".
+    expect([marginBp(1_000_000, 799_960), marginBand(1_000_000, 799_960)]).toEqual([8000, 'on_target'])
+    expect([marginBp(1_000_000, 799_949), marginBand(1_000_000, 799_949)]).toEqual([7999, 'below_target'])
     expect(marginBand(1_000_000, 0)).toBe('below_target')
     expect(marginBand(1_000_000, -1)).toBe('loss')
     expect(marginBand(0, -40_000)).toBe('not_billed')
@@ -115,6 +119,12 @@ describe('IST months and days', () => {
     expect(monthHasEnded('2026-09', new Date('2026-09-30T18:30:00.000Z'))).toBe(true)
   })
 
+  it('a month can be closed six hours after it ends, not before', () => {
+    expect(monthCanClose('2026-09', new Date('2026-09-30T18:30:00.000Z'))).toBe(false)
+    expect(monthCanClose('2026-09', new Date('2026-10-01T00:29:59.999Z'))).toBe(false)
+    expect(monthCanClose('2026-09', new Date('2026-10-01T00:30:00.000Z'))).toBe(true)
+  })
+
   it('accepts only YYYY-MM', () => {
     expect(isUsageMonth('2026-10')).toBe(true)
     for (const bad of ['2026-13', '2026-00', '2026-1', '26-10', '2026-10-01', '', null, 202610, '1999-12']) {
@@ -148,7 +158,7 @@ function school(over: Partial<UsageSchoolInput> & { sms?: [number, number, numbe
     channels,
     activeUsers: 10,
     facts: facts(),
-    messageLog: { costPaise, billedPaise },
+    messageLog: { messages, costPaise, billedPaise },
     ...over,
   }
 }
@@ -259,11 +269,13 @@ describe('buildUsageMonth', () => {
     const month = buildUsageMonth(
       [
         school({ schoolId: 'a', sms: [1, 25, 30] }),
-        school({ schoolId: 'b', sms: [1, 25, 30], messageLog: { costPaise: 50, billedPaise: 60 } }),
+        school({ schoolId: 'b', sms: [1, 25, 30], messageLog: { messages: 1, costPaise: 50, billedPaise: 60 } }),
+        // A free message (a push) the recording has not seen: the amounts agree, the count does not.
+        school({ schoolId: 'c', sms: [1, 25, 30], messageLog: { messages: 2, costPaise: 25, billedPaise: 30 } }),
       ],
       0,
     )
-    expect(month.schools.map((s) => s.reconciled)).toEqual([true, false])
+    expect(month.schools.map((s) => s.reconciled)).toEqual([true, false, false])
     expect(month.reconciled).toBe(false)
   })
 })

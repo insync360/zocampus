@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { ChartColumn, Lock, RefreshCw } from 'lucide-react'
 import {
@@ -18,6 +18,7 @@ import { ApiError } from '@/lib/api'
 import { platformApi } from '@/lib/platformApi'
 import { DataTable, Dialog, EmptyState, PageHeader, Skeleton, StatTileLight, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Field } from '@/pages/admin/settings/shared'
@@ -76,6 +77,14 @@ export default function UsageCost() {
     }
   }, [month, attempt])
 
+  // A write's answer is for the month it was sent for: if another month has been picked meanwhile, it is dropped
+  // rather than shown under the wrong month.
+  const shown = useRef(month)
+  shown.current = month
+  const apply = useCallback((r: UsageReport) => {
+    if (shown.current === undefined || shown.current === r.month) setData(r)
+  }, [])
+
   const pick = useCallback(
     (next: string) => {
       const p = new URLSearchParams(params)
@@ -89,7 +98,7 @@ export default function UsageCost() {
     if (!data) return
     setRecording(true)
     try {
-      setData(await platformApi.recordUsage(data.month))
+      apply(await platformApi.recordUsage(data.month))
       toast.success('Usage recorded', { description: formatMonthYear(data.month, 'en') })
     } catch (e) {
       toast.error('Usage not recorded', { description: e instanceof ApiError ? e.message : 'Try again.' })
@@ -226,6 +235,11 @@ export default function UsageCost() {
           <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
             Try again
           </Button>
+          {asked && (
+            <Button variant="outline" size="sm" onClick={() => setParams(new URLSearchParams())}>
+              Show this month
+            </Button>
+          )}
         </div>
       )}
       {!data && !error && <Skeleton className="h-96 w-full" />}
@@ -242,7 +256,11 @@ export default function UsageCost() {
               <>
                 <strong className="font-semibold text-ink">{monthLabel} is open.</strong>{' '}
                 {data.recordedThrough && data.recordedAt
-                  ? `Usage is recorded through ${formatDay(data.recordedThrough)} (last recorded ${formatInstant(data.recordedAt)}). It is recorded every night at 11:55 PM, and whenever you press “Record usage now”.`
+                  ? `Usage is recorded through ${formatDay(data.recordedThrough)} (last recorded ${formatInstant(data.recordedAt)}). ${
+                      data.month === data.months[0]
+                        ? 'It is recorded every night at 11:55 PM, and whenever you press “Record usage now”.'
+                        : 'A past month is recorded again only when you press “Record usage now”, and one last time when it is closed.'
+                    }`
                   : 'No usage has been recorded for it yet.'}
               </>
             )}
@@ -279,7 +297,7 @@ export default function UsageCost() {
             />
           </div>
 
-          <UsageCostsCard report={data} canEdit={owner} onSaved={setData} />
+          <UsageCostsCard report={data} canEdit={owner} onSaved={apply} />
 
           <DataTable
             label={`Usage and margin per school, ${monthLabel}`}
@@ -352,7 +370,7 @@ export default function UsageCost() {
           report={data}
           onClose={() => setClosing(false)}
           onClosed={(r) => {
-            setData(r)
+            apply(r)
             setClosing(false)
           }}
         />
@@ -366,7 +384,8 @@ function CloseMonthDialog({ report, onClose, onClosed }: { report: UsageReport; 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const label = formatMonthYear(report.month, 'en')
-  const carried = report.costs.filter((c) => c.source === 'carried')
+  const [accepted, setAccepted] = useState(false)
+  const warnings = report.closeWarnings
   const blocked = report.closeBlockers.length > 0
 
   async function close() {
@@ -374,9 +393,13 @@ function CloseMonthDialog({ report, onClose, onClosed }: { report: UsageReport; 
       setError(`Type ${report.month} to confirm.`)
       return
     }
+    if (warnings.length && !accepted) {
+      setError('Tick the box above to accept what closing will fix for good.')
+      return
+    }
     setBusy(true)
     try {
-      onClosed(await platformApi.closeUsageMonth(report.month, typed.trim()))
+      onClosed(await platformApi.closeUsageMonth(report.month, typed.trim(), accepted))
       toast.success('Month closed', { description: label })
     } catch (e) {
       toast.error('Month not closed', { description: e instanceof ApiError ? e.message : 'Try again.' })
@@ -411,11 +434,19 @@ function CloseMonthDialog({ report, onClose, onClosed }: { report: UsageReport; 
           </ul>
         ) : (
           <>
-            {carried.length > 0 && (
-              <p className="font-medium text-warn">
-                Nothing was entered for {label} under {carried.map((c) => (c.category === 'aws' ? 'AWS bill' : 'Other running costs')).join(' and ')}: the amount
-                carried forward from an earlier month will be fixed as this month’s. Enter the real amount first if you have it.
-              </p>
+            {warnings.length > 0 && (
+              <div className="space-y-3 rounded-card bg-paper2 p-3">
+                <p className="font-semibold text-ink">Before you close: this will be fixed for good</p>
+                <ul className="list-disc space-y-1 pl-5">
+                  {warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+                <label className="flex cursor-pointer items-start gap-2 font-medium text-ink">
+                  <Checkbox checked={accepted} onCheckedChange={(v) => (setAccepted(v === true), setError(undefined))} className="mt-0.5" />
+                  I have read this and want to close {label} as it stands
+                </label>
+              </div>
             )}
             <Field id="close-month" label={`Type ${report.month} to confirm`} error={error}>
               <Input id="close-month" value={typed} maxLength={7} autoFocus onChange={(e) => (setTyped(e.target.value), setError(undefined))} aria-invalid={Boolean(error)} />

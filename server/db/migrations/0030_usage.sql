@@ -38,13 +38,18 @@ CREATE TABLE usage_months (
 );
 CREATE INDEX usage_months_closed_by_idx ON usage_months (closed_by);
 
--- One lock per month (and per schema: the tests run in throwaway schemas of one database), held to the end of the
--- transaction. Writers of a month's rows and the close of that month take it, so they never interleave.
+-- One lock per month, held to the end of the transaction. Writers of a month's rows and the close of that month take
+-- it, so they never interleave. The key includes this schema's usage_months table (its oid), so the tests' throwaway
+-- schemas in one database don't share locks: current_schema() would not do, because the function's own search_path
+-- (set below) starts with pg_catalog.
 CREATE FUNCTION usage_month_lock(p_month date) RETURNS void
 LANGUAGE sql
 AS $$
   SELECT pg_advisory_xact_lock(
-    hashtextextended(current_schema() || ':usage_month:' || to_char(date_trunc('month', p_month), 'YYYY-MM'), 0)
+    hashtextextended(
+      'usage_month:' || ('usage_months'::regclass::oid)::text || ':' || to_char(date_trunc('month', p_month), 'YYYY-MM'),
+      0
+    )
   )
 $$;
 

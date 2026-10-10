@@ -11,7 +11,7 @@ import { loadSchool } from '../../db/seed/load'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { fixedClock } from '../../lib/clock'
 import { uuidv7 } from '../../lib/uuid'
-import { recordUsage, runUsageJob } from '../../platform/usage'
+import { recordUsage, runUsageJob, usageJobInstant } from '../../platform/usage'
 import { Browser, createAuthHarness, type Harness } from './auth-harness'
 import { pgCode } from './leak/leak-checks'
 import { idem, platformPeople, staffSignIn, type PlatformPeople } from './platform-harness'
@@ -28,8 +28,12 @@ const refresh = (who: Browser, month: string) =>
   who.post<UsageReport & Failure>('/api/platform/usage/refresh', { month }, idem())
 const setCost = (who: Browser, body: Record<string, unknown>) =>
   who.request<UsageReport & Failure>('PUT', '/api/platform/usage/costs', body, idem())
-const close = (who: Browser, month: string, confirm = month) =>
-  who.post<UsageReport & Failure>('/api/platform/usage/close', { month, confirm }, idem())
+const close = (who: Browser, month: string, confirm = month, acceptWarnings?: boolean) =>
+  who.post<UsageReport & { error?: { code: string; message: string; details?: { warnings?: string[] } } }>(
+    '/api/platform/usage/close',
+    { month, confirm, acceptWarnings },
+    idem(),
+  )
 
 let seq = 0
 /** One message_log row, written as ground truth (the superuser), like the gateway's own rows. */
@@ -447,6 +451,7 @@ describe('the platform’s costs', () => {
       { month: '2026-10', category: 'aws', amountPaise: '1000' },
       { month: '2026-10', category: 'salaries', amountPaise: 100 },
       { month: '2026-11', category: 'aws', amountPaise: 100 },
+      { month: '2024-09', category: 'aws', amountPaise: 100 }, // more than 24 months back: a mistyped year
       { month: '2026-10', category: 'aws', amountPaise: 100, schoolId: h.a.id },
     ]) {
       expect((await setCost(p.owner, body)).status, JSON.stringify(body)).toBe(400)
@@ -474,7 +479,11 @@ describe('the platform’s costs', () => {
 describe('the daily job', () => {
   it('records today’s facts and leaves an earlier day’s facts as they were', async () => {
     const log = h.runtime.deps.log
-    const clock = fixedClock('2026-10-02T18:25:00.000Z') // 23:55 IST on 2 October
+    // A run that starts late, at 01:00 IST on the 3rd, still records the day that has just ended.
+    const clock = fixedClock('2026-10-02T19:30:00.000Z')
+    expect(usageJobInstant(new Date('2026-10-02T18:25:00.000Z')).toISOString()).toBe('2026-10-02T18:25:00.000Z')
+    expect(usageJobInstant(clock.now()).toISOString()).toBe('2026-10-02T18:29:59.000Z')
+    expect(usageJobInstant(new Date('2026-10-03T00:30:00.000Z')).toISOString()).toBe('2026-10-03T00:30:00.000Z')
     expect(await runUsageJob({ platformDb: undefined, clock, log })).toEqual({ skipped: 1 })
     await runUsageJob({ platformDb: h.platformDb, clock, log })
     const facts = async () =>
@@ -529,11 +538,19 @@ describe('closing a month', () => {
       closeBlockers: ['The month has not ended yet.'],
     })
     expect((await report(p.owner, '2026-07')).body.closeBlockers).toEqual(['Enter the AWS bill for the month first.'])
-    expect((await report(p.owner, '2026-09')).body).toMatchObject({
-      status: 'open',
-      monthEnded: true,
-      closeBlockers: [],
-    })
+    const september = (await report(p.owner, '2026-09')).body
+    expect(september).toMatchObject({ status: 'open', monthEnded: true, closeBlockers: [] })
+    // What closing would fix for good: the carried AWS amount, the cost never entered, the school with no facts.
+    expect(september.closeWarnings).toHaveLength(3)
+    expect(september.closeWarnings[0]).toContain(
+      'AWS bill: nothing was entered for this month. The ₹9,000.00 carried forward from 2026-08',
+    )
+    expect(september.closeWarnings[1]).toContain('Other running costs: never entered')
+    expect(september.closeWarnings[2]).toContain('Auth School A')
+    // Without accepting them, nothing is closed.
+    const refused = await close(p.owner, '2026-09')
+    expect(refused.status).toBe(409)
+    expect(refused.body.error?.details?.warnings).toHaveLength(3)
     const { rows } = await h.db.pool.query('SELECT count(*)::int AS n FROM usage_months')
     expect(rows[0].n).toBe(0)
   })
@@ -541,14 +558,17 @@ describe('closing a month', () => {
   it('freezes the month: a last rebuild from message_log, the carried cost fixed, then nothing changes it again', async () => {
     // A September message nobody has recorded yet: the close picks it up.
     await logMessage(h.a.id, '2026-09-20T05:00:00.000Z', 'sms', 25, 30)
-    const closed = await close(p.owner, '2026-09')
+    const closed = await close(p.owner, '2026-09', '2026-09', true)
     expect(closed.status, JSON.stringify(closed.body)).toBe(200)
     expect(closed.body).toMatchObject({
       status: 'closed',
       closedBy: 'Platform Owner',
       reconciled: true,
       closeBlockers: [],
+      closeWarnings: [],
     })
+    // Every category now has September's own row: the carried AWS amount, and ₹0 for the one never entered.
+    expect(closed.body.costs[1]).toMatchObject({ category: 'other', source: 'entered', amountPaise: 0 })
     expect(row(closed.body, h.a.id)).toMatchObject({ messages: 3, messagingCostPaise: 130, messagingBilledPaise: 156 })
     expect(closed.body.costs[0]).toMatchObject({ source: 'carried', amountPaise: 900_000, enteredFor: '2026-08' })
     expect(await auditOf('usage.month_closed')).toEqual([
@@ -562,6 +582,7 @@ describe('closing a month', () => {
           costPaise: 900_130,
           marginPaise: -900_130,
           infraPaise: 900_000,
+          schoolsWithoutFacts: 1,
         },
       },
     ])
@@ -571,9 +592,14 @@ describe('closing a month', () => {
     expect((await close(p.owner, '2026-09')).status).toBe(200)
     expect(await auditOf('usage.month_closed')).toHaveLength(1)
     expect((await refresh(p.owner, '2026-09')).status).toBe(409)
+    expect((await refresh(p.support, '2026-09')).status).toBe(409)
     expect((await setCost(p.owner, { month: '2026-09', category: 'aws', amountPaise: 1 })).status).toBe(409)
     // The earlier month the amount was carried from can still be corrected; September keeps what it closed with.
     await setCost(p.owner, { month: '2026-08', category: 'aws', amountPaise: 950_000 })
+    // ... and a cost first entered for an earlier month afterwards doesn't reach into the closed one either.
+    expect((await setCost(p.owner, { month: '2026-08', category: 'other', amountPaise: 50_000 })).status).toBe(200)
+    // A late message_log row for a school the month was closed without doesn't add it to the closed report.
+    await logMessage(h.b.id, '2026-09-26T05:00:00.000Z', 'sms', 25, 30)
     // A late message_log row for September, and the nightly job: the closed month keeps its figures and says the log
     // has moved on.
     await logMessage(h.a.id, '2026-09-25T05:00:00.000Z', 'sms', 25, 30)
@@ -584,7 +610,12 @@ describe('closing a month', () => {
     })
     const after = (await report(p.owner, '2026-09')).body
     expect(after.totals).toEqual(frozen)
+    expect(after.schools.map((s) => s.name)).toEqual(['Auth School A'])
     expect(after.infraTotalPaise).toBe(900_000)
+    expect(after.costs.map((c) => [c.category, c.source, c.amountPaise])).toEqual([
+      ['aws', 'carried', 900_000],
+      ['other', 'entered', 0],
+    ])
     expect(after.reconciled).toBe(false)
     expect(after.status).toBe('closed')
   })

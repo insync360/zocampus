@@ -105,6 +105,20 @@ export function monthHasEnded(month: string, now: Date): boolean {
   return now.getTime() >= istDayStart(monthFirstDay(shiftMonth(month, 1))).getTime()
 }
 
+/**
+ * How long after a month ends (IST) before it can be closed: a message is logged with the instant it was dispatched,
+ * a little after the provider took it, so the last minutes of the month need time to reach message_log.
+ */
+export const CLOSE_GRACE_MS = 6 * 60 * 60 * 1000
+
+/** Whether a month can be closed at `now`: it has ended and the grace period has passed. */
+export function monthCanClose(month: string, now: Date): boolean {
+  return now.getTime() >= istDayStart(monthFirstDay(shiftMonth(month, 1))).getTime() + CLOSE_GRACE_MS
+}
+
+/** How far back a cost may be entered, in months before the current one. */
+export const COST_ENTRY_MONTHS_BACK = 24
+
 /** Every month from `from` to `to`, newest first. */
 export function monthsBetween(from: string, to: string): string[] {
   const out: string[] = []
@@ -160,7 +174,8 @@ export type MarginBand = 'not_billed' | 'loss' | 'below_target' | 'on_target'
 export function marginBand(revenuePaise: number, marginPaise: number): MarginBand {
   if (revenuePaise <= 0) return 'not_billed'
   if (marginPaise < 0) return 'loss'
-  return marginPaise * 10_000 >= revenuePaise * MARGIN_TARGET_BP ? 'on_target' : 'below_target'
+  // Judged on the rounded figure that is shown, so the percentage and the words never disagree.
+  return (marginBp(revenuePaise, marginPaise) ?? 0) >= MARGIN_TARGET_BP ? 'on_target' : 'below_target'
 }
 
 export const MARGIN_BAND_LABEL: Record<MarginBand, string> = {
@@ -241,8 +256,8 @@ export interface UsageSchoolInput {
   activeUsers: number | null
   /** The facts on the latest day of the month that has them, or null. */
   facts: UsageFacts | null
-  /** The same month summed straight from message_log, now. */
-  messageLog: { costPaise: number; billedPaise: number }
+  /** The same month counted and summed straight from message_log, now. */
+  messageLog: { messages: number; costPaise: number; billedPaise: number }
 }
 
 export interface UsageSchoolRow extends UsageSchoolInput {
@@ -263,7 +278,7 @@ export interface UsageSchoolRow extends UsageSchoolInput {
   marginPaise: number
   marginBp: number | null
   band: MarginBand
-  /** usage_daily's messaging cost and billed amount equal message_log's sums for the month. */
+  /** usage_daily's message count, cost and billed amount equal message_log's for the month. */
   reconciled: boolean
 }
 
@@ -322,13 +337,14 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
     const subscriptionPaise = billing === 'billed' ? (s.facts?.monthlyPricePaise ?? 0) : 0
     const messagingRevenuePaise = billing === 'billed' ? messagingBilledPaise : 0
     const revenuePaise = subscriptionPaise + messagingRevenuePaise
+    const messages = USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].messages, 0)
     const infraSharePaise = shares[i] ?? 0
     const costPaise = messagingCostPaise + infraSharePaise
     const marginPaise = revenuePaise - costPaise
     return {
       ...s,
       billing,
-      messages: USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].messages, 0),
+      messages,
       messagingCostPaise,
       messagingBilledPaise,
       subscriptionPaise,
@@ -339,7 +355,10 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
       marginPaise,
       marginBp: marginBp(revenuePaise, marginPaise),
       band: marginBand(revenuePaise, marginPaise),
-      reconciled: messagingCostPaise === s.messageLog.costPaise && messagingBilledPaise === s.messageLog.billedPaise,
+      reconciled:
+        messages === s.messageLog.messages &&
+        messagingCostPaise === s.messageLog.costPaise &&
+        messagingBilledPaise === s.messageLog.billedPaise,
     }
   })
   const sum = (pick: (row: UsageSchoolRow) => number) => schools.reduce((total, row) => total + pick(row), 0)
@@ -412,9 +431,11 @@ export interface UsageReport extends UsageMonthFigures {
   recordedThrough: string | null
   recordedAt: string | null
   costs: InfraCostLine[]
-  /** Whether the month is over (IST) and still open; and what stops it being closed, in words. */
+  /** Whether the month is over (IST); what stops it being closed; and what closing it would fix for good, in words. */
   monthEnded: boolean
   closeBlockers: string[]
+  /** Things the owner must accept to close (POST /usage/close { acceptWarnings: true }). */
+  closeWarnings: string[]
   marginTargetBp: number
 }
 
@@ -436,8 +457,8 @@ export interface UsageSchoolDetail {
   school: { id: string; name: string; subdomain: string }
   days: UsageDay[]
   totals: { channels: ChannelTotals; messagingCostPaise: number; messagingBilledPaise: number }
-  /** The same month summed straight from message_log, now. */
-  messageLog: { costPaise: number; billedPaise: number }
+  /** The same month counted and summed straight from message_log, now. */
+  messageLog: { messages: number; costPaise: number; billedPaise: number }
   reconciled: boolean
 }
 
@@ -453,6 +474,8 @@ export interface InfraCostRequest {
 export interface UsageMonthRequest {
   month: string
   confirm?: string
+  /** Close only: the owner has read report.closeWarnings and closes anyway. */
+  acceptWarnings?: boolean
 }
 
 // ── What the console types and shows ────────────────────────────────────────────────────────────────────────────────

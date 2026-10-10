@@ -1991,15 +1991,22 @@ per school, never a person.
 - **Platform totals** are the sums of the school rows (`buildUsageMonth`), so they always equal the schools.
 
 **The daily job** (`usage-daily`, 23:55 IST, `runUsageJob`): records today's facts for every school that isn't
-offboarded and rebuilds the message figures from the first of the month a week ago to today. "Record usage now" does
-the same for one open month on demand.
+offboarded and rebuilds the message figures from the first of the month a week ago to today. A run that starts late,
+in the first six hours of the next day, records the day that has just ended (`usageJobInstant`), so a restart at
+midnight doesn't leave the day, or the month, without facts. Without a platform database the job logs an error and
+records nothing. "Record usage now" records one open month on demand (today's facts only if it is this month).
 
-**Closing a month.** After a month has ended (IST) an owner closes it: under the month's advisory lock
-(`usage_month_lock`) its message figures are rebuilt one last time, a cost nobody entered is fixed at the carried
-amount (`carried_from` says from when), and the month goes into `usage_months`. From then on 0030's triggers refuse
-every insert, update and delete on that month's `usage_daily` and `platform_costs` rows (`UM001`), whoever asks,
-and `usage_months` is append-only. A close needs an AWS amount (entered or carried) and the month typed again; there
-is no reopen.
+**Closing a month.** From six hours after a month ends (IST; `CLOSE_GRACE_MS`, so the last messages, which are logged
+a little after they are dispatched, are in `message_log`) an owner can close it. Under the month's advisory lock
+(`usage_month_lock`) its message figures are rebuilt one last time, every cost category gets the month's own row (the
+amount carried from the latest earlier month, with `carried_from`, or ₹0 if never entered), and the month goes into
+`usage_months`. From then on 0030's triggers refuse every insert, update and delete on that month's `usage_daily`
+and `platform_costs` rows (`UM001`), whoever asks, `usage_months` is append-only, and the report reads only the
+month's own rows: a cost entered later for an earlier month, or a late `message_log` row, changes nothing in it (the
+report then says the log has changed). A close needs an AWS amount (entered or carried) and the month typed again.
+What the close would fix for good and the owner may not intend is listed as `closeWarnings` (a carried or missing
+cost; a school with no facts in the month, whose subscription would stay ₹0 here) and must be accepted
+(`acceptWarnings: true`). There is no reopen. Costs can be entered for the last 24 months only.
 
 **For Prompt 32 (invoices).** Bill a month from `usageReport(tx, month, now)` once `status` is `'closed'`: each row's
 `subscriptionPaise` and `channels[*].billedPaise` are then frozen. Invoices own proration, plans and GST; this page
@@ -2008,7 +2015,8 @@ will want its revenue from issued invoices once they exist.
 **Local demo.** `npm run db:seed` with `DEMO_PLATFORM_PASSWORD` set adds, on a developer's machine only
 (`src/db/seed/usage-demo.ts`): "Pilot School One" (60 students, taken live through the real handover functions, billing
 from the first of last month), made-up `message_log` rows for Aarambh and the pilot for last month and this month,
-and last month's costs. The current month's costs are left to be carried forward.
+and last month's costs (only if none are entered yet). The current month's costs are left to be carried forward. The
+made-up billed messages count towards Aarambh's messaging cap like real ones.
 
 ## Dashboards and reports on real data (Prompt 27; PRD ACA-6, CMP-5)
 

@@ -202,12 +202,17 @@ export async function seedUsageDemo(
     (await writeMessages(app, 'aarambh', aarambhId, demoMessages('aarambh', from, today, 3, now))) +
     (await writeMessages(app, PILOT_SCHOOL_KEY, pilotId, demoMessages(PILOT_SCHOOL_KEY, from, today, 1, now)))
 
-  // 3. Last month's bills, as the owner would type them (audited like any entry; the same amounts again change nothing).
+  // 3. Last month's bills, as the owner would type them (audited like any entry). Only where nothing is entered yet,
+  // so a re-seed never overwrites an amount typed in the console.
   const closed = await withPlatform(platform, async (tx) => {
     const { rows } = await tx.execute(sql`SELECT 1 FROM usage_months WHERE month = ${monthFirstDay(lastMonth)}::date`)
     return rows.length > 0
   })
-  if (!closed) {
+  const entered = await withPlatform(platform, async (tx) => {
+    const { rows } = await tx.execute(sql`SELECT 1 FROM platform_costs WHERE month = ${monthFirstDay(lastMonth)}::date`)
+    return rows.length > 0
+  })
+  if (!closed && !entered) {
     const ctx = { platformUserId: ownerId, requestId: 'seed:usage-demo', now }
     await withPlatform(platform, async (tx) => {
       await setInfraCost(tx, {

@@ -17,6 +17,7 @@ import { sql } from 'drizzle-orm'
 import { isLifecycleState, type LifecycleState } from '@shared/lifecycle'
 import {
   buildUsageMonth,
+  COST_ENTRY_MONTHS_BACK,
   emptyChannels,
   INFRA_COST_CATEGORIES,
   INFRA_COST_LABEL,
@@ -25,6 +26,8 @@ import {
   istDayOf,
   istDayStart,
   MARGIN_TARGET_BP,
+  formatPaise,
+  monthCanClose,
   monthFirstDay,
   monthHasEnded,
   monthLastDay,
@@ -218,14 +221,27 @@ export async function runUsageJob(deps: {
   log: Logger
 }): Promise<Record<string, number>> {
   if (!deps.platformDb) {
-    deps.log.warn('usage-daily: skipped (no platform database configured: PLATFORM_DATABASE_URL or DB_PLATFORM_USER)')
+    // An error, not a warning: without it no school facts are recorded, and a month can't be billed properly.
+    deps.log.error('usage-daily: skipped (no platform database configured: PLATFORM_DATABASE_URL or DB_PLATFORM_USER)')
     return { skipped: 1 }
   }
-  const now = deps.clock.now()
+  const now = usageJobInstant(deps.clock.now())
   const today = istDayOf(now)
   const from = monthFirstDay(shiftDay(today, -7).slice(0, 7))
   const { rows } = await withPlatform(deps.platformDb, (tx) => recordUsage(tx, { from, to: today, now }))
   return { rows }
+}
+
+const LATE_RUN_MS = 6 * 60 * 60 * 1000
+
+/**
+ * The instant the nightly run records for. The job is due at 23:55 IST; a run that starts late (a restart, a retry)
+ * in the small hours still belongs to the day that has just ended, so it records that day's last second: otherwise
+ * the facts would land on the new day and the day (or the month) that ended would have none.
+ */
+export function usageJobInstant(now: Date): Date {
+  const startOfDay = istDayStart(istDayOf(now))
+  return now.getTime() - startOfDay.getTime() < LATE_RUN_MS ? new Date(startOfDay.getTime() - 1000) : now
 }
 
 // ── The month's report ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -285,8 +301,12 @@ const channelTotals = sql.join(
   sql`, `,
 )
 
-/** The month's shared costs: what was entered for it, else the latest earlier month's amount, else nothing. */
-async function costLines(tx: PlatformTx, month: string): Promise<InfraCostLine[]> {
+/**
+ * The month's shared costs. An open month: what was entered for it, else the latest earlier month's amount, else
+ * nothing. A closed month: only its own rows (the close wrote one for every category), so a later entry for an
+ * earlier month can never reach into it.
+ */
+async function costLines(tx: PlatformTx, month: string, closed: boolean): Promise<InfraCostLine[]> {
   const first = monthFirstDay(month)
   const { rows } = await tx.execute<{
     category: string
@@ -300,7 +320,7 @@ async function costLines(tx: PlatformTx, month: string): Promise<InfraCostLine[]
     SELECT DISTINCT ON (c.category) c.category, c.month::text AS month, c.amount_paise, c.note,
            c.carried_from::text AS carried_from, c.updated_at, pu.name AS updated_by
       FROM platform_costs c LEFT JOIN platform_users pu ON pu.id = c.updated_by
-     WHERE c.month <= ${first}::date
+     WHERE ${closed ? sql`c.month = ${first}::date` : sql`c.month <= ${first}::date`}
      ORDER BY c.category, c.month DESC`)
   return INFRA_COST_CATEGORIES.map((category): InfraCostLine => {
     const row = rows.find((r) => r.category === category)
@@ -329,8 +349,12 @@ async function costLines(tx: PlatformTx, month: string): Promise<InfraCostLine[]
   })
 }
 
-/** Every school with recorded usage or message_log rows in the month, as buildUsageMonth takes them. */
-async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | null = null) {
+/**
+ * The month's schools, as buildUsageMonth takes them: every school with recorded usage, and, while the month is open,
+ * any with message_log rows not recorded yet. A closed month lists only what it was closed with, so a late
+ * message_log row can't add a school (and re-split the shares).
+ */
+async function schoolInputs(tx: PlatformTx, month: string, closed: boolean) {
   const first = monthFirstDay(month)
   const last = monthLastDay(month)
   const { start, end } = monthBounds(month)
@@ -346,6 +370,7 @@ async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | 
         active_users: number | null
         through: string | null
         computed_at: Date | null
+        log_messages: number
         log_cost: string | number
         log_billed: string | number
       }
@@ -355,7 +380,6 @@ async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | 
              max(u.computed_at) AS computed_at
         FROM usage_daily u
        WHERE u.day BETWEEN ${first}::date AND ${last}::date
-         AND (${onlySchool}::uuid IS NULL OR u.school_id = ${onlySchool}::uuid)
        GROUP BY u.school_id
     ),
     f AS (
@@ -363,25 +387,23 @@ async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | 
              d.storage_files, d.lifecycle_state AS facts_state, d.monthly_price_paise, d.billable
         FROM usage_daily d
        WHERE d.day BETWEEN ${first}::date AND ${last}::date AND d.snapshot_at IS NOT NULL
-         AND (${onlySchool}::uuid IS NULL OR d.school_id = ${onlySchool}::uuid)
        ORDER BY d.school_id, d.day DESC
     ),
     l AS (
-      SELECT m.school_id, coalesce(sum(m.provider_cost_paise), 0) AS log_cost,
-             coalesce(sum(m.billed_paise), 0) AS log_billed
+      SELECT m.school_id, (count(*) FILTER (WHERE m.status = 'delivered'))::int AS log_messages,
+             coalesce(sum(m.provider_cost_paise), 0) AS log_cost, coalesce(sum(m.billed_paise), 0) AS log_billed
         FROM message_log m
        WHERE m.created_at >= ${start}::timestamptz AND m.created_at < ${end}::timestamptz
-         AND (${onlySchool}::uuid IS NULL OR m.school_id = ${onlySchool}::uuid)
        GROUP BY m.school_id
     )
     SELECT s.id, s.name, s.subdomain, s.lifecycle_state, s.is_demo, s.is_training, u.*, f.*,
-           coalesce(l.log_cost, 0) AS log_cost, coalesce(l.log_billed, 0) AS log_billed
+           coalesce(l.log_messages, 0) AS log_messages, coalesce(l.log_cost, 0) AS log_cost,
+           coalesce(l.log_billed, 0) AS log_billed
       FROM schools s
       LEFT JOIN u ON u.school_id = s.id
       LEFT JOIN f ON f.school_id = s.id
       LEFT JOIN l ON l.school_id = s.id
-     WHERE (u.school_id IS NOT NULL OR l.school_id IS NOT NULL)
-       AND (${onlySchool}::uuid IS NULL OR s.id = ${onlySchool}::uuid)
+     WHERE u.school_id IS NOT NULL OR (NOT ${closed}::boolean AND l.school_id IS NOT NULL)
      ORDER BY s.name, s.id`)
   const inputs = rows.map((r): UsageSchoolInput => ({
     schoolId: r.id,
@@ -393,7 +415,11 @@ async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | 
     channels: channelsOf(r),
     activeUsers: r.active_users === null ? null : Number(r.active_users),
     facts: factsOf(r),
-    messageLog: { costPaise: Number(r.log_cost), billedPaise: Number(r.log_billed) },
+    messageLog: {
+      messages: Number(r.log_messages),
+      costPaise: Number(r.log_cost),
+      billedPaise: Number(r.log_billed),
+    },
   }))
   const through = rows.reduce<string | null>(
     (max, r) => (r.through && (!max || r.through > max) ? r.through : max),
@@ -410,16 +436,17 @@ async function schoolInputs(tx: PlatformTx, month: string, onlySchool: string | 
 export async function usageReport(tx: PlatformTx, month: string, now: Date): Promise<UsageReport> {
   checkMonth(month, now)
   const current = istDayOf(now).slice(0, 7)
-  const { inputs, through, recordedAt } = await schoolInputs(tx, month)
-  const costs = await costLines(tx, month)
-  const figures = buildUsageMonth(
-    inputs,
-    costs.reduce((sum, c) => sum + c.amountPaise, 0),
-  )
   const { rows: closed } = await tx.execute<{ closed_at: Date; closed_by: string | null }>(sql`
     SELECT c.closed_at, pu.name AS closed_by
       FROM usage_months c LEFT JOIN platform_users pu ON pu.id = c.closed_by
      WHERE c.month = ${monthFirstDay(month)}::date`)
+  const isClosedMonth = closed.length > 0
+  const { inputs, through, recordedAt } = await schoolInputs(tx, month, isClosedMonth)
+  const costs = await costLines(tx, month, isClosedMonth)
+  const figures = buildUsageMonth(
+    inputs,
+    costs.reduce((sum, c) => sum + c.amountPaise, 0),
+  )
   const { rows: earliest } = await tx.execute<{ month: string | null }>(sql`
     SELECT to_char(least((SELECT min(day) FROM usage_daily), (SELECT min(month) FROM platform_costs)), 'YYYY-MM')
            AS month`)
@@ -427,24 +454,47 @@ export async function usageReport(tx: PlatformTx, month: string, now: Date): Pro
   const monthEnded = monthHasEnded(month, now)
   const status = closed[0] ? 'closed' : 'open'
   const closeBlockers: string[] = []
+  const closeWarnings: string[] = []
   if (status === 'open') {
     if (!monthEnded) closeBlockers.push('The month has not ended yet.')
+    else if (!monthCanClose(month, now)) {
+      closeBlockers.push('A month can be closed six hours after it ends, once its last messages are in the log.')
+    }
     if (costs.find((c) => c.category === 'aws')?.source === 'none') {
       closeBlockers.push(`Enter the ${INFRA_COST_LABEL.aws} for the month first.`)
     }
+    for (const line of costs) {
+      if (line.source === 'carried') {
+        closeWarnings.push(
+          `${INFRA_COST_LABEL[line.category]}: nothing was entered for this month. The ${formatPaise(line.amountPaise)} carried forward from ${line.enteredFor} will be fixed as this month’s.`,
+        )
+      } else if (line.source === 'none' && line.category !== 'aws') {
+        closeWarnings.push(`${INFRA_COST_LABEL[line.category]}: never entered. It will be fixed at ₹0 for this month.`)
+      }
+    }
+    // Facts can't be recorded for a past day, so a school without them stays at no subscription once closed.
+    const withoutFacts = figures.schools.filter((s) => s.billing === 'no_facts').map((s) => s.name)
+    if (withoutFacts.length) {
+      closeWarnings.push(
+        `No students, price or billing were recorded in this month for: ${withoutFacts.join(', ')}. Their subscription will be fixed at ₹0 here, and they take no share of the infrastructure cost by students. Invoice them from the plan, not from this page.`,
+      )
+    }
   }
+  const months = monthsBetween(firstMonth, current)
   return {
     ...figures,
     month,
     status,
     closedAt: closed[0] ? new Date(closed[0].closed_at).toISOString() : null,
     closedBy: closed[0]?.closed_by ?? null,
-    months: monthsBetween(firstMonth, current),
+    // Always offers the month being shown, however old.
+    months: months.includes(month) ? months : [...months, month],
     recordedThrough: through,
     recordedAt: recordedAt ? recordedAt.toISOString() : null,
     costs,
     monthEnded,
     closeBlockers,
+    closeWarnings,
     marginTargetBp: MARGIN_TARGET_BP,
   }
 }
@@ -491,8 +541,9 @@ export async function usageSchoolDetail(
     }
   }
   const { start, end } = monthBounds(month)
-  const { rows: log } = await tx.execute<{ cost: string | number; billed: string | number }>(sql`
-    SELECT coalesce(sum(provider_cost_paise), 0) AS cost, coalesce(sum(billed_paise), 0) AS billed
+  const { rows: log } = await tx.execute<{ messages: number; cost: string | number; billed: string | number }>(sql`
+    SELECT (count(*) FILTER (WHERE status = 'delivered'))::int AS messages,
+           coalesce(sum(provider_cost_paise), 0) AS cost, coalesce(sum(billed_paise), 0) AS billed
       FROM message_log
      WHERE school_id = ${schoolId} AND created_at >= ${start}::timestamptz AND created_at < ${end}::timestamptz`)
   const totals = {
@@ -500,7 +551,12 @@ export async function usageSchoolDetail(
     messagingCostPaise: days.reduce((sum, d) => sum + d.messagingCostPaise, 0),
     messagingBilledPaise: days.reduce((sum, d) => sum + d.messagingBilledPaise, 0),
   }
-  const messageLog = { costPaise: Number(log[0]?.cost ?? 0), billedPaise: Number(log[0]?.billed ?? 0) }
+  const messageLog = {
+    messages: Number(log[0]?.messages ?? 0),
+    costPaise: Number(log[0]?.cost ?? 0),
+    billedPaise: Number(log[0]?.billed ?? 0),
+  }
+  const recordedMessages = USAGE_CHANNELS.reduce((sum, c) => sum + channels[c].messages, 0)
   return {
     month,
     status: (await isClosed(tx, month)) ? 'closed' : 'open',
@@ -509,7 +565,9 @@ export async function usageSchoolDetail(
     totals,
     messageLog,
     reconciled:
-      totals.messagingCostPaise === messageLog.costPaise && totals.messagingBilledPaise === messageLog.billedPaise,
+      recordedMessages === messageLog.messages &&
+      totals.messagingCostPaise === messageLog.costPaise &&
+      totals.messagingBilledPaise === messageLog.billedPaise,
   }
 }
 
@@ -554,6 +612,10 @@ export async function setInfraCost(
   const { request, now } = input
   await requireOwner(tx, input.platformUserId, 'enter the platform’s costs')
   checkMonth(request.month, now)
+  // A mistyped year can't be deleted again, and would be carried forward into every later month.
+  if (request.month < shiftMonth(istDayOf(now).slice(0, 7), -COST_ENTRY_MONTHS_BACK)) {
+    throw invalid('month', `Costs can be entered for the last ${COST_ENTRY_MONTHS_BACK} months only.`)
+  }
   if (!Number.isSafeInteger(request.amountPaise) || request.amountPaise < 0) {
     throw invalid('amountPaise', 'Give the amount in whole paise, zero or more.')
   }
@@ -599,14 +661,16 @@ export async function setInfraCost(
 }
 
 /**
- * POST /api/platform/usage/close: the owner closes a month that has ended. Under the month's lock: its message figures
- * are rebuilt one last time, a cost nobody entered for it is fixed at the amount carried from the latest earlier
- * month, and the month goes into usage_months, after which 0030's triggers refuse every write to its rows. Closing a
- * closed month again changes nothing.
+ * POST /api/platform/usage/close: the owner closes a month that ended at least six hours ago. Under the month's lock:
+ * its message figures are rebuilt one last time, every cost category gets its own row for the month (the amount
+ * carried from the latest earlier month, or ₹0 if never entered), and the month goes into usage_months, after which
+ * 0030's triggers refuse every write to its rows. Anything the close would fix for good that the owner may not
+ * intend (report.closeWarnings: a carried cost, a school with no facts) must be accepted explicitly. Closing a closed
+ * month again changes nothing.
  */
 export async function closeUsageMonth(
   tx: PlatformTx,
-  input: WriteContext & { month: string; confirm: string | undefined },
+  input: WriteContext & { month: string; confirm: string | undefined; acceptWarnings?: boolean },
 ): Promise<UsageReport> {
   const { month, now } = input
   await requireOwner(tx, input.platformUserId, 'close a month')
@@ -615,18 +679,26 @@ export async function closeUsageMonth(
   await lockMonth(tx, month)
   if (await isClosed(tx, month)) return usageReport(tx, month, now)
   if (!monthHasEnded(month, now)) throw new AppError('conflict', `${month} has not ended yet.`)
+  if (!monthCanClose(month, now)) {
+    throw new AppError('conflict', `${month} can be closed six hours after it ends, once its last messages are logged.`)
+  }
   const first = monthFirstDay(month)
   await recordUsage(tx, { from: first, to: monthLastDay(month), now })
-  const costs = await costLines(tx, month)
-  if (costs.find((c) => c.category === 'aws')?.source === 'none') {
-    throw new AppError('conflict', `Enter the ${INFRA_COST_LABEL.aws} for ${month} before closing it.`)
+  const open = await usageReport(tx, month, now)
+  if (open.closeBlockers.length) throw new AppError('conflict', open.closeBlockers.join(' '))
+  if (open.closeWarnings.length && input.acceptWarnings !== true) {
+    throw new AppError('conflict', `Closing ${month} needs your confirmation: ${open.closeWarnings.join(' ')}`, {
+      details: { warnings: open.closeWarnings },
+    })
   }
-  for (const line of costs) {
-    if (line.source !== 'carried' || !line.enteredFor) continue
+  // Every category gets the month's own row, so the closed month never looks at another month again.
+  for (const line of open.costs) {
+    if (line.source === 'entered') continue
+    const carriedFrom = line.enteredFor ? monthFirstDay(line.enteredFor) : null
     await tx.execute(sql`
       INSERT INTO platform_costs (month, category, amount_paise, note, carried_from, updated_by, updated_at)
-      VALUES (${first}::date, ${line.category}, ${line.amountPaise}, ${line.note},
-              ${monthFirstDay(line.enteredFor)}::date, ${input.platformUserId}, ${now.toISOString()}::timestamptz)
+      VALUES (${first}::date, ${line.category}, ${line.amountPaise}, ${line.note}, ${carriedFrom}::date,
+              ${input.platformUserId}, ${now.toISOString()}::timestamptz)
       ON CONFLICT (month, category) DO NOTHING`)
   }
   // The figures being frozen, read before the close row exists (afterwards they can't change).
@@ -641,6 +713,7 @@ export async function closeUsageMonth(
     costPaise: report.totals.costPaise,
     marginPaise: report.totals.marginPaise,
     infraPaise: report.infraTotalPaise,
+    schoolsWithoutFacts: report.schools.filter((s) => s.billing === 'no_facts').length,
   })
   return usageReport(tx, month, now)
 }
