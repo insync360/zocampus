@@ -2,7 +2,7 @@
 // is right for the demo school (its database was seeded from the mock) and for a dev-switcher session. A real school's
 // registers must carry the real date: in an API session for any other school, today is the IST date now.
 import { HISTORY_DAYS } from '@/mock/data/students'
-import { TODAY_ISO } from '@/mock/data/school'
+import { NOW_TIME, TODAY_ISO } from '@/mock/data/school'
 import { useSession } from '@/store/session'
 import { isApiSource } from '@/data/source'
 import { DEMO_SCHOOL } from '@/data/people/bridge'
@@ -29,6 +29,22 @@ export function onRealClock(): boolean {
 export function attendanceToday(now: Date = new Date()): string {
   if (!onRealClock()) return TODAY_ISO
   return istToday(new Date(now.getTime() + (useSession.getState().serverSkewMs ?? 0)))
+}
+
+/**
+ * The school's clock now, "HH:MM" (Prompt 27): the real time in India for a real school (by the server's clock, as
+ * attendanceToday), the mock's fixed 1:10 PM for the demo school and the dev switcher. Greetings, "Now" markers and
+ * "which period is it" use it, so a real school's screens never run on the demo's frozen afternoon.
+ */
+export function schoolNowTime(now: Date = new Date()): string {
+  if (!onRealClock()) return NOW_TIME
+  return new Date(now.getTime() + (useSession.getState().serverSkewMs ?? 0) + IST_OFFSET_MS).toISOString().slice(11, 16)
+}
+
+/** Today as a local Date at midnight, for the format helpers (formatDateLong, formatDate). */
+export function schoolTodayDate(now: Date = new Date()): Date {
+  const [y, m, d] = attendanceToday(now).split('-').map(Number)
+  return new Date(y!, m! - 1, d!)
 }
 
 /** The first day of the teacher's history: the last 30 school days. */

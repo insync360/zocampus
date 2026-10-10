@@ -10,17 +10,15 @@ import {
   getFeeFiguresState,
   getInbox,
   getSchoolFeeStats,
+  getSchoolFigures,
   getSchoolRegisters,
   getSchoolSyllabus,
   getStaff,
   getStaffToday,
   school,
-  schoolSections,
-  schoolStats,
   sectionLabel,
   SETUP_STEPS,
   subjectShort,
-  TODAY,
   type AttentionKind,
   type SchoolRegisterRow,
   type SyllabusGapRow,
@@ -34,13 +32,16 @@ import { useCan } from '@/lib/permissions'
 import { useIsRealSchool, useServerSchoolName } from '@/lib/schoolStatus'
 import { useServerSetup } from '@/lib/setupApi'
 import { FeeCollectionCard } from './FeeCollectionCard'
-import { NewSchoolBody, SetupBanner } from './SchoolStart'
+import { SetupBanner } from './SchoolStart'
 import { AdmissionsFunnel, FLUSH_TABLE, HeaderLink, RecentCirculars } from './Widgets'
 import { useRecentCircularsLoader } from '@/data/comms/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
 import { combineLoaders } from '@/data/loader'
 import { useFeeSummaryLoader } from '@/data/fees/reports'
+import { useSchoolDashboardLoader } from '@/data/dashboards/loaders'
+import type { Figure } from '@/data/dashboards/read'
+import { attendanceToday, schoolTodayDate } from '@/data/attendance/today'
 
 /** Where each "Needs attention" alert lands in the console, with its filter. */
 const ALERT_ROUTE: Record<AttentionKind, string> = {
@@ -71,12 +72,24 @@ function registerStatus(r: SchoolRegisterRow): { variant: StatusKey; label: stri
 
 const gapVariant = (gap: number): StatusKey => (gap > 10 ? 'bad' : gap >= 5 ? 'warn' : 'neutral')
 
+const NOT_SHOWN = 'Not shown for your role'
+
+/**
+ * A tile's number and sub-line from a figure: the value only when the server gave one; "—" with "Not shown for your
+ * role" when the school's permission table hides it; "—" alone while it loads. Never 0 for a figure that isn't known.
+ */
+function tileOf<T>(figure: Figure<T>, value: (v: T) => string, sub: (v: T) => string): { value: string; sub: string } {
+  if (figure.state === 'ready') return { value: value(figure.value), sub: sub(figure.value) }
+  return { value: '—', sub: figure.state === 'hidden' ? NOT_SHOWN : '' }
+}
+
 /** /admin for the admin and the accountant: today across the whole school. */
 export default function AdminDashboardPage() {
   // Prompt 14: today's registers and head counts from the API, the same source as /admin/attendance, so the "sections
   // marked" count is the registers' (a role that can't read them sees none).
   // Prompt 20: the fee tiles and the 30-day line are the server's, from the ledger (they move with every collection).
-  const loader = combineLoaders(useOverviewLoader(), useFeeSummaryLoader())
+  // Prompt 27: the other tiles and "Needs attention" are the server's too (GET /v1/dashboard/school), for every school.
+  const loader = combineLoaders(useOverviewLoader(), useFeeSummaryLoader(), useSchoolDashboardLoader())
   return (
     <LoadGate loader={loader}>
       <AdminDashboard />
@@ -94,8 +107,8 @@ function AdminDashboard() {
   const role = useSession((s) => s.currentRole)
   const activeModules = useSession((s) => s.activeModules)
   const server = useSession((s) => s.source === 'server')
-  // Signed in (Prompt 8): the setup count is the school's own (admin and principal may read it), and a real school's
-  // dashboard never shows the demo school's numbers.
+  // Signed in (Prompt 8): the setup count is the school's own (admin and principal may read it). Prompt 27: every
+  // figure below is the school's own in a signed-in session; only the admissions funnel (v1.1) is the demo school's.
   const serverSetup = useServerSetup(useCan('settings.school.view'))
   const realSchool = useIsRealSchool()
   const serverName = useServerSchoolName()
@@ -106,7 +119,10 @@ function AdminDashboard() {
   const canOpen = (to: string) => paths.has(to.split('?')[0])
   const go = (to: string) => (canOpen(to) ? () => navigate(to) : undefined)
 
-  const { staffAttendance, academicProgress } = schoolStats
+  const figures = getSchoolFigures()
+  // The school's day: the server's for a real school, the demo's fixed day otherwise.
+  const today = schoolTodayDate()
+  const todayISO = attendanceToday()
   // Whole-school fee figures including this session's collections (counter and online).
   const fees = getSchoolFeeStats()
   // A figure this role may not see reads "—" (never ₹0).
@@ -137,23 +153,6 @@ function AdminDashboard() {
       </DropdownMenuContent>
     </DropdownMenu>
   )
-
-  if (realSchool) {
-    return (
-      <>
-        <PageHeader title="Dashboard" subtitle={`${formatDateLong(TODAY)} · ${schoolName}`} actions={quickActionsMenu} />
-        <div className="flex flex-col gap-6">
-          {setupBanner}
-          <NewSchoolBody
-            structure={serverSetup.status === 'ready' ? serverSetup.progress.structure : null}
-            canOpen={canOpen}
-            fees={collected && canOpen('/admin/fees') ? { ...fees, duesShown: feeState === 'ready' } : null}
-            feeCard={collected && canOpen('/admin/fees') && getFeeCollection(60).total > 0 ? <FeeCollectionCard openTo="/admin/fees" /> : null}
-          />
-        </div>
-      </>
-    )
-  }
 
   // ── Attendance by class: unmarked sections first, then class order ──
   const registers = getSchoolRegisters()
@@ -268,13 +267,38 @@ function AdminDashboard() {
 
   const alerts = getAttentionAlerts()
   const circulars = getInbox('admin').slice(0, 5)
-  const showAdmissions = activeModules.adm !== false
+  // Admissions is a v1.1 module: only the demo school has a funnel to show.
+  const showAdmissions = activeModules.adm !== false && !realSchool
+
+  const studentsTile = tileOf(figures.students, (v) => formatNumber(v.count), (v) => `${formatNumber(v.sections)} ${v.sections === 1 ? 'section' : 'sections'}`)
+  const attendanceTile = tileOf(
+    figures.attendance,
+    (v) => (v.rate === null ? '—' : pct(v.rate)),
+    (v) => {
+      const open = v.sections - v.sectionsMarked
+      if (!v.sections) return 'No sections set up yet'
+      if (!v.sectionsMarked) return 'No registers marked yet'
+      return open ? `${open} ${open === 1 ? 'section' : 'sections'} not marked` : 'All registers marked'
+    },
+  )
+  const staffTile = tileOf(
+    figures.staff,
+    (v) => (v.rate === null ? '—' : `${v.present}/${v.total}`),
+    (v) => (v.rate === null ? (v.total ? 'No check-ins yet today' : 'No staff on School OS yet') : `${pct(v.rate)} present`),
+  )
+  const syllabusTile = tileOf(
+    figures.syllabus,
+    (v) => (v.actualPct === null ? '—' : `${v.actualPct}%`),
+    (v) => (v.expectedPct === null ? 'No syllabus plans yet' : `Expected ${v.expectedPct}%`),
+  )
+  const attendanceHidden = figures.attendance.state === 'hidden'
+  const syllabusHidden = figures.syllabus.state === 'hidden'
 
   return (
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={`${formatDateLong(TODAY)} · ${schoolName}`}
+        subtitle={`${formatDateLong(today)} · ${schoolName}`}
         actions={quickActionsMenu}
       />
 
@@ -283,33 +307,34 @@ function AdminDashboard() {
 
         {/* ── Row 1: school-wide numbers ── */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          <StatTileLight module="stu" label="Students" value={formatNumber(schoolStats.students)} sub={`${schoolSections.length} sections`} onClick={go('/admin/students')} />
-          <StatTileLight
-            module="att"
-            label="Attendance today"
-            value={pct(schoolStats.studentAttendance)}
-            sub={unmarked.length ? `${unmarked.length} ${unmarked.length === 1 ? 'section' : 'sections'} not marked` : registers.length ? 'All registers marked' : 'Registers not available'}
-            onClick={go('/admin/attendance')}
-          />
-          <StatTileLight
-            module="hr"
-            label="Staff present"
-            value={`${staffAttendance.present}/${staffAttendance.total}`}
-            sub={`${pct(staffAttendance.rate)} present`}
-            onClick={go('/admin/staff')}
-          />
+          <StatTileLight module="stu" label="Students" value={studentsTile.value} sub={studentsTile.sub} onClick={go('/admin/students')} />
+          <StatTileLight module="att" label="Attendance today" value={attendanceTile.value} sub={attendanceTile.sub} onClick={go('/admin/attendance')} />
+          <StatTileLight module="hr" label="Staff present" value={staffTile.value} sub={staffTile.sub} onClick={go('/admin/staff')} />
           <StatTileLight module="fin" label="Collected today" value={collected ? formatINR(fees.collectedToday) : '—'} sub={collected ? `${formatINRShort(fees.collectedThisMonth)} this month` : 'Not shown for your role'} onClick={go('/admin/fees')} />
           <StatTileLight module="fin" label="Outstanding" value={feeState === 'ready' ? formatINR(fees.outstanding) : '—'} sub={feeState === 'ready' ? `${fees.outstandingStudents} students` : 'Not shown for your role'} onClick={go('/admin/fees')} />
-          <StatTileLight module="aca" label="Syllabus" value={pct(academicProgress.actual)} sub={`Expected ${pct(academicProgress.expected)}`} onClick={go('/admin/academics')} />
+          <StatTileLight module="aca" label="Syllabus" value={syllabusTile.value} sub={syllabusTile.sub} onClick={go('/admin/academics')} />
         </div>
 
         {/* ── Row 2: attendance by class · needs attention ── */}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <SectionCard
             title="Attendance by class"
-            aside={registers.length ? `Morning register · ${marked.length} of ${registers.length} marked` : 'Morning register · not available'}
+            aside={registers.length ? `Morning register · ${marked.length} of ${registers.length} marked` : undefined}
             action={canMark && <HeaderLink to="/admin/attendance">Open registers</HeaderLink>}
           >
+            {!registers.length ? (
+              attendanceHidden ? (
+                <EmptyState compact module="att" title={NOT_SHOWN} description="The school has switched Attendance off for your role (Settings → Roles & permissions)." />
+              ) : (
+                <EmptyState
+                  compact
+                  module="att"
+                  title="No sections yet"
+                  description="Each section's morning register shows here once the school's classes and sections are set up."
+                  action={canOpen('/admin/setup') ? { label: 'Continue setup', onClick: () => navigate('/admin/setup') } : undefined}
+                />
+              )
+            ) : (
             <DataTable
               label="Attendance by class"
               data={rows}
@@ -334,6 +359,7 @@ function AdminDashboard() {
               }}
               className={FLUSH_TABLE}
             />
+            )}
           </SectionCard>
 
           <SectionCard title="Needs attention" aside={alerts.length ? String(alerts.length) : undefined}>
@@ -351,7 +377,27 @@ function AdminDashboard() {
 
         {/* ── Row 3: fee collection · syllabus behind ── */}
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <FeeCollectionCard openTo={canOpen('/admin/fees') ? '/admin/fees' : undefined} />
+          {!collected ? (
+            <SectionCard title="Fee collection, last 30 days">
+              {feeState === 'hidden' ? (
+                <EmptyState compact module="fin" title={NOT_SHOWN} description="The school has switched Finance off for your role (Settings → Roles & permissions)." />
+              ) : (
+                <EmptyState compact module="fin" title="Loading collections" description="The last 30 days of collections appear here." />
+              )}
+            </SectionCard>
+          ) : getFeeCollection(60).total > 0 ? (
+            <FeeCollectionCard openTo={canOpen('/admin/fees') ? '/admin/fees' : undefined} />
+          ) : (
+            <SectionCard title="Fee collection, last 30 days">
+              <EmptyState
+                compact
+                module="fin"
+                title="No collections yet"
+                description="Shows here once fees are collected on School OS."
+                action={canOpen('/admin/fees') ? { label: 'Collect fee', onClick: () => navigate('/admin/fees?tab=counter') } : undefined}
+              />
+            </SectionCard>
+          )}
 
           <SectionCard
             title="Syllabus behind schedule"
@@ -369,6 +415,16 @@ function AdminDashboard() {
                 onRowClick={canOpen('/admin/academics') ? (r) => navigate(academicsUrl(r)) : undefined}
                 className={FLUSH_TABLE}
               />
+            ) : syllabusHidden ? (
+              <EmptyState compact module="aca" title={NOT_SHOWN} description="The school has switched Academics off for your role (Settings → Roles & permissions)." />
+            ) : figures.syllabus.state === 'ready' && figures.syllabus.value.plans === 0 ? (
+              <EmptyState
+                compact
+                module="aca"
+                title="No syllabus plans yet"
+                description="Classes that fall behind their syllabus plan appear here once plans are on School OS."
+                action={canOpen('/admin/academics') ? { label: 'Open academics', onClick: () => navigate('/admin/academics') } : undefined}
+              />
             ) : (
               <EmptyState
                 compact
@@ -385,7 +441,7 @@ function AdminDashboard() {
         <div className={showAdmissions ? 'grid items-start gap-6 lg:grid-cols-2' : 'grid grid-cols-1 gap-6'}>
           <SectionCard title="Recent circulars" action={canOpen('/admin/communication') && <HeaderLink to="/admin/communication?tab=sent">See all</HeaderLink>}>
             {circulars.length ? (
-              <RecentCirculars items={circulars} onOpen={canOpen('/admin/communication') ? (a) => navigate(`/admin/communication?tab=sent&id=${a.id}`) : undefined} />
+              <RecentCirculars today={todayISO} items={circulars} onOpen={canOpen('/admin/communication') ? (a) => navigate(`/admin/communication?tab=sent&id=${a.id}`) : undefined} />
             ) : (
               <EmptyState
                 compact

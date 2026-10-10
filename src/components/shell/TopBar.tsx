@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { Menu, XIcon } from 'lucide-react'
 import { formatDate } from '@/lib/format'
 import { useServerSchoolName } from '@/lib/schoolStatus'
-import { academicYears, school, TODAY } from '@/mock'
+import { academicYears, school } from '@/mock'
+import { schoolTodayDate } from '@/data/attendance/today'
 import { ROLE_PROFILES, useDataStore, useSession, type AppRole } from '@/store'
 import { isConsoleRole, useT } from '@/i18n'
 import { toast, UserMenu } from '@/components/app'
@@ -115,7 +116,7 @@ export function TopBar({ role }: { role: AppRole }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        <span className="hidden px-2 text-sm font-medium whitespace-nowrap text-ink2 lg:inline">{formatDate(TODAY, { year: true })}</span>
+        <span className="hidden px-2 text-sm font-medium whitespace-nowrap text-ink2 lg:inline">{formatDate(schoolTodayDate(), { year: true })}</span>
         <Notifications role={role} />
         <UserMenu />
       </div>

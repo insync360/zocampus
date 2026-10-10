@@ -9,9 +9,9 @@ import { useIsRealSchool } from '@/lib/schoolStatus'
 import { LoadGate } from '@/data/LoadGate'
 import { useDataSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
-import { feeSummaryDay } from '@/data/fees/reports-read'
+import { feeCollectionRateKnown, feeSummaryDay } from '@/data/fees/reports-read'
 import { reportKeys, usePrincipalMoneyLoader, useReminderActions } from '@/data/fees/reports'
-import { calendarEvents, expensesThisMonth, fullName, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
+import { expensesThisMonth, fullName, getCalendarEvents, getFeeDefaulters, getFeeFiguresState, getOutstandingByClass, getSchoolFeeStats, REMINDER_COST, sectionLabel, TODAY_ISO, type FeeDefaulter } from '@/mock'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { useT } from '@/i18n'
 import { DataTable, Dialog, EmptyState, MoneyText, PageHeader, SectionCard, StatTileLight, toast, type Column } from '@/components/app'
@@ -61,7 +61,8 @@ function MoneyPage() {
   // The server's day in an API session (money is never dated by the browser's clock).
   const today = fromApi ? (feeSummaryDay() ?? TODAY_ISO) : TODAY_ISO
   const monthToDate = `${formatDayMonth(parseISODate(`${today.slice(0, 7)}-01`))} – ${formatDayMonth(parseISODate(today))}`
-  const feeDue = calendarEvents.find((e) => e.type === 'fee_due' && e.date >= today)
+  // The school's own calendar (the API's in a signed-in session), never the demo's fixture.
+  const feeDue = getCalendarEvents().find((e) => e.type === 'fee_due' && e.date >= today)
 
   const defaulters = getFeeDefaulters()
   // "Outstanding" on the school tiles means fees past their due date (127 students, ₹6.2L), so the chart shows
@@ -165,7 +166,7 @@ function MoneyPage() {
         <StatTileLight module="fin" label={t('money.tile.collectedToday')} value={collected ? formatINR(fees.collectedToday) : '—'} sub={collected ? t('money.tile.collectedTodaySub') : hidden} />
         <StatTileLight module="fin" label={t('money.tile.thisMonth')} value={collected ? formatINR(fees.collectedThisMonth) : '—'} sub={collected ? monthToDate : hidden} />
         <StatTileLight module="fin" label={t('money.tile.outstanding')} value={duesShown ? formatINR(fees.outstanding) : '—'} sub={duesShown ? t('money.tile.outstandingSub', { count: fees.outstandingStudents }) : hidden} />
-        <StatTileLight module="fin" label={t('money.tile.collection')} value={duesShown ? pct(fees.collectionRate) : '—'} sub={duesShown ? t('money.tile.collectionSub') : hidden} />
+        <StatTileLight module="fin" label={t('money.tile.collection')} value={duesShown && (!fromApi || feeCollectionRateKnown()) ? pct(fees.collectionRate) : '—'} sub={duesShown ? t('money.tile.collectionSub') : hidden} />
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

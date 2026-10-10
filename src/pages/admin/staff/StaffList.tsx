@@ -6,6 +6,8 @@ import { casualLeaveLeft, DEPARTMENTS, getAllStaff, getStaffProfile, getStaffTod
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useStaffListLoader } from '@/data/people/loaders'
+import { useStaffFiguresStatus } from '@/data/dashboards/loaders'
+import { attendanceKnown } from '@/lib/figures'
 import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
@@ -38,6 +40,8 @@ export default function StaffList() {
 
 function StaffListScreen() {
   useLiveData()
+  // Prompt 27: each person's attendance this year from the API (fills in when it arrives).
+  useStaffFiguresStatus()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<FilterValues>({})
@@ -114,10 +118,10 @@ function StaffListScreen() {
       id: 'attendance',
       header: 'Attendance',
       align: 'right',
-      accessor: (r) => (r.isNew ? null : r.staff.attendancePct),
+      accessor: (r) => (r.isNew || !attendanceKnown(r.staff) ? null : r.staff.attendancePct),
       sortable: true,
       cell: (r) =>
-        r.isNew ? (
+        r.isNew || !attendanceKnown(r.staff) ? (
           <span className="text-ink3" title="No check-ins yet">
             —
           </span>

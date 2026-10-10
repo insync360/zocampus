@@ -465,8 +465,8 @@ cache's `summary`, `defaulters`, `collections`, `outstanding` and `cheques`:
 
 Known gaps after Prompt 20: `student.feeStatus` (the pills on student lists and the counter's search) is still the
 mock's; the principal's Money shows the demo's expenses for the demo school only (a real school gets an empty state:
-expenses aren't on School OS); the cheque register has no "cleared" state (clearance has no screen); the reports
-viewer's (`/admin/reports`) own exports are still the mock's toasts; the parent's "Pay now" is Prompt 19's.
+expenses aren't on School OS); the cheque register has no "cleared" state (clearance has no screen); the parent's "Pay now" is Prompt 19's.
+(Prompt 27 closed two: `student.feeStatus` is the server's in an API session, and the reports viewer's exports are real.)
 ## Online payment (Prompt 19)
 
 `src/data/fees/online.ts` and the fees cache's `onlineConfig`, `reconciliation` and `gatewaySettings`, on the contract
@@ -584,3 +584,163 @@ Known gaps after Prompt 28: the staff apply panel still refuses a start date bef
 principal's and the admin's own leave has no screen (`/staff/me` is the teacher's and non-teaching staff's); the payroll
 run, salary structures and statutory tabs stay on the mock (Prompts 29–30), so a claim set to "pay in payroll" is not
 yet marked paid by a payroll lock in an API session; the who's-away calendar pages six months around today.
+
+## Dashboards and reports (Prompt 27)
+
+`src/data/dashboards/*` and `src/store/dashboardsCache.ts`, on the contract in `shared/dashboards.ts` (whose rules,
+`schoolAttendance`, `percentOf`, `isBelowThreshold`, `feeStatusOf`, `syllabusAverages` and `buildAttentionAlerts`, the
+server computes with). The server is `server/src/dashboards/` and `server/src/routes/dashboards.ts`.
+
+- **One answer for the school's tiles and alerts.** `GET /v1/dashboard/school` gives the whole-school figures and the
+  "Needs attention" list; the admin dashboard and the principal's Today both read it (`useSchoolDashboardLoader`, a
+  gate), through two selectors: `getSchoolFigures()` (new: students, attendance, staff, syllabus as `Figure`s) and
+  `getAttentionAlerts()` (same name; the alert now carries the server's own numbers in `api`, which the principal's
+  `alertText` words in the active language). The fee tiles stay on Prompt 20's `getSchoolFeeStats()` (the ledger
+  summary, never cached), so they move with a collection at once.
+- **A figure is `ready`, `hidden` or `loading`** (`src/data/dashboards/read.ts`). A screen prints a number only for
+  `ready`; `hidden` (the school's permission table doesn't give the role that module) prints "—" with "Not shown for
+  your role"; `loading` prints "—". Never 0, 0% or ₹0 for a figure that isn't known. The same rule as
+  `getFeeFiguresState()`.
+- **Per-person figures** come from `GET /v1/dashboard/students` (the caller's scope: the whole school, a teacher's
+  sections, a parent's children) and `GET /v1/dashboard/staff`, and are written onto the people cache's extras
+  (`mergeExtras`), so every list and profile shows them through the people selectors without changing. New optional
+  fields say whether there is anything to print: `Student.attendanceDays` (0 = no figure), `Student.feeKnown`,
+  `Staff.attendanceDays`; `src/lib/figures.ts` has the helpers (`attendanceKnown`, `attendanceText`, `feeStatusKnown`). A student or staff member the mock doesn't know starts with **no**
+  figure ("—"), never 0% or "Due". `getStudentsBelow75()` is made of the same figures in an API session.
+- **The school's day and clock.** Every screen moved here dates itself by `attendanceToday()` / `schoolTodayDate()` and
+  tells the time by `schoolNowTime()` (`src/data/attendance/today.ts`): the server's IST date and clock for a real
+  school, the mock's fixed Thursday 10 September 2026, 1:10 PM for the demo school and the dev switcher. The top bar's
+  date uses it too. `getBellSchedule()` / `getLunchBreak()` (new) give Teacher Today the school's own periods (every
+  timetable response carries them; the timetable cache keeps them), and `getCurrentPeriod()` follows the school's clock.
+- **A real school never sees the mock's people or queue.** `searchAll` searches the API's people, `getPrincipalQueue` /
+  `getPendingApprovals` / `getAllLeaveRequests` read Prompt 28's leave and claims from the API, and the
+  admin dashboard is the same screen for every school (the old "new school" placeholder body is gone).
+- **Reports.** `REPORT_AVAILABILITY` (`shared/dashboards.ts`) says where each report stands for a real school: on real
+  data, waiting for its module ("Not available yet", with the reason) or a v1.1 module ("Coming in v1.1"). The demo
+  school keeps every report. Below-threshold and missing student data are server-built in an API session
+  (`reportsServer.tsx`); the attendance register, the fee reports and syllabus pacing read the caches their own
+  screens read. **Exports:** `ReportActions` takes `onExport`; a signed-in session shows one "Export CSV" button, only
+  to a role that may export (`reports.export`, or `finance.export` for the fee reports), which downloads the file from
+  `POST /v1/reports/exports` or Prompt 20's `POST /v1/fees/exports`. Excel and PDF files and emailed schedules aren't
+  on School OS: the mocked buttons show only in the dev switcher, and "Schedule email" only for the demo school.
+- **Compliance.** In an API session the six filings' checks come from `GET /v1/compliance`, worked out from the
+  school's own records; a check about something School OS doesn't hold says so. "Generate" (a mocked file) shows only
+  in the dev switcher.
+
+### Inventory: every tile, chart and report, and its source for a real school
+
+"Real" = computed from the school's own data through a permissioned, school-scoped endpoint. "Empty" = an honest
+empty or "not available yet" state. "Demo only" = shown for the demo school (its mock), never for a real school.
+
+**Admin dashboard (`/admin`; admin, accountant)**
+
+| Tile / widget | Source | State |
+| --- | --- | --- |
+| Students, sections | `GET /dashboard/school` → `students` (active students; this year's sections) | Real |
+| Attendance today, "N sections not marked" | `…/school` → `attendance` (present ÷ strength over the registers and head counts in) | Real |
+| Staff present | `…/school` → `staff` (today's staff days); "—" until anyone's day is recorded | Real |
+| Collected today, this month | `GET /fees/summary` (Prompt 20; receipts that stand) | Real |
+| Outstanding, students | `GET /fees/summary` (the ledger; needs `fee_dues`) | Real |
+| Syllabus actual / expected | `…/school` → `syllabus` (average of the plans) | Real |
+| Attendance by class | `GET /attendance/overview` (Prompt 14) | Real |
+| Needs attention (5 alerts) | `…/school` → `alerts` | Real |
+| Fee collection, last 30 days | `GET /fees/summary` → `daily` | Real |
+| Syllabus behind schedule | `GET /syllabus/plans` (Prompt 24) | Real |
+| Recent circulars | `GET /circulars` (Prompt 22) | Real |
+| Admissions this week | mock funnel | Demo only (v1.1 module) |
+| Setup banner | `GET /setup` (Prompt 8) | Real |
+
+**Principal Today (`/staff`)**
+
+| Tile / widget | Source | State |
+| --- | --- | --- |
+| Student attendance, staff attendance, syllabus | `GET /dashboard/school` | Real |
+| Collected today, outstanding | `GET /fees/summary` | Real |
+| Needs your attention | `…/school` → `alerts` (worded in en/hi/kn from the server's numbers) | Real |
+| Waiting for you: marks to approve, exams to publish | the exams cache (Prompt 26) | Real |
+| Waiting for you: staff leave, claims | the HR cache (Prompt 28) | Real |
+| Ask AI box and quick action | mock copilot | Demo only (v1.1; hidden when the module is off) |
+| Greeting, date | the school's clock and day | Real |
+
+**Principal Academics / People / Money**
+
+| Figure | Source | State |
+| --- | --- | --- |
+| Syllabus table, chapters, nudge | `GET /syllabus/plans` | Real |
+| Exams: cards, marks-entry progress | `GET /exams` | Real |
+| Exams: class averages, toppers, subject averages | the published exam's analysis (Prompt 26) | Real; "No analysis for this exam yet" until loaded |
+| People: students list, "N students and M teachers" | `GET /students`, `…/dashboard/school` | Real |
+| People: attendance %, fee status, Below 75%, Fee pending | `GET /dashboard/students` | Real ("—" where there is no figure) |
+| People: today, Absent today | `GET /attendance/overview` | Real |
+| People → profile: month, calendar, fees card | the student's days and fee account | Real |
+| People → profile: remarks | mock | Demo only (teacher remarks have no API yet) |
+| Staff: today's check-in, attendance % | `GET /attendance/staff-days`, `GET /dashboard/staff` | Real |
+| Staff: periods a week | `GET /timetable` | Real |
+| Staff: leave balance, leave requests, approve / reject | `GET /hr/leave…` (Prompt 28) | Real |
+| Money: tiles, overdue by class, defaulters, reminders | Prompt 20's fee endpoints | Real; collection % is "—" until a fee has fallen due |
+| Money: "Due <date>" column | the school calendar's next fee-due event (`GET /calendar`) | Real |
+| Money: expenses this month | mock | Demo only; a real school gets "Expenses are not on School OS yet" |
+
+**Teacher Today (`/staff`)**
+
+| Tile / widget | Source | State |
+| --- | --- | --- |
+| Check-in card | `GET /attendance/staff-days/me` | Real |
+| My classes | her class-subjects in the timetable (`GET /timetable/me`) | Real |
+| Students | her own class's roster (`GET /students`, scoped) | Real |
+| Syllabus %, pending marks | her plans and papers | Real |
+| Timeline, "Now", lunch | her lessons, the school's bell schedule, the school's clock | Real |
+| Reminders: unmarked periods, stale syllabus, parent messages | registers, plans, threads | Real |
+| Reminder: approved leave coming up | her own leave (Prompt 28) | Real |
+| This week | `GET /calendar`, from the school's day | Real |
+
+**Parent Home (`/parent`)**
+
+| Tile / widget | Source | State |
+| --- | --- | --- |
+| Attendance %, today's row | the child's days (`GET /attendance/students/:id/days`) | Real ("—" before any register) |
+| Fees due, Pay | the child's account | Real |
+| Bus tile and panel | mock route | Demo only (v1.1; hidden when Operations is off) |
+| This week strip | `GET /calendar`, from the school's day | Real |
+| Feed: homework, notice | homework and the inbox, dated by the school's day | Real |
+| Feed: monthly progress report | mock | Demo only (no backend prompt owns monthly reports) |
+| Latest marks | the child's latest published result (Prompt 26) | Real |
+
+**Reports library and viewer (`/admin/reports`)**
+
+| Report | Source | State | Export |
+| --- | --- | --- | --- |
+| Attendance register | `GET /attendance/overview` | Real | CSV, `POST /reports/exports` |
+| Below-threshold students | `GET /reports/below-threshold` | Real | CSV |
+| Missing student data (APAAR) | `GET /reports/data-gaps` | Real | CSV |
+| Fee collection | `GET /fees/summary` | Real | CSV, `POST /fees/exports` (`collections_by_day`) |
+| Outstanding by class | `GET /fees/reports/outstanding` | Real | CSV (`outstanding`) |
+| Concession register | `GET /fees/concessions` | Real | CSV (`concessions`; the whole register only) |
+| Defaulters | `GET /fees/defaulters` | Real | CSV (`defaulters`, with the list's filters) |
+| Syllabus pacing | `GET /syllabus/plans` | Real | CSV |
+| Exam analysis | the published exam's analysis (Prompt 26) | Real | none yet |
+| Payroll register | mock | Demo only; "Not available yet" (Prompts 29–30) | — |
+| Admissions funnel, transport roster, library overdue | mock | Demo only; "Coming in v1.1" | — |
+| Compliance: six filings' checks | `GET /compliance` | Real; RTE, payroll and audited accounts say they aren't on School OS | — |
+| Compliance: "Generate" file, due dates | mock | Demo only (dev switcher) | — |
+| "Schedule email" | mock store | Demo only (no scheduled emails yet) | — |
+| "Export Excel" / "Export PDF" | mock toasts | Dev switcher only | — |
+
+**Shell**
+
+| Item | Source | State |
+| --- | --- | --- |
+| Top bar date | the school's day | Real |
+| Global search | the API's students and staff loaded this session | Real (receipts aren't searchable for a real school yet) |
+| Academic-year select, school logo | mock list and profile | Open: still the demo's (not a figure; listed for the shell's own prompt) |
+
+Known gaps after Prompt 27: the dashboards' figures (not the fee tiles) can be up to 60 seconds old when the change
+came through the other API server, a job or a gateway webhook (the school's own writes to attendance, fees, people,
+syllabus, the calendar or the timetable through the same server show at once); a teacher's own attendance on
+`/staff/me` has no API figure yet (a real school prints "—"; the demo school still prints the mock's); Teacher
+Today's lunch row is the longest gap in the school's bell schedule, not the timetable's own lunch setting; the admin
+dashboard still waits on `GET /fees/summary`, which answers 404 for a school with no current academic year; a
+student's attendance % is counted from the school's academic year on the server and from 1 April by the parent's own
+screens (the same day for every April–March school); exam analysis has no export; a real school's admin staff list still prints a section's id where it has not
+loaded that section's name; teacher remarks, monthly progress reports and scheduled report emails have no API; payroll figures wait for Prompts 29–30; the academic-year select and logo in the top bar are still
+the demo's.

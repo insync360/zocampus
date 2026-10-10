@@ -4,11 +4,15 @@ import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { useExamsLoader } from '@/data/exams/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
+import { combineLoaders } from '@/data/loader'
+import { useSchoolDashboardLoader } from '@/data/dashboards/loaders'
+import { schoolNowTime, schoolTodayDate } from '@/data/attendance/today'
+
 import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
-import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getFeeFiguresState, getPrincipalQueue, getSchoolFeeStats, NOW_TIME, schoolStats, TODAY, type AttentionKind } from '@/mock'
+import { ASK_AI_SUGGESTIONS, getAttentionAlerts, getFeeFiguresState, getPrincipalQueue, getSchoolFeeStats, getSchoolFigures, type AttentionKind } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { useT, type Key } from '@/i18n'
 import { AlertRow, EmptyState, PageHeader, SectionCard, StatTile } from '@/components/app'
@@ -33,7 +37,8 @@ const greetingKey = (time: string): Key<'principal'> =>
 /** /staff for the principal: school-wide tiles, the alerts, what's waiting for approval, and an Ask AI entry. */
 export default function PrincipalTodayPage() {
   // Prompt 14: today's registers and head counts from the API, so the principal and the console agree.
-  const loader = useOverviewLoader()
+  // Prompt 27: the tiles and the alerts are the server's (the same answer the admin dashboard shows).
+  const loader = combineLoaders(useOverviewLoader(), useSchoolDashboardLoader())
   return (
     <LoadGate loader={loader}>
       <PrincipalToday />
@@ -71,7 +76,14 @@ function PrincipalToday() {
   }, [menuOpen])
 
   const firstName = user?.name.split(' ')[0] ?? ''
-  const { studentAttendance, students, staffAttendance, academicProgress } = schoolStats
+  const figures = getSchoolFigures()
+  
+  // Ask AI over real data is a v1.1 module: the box shows only where the module is on (the demo school).
+  const askAiOn = useSession((s) => s.activeModules.ai !== false)
+  const notShown = t('fees.notShown')
+  const attendance = figures.attendance
+  const staff = figures.staff
+  const syllabus = figures.syllabus
   // Prompt 20: the fee tile and the fees alert are the server's figures (without holding the page for them).
   useFeeSummaryStatus()
   const fees = getSchoolFeeStats()
@@ -88,8 +100,8 @@ function PrincipalToday() {
     <div className="flex flex-col gap-6">
       <PageHeader
         className="pb-0"
-        title={t(greetingKey(NOW_TIME), { name: firstName })}
-        subtitle={formatDateLong(TODAY)}
+        title={t(greetingKey(schoolNowTime()), { name: firstName })}
+        subtitle={formatDateLong(schoolTodayDate())}
         actions={
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
@@ -119,10 +131,12 @@ function PrincipalToday() {
                 <CalendarCheck />
                 {t('today.approveLeave')}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => navigate('/staff/ask')}>
-                <Sparkles className="text-brand" />
-                {t('today.askAi')}
-              </DropdownMenuItem>
+              {askAiOn && (
+                <DropdownMenuItem onSelect={() => navigate('/staff/ask')}>
+                  <Sparkles className="text-brand" />
+                  {t('today.askAi')}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         }
@@ -132,15 +146,31 @@ function PrincipalToday() {
         <StatTile
           module="att"
           label={t('today.tile.studentAttendance')}
-          value={pct(studentAttendance)}
-          sub={tc('students', { count: formatNumber(students) })}
+          value={attendance.state === 'ready' && attendance.value.rate !== null ? pct(attendance.value.rate) : '—'}
+          sub={
+            attendance.state === 'hidden'
+              ? notShown
+              : attendance.state === 'ready' && attendance.value.rate === null
+                ? t('today.tile.noRegisters')
+                : figures.students.state === 'ready'
+                  ? tc('students', { count: formatNumber(figures.students.value.count) })
+                  : ''
+          }
           onClick={() => navigate('/staff/people?tab=students')}
         />
         <StatTile
           module="hr"
           label={t('today.tile.staffAttendance')}
-          value={pct(staffAttendance.rate)}
-          sub={t('today.tile.staffSub', { present: staffAttendance.present, total: staffAttendance.total })}
+          value={staff.state === 'ready' && staff.value.rate !== null ? pct(staff.value.rate) : '—'}
+          sub={
+            staff.state === 'hidden'
+              ? notShown
+              : staff.state === 'ready'
+                ? staff.value.rate === null
+                  ? t('today.tile.noStaff')
+                  : t('today.tile.staffSub', { present: staff.value.present, total: staff.value.total })
+                : ''
+          }
           onClick={() => navigate('/staff/people?tab=staff')}
         />
         <StatTile
@@ -153,8 +183,16 @@ function PrincipalToday() {
         <StatTile
           module="aca"
           label={tc('syllabus')}
-          value={pct(academicProgress.actual)}
-          sub={t('today.tile.expectedSub', { pct: pct(academicProgress.expected) })}
+          value={syllabus.state === 'ready' && syllabus.value.actualPct !== null ? `${syllabus.value.actualPct}%` : '—'}
+          sub={
+            syllabus.state === 'hidden'
+              ? notShown
+              : syllabus.state === 'ready'
+                ? syllabus.value.expectedPct === null
+                  ? t('today.tile.noPlans')
+                  : t('today.tile.expectedSub', { pct: `${syllabus.value.expectedPct}%` })
+                : ''
+          }
           onClick={() => navigate('/staff/academics')}
         />
       </section>
@@ -206,7 +244,7 @@ function PrincipalToday() {
         </div>
       </div>
 
-      <AskAiBox onAsk={ask} />
+      {askAiOn && <AskAiBox onAsk={ask} />}
 
       <SendCircularPanel key={circularRun} open={circularOpen} onOpenChange={setCircularOpen} sentBy={user?.name ?? 'Principal'} />
     </div>

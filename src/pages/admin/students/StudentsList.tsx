@@ -7,6 +7,9 @@ import { useLiveData } from '@/store'
 import { usePeopleCache } from '@/store/peopleCache'
 import { LoadGate } from '@/data/LoadGate'
 import { useStudentsListLoader } from '@/data/people/loaders'
+import { useSchoolDashboardStatus, useStudentFiguresStatus } from '@/data/dashboards/loaders'
+import { useDataSource } from '@/data/source'
+import { feeStatusKnown } from '@/lib/figures'
 import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, StatusPill, toast, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { AddStudentPanel } from './AddStudentPanel'
@@ -40,6 +43,11 @@ export default function StudentsList() {
 
 function StudentsListScreen() {
   const data = useLiveData()
+  // Prompt 27: each student's attendance this year and fee status from the API (they fill in when they arrive), and the
+  // school's count for the below-75% note.
+  useStudentFiguresStatus()
+  useSchoolDashboardStatus()
+  const fromApi = useDataSource() === 'api'
   // The people cache (an API session), which getAllStudents reads; the mock store otherwise.
   const people = usePeopleCache()
   const allStudents = getAllStudents()
@@ -79,7 +87,8 @@ function StudentsListScreen() {
         className: section?.className ?? '',
         sectionName: section?.sectionName ?? '',
         label: section ? `${section.className}-${section.sectionName}` : s.sectionId,
-        hasAttendance: withRecords.has(s.id),
+        // An API session: a figure exists once the student has a register day this year.
+        hasAttendance: s.attendanceDays !== undefined ? s.attendanceDays > 0 : withRecords.has(s.id),
         lastRemark: lastRemarks.get(s.id),
         isNew: isNew.has(s.id),
       }
@@ -118,7 +127,7 @@ function StudentsListScreen() {
     (r) =>
       (!filters.class || r.className === filters.class) &&
       (!filters.section || r.sectionName === filters.section) &&
-      (!filters.fee || r.student.feeStatus === filters.fee) &&
+      (!filters.fee || (feeStatusKnown(r.student) && r.student.feeStatus === filters.fee)) &&
       (!filters.below75 || below75.has(r.student.id)) &&
       (!filters.route || (filters.route === 'none' ? !r.student.routeId : r.student.routeId === filters.route)) &&
       (!q || matches(r)),
@@ -182,13 +191,18 @@ function StudentsListScreen() {
     {
       id: 'fee',
       header: 'Fees',
-      accessor: (r) => FEE_STATUS[r.student.feeStatus].order,
+      accessor: (r) => (feeStatusKnown(r.student) ? FEE_STATUS[r.student.feeStatus].order : null),
       sortable: true,
-      cell: (r) => (
-        <StatusPill variant={FEE_STATUS[r.student.feeStatus].variant} size="sm">
-          {FEE_STATUS[r.student.feeStatus].label}
-        </StatusPill>
-      ),
+      cell: (r) =>
+        feeStatusKnown(r.student) ? (
+          <StatusPill variant={FEE_STATUS[r.student.feeStatus].variant} size="sm">
+            {FEE_STATUS[r.student.feeStatus].label}
+          </StatusPill>
+        ) : (
+          <span className="text-ink3" title="No fee account this year, or not shown for your role">
+            —
+          </span>
+        ),
     },
     {
       id: 'remark',
@@ -227,8 +241,16 @@ function StudentsListScreen() {
 
       {filters.below75 && (
         <p className="mb-3 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2">
-          {below75.size} {below75.size === 1 ? 'student' : 'students'} in the sample sections {below75.size === 1 ? 'is' : 'are'} below 75% attendance. The dashboard's{' '}
-          {STUDENTS_BELOW_75} counts the whole school, including sections whose registers are still on paper.
+          {fromApi ? (
+            <>
+              {below75.size} {below75.size === 1 ? 'student is' : 'students are'} below 75% attendance this year (of those with a register day): the same students the dashboard's alert counts.
+            </>
+          ) : (
+            <>
+              {below75.size} {below75.size === 1 ? 'student' : 'students'} in the sample sections {below75.size === 1 ? 'is' : 'are'} below 75% attendance. The dashboard's{' '}
+              {STUDENTS_BELOW_75} counts the whole school, including sections whose registers are still on paper.
+            </>
+          )}
         </p>
       )}
       <DataTable

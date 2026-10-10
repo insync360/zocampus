@@ -310,7 +310,9 @@ function StudentSearch({ onSelect, autoFocus }: { onSelect: (id: string) => void
             <p className="px-3 py-5 text-center text-sm text-ink3">No students match “{query.trim()}”. Try a first name or an admission number.</p>
           ) : (
             results.map((r, i) => {
-              const status = FEE_STATUS[getStudent(r.id)?.feeStatus ?? 'due']
+              const found = getStudent(r.id)
+              // No pill when the status isn't known (Prompt 27): never "Due" for a student who may have paid.
+              const status = found && found.feeKnown !== false ? FEE_STATUS[found.feeStatus] : undefined
               return (
                 <div
                   key={r.id}
@@ -327,9 +329,11 @@ function StudentSearch({ onSelect, autoFocus }: { onSelect: (id: string) => void
                     <span className="block truncate text-sm font-semibold text-ink">{r.title}</span>
                     <span className="block truncate text-xs text-ink3">{r.subtitle}</span>
                   </span>
-                  <StatusPill variant={status.variant} size="sm">
-                    {status.label}
-                  </StatusPill>
+                  {status && (
+                    <StatusPill variant={status.variant} size="sm">
+                      {status.label}
+                    </StatusPill>
+                  )}
                 </div>
               )
             })

@@ -1,6 +1,7 @@
 // Translated wording shared by the principal screens (Prompt 31).
-import { formatINRShort, formatTime } from '@/lib/format'
+import { formatDate, formatINRShort, formatTime, parseISODate } from '@/lib/format'
 import type { TFunction } from '@/i18n'
+import type { ApiAttentionAlert } from '@shared/dashboards'
 import {
   ATTENDANCE_THRESHOLD,
   calendarEvents,
@@ -19,6 +20,8 @@ import {
  * rebuilt from the same selectors it uses. Teacher names and the fee-due event title are mock data and stay as they are.
  */
 export function alertText(a: AttentionAlert, t: TFunction<'principal'>): { title: string; meta: string } {
+  // Prompt 27: in an API session the alert is the server's; it is worded here from the server's own numbers.
+  if (a.api) return apiAlertText(a.api, t)
   switch (a.kind) {
     case 'syllabus-behind':
       return {
@@ -52,6 +55,36 @@ export function alertText(a: AttentionAlert, t: TFunction<'principal'>): { title
       return {
         title: t('alert.unmarked.title', { count: a.count }),
         meta: [unmarked.map((r) => `${r.label} (${r.classTeacher})`).join(', '), late.length ? t('alert.unmarked.late', { list: lateList }) : ''].filter(Boolean).join(' · '),
+      }
+    }
+  }
+}
+
+function apiAlertText(a: ApiAttentionAlert, t: TFunction<'principal'>): { title: string; meta: string } {
+  switch (a.kind) {
+    case 'syllabus-behind':
+      return {
+        title: t('alert.syllabusBehind.title', { count: a.count }),
+        meta: a.items.map((i) => t('alert.syllabusBehind.item', { class: `${i.classLabel} ${i.subject}`, gap: i.gap })).join(', '),
+      }
+    case 'low-attendance':
+      return { title: t('alert.lowAttendance.title', { count: a.count, threshold: a.threshold }), meta: t('alert.lowAttendance.metaYear') }
+    case 'stale-progress':
+      // Meta is the teachers' names.
+      return { title: t('alert.stale.title', { count: a.count }), meta: a.teachers.join(', ') }
+    case 'fees-pending':
+      return {
+        title: t('alert.fees.title', { count: a.count, amount: formatINRShort(a.outstandingPaise / 100) }),
+        // The calendar's own title (data), with its date in the active language.
+        meta: a.feeDue ? `${a.feeDue.title} · ${formatDate(parseISODate(a.feeDue.date))}` : t('alert.fees.metaOverdue'),
+      }
+    case 'unmarked-registers': {
+      const lateList = a.late.map((r) => t('alert.unmarked.lateItem', { section: r.label, time: formatTime(r.markedAt) })).join(', ')
+      return {
+        title: t('alert.unmarked.title', { count: a.count }),
+        meta: [a.unmarked.map((r) => (r.classTeacher ? `${r.label} (${r.classTeacher})` : r.label)).join(', '), a.late.length ? t('alert.unmarked.late', { list: lateList }) : '']
+          .filter(Boolean)
+          .join(' · '),
       }
     }
   }

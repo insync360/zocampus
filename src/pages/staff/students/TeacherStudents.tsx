@@ -16,6 +16,8 @@ import {
 import { useLiveData, useSession } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
 import { useTeacherStudentsLoader } from '@/data/people/loaders'
+import { useStudentFiguresStatus } from '@/data/dashboards/loaders'
+import { attendanceKnown, attendanceText } from '@/lib/figures'
 import { combineLoaders } from '@/data/loader'
 import { useTeacherAttendanceLoader } from '@/data/attendance/office-loaders'
 import { useThreadsLoader } from '@/data/threads/loaders'
@@ -38,6 +40,8 @@ function LoadedStudentsPage() {
   // Prompt 14: her class's leave requests and this month's days, from the API.
   // Prompt 23: the message icons come from the teacher's threads on the API.
   const loader = combineLoaders(useTeacherStudentsLoader(id), useTeacherAttendanceLoader(), useThreadsLoader())
+  // Prompt 27: her students' attendance this year from the API (her own sections only, by the server's scope).
+  useStudentFiguresStatus()
   return (
     <LoadGate loader={loader}>
       <StudentsPage />
@@ -168,8 +172,8 @@ function StudentsPage() {
                         <span className="sr-only">{t('legend.leave')}</span>
                       </span>
                     )}
-                    <StatusPill size="sm" variant={attendanceVariant(s.attendancePct)}>
-                      {s.attendancePct}%
+                    <StatusPill size="sm" variant={attendanceKnown(s) ? attendanceVariant(s.attendancePct) : 'neutral'}>
+                      {attendanceText(s)}
                     </StatusPill>
                   </MasterListItem>
                 )
