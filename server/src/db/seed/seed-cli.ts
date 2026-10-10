@@ -10,6 +10,8 @@
 // With DEMO_STAFF_PASSWORD set it also creates the demo sign-ins (db/seed/demo-users.ts): locally, and on staging with
 // --demo-school-only (APP_ENV=staging); never in production. DEMO_PLATFORM_PASSWORD adds a platform owner, locally only
 // (anywhere else it stops the seed: a real environment's first owner comes from scripts/ops/create-platform-owner.sh).
+// DEMO_PLATFORM_PASSWORD also adds, locally, the Usage & cost demo (./usage-demo.ts): a paying "Pilot School One", made-up
+// messages for two months and last month's bills.
 // Re-running is safe (upserts on stable ids). --reset deletes each seeded school's rows and loads them again in one
 // transaction (the schools row and the append-only audit_log stay): the demo school's reset (PLAT-8).
 import { dbConnection, describeDb, isAuthFailureInChain, type DbConnection } from '../connection'
@@ -27,6 +29,7 @@ import { connectDemoGateway } from '../../payments/demo-gateway'
 import { toPaymentsConfig } from '../../payments/payments-config'
 import { placeholderFilesDir, writePlaceholderFiles } from './placeholder-files'
 import { seedSettings, type SeedSettings } from './seed-settings'
+import { seedUsageDemo, usageDemoAllowed } from './usage-demo'
 import { seedPlatformUser, seedSchoolUsers } from './users'
 
 async function main() {
@@ -146,12 +149,26 @@ async function main() {
         console.info(`Platform owner TOTP secret (put it in .env as DEMO_PLATFORM_TOTP_SECRET): ${totpSecret}`)
       }
       const secrets = new AuthSecrets(process.env.AUTH_SECRET || DEV_AUTH_SECRET)
-      await seedPlatformUser(
+      const ownerId = await seedPlatformUser(
         platform,
         { email, name: 'Platform Owner', role: 'owner', password: platformPassword, totpSecret },
         { hasher, secrets },
       )
       log.info({ role: 'owner' }, 'platform owner ready')
+      // Usage & cost (Prompt 31): a paying pilot school, two months of made-up messages and last month's bills, so
+      // the console's margin page has something to show. A developer's machine only (./usage-demo).
+      if (
+        !demoSchoolOnly &&
+        usageDemoAllowed({ nodeEnv: process.env.NODE_ENV, onRds: rows.length > 0, remote: settings.remote })
+      ) {
+        const usage = await seedUsageDemo(app, platform, {
+          now: systemClock.now(),
+          ownerId,
+          hasher,
+          staffPassword: demo ? staffPassword : undefined,
+        })
+        log.info(usage, 'usage demo ready (Pilot School One, made-up messages and costs)')
+      }
     }
   } catch (error) {
     log.error({ err: error }, 'seed failed')

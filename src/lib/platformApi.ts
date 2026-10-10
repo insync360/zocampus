@@ -19,6 +19,7 @@ import type {
 } from '@shared/onboarding'
 import type { HandoverItem, HandoverItemRequest, HandoverView } from '@shared/handover'
 import type { MessageLogPage, MessageStatus, TestMessageResult } from '@shared/uat'
+import type { InfraCostRequest, UsageReport, UsageSchoolDetail } from '@shared/usage'
 import { api } from './api'
 
 /** POST .../training-sandbox (Prompt 11). */
@@ -87,4 +88,12 @@ export const platformApi = {
   resetSandbox: (sandboxId: string) =>
     api.post<SandboxReset>(`/platform/schools/${sandboxId}/training-sandbox/reset`, {}),
   resetDemo: (id: string) => api.post<DemoResetResult>(`/platform/schools/${id}/demo-reset`, {}),
+  // Usage, cost and margin per school (Prompt 31).
+  usage: (month?: string) => api.get<UsageReport>('/platform/usage', { query: { month } }),
+  usageSchool: (id: string, month: string) =>
+    api.get<UsageSchoolDetail>(`/platform/usage/schools/${id}`, { query: { month } }),
+  recordUsage: (month: string) => api.post<UsageReport>('/platform/usage/refresh', { month }),
+  setInfraCost: (body: InfraCostRequest) => api.put<UsageReport>('/platform/usage/costs', body),
+  closeUsageMonth: (month: string, confirm: string, acceptedWarnings: string[]) =>
+    api.post<UsageReport>('/platform/usage/close', { month, confirm, acceptedWarnings }),
 }

@@ -30,6 +30,7 @@ import { runReconciliationJob } from './payments/reconcile'
 import { pushNotifications } from './notifications/push'
 import { pushHomework, pushNudges } from './learning/notify'
 import { pushResults } from './exams/publish'
+import { runUsageJob } from './platform/usage'
 
 export interface RuntimeOptions {
   config: Config
@@ -135,6 +136,8 @@ export function createRuntime({
           gateway: messaging.gateway,
           enqueue: jobs.enqueue,
         }),
+      // Usage per school (Prompt 31): daily, as the platform (it reads across schools).
+      usageDaily: () => runUsageJob({ platformDb, clock, log }),
     }),
     // Data imports (Prompt 10): a large file's inspect, dry run or commit (src/imports/steps.ts).
     workers: [
