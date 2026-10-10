@@ -312,6 +312,15 @@ Ask AI's syllabus answers (`src/mock/copilot.ts`) still use the mock's week star
   locks as "Submitted · awaiting HOD"), `previewMarksImport` (an API session reads a real .xlsx or .csv on the
   server; the mock keeps the demo sheet), `addExam`, `setExamStatus` (opening marks entry only).
 - **Grades** follow the school's scheme in an API session (`src/data/exams/grading.ts`); CBSE in the mock.
+- **The entry table never overwrites what it didn't change.** `MarksEntry` holds only the rows the teacher touched,
+  over the saved marks from the cache; the paper is read again at every opening (`staleTime: 0`), and in an API session
+  Save draft and Submit send only the rows that differ from what is saved (the server leaves every other row alone, and
+  a submit checks the blanks against the database). So marks saved from another device or by the exam cell are neither
+  reverted nor cleared. The submit's idempotency key lasts until the next edit, so a retry after a lost answer replays.
+- **A locked paper locks the screen:** a write refused with `paper_locked` loads the paper and the list again
+  (`isPaperLocked`), and a locked table shows the saved marks, never an unsaved edit.
+- **A real school's exam cell** sees the paper status only: Approve all, Publish and the moderation panel are off
+  outside the demo school until Prompt 26 (they would only change the browser's copy). The demo keeps them on the mock.
 
 Known gaps after Prompt 25: moderation (the exam cell's edits, Approve, Publish), report cards, the parent's Marks tab
 and the analysis stay on the mock until Prompt 26 (for the demo they keep reading the mock's marks; a new API exam shows

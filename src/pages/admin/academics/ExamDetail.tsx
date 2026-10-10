@@ -8,6 +8,8 @@ import { useExamsActions } from '@/data/exams/actions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { LoadGate } from '@/data/LoadGate'
 import { useExamsLoader } from '@/data/exams/loaders'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { useDataSource } from '@/data/source'
 import { useDataStore, useLiveData, useSession } from '@/store'
 import { ConfirmDialog, EmptyState, PageHeader, SectionCard, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -53,6 +55,11 @@ function ExamPage() {
   const moderatePaper = useDataStore((s) => s.moderatePaper)
   const publishExam = useDataStore((s) => s.publishExam)
   const { setExamStatus } = useExamsActions()
+  // Moderation and publishing reach the API with Prompt 26. Until then a real school's exam cell sees the paper
+  // status only: nothing here may say "approved" or "published" when the server knows nothing of it. (The demo
+  // school keeps the demo's moderation, on its own session data.)
+  const subdomain = useSession((s) => s.school?.subdomain)
+  const moderationLater = useDataSource() === 'api' && subdomain !== DEMO_SCHOOL
   const matrix = getExamMatrix(examId)
 
   if (!matrix) {
@@ -133,7 +140,7 @@ function ExamPage() {
             </Button>
           ) : (
             !published && (
-              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish} aria-describedby="publish-note">
+              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish || moderationLater} aria-describedby="publish-note">
                 <Send />
                 Publish results
               </Button>
@@ -155,7 +162,7 @@ function ExamPage() {
             title="Papers by subject and class"
             aside={published ? `Published${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}` : `${counts.moderated} of ${cells.length} moderated`}
             action={
-              submitted.length > 0 && !published ? (
+              submitted.length > 0 && !published && !moderationLater ? (
                 <Button variant="outline" onClick={() => setApproveAllOpen(true)}>
                   <CheckCheck />
                   Approve all submitted ({submitted.length})
@@ -172,7 +179,11 @@ function ExamPage() {
               ))}
               {!published && (
                 <p id="publish-note" className="ml-auto text-xs text-ink3">
-                  {readyToPublish ? 'Every paper is moderated. You can publish results.' : 'Publish results unlocks when every paper is moderated.'}
+                  {moderationLater
+                    ? 'Moderation and publishing are not switched on for your school yet.'
+                    : readyToPublish
+                      ? 'Every paper is moderated. You can publish results.'
+                      : 'Publish results unlocks when every paper is moderated.'}
                 </p>
               )}
             </div>
@@ -180,6 +191,10 @@ function ExamPage() {
               exam={exam}
               cellOf={(sectionId, subjectId) => cells.find((c) => c.sectionId === sectionId && c.subjectId === subjectId)!}
               onOpen={(sectionId, subjectId) => {
+                if (moderationLater) {
+                  toast.info('Moderation is not switched on yet', { description: 'Teachers enter and submit marks now. Checking and approving them here comes next.' })
+                  return
+                }
                 setCell({ sectionId, subjectId })
                 setPanelOpen(true)
               }}

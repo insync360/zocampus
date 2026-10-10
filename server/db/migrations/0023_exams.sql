@@ -70,7 +70,7 @@ CREATE TABLE exam_papers (
   FOREIGN KEY (school_id, subject_id) REFERENCES subjects (school_id, id),
   FOREIGN KEY (school_id, submitted_by) REFERENCES staff (school_id, id),
   CHECK (status <> 'submitted' OR submitted_at IS NOT NULL),
-  CHECK (status <> 'draft' OR (submitted_at IS NULL AND submitted_by IS NULL))
+  CHECK (status <> 'draft' OR (submitted_at IS NULL AND submitted_by IS NULL AND submitted_by_user IS NULL))
 );
 CREATE INDEX exam_papers_section_idx ON exam_papers (school_id, section_id);
 CREATE INDEX exam_papers_subject_idx ON exam_papers (school_id, subject_id);

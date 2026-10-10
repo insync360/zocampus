@@ -27,6 +27,7 @@ import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
+import { rateLimit } from '../http/rate-limit'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
 import { learningRefs, postedAtFor, schoolDay, taughtClassSubjects, teachesClassSubject } from '../learning/common'
@@ -36,6 +37,8 @@ import { assertOpen, blankStudents, createExam, markSubmitted, openMarksEntry, s
 import { byId, createExamBody, marksSheetBody, saveMarksBody } from './exams-schemas'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
+// The sheet preview reads an uploaded file in the request (small: 512 KB, a class's rows), so it is rate-limited.
+const PREVIEW_LIMIT = rateLimit({ name: 'marks-sheet-preview', limit: 20, windowSeconds: 60, by: 'user' })
 
 /**
  * What a paper is for the scope check. Reading: the section (whole-school roles, and a teacher's own class-teacher
@@ -63,14 +66,19 @@ async function loadPaper(
   action: 'academics.view' | 'academics.marks.enter',
   options: { lock?: boolean } = {},
 ): Promise<PaperWithExam> {
-  const found = await findPaper(scope, id, options)
-  if (!found) {
+  // Checked before the lock: someone who may not touch the paper never takes its row lock.
+  const seen = await findPaper(scope, id)
+  if (!seen) {
     // Whole-school roles learn it's missing; a scoped role gets the same 403 as for one it can't reach.
     await authorize(c, action, { sectionId: null })
     throw new AppError('not_found', 'No such exam paper.')
   }
-  await authorize(c, action, await paperRecord(c, scope, found.paper, action === 'academics.marks.enter'))
-  return found
+  await authorize(c, action, await paperRecord(c, scope, seen.paper, action === 'academics.marks.enter'))
+  if (!options.lock) return seen
+  // Read again under the lock (its status may have changed since); who may touch it depends on nothing that changes.
+  const locked = await findPaper(scope, id, { lock: true })
+  if (!locked) throw new AppError('not_found', 'No such exam paper.')
+  return locked
 }
 
 /** The paper with its class, marks, the grading scheme and the records it names. */
@@ -138,7 +146,7 @@ export function examRoutes() {
           papers: input.sectionIds.length * input.subjects.length,
           subjects: input.subjects.map((s) => ({ subjectId: s.subjectId, maxMarks: s.maxMarks, date: s.date })),
         })
-        const exam = (await listExams(scope, null)).find((e) => e.id === examId)!
+        const exam = (await listExams(scope, null, examId))[0]!
         await completeIdempotentIn(c, scope.tx, 201, exam)
         return exam
       })
@@ -158,7 +166,7 @@ export function examRoutes() {
         const before = await openMarksEntry(scope, id)
         if (!before) throw new AppError('not_found', 'No such exam.')
         await audit(scope, ctx, 'exam.open', { type: 'exam', id }, { status: before }, { status: 'marks_entry' })
-        const exam = (await listExams(scope, null)).find((e) => e.id === id)
+        const exam = (await listExams(scope, null, id))[0]
         if (!exam) throw new AppError('conflict', 'This exam is not one of this year’s.')
         await completeIdempotentIn(c, scope.tx, 200, exam)
         return exam
@@ -191,14 +199,17 @@ export function examRoutes() {
         assertOpen(found)
         const roster = await paperRoster(scope, found.paper.sectionId)
         const changed = await saveRows(scope, found, roster, rows, ctx.actorId)
-        await audit(
-          scope,
-          ctx,
-          'marks.save',
-          { type: 'exam_paper', id },
-          { marks: changed.before },
-          { marks: changed.after },
-        )
+        // A save that changed nothing (the same draft sent again) leaves no audit entry.
+        if (Object.keys(changed.after).length) {
+          await audit(
+            scope,
+            ctx,
+            'marks.save',
+            { type: 'exam_paper', id },
+            { marks: changed.before },
+            { marks: changed.after },
+          )
+        }
         const result = await paperBody(scope, id)
         await completeIdempotentIn(c, scope.tx, 200, result)
         return result
@@ -263,6 +274,7 @@ export function examRoutes() {
   r.post(
     '/exam-papers/:id/import-preview',
     permission('academics.marks.enter'),
+    PREVIEW_LIMIT,
     validate('param', byId),
     validate('json', marksSheetBody),
     async (c) => {

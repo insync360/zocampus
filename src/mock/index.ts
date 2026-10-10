@@ -507,6 +507,10 @@ export function getMarks(examId: string, sectionId: string, subjectId: string): 
     }))
   }
   const roster = getStudentsBySection(sectionId)
+  // A real school never reads the demo's marks: a paper not loaded yet is blank.
+  if (api() && !demoFallback()) {
+    return roster.map((student) => ({ examId, studentId: student.id, subjectId, marks: null, absent: false, student }))
+  }
   const byStudent = new Map(
     live()
       .marks.filter((m) => m.examId === examId && m.subjectId === subjectId)

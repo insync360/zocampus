@@ -243,6 +243,53 @@ describe('marks entry', () => {
     // The exam cell may fill a paper still open.
     await save(await p.as('admin'), paperOf(p.sections.other, subjects.eng), [mark(roster.other[0]!, 21)])
   })
+
+  it('a teacher reads only her class-subjects and her own class; a paper that does not exist is the same 403 for her', async () => {
+    // 1-A Maths: the other teacher neither teaches it nor is 1-A's class teacher.
+    const other = await p.as('otherTeacher')
+    expect((await other.get(`/api/v1/exam-papers/${paperOf(p.sections.own, subjects.mat)}/marks`)).status).toBe(403)
+    const missing = '019d4657-0000-7000-8000-00000000dead'
+    expect((await other.get(`/api/v1/exam-papers/${missing}/marks`)).status).toBe(403)
+    expect((await other.request('PUT', `/api/v1/exam-papers/${missing}/marks`, { rows: [] }, key())).status).toBe(403)
+    // A whole-school role learns it is missing.
+    expect((await (await p.as('admin')).get(`/api/v1/exam-papers/${missing}/marks`)).status).toBe(404)
+  })
+
+  it('a save that changes nothing writes nothing and leaves no audit entry', async () => {
+    const paperId = paperOf(p.sections.other, subjects.eng)
+    const count = async () =>
+      (await q<{ n: number }>(`SELECT count(*)::int AS n FROM audit_log WHERE entity_id = $1`, [paperId]))[0]!.n
+    const before = await count()
+    await save(await p.as('admin'), paperId, [mark(roster.other[0]!, 21)])
+    await save(await p.as('admin'), paperId, [])
+    expect(await count()).toBe(before)
+  })
+
+  it('an exam in moderation or published takes no marks', async () => {
+    const paperId = paperOf(p.sections.other, subjects.eng)
+    const set = (status: string, on: string | null) =>
+      p.h.db.pool.query(`UPDATE exams SET status = $2, published_on = $3 WHERE id = $1`, [exam.id, status, on])
+    try {
+      for (const [status, on] of [
+        ['moderation', null],
+        ['published', '2026-10-02'],
+      ] as const) {
+        await set(status, on)
+        for (const person of ['otherTeacher', 'admin'] as Person[]) {
+          const b = await p.as(person)
+          expect((await save(b, paperId, [mark(roster.other[0]!, 3)], 409)).error?.code).toBe('paper_locked')
+          expect((await submit(b, paperId, [], 409)).error?.code).toBe('paper_locked')
+        }
+      }
+    } finally {
+      await set('marks_entry', null)
+    }
+    const [row] = await q<{ marks: string }>(`SELECT marks FROM marks WHERE paper_id = $1 AND student_id = $2`, [
+      paperId,
+      roster.other[0],
+    ])
+    expect(row!.marks).toBe('21.0')
+  })
 })
 
 describe('submit for moderation', () => {
@@ -256,6 +303,61 @@ describe('submit for moderation', () => {
       [paperId, roster.own[0]],
     )
     expect(row).toEqual({ marks: '18.5', status: 'draft' })
+  })
+
+  it('a save and two submits at the same moment: one submit wins, and nothing changes after the lock', async () => {
+    // 2-A English: roll 1 has 21 (the exam cell's draft). Together: the teacher and the exam cell submit, and the exam
+    // cell saves a different mark for roll 1.
+    const paperId = paperOf(p.sections.other, subjects.eng)
+    const [teacher, admin, admin2] = [await p.as('otherTeacher'), await p.as('admin'), await p.as('admin')]
+    const final = { rows: [mark(roster.other[1]!, 15)] }
+    const [s1, s2, saved] = await Promise.all([
+      teacher.post<PaperMarks>(`/api/v1/exam-papers/${paperId}/submit`, final, key()),
+      admin.post<PaperMarks>(`/api/v1/exam-papers/${paperId}/submit`, final, key()),
+      admin2.request<PaperMarks>(
+        'PUT',
+        `/api/v1/exam-papers/${paperId}/marks`,
+        { rows: [mark(roster.other[0]!, 5)] },
+        key(),
+      ),
+    ])
+    expect([s1.status, s2.status].sort()).toEqual([200, 409])
+    expect([200, 409]).toContain(saved.status)
+    const won = s1.status === 200 ? s1 : s2
+    const [paper] = await q<{ status: string; submitted_by_user: string }>(
+      `SELECT status, submitted_by_user FROM exam_papers WHERE id = $1`,
+      [paperId],
+    )
+    expect(paper!.status).toBe('submitted')
+    const rows = await q<{ student_id: string; marks: string }>(
+      `SELECT student_id, marks FROM marks WHERE paper_id = $1 ORDER BY marks`,
+      [paperId],
+    )
+    // The save either landed before the lock (roll 1 = 5, and the winning submit's answer shows it) or was refused
+    // (roll 1 keeps 21): never a change after the paper was submitted.
+    const first = rows.find((r) => r.student_id === roster.other[0])!.marks
+    expect(first).toBe(saved.status === 200 ? '5.0' : '21.0')
+    expect(won.body.marks.find((m) => m.studentId === roster.other[0])!.marks).toBe(Number(first))
+    expect(await q(`SELECT 1 FROM audit_log WHERE entity_id = $1 AND action = 'marks.submit'`, [paperId])).toHaveLength(
+      1,
+    )
+  })
+
+  it('the same submit again (a lost answer) replays its answer; a new one is refused', async () => {
+    // 1-A English, by its teacher.
+    const paperId = paperOf(p.sections.own, subjects.eng)
+    const b = await p.as('otherTeacher')
+    const body = { rows: [mark(roster.own[0]!, 12), mark(roster.own[1]!, 24.5)] }
+    const headers = key()
+    const first = await b.post<PaperMarks>(`/api/v1/exam-papers/${paperId}/submit`, body, headers)
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    const again = await b.post<PaperMarks>(`/api/v1/exam-papers/${paperId}/submit`, body, headers)
+    expect(again.status).toBe(200)
+    expect(again.body).toEqual(first.body)
+    expect((await submit(b, paperId, body.rows, 409)).error?.code).toBe('paper_locked')
+    expect(await q(`SELECT 1 FROM audit_log WHERE entity_id = $1 AND action = 'marks.submit'`, [paperId])).toHaveLength(
+      1,
+    )
   })
 
   it('locks the paper: submitted by her, then every save and submit is refused, whoever asks', async () => {

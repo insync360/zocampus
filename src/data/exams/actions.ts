@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { MAX_MARKS_SHEET_BYTES, type MarkRowInput } from '@shared/exams'
-import { newIdempotencyKey } from '@/lib/api'
+import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { queryClient as appQueryClient } from '@/data/queryClient'
 import { useDataSource, type DataSource } from '@/data/source'
 import { getMarksImportPreview } from '@/mock'
@@ -25,7 +25,7 @@ export interface PaperRef {
 }
 
 export interface ExamsActions {
-  /** Save a draft of a paper's marks (every row the screen holds; unchanged rows change nothing). */
+  /** Save a draft of a paper's marks: the rows given (in an API session the screen sends only the rows it changed). */
   saveMarks(input: PaperRef & { marks: Mark[] }, options?: { idempotencyKey?: string }): Promise<void>
   /** The final marks, then lock the paper for moderation ("Submitted · awaiting HOD"). */
   submitMarks(input: PaperRef & { by: string; marks: Mark[] }, options?: { idempotencyKey?: string }): Promise<void>
@@ -59,9 +59,26 @@ function mockActions(): ExamsActions {
   }
 }
 
+/** The server refused a write because the paper is locked (submitted, or its exam isn't taking marks). */
+export const isPaperLocked = (error: unknown): boolean => error instanceof ApiError && error.code === 'paper_locked'
+
 export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQueryClient): ExamsActions {
   const cache = () => useExamsCache.getState()
   const refresh = () => client.invalidateQueries({ queryKey: examsKeys.list })
+  /** A write the server refused as locked: load the paper and the list again, so the screen shows it locked. */
+  const whenLocked = async <T,>(input: PaperRef, write: () => Promise<T>): Promise<T> => {
+    try {
+      return await write()
+    } catch (error) {
+      if (isPaperLocked(error)) {
+        await Promise.allSettled([
+          client.invalidateQueries({ queryKey: examsKeys.paper(input.examId, input.sectionId, input.subjectId) }),
+          refresh(),
+        ])
+      }
+      throw error
+    }
+  }
   /** The marks as the API takes them: API student ids, and a blank (no marks, not absent) clears the row. */
   const rowsOf = (marks: Mark[]): MarkRowInput[] =>
     marks.map((m) => ({
@@ -73,10 +90,9 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
   return {
     async saveMarks(input, options = {}) {
       const generation = cache().generation
-      const body = await api.saveMarks(
-        requirePaperApiId(input.examId, input.sectionId, input.subjectId),
-        rowsOf(input.marks),
-        options.idempotencyKey ?? newIdempotencyKey(),
+      const paperId = requirePaperApiId(input.examId, input.sectionId, input.subjectId)
+      const body = await whenLocked(input, () =>
+        api.saveMarks(paperId, rowsOf(input.marks), options.idempotencyKey ?? newIdempotencyKey()),
       )
       if (cache().generation === generation) ingestPaperMarks(body)
       await refresh()
@@ -84,10 +100,9 @@ export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQu
 
     async submitMarks(input, options = {}) {
       const generation = cache().generation
-      const body = await api.submit(
-        requirePaperApiId(input.examId, input.sectionId, input.subjectId),
-        rowsOf(input.marks),
-        options.idempotencyKey ?? newIdempotencyKey(),
+      const paperId = requirePaperApiId(input.examId, input.sectionId, input.subjectId)
+      const body = await whenLocked(input, () =>
+        api.submit(paperId, rowsOf(input.marks), options.idempotencyKey ?? newIdempotencyKey()),
       )
       if (cache().generation === generation) ingestPaperMarks(body)
       await refresh()

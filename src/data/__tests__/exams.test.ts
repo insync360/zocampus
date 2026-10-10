@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiExam, ApiPaper, ExamList, MarksSheetPreview, PaperMarks } from '@shared/exams'
 import type { LearningRefs } from '@shared/learning'
-import type { ApiClient } from '@/lib/api'
+import { ApiError, type ApiClient } from '@/lib/api'
 import {
   getAllExams,
   getExamMatrix,
@@ -26,8 +26,8 @@ import { usePeopleCache } from '@/store/peopleCache'
 import { useSession } from '@/store/session'
 import { clearCachesOnSessionChange, queryClient } from '@/data/queryClient'
 import { createExamsApi } from '@/data/exams/api'
-import { apiActions } from '@/data/exams/actions'
-import { loadExams, loadPaperMarks } from '@/data/exams/loaders'
+import { apiActions, isPaperLocked } from '@/data/exams/actions'
+import { examsKeys, loadExams, loadPaperMarks } from '@/data/exams/loaders'
 import { gradeOfPct, gradeVariantOf } from '@/data/exams/grading'
 
 const gradeOf = (value: number, max: number) => gradeOfPct((value / max) * 100)
@@ -219,6 +219,33 @@ describe('marks actions', () => {
       by: 'stf-priya',
       at: '2026-09-10T13:10',
     })
+  })
+
+  it('a save the server refuses as locked loads the paper and the list again, so the screen locks', async () => {
+    signInServer()
+    const { api } = stub({
+      '/v1/exams': list([midTerm([paper()])]),
+      [`/v1/exam-papers/${U(300)}/marks`]: paperMarks(),
+    })
+    await loadExams(api)
+    await loadPaperMarks('ex-mid', 'sec-10a', 'sub-mat', api)
+    const locked = new ApiError({ code: 'paper_locked', status: 409, message: 'These marks are locked.' })
+    const refusing = { ...api, saveMarks: () => Promise.reject(locked), submit: () => Promise.reject(locked) }
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const ref = { examId: 'ex-mid', sectionId: 'sec-10a', subjectId: 'sub-mat' }
+    for (const write of [
+      () => apiActions(refusing, queryClient).saveMarks({ ...ref, marks: [] }),
+      () => apiActions(refusing, queryClient).submitMarks({ ...ref, by: 'stf-priya', marks: [] }),
+    ]) {
+      invalidate.mockClear()
+      const error = await write().catch((e: unknown) => e)
+      expect(isPaperLocked(error)).toBe(true)
+      expect(invalidate.mock.calls.map((c) => c[0]?.queryKey)).toEqual([
+        examsKeys.paper('ex-mid', 'sec-10a', 'sub-mat'),
+        examsKeys.list,
+      ])
+    }
+    invalidate.mockRestore()
   })
 
   it('the marks sheet preview: the server’s rows with app ids, rows 9 and 17 flagged', async () => {

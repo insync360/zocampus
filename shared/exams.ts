@@ -128,6 +128,8 @@ export function gradeVariantFor(scheme: GradingSchemeKey, grade: string): Status
 
 /** A sheet uploaded to preview: at most this big (a class's marks are a few kilobytes). */
 export const MAX_MARKS_SHEET_BYTES = 512 * 1024
+/** The most rows a marks sheet may have (one class's marks). */
+export const MAX_MARKS_SHEET_ROWS = 500
 
 const ROLL_HEADERS = new Set(['roll', 'rollno', 'rollnumber', 'rno', 'rollnum'])
 const NAME_HEADERS = new Set(['name', 'studentname', 'student', 'nameofstudent', 'fullname', 'studentfullname'])
@@ -157,11 +159,16 @@ export interface MarksSheetStudent {
   lastName: string
 }
 
+/**
+ * A name for comparing: letters, vowel signs and digits of any script, lower case (Latin accents, spaces and dots
+ * aside), so a Devanagari or Kannada name is compared as written.
+ */
 const nameKey = (text: string) =>
   text
     .normalize('NFKD')
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 
 /** Which columns hold the roll, the name and the marks (by their headers), or why the sheet can't be read. */
 export function marksSheetColumns(
@@ -187,7 +194,8 @@ export function matchMarksSheet(
   roster: readonly MarksSheetStudent[],
   max: number,
 ): MarksSheetRow[] {
-  const byRoll = new Map(roster.map((s) => [s.rollNo, s]))
+  // A student with no roll number (0) is never matched by a sheet row: the teacher types those marks.
+  const byRoll = new Map(roster.filter((s) => s.rollNo > 0).map((s) => [s.rollNo, s]))
   const out = rows
     .filter((row) => row.cells.some((cell) => cell.trim() !== ''))
     .map((row): MarksSheetRow => {
@@ -196,7 +204,10 @@ export function matchMarksSheet(
       const name = columns.name === null ? '' : (row.cells[columns.name] ?? '').trim().replace(/\s+/g, ' ')
       const marksText = (row.cells[columns.marks] ?? '').trim()
       const student = rollNo === null ? undefined : byRoll.get(rollNo)
-      const sameName = !name || (student && nameKey(name) === nameKey(`${student.firstName} ${student.lastName}`))
+      // A name with nothing to compare (only punctuation) can't confirm the roll, so it doesn't match.
+      const sameName =
+        !name ||
+        (student && nameKey(name) !== '' && nameKey(name) === nameKey(`${student.firstName} ${student.lastName}`))
       const studentId = student && sameName ? student.id : null
       const cell = parseMarkCell(marksText, max)
       const base = { rowNo: row.rowNo, rollNo, name, marksText, studentId }

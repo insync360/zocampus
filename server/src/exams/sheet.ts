@@ -6,6 +6,7 @@ import {
   marksSheetColumns,
   matchMarksSheet,
   MAX_MARKS_SHEET_BYTES,
+  MAX_MARKS_SHEET_ROWS,
   type ApiPaperStudent,
   type MarksSheetPreview,
 } from '@shared/exams'
@@ -30,6 +31,9 @@ export function previewMarksSheet(
   } catch (error) {
     if (error instanceof SheetError) throw new AppError('bad_request', error.message)
     throw error
+  }
+  if (sheet.rows.length > MAX_MARKS_SHEET_ROWS) {
+    throw new AppError('bad_request', `The sheet has more than ${MAX_MARKS_SHEET_ROWS} rows. Upload one class's marks.`)
   }
   const columns = marksSheetColumns(sheet.headers)
   if ('problem' in columns) throw new AppError('bad_request', columns.problem)

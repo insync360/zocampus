@@ -139,6 +139,36 @@ describe('the marks sheet', () => {
     expect(out[0]).toMatchObject({ rollNo: 1, studentId: 's1', marks: 50, absent: false })
   })
 
+  it('compares names of any script as written, and never matches a student who has no roll number', () => {
+    const cls: MarksSheetStudent[] = [
+      { id: 'a', rollNo: 1, firstName: 'कविता', lastName: 'शर्मा' },
+      { id: 'b', rollNo: 2, firstName: 'ರಾಹುಲ್', lastName: 'ಶರ್ಮಾ' },
+      { id: 'c', rollNo: 3, firstName: 'José', lastName: 'D’Souza' },
+      { id: 'd', rollNo: 0, firstName: 'No', lastName: 'Roll' },
+      { id: 'e', rollNo: 0, firstName: 'Also', lastName: 'None' },
+    ]
+    const out = matchMarksSheet(
+      [
+        { rowNo: 2, cells: ['1', 'कविता  शर्मा', '10'] },
+        // Rolls shifted by one: the name is another student's.
+        { rowNo: 3, cells: ['2', 'कविता शर्मा', '11'] },
+        { rowNo: 4, cells: ['3', 'jose dsouza', '12'] },
+        { rowNo: 5, cells: ['0', '', '13'] },
+        { rowNo: 6, cells: ['1', '...', '14'] },
+      ],
+      { roll: 0, name: 1, marks: 2 },
+      cls,
+      20,
+    )
+    expect(out.map((r) => [r.rowNo, r.studentId, r.error])).toEqual([
+      [2, 'a', null],
+      [3, null, 'not_found'],
+      [4, 'c', null],
+      [5, null, 'not_found'],
+      [6, null, 'not_found'],
+    ])
+  })
+
   it('reads AB as absent, flags blanks, words and repeated rolls; names compare loosely', () => {
     const out = matchMarksSheet(
       [

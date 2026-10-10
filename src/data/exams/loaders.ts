@@ -111,6 +111,8 @@ export function usePaperMarksLoader(examId: string, sectionId: string, subjectId
     queryKey: examsKeys.paper(examId, sectionId, subjectId),
     queryFn: () => loadPaperMarks(examId, sectionId, subjectId),
     enabled: on,
+    // Marks are entered from more than one place (another device, the exam cell): every opening reads them again.
+    staleTime: 0,
   })
   return on ? fromQuery(paper) : READY
 }

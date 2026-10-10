@@ -95,14 +95,17 @@ const toApiExam = (e: ExamRow, papers: ApiPaper[]): ApiExam => ({
 /**
  * This year's exams, oldest first (by their first paper's date), each with its papers in date then section order.
  * `pairs`: only papers of these class-subjects (a teacher's), and only exams that have one; null for every paper.
+ * `onlyExamId`: that exam alone (the answer to a create or an open).
  */
 export async function listExams(
   { tx }: SchoolScope,
   pairs: readonly { sectionId: string; subjectId: string }[] | null,
+  onlyExamId?: string,
 ): Promise<ApiExam[]> {
   const { rows: exams } = await tx.execute<ExamRow>(sql`
     SELECT e.id, e.name, e.term, e.status, e.published_on::text AS published_on
-      FROM exams e JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current`)
+      FROM exams e JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+     ${onlyExamId ? sql`WHERE e.id = ${onlyExamId}` : sql``}`)
   if (!exams.length || (pairs && !pairs.length)) return []
   const scoped = pairs
     ? sql`AND (p.section_id, p.subject_id) IN (SELECT * FROM unnest(${sql.param(pairs.map((x) => x.sectionId))}::uuid[],
