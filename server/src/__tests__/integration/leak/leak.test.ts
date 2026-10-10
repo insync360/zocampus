@@ -207,7 +207,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
     ])
   })
 
-  it("the platform's usage tables (0030) are out of every school's reach: no grant, no policy, no function", async () => {
+  it("the platform's usage tables (0028) are out of every school's reach: no grant, no policy, no function", async () => {
     // Rows about both schools, so a SELECT that leaked would have something to show.
     await db.pool.query(
       `INSERT INTO usage_daily (school_id, day, sms_messages, sms_cost_paise, sms_billed_paise, computed_at)

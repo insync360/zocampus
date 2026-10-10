@@ -1,4 +1,4 @@
--- 0030: usage, cost and margin per school (Prompt 31; PRD BILL-1, BILL-2).
+-- 0028: usage, cost and margin per school (Prompt 31; PRD BILL-1, BILL-2).
 -- Forward-only: never edit this file once merged; add a new numbered migration instead.
 --
 -- Three tables of the platform's own, for the platform console only. None is a school table: app_user gets no grant

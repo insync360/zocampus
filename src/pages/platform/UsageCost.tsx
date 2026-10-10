@@ -143,6 +143,8 @@ export default function UsageCost() {
       {
         id: 'revenue',
         header: 'Revenue',
+        // Kept on tablets, where the table opens with its key columns only.
+        hideable: false,
         align: 'right',
         accessor: (s) => s.revenuePaise,
         sortable: true,
@@ -172,10 +174,11 @@ export default function UsageCost() {
         ),
       },
       { id: 'infra', header: 'Infrastructure share', align: 'right', accessor: (s) => s.infraSharePaise, sortable: true, cell: (s) => money(s.infraSharePaise) },
-      { id: 'margin', header: 'Margin', align: 'right', accessor: (s) => s.marginPaise, sortable: true, cell: (s) => money(s.marginPaise) },
+      { id: 'margin', header: 'Margin', hideable: false, align: 'right', accessor: (s) => s.marginPaise, sortable: true, cell: (s) => money(s.marginPaise) },
       {
         id: 'marginPct',
         header: 'Margin %',
+        hideable: false,
         align: 'right',
         accessor: (s) => s.marginBp ?? -1_000_000,
         sortable: true,
@@ -306,6 +309,29 @@ export default function UsageCost() {
             getRowId={(s) => s.schoolId}
             onRowClick={setOpen}
             pagination={false}
+            mobileCard={(s) => (
+              <div className="space-y-2">
+                <div>
+                  <p className="font-semibold text-ink">{s.name}</p>
+                  <p className="text-xs text-ink3">{BILLING_STATUS_LABEL[s.billing]}</p>
+                  {!s.reconciled && <p className="text-xs font-semibold text-warn">Differs from the message log</p>}
+                </div>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                  <dt className="text-xs font-semibold text-ink3">Revenue</dt>
+                  <dd className="text-right">{money(s.revenuePaise)}</dd>
+                  <dt className="text-xs font-semibold text-ink3">Cost</dt>
+                  <dd className="text-right">{money(s.costPaise)}</dd>
+                  <dt className="text-xs font-semibold text-ink3">Margin</dt>
+                  <dd className="text-right">
+                    {money(s.marginPaise)} <span className="tabular-nums">· {formatBp(s.marginBp)}</span>
+                  </dd>
+                </dl>
+                <div className="flex items-center justify-between gap-2">
+                  <MarginPill band={s.band} size="sm" />
+                  <span className="text-sm font-semibold text-brand">Open details</span>
+                </div>
+              </div>
+            )}
             footerRow={
               data.schools.length
                 ? {

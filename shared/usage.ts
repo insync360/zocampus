@@ -45,7 +45,7 @@ export const INFRA_COST_LABEL: Record<InfraCostCategory, string> = {
   other: 'Other running costs',
 }
 
-/** The largest monthly amount one cost entry may hold: ₹1 crore, in paise (migration 0030's CHECK). */
+/** The largest monthly amount one cost entry may hold: ₹1 crore, in paise (migration 0028's CHECK). */
 export const INFRA_COST_MAX_PAISE = 1_000_000_000
 
 /** The margin target (PRD goal 5: 80–85% at ₹10,000 a school): below this a row says so. In basis points. */

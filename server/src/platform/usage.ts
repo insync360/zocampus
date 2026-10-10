@@ -1,7 +1,7 @@
 // Usage, cost and margin per school (Prompt 31; PRD BILL-1, BILL-2), for the platform console only. Everything runs as
 // platform_app inside withPlatform: it reads across schools through its SELECT policies (message_log, students, the
 // file tables) and counts sessions through school_activity (0006: counts only). No school session reaches any of it.
-// The rules and the contract are in shared/usage.ts; the tables are migration 0030's.
+// The rules and the contract are in shared/usage.ts; the tables are migration 0028's.
 //
 //   recordUsage       rebuilds usage_daily's message figures from message_log for a range of IST days (open months
 //                     only), and records each school's facts for today when today is in the range.
@@ -12,7 +12,7 @@
 //   closeUsageMonth   the owner closes a month that has ended: a last rebuild, then its figures are immutable.
 //
 // For Prompt 32 (invoices): bill a month from usageReport(tx, month, now) once report.status is 'closed'. Each row's
-// subscriptionPaise and its channels' billedPaise are then frozen (the triggers in 0030 refuse every later write).
+// subscriptionPaise and its channels' billedPaise are then frozen (the triggers in 0028 refuse every later write).
 import { sql } from 'drizzle-orm'
 import { isLifecycleState, type LifecycleState } from '@shared/lifecycle'
 import {
@@ -72,7 +72,7 @@ async function isClosed(tx: PlatformTx, month: string): Promise<boolean> {
   return rows.length > 0
 }
 
-/** The month's lock (0030 usage_month_lock): writers and the close of one month never interleave. */
+/** The month's lock (0028 usage_month_lock): writers and the close of one month never interleave. */
 async function lockMonth(tx: PlatformTx, month: string): Promise<void> {
   await tx.execute(sql`SELECT usage_month_lock(${monthFirstDay(month)}::date)`)
 }
@@ -707,7 +707,7 @@ export async function setInfraCost(
  * POST /api/platform/usage/close: the owner closes a month that ended at least six hours ago. Under the month's lock:
  * its message figures are rebuilt one last time, every cost category gets its own row for the month (the amount
  * carried from the latest earlier month, or ₹0 if never entered), and the month goes into usage_months, after which
- * 0030's triggers refuse every write to its rows. Anything the close would fix for good that the owner may not
+ * 0028's triggers refuse every write to its rows. Anything the close would fix for good that the owner may not
  * intend (report.closeWarnings) must be accepted as the owner saw it: if the list has changed, the close is refused. Closing a closed
  * month again changes nothing.
  */

@@ -41,7 +41,7 @@ export const NOT_SCHOOL_TABLES: Record<string, string> = {
     'app_user can never read it and may add only school-realm entries with school_id NULL (a RESTRICTIVE policy); ' +
     'only platform_app reads it (leak.test.ts, lifecycle.test.ts)',
   usage_daily:
-    "the platform's own record of each school's usage per day (0030): message counts and amounts, and counts of " +
+    "the platform's own record of each school's usage per day (0028): message counts and amounts, and counts of " +
     'students, people seen and stored bytes; no personal data. school_id says which school a row is about. app_user ' +
     'has no grant and no policy on it, so no school session reads or writes a row; only platform_app does ' +
     '(leak.test.ts, usage.test.ts)',

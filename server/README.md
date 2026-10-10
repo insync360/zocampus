@@ -1945,7 +1945,7 @@ tables are unchanged.
 
 Platform → Usage & cost shows, for an IST month, what each school used, cost and earned, and the platform totals.
 Rules and contract: `shared/usage.ts`; queries and writes: `src/platform/usage.ts`; routes: `src/routes/platform-usage.ts`;
-tables: migration `0030_usage.sql`; screen: `src/pages/platform/UsageCost.tsx`.
+tables: migration `0028_usage.sql`; screen: `src/pages/platform/UsageCost.tsx`.
 
 **Who can reach it.** The platform team only: every route is `permission('platform')` and runs in `withPlatform` as
 `platform_app`. A school session gets 401, and `app_user` has no grant and no policy on the three tables, so no school
@@ -2000,7 +2000,7 @@ records nothing. "Record usage now" records one open month on demand (today's fa
 a little after they are dispatched, are in `message_log`) an owner can close it. Under the month's advisory lock
 (`usage_month_lock`) its message figures are rebuilt one last time, every cost category gets the month's own row (the
 amount carried from the latest earlier month, with `carried_from`, or ₹0 if never entered), and the month goes into
-`usage_months`. From then on 0030's triggers refuse every insert, update and delete on that month's `usage_daily`
+`usage_months`. From then on 0028's triggers refuse every insert, update and delete on that month's `usage_daily`
 and `platform_costs` rows (`UM001`), whoever asks, `usage_months` is append-only, and the report reads only the
 month's own rows: a cost entered later for an earlier month, or a late `message_log` row, changes nothing in it (the
 report then says the log has changed). A close needs an AWS amount (entered or carried) and the month typed again.
