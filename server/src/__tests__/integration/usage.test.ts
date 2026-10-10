@@ -28,10 +28,10 @@ const refresh = (who: Browser, month: string) =>
   who.post<UsageReport & Failure>('/api/platform/usage/refresh', { month }, idem())
 const setCost = (who: Browser, body: Record<string, unknown>) =>
   who.request<UsageReport & Failure>('PUT', '/api/platform/usage/costs', body, idem())
-const close = (who: Browser, month: string, confirm = month, acceptWarnings?: boolean) =>
+const close = (who: Browser, month: string, confirm = month, acceptedWarnings?: string[]) =>
   who.post<UsageReport & { error?: { code: string; message: string; details?: { warnings?: string[] } } }>(
     '/api/platform/usage/close',
-    { month, confirm, acceptWarnings },
+    { month, confirm, acceptedWarnings },
     idem(),
   )
 
@@ -546,7 +546,8 @@ describe('closing a month', () => {
       'AWS bill: nothing was entered for this month. The ₹9,000.00 carried forward from 2026-08',
     )
     expect(september.closeWarnings[1]).toContain('Other running costs: never entered')
-    expect(september.closeWarnings[2]).toContain('Auth School A')
+    // School A's billing began on 1 September, but nothing recorded its facts in September.
+    expect(september.closeWarnings[2]).toContain('Billing has started for Auth School A, but')
     // Without accepting them, nothing is closed.
     const refused = await close(p.owner, '2026-09')
     expect(refused.status).toBe(409)
@@ -558,7 +559,13 @@ describe('closing a month', () => {
   it('freezes the month: a last rebuild from message_log, the carried cost fixed, then nothing changes it again', async () => {
     // A September message nobody has recorded yet: the close picks it up.
     await logMessage(h.a.id, '2026-09-20T05:00:00.000Z', 'sms', 25, 30)
-    const closed = await close(p.owner, '2026-09', '2026-09', true)
+    // Accepting a list that is not the one the server finds (here: the September message above changed nothing, but a
+    // stale or made-up list must not pass) is refused with the current list.
+    const current = (await report(p.owner, '2026-09')).body.closeWarnings
+    const stale = await close(p.owner, '2026-09', '2026-09', [...current.slice(0, 2), 'something else'])
+    expect(stale.status).toBe(409)
+    expect(stale.body.error?.details?.warnings).toEqual(current)
+    const closed = await close(p.owner, '2026-09', '2026-09', current)
     expect(closed.status, JSON.stringify(closed.body)).toBe(200)
     expect(closed.body).toMatchObject({
       status: 'closed',
@@ -568,7 +575,13 @@ describe('closing a month', () => {
       closeWarnings: [],
     })
     // Every category now has September's own row: the carried AWS amount, and ₹0 for the one never entered.
-    expect(closed.body.costs[1]).toMatchObject({ category: 'other', source: 'entered', amountPaise: 0 })
+    expect(closed.body.costs[1]).toMatchObject({
+      category: 'other',
+      source: 'entered',
+      amountPaise: 0,
+      note: 'Never entered: fixed at ₹0 when the month was closed',
+    })
+    expect(closed.body.loggedAfterClose).toEqual({ schools: 0, messages: 0, costPaise: 0, billedPaise: 0 })
     expect(row(closed.body, h.a.id)).toMatchObject({ messages: 3, messagingCostPaise: 130, messagingBilledPaise: 156 })
     expect(closed.body.costs[0]).toMatchObject({ source: 'carried', amountPaise: 900_000, enteredFor: '2026-08' })
     expect(await auditOf('usage.month_closed')).toEqual([
@@ -583,6 +596,7 @@ describe('closing a month', () => {
           marginPaise: -900_130,
           infraPaise: 900_000,
           schoolsWithoutFacts: 1,
+          acceptedWarnings: 3,
         },
       },
     ])
@@ -611,6 +625,8 @@ describe('closing a month', () => {
     const after = (await report(p.owner, '2026-09')).body
     expect(after.totals).toEqual(frozen)
     expect(after.schools.map((s) => s.name)).toEqual(['Auth School A'])
+    // ... but it is not hidden: the page says what was logged outside the closed figures.
+    expect(after.loggedAfterClose).toEqual({ schools: 1, messages: 1, costPaise: 25, billedPaise: 30 })
     expect(after.infraTotalPaise).toBe(900_000)
     expect(after.costs.map((c) => [c.category, c.source, c.amountPaise])).toEqual([
       ['aws', 'carried', 900_000],

@@ -1954,13 +1954,13 @@ and the file tables through its ordinary cross-school SELECT policies, and count
 through 0006's `school_activity`. The migration adds no SECURITY DEFINER function. Responses carry counts and amounts
 per school, never a person.
 
-| Route                                 | Who   | What                                                                         |
-| ------------------------------------- | ----- | ---------------------------------------------------------------------------- |
-| `GET /api/platform/usage`             | team  | `?month=YYYY-MM` (default: this month) → `UsageReport`                       |
-| `GET /api/platform/usage/schools/:id` | team  | one school's month, day by day, next to its message log's sums               |
-| `POST /api/platform/usage/refresh`    | team  | `{ month }`: record an open month again now                                  |
-| `PUT /api/platform/usage/costs`       | owner | `{ month, category, amountPaise, note? }`; audited (`usage.cost_changed`)    |
-| `POST /api/platform/usage/close`      | owner | `{ month, confirm, acceptWarnings? }`; audited (`usage.month_closed`); final |
+| Route                                 | Who   | What                                                                          |
+| ------------------------------------- | ----- | ----------------------------------------------------------------------------- |
+| `GET /api/platform/usage`             | team  | `?month=YYYY-MM` (default: this month) → `UsageReport`                        |
+| `GET /api/platform/usage/schools/:id` | team  | one school's month, day by day, next to its message log's sums                |
+| `POST /api/platform/usage/refresh`    | team  | `{ month }`: record an open month again now                                   |
+| `PUT /api/platform/usage/costs`       | owner | `{ month, category, amountPaise, note? }`; audited (`usage.cost_changed`)     |
+| `POST /api/platform/usage/close`      | owner | `{ month, confirm, acceptedWarnings }`; audited (`usage.month_closed`); final |
 
 **Where each figure comes from.**
 
@@ -2005,8 +2005,11 @@ and `platform_costs` rows (`UM001`), whoever asks, `usage_months` is append-only
 month's own rows: a cost entered later for an earlier month, or a late `message_log` row, changes nothing in it (the
 report then says the log has changed). A close needs an AWS amount (entered or carried) and the month typed again.
 What the close would fix for good and the owner may not intend is listed as `closeWarnings` (a carried or missing
-cost; a school with no facts in the month, whose subscription would stay ₹0 here) and must be accepted
-(`acceptWarnings: true`). There is no reopen. Costs can be entered for the last 24 months only.
+cost; a school whose billing has started but which the month's recorded figures don't bill; a school with no facts).
+The owner sends back exactly the list they were shown (`acceptedWarnings`); if it has changed, the close is refused
+with the new list. The audit entry is written from the same closed report that is returned. Messages logged later for
+a school outside the closed figures are reported as `loggedAfterClose` (they are in no closed month).
+There is no reopen. Costs can be entered for the last 24 months only.
 
 **For Prompt 32 (invoices).** Bill a month from `usageReport(tx, month, now)` once `status` is `'closed'`: each row's
 `subscriptionPaise` and `channels[*].billedPaise` are then frozen. Invoices own proration, plans and GST; this page

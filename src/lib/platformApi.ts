@@ -94,6 +94,6 @@ export const platformApi = {
     api.get<UsageSchoolDetail>(`/platform/usage/schools/${id}`, { query: { month } }),
   recordUsage: (month: string) => api.post<UsageReport>('/platform/usage/refresh', { month }),
   setInfraCost: (body: InfraCostRequest) => api.put<UsageReport>('/platform/usage/costs', body),
-  closeUsageMonth: (month: string, confirm: string, acceptWarnings: boolean) =>
-    api.post<UsageReport>('/platform/usage/close', { month, confirm, acceptWarnings }),
+  closeUsageMonth: (month: string, confirm: string, acceptedWarnings: string[]) =>
+    api.post<UsageReport>('/platform/usage/close', { month, confirm, acceptedWarnings }),
 }

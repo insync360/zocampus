@@ -472,17 +472,60 @@ export async function usageReport(tx: PlatformTx, month: string, now: Date): Pro
         closeWarnings.push(`${INFRA_COST_LABEL[line.category]}: never entered. It will be fixed at ₹0 for this month.`)
       }
     }
-    // Facts can't be recorded for a past day, so a school without them stays at no subscription once closed.
-    const withoutFacts = figures.schools.filter((s) => s.billing === 'no_facts').map((s) => s.name)
+    // Facts can't be recorded for a past day. A school whose billing has started by the month's end (as the schools
+    // table says now) but which the month's figures don't bill, because the nightly job never recorded it, or last
+    // recorded it before its billing began, or it has no row at all, would be closed without its subscription.
+    const { rows: billable } = await tx.execute<{ id: string; name: string }>(sql`
+      SELECT s.id, s.name FROM schools s
+       WHERE NOT s.is_demo AND NOT s.is_training AND s.lifecycle_state IN ('live', 'suspended')
+         AND s.monthly_price_paise IS NOT NULL AND s.billing_starts_on <= ${monthLastDay(month)}::date
+       ORDER BY s.name, s.id`)
+    const billed = new Set(figures.schools.filter((s) => s.billing === 'billed').map((s) => s.schoolId))
+    const unbilled = billable.filter((s) => !billed.has(s.id))
+    if (unbilled.length) {
+      closeWarnings.push(
+        `Billing has started for ${unbilled.map((s) => s.name).join(', ')}, but this month’s recorded figures do not bill ${unbilled.length === 1 ? 'it' : 'them'} (the nightly recording did not run for ${unbilled.length === 1 ? 'it' : 'them'} after billing began). The subscription will be fixed at ₹0 here. Invoice from the plan, not from this page.`,
+      )
+    }
+    const unbilledIds = new Set(unbilled.map((s) => s.id))
+    const withoutFacts = figures.schools
+      .filter((s) => s.billing === 'no_facts' && !unbilledIds.has(s.schoolId))
+      .map((s) => s.name)
     if (withoutFacts.length) {
       closeWarnings.push(
-        `No students, price or billing were recorded in this month for: ${withoutFacts.join(', ')}. Their subscription will be fixed at ₹0 here, and they take no share of the infrastructure cost by students. Invoice them from the plan, not from this page.`,
+        `No students or price were recorded in this month for: ${withoutFacts.join(', ')}. They will take no share of the infrastructure cost by students.`,
       )
+    }
+  }
+  // A closed month: what message_log holds for schools outside the closed figures.
+  let loggedAfterClose = { schools: 0, messages: 0, costPaise: 0, billedPaise: 0 }
+  if (isClosedMonth) {
+    const { start, end } = monthBounds(month)
+    const { rows: late } = await tx.execute<{
+      schools: number
+      messages: number
+      cost: string | number
+      billed: string | number
+    }>(sql`
+      SELECT count(DISTINCT m.school_id)::int AS schools, (count(*) FILTER (WHERE m.status = 'delivered'))::int AS messages,
+             coalesce(sum(m.provider_cost_paise), 0) AS cost, coalesce(sum(m.billed_paise), 0) AS billed
+        FROM message_log m
+       WHERE m.created_at >= ${start}::timestamptz AND m.created_at < ${end}::timestamptz
+         AND NOT EXISTS (SELECT 1 FROM usage_daily u
+                          WHERE u.school_id = m.school_id
+                            AND u.day BETWEEN ${monthFirstDay(month)}::date AND ${monthLastDay(month)}::date)`)
+    loggedAfterClose = {
+      schools: Number(late[0]?.schools ?? 0),
+      messages: Number(late[0]?.messages ?? 0),
+      costPaise: Number(late[0]?.cost ?? 0),
+      billedPaise: Number(late[0]?.billed ?? 0),
     }
   }
   const months = monthsBetween(firstMonth, current)
   return {
     ...figures,
+    reconciled: figures.reconciled && loggedAfterClose.schools === 0,
+    loggedAfterClose,
     month,
     status,
     closedAt: closed[0] ? new Date(closed[0].closed_at).toISOString() : null,
@@ -665,12 +708,12 @@ export async function setInfraCost(
  * its message figures are rebuilt one last time, every cost category gets its own row for the month (the amount
  * carried from the latest earlier month, or ₹0 if never entered), and the month goes into usage_months, after which
  * 0030's triggers refuse every write to its rows. Anything the close would fix for good that the owner may not
- * intend (report.closeWarnings: a carried cost, a school with no facts) must be accepted explicitly. Closing a closed
+ * intend (report.closeWarnings) must be accepted as the owner saw it: if the list has changed, the close is refused. Closing a closed
  * month again changes nothing.
  */
 export async function closeUsageMonth(
   tx: PlatformTx,
-  input: WriteContext & { month: string; confirm: string | undefined; acceptWarnings?: boolean },
+  input: WriteContext & { month: string; confirm: string | undefined; acceptedWarnings?: string[] },
 ): Promise<UsageReport> {
   const { month, now } = input
   await requireOwner(tx, input.platformUserId, 'close a month')
@@ -686,8 +729,11 @@ export async function closeUsageMonth(
   await recordUsage(tx, { from: first, to: monthLastDay(month), now })
   const open = await usageReport(tx, month, now)
   if (open.closeBlockers.length) throw new AppError('conflict', open.closeBlockers.join(' '))
-  if (open.closeWarnings.length && input.acceptWarnings !== true) {
-    throw new AppError('conflict', `Closing ${month} needs your confirmation: ${open.closeWarnings.join(' ')}`, {
+  // The owner accepts exactly what they were shown: a list that has changed since (another owner's entry, a page left
+  // open) is sent back to be read again, never accepted unseen.
+  const accepted = input.acceptedWarnings ?? []
+  if (accepted.length !== open.closeWarnings.length || accepted.some((w, i) => w !== open.closeWarnings[i])) {
+    throw new AppError('conflict', `Closing ${month} needs your confirmation of what it will fix for good.`, {
       details: { warnings: open.closeWarnings },
     })
   }
@@ -695,17 +741,18 @@ export async function closeUsageMonth(
   for (const line of open.costs) {
     if (line.source === 'entered') continue
     const carriedFrom = line.enteredFor ? monthFirstDay(line.enteredFor) : null
+    const note = line.source === 'none' ? 'Never entered: fixed at ₹0 when the month was closed' : line.note
     await tx.execute(sql`
       INSERT INTO platform_costs (month, category, amount_paise, note, carried_from, updated_by, updated_at)
-      VALUES (${first}::date, ${line.category}, ${line.amountPaise}, ${line.note}, ${carriedFrom}::date,
+      VALUES (${first}::date, ${line.category}, ${line.amountPaise}, ${note}, ${carriedFrom}::date,
               ${input.platformUserId}, ${now.toISOString()}::timestamptz)
       ON CONFLICT (month, category) DO NOTHING`)
   }
-  // The figures being frozen, read before the close row exists (afterwards they can't change).
-  const report = await usageReport(tx, month, now)
   await tx.execute(sql`
     INSERT INTO usage_months (month, closed_at, closed_by)
     VALUES (${first}::date, ${now.toISOString()}::timestamptz, ${input.platformUserId})`)
+  // Read once, as closed: the figures audited are exactly the figures returned and frozen.
+  const report = await usageReport(tx, month, now)
   await auditUsage(tx, input, 'usage.month_closed', null, {
     month,
     schools: report.totals.schools,
@@ -714,6 +761,7 @@ export async function closeUsageMonth(
     marginPaise: report.totals.marginPaise,
     infraPaise: report.infraTotalPaise,
     schoolsWithoutFacts: report.schools.filter((s) => s.billing === 'no_facts').length,
+    acceptedWarnings: open.closeWarnings.length,
   })
-  return usageReport(tx, month, now)
+  return report
 }

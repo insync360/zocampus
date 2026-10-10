@@ -79,10 +79,10 @@ export default function UsageCost() {
 
   // A write's answer is for the month it was sent for: if another month has been picked meanwhile, it is dropped
   // rather than shown under the wrong month.
-  const shown = useRef(month)
-  shown.current = month
+  const shown = useRef<string | undefined>(undefined)
+  shown.current = data?.month
   const apply = useCallback((r: UsageReport) => {
-    if (shown.current === undefined || shown.current === r.month) setData(r)
+    if (shown.current === r.month) setData(r)
   }, [])
 
   const pick = useCallback(
@@ -349,6 +349,16 @@ export default function UsageCost() {
               </>
             ) : data.status === 'closed' ? (
               <>
+                {data.loggedAfterClose.schools > 0 && (
+                  <>
+                    <strong className="font-semibold text-ink">
+                      {formatNumber(data.loggedAfterClose.messages)} {data.loggedAfterClose.messages === 1 ? 'message was' : 'messages were'} logged
+                      for {formatNumber(data.loggedAfterClose.schools)} {data.loggedAfterClose.schools === 1 ? 'school' : 'schools'} outside the closed
+                      figures
+                    </strong>{' '}
+                    (billed {formatPaise(data.loggedAfterClose.billedPaise)}): they are in no closed month.{' '}
+                  </>
+                )}
                 <strong className="font-semibold text-ink">The message log has changed since this month was closed</strong> for{' '}
                 {formatNumber(differing)} {differing === 1 ? 'school' : 'schools'}. The closed figures stand.
               </>
@@ -385,7 +395,8 @@ function CloseMonthDialog({ report, onClose, onClosed }: { report: UsageReport; 
   const [error, setError] = useState<string>()
   const label = formatMonthYear(report.month, 'en')
   const [accepted, setAccepted] = useState(false)
-  const warnings = report.closeWarnings
+  // The warnings the owner is looking at: the server refuses the close if they have changed, and sends the new ones.
+  const [warnings, setWarnings] = useState(report.closeWarnings)
   const blocked = report.closeBlockers.length > 0
 
   async function close() {
@@ -399,9 +410,16 @@ function CloseMonthDialog({ report, onClose, onClosed }: { report: UsageReport; 
     }
     setBusy(true)
     try {
-      onClosed(await platformApi.closeUsageMonth(report.month, typed.trim(), accepted))
+      onClosed(await platformApi.closeUsageMonth(report.month, typed.trim(), accepted ? warnings : []))
       toast.success('Month closed', { description: label })
     } catch (e) {
+      const fresh = e instanceof ApiError ? (e.details as { warnings?: unknown } | null)?.warnings : undefined
+      if (Array.isArray(fresh) && fresh.every((w) => typeof w === 'string')) {
+        setWarnings(fresh as string[])
+        setAccepted(false)
+        setError('What closing will fix has changed since you opened this. Read it again and tick the box.')
+        return
+      }
       toast.error('Month not closed', { description: e instanceof ApiError ? e.message : 'Try again.' })
     } finally {
       setBusy(false)

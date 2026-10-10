@@ -434,8 +434,17 @@ export interface UsageReport extends UsageMonthFigures {
   /** Whether the month is over (IST); what stops it being closed; and what closing it would fix for good, in words. */
   monthEnded: boolean
   closeBlockers: string[]
-  /** Things the owner must accept to close (POST /usage/close { acceptWarnings: true }). */
+  /**
+   * What closing would fix for good that the owner may not intend. To close, the owner sends back exactly the
+   * warnings they were shown (POST /usage/close { acceptedWarnings }); if they have changed meanwhile the close is
+   * refused with the new list.
+   */
   closeWarnings: string[]
+  /**
+   * A closed month only: message_log rows of schools that are not in the closed figures (logged after the close, for
+   * a school the month was closed without). They are in no closed month's figures.
+   */
+  loggedAfterClose: { schools: number; messages: number; costPaise: number; billedPaise: number }
   marginTargetBp: number
 }
 
@@ -474,8 +483,8 @@ export interface InfraCostRequest {
 export interface UsageMonthRequest {
   month: string
   confirm?: string
-  /** Close only: the owner has read report.closeWarnings and closes anyway. */
-  acceptWarnings?: boolean
+  /** Close only: the report.closeWarnings the owner was shown and accepts. */
+  acceptedWarnings?: string[]
 }
 
 // ── What the console types and shows ────────────────────────────────────────────────────────────────────────────────

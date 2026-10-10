@@ -6,7 +6,7 @@
 //   GET  /usage/schools/:id     ?month=                                   → UsageSchoolDetail (day by day)
 //   POST /usage/refresh         { month }                                 → UsageReport (records the open month again)
 //   PUT  /usage/costs           { month, category, amountPaise, note? }   → UsageReport (owner; audited)
-//   POST /usage/close           { month, confirm: month, acceptWarnings? } → UsageReport (owner; audited; final)
+//   POST /usage/close           { month, confirm: month, acceptedWarnings? } → UsageReport (owner; audited; final)
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { INFRA_COST_CATEGORIES, INFRA_COST_MAX_PAISE, istDayOf, isUsageMonth } from '@shared/usage'
@@ -40,7 +40,11 @@ const costBody = z.strictObject({
   amountPaise: z.number().int().min(0).max(INFRA_COST_MAX_PAISE),
   note: z.string().trim().max(300).optional(),
 })
-const closeBody = z.strictObject({ month, confirm: z.string().max(7), acceptWarnings: z.boolean().optional() })
+const closeBody = z.strictObject({
+  month,
+  confirm: z.string().max(7),
+  acceptedWarnings: z.array(z.string().max(2000)).max(20).optional(),
+})
 
 export function platformUsageRoutes() {
   const r = new Hono<AppEnv>()
@@ -90,7 +94,7 @@ export function platformUsageRoutes() {
       closeUsageMonth(tx, {
         month: body.month,
         confirm: body.confirm,
-        acceptWarnings: body.acceptWarnings,
+        acceptedWarnings: body.acceptedWarnings,
         platformUserId: platformUser(c),
         requestId: c.var.requestId,
         now: c.var.deps.clock.now(),
