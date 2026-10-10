@@ -1,6 +1,6 @@
 -- 0026: moderation, publishing and report cards (Prompt 26; PRD ACA-3, ACA-4, ACA-5).
 -- Forward-only: never edit this file once merged; add a new numbered migration instead.
--- (0024 is online payments; 0025 is a fee prompt built at the same time as this one. Nothing here depends on either.)
+-- (0024 is online payments and 0025 fee reminders and reports; nothing here depends on either.)
 --
 -- 1. exam_papers: who approved a paper, as whom and when (decided_*), the last time it was sent back to the teacher
 --    (sent_back_*), and whether a mark was changed in moderation since it was submitted (an approval then reads
@@ -36,8 +36,8 @@
 --    handover, live, suspended or offboarded never loses a published mark, a trail row or a report card.
 -- 7. notifications.title_key gains 'notice.results' and message_log.purpose gains 'results' (the bell item and push
 --    telling a parent their child's results are out). Each CHECK is rebuilt from the values it has now plus the new
---    one, so values another migration added (0024's fee payment notices; 0025's, if any) are kept whatever they are.
--- 8. reset_training_sandbox: 0024's function (the latest: online payments included), plus the sandbox's report cards,
+--    one, so values another migration added (0024's fee payment notices, 0025's fee reminder) are kept whatever they are.
+-- 8. reset_training_sandbox: 0025's function (the latest: online payments and fee reminders included), plus the sandbox's report cards,
 --    notes and trail rows, with every exam table deleted inside the app.exam_purge flag. The fee and payment deletes
 --    stay inside app.ledger_purge, unchanged.
 --
@@ -506,7 +506,7 @@ END
 $$;
 
 -- ── 8. The training sandbox's reset deletes report cards, notes and the trail too ───────────────────────────────────
--- 0024's function, with the report cards, notes and trail rows deleted before the marks, papers and exams they name,
+-- 0025's function, with the report cards, notes and trail rows deleted before the marks, papers and exams they name,
 -- and all six exam tables deleted inside the app.exam_purge flag (marked 0026 below); everything else is unchanged,
 -- the fee deletes inside app.ledger_purge included. CREATE OR REPLACE keeps the owner and the grants; the search_path
 -- setting is set again below.
@@ -656,6 +656,11 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_reconciliation_runs', n);
   DELETE FROM gateway_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_accounts', n);
+  -- 0025: fee reminders and their runs name the accounts and instalments deleted next.
+  DELETE FROM fee_reminders WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_reminders', n);
+  DELETE FROM fee_reminder_runs WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_reminder_runs', n);
   DELETE FROM fee_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_accounts', n);
   DELETE FROM student_routes WHERE school_id = p_school_id;

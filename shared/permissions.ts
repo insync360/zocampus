@@ -114,6 +114,12 @@ export const FIXED_ACTIONS = {
   'academics.marks.moderate': ['admin'],
   'academics.marks.approve': ['admin', 'principal'],
   'academics.results.publish': ['admin', 'principal'],
+  // Fee reminders and exports (Prompt 20, FEE-9). The office, the accountant and the principal send reminders to
+  // families with fees overdue (through the message gateway: the school's channels, test mode and monthly cap) and
+  // take fee reports out of School OS as files (CSV, Tally XML; every export is audited). Both also need the school's
+  // Finance view, so switching Finance off for a role switches these off too.
+  'finance.remind': ['admin', 'principal', 'accountant'],
+  'finance.export': ['admin', 'principal', 'accountant'],
   // Online fee payment (Prompt 19, FEE-8). A parent pays online towards their own children's fees (also needs the
   // school's Finance view for parents). The school's payment gateway is connected by the admin alone (its keys take the
   // school's money); the principal and the accountant see that it is connected and whether it works, never a secret.
@@ -156,6 +162,8 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'academics.marks.moderate': 'academics.edit',
   'academics.marks.approve': { admin: 'academics.edit', principal: 'academics.approve' },
   'academics.results.publish': { admin: 'academics.edit', principal: 'academics.approve' },
+  'finance.remind': 'finance.view',
+  'finance.export': 'finance.view',
   'finance.pay_online': 'finance.view',
 }
 

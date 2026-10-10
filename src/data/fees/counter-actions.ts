@@ -114,6 +114,8 @@ export function apiActions(api: FeesApi = feesApi, client: QueryClient = appQuer
       await Promise.all([
         client.invalidateQueries({ queryKey: counterKeys.account(input.studentId) }),
         client.invalidateQueries({ queryKey: counterKeys.dayEnd }),
+        // Prompt 20: the fee tiles, the defaulters and the reports move with every collection.
+        client.invalidateQueries({ queryKey: feesKeys.reports }),
       ])
       return receiptPaymentOf(receipt)
     },

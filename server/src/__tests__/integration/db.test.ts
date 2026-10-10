@@ -79,6 +79,8 @@ describe('migrate', { timeout: 30_000 }, () => {
       'fee_receipts',
       'fee_refund_decisions',
       'fee_refunds',
+      'fee_reminder_runs',
+      'fee_reminders',
       'fee_structures',
       'field_permissions',
       'gateway_accounts',

@@ -121,6 +121,9 @@ const KNOWN_SCHOOL_TABLES = [
   'mark_moderations',
   'report_card_notes',
   'report_cards',
+  // Prompt 20: fee reminders.
+  'fee_reminder_runs',
+  'fee_reminders',
   // Prompt 19: online payment through the school's gateway.
   'gateway_accounts',
   'gateway_events',
