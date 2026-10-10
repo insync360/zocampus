@@ -84,10 +84,23 @@ export function ingestPaperMarks(body: PaperMarks, cache = useExamsCache.getStat
   return result
 }
 
+// How many writes each paper has seen (started or answered) in this tab: a load that was on its way across one is
+// older than the write's answer, so it must not replace it in the cache.
+const paperWrites = new Map<string, number>()
+const paperKey = (examId: string, sectionId: string, subjectId: string) => `${examId}|${sectionId}|${subjectId}`
+export function notePaperWrite(examId: string, sectionId: string, subjectId: string): void {
+  const key = paperKey(examId, sectionId, subjectId)
+  paperWrites.set(key, (paperWrites.get(key) ?? 0) + 1)
+}
+
 /** A paper's class and marks (the teacher's entry table). */
 export async function loadPaperMarks(examId: string, sectionId: string, subjectId: string, api: ExamsApi = examsApi): Promise<number> {
   const cache = examsLoadCache()
+  const key = paperKey(examId, sectionId, subjectId)
+  const writes = paperWrites.get(key) ?? 0
   const body = await api.paper(requirePaperApiId(examId, sectionId, subjectId))
+  // A save or a submit crossed this load: its answer is newer than this one.
+  if ((paperWrites.get(key) ?? 0) !== writes) return body.students.length
   return ingestPaperMarks(body, cache()).students.length
 }
 

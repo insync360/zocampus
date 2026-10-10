@@ -167,7 +167,7 @@ const nameKey = (text: string) =>
   text
     .normalize('NFKD')
     .toLowerCase()
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 
 /** Which columns hold the roll, the name and the marks (by their headers), or why the sheet can't be read. */

@@ -248,6 +248,29 @@ describe('marks actions', () => {
     invalidate.mockRestore()
   })
 
+  it('a load of the paper that a save crossed never replaces the save’s answer', async () => {
+    signInServer()
+    const { api } = stub({
+      '/v1/exams': list([midTerm([paper()])]),
+      [`/v1/exam-papers/${U(300)}/marks`]: paperMarks(),
+    })
+    await loadExams(api)
+    await loadPaperMarks('ex-mid', 'sec-10a', 'sub-mat', api)
+    // A background load starts, and answers (with the marks as they were) only after the save's answer.
+    let release: (body: PaperMarks) => void = () => undefined
+    const slow = { ...api, paper: () => new Promise<PaperMarks>((resolve) => (release = resolve)) }
+    const loading = loadPaperMarks('ex-mid', 'sec-10a', 'sub-mat', slow)
+    const old = paperMarks()
+    const saved: PaperMarks = { ...old, marks: old.marks.map((m, i) => (i === 0 ? { ...m, marks: 7, absent: false } : m)) }
+    const saving = { ...api, saveMarks: () => Promise.resolve(saved) }
+    await apiActions(saving, queryClient).saveMarks({ examId: 'ex-mid', sectionId: 'sec-10a', subjectId: 'sub-mat', marks: [] })
+    release(old)
+    await loading
+    const first = saved.marks[0]!.studentId
+    const shown = getMarks('ex-mid', 'sec-10a', 'sub-mat').find((m) => (useExamsCache.getState().apiId[m.studentId] ?? m.studentId) === first)
+    expect(shown?.marks).toBe(7)
+  })
+
   it('the marks sheet preview: the server’s rows with app ids, rows 9 and 17 flagged', async () => {
     signInServer()
     const preview: MarksSheetPreview = {

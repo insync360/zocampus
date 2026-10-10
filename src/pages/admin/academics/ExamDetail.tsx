@@ -209,7 +209,7 @@ function ExamPage() {
             <EmptyState
               module="aca"
               title="Analysis appears once results are published"
-              description={`${counts.moderated} of ${cells.length} papers are moderated. Moderate the rest, then publish results to see subject averages, the grade spread and toppers.`}
+              description={moderationLater ? 'Subject averages, the grade spread and toppers show here once results are published.' : `${counts.moderated} of ${cells.length} papers are moderated. Moderate the rest, then publish results to see subject averages, the grade spread and toppers.`}
               action={{ label: 'Go to paper status', onClick: () => setTab('status') }}
             />
           )}

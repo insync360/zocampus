@@ -86,8 +86,13 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   const [saving, setSaving] = useState(false)
   // One key per set of marks: a retry after a lost answer is the same submit; any edit makes it a new one.
   const [submitKey, setSubmitKey] = useState(newIdempotencyKey)
+  // The edits as of the latest event (a save's answer arrives later than the render that sent it).
+  const editsNow = useRef(edits)
   function edit(valuePatch: Record<string, string>, absentPatch: Record<string, boolean>) {
-    setEdits((p) => ({ values: { ...p.values, ...valuePatch }, absent: { ...p.absent, ...absentPatch } }))
+    const p = editsNow.current
+    const next = { values: { ...p.values, ...valuePatch }, absent: { ...p.absent, ...absentPatch } }
+    editsNow.current = next
+    setEdits(next)
     setSubmitKey(newIdempotencyKey())
     setDirty(true)
   }
@@ -178,10 +183,18 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     })
   }
 
-  /** After a save or a submit the saved marks are the screen's: drop the edits. */
-  function afterSaved() {
-    setEdits({ values: {}, absent: {} })
-    setDirty(false)
+  /**
+   * After a save or a submit the saved marks are the screen's: drop the edits that were sent. A row the teacher
+   * changed while the save was on its way (`sent` is what the screen held when it left) stays, still unsaved.
+   */
+  function afterSaved(sent: typeof edits) {
+    const now = editsNow.current
+    const keep = <T,>(current: Record<string, T>, was: Record<string, T>) =>
+      Object.fromEntries(Object.entries(current).filter(([id, v]) => !(id in was) || was[id] !== v))
+    const next = { values: keep(now.values, sent.values), absent: keep(now.absent, sent.absent) }
+    editsNow.current = next
+    setEdits(next)
+    setDirty(Object.keys(next.values).length + Object.keys(next.absent).length > 0)
   }
 
   function blockOnErrors() {
@@ -195,8 +208,9 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     if (saving || blockOnErrors()) return
     setSaving(true)
     try {
+      const sent = editsNow.current
       await saveMarks({ examId: exam.id, sectionId, subjectId, marks: rowsToSend() })
-      afterSaved()
+      afterSaved(sent)
       toast.success(t('toast.draftSaved'), { description: t('toast.draftSavedDesc', { label, entered, total: roster.length }) })
     } catch (error) {
       toast.error(t('toast.saveFailed'), { description: actionErrorMessage(error) })
@@ -209,9 +223,10 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     if (saving || blockOnErrors() || !complete) return
     setSaving(true)
     try {
+      const sent = editsNow.current
       await submitMarks({ examId: exam.id, sectionId, subjectId, by: teacherId, marks: rowsToSend() }, { idempotencyKey: submitKey })
       setConfirmOpen(false)
-      afterSaved()
+      afterSaved(sent)
       toast.success(t('toast.submitted'), { description: t('toast.submittedDesc', { exam: exam.name, label }) })
     } catch (error) {
       // Locked meanwhile (submitted from another device, or by the exam cell): the screen reloads it locked.

@@ -15,7 +15,7 @@ import { useDataStore } from '@/store'
 import { useExamsCache } from '@/store/examsCache'
 import { learningApiIdOf } from '@/data/learning/read'
 import { examsApi, type ExamsApi } from './api'
-import { examsKeys, ingestPaperMarks, requirePaperApiId } from './loaders'
+import { examsKeys, ingestPaperMarks, notePaperWrite, requirePaperApiId } from './loaders'
 import { examApiIdOf } from './read'
 
 export interface PaperRef {
@@ -65,12 +65,20 @@ export const isPaperLocked = (error: unknown): boolean => error instanceof ApiEr
 export function apiActions(api: ExamsApi = examsApi, client: QueryClient = appQueryClient): ExamsActions {
   const cache = () => useExamsCache.getState()
   const refresh = () => client.invalidateQueries({ queryKey: examsKeys.list })
-  /** A write the server refused as locked: load the paper and the list again, so the screen shows it locked. */
+  /**
+   * A write to a paper. A load of the paper that started before it never lands over its answer (notePaperWrite). A
+   * write the server refused (locked, or marks that don't add up with what is saved now: someone else changed the
+   * paper) loads the paper and the list again, so the screen shows what the server has.
+   */
   const whenLocked = async <T,>(input: PaperRef, write: () => Promise<T>): Promise<T> => {
+    const note = () => notePaperWrite(input.examId, input.sectionId, input.subjectId)
+    note()
     try {
-      return await write()
+      const answer = await write()
+      note()
+      return answer
     } catch (error) {
-      if (isPaperLocked(error)) {
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
         await Promise.allSettled([
           client.invalidateQueries({ queryKey: examsKeys.paper(input.examId, input.sectionId, input.subjectId) }),
           refresh(),
