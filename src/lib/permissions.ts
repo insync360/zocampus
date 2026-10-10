@@ -11,6 +11,7 @@ import {
   DEFAULT_FIELD_PERMISSIONS,
   FIELD_FLAGS,
   principalFor,
+  supportPrincipal,
   type Action,
   type FieldKey,
   type FieldPermissions,
@@ -25,12 +26,18 @@ export function usePrincipal(): Principal | null {
   const source = useSession((s) => s.source)
   const serverRole = useSession((s) => s.serverRole)
   const permissions = useSession((s) => s.permissions)
+  const support = useSession((s) => s.support)
   const role = useSession((s) => s.currentRole)
   const userId = useSession((s) => s.currentUser?.id ?? '')
   const matrix = useDataStore((s) => s.permissions)
   const flags = useDataStore((s) => s.fieldPermissions)
   return useMemo(() => {
     if (source === 'server' && serverRole && permissions) {
+      // A support view (Prompt 33): can() answers from what a support view may do (look), never from the role its
+      // screens are drawn as, so edit controls hide themselves. The API refuses them anyway.
+      if (support) {
+        return supportPrincipal({ grantId: support.grantId, platformUserId: userId, name: support.name })
+      }
       return {
         userId,
         role: serverRole,
@@ -55,7 +62,7 @@ export function usePrincipal(): Principal | null {
       })
     }
     return null
-  }, [source, serverRole, permissions, role, userId, matrix, flags])
+  }, [source, serverRole, permissions, support, role, userId, matrix, flags])
 }
 
 /**

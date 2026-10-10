@@ -12,6 +12,10 @@ import SchoolDetail from '@/pages/platform/SchoolDetail'
 import PlatformAudit from '@/pages/platform/PlatformAudit'
 import UsageCost from '@/pages/platform/UsageCost'
 import { ComingSoon } from '@/pages/platform/platformUi'
+// Prompt 33: support access, tickets and status in the console; a support view's way in and out; its banner.
+import PlatformSupport from '@/pages/platform/support/PlatformSupport'
+import SupportEnter, { SupportEnded } from '@/pages/support/SupportEnter'
+import { SupportViewBanner } from '@/components/shell/SupportViewBanner'
 import { isDevMode } from '@/lib/dev'
 import { homeForCurrentRole, useSession } from '@/store'
 // The styleguide loads only on its own route: its sample stories must never run for a real school's session.
@@ -166,6 +170,16 @@ function Entry() {
 
 export default function App() {
   return (
+    <>
+      {/* Prompt 33: on every page of a support view, whatever the route (portals, print pages, anything else). */}
+      <SupportViewBanner />
+      <AppRoutes />
+    </>
+  )
+}
+
+function AppRoutes() {
+  return (
     <Routes>
       <Route path="/" element={<Entry />} />
       <Route path="/switch" element={<RoleSwitcher />} />
@@ -183,10 +197,13 @@ export default function App() {
         <Route path="schools/:id" element={<SchoolDetail />} />
         <Route path="usage" element={<UsageCost />} />
         <Route path="billing" element={<ComingSoon title="Billing" prompt="Prompt 32" />} />
-        <Route path="support" element={<ComingSoon title="Support" prompt="Prompt 33" />} />
+        <Route path="support" element={<PlatformSupport />} />
         <Route path="audit" element={<PlatformAudit />} />
         <Route path="*" element={<Navigate to="/platform/schools" replace />} />
       </Route>
+      {/* A support view (Prompt 33): the console's one-time link lands here, at the school's address; and where it ends. */}
+      <Route path="/support/enter" element={<SupportEnter />} />
+      <Route path="/support/ended" element={<SupportEnded />} />
       <Route path="/parent" element={<AppShell portal="parent" />}>
         {portalRoutes('parent')}
       </Route>

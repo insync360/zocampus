@@ -15,6 +15,7 @@ const ACTIONS = [
   { value: 'auth.sign_in_failed', label: 'Failed sign-ins' },
   { value: 'platform.*', label: 'Team accounts and enrolment links' },
   { value: 'usage.*', label: 'Usage and cost' },
+  { value: 'support.*', label: 'Support access' },
 ]
 
 const ACTION_LABEL: Record<string, string> = {
@@ -33,6 +34,12 @@ const ACTION_LABEL: Record<string, string> = {
   'platform.enrolment_revoked': 'Enrolment link revoked (ops)',
   'usage.cost_changed': 'Platform cost entered',
   'usage.month_closed': 'Usage month closed',
+  // Prompt 33: support access. What was viewed is in the school's own audit log.
+  'support.access_requested': 'Support access requested',
+  'support.break_glass': 'Support access opened without consent',
+  'support.request_withdrawn': 'Support request withdrawn',
+  'support.access_ended': 'Support access ended',
+  'support.view_opened': 'Support view opened',
 }
 
 /** "state: draft → setup" for a before/after pair. */

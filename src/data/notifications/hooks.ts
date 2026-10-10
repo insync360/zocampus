@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { NotificationItem } from '@/mock'
 import { useDataSource } from '@/data/source'
+import { useSession } from '@/store/session'
 import { notificationKeys, notificationsApi, type NotificationsApi } from './api'
 import { toNotificationItem } from './normalize'
 
@@ -29,7 +30,9 @@ const BELL_ITEMS = 20
 export function useServerNotifications(api: NotificationsApi = notificationsApi): ServerNotifications | null {
   const source = useDataSource()
   const client = useQueryClient()
-  const enabled = source === 'api'
+  // A support view (Prompt 33) is nobody at the school: it has no notifications, and asking would only be refused.
+  const supportView = useSession((s) => s.support !== null)
+  const enabled = source === 'api' && !supportView
   const list = useQuery({
     queryKey: notificationKeys.list,
     queryFn: () => api.list(BELL_ITEMS),
@@ -48,6 +51,7 @@ export function useServerNotifications(api: NotificationsApi = notificationsApi)
   }, [enabled, list.data, hrItems, client])
   const read = useMutation({ mutationFn: (id: string) => api.markRead(id), onSettled: refresh })
   const readAll = useMutation({ mutationFn: () => api.markAllRead(), onSettled: refresh })
+  if (supportView) return { items: [], unread: 0, markRead: async () => undefined, markAllRead: async () => undefined }
   if (!enabled) return null
   return {
     items: (list.data?.entries ?? []).map(toNotificationItem),
