@@ -289,6 +289,7 @@ describe('resetting a sandbox', () => {
     await loadPayrollFixture(h.db.pool, SANDBOX_ID)
     await h.db.pool.query(
       `UPDATE payroll_runs SET status = 'calculated', as_of = '2026-10-31', calc_digest = repeat('a', 64), headcount = 1,
+              working_weekdays = '{1,2,3,4,5,6}',
               gross_paise = 3000000, deductions_paise = 200000, net_paise = 2800000, calculated_by_name = 'Fixture',
               calculated_at = now() WHERE school_id = $1`,
       [SANDBOX_ID],
