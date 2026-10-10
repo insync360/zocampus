@@ -10,7 +10,7 @@ import { eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { DEFAULT_SALARY_TEMPLATES, DEFAULT_TEMPLATE_MONTH, daysInMonth } from '@shared/payroll'
 import type { AuthSecrets } from '../../auth/crypto'
-import { sealAccount } from '../../payroll/bank'
+import { accountFingerprint, sealAccount } from '../../payroll/bank'
 import {
   payrollRuns,
   payslipLines,
@@ -110,6 +110,7 @@ export async function loadPayroll(
             ifsc: b.ifsc,
             accountSealed: sealAccount(secrets, schoolId, staffId, b.accountNumber),
             accountLast4: b.accountNumber.slice(-4),
+            accountFingerprint: accountFingerprint(secrets, schoolId, staffId, b.accountNumber),
             updatedByName: 'School OS',
           }
         }),

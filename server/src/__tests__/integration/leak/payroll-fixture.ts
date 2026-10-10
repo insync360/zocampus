@@ -28,8 +28,10 @@ export async function loadPayrollFixture(admin: pg.Pool, schoolId: string): Prom
     [uuidv7(), schoolId, staffId, templateId],
   )
   await admin.query(
-    `INSERT INTO staff_bank_accounts (school_id, staff_id, holder_name, bank_name, ifsc, account_sealed, account_last4)
-     VALUES ($1, $2, 'Leak Holder', 'Leak Bank', 'LEAK0000001', 'v1:leak:only-this-school-may-read-it', '4821')`,
+    `INSERT INTO staff_bank_accounts (school_id, staff_id, holder_name, bank_name, ifsc, account_sealed, account_last4,
+                                      account_fingerprint)
+     VALUES ($1, $2, 'Leak Holder', 'Leak Bank', 'LEAK0000001', 'v1:leak:only-this-school-may-read-it', '4821',
+             repeat('0', 64))`,
     [schoolId, staffId],
   )
   const loanId = uuidv7()

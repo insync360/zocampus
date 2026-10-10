@@ -116,6 +116,9 @@ export function toErrorResponse(error: unknown): MappedError {
   const pg = pgCodeOf(error)
   if (pg === 'PR001' || pg === 'PR002' || pg === 'PR003') {
     return {
+      // PR001 also guards the sums (a payslip that doesn't add up, a loan over-recovered): if one of those ever fires
+      // it is a bug in the calculation, so it is logged and reported like any unexpected error, and still answers 409.
+      internal: pg === 'PR001',
       status: 409,
       body: {
         error: {
@@ -124,7 +127,6 @@ export function toErrorResponse(error: unknown): MappedError {
           details: { reason: 'payroll_guard' },
         },
       },
-      internal: false,
     }
   }
   return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }

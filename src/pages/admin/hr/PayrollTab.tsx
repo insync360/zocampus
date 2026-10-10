@@ -46,6 +46,7 @@ export function PayrollTab() {
   const [busy, setBusy] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [shownDigest, setShownDigest] = useState<string | null>(null)
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [slipOf, setSlipOf] = useState<{ row?: PayrollRow; open: boolean }>({ open: false })
@@ -109,6 +110,13 @@ export function PayrollTab() {
     // Exactly the run the dialog is showing: its fingerprint, net and headcount go back to the server.
     const shown = apiSession ? apiRun : undefined
     if (busy) return
+    // Calculated again (by someone else) since the dialog opened: the figures on screen are the new ones now, so the
+    // person looks again before anything is locked.
+    if (apiSession && shown?.digest !== shownDigest) {
+      setShownDigest(shown?.digest ?? null)
+      toast.info(`${label} payroll was calculated again`, { description: 'Check the figures, then lock.' })
+      return
+    }
     setBusy(true)
     try {
       await lockPayroll(month, rows, user?.id ?? '', apiSession ? keyFor(`lock:${month}`) : undefined, shown)
@@ -137,6 +145,8 @@ export function PayrollTab() {
       if (!(await attempt(() => previewPayroll(month, keyFor(`create:${month}`), keyFor(`calculate:${month}`)), `${label} payroll not calculated`))) return
       // A new opening of the dialog is a new decision to lock.
       done(`create:${month}`, `calculate:${month}`, `lock:${month}`)
+      // The calculation this opening of the dialog shows (its rows and exceptions were stored with it).
+      setShownDigest(cachedPayrollRun(month)?.digest ?? null)
     }
     setPreviewOpen(true)
   }
@@ -489,7 +499,7 @@ function NotOnPayroll({ list }: { list: CachedNotOnPayroll[] }) {
         </p>
       )}
       {recover.map((n) => (
-        <p key={n.name}>
+        <p key={`${n.name}:${n.amount ?? ''}`}>
           <span className="font-semibold text-ink">Not on this payroll:</span> {n.amount !== undefined ? `${formatPay(n.amount)} to recover from ${n.name}` : `a recovery from ${n.name}`} outside payroll (no longer on the
           staff).
         </p>

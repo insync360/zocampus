@@ -2174,7 +2174,8 @@ and `payroll-setup.ts` (zod in `payroll-schemas.ts`), migration 0029.
   - **Calculate** replaces the run's payslips and lines and stores a digest of everything a payslip pays, takes or is
     paid to.
   - **Lock** works the month out again and compares: if anything differs from what was calculated (409 `stale`: the
-    digest covers every line, the days, and the account each payslip goes to, sealed number included) or the digest and
+    digest covers every line, the days, who the run does not pay, and the account each payslip goes to, by a keyed
+    hash of its number: another number is a change, the same account saved again is not) or the digest and
     totals are not the ones the approver was shown and sent back (409 `changed`), nothing is locked. The trigger then checks, in the
     database, that every payslip's lines add up to its gross and deductions, that no payslip pays less than nothing,
     that the run's totals are the sum of its payslips, that every claim on a payslip is still approved and set for
@@ -2205,21 +2206,27 @@ and `payroll-setup.ts` (zod in `payroll-schemas.ts`), migration 0029.
     staff), so a joining date or last working day corrected after the lock moves pay as well.
   - A locked month is settled on the working week it was calculated on (`payroll_runs.working_weekdays`): changing the
     school's working days later never rewrites it. Its holidays are today's: one declared afterwards gives the day back.
-  - Someone who has left still gets a payslip when pay is owed to them. Pay to recover is taken only when the month's
-    pay covers it; otherwise it waits for a run that can, and for someone no longer on the staff the run reports it
-    (`notOnPayroll`, `recovery_due`, with the amount) for the office to recover outside payroll.
-  - It looks back three months (`TRUEUP_LOOKBACK_MONTHS`) at runs made here, never at history runs: a change to an older
-    month is a manual adjustment (`POST /payroll/adjustments`), applied by the run that locks with it.
+  - Someone on the staff: pay to recover is taken only when the month's pay covers it; otherwise it waits, whole, for
+    a run that can (flagged each time).
+  - Someone who has left: everything owed either way is netted, never part of it (and no loan instalment is taken). A
+    net of nothing or more is a payslip that records every line. A shortfall is no payslip and the whole amount
+    reported on the run (`notOnPayroll`, `recovery_due`), in every run until the office records what it recovered
+    outside payroll as an adjustment; the lines then net to nothing and a payslip settles them, once.
+  - It looks back twelve months (`TRUEUP_LOOKBACK_MONTHS`) at runs made here, never at history runs: a change to an
+    older month is a manual adjustment (`POST /payroll/adjustments`), applied by the run that locks with it.
   - Only the fixed earnings are settled: a locked month's PF and PT stay as locked (Prompt 30's statutory wages will
     need the line's `forMonth`).
 - **Who a run does not pay** is on the run (`notOnPayroll`, stored when it is calculated): staff with no salary
   structure in force that month, and leavers with pay to recover. Months are run in order, none skipped (409
-  `month_skipped`), so a month can't be left unpayable behind a later one.
+  `month_skipped`; the trigger on `payroll_runs` refuses a gap for every writer), so a month can't be left unpayable
+  behind a later one.
 - **A database guard never surfaces as a 500**: `PR001`–`PR003` from migration 0029's triggers answer 409
-  `payroll_guard` (`src/lib/errors.ts`), for whatever slips past the routes' own checks.
+  `payroll_guard` (`src/lib/errors.ts`), for whatever slips past the routes' own checks. `PR001` also guards the sums,
+  so it is still logged and reported as an unexpected error.
 - **Bank accounts.** `staff_bank_accounts.account_sealed` holds the number sealed by the application (AES-256-GCM,
   `encryptSecret`, bound to the school and the person; `AUTH_SECRET_PREVIOUS` keeps old ones readable through a
-  rotation); the last four digits are in clear. Lists, payslips and the audit log carry the last four only. The number
+  rotation); the last four digits are in clear, beside a keyed hash of the number (`account_fingerprint`, HMAC under a
+  key derived from `AUTH_SECRET`), which lets a run tell a changed account from a re-saved one without opening either. Lists, payslips and the audit log carry the last four only. The number
   is opened in two places, both audited: the reveal route and the bank sheet. A payslip snapshots the account when it
   is calculated, so a locked run's sheet pays the account that was reviewed.
 - **The bank transfer sheet** follows Prompt 20's export pattern: POST, planned first (capped at 5,000 transfers, never

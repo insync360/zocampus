@@ -19,6 +19,13 @@ import type { HrActor } from '../hr/common'
 export const sealAccount = (secrets: AuthSecrets, schoolId: string, staffId: string, accountNumber: string) =>
   encryptSecret(secrets, JSON.stringify({ s: schoolId, p: staffId, v: accountNumber }))
 
+/**
+ * A keyed hash of the number, bound to the school and the person: the same number saved again gives the same value
+ * (the sealed value never does: its nonce is random), so a run can tell a changed account from a re-saved one.
+ */
+export const accountFingerprint = (secrets: AuthSecrets, schoolId: string, staffId: string, accountNumber: string) =>
+  secrets.subjectHash(`bank-account:${schoolId}:${staffId}:${accountNumber}`)
+
 /** The account number, or an error when it can't be read (a rotated key that isn't loaded, or a value moved). */
 export function openAccount(secrets: AuthSecrets, schoolId: string, staffId: string, sealed: string): string {
   let parsed: unknown
@@ -41,6 +48,7 @@ interface BankRow extends Record<string, unknown> {
   ifsc: string
   account_sealed: string
   account_last4: string
+  account_fingerprint?: string
   updated_by_name: string | null
   updated_at: Date | string
 }
@@ -68,9 +76,15 @@ export async function listBankAccounts({ tx }: SchoolScope): Promise<ApiBankAcco
 export async function bankSnapshots({
   tx,
 }: SchoolScope): Promise<
-  Map<string, { bankName: string; ifsc: string; holderName: string; last4: string; sealed: string }>
+  Map<
+    string,
+    { bankName: string; ifsc: string; holderName: string; last4: string; sealed: string; fingerprint: string }
+  >
 > {
-  const { rows } = await tx.execute<BankRow>(SELECT_BANK)
+  const { rows } = await tx.execute<BankRow & { account_fingerprint: string }>(
+    sql`SELECT staff_id, holder_name, bank_name, ifsc, account_sealed, account_last4, account_fingerprint,
+               updated_by_name, updated_at FROM staff_bank_accounts`,
+  )
   return new Map(
     rows.map((r) => [
       r.staff_id,
@@ -80,6 +94,7 @@ export async function bankSnapshots({
         holderName: r.holder_name,
         last4: r.account_last4,
         sealed: r.account_sealed,
+        fingerprint: r.account_fingerprint,
       },
     ]),
   )
@@ -99,12 +114,15 @@ export async function saveBankAccount(
   const sealed = sealAccount(secrets, scope.schoolId, staffId, body.accountNumber)
   const { rows } = await scope.tx.execute<BankRow>(sql`
     INSERT INTO staff_bank_accounts (school_id, staff_id, holder_name, bank_name, ifsc, account_sealed, account_last4,
-                                     updated_by, updated_by_name)
+                                     account_fingerprint, updated_by, updated_by_name)
     VALUES (${scope.schoolId}::uuid, ${staffId}::uuid, ${body.holderName.trim()}, ${body.bankName.trim()}, ${body.ifsc},
-            ${sealed}, ${body.accountNumber.slice(-4)}, ${actor.userId}::uuid, ${actor.name})
+            ${sealed}, ${body.accountNumber.slice(-4)},
+            ${accountFingerprint(secrets, scope.schoolId, staffId, body.accountNumber)}, ${actor.userId}::uuid,
+            ${actor.name})
     ON CONFLICT (school_id, staff_id) DO UPDATE
       SET holder_name = EXCLUDED.holder_name, bank_name = EXCLUDED.bank_name, ifsc = EXCLUDED.ifsc,
           account_sealed = EXCLUDED.account_sealed, account_last4 = EXCLUDED.account_last4,
+          account_fingerprint = EXCLUDED.account_fingerprint,
           updated_by = EXCLUDED.updated_by, updated_by_name = EXCLUDED.updated_by_name
     RETURNING staff_id, holder_name, bank_name, ifsc, account_sealed, account_last4, updated_by_name, updated_at`)
   return { before: old[0] ? toApi(old[0]) : null, after: toApi(rows[0]!) }

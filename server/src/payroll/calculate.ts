@@ -48,6 +48,8 @@ export interface BankSnapshot {
   holderName: string
   last4: string
   sealed: string
+  /** A keyed hash of the number: the same account saved again keeps it. */
+  fingerprint: string
 }
 
 export interface ComputedRow {
@@ -237,8 +239,9 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       // A change in days that changes no rupee (pay already at zero) is still recorded with the next change.
       if (amountPaise !== 0) trueUps.push({ forMonth: e.month, halfDays: now - accounted, amountPaise })
     }
+    // Someone who has left repays no instalment from a settlement: what a loan still owes is the office's to recover.
     const personLoans = loans
-      .filter((l) => l.staff_id === person.id)
+      .filter((l) => onStaff && l.staff_id === person.id)
       .map((l) => ({
         id: l.id,
         label: l.description,
@@ -262,19 +265,23 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       trueUps: ups,
     })
     let slip = computePayslip(input(trueUps))
-    // Pay to recover for an earlier month is taken only when this month's pay covers it. Otherwise it waits, whole,
-    // for a run that can (it is worked out again each time, so nothing is lost or taken twice).
-    const waiting = slip.netPaise < 0 ? trueUps.filter((t) => t.amountPaise < 0) : []
+    if (!onStaff) {
+      // Gone before this month. Everything owed either way is netted, never part of it: a payslip when the net is
+      // nothing or more (it records every line, so each is settled once), and otherwise no payslip and the whole
+      // shortfall reported, in every run until it is settled: by recording what was recovered outside payroll as an
+      // adjustment, after which the lines net to nothing and a payslip records them.
+      if (!slip.lines.length) continue
+      if (slip.netPaise < 0) {
+        notOnPayroll.push({ staff: toHrStaff(person), reason: 'recovery_due', amountPaise: -slip.netPaise })
+        continue
+      }
+    }
+    // Someone on the staff: pay to recover for an earlier month is taken only when this month's pay covers it.
+    // Otherwise it waits, whole, for a run that can (it is worked out again each time: never taken twice).
+    const waiting = onStaff && slip.netPaise < 0 ? trueUps.filter((t) => t.amountPaise < 0) : []
     if (waiting.length) {
       trueUps = trueUps.filter((t) => t.amountPaise >= 0)
       slip = computePayslip(input(trueUps))
-    }
-    const waitingPaise = waiting.reduce((sum, t) => sum - t.amountPaise, 0)
-    if (!onStaff) {
-      // Gone before this month: a payslip only for something to pay. What can't be recovered from pay is reported.
-      const owed = waitingPaise + (slip.netPaise < 0 ? -slip.netPaise : 0)
-      if (owed > 0) notOnPayroll.push({ staff: toHrStaff(person), reason: 'recovery_due', amountPaise: owed })
-      if (!slip.lines.length || slip.netPaise <= 0) continue
     }
     const bank = banks.get(person.id) ?? null
     const exceptions: PayrollException[] = []
@@ -348,7 +355,7 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
     grossPaise: total((r) => r.slip.grossPaise),
     deductionsPaise: total((r) => r.slip.deductionsPaise),
     netPaise: total((r) => r.slip.netPaise),
-    digest: digestOf(month, rows),
+    digest: digestOf(month, rows, notOnPayroll),
   }
 }
 
@@ -356,15 +363,20 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
  * What locking compares: every person paid, their days, every line (what, how much, which claim, adjustment, loan or
  * month) and the account it goes to. Not the day it was worked out on or the notes for the reviewer.
  */
-export function digestOf(month: string, rows: readonly ComputedRow[]): string {
+export function digestOf(
+  month: string,
+  rows: readonly ComputedRow[],
+  notOnPayroll: readonly ApiNotOnPayroll[],
+): string {
   const canonical = rows
     .map((r) => ({
       s: r.staff.id,
       p: r.slip.paidHalfDays,
       l: [r.lop.leaveHalfDays, r.lop.attendanceHalfDays, r.lop.notEmployedHalfDays],
       n: r.slip.netPaise,
-      // The sealed number too: an account changed to another ending in the same four digits is a different account.
-      b: r.bank ? [r.bank.bankName, r.bank.ifsc, r.bank.holderName, r.bank.last4, r.bank.sealed] : null,
+      // The number's keyed hash too: an account changed to another ending in the same four digits is a different
+      // account, and the same account saved again is not.
+      b: r.bank ? [r.bank.bankName, r.bank.ifsc, r.bank.holderName, r.bank.last4, r.bank.fingerprint] : null,
       f: r.fullEarnings,
       x: r.slip.lines.map((line) => [
         line.kind,
@@ -380,7 +392,9 @@ export function digestOf(month: string, rows: readonly ComputedRow[]): string {
       ]),
     }))
     .sort((a, b) => a.s.localeCompare(b.s))
+  // Who the run does not pay is part of what the approver was shown.
+  const left = notOnPayroll.map((n) => [n.staff.id, n.reason, n.amountPaise ?? null]).sort()
   return createHash('sha256')
-    .update(JSON.stringify([month, canonical]))
+    .update(JSON.stringify([month, canonical, left]))
     .digest('hex')
 }

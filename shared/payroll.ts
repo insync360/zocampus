@@ -499,8 +499,11 @@ export function lopTrueUpPaise(
   )
 }
 
-/** How many months back a run looks for locked months whose loss of pay has changed. */
-export const TRUEUP_LOOKBACK_MONTHS = 3
+/**
+ * How many months back a run looks for locked months whose loss of pay has changed: a year, so a recovery that waits
+ * for pay (someone on long unpaid leave) or for the office (someone who has left) is not forgotten meanwhile.
+ */
+export const TRUEUP_LOOKBACK_MONTHS = 12
 
 // ── Loss of pay ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -738,8 +741,10 @@ export function rowColumns(lines: readonly PayLine[]): PayrollColumns {
 
 /**
  * Someone the run does not pay, and why. no_structure: on the staff in the month with no salary structure in force
- * (assign one, then calculate again). recovery_due: no longer on the staff, and a locked month's loss of pay has grown
- * since: there is no pay to recover it from, so the office recovers `amountPaise` outside payroll.
+ * (assign one, then calculate again). recovery_due: no longer on the staff, and they owe `amountPaise` on balance (a
+ * locked month's loss of pay grew, or a deduction is waiting, net of anything owed to them): there is no pay to take
+ * it from, so the office recovers it outside payroll and records it as an adjustment (an earning: "Recovered outside
+ * payroll"); the next run then writes the payslip that settles the lines at nothing.
  */
 export interface ApiNotOnPayroll {
   staff: ApiHrStaff

@@ -108,6 +108,9 @@ CREATE TABLE staff_bank_accounts (
   -- 'v1:<key id>:<iv>:<ciphertext>:<tag>' (src/auth/crypto.ts encryptSecret): never the number itself.
   account_sealed text NOT NULL CHECK (account_sealed LIKE 'v1:%' AND length(account_sealed) <= 400),
   account_last4 text NOT NULL CHECK (account_last4 ~ '^[0-9]{4}$'),
+  -- A keyed hash of the number (HMAC under a key derived from AUTH_SECRET): the same number gives the same value, so a
+  -- run can tell "the account changed" from "the same account was saved again" without opening either.
+  account_fingerprint text NOT NULL CHECK (account_fingerprint ~ '^[0-9a-f]{64}$'),
   updated_by uuid,
   updated_by_name text CHECK (updated_by_name IS NULL OR (btrim(updated_by_name) <> '' AND length(updated_by_name) <= 200)),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -158,7 +161,7 @@ CREATE TABLE payroll_runs (
   working_days smallint NOT NULL DEFAULT 0 CHECK (working_days BETWEEN 0 AND 31),
   -- The weekdays the school worked when the month was calculated (1 = Monday … 6 = Saturday). A later run settles
   -- this month on these, so changing the working week afterwards never rewrites a locked month's loss of pay.
-  working_weekdays smallint[],
+  working_weekdays smallint[] CHECK (working_weekdays <@ ARRAY[1, 2, 3, 4, 5, 6]::smallint[]),
   -- shared/payroll.ts ApiNotOnPayroll[]: who the run does not pay and why, as the reviewer was shown.
   not_on_payroll jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(not_on_payroll) = 'array'),
   -- The school's day the figures were worked out on.
@@ -192,6 +195,8 @@ CREATE TABLE payroll_runs (
   CHECK (net_paise = gross_paise - deductions_paise),
   CHECK (status = 'draft' OR (calculated_at IS NOT NULL AND calculated_by_name IS NOT NULL AND as_of IS NOT NULL
                               AND calc_digest IS NOT NULL)),
+  -- A month calculated here records the working week it was counted on (a history run was never counted here).
+  CHECK (status = 'draft' OR origin = 'history' OR working_weekdays IS NOT NULL),
   CHECK (status NOT IN ('locked', 'published')
          OR (locked_at IS NOT NULL AND locked_by_name IS NOT NULL AND pay_date IS NOT NULL)),
   CHECK (status IN ('locked', 'published') OR (locked_at IS NULL AND locked_by IS NULL AND locked_by_name IS NULL)),
@@ -391,6 +396,13 @@ BEGIN
     IF EXISTS (SELECT 1 FROM payroll_runs r WHERE r.school_id = NEW.school_id AND r.month >= NEW.month) THEN
       RAISE EXCEPTION 'payroll for % or a later month already exists', NEW.month
         USING ERRCODE = 'PR001', HINT = 'Payroll months go forward, one run each.';
+    END IF;
+    -- None skipped: a month left out behind a later one could never be paid.
+    IF EXISTS (SELECT 1 FROM payroll_runs r WHERE r.school_id = NEW.school_id)
+       AND NEW.month <> (SELECT to_char((max(r.month) || '-01')::date + interval '1 month', 'YYYY-MM')
+                           FROM payroll_runs r WHERE r.school_id = NEW.school_id) THEN
+      RAISE EXCEPTION 'payroll months are run in order: % is not the month after the latest run', NEW.month
+        USING ERRCODE = 'PR001';
     END IF;
     RETURN NEW;
   END IF;
@@ -756,7 +768,8 @@ GRANT UPDATE (name, description, basic_min_paise, basic_max_paise, sort_order) O
 GRANT UPDATE (components, summary, created_by, created_by_name, created_at) ON salary_template_versions TO app_user;
 GRANT UPDATE (template_id, basic_pay_paise, tds_monthly_paise, created_by, created_by_name, created_at)
   ON staff_salary_structures TO app_user;
-GRANT UPDATE (holder_name, bank_name, ifsc, account_sealed, account_last4, updated_by, updated_by_name)
+GRANT UPDATE (holder_name, bank_name, ifsc, account_sealed, account_last4, account_fingerprint, updated_by,
+              updated_by_name)
   ON staff_bank_accounts TO app_user;
 GRANT UPDATE (status, cancelled_by, cancelled_by_name, cancelled_at, cancel_reason) ON staff_loans TO app_user;
 GRANT UPDATE (status, applied_run_id, cancelled_by, cancelled_by_name, cancelled_at, cancel_reason)

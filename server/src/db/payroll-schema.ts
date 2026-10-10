@@ -62,6 +62,7 @@ export const staffBankAccounts = pgTable(
     ifsc: text('ifsc').notNull(),
     accountSealed: text('account_sealed').notNull(),
     accountLast4: text('account_last4').notNull(),
+    accountFingerprint: text('account_fingerprint').notNull(),
     updatedBy: uuid('updated_by'),
     updatedByName: text('updated_by_name'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
