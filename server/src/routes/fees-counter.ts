@@ -69,13 +69,18 @@ const RECEIPT_FIELDS = { balanceAfterPaise: 'fee_dues' } as const
 
 /**
  * A receipt as a family reads it: its refunds' amounts, modes, days and status, not the office's reasons and notes or
- * who asked and approved, nor which guardian paid (Prompt 18).
+ * who asked and approved, nor which guardian paid (Prompt 18); nor the cashier's name and remarks, nor why and by whom
+ * a receipt was cancelled (Prompt 20): that it is cancelled, and when, is all a family is told.
  */
 function forFamily(principal: Principal, receipt: ApiReceipt): ApiReceipt {
   if (principal.scope === 'school') return receipt
   return {
     ...receipt,
     payerName: null,
+    remarks: null,
+    // Never a member of staff's name. An online payment says it was one (also when the office posted a held one).
+    collectedByName: receipt.channel === 'online' ? 'Online payment' : '',
+    cancellation: receipt.cancellation ? { reason: '', byName: '', at: receipt.cancellation.at } : null,
     refunds: receipt.refunds.map((f) => ({ ...f, reason: '', note: null, requestedByName: '', decidedByName: null })),
   }
 }

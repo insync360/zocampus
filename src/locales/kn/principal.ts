@@ -74,6 +74,10 @@ const kn: Translation<typeof en> = {
   'waiting.marksPublished': 'ಅಂಕಗಳನ್ನು ಪ್ರಕಟಿಸಲಾಗಿದೆ',
   'waiting.marksPublishedDesc': '{exam} · ಪೋಷಕರು ಈಗ ಫಲಿತಾಂಶ ನೋಡಬಹುದು',
   'waiting.sentBackToTeachers': 'ಶಿಕ್ಷಕರಿಗೆ ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ',
+  // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
+  'waiting.failed': 'ಇದು ಆಗಲಿಲ್ಲ',
+  'waiting.publishConfirm.title': '{exam} ಫಲಿತಾಂಶಗಳನ್ನು ಪ್ರಕಟಿಸಬೇಕೆ?',
+  'waiting.publishConfirm.desc': 'ಪೋಷಕರು ತಮ್ಮ ಆ್ಯಪ್‌ನಲ್ಲಿ ಅಂಕಗಳನ್ನು ನೋಡುತ್ತಾರೆ, ರಿಪೋರ್ಟ್ ಕಾರ್ಡ್‌ಗಳು ಈಗಿರುವಂತೆಯೇ ಅಂತಿಮವಾಗುತ್ತವೆ, ನಂತರ ಯಾವ ಶಿಕ್ಷಕರೂ ಅಂಕ ಬದಲಿಸಲು ಆಗುವುದಿಲ್ಲ. ಇದನ್ನು ಹಿಂಪಡೆಯಲು ಆಗುವುದಿಲ್ಲ.',
 
   // Send circular panel
   'circular.title': 'ಸುತ್ತೋಲೆ ಕಳುಹಿಸಿ',
@@ -247,6 +251,19 @@ const kn: Translation<typeof en> = {
   'money.queue': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಸರದಿಗೆ ಸೇರಿಸಿ',
   'money.queued': 'ಜ್ಞಾಪನೆಗಳು ಸರದಿಯಲ್ಲಿವೆ',
   'money.queuedDesc': '{count} ಪೋಷಕರು · WhatsApp ನಲ್ಲಿ, ಅದನ್ನು ಬಳಸದವರಿಗೆ SMS',
+  'fees.notShown': 'ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ತೋರಿಸುವುದಿಲ್ಲ',
+  'fees.notShownDesc': 'ಶಾಲೆಯು ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ಶುಲ್ಕ ಬಾಕಿ ನೋಡುವುದನ್ನು ಆಫ್ ಮಾಡಿದೆ. ಬದಲಾಯಿಸಲು ಕಚೇರಿಯನ್ನು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಕೇಳಿ.',
+  'money.expenses.notYet': 'ಖರ್ಚುಗಳು ಇನ್ನೂ School OS ನಲ್ಲಿ ಇಲ್ಲ',
+  'money.expenses.notYetDesc': 'ಈ ತಿಂಗಳ ಖರ್ಚುಗಳು School OS ನಲ್ಲಿ ದಾಖಲಾದ ನಂತರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+  'money.dialog.descApi': '{count} ವಿದ್ಯಾರ್ಥಿಗಳು · ಆ್ಯಪ್‌ನಲ್ಲಿ {inApp} · WhatsApp ಅಥವಾ SMS ಮೂಲಕ {paid} · ≈ {cost}',
+  'money.dialog.working': 'ಯಾರಿಗೆ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ ಮತ್ತು ವೆಚ್ಚ ಎಷ್ಟು ಎಂದು ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತಿದೆ…',
+  'money.dialog.bodyApi': 'ಗಡುವು ಮೀರಿದ ಶುಲ್ಕವಿರುವ ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೂ ಆ್ಯಪ್‌ನಲ್ಲಿ ಪುಶ್ ಜೊತೆಗೆ ಜ್ಞಾಪನೆ ಹೋಗುತ್ತದೆ. ಶಾಲೆಯಲ್ಲಿ WhatsApp ಅಥವಾ SMS ಚಾಲೂ ಇದ್ದರೆ, ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೆ ಒಂದು ಸಂದೇಶವೂ ಹೋಗುತ್ತದೆ. ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಪಡೆದ ಕುಟುಂಬಗಳನ್ನು ಬಿಡಲಾಗುತ್ತದೆ.',
+  'money.reminded': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಕಳುಹಿಸಲಾಗಿದೆ',
+  'money.remindedDesc': { one: '{count} ವಿದ್ಯಾರ್ಥಿಯ ಕುಟುಂಬಕ್ಕೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ', other: '{count} ವಿದ್ಯಾರ್ಥಿಗಳ ಕುಟುಂಬಗಳಿಗೆ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ' },
+  'money.remindNone': 'ಯಾವುದೇ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿಲ್ಲ',
+  'money.remindNoneDesc': 'ಈ ಕುಟುಂಬಗಳಿಗೆ ಇಂದು ಈಗಾಗಲೇ ಜ್ಞಾಪನೆ ಹೋಗಿದೆ, ಅಥವಾ ಈಗ ಯಾವುದೂ ಬಾಕಿ ಇಲ್ಲ.',
+  'money.remindFailed': 'ಜ್ಞಾಪನೆಗಳನ್ನು ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ',
+  'money.unreachable': { one: '{count} ಕುಟುಂಬವನ್ನು ತಲುಪಲು ಆಗುವುದಿಲ್ಲ: ಯಾವ ಪೋಷಕರ ಬಳಿಯೂ ಆ್ಯಪ್ ಇಲ್ಲ, WhatsApp ಮತ್ತು SMS ಆಫ್ ಇವೆ. ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿಲ್ಲ.', other: '{count} ಕುಟುಂಬಗಳನ್ನು ತಲುಪಲು ಆಗುವುದಿಲ್ಲ: ಯಾವ ಪೋಷಕರ ಬಳಿಯೂ ಆ್ಯಪ್ ಇಲ್ಲ, WhatsApp ಮತ್ತು SMS ಆಫ್ ಇವೆ. ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿಲ್ಲ.' },
 
   // Ask AI
   'ask.chatLabel': 'AI ಕೇಳಿ ಚಾಟ್',

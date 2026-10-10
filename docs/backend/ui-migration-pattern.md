@@ -300,7 +300,7 @@ Ask AI's syllabus answers (`src/mock/copilot.ts`) still use the mock's week star
   submitted, or approved once Prompt 26 moderates), `getPaperStatus` / `getExamMatrix` / `getExamProgress` (the
   server's entered and total counts with the shared stage rule), `getPendingMarkExams` (Teacher Today's tile). New:
   `getSchoolSubjects()`. `getSection` / `getSubject` also find the sections and subjects the exams responses named.
-  The demo school falls back to the mock until the list loads; any other school never does.
+  Since Prompt 26 no exam selector falls back to the mock in an API session, the demo school included (below).
 - **Ids:** responses carry `refs` (sections, subjects, staff); the demo bridge keeps the mock's ids, and its three exams
   keep theirs by name (`ex-ct1`, `ex-ut1`, `ex-mid`), so the screens still on the mock (the exam cell's moderation,
   report cards, the parent's Marks tab, Ask AI) keep working on the demo. Students come with the paper (roll order,
@@ -319,13 +319,66 @@ Ask AI's syllabus answers (`src/mock/copilot.ts`) still use the mock's week star
   reverted nor cleared. The submit's idempotency key lasts until the next edit, so a retry after a lost answer replays.
 - **A locked paper locks the screen:** a write refused with `paper_locked` loads the paper and the list again
   (`isPaperLocked`), and a locked table shows the saved marks, never an unsaved edit.
-- **A real school's exam cell** sees the paper status only: Approve all, Publish and the moderation panel are off
-  outside the demo school until Prompt 26 (they would only change the browser's copy). The demo keeps them on the mock.
+- **The exam cell** (moderation, Approve all, Publish, report cards, the analysis) moved in Prompt 26, below.
 
-Known gaps after Prompt 25: moderation (the exam cell's edits, Approve, Publish), report cards, the parent's Marks tab
-and the analysis stay on the mock until Prompt 26 (for the demo they keep reading the mock's marks; a new API exam shows
-its matrix but no marks there). Create exam's date checks on screen still use the mock's fixed day and holidays (the
-server checks the school's own). A re-seed puts back a seeded mark a teacher cleared (inserts only).
+Known gaps after Prompt 25: Create exam's date checks on screen still use the mock's fixed day and holidays (the
+server checks the school's own).
+
+## Moderation, publishing and report cards (Prompt 26)
+
+`src/data/exams/moderation-actions.ts`, `results-loaders.ts`, `results-read.ts` and `src/store/resultsCache.ts`, beside
+Prompt 25's exams cache, on the contracts in `shared/exams.ts` and `shared/report-cards.ts`:
+
+- **No mock fallback for exams any more.** In an API session exams, marks and results come from the API only, for the
+  demo school too (its exams, submitted papers and published report cards are seeded): `getExamsForSection`,
+  `getAllExams`, `getMarks`, `getMarkSubmission`, `getPaperStatus`, `getExamPublishedOn` read the caches, and a session
+  that hasn't loaded something has none of it. Screens that only showed exam data by falling back now run a loader
+  (ungated where the page mustn't wait): the principal's Today and Academics, the exam results report, Ask AI.
+- **Selectors keep their names** and read the results cache in an API session: `getExamResult` (the frozen card as
+  the Marks tab's result; `ExamResultView`), `getLatestExamMarks` / `getLatestExamPct`, `getReportCard`
+  (`ReportCardView`: the card with the school, class and names it was issued with, `version`, and `outdated` for the
+  exam cell), `getExamScores`, `getExamAnalytics`, `getPrincipalQueue` and `getPendingApprovals` (the papers waiting
+  for approval and the exams ready to publish are the API's). New: `getExam(id)`, `getReportCardRoster(examId,
+  sectionId)` (the students of a class's loaded cards), `getMarkModerations` (the exam cell's changes to a loaded
+  paper), `getPaperSentBack` (who sent a paper back and why).
+- **Loaders:** `useStudentResultsLoader(studentId)` (gates the parent's Marks tab; ungated on Parent Home and the two
+  student profiles; a parent has no exams list, so it also fills the exams cache with her child's exams),
+  `useSectionCardsLoader(examId, sectionId)` (the exam cell's Report card preview and the print run; read again at
+  every opening), `useExamAnalysisLoader(examIds)` (gates the Analysis tab; ungated on the principal's Academics and
+  the exam results report). A load the API refuses (403, 404, or 409 "not published yet") fills the cache with
+  nothing, so the screen shows its own empty state.
+- **Actions** (`useModerationActions`): `enterMarks` (the exam cell's marks on a draft), `submitPaper`,
+  `moderateMarks(ref, reason, rows)`, `approvePaper`, `sendBackPaper(ref, reason?)`, `reopenPaper`, `approveAll(examId,
+  papers)`, `publishExam`, `saveReportCardRemark`, `reissueReportCards`. In a mock session they run the store's
+  `moderatePaper`, `decideMarkSubmission` and `publishExam`. Each paper write puts the server's answer in the exams
+  cache and refreshes the list; publishing and a reissue refresh every result.
+- **The exam cell never overwrites a mark it didn't show.** `ModerationPanel` keeps only the rows edited, over the
+  saved marks, and remembers the saved mark each edit was made on (`seen`); the actions send it as `expected`. A
+  `409 marks_changed` (`isMarksChanged`) keeps the edits, shows the marks as they are now and asks the person to save
+  again; a paper that moved on (`isMovedOn`: approved, sent back or published by someone else) reloads.
+- **What the panel does by status** in an API session: on a draft the exam cell fills blanks only (a mark the
+  teacher entered is hers until she submits), then Approve submits it on the teacher's behalf and approves; a submitted paper's changes need a reason (the same field goes to
+  the teacher with Send back); an approved one is read-only with Reopen; a published one takes corrections ("Save
+  correction"), after which Report card preview offers "Reissue report card" on the cards left behind. "Nudge
+  teacher" has no API and is hidden; "Fill blanks from marks sheet" reads a real .xlsx or .csv.
+- **The report card prints from the frozen card.** `ReportCardSheet` takes everything from the card (`card.school`,
+  `classLabel`, each row's `name` and `grade`, the scheme's scale); only the mock's card reads the mock school. The
+  print page stands outside the shell: staff arrive with `?section=` (the class's cards, the print run); a parent
+  arrives from the Marks tab ("Report card") and gets only their own child's published card.
+- **A parent's result has no class comparison.** The API leaves the class average off a family's copy, so the Marks
+  tab drops its class-average columns, legend and chart line when the result doesn't carry them (the rank moves under
+  the total). The mock school and staff views still show them.
+- **Grades follow the school's scheme** everywhere a result shows (the card's frozen grades, the analysis's bands and
+  top-grade tile); CBSE in the mock.
+- **The teacher's Marks** shows who sent a paper back and why, and every mark the exam cell changed with its reason.
+- **The principal publishes behind a confirm** too (Today's "Waiting for you"), as the exam cell does.
+
+Known gaps after Prompt 26: the class teacher's remark is written from the exam cell's preview (one student at a time)
+or the API; teachers have no screen for remarks or co-scholastic grades yet. A real school's card shows "Not graded"
+for co-scholastic areas until they are entered through the API. The exam cell can't yet nudge a teacher from a paper.
+The principal publishes from Today's "Waiting for you" but has no report-card preview of her own. A real school's
+card has no crest yet (the logo isn't frozen with the card; the demo school's shows the app's). Reissue is one student
+at a time from the preview (the API takes up to 200).
 
 ## The fee counter (Prompt 17)
 
@@ -381,6 +434,39 @@ with `POST /v1/fees/late-fees/run`); "Request concession" has no form in the app
 mock's queue is seeded); refunds paid out in cash don't change a closed day's frozen totals; the parent's own fee
 screen (Prompt 20) doesn't show payers or refunds yet.
 
+## Defaulters, reports and the parent's fees (Prompt 20)
+
+`src/data/fees/reports.ts` (loaders and actions), `reports-read.ts` (how the selectors read the answers) and the fees
+cache's `summary`, `defaulters`, `collections`, `outstanding` and `cheques`:
+
+- **Selectors keep their names** and read the cache in an API session: `getSchoolFeeStats` and `getFeeCollection` (the
+  dashboard's tiles and 30-day line, the principal's Today and Money, the fees alert), `getCollectionSeries`,
+  `getFeeDefaulters`, `getCollectionByHead` / `getCollectionByClass`, `getOutstandingByClass` and `getCheques`. New:
+  `getCollectionByMode` (replaces the Reports tab's direct read of the store's payments). Rows carry the server's
+  labels (`FeeDefaulter.classLabel`, a class row's `label`, `ChequeEntry.studentName`), so a screen needs no section
+  or student lookup. The demo school falls back to the mock until each loads; any other school never does.
+- **The server's day, never the UI's:** every figure is worked out on the server's IST date (`feeSummaryDay()`,
+  `defaultersDay()`), so the demo's seeded Term 3 (due 15 Sep) is overdue in an API session while the mock's fixed
+  10 September shows it as due. The screens label the tiles with the server's day; they don't re-date anything.
+- **Loaders:** `useFeeSummaryLoader` (gates the admin dashboard), `useDefaultersLoader` (the Defaulters tab),
+  `useFeeReportsLoader` (the Reports tab), `usePrincipalMoneyLoader`; `useFeeSummaryStatus`, `useDefaultersStatus`,
+  `useOutstandingStatus` and `useChequesStatus` fill figures without holding a page (the principal's Today, the fees
+  page's tab count, the reports viewer, Day-end's deposit slip). A load the role may not make (403: Finance view or the `fee_dues` rule is off for it) is remembered as refused, so its screen still opens and says "Not shown for your role": `getFeeFiguresState()` (`ready`, `no-dues`, `hidden`, `loading`) tells a screen whether a figure may be a number, and anything else is drawn as "—", never as ₹0, 100% or "nothing overdue". The defaulters list is asked for in one page (one reading of the ledgers).
+  Every counter write marks them stale (`feesKeys.reports`), so the tiles and the list move with a collection.
+- **Actions:** `useReminderActions()` (`estimateReminders`, `sendReminders`: the app's student ids in, the API's out,
+  one Idempotency-Key per opening of the dialog) and `downloadFeeExport(body)` (POST /fees/exports through the API
+  client's new `postForFile`, saved under the report's file name). In an API session the Defaulters dialog shows the
+  server's estimate (who will be reminded, who is left out and why, the billed cost) before anything is sent; The dialog says how many of the chosen families can be reached and how many cannot (no app, and no WhatsApp or SMS), and Send is off when none can; the list's "Last reminder" reads "Not reachable" for a family nobody can be told (`FeeDefaulter.reachable`). "Send
+  reminders" and the exports show only to roles with `finance.remind` / `finance.export`.
+- **The parent's fees** (`/parent/fees`): the child's account was already the API's (Prompt 17); the screen now also
+  shows credit held and late fees, dates itself by the server's day, and "Download receipt" opens the receipt page
+  with `?print=1` (the browser's print dialog: print, or save as PDF). A fee reminder's bell item links to
+  `/parent/fees?child=<id>`, which selects that child.
+
+Known gaps after Prompt 20: `student.feeStatus` (the pills on student lists and the counter's search) is still the
+mock's; the principal's Money shows the demo's expenses for the demo school only (a real school gets an empty state:
+expenses aren't on School OS); the cheque register has no "cleared" state (clearance has no screen); the reports
+viewer's (`/admin/reports`) own exports are still the mock's toasts; the parent's "Pay now" is Prompt 19's.
 ## Online payment (Prompt 19)
 
 `src/data/fees/online.ts` and the fees cache's `onlineConfig`, `reconciliation` and `gatewaySettings`, on the contract

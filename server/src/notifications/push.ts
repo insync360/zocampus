@@ -41,6 +41,10 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.syllabusNudge': 'syllabus_nudge',
   // Prompt 23: a new message in a parent ↔ teacher thread, to the other side's devices.
   'notice.message': 'message',
+  // Prompt 26: an exam's results are out for the person's child.
+  'notice.results': 'results',
+  // Prompt 20: a fee reminder to the child's guardians.
+  'notice.feeReminder': 'fee_reminder',
   // Prompt 19: an online fee payment received, failed or held for the office, to the student's family.
   'notice.feePaid': 'fee_payment',
   'notice.feePaymentFailed': 'fee_payment',

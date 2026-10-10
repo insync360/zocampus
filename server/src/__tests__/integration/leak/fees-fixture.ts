@@ -157,5 +157,18 @@ export async function loadFeesFixture(app: Database, schoolId: string): Promise<
       now,
     })
     await decideRefund(scope, { refundId: refund.id, decision: 'approved', actor, now })
+    // Prompt 20: a reminder run and one reminder about an instalment (fee_reminder_runs, fee_reminders), written as
+    // sendReminders writes them (a synthetic family has no app and the school no paid channel, so a real send would
+    // rightly remind nobody).
+    const runId = uuidv7()
+    await scope.tx.execute(sql`
+      INSERT INTO fee_reminder_runs (id, school_id, sent_on, paid, batch_id, estimated_paise, created_by_name, created_at)
+      VALUES (${runId}::uuid, ${schoolId}::uuid, '2026-10-02', false, ${uuidv7()}::uuid, 0, 'Leak Fixture',
+              ${now.toISOString()}::timestamptz)`)
+    await scope.tx.execute(sql`
+      INSERT INTO fee_reminders (id, school_id, run_id, account_id, due_key, instalment_id, sent_on, channel)
+      SELECT ${uuidv7()}::uuid, ${schoolId}::uuid, ${runId}::uuid, a.id, i.id::text, i.id, '2026-10-02', 'app'
+        FROM fee_accounts a JOIN instalments i ON i.structure_id = a.structure_id
+       WHERE a.student_id = ${studentId} ORDER BY i.seq LIMIT 1`)
   })
 }

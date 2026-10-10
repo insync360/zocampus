@@ -24,10 +24,12 @@ import { pushMessage } from './threads/notify'
 import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
 import { runLateFeeJob } from './fees/late-fee-job'
+import { dispatchReminders } from './fees/reminders'
 import { createPayments } from './payments'
 import { runReconciliationJob } from './payments/reconcile'
 import { pushNotifications } from './notifications/push'
 import { pushHomework, pushNudges } from './learning/notify'
+import { pushResults } from './exams/publish'
 
 export interface RuntimeOptions {
   config: Config
@@ -175,11 +177,28 @@ export function createRuntime({
         handle: async ({ schoolId, circularId, batchId }) =>
           dispatchResend(circularJobDeps(), schoolId, circularId as string, batchId as string),
       },
+      // Fee reminders (Prompt 20): a run's paid messages and pushes, for the accounts that still owe.
+      {
+        queue: 'fee-reminder-send',
+        handle: async ({ schoolId, runId }) =>
+          dispatchReminders(
+            { db, clock, log, gateway: messaging.gateway, config, recipientKey: messaging.recipientKey },
+            schoolId,
+            runId as string,
+          ),
+      },
       // Messages (Prompt 23): a new message's bell items, pushed to the other side's devices.
       {
         queue: 'message-push',
         handle: async ({ schoolId, messageId }) =>
           pushMessage({ db, clock, gateway: messaging.gateway }, schoolId, messageId as string),
+      },
+      // Results (Prompt 26): "results are out" for a published exam's (or a reissued card's) families.
+      {
+        queue: 'results-push',
+        handle: async ({ schoolId, examId }) => {
+          await pushResults({ db, clock, gateway: messaging.gateway }, schoolId, examId as string)
+        },
       },
       // Online fee payments (Prompt 19): a payment's bell items, pushed to the family's devices.
       {

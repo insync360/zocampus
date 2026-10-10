@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/format'
 import { TODAY_ISO } from '@/mock'
 import { askCopilot, COPILOT_SUGGESTIONS, type CopilotAnswer, type CopilotTable } from '@/mock/copilot'
 import { useDataStore, useSession } from '@/store'
+import { useExamsLoader } from '@/data/exams/loaders'
 import { LANGUAGES, translate, useT } from '@/i18n'
 import { DataTable, SectionCard, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,8 @@ export default function AskAi() {
 }
 
 function AskPage() {
+  // Prompt 26: in a signed-in session the exams list is the API's (the demo school's answers compare its exams).
+  useExamsLoader()
   const t = useT('principal')
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()

@@ -9,10 +9,11 @@ export const TERMS = [
   { name: 'Term 3', months: 'Jan–Mar', start: '2027-01-04', end: '2027-03-31' },
 ] as const
 
-/** CBSE co-scholastic areas on the report card, graded A (outstanding), B (very good) or C (fair). */
-export const CO_SCHOLASTIC_AREAS = ['Work education', 'Art education', 'Health and physical education', 'Discipline'] as const
+// CBSE co-scholastic areas on the report card, graded A (outstanding), B (very good) or C (fair): written once, in
+// shared/report-cards.ts, for the API's report cards too.
+import { CO_SCHOLASTIC_AREAS, CO_SCHOLASTIC_SCALE } from '@shared/report-cards'
 
-export const CO_SCHOLASTIC_SCALE = 'A: Outstanding · B: Very good · C: Fair'
+export { CO_SCHOLASTIC_AREAS, CO_SCHOLASTIC_SCALE }
 
 /** Rahul's grades are fixed for the demo; everyone else's come from a fixed seed. */
 const FIXED: Record<string, string[]> = {

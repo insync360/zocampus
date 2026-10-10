@@ -437,7 +437,8 @@ export const seedDataSchema = z.object({
     .default([]),
   // Exams and marks (Prompt 25). Optional, so older files still load. Each exam with its status (and the day results
   // went out, for a published one) and its papers (section × subject), each paper with its status and the marks entered
-  // (a number, or absent; a student with neither has no mark yet).
+  // (a number, or absent; a student with neither has no mark yet). A submitted paper may name who submitted it and when
+  // (Prompt 26); a published exam's papers are published with it.
   exams: z
     .array(
       z.object({
@@ -453,6 +454,8 @@ export const seedDataSchema = z.object({
             maxMarks: z.number().int().min(1).max(200),
             date: isoDate,
             status: z.enum(PAPER_STATUSES).default('draft'),
+            submittedByKey: key.optional(),
+            submittedAt: istLocal.optional(),
             marks: z
               .array(
                 z.object({
@@ -468,6 +471,17 @@ export const seedDataSchema = z.object({
               .default([]),
           }),
         ),
+      }),
+    )
+    .default([]),
+  // Report cards (Prompt 26). The class teacher's term remark and co-scholastic grades (one per area of
+  // shared/report-cards.ts CO_SCHOLASTIC_AREAS, in order) for a student, used on the card of every seeded exam.
+  reportCardNotes: z
+    .array(
+      z.object({
+        studentKey: key,
+        remark: z.string().max(400),
+        coScholastic: z.array(z.enum(['A', 'B', 'C'])).max(8),
       }),
     )
     .default([]),

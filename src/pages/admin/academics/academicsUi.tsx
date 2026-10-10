@@ -2,12 +2,25 @@ import type { ReactNode } from 'react'
 import type { StatusKey } from '@/lib/design'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { getStaff, learningToday, sectionLabel, type Exam, type ExamStatus, type PaperStatus } from '@/mock'
+import { getStaff, learningToday, sectionLabel, TEACHING, type Exam, type ExamStatus, type PaperStatus } from '@/mock'
+import { cachedExamStaffName } from '@/data/exams/read'
+import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { isApiSource } from '@/data/source'
 import { useSession } from '@/store'
 import { StatusPill } from '@/components/app'
 import PlaceholderPage from '@/pages/PlaceholderPage'
 
-export const teacherName = (id?: string) => (id ? (getStaff(id)?.name ?? id) : 'Not assigned')
+export const teacherName = (id?: string) => (id ? (getStaff(id)?.name ?? cachedExamStaffName(id) ?? id) : 'Not assigned')
+
+/**
+ * Who a paper is whose, for the exam cell. The demo school and a dev-switcher session know who teaches each
+ * class-subject (the mock's map); any other school names whoever submitted the paper, and nobody until someone has.
+ */
+export function paperTeacher(sectionId: string, subjectId: string, submittedBy?: string): { id?: string; name: string } {
+  const known = isApiSource() && useSession.getState().school?.subdomain !== DEMO_SCHOOL ? undefined : TEACHING[sectionId]?.[subjectId]
+  const id = known ?? (submittedBy || undefined)
+  return { id, name: id ? teacherName(id) : 'the teacher' }
+}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 /** A local date as "2026-09-10". Date maths only; the clock is never read. */

@@ -177,6 +177,9 @@ export default {
   'fees.noPaymentsTitle': 'No payments yet',
   'fees.noPaymentsDesc': 'Payments you make appear here with their receipts.',
   'fees.lastUpdated': "Last updated {date}. Receipts are also sent to the parent's registered email.",
+  'fees.creditHeld': 'The school holds {amount} as credit for you. It goes towards the next fee.',
+  'fees.lateFeesIncluded': 'Includes {amount} in late fees.',
+  'fees.updatedOn': 'As the school’s records stand on {date}.',
 
   // Payment modes (PAYMENT_MODE_LABEL in src/lib/fees.ts)
   'mode.upi': 'UPI',

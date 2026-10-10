@@ -1,15 +1,26 @@
-// Request schemas for exams and marks entry (Prompt 25). The contract is shared/exams.ts; these mirror it.
+// Request schemas for exams, marks entry (Prompt 25), moderation, publishing and report cards (Prompt 26). The contracts
+// are shared/exams.ts and shared/report-cards.ts; these mirror them.
 import { z } from 'zod'
 import {
+  MAX_APPROVE_ALL,
   MAX_EXAM_NAME,
   MAX_EXAM_SECTIONS,
   MAX_EXAM_SUBJECTS,
   MAX_EXAM_TERM,
   MAX_MARK_ROWS,
   MAX_MARKS_SHEET_BYTES,
+  MAX_MODERATION_REASON,
   MAX_PAPER_MARKS,
+  MIN_MODERATION_REASON,
 } from '@shared/exams'
 import { isISODate } from '@shared/learning'
+import {
+  CO_SCHOLASTIC_GRADES,
+  MAX_CO_SCHOLASTIC_AREA_NAME,
+  MAX_CO_SCHOLASTIC_AREAS,
+  MAX_REISSUE_STUDENTS,
+  MAX_REPORT_REMARK,
+} from '@shared/report-cards'
 
 const isoDate = z.string().refine(isISODate, 'Use a date as YYYY-MM-DD.')
 
@@ -23,6 +34,12 @@ const markRow = z.strictObject({
   studentId: z.uuid(),
   marks: z.number().finite().nullable(),
   absent: z.boolean(),
+  // The mark as the sender saw it (null: none), when it wants to be refused rather than overwrite anything else.
+  expected: z
+    .strictObject({ marks: z.number().finite().nullable(), absent: z.boolean() })
+    .refine((v) => v.absent !== (v.marks !== null), 'A mark is marks or absent.')
+    .nullable()
+    .optional(),
 })
 
 export const saveMarksBody = z.strictObject({
@@ -57,3 +74,63 @@ export const marksSheetBody = z.strictObject({
     .max(Math.ceil(MAX_MARKS_SHEET_BYTES / 3) * 4 + 4)
     .regex(/^[A-Za-z0-9+/]*={0,2}$/, 'Not base64.'),
 })
+
+// ── Moderation, publishing and report cards (Prompt 26) ─────────────────────────────────────────────────────────────
+
+const reason = z.string().trim().min(MIN_MODERATION_REASON, 'Say why, in a few words.').max(MAX_MODERATION_REASON)
+
+/** A mark as its sender saw it: marks, or absent (never both). */
+const markValue = z
+  .strictObject({ marks: z.number().finite().nullable(), absent: z.boolean() })
+  .refine((v) => v.absent !== (v.marks !== null), 'A mark is marks or absent.')
+
+/** The exam cell's changes to a locked paper: each row over the mark it was made on (null: the student had none). */
+export const moderateBody = z.strictObject({
+  reason,
+  rows: z
+    .array(
+      z.strictObject({
+        studentId: z.uuid(),
+        marks: z.number().finite().nullable(),
+        absent: z.boolean(),
+        expected: markValue.nullable(),
+      }),
+    )
+    .min(1, 'Change at least one mark.')
+    .max(MAX_MARK_ROWS),
+})
+
+export const sendBackBody = z.strictObject({
+  reason: z.string().trim().min(1).max(MAX_MODERATION_REASON).optional(),
+})
+
+export const approveAllBody = z
+  .strictObject({ paperIds: z.array(z.uuid()).min(1, 'Choose at least one paper.').max(MAX_APPROVE_ALL) })
+  .refine((b) => new Set(b.paperIds).size === b.paperIds.length, 'A paper is named twice.')
+
+export const bySection = z.strictObject({ sectionId: z.uuid() })
+export const byExamAndStudent = z.strictObject({ examId: z.uuid(), studentId: z.uuid() })
+
+/** The class teacher's notes for a card: a remark, and co-scholastic grades (each area once). */
+export const reportCardNoteBody = z
+  .strictObject({
+    remark: z.string().trim().max(MAX_REPORT_REMARK).optional(),
+    coScholastic: z
+      .array(
+        z.strictObject({
+          area: z.string().trim().min(1).max(MAX_CO_SCHOLASTIC_AREA_NAME),
+          grade: z.enum(CO_SCHOLASTIC_GRADES),
+        }),
+      )
+      .max(MAX_CO_SCHOLASTIC_AREAS)
+      .optional(),
+  })
+  .refine((b) => b.remark !== undefined || b.coScholastic !== undefined, 'Nothing to save.')
+  .refine(
+    (b) => !b.coScholastic || new Set(b.coScholastic.map((x) => x.area.toLowerCase())).size === b.coScholastic.length,
+    'An area is graded twice.',
+  )
+
+export const reissueBody = z
+  .strictObject({ studentIds: z.array(z.uuid()).min(1).max(MAX_REISSUE_STUDENTS), reason })
+  .refine((b) => new Set(b.studentIds).size === b.studentIds.length, 'A student is named twice.')

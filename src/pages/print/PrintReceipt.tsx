@@ -1,4 +1,5 @@
-import { useParams } from 'react-router-dom'
+import { useEffect } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Scissors } from 'lucide-react'
 import { useT } from '@/i18n'
 import { amountInWords, formatDate, formatINR, formatTime, parseISODate } from '@/lib/format'
@@ -30,6 +31,16 @@ function PrintReceiptPage({ id }: { id: string }) {
   const t = useT('print')
   const payment = getPaymentById(id)
   const party = payment ? receiptParty(payment) : undefined
+  // "Download receipt" (the parent's fees, Prompt 20) opens the page with ?print=1: once the receipt is on the page,
+  // the browser's print dialog opens, where it is printed or saved as a PDF.
+  const [params] = useSearchParams()
+  const ready = Boolean(payment && party)
+  const autoPrint = params.get('print') === '1'
+  useEffect(() => {
+    if (!ready || !autoPrint) return
+    const timer = window.setTimeout(() => window.print(), 400)
+    return () => window.clearTimeout(timer)
+  }, [ready, autoPrint])
 
   if (!payment || !party) return <NothingToPrint description={t('missing.receipt')} />
 

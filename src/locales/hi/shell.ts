@@ -69,6 +69,9 @@ const hi: Translation<typeof en> = {
   'notice.syllabusNudge': 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': '{name} का नया संदेश',
+  // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
+  'notice.results': '{name} के {exam} के परिणाम आ गए हैं',
+  'notice.feeReminder': '{name} की {amount} की स्कूल फ़ीस बकाया है',
   // Prompt 19: an online fee payment (the push text in shared/notifications.ts is the same).
   'notice.feePaid': '{name} के लिए {amount} प्राप्त हुए। रसीद {receipt}',
   'notice.feePaymentFailed': '{name} के लिए {amount} का भुगतान नहीं हो सका। शुल्क में कुछ नहीं जोड़ा गया',

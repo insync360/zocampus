@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { FileText } from 'lucide-react'
 import { CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useT, type TFunction } from '@/i18n'
 import { formatDate, parseISODate } from '@/lib/format'
-import { cbseGrade, gradeVariant } from '@/lib/grades'
 import { getExamResult, getExamsForSection, getSubject, type Exam, type Student } from '@/mock'
+import { gradeOfPct as cbseGrade, gradeVariantOf as gradeVariant } from '@/data/exams/grading'
+import { examAppIdOf } from '@/data/exams/read'
 import { DataTable, EmptyState, SectionCard, StatusPill, type Column } from '@/components/app'
+import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 // Chart colours (validated with the dataviz palette checker, light surface):
@@ -24,10 +28,15 @@ type ResultRow = NonNullable<ReturnType<typeof getExamResult>>['rows'][number]
 export function MarksTab({ child }: { child: Student }) {
   const t = useT('parentLearn')
   const c = useT('common')
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
   const exams = getExamsForSection(child.sectionId)
   const published = exams.filter((e) => e.status === 'published')
   const latestPublished = published[published.length - 1]
-  const [examId, setExamId] = useState(latestPublished?.id ?? exams[0]?.id)
+  // A "results are out" notification opens this tab on its exam (?exam= is the API's id).
+  const linked = params.get('exam')
+  const linkedId = linked ? examAppIdOf(linked) : undefined
+  const [examId, setExamId] = useState((exams.some((e) => e.id === linkedId) ? linkedId : undefined) ?? latestPublished?.id ?? exams[0]?.id)
   const exam = exams.find((e) => e.id === examId)
 
   if (!exam) {
@@ -37,8 +46,11 @@ export function MarksTab({ child }: { child: Student }) {
   const result = exam.status === 'published' ? getExamResult(exam.id, child.id) : undefined
   const absentPapers = result?.rows.filter((r) => r.absent).length ?? 0
   const fullMax = result?.rows.reduce((a, r) => a + r.maxMarks, 0) ?? 0
+  // The class's average is shown where the school's results carry it for this reader (Prompt 26: a family's copy of a
+  // result from the API has the child's marks, grades and rank, and no comparison with the class).
+  const withClass = Boolean(result?.rows.some((r) => r.classAvg != null))
 
-  const columns: Column<ResultRow>[] = [
+  const allColumns: Column<ResultRow>[] = [
     { id: 'subject', header: c('subject'), accessor: (r) => getSubject(r.subjectId)?.name ?? r.subjectId, sortable: true, hideable: false },
     {
       id: 'marks',
@@ -64,7 +76,8 @@ export function MarksTab({ child }: { child: Student }) {
       align: 'center',
       cell: (r) => {
         if (r.marks == null) return <span className="text-ink3">—</span>
-        const g = cbseGrade((r.marks / r.maxMarks) * 100)
+        // The grade as frozen on the report card, where the result carries it.
+        const g = r.grade ?? cbseGrade((r.marks / r.maxMarks) * 100)
         return (
           <StatusPill variant={gradeVariant(g)} size="sm">
             {g}
@@ -93,6 +106,7 @@ export function MarksTab({ child }: { child: Student }) {
       ),
     },
   ]
+  const columns = withClass ? allColumns : allColumns.filter((col) => col.id !== 'classAvg' && col.id !== 'compare')
 
   // Percentage across every published exam, for the chart and its table view.
   const trend = published
@@ -104,6 +118,17 @@ export function MarksTab({ child }: { child: Student }) {
   // End labels go on the outside of the pair, so each stays next to its own line when the two cross.
   const lastPoint = trend[trend.length - 1]
   const childOnTop = !lastPoint || lastPoint.classAvg == null || (lastPoint.child ?? 0) >= lastPoint.classAvg
+  const trendWithClass = trend.some((p) => p.classAvg != null)
+  const rankCell = result?.rank ? (
+    <span className="font-semibold text-ink">
+      {/* "of N" is the students ranked (marks in every paper), never passed off as the class size. */}
+      {result.classSize != null
+        ? t('marks.rankRanked', { rank: result.rank, of: result.rankOf, size: result.classSize })
+        : t('marks.rankOfRanked', { rank: result.rank, of: result.rankOf })}
+    </span>
+  ) : (
+    <span className="text-xs font-medium text-ink3">{absentPapers ? t('marks.rankUnavailableAbsent', { count: absentPapers }) : t('marks.rankUnavailable')}</span>
+  )
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -125,6 +150,12 @@ export function MarksTab({ child }: { child: Student }) {
             {exam.status === 'published' ? t('marks.published') : t('marks.notPublished')}
           </StatusPill>
           <span className="text-sm text-ink3">{dateRange(exam, t)}</span>
+          {result && (
+            <Button variant="outline" className="ml-auto bg-paper" onClick={() => navigate(`/print/report-card/${child.id}/${exam.id}`)}>
+              <FileText />
+              {t('marks.reportCard')}
+            </Button>
+          )}
         </div>
 
         {!result ? (
@@ -150,6 +181,8 @@ export function MarksTab({ child }: { child: Student }) {
                     {result.total}
                     <span className="font-medium text-ink3">/{result.totalMax}</span>
                     {result.pct != null && <span className="ml-2 font-medium text-ink2">{round1(result.pct)}%</span>}
+                    {/* Without the class columns the rank sits under the total. */}
+                    {!withClass && <span className="mt-0.5 block">{rankCell}</span>}
                   </span>
                 ),
                 grade:
@@ -165,16 +198,10 @@ export function MarksTab({ child }: { child: Student }) {
                       <span className="text-ink3">/{fullMax}</span>
                     </span>
                   ) : undefined,
-                compare: result.rank ? (
-                  <span className="font-semibold text-ink">{t('marks.rank', { rank: result.rank, of: result.rankOf })}</span>
-                ) : (
-                  <span className="text-xs font-medium text-ink3">
-                    {absentPapers ? t('marks.rankUnavailableAbsent', { count: absentPapers }) : t('marks.rankUnavailable')}
-                  </span>
-                ),
+                compare: rankCell,
               }}
             />
-            <Legend name={child.firstName} />
+            {withClass && <Legend name={child.firstName} />}
           </>
         )}
       </div>
@@ -184,7 +211,7 @@ export function MarksTab({ child }: { child: Student }) {
           <EmptyState compact module="aca" title={t('marks.progress.empty.title')} description={t('marks.progress.empty.description')} />
         ) : (
           <div className="p-5">
-            <Legend name={child.firstName} line />
+            {trendWithClass && <Legend name={child.firstName} line />}
             <div className="mt-3 h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trend} margin={{ top: 20, right: 24, bottom: 4, left: 0 }}>
@@ -207,6 +234,7 @@ export function MarksTab({ child }: { child: Student }) {
                     tick={{ fill: 'var(--color-ink3)', fontSize: 12 }}
                   />
                   <Tooltip cursor={{ stroke: 'var(--color-ink3)', strokeWidth: 1 }} content={(p) => <ChartTooltip {...p} name={child.firstName} />} />
+                  {trendWithClass && (
                   <Line
                     dataKey="classAvg"
                     name={t('marks.classAverage')}
@@ -220,6 +248,7 @@ export function MarksTab({ child }: { child: Student }) {
                   >
                     <LabelList dataKey="classAvg" content={(props) => <EndLabel {...props} last={trend.length - 1} below={childOnTop} />} />
                   </Line>
+                  )}
                   <Line
                     dataKey="child"
                     name={child.firstName}
@@ -247,9 +276,11 @@ export function MarksTab({ child }: { child: Student }) {
                   <th scope="col" className="py-1.5 text-right font-semibold">
                     {child.firstName}
                   </th>
-                  <th scope="col" className="py-1.5 text-right font-semibold">
-                    {c('class')}
-                  </th>
+                  {trendWithClass && (
+                    <th scope="col" className="py-1.5 text-right font-semibold">
+                      {c('class')}
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -257,7 +288,7 @@ export function MarksTab({ child }: { child: Student }) {
                   <tr key={p.name} className="border-t border-line">
                     <td className="py-1.5 text-ink2">{p.name}</td>
                     <td className="py-1.5 text-right font-semibold text-ink tabular-nums">{p.child}%</td>
-                    <td className="py-1.5 text-right text-ink2 tabular-nums">{p.classAvg == null ? '—' : `${p.classAvg}%`}</td>
+                    {trendWithClass && <td className="py-1.5 text-right text-ink2 tabular-nums">{p.classAvg == null ? '—' : `${p.classAvg}%`}</td>}
                   </tr>
                 ))}
               </tbody>

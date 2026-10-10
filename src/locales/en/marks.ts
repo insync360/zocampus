@@ -47,6 +47,13 @@ export default {
   'lock.theExamCell': 'the exam cell',
   'lock.theTeacher': 'the teacher',
   'lock.thePrincipal': 'the principal',
+  // Prompt 26: what the exam cell or the principal did with the paper: sent it back, or changed marks on it.
+  'sentBack.note': 'Sent back by {name}, {when}. Change the marks that need it and submit again.',
+  'sentBack.reason': 'Reason: {reason}',
+  'moderated.title': { one: 'The exam cell changed {count} mark on this paper', other: 'The exam cell changed {count} marks on this paper' },
+  'moderated.row': 'Roll {roll} · {name}: {from} → {to}',
+  'moderated.noMark': 'no mark',
+  'moderated.afterPublishing': 'corrected after publishing',
 
   // Summary strip
   'summary.aria': 'Marks summary',

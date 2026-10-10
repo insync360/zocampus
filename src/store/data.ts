@@ -8,6 +8,7 @@ import { useThreadsCache } from './threadsCache'
 import { useTimetableCache } from './timetableCache'
 import { useFeesCache } from './feesCache'
 import { useExamsCache } from './examsCache'
+import { useResultsCache } from './resultsCache'
 import { useHrCache } from './hrCache'
 import type {
   Announcement,
@@ -1530,6 +1531,8 @@ export function useLiveData() {
   useFeesCache()
   // Prompt 25: exams, papers and marks from the API.
   useExamsCache()
+  // Prompt 26: results, report cards and the analysis from the API.
+  useResultsCache()
   // Prompt 28: staff leave, HR's holidays and claims from the API.
   useHrCache()
   return useDataStore()

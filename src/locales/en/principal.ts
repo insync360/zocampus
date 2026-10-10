@@ -74,6 +74,10 @@ export default {
   'waiting.marksPublished': 'Marks published',
   'waiting.marksPublishedDesc': '{exam} · parents can see the results',
   'waiting.sentBackToTeachers': 'Sent back to teachers',
+  // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
+  'waiting.failed': "That didn't go through",
+  'waiting.publishConfirm.title': 'Publish {exam} results?',
+  'waiting.publishConfirm.desc': 'Parents see the marks in their app, report cards are frozen as they are now, and no teacher can change a mark afterwards. This can’t be undone.',
 
   // Send circular panel
   'circular.title': 'Send circular',
@@ -248,6 +252,19 @@ export default {
   'money.queue': 'Queue reminders',
   'money.queued': 'Reminders queued',
   'money.queuedDesc': "{count} parents · WhatsApp, with SMS where a parent doesn't use it",
+  'fees.notShown': 'Not shown for your role',
+  'fees.notShownDesc': 'The school has switched fee dues off for your role. Ask the office to change it in Settings.',
+  'money.expenses.notYet': 'Expenses are not on School OS yet',
+  'money.expenses.notYetDesc': 'This month’s expenses will show here once they are recorded on School OS.',
+  'money.dialog.descApi': '{count} students · {inApp} in the app · {paid} by WhatsApp or SMS · ≈ {cost}',
+  'money.dialog.working': 'Working out who will be reminded and the cost…',
+  'money.dialog.bodyApi': 'Every family with fees past the due date gets the reminder in the app, with a push. Where the school has WhatsApp or SMS switched on, each family also gets one message. Families already reminded today are left out.',
+  'money.reminded': 'Reminders sent',
+  'money.remindedDesc': { one: '{count} student’s family reminded', other: '{count} students’ families reminded' },
+  'money.remindNone': 'No reminders sent',
+  'money.remindNoneDesc': 'These families were already reminded today, or nothing is overdue any more.',
+  'money.remindFailed': 'Couldn’t send the reminders',
+  'money.unreachable': { one: '{count} family cannot be reached: no guardian has the app, and WhatsApp and SMS are off. It is not marked as reminded.', other: '{count} families cannot be reached: no guardian has the app, and WhatsApp and SMS are off. They are not marked as reminded.' },
 
   // Ask AI
   'ask.chatLabel': 'Ask AI chat',

@@ -67,7 +67,20 @@ import {
   plansLoaded,
 } from '@/data/learning/read'
 import { BEHIND_GAP, isStale, syllabusProgress, weekStartOf } from '@shared/learning'
-import { paperStage } from '@shared/exams'
+import { isApprovedPaper, paperStage } from '@shared/exams'
+import {
+  cachedAnalysis,
+  cachedCard,
+  cachedScores,
+  cachedSectionCards,
+  cachedStudentResults,
+  examOfCard,
+  reportCardViewOf,
+  resultViewOf,
+  studentOfCard,
+  type ExamResultView,
+  type ReportCardView,
+} from '@/data/exams/results-read'
 import {
   cachedExam,
   cachedExamMeta,
@@ -77,9 +90,8 @@ import {
   cachedPaper,
   cachedPaperMarks,
   cachedPapersOf,
-  examsLoaded,
 } from '@/data/exams/read'
-import type { PaperEntry } from '@/store/examsCache'
+import type { ModerationEntry, PaperEntry } from '@/store/examsCache'
 import {
   cachedAway,
   cachedBalancesOf,
@@ -239,6 +251,24 @@ import {
   cachedConcessionRules,
   concessionsLoaded,
 } from '@/data/fees/concessions'
+import {
+  cachedFeeFiguresState,
+  type FeeFiguresState,
+  cachedCheques,
+  cachedCollectionByClass,
+  cachedCollectionByHead,
+  cachedCollectionByMode,
+  cachedCollectionSeries,
+  cachedDailyCollections,
+  cachedDefaulters,
+  cachedOutstandingByClass,
+  cachedSchoolFeeStats,
+  chequesLoaded,
+  collectionsLoaded,
+  defaultersLoaded,
+  feeSummaryLoaded,
+  outstandingLoaded,
+} from '@/data/fees/reports-read'
 import type { LineItem as FeeLineItem, OneTimeFee } from './types'
 import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
@@ -312,25 +342,24 @@ const api = isApiSource
 const demoFallback = () => useSession.getState().school?.subdomain === DEMO_SCHOOL
 
 /**
- * Exams (Prompt 25): the exams cache once the list has loaded in an API session; before that the mock for the demo
- * school only, and nothing for any other school.
+ * Exams (Prompts 25 and 26): in an API session exams, marks and results come from the API only, for the demo school
+ * too (its exams are seeded and its screens load them); a session that hasn't loaded them has none, never the mock's.
  */
-const examsFromApi = () => api() && (examsLoaded() || !demoFallback())
-/** An exam by id: the cache's in an API session (falling back to the mock for the demo school), else the mock's. */
-const findExam = (examId: string): Exam | undefined => {
-  if (api()) {
-    const cached = cachedExam(examId)
-    if (cached || !demoFallback()) return cached
-  }
-  return live().exams.find((e) => e.id === examId)
+const examsFromApi = () => api()
+/** An exam by id: the cache's in an API session, else the mock's. */
+const findExam = (examId: string): Exam | undefined => (api() ? cachedExam(examId) : live().exams.find((e) => e.id === examId))
+/** An exam by id (a published exam named only by a student's results included). */
+export const getExam = findExam
+/**
+ * A paper's submission as the teacher's screen shows it: submitted and waiting, or approved (by the exam cell or the
+ * principal) once someone has. A draft (never submitted, or sent back) has none.
+ */
+const submissionOf = (p: PaperEntry): MarkSubmission | undefined => {
+  const base = { examId: p.examId, sectionId: p.sectionId, subjectId: p.subjectId, by: p.submittedBy ?? '', at: p.submittedAt ?? '' }
+  if (p.status === 'submitted') return base
+  if (!isApprovedPaper(p.status)) return undefined
+  return { ...base, status: 'approved', ...(p.decidedBy ? { decidedBy: p.decidedBy } : {}), ...(p.decidedByRole ? { decidedByRole: p.decidedByRole } : {}) }
 }
-/** A paper's submission as the teacher's screen shows it (submitted, or approved once Prompt 26 moderates it). */
-const submissionOf = (p: PaperEntry): MarkSubmission | undefined =>
-  p.status === 'submitted'
-    ? { examId: p.examId, sectionId: p.sectionId, subjectId: p.subjectId, by: p.submittedBy ?? '', at: p.submittedAt ?? '' }
-    : p.status === 'moderated' || p.status === 'approved'
-      ? { examId: p.examId, sectionId: p.sectionId, subjectId: p.subjectId, by: p.submittedBy ?? '', at: p.submittedAt ?? '', status: 'approved' }
-      : undefined
 
 /**
  * The timetable the selectors read (Prompt 12): the mock store in a dev-switcher session; in an API session the
@@ -572,8 +601,8 @@ export function getMarks(examId: string, sectionId: string, subjectId: string): 
     }))
   }
   const roster = getStudentsBySection(sectionId)
-  // A real school never reads the demo's marks: a paper not loaded yet is blank.
-  if (api() && !demoFallback()) {
+  // An API session never reads the mock's marks (the demo school's are seeded): a paper not loaded yet is blank.
+  if (api()) {
     return roster.map((student) => ({ examId, studentId: student.id, subjectId, marks: null, absent: false, student }))
   }
   const byStudent = new Map(
@@ -606,8 +635,14 @@ export interface PendingApproval {
 
 /** What is waiting for the principal: pending leave requests and exams in moderation. */
 export function getPendingApprovals(): PendingApproval[] {
-  const { exams } = live()
   const leaveRequests = staffLeave()
+  // Prompt 26: in an API session an exam waits for publishing once every one of its papers is approved.
+  const exams = api()
+    ? cachedExams().filter((e) => {
+        const papers = cachedPapersOf(e.id)
+        return e.status === 'moderation' && papers.length > 0 && papers.every((p) => isApprovedPaper(p.status))
+      })
+    : live().exams.filter((e) => e.status === 'moderation')
   const leaves: PendingApproval[] = leaveRequests
     .filter((l) => l.status === 'pending')
     .map((l) => {
@@ -623,7 +658,6 @@ export function getPendingApprovals(): PendingApproval[] {
       }
     })
   const moderation: PendingApproval[] = exams
-    .filter((e) => e.status === 'moderation')
     .map((e) => ({ id: `appr-${e.id}`, kind: 'marks', title: `${e.name}: publish marks`, detail: `${e.sectionIds.length} sections`, requestedBy: 'Exam cell', date: TODAY_ISO, refId: e.id }))
   return [...leaves, ...moderation]
 }
@@ -666,6 +700,8 @@ export interface NotificationItem {
     | 'notice.message'
     | 'notice.homework'
     | 'notice.syllabusNudge'
+    | 'notice.results'
+    | 'notice.feeReminder'
     | 'notice.feePaid'
     | 'notice.feePaymentFailed'
     | 'notice.feePaymentHeld'
@@ -877,6 +913,15 @@ export function getCircularTranslation(a: Announcement, lang: 'hi' | 'kn', stude
 
 /** The student's marks in the most recent published exam for their section. */
 export function getLatestExamMarks(studentId: string) {
+  // Prompt 26: the latest published result from the API (the frozen card), once the student's results have loaded.
+  if (api()) {
+    const latest = cachedStudentResults(studentId)?.results.at(-1)
+    if (!latest) return undefined
+    return {
+      exam: examOfCard(latest.card, latest.examId),
+      rows: latest.card.subjects.map((s) => ({ subjectId: s.subjectId, maxMarks: s.maxMarks, marks: s.marks, absent: s.absent })),
+    }
+  }
   const s = getStudent(studentId)
   if (!s) return undefined
   const lastDate = (e: Exam) => e.subjects.reduce((d, x) => (x.date > d ? x.date : d), '')
@@ -936,7 +981,13 @@ export function getExamsForSection(sectionId: string): Exam[] {
 }
 
 /** One student's result in an exam: per-subject marks with the class average, totals, and rank among classmates with every paper marked. */
-export function getExamResult(examId: string, studentId: string) {
+export function getExamResult(examId: string, studentId: string): ExamResultView | undefined {
+  // Prompt 26: the frozen report card from the API. Only a published result is ever there for a family; the class
+  // average is there only for staff (a family's copy leaves it out).
+  if (api()) {
+    const found = cachedCard(studentId, examId)
+    return found ? resultViewOf(found.card, examOfCard(found.card, examId)) : undefined
+  }
   const s = getStudent(studentId)
   const exam = live().exams.find((e) => e.id === examId)
   if (!s || !exam) return undefined
@@ -977,6 +1028,7 @@ export function getExamResult(examId: string, studentId: string) {
     /** Only when every paper is marked. */
     rank: complete ? 1 + totals.filter((t) => t > total).length : undefined,
     rankOf: totals.length,
+    classSize: roster.length,
     classAvgTotal,
     classAvgPct: classAvgTotal != null && fullMax ? (classAvgTotal / fullMax) * 100 : null,
   }
@@ -1341,10 +1393,7 @@ export function getSyllabusTrend(plan: SyllabusPlan, todayISO: string = learning
 // ── Marks entry (Prompt 12) ──
 /** When a published exam's results went out to parents. */
 export function getExamPublishedOn(examId: string): string | undefined {
-  if (api()) {
-    const meta = cachedExamMeta(examId)
-    if (meta || !demoFallback()) return meta?.publishedOn ?? undefined
-  }
+  if (api()) return cachedExamMeta(examId)?.publishedOn ?? undefined
   return live().examPublications[examId] ?? examPublishedOn[examId]
 }
 
@@ -1353,9 +1402,20 @@ export function getMarkSubmission(examId: string, sectionId: string, subjectId: 
   // Prompt 25: the paper's own status from the API (a teacher's submit locks it).
   if (api()) {
     const paper = cachedPaper(examId, sectionId, subjectId)
-    if (paper || !demoFallback()) return paper ? submissionOf(paper) : undefined
+    return paper ? submissionOf(paper) : undefined
   }
   return live().markSubmissions.find((m) => m.examId === examId && m.sectionId === sectionId && m.subjectId === subjectId)
+}
+
+/** What the exam cell or the principal last said about a paper the teacher has again: who sent it back, when and why. */
+export function getPaperSentBack(examId: string, sectionId: string, subjectId: string): { by?: string; at?: string; reason?: string } | undefined {
+  const paper = api() ? cachedPaper(examId, sectionId, subjectId) : undefined
+  return paper?.sentBackAt ? { by: paper.sentBackBy, at: paper.sentBackAt, reason: paper.sentBackReason } : undefined
+}
+
+/** The exam cell's changes to a loaded paper's marks outside marks entry (moderation edits and corrections), oldest first. */
+export function getMarkModerations(examId: string, sectionId: string, subjectId: string): ModerationEntry[] {
+  return api() ? (cachedPaperMarks(examId, sectionId, subjectId)?.moderations ?? []) : []
 }
 
 /** A mock Excel upload for the class: a row per student with two deliberate errors (marks above the maximum, an unknown roll). */
@@ -1490,9 +1550,17 @@ export type PrincipalQueueItem =
  * same list the rest of the app uses. Submitted reimbursement claims and teachers' marks submissions are added on top.
  */
 export function getPrincipalQueue(): PrincipalQueueItem[] {
-  const { markSubmissions } = live()
   const leaveRequests = staffLeave()
   const claims = staffClaims()
+  // Prompt 26: in an API session the papers waiting for approval are the API's (submitted, not yet approved).
+  const markSubmissions: MarkSubmission[] = api()
+    ? cachedExams()
+        .filter((e) => e.status === 'marks_entry' || e.status === 'moderation')
+        .flatMap((e) => cachedPapersOf(e.id))
+        .filter((p) => p.status === 'submitted')
+        .sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
+        .flatMap((p) => submissionOf(p) ?? [])
+    : live().markSubmissions
   const approvals = getPendingApprovals()
   const leaves = approvals
     .filter((a) => a.kind === 'leave')
@@ -1523,7 +1591,7 @@ export function getAllExams(): Exam[] {
 /** Marks entry progress: papers (class × subject) where every student has marks or is marked absent. */
 export function getExamProgress(examId: string) {
   // Prompt 25: the API's papers carry their entered and total counts.
-  if (api() && cachedExam(examId)) {
+  if (api()) {
     const papers = cachedPapersOf(examId)
     return { done: papers.filter((p) => p.total > 0 && p.entered === p.total).length, total: papers.length }
   }
@@ -1549,7 +1617,17 @@ export interface ExamClassResult {
 }
 
 /** An exam across the sample classes: each class's average and top three, and each subject's average (both 0–100). */
-export function getExamAnalytics(examId: string) {
+export function getExamAnalytics(examId: string): { exam: Exam; byClass: ExamClassResult[]; bySubject: { subjectId: string; avgPct: number | null }[] } | undefined {
+  // Prompt 26: a published exam's analysis from the API (its frozen report cards), once loaded.
+  if (api()) {
+    const cached = cachedExam(examId)
+    const analysis = cachedAnalysis(examId)
+    if (!cached || !analysis) return undefined
+    // The exam's own order of classes and subjects, as the mock's.
+    const byClass = cached.sectionIds.flatMap((id) => analysis.byClass.find((c) => c.sectionId === id) ?? [])
+    const bySubject = cached.subjects.flatMap((s) => analysis.bySubject.find((x) => x.subjectId === s.subjectId) ?? [])
+    return { exam: cached, byClass, bySubject }
+  }
   const exam = live().exams.find((e) => e.id === examId)
   if (!exam) return undefined
   const examMarks = live().marks.filter((m) => m.examId === examId)
@@ -1620,10 +1698,12 @@ export function getAllLeaveRequests(): LeaveRequest[] {
  * Mid-term shows 17 of 24, like getExamProgress); a draft when some marks are in; otherwise not started.
  */
 export function getPaperStatus(examId: string, sectionId: string, subjectId: string): PaperCell {
-  // Prompt 25: a paper from the API, by the shared rule (shared/exams.ts paperStage).
-  const paper = api() ? cachedPaper(examId, sectionId, subjectId) : undefined
-  const cachedExamOf = paper ? cachedExam(examId) : undefined
-  if (paper && cachedExamOf) {
+  // Prompt 25: a paper from the API, by the shared rule (shared/exams.ts paperStage). An API session never falls back
+  // to the mock: a paper the list didn't name hasn't started.
+  if (api()) {
+    const paper = cachedPaper(examId, sectionId, subjectId)
+    const cachedExamOf = cachedExam(examId)
+    if (!paper || !cachedExamOf) return { examId, sectionId, subjectId, status: 'not_started', entered: 0, total: 0 }
     const status = paperStage(cachedExamOf.status, paper.status, paper.entered, paper.total)
     return { examId, sectionId, subjectId, status, entered: paper.entered, total: paper.total, submission: submissionOf(paper) }
   }
@@ -1670,6 +1750,10 @@ export interface ExamScore {
 
 /** Each student's overall result in an exam, across every class in it, in class and roll order. */
 export function getExamScores(examId: string): ExamScore[] {
+  // Prompt 26: from the API's analysis of the exam's frozen report cards.
+  if (api()) {
+    return (cachedScores(examId) ?? []).map((s) => ({ studentId: s.studentId, name: s.name, sectionId: s.sectionId, rollNo: s.rollNo, total: s.total, max: s.max, pct: s.pct, complete: s.complete }))
+  }
   const exam = live().exams.find((e) => e.id === examId)
   if (!exam) return []
   const byKey = new Map(live().marks.filter((m) => m.examId === examId).map((m) => [`${m.studentId}|${m.subjectId}`, m]))
@@ -1700,7 +1784,12 @@ export function getPreviousPublishedExam(examId: string): Exam | undefined {
  * teacher and principal, attendance so far this year (daily view), co-scholastic grades and the class teacher's
  * term remark (termRemarks; the monthly reports keep their "this month" remarks).
  */
-export function getReportCard(studentId: string, examId: string) {
+export function getReportCard(studentId: string, examId: string): ReportCardView | undefined {
+  // Prompt 26: the frozen card from the API (or, before publishing, the exam cell's preview), as it was issued.
+  if (api()) {
+    const found = cachedCard(studentId, examId)
+    return found ? reportCardViewOf(found.card, examOfCard(found.card, examId), found.published) : undefined
+  }
   const student = getStudent(studentId)
   const result = getExamResult(examId, studentId)
   if (!student || !result) return undefined
@@ -1721,6 +1810,15 @@ export function getReportCard(studentId: string, examId: string) {
     remark: termRemarks[studentId] ?? `${student.firstName} has made steady progress this term.`,
     published: result.exam.status === 'published',
   }
+}
+
+/**
+ * The students a class's report cards are for, in roll order: in an API session the students of the loaded cards (the
+ * class as the exam froze it, or as the preview sees it now); in a mock session the class.
+ */
+export function getReportCardRoster(examId: string, sectionId: string): Student[] {
+  if (api()) return (cachedSectionCards(examId, sectionId)?.cards ?? []).map(studentOfCard)
+  return getStudentsBySection(sectionId)
 }
 
 // ── Console Communication (Prompt 23) ──
@@ -2465,6 +2563,9 @@ function sessionPayments(): Payment[] {
  * payment or concession cleared; the collection rate is worked out against the same fees billed so far.
  */
 export function getSchoolFeeStats(): SchoolStats['fees'] {
+  // Prompt 20: in an API session the figures are the server's, worked out from the ledger on its own day. The demo
+  // school falls back to the mock until they load; any other school shows nothing until then.
+  if (api() && (feeSummaryLoaded() || !demoFallback())) return cachedSchoolFeeStats() ?? NO_FEE_STATS
   const base = consoleStats.fees
   const session = sessionPayments()
   const month = TODAY_ISO.slice(0, 7)
@@ -2493,8 +2594,23 @@ export function getSchoolFeeStats(): SchoolStats['fees'] {
   }
 }
 
+/**
+ * Whether the whole-school fee figures may be shown as numbers (Prompt 20). A dev-switcher session, and the demo
+ * school until the API answers, show the mock's ('ready'). In an API session: 'ready', 'no-dues' (collections only),
+ * 'hidden' (this role may not read them) or 'loading'. Screens show "—" for a figure that isn't known.
+ */
+export function getFeeFiguresState(): FeeFiguresState {
+  if (!api()) return 'ready'
+  if (!feeSummaryLoaded() && demoFallback()) return 'ready'
+  return cachedFeeFiguresState()
+}
+export type { FeeFiguresState }
+
+const NO_FEE_STATS: SchoolStats['fees'] = { collectedToday: 0, collectedThisMonth: 0, outstanding: 0, outstandingStudents: 0, collectionRate: 1 }
+
 /** The whole-school daily collections (feeCollections) with this session's payments added on their dates. */
 function dailyCollections(): DailyCollection[] {
+  if (api() && (feeSummaryLoaded() || !demoFallback())) return cachedDailyCollections() ?? []
   const extra = new Map<string, number>()
   for (const p of sessionPayments()) extra.set(p.date, (extra.get(p.date) ?? 0) + p.amount)
   return extra.size ? feeCollections.map((d) => ({ ...d, amount: d.amount + (extra.get(d.date) ?? 0) })) : feeCollections
@@ -2959,7 +3075,15 @@ export function getDayClosings() {
 
 export interface FeeDefaulter {
   student: Student
-  account: FeeAccount
+  /** The mock's account; an API session's row carries its figures instead (Prompt 20). */
+  account?: FeeAccount
+  /** API sessions: the student's class as the server names it ("10-A"), and the API's id of that section. */
+  classLabel?: string
+  apiSectionId?: string
+  /** API sessions: the API's id of the student (what a reminder names), whether or not this role's people list holds them. */
+  apiStudentId?: string
+  /** API sessions: false when a reminder could reach nobody in the family now (no app, and no WhatsApp or SMS). */
+  reachable?: boolean
   /** Past its due date and still unpaid. */
   overdue: number
   /** Everything still due, including instalments not yet due. */
@@ -2973,6 +3097,44 @@ export interface FeeDefaulter {
 
 /** Students with an instalment past its due date, longest overdue first. */
 export function getFeeDefaulters(): FeeDefaulter[] {
+  // Prompt 20: the server's list, read from the ledger on its own day (longest overdue first). The demo school falls
+  // back to the mock until it loads; any other school sees only the API's.
+  if (api() && (defaultersLoaded() || !demoFallback())) {
+    return (cachedDefaulters() ?? []).map((d) => {
+      const [firstName = '', ...rest] = d.api.student.name.split(' ')
+      return {
+        student: getStudent(d.studentId) ?? {
+          // A student this role's list doesn't hold (the principal's): as the server names them.
+          id: d.studentId,
+          admissionNo: d.api.student.admissionNo,
+          firstName,
+          lastName: rest.join(' '),
+          sectionId: '',
+          rollNo: d.api.student.rollNo ?? 0,
+          dob: '',
+          gender: 'M',
+          house: '',
+          guardianIds: [],
+          siblingIds: [],
+          apaarId: '',
+          attendancePct: 0,
+          feeStatus: 'overdue',
+        },
+        classLabel: d.classLabel,
+        apiSectionId: d.api.sectionId ?? undefined,
+        apiStudentId: d.api.student.id,
+        reachable: d.api.reachable,
+        overdue: d.overdue,
+        due: d.due,
+        since: d.since,
+        daysOverdue: d.daysOverdue,
+        guardian: d.api.guardianName
+          ? { id: '', name: d.api.guardianName, relation: 'guardian', phone: d.api.guardianPhone ?? '', language: 'en', hasWhatsApp: true }
+          : undefined,
+        lastReminder: d.api.lastReminder ? { studentId: d.studentId, sentOn: d.api.lastReminder.sentOn, channel: d.api.lastReminder.channel } : undefined,
+      }
+    })
+  }
   const { students, feeAccounts, feeReminders } = live()
   const today = parseISODate(TODAY_ISO).getTime()
   return students
@@ -3107,6 +3269,8 @@ export function getConcessionRegister(): ConcessionRegisterRow[] {
 
 /** Cheques and DDs, latest first. */
 export function getCheques(): ChequeEntry[] {
+  // Prompt 20: the API's register (cheque and DD receipts), newest first.
+  if (api() && (chequesLoaded() || !demoFallback())) return cachedCheques() ?? []
   return [...live().cheques].sort((a, b) => b.receivedOn.localeCompare(a.receivedOn) || b.id.localeCompare(a.id))
 }
 
@@ -3116,6 +3280,7 @@ export function getCheques(): ChequeEntry[] {
  * month carries `startsOn`; the current month carries `toDate`.
  */
 export function getCollectionSeries(by: 'day' | 'month'): { key: string; amount: number; startsOn?: string; toDate?: boolean }[] {
+  if (api() && (feeSummaryLoaded() || !demoFallback())) return cachedCollectionSeries(by) ?? []
   const all = dailyCollections()
   if (by === 'day') return all.slice(-30).map((d) => ({ key: d.date, amount: d.amount }))
   const first = all[0]?.date ?? TODAY_ISO
@@ -3130,6 +3295,7 @@ export function getCollectionSeries(by: 'day' | 'month'): { key: string; amount:
 
 /** Collections split across fee heads in proportion to each student's heads, largest first. */
 export function getCollectionByHead(): { name: string; amount: number }[] {
+  if (api() && (collectionsLoaded() || !demoFallback())) return cachedCollectionByHead() ?? []
   const accounts = new Map(live().feeAccounts.map((a) => [a.studentId, a]))
   const byHead = new Map<string, number>()
   for (const p of successfulPayments()) {
@@ -3140,8 +3306,15 @@ export function getCollectionByHead(): { name: string; amount: number }[] {
   return [...byHead].map(([name, amount]) => ({ name, amount: Math.round(amount) })).sort((a, b) => b.amount - a.amount)
 }
 
-/** Collections per section. */
-export function getCollectionByClass(): { sectionId: string; amount: number; count: number }[] {
+/** Collections by payment mode (Fees → Reports), cash first; modes that took nothing are left out by the screen. */
+export function getCollectionByMode(): { mode: PaymentMode; count: number; amount: number }[] {
+  if (api() && (collectionsLoaded() || !demoFallback())) return cachedCollectionByMode() ?? []
+  return totalsByMode(successfulPayments())
+}
+
+/** Collections per section. An API session's rows carry the section's label (the API's sections). */
+export function getCollectionByClass(): { sectionId: string; amount: number; count: number; label?: string }[] {
+  if (api() && (collectionsLoaded() || !demoFallback())) return cachedCollectionByClass() ?? []
   const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
   const all = successfulPayments()
   return sections.map((sec) => {
@@ -3151,7 +3324,8 @@ export function getCollectionByClass(): { sectionId: string; amount: number; cou
 }
 
 /** Still due per section, the overdue part, and how many students owe anything. */
-export function getOutstandingByClass(): { sectionId: string; due: number; overdue: number; students: number }[] {
+export function getOutstandingByClass(): { sectionId: string; due: number; overdue: number; students: number; label?: string }[] {
+  if (api() && (outstandingLoaded() || !demoFallback())) return cachedOutstandingByClass() ?? []
   const sectionOf = new Map(live().students.map((s) => [s.id, s.sectionId]))
   const accounts = live().feeAccounts
   return sections.map((sec) => {

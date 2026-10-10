@@ -3,6 +3,7 @@ import { getConcessionRequests, getDayClosing, getFeeDefaulters, school, TODAY }
 import { useLiveData } from '@/store'
 import { useCounterDayStatus } from '@/data/fees/counter-loaders'
 import { useConcessionsStatus } from '@/data/fees/concessions'
+import { useDefaultersStatus } from '@/data/fees/reports'
 import { PageHeader, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, useTabParam } from '@/components/app'
 import { CounterTab } from './CounterTab'
 import { StructureTab } from './StructureTab'
@@ -23,6 +24,8 @@ export default function AdminFees() {
   useCounterDayStatus()
   // Prompt 18: the Concessions tab's pending count.
   useConcessionsStatus()
+  // Prompt 20: the Defaulters tab's count, from the server's list.
+  useDefaultersStatus()
   const [param, setTab] = useTabParam('counter')
   const tab = TABS.includes(param) ? param : 'counter'
   const closing = getDayClosing()

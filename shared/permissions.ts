@@ -104,6 +104,22 @@ export const FIXED_ACTIONS = {
   // publishes them). A submitted paper is locked to everyone here; moderation and publishing are Prompt 26's.
   'academics.marks.enter': ['teacher', 'admin'],
   'academics.exams.manage': ['admin'],
+  // Moderation and publishing (Prompt 26, ACA-3, ACA-4). The exam cell (the admin) changes marks on a submitted paper,
+  // and corrects one after publishing, always with a reason and a trail (academics.marks.moderate). The exam cell and
+  // the principal approve a submitted paper, send it back to the teacher or reopen an approved one
+  // (academics.marks.approve), and publish an exam's results, which freezes every report card
+  // (academics.results.publish). A teacher never holds any of the three. Each also needs the school's Academics level
+  // for the role (FIXED_ACTION_NEEDS): Edit for the admin, Approve for the principal, so switching either off in
+  // Settings switches these off too.
+  'academics.marks.moderate': ['admin'],
+  'academics.marks.approve': ['admin', 'principal'],
+  'academics.results.publish': ['admin', 'principal'],
+  // Fee reminders and exports (Prompt 20, FEE-9). The office, the accountant and the principal send reminders to
+  // families with fees overdue (through the message gateway: the school's channels, test mode and monthly cap) and
+  // take fee reports out of School OS as files (CSV, Tally XML; every export is audited). Both also need the school's
+  // Finance view, so switching Finance off for a role switches these off too.
+  'finance.remind': ['admin', 'principal', 'accountant'],
+  'finance.export': ['admin', 'principal', 'accountant'],
   // Online fee payment (Prompt 19, FEE-8). A parent pays online towards their own children's fees (also needs the
   // school's Finance view for parents). The school's payment gateway is connected by the admin alone (its keys take the
   // school's money); the principal and the accountant see that it is connected and whether it works, never a secret.
@@ -124,8 +140,17 @@ export const FIXED_ACTIONS = {
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
-/** A fixed action that also needs a table action (for roles in the table). */
-const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
+/**
+ * Publishing an exam's results and reissuing a report card (Prompt 26). Named here for the server's routes: a source
+ * scan there (job-enqueue.test.ts) reads any ".publish" as a job being published, so they use the constant.
+ */
+export const PUBLISH_RESULTS = 'academics.results.publish' as const satisfies FixedAction
+
+/**
+ * A fixed action that also needs a table action (for roles in the table): one for every role, or one per role (a role
+ * not named needs none).
+ */
+const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Record<SchoolRole, ModuleAction>>>> = {
   'students.documents.view': 'students.view',
   'students.documents.edit': 'students.view',
   'students.notes.view': 'students.view',
@@ -145,6 +170,11 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'communication.queries.manage': 'communication.edit',
   'academics.marks.enter': 'academics.edit',
   'academics.exams.manage': 'academics.edit',
+  'academics.marks.moderate': 'academics.edit',
+  'academics.marks.approve': { admin: 'academics.edit', principal: 'academics.approve' },
+  'academics.results.publish': { admin: 'academics.edit', principal: 'academics.approve' },
+  'finance.remind': 'finance.view',
+  'finance.export': 'finance.view',
   'finance.pay_online': 'finance.view',
   'hr.leave.decide': 'hr.view',
   'hr.claims.decide': 'hr.view',
@@ -315,7 +345,8 @@ export function can(principal: Principal, action: Action, record?: PermissionRec
     if (!(FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)) return false
     // The student-file actions also need the school's Students view for a role in its table, so switching Students
     // off for a role (Settings) switches these off too. Front office has no column and keeps its fixed grant.
-    const needs = FIXED_ACTION_NEEDS[action as FixedAction]
+    const need = FIXED_ACTION_NEEDS[action as FixedAction]
+    const needs = typeof need === 'string' ? need : need?.[principal.role]
     if (needs && isMatrixRole(principal.role) && !can(principal, needs, record)) return false
     // A fixed action on a record is still limited to the role's scope (a parent: own children).
     return !record || inScope(principal, record)

@@ -1,15 +1,20 @@
-// Exams and marks entry (Prompt 25; PRD ACA-1, ACA-2, ACA-3): the contract between the API and the app, and the pure
-// rules both sides use, so the teacher's screen, the server's checks and the exam cell's counts always agree.
+// Exams, marks entry and moderation (Prompts 25 and 26; PRD ACA-1..4): the contract between the API and the app, and
+// the pure rules both sides use, so the teacher's screen, the server's checks and the exam cell's counts always agree.
 //
 //   exam        a named test for the year ("Mid-term Examination", "Term 1") across some sections, with a status:
-//               draft (being set up) → marks_entry (teachers enter marks) → moderation → published (Prompt 26)
-//   paper       one section × one subject of an exam: its max marks, date and status:
-//               draft → submitted (the teacher locked it for moderation) → moderated / approved (Prompt 26) → published
-//   mark        one student's marks on a paper (whole or half marks from 0 to max), or absent. A blank is no row.
+//               draft (being set up) → marks_entry (teachers enter marks) ⇄ moderation (no paper is a draft any more;
+//               it goes back to marks_entry when a paper is sent back) → published (results are out; never undone)
+//   paper       one section × one subject of an exam: its max marks, date and status (PAPER_TRANSITIONS below):
+//               draft → submitted (locked for the teacher) → approved, or moderated when a mark was changed in
+//               moderation → published with its exam. A submitted paper can be sent back (→ draft); an approved one
+//               reopened (→ submitted).
+//   mark        one student's marks on a paper (whole or half marks from 0 to max), or absent. A blank is no row. The
+//               exam cell's changes name the value they were made on, so it never overwrites a mark it did not see.
 //
-// The exam cell's stage of a paper (paperStage): published with its exam; moderated once approved; "submitted" when
-// the teacher submitted it OR every student has marks or is absent (so the demo's Mid-term opens at 17 of 24); a draft
-// when some marks are in; otherwise not started.
+// The exam cell's stage of a paper (paperStage): published with its exam; moderated once approved (either way);
+// submitted when the teacher (or the exam cell) submitted it; a draft when some marks are in; otherwise not started.
+// Prompt 25 also showed a complete draft as "submitted"; since Prompt 26 only a submitted paper can be approved, so the
+// matrix says what the paper's own status says.
 //
 // Grades come from the school's grading scheme (school settings, Prompt 8: CBSE 8-point, ICSE A–F, state board), with
 // the bands in shared/onboarding-catalog.ts.
@@ -26,7 +31,7 @@ export type { GradingSchemeKey }
 export const EXAM_STATUSES = ['draft', 'marks_entry', 'moderation', 'published'] as const
 export type ExamStatus = (typeof EXAM_STATUSES)[number]
 
-/** A paper's own status (exam_papers.status). Prompt 25 writes draft, submitted and published (seeded exams). */
+/** A paper's own status (exam_papers.status). */
 export const PAPER_STATUSES = ['draft', 'submitted', 'moderated', 'approved', 'published'] as const
 export type PaperStatus = (typeof PAPER_STATUSES)[number]
 
@@ -47,9 +52,109 @@ export function paperStage(
 ): PaperStage {
   if (examStatus === 'published' || paperStatus === 'published') return 'published'
   if (paperStatus === 'moderated' || paperStatus === 'approved') return 'moderated'
-  if (paperStatus === 'submitted' || (total > 0 && entered === total)) return 'submitted'
+  if (paperStatus === 'submitted') return 'submitted'
+  // A complete draft is still a draft until someone submits it (`total` stays for the callers' counts).
+  void total
   return entered > 0 ? 'draft' : 'not_started'
 }
+
+// ── The paper's state machine (Prompt 26; ACA-3, ACA-4) ─────────────────────────────────────────────────────────────
+
+/** What moves a paper from one status to another. */
+export const PAPER_ACTIONS = ['submit', 'send_back', 'approve', 'reopen', 'publish'] as const
+export type PaperAction = (typeof PAPER_ACTIONS)[number]
+
+/**
+ * The statuses each action starts from. Everything else is refused (migration 0026's trigger refuses it in the
+ * database too). `approve` ends in `moderated` when a mark was changed in moderation since the paper was last
+ * submitted, otherwise in `approved`: both count as approved for publishing.
+ */
+export const PAPER_TRANSITIONS: Record<PaperAction, readonly PaperStatus[]> = {
+  submit: ['draft'],
+  send_back: ['submitted'],
+  approve: ['submitted'],
+  reopen: ['moderated', 'approved'],
+  publish: ['moderated', 'approved'],
+}
+
+/** The status the action leaves the paper in, or null when the action isn't allowed from `from`. */
+export function nextPaperStatus(
+  action: PaperAction,
+  from: PaperStatus,
+  options: { changedInModeration?: boolean } = {},
+): PaperStatus | null {
+  if (!PAPER_TRANSITIONS[action].includes(from)) return null
+  switch (action) {
+    case 'submit':
+      return 'submitted'
+    case 'send_back':
+      return 'draft'
+    case 'approve':
+      return options.changedInModeration ? 'moderated' : 'approved'
+    case 'reopen':
+      return 'submitted'
+    case 'publish':
+      return 'published'
+  }
+}
+
+/** A paper someone approved (as it was, or after moderation): what publishing needs of every paper. */
+export const isApprovedPaper = (status: PaperStatus): boolean => status === 'moderated' || status === 'approved'
+
+/**
+ * The exam's status from its papers, while it is between marks entry and publishing: `moderation` once no paper is a
+ * draft (and it has papers), `marks_entry` otherwise. A draft or published exam stays as it is.
+ */
+export function examStatusFor(current: ExamStatus, papers: readonly PaperStatus[]): ExamStatus {
+  if (current === 'draft' || current === 'published') return current
+  return papers.length > 0 && papers.every((p) => p !== 'draft') ? 'moderation' : 'marks_entry'
+}
+
+export type ModerationKind = 'moderation' | 'correction'
+
+/**
+ * Whether the exam cell may change a mark on this paper outside marks entry, and what the change is: a `moderation`
+ * edit on a submitted paper, a `correction` on a published one (the frozen report cards stay as issued). An approved
+ * paper is reopened first; a draft takes marks through marks entry.
+ */
+export function moderationKind(examStatus: ExamStatus, paperStatus: PaperStatus): ModerationKind | null {
+  if (paperStatus === 'submitted' && (examStatus === 'marks_entry' || examStatus === 'moderation')) return 'moderation'
+  if (paperStatus === 'published' && examStatus === 'published') return 'correction'
+  return null
+}
+
+/** Why an exam can't be published yet. */
+export type PublishBlocker =
+  | { code: 'exam_status'; status: ExamStatus }
+  | { code: 'no_papers' }
+  | { code: 'paper_not_approved'; paperId: string; status: PaperStatus }
+  | { code: 'paper_incomplete'; paperId: string; blanks: number }
+  /** Found when the cards were built: a student of a class (one who joined as results went out) with a paper blank. */
+  | { code: 'student_incomplete'; studentId: string }
+
+/**
+ * Publishing is all-or-nothing: every paper approved, with marks or absent for every student of its class. Empty
+ * when the exam can be published.
+ */
+export function publishBlockers(
+  examStatus: ExamStatus,
+  papers: readonly { id: string; status: PaperStatus; entered: number; total: number }[],
+): PublishBlocker[] {
+  if (examStatus !== 'marks_entry' && examStatus !== 'moderation') return [{ code: 'exam_status', status: examStatus }]
+  if (!papers.length) return [{ code: 'no_papers' }]
+  const out: PublishBlocker[] = []
+  for (const p of papers) {
+    if (!isApprovedPaper(p.status)) out.push({ code: 'paper_not_approved', paperId: p.id, status: p.status })
+    else if (p.entered < p.total) out.push({ code: 'paper_incomplete', paperId: p.id, blanks: p.total - p.entered })
+  }
+  return out
+}
+
+/** The longest reason for a moderation edit, a correction, a send-back or a reissue, and the shortest that says something. */
+export const MAX_MODERATION_REASON = 300
+export const MIN_MODERATION_REASON = 3
+/** The most papers one "Approve all" names. */
+export const MAX_APPROVE_ALL = 500
 
 // ── Marks ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -265,6 +370,19 @@ export interface ApiPaper {
   /** The staff member who submitted it, and when (IST, "2026-09-10T13:10"). */
   submittedBy: string | null
   submittedAt: string | null
+  /**
+   * Who approved it (their staff record, when they have one), as the exam cell ('admin') or the principal, and when.
+   * Null until it is approved, and again once it is reopened or sent back.
+   */
+  decidedBy: string | null
+  decidedByRole: 'admin' | 'principal' | null
+  decidedAt: string | null
+  /** The last time it was sent back to the teacher: by whom, when and why. Cleared when it is submitted again. */
+  sentBackBy: string | null
+  sentBackAt: string | null
+  sentBackReason: string | null
+  /** Marks the exam cell changed outside marks entry (moderation edits and corrections), all told. */
+  moderations: number
 }
 
 export interface ApiExam {
@@ -302,6 +420,32 @@ export interface ApiMark {
   absent: boolean
 }
 
+/** A mark's value: marks, or absent. `null` where one is expected means "no mark" (a blank). */
+export interface MarkValue {
+  marks: number | null
+  absent: boolean
+}
+
+export const sameMark = (a: MarkValue | null | undefined, b: MarkValue | null | undefined): boolean =>
+  !a || !b ? !a && !b : a.absent === b.absent && (a.absent || a.marks === b.marks)
+
+/** One change the exam cell made to a mark outside marks entry (the trail the teacher and the exam cell both see). */
+export interface ApiMarkModeration {
+  id: string
+  studentId: string
+  kind: ModerationKind
+  /** What the mark was: null with `oldAbsent` false is "no mark" (the student had none). */
+  oldMarks: number | null
+  oldAbsent: boolean
+  newMarks: number | null
+  newAbsent: boolean
+  reason: string
+  /** The staff record of whoever changed it (null: an account with no staff record). */
+  byStaffId: string | null
+  /** IST, "2026-09-10T13:10". */
+  at: string
+}
+
 /** GET /exam-papers/:id/marks, and the answer to every write on a paper. */
 export interface PaperMarks {
   exam: Omit<ApiExam, 'papers'>
@@ -310,6 +454,8 @@ export interface PaperMarks {
   students: ApiPaperStudent[]
   /** Students with marks or absent (a blank has no entry). */
   marks: ApiMark[]
+  /** The exam cell's changes to this paper's marks outside marks entry, oldest first. */
+  moderations: ApiMarkModeration[]
   gradingScheme: GradingSchemeKey
   refs: LearningRefs
 }
@@ -319,11 +465,60 @@ export interface MarkRowInput {
   studentId: string
   marks: number | null
   absent: boolean
+  /**
+   * The mark as the sender saw it (null: the student had none). When given, the row is refused with 409 marks_changed
+   * if the saved mark is anything else, so the sender never overwrites a mark it did not see. The exam cell's panel
+   * always sends it; a teacher's own entry doesn't have to.
+   */
+  expected?: MarkValue | null
 }
 
 /** PUT /exam-papers/:id/marks (a draft, any rows) and POST /exam-papers/:id/submit (the final rows, then lock). */
 export interface SaveMarksBody {
   rows: MarkRowInput[]
+}
+
+/** One row of a moderation edit or a correction: marks or absent (never a blank), over the mark the sender saw. */
+export interface ModerationRowInput {
+  studentId: string
+  marks: number | null
+  absent: boolean
+  /** The mark as the sender saw it (null: the student had none). */
+  expected: MarkValue | null
+}
+
+/**
+ * PUT /exam-papers/:id/moderation: the exam cell changes marks on a submitted paper (moderation) or a published one (a
+ * correction), with the reason. Each change is recorded with who, when, the old and the new value.
+ */
+export interface ModerateMarksBody {
+  reason: string
+  rows: ModerationRowInput[]
+}
+
+/** POST /exam-papers/:id/send-back: back to the teacher, optionally saying why. */
+export interface SendBackBody {
+  reason?: string
+}
+
+/** POST /exams/:id/approve-all: exactly these papers, all or none. */
+export interface ApproveAllBody {
+  paperIds: string[]
+}
+
+/** A mark that is no longer what the sender saw (details of a 409 marks_changed). */
+export interface MarkConflict {
+  studentId: string
+  expected: MarkValue | null
+  actual: MarkValue | null
+}
+
+/** POST /exams/:id/publish: the exam as published, and how many report cards were frozen. */
+export interface PublishResult {
+  exam: ApiExam
+  reportCards: number
+  /** Bell items written for parents (one per parent and child; pushed after the commit). */
+  notified: number
 }
 
 /** A row the server refused (details of a 400 marks_invalid). */

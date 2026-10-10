@@ -43,6 +43,13 @@ const kn: Translation<typeof en> = {
   'lock.theExamCell': 'ಪರೀಕ್ಷಾ ವಿಭಾಗ',
   'lock.theTeacher': 'ಶಿಕ್ಷಕರು',
   'lock.thePrincipal': 'ಪ್ರಾಂಶುಪಾಲರು',
+  // Prompt 26: what the exam cell or the principal did with the paper: sent it back, or changed marks on it.
+  'sentBack.note': '{when} ವಾಪಸ್ ಕಳುಹಿಸಲಾಗಿದೆ ({name}). ಬೇಕಾದ ಅಂಕಗಳನ್ನು ಬದಲಿಸಿ ಮತ್ತೆ ಸಲ್ಲಿಸಿ.',
+  'sentBack.reason': 'ಕಾರಣ: {reason}',
+  'moderated.title': { one: 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಈ ಪತ್ರಿಕೆಯಲ್ಲಿ {count} ಅಂಕ ಬದಲಿಸಿದೆ', other: 'ಪರೀಕ್ಷಾ ವಿಭಾಗ ಈ ಪತ್ರಿಕೆಯಲ್ಲಿ {count} ಅಂಕಗಳನ್ನು ಬದಲಿಸಿದೆ' },
+  'moderated.row': 'ರೋಲ್ {roll} · {name}: {from} → {to}',
+  'moderated.noMark': 'ಅಂಕ ಇಲ್ಲ',
+  'moderated.afterPublishing': 'ಪ್ರಕಟಣೆಯ ನಂತರ ತಿದ್ದಲಾಗಿದೆ',
 
   'summary.aria': 'ಅಂಕಗಳ ಸಾರಾಂಶ',
   'summary.max': 'ಗರಿಷ್ಠ ಅಂಕಗಳು',

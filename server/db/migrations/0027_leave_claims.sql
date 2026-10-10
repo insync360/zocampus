@@ -400,7 +400,7 @@ END
 $$;
 
 -- ── 8. The training sandbox's reset deletes staff leave and claims too ──────────────────────────────────────────────
--- 0024's function, word for word, plus the four deletes marked 0027 (after staff_attendance, before the staff they
+-- 0026's function, word for word, plus the four deletes marked 0027 (after staff_attendance, before the staff they
 -- name). Every fee delete stays inside the app.ledger_purge section, untouched. CREATE OR REPLACE keeps the owner and
 -- the grants; the search_path setting is set again below (a replaced function loses its SET clauses).
 
@@ -460,14 +460,24 @@ BEGIN
   DELETE FROM syllabus_plans WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('syllabus_plans', n);
 
-  -- 0023: marks (they name the students deleted below), then their papers and exams (the sections, subjects and staff);
-  -- last year's marks name the students and subjects.
+  -- 0023, 0026: report cards, their notes and the moderation trail (they name the exams, papers and students), then
+  -- the marks, papers and exams (the students, sections, subjects and staff deleted below), all under the exam
+  -- records' documented bypass (0026: this is a training sandbox, whose results are not real). Last year's marks name
+  -- the students and subjects.
+  PERFORM set_config('app.exam_purge', p_school_id::text, true);
+  DELETE FROM report_cards WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('report_cards', n);
+  DELETE FROM report_card_notes WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('report_card_notes', n);
+  DELETE FROM mark_moderations WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('mark_moderations', n);
   DELETE FROM marks WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('marks', n);
   DELETE FROM exam_papers WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('exam_papers', n);
   DELETE FROM exams WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('exams', n);
+  PERFORM set_config('app.exam_purge', '', true);
   DELETE FROM past_marks WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('past_marks', n);
 
@@ -539,6 +549,11 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_reconciliation_runs', n);
   DELETE FROM gateway_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_accounts', n);
+  -- 0025: fee reminders and their runs name the accounts and instalments deleted next.
+  DELETE FROM fee_reminders WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_reminders', n);
+  DELETE FROM fee_reminder_runs WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_reminder_runs', n);
   DELETE FROM fee_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_accounts', n);
   DELETE FROM student_routes WHERE school_id = p_school_id;

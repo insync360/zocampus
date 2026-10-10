@@ -71,6 +71,9 @@ export default {
   'notice.syllabusNudge': 'Please update syllabus progress for {class}',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'New message from {name}',
+  // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
+  'notice.results': '{exam} results are out for {name}',
+  'notice.feeReminder': '{amount} of school fees is overdue for {name}',
   // Prompt 19: an online fee payment (the push text in shared/notifications.ts is the same).
   'notice.feePaid': '{amount} received for {name}. Receipt {receipt}',
   'notice.feePaymentFailed': 'The payment of {amount} for {name} did not go through. Nothing was charged to the fees',

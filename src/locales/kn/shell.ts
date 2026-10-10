@@ -69,6 +69,9 @@ const kn: Translation<typeof en> = {
   'notice.syllabusNudge': 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'ಹೊಸ ಸಂದೇಶ: {name}',
+  // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
+  'notice.results': '{exam} ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ: {name}',
+  'notice.feeReminder': 'ಶಾಲಾ ಶುಲ್ಕ {amount} ಬಾಕಿ ಇದೆ: {name}',
   // Prompt 19: an online fee payment (the push text in shared/notifications.ts is the same).
   'notice.feePaid': '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}',
   'notice.feePaymentFailed': '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ',

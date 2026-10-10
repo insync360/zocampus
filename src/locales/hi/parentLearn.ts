@@ -69,6 +69,10 @@ const hi: Translation<typeof en> = {
   'marks.classAverage': 'कक्षा औसत',
   'marks.compared': 'कक्षा से तुलना',
   'marks.rank': '{of} में से रैंक {rank}',
+  // Prompt 26: the rank is among the students ranked (marks in every paper); the class size is said beside it, so
+  // nobody reads the number ranked as the size of the class.
+  'marks.rankRanked': 'रैंक {rank} · रैंक पाने वाले {of} विद्यार्थी · कक्षा में {size}',
+  'marks.rankOfRanked': 'रैंक {rank} · रैंक पाने वाले {of} विद्यार्थी',
   'marks.rankUnavailable': 'रैंक उपलब्ध नहीं',
   'marks.rankUnavailableAbsent': {
     one: 'रैंक उपलब्ध नहीं · {count} पेपर में अनुपस्थित',
@@ -83,6 +87,8 @@ const hi: Translation<typeof en> = {
   'marks.compare.ariaAvg': '{name} {value}%, कक्षा औसत {avg}%',
   'marks.compare.pts': '{diff} अंक',
   'marks.legend': 'संकेत',
+  // Prompt 26: opens the child's report card for the chosen exam (the school's printed card).
+  'marks.reportCard': 'रिपोर्ट कार्ड',
 
   'reports.empty.title': 'अभी कोई रिपोर्ट नहीं',
   'reports.empty.description': 'कक्षा अध्यापक द्वारा जारी होने पर मासिक प्रगति रिपोर्ट यहाँ दिखेंगी।',

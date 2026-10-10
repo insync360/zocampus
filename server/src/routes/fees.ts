@@ -235,13 +235,14 @@ export function feeRoutes() {
       )
       if (!account) throw new AppError('not_found', 'This student has no fee account for that year.')
       // A family reads its dues, payments and ledger, not the office's notes on them (why a concession or a refund was
-      // asked for), nor who else is a guardian or what each guardian paid (Prompt 18).
+      // asked for, why a receipt was cancelled, the cashier's remarks), nor which member of staff wrote an entry or
+      // took a payment, nor who else is a guardian or what each guardian paid (Prompts 18 and 20).
       if (principal.scope !== 'school') {
         return c.json({
           ...account,
           instalments: account.instalments.map((i) => ({ ...i, paidBy: [] })),
-          ledger: account.ledger.map((e) => ({ ...e, note: null, payerName: null })),
-          payments: account.payments.map((x) => ({ ...x, payerName: null })),
+          ledger: account.ledger.map((e) => ({ ...e, note: null, reason: null, payerName: null, createdByName: '' })),
+          payments: account.payments.map((x) => ({ ...x, payerName: null, collectedByName: null, remarks: null })),
           guardians: [],
           payers: [],
         })

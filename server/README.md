@@ -248,7 +248,9 @@ over the rest of the event (`beforeSend`).
   head counts, student leave and staff attendance (see "Attendance for the office and the parents"). **0017_fees** adds
   fee setup, fee accounts and the append-only ledger (see "Fees"). **0020_threads** adds messages, parent queries and
   PTM setups and bookings (see "Messages, queries and PTM booking"). **0021_homework** adds homework, its reads and
-  Done ticks, and syllabus plans and chapters (see "Homework and syllabus").
+  Done ticks, and syllabus plans and chapters (see "Homework and syllabus"). **0023_exams** adds exams, papers and
+  marks; **0026_moderation** the paper and exam state machines and the marks lock as triggers, the moderation trail
+  and the frozen report cards (see "Moderation, publishing and report cards").
 - **Fixed value sets** (lifecycle states, statuses, types) are `text` columns with a `CHECK`, never enum types: a
   `CHECK` can be replaced in one transaction to add or retire a value, while an enum value can't be removed and a new
   one can't be used in the transaction that adds it. Drizzle mirrors them as `text({ enum })`.
@@ -1162,6 +1164,76 @@ ALWAYS`; `app_user` has SELECT, INSERT and DELETE (for the resets) only. A decis
   counter's credit, "Paid by" and per-payer shares, refunds in the receipt dialog, and the student profile's Fees ledger
   read the API in an API session; see `docs/backend/ui-migration-pattern.md`.
 
+## Fees: defaulters, reminders, reports and exports (Prompt 20; PRD FEE-9, FEE-10)
+
+Who is behind, telling their families, and the office's reports, under `/api/v1/fees`. The contract and the pure rules
+(ageing buckets, an account's dues from its ledger reading, the exact split of a receipt over fee heads, CSV cells) are
+`shared/fee-reports.ts`; routes `src/routes/fees-reports.ts` (zod schemas in `fees-reports-schemas.ts`); queries
+`src/fees/readings.ts`, `defaulters.ts`, `reports.ts`, `reminders.ts`, `exports.ts` and `tally.ts`.
+
+| Endpoint                                  | Permission                               | What                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /fees/summary`                       | `finance.view`, whole school             | `ApiFeeSummary`: collected today, this month and this year, the last 60 days, and (with `fee_dues`) the dues figures |
+| `GET /fees/defaulters?…`                  | `finance.view` + `fee_dues`              | accounts with something overdue, longest first, paged, with the totals of everything the filters match               |
+| `POST /fees/reminders/estimate`           | `finance.remind` + `fee_dues`            | who a send would remind now, why the others would not be, and the billed estimate; writes nothing                    |
+| `POST /fees/reminders`                    | `finance.remind` + `fee_dues`            | 201 `ApiReminderRun`; audited `fee_reminders.sent`                                                                   |
+| `GET /fees/reports/collections?from=&to=` | `finance.view`, whole school             | by day, mode, class, section and head, each adding up to the same total                                              |
+| `GET /fees/reports/outstanding`           | `finance.view` + `fee_dues`              | what each section owes today, with the overdue part aged                                                             |
+| `GET /fees/reports/concessions` etc.      | `finance.view`, whole school             | `concessions`, `cancelled-receipts`, `cheques`, `refunds` over `from`/`to` (at most 1,000 rows; `truncated` says so) |
+| `POST /fees/exports`                      | `finance.export` (+ `fee_dues` for dues) | a CSV file, or Tally XML (`kind`); audited `fee_report.export`                                                       |
+
+Every route is whole-school only: a teacher, the counsellor, the front office and a parent get 403. A family reads its
+own child's account through `GET /fees/accounts/:studentId` and its receipts through `GET /fees/receipts/:id` (Prompts 16–18). Prompt 20 tightened both for a family: no office notes, no refund or cancellation reasons, no cashier's remarks, no staff names (who took a payment, wrote an entry or cancelled a receipt), no guardian list and no payer. Nothing else here is parent-facing.
+
+- **Nothing is stored.** Dues, ageing and the defaulters list are worked out when asked for, from each account's ledger
+  (`readings.ts`: `allocateLedger` per account, the very reading the counter shows, then `accountDues`). Accounts are
+  read 500 at a time, so only a few numbers per account are ever held. A defaulter is an account with something past
+  its due date and unpaid; each overdue due is aged by its own due date (1–30, 31–60, 61–90, over 90 days), and the
+  account's "since" is the oldest. The integration test adds a report, a list and an export up and compares each with
+  the accounts' balances and with `SUM(ledger_entries.amount_paise)`.
+- **Collections** count the receipts that stand (issued, not cancelled), exactly as day-end does, so a day in a report
+  is that day's day-end total while the day is open. A closed day keeps its frozen closing total, which still includes a cheque or DD that bounced after the close (the only receipts that can be cancelled then): each day in the report and in the by-day export therefore also says what was cancelled of it, and closing total = the day's total + `cancelledAfterClosePaise` ("Cancelled after day-end"; a receipt cancelled before the close was never in the closing). A refund is reported on its own and never taken off a day's collections. A receipt's
+  money **by head** comes from its own ledger payment entries: a part that paid a term is split over the account's
+  heads in proportion to their annual amounts (largest remainders get the odd paise, so it adds up exactly); late fees,
+  a balance brought forward and an advance are heads of their own.
+- **Reports cover at most 400 days** (`REPORT_LIMITS.maxDays`); without dates, this academic year to the server's day.
+- **Reminders** go only through the message gateway (`src/messaging/gateway.ts`: the school's channels, test mode,
+  the monthly cap, `message_log`, purpose `fee_reminder`). A family gets a bell item (`notice.feeReminder`: the
+  child's first name and the amount overdue) for every guardian with an account, pushed to their devices; and, when the
+  sender asks for the paid channels, **one** WhatsApp or SMS per family phone (the student's first guardian) naming
+  every child of theirs the run reminds, as the platform's `fee_reminder` template in their language.
+  - **Never twice for the same instalment on a day:** each due reminded about is a `fee_reminders` row, unique on
+    (account, due, day). An account is reminded only if the run was first to write one of its overdue dues today; two
+    requests racing never both remind an account. An instalment's late fees share its key.
+  - **Never a family that owes nothing:** an account whose balance is zero or in credit, or with nothing overdue, is
+    skipped when the run is written, and checked **again** when the messages go (the `fee-reminder-send` job, or the
+    request after its commit when the queue isn't running): an account paid in between gets no message and no push.
+  - **"Sent" means somebody could receive it.** A family nobody can be told (no guardian has the app, and no paid message would go: `skipped.not_reachable`) is not reminded, nothing is recorded for it, and it is not locked out for the day; the defaulters list says "Not reachable" for it (`ApiDefaulter.reachable`, worked out live). After the messages go, the record is corrected against `message_log`: a family whose paid message did not go keeps "in the app" if it has the bell item, otherwise its rows are removed (so it can be reminded again); a family that was sent a message keeps its rows.
+  - **The estimate is the send:** `estimate` runs the same plan without writing and prices the paid messages with
+    `MessageGateway.estimate`, so the cost shown before sending is what the send bills while the quotes hold. At the
+    cap the paid message is `suppressed_cap` and the push still goes.
+  - The run is claimed once (`dispatched_at`): a retried job never sends twice; a crash between the claim and the gateway loses that run's paid messages and pushes (the bell items stay), as for circulars. Pushes go first (items the push sender released after a passing failure are tried up to three times; nothing in the push phase can stop the paid messages); a paid batch the gateway refuses before sending is tried three times, and if the very first batch can't be handed over the claim is given back for the job's retry (after any batch has gone it never is: the rest is logged, not sent).
+- **Exports** are planned first (the row count; over 50,000 rows is refused with "choose a shorter period", never cut
+  short silently), then audited (who, which report, which dates, how many rows), then streamed: each page of 500 rows is
+  read in its own short transaction and written before the next is read. CSV is UTF-8 with a byte-order mark, CRLF,
+  amounts as plain rupees with two decimals, and text cells that a spreadsheet would run as a formula (a leading
+  `=`, `+`, `-`, `@`) get a leading apostrophe. Guardian phones appear only with the `guardian_phones` field rule.
+- **Tally** (`kind: 'tally'`): one Receipt voucher per receipt that stands, numbered and dated as the receipt, debiting
+  "Cash" or "School Bank Account" and crediting one ledger per fee head ("Fees - Tuition"), preceded by the ledger
+  masters it names. Written from Tally's published XML import format and unit-tested for structure and balance; **not
+  yet opened in a real Tally** (none is available to the build). Refunds are not exported.
+- **Permissions:** two fixed actions, `finance.remind` and `finance.export` (the admin, the principal and the
+  accountant; both also need the school's Finance view).
+- **Migration 0025** (`0025_fee_reports.sql`) adds `fee_reminder_runs` and `fee_reminders` (forced RLS,
+  `school_id`-leading indexes, leak-suite fixture rows; not financial records: no amount is stored), widens
+  `notifications.title_key` (`notice.feeReminder`), `message_log.purpose` (`fee_reminder`) and
+  `platform_message_templates.key` (`fee_reminder`, with its en/hi/kn rows) keeping every earlier value (a guard stops
+  the migration if a value merged in between would be dropped), and replaces `reset_training_sandbox` (0023's, plus
+  the two tables, inside the fee purge before the accounts). The seed's `--reset` deletes them first.
+- **In the app** (`src/data/fees/reports.ts`, `reports-read.ts`): the Defaulters and Reports tabs, the dashboard's fee
+  tiles and 30-day line, the principal's Today and Money, and the parent's fee screen read the API in an API session;
+  see `docs/backend/ui-migration-pattern.md`.
+
 ## Fees: online payment through the school's gateway (Prompt 19; PRD FEE-8)
 
 Parents pay online and the money goes straight to the school's own gateway account. The contract is
@@ -1657,8 +1729,8 @@ writes, the sheet preview), `src/routes/exams.ts`, `src/imports/past-marks.ts`, 
 | `/imports/marks/*` (see "Data imports") | `academics.exams.manage`                                            | last year's marks: dry run, report, commit, undo                                                                                                                                         |
 
 - **Statuses.** An exam is `draft` → `marks_entry` → `moderation` → `published`; a paper `draft` → `submitted` →
-  `moderated` / `approved` → `published`. Prompt 25 writes `draft` and `submitted` (and the demo's published papers);
-  moderation, approval and publishing are Prompt 26's, and the column already takes their values.
+  `moderated` / `approved` → `published`. Marks entry writes `draft` and `submitted`; what moves a paper on from
+  there is the next section ("Moderation, publishing and report cards").
 - **Marks entry takes marks only while the exam is in `marks_entry` and the paper is a `draft`.** Anything else is
   `409 paper_locked`, for every role: a submitted paper refuses saves, submits and sheet previews server-side, the
   teacher's and the exam cell's alike. The paper row is taken `FOR UPDATE` (its exam `FOR SHARE`) in each write, so a
@@ -1671,8 +1743,9 @@ writes, the sheet preview), `src/routes/exams.ts`, `src/imports/past-marks.ts`, 
   in this year's timetable, as homework); as class teacher she may read her class's other papers, not enter them (403,
   the same as for a paper that doesn't exist). The exam cell is the admin (whole school): any paper still open. The
   principal reads. Parents get 403 until Prompt 26 publishes results.
-- **The exam cell's stage** (`paperStage`): published with its exam; moderated once approved; "submitted" when the
-  teacher submitted it or every student has marks or is absent; a draft when some are in; otherwise not started.
+- **The exam cell's stage** (`paperStage`): published with its exam; moderated once approved; submitted when
+  someone submitted it; a draft when some marks are in (a complete draft is still a draft: since Prompt 26 only a
+  submitted paper can be approved); otherwise not started.
 - **Grades** come from the school's `grading_scheme` (Prompt 8: CBSE 8-point, ICSE A–F, state board), with the bands in
   `shared/onboarding-catalog.ts`; the pill colour follows the band (`gradeVariantFor`; for CBSE the app's
   `gradeVariant`).
@@ -1685,9 +1758,93 @@ writes, the sheet preview), `src/routes/exams.ts`, `src/imports/past-marks.ts`, 
   `AB` is absent. The same marks again are "existing"; different marks for the same student, exam and subject are an
   error (undo first). Undone by the generic undo (deletes the rows), refused once a row has changed.
 - **Seed:** the demo's June Class Test (out of 20) and Unit Test 1 (out of 25), published on 3 Jul and 28 Aug with every
-  mark in, and the Mid-term in marks entry with every paper a draft: Maths complete for 6-B, entered up to roll 32 for
-  10-A ("32 of 40 entered"), blank for 9-B and 8-A, Social Science blank, so the exam cell opens at 17 of 24. A
-  re-seed inserts only (marks the school changed stay); `--reset` and the training sandbox's reset clear them.
+  mark in and a frozen report card per student (the seed publishes them through the API's own publish, as of their
+  day, telling nobody), and the Mid-term in marks entry: the 17 papers with every mark in are submitted by the teacher
+  who takes each (so the exam cell opens at 17 of 24 with something to approve), Maths is entered up to roll 32 for
+  10-A ("32 of 40 entered", Priya's to finish) and blank for 9-B and 8-A, Social Science is blank. Every student has
+  a term remark and co-scholastic grades for the card. A re-seed adds only what is missing (an exam or paper the
+  school doesn't have; never a mark on a paper it does, and never anything on a paper someone approved), and gives a
+  published exam seeded before 0026 its report cards; `--reset` and the training sandbox's reset clear them.
+
+## Moderation, publishing and report cards (Prompt 26; PRD ACA-3, ACA-4, ACA-5)
+
+Contract and rules: `shared/exams.ts` (the paper's state machine `PAPER_TRANSITIONS`, `examStatusFor`,
+`moderationKind`, `publishBlockers`) and `shared/report-cards.ts` (a result's maths: totals, grades, rank, class
+averages, attendance; the frozen card; the analysis). Code: `src/exams/moderation.ts`, `publish.ts`, `cards.ts`,
+`results.ts`; `src/routes/exam-moderation.ts`, `report-cards.ts`; migration `0026_moderation.sql`.
+
+| Endpoint (`/api/v1`)                              | Who                                                       | What                                                                                                                                                                                        |
+| ------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /exam-papers/:id/moderation`                 | `academics.marks.moderate` (the exam cell: admin)         | `{ reason, rows: [{ studentId, marks, absent, expected }] }`: changes marks on a submitted paper (moderation) or a published one (a correction); audited `marks.moderate` / `marks.correct` |
+| `POST /exam-papers/:id/approve`                   | `academics.marks.approve` (admin, principal)              | submitted → `approved`, or `moderated` when a mark was changed in moderation; every student needs marks or absent (audited `marks.approve`)                                                 |
+| `POST /exam-papers/:id/send-back`                 | `academics.marks.approve`                                 | `{ reason? }`: submitted → draft, the submitter cleared, the reason kept for the teacher (audited `marks.send_back`)                                                                        |
+| `POST /exam-papers/:id/reopen`                    | `academics.marks.approve`                                 | approved or moderated → submitted: the approval withdrawn (audited `marks.reopen`)                                                                                                          |
+| `POST /exams/:id/approve-all`                     | `academics.marks.approve`                                 | `{ paperIds }`: exactly those papers, all or none (409 `transition_blocked` names each that has moved on or has a blank)                                                                    |
+| `POST /exams/:id/publish`                         | `academics.results.publish` (admin, principal)            | all or nothing: every paper approved; a frozen report card per student; papers and exam published; families told (audited `exam.results_published`)                                         |
+| `GET /students/:id/results`                       | `academics.view`: own children, own class, or the school  | the student's published results this year, each with its frozen card, and the class's exams still to come (name and dates only)                                                             |
+| `GET /exams/:id/report-cards?sectionId=`          | `academics.view`: the school, or a class teacher's class  | a class's cards in roll order: the frozen ones (the print run), or before publishing a preview for those who may publish (`published: false`, version 0)                                    |
+| `GET /exams/:id/analysis`                         | `academics.view`, whole-school roles                      | a published exam from its frozen cards: every student's score, class and subject averages, and the published exam before it (for the drops)                                                 |
+| `PUT /exams/:examId/report-card-notes/:studentId` | `academics.marks.enter`: the class teacher, the exam cell | `{ remark?, coScholastic? }` for the student's card, until the exam is published (audited `report_card.note`)                                                                               |
+| `POST /exams/:id/report-cards/reissue`            | `academics.results.publish`                               | `{ studentIds, reason }`: a new version of each card whose result a correction changed; the old one kept, retired; families told (audited `report_card.reissue`)                            |
+
+- **The state machine.** A paper moves only `draft → submitted → approved | moderated → published`, back by
+  `send-back` (submitted → draft) and `reopen` (approved | moderated → submitted). Anything else is
+  `409 transition_not_allowed`, and the database refuses it too (trigger `exam_papers_guard_status`, SQLSTATE `EX001`).
+  An exam is in `moderation` exactly while none of its papers is a draft (set by the writes themselves; a send-back
+  puts it back in `marks_entry`) and never leaves `published` (trigger `exams_guard_status`, `EX002`, which also
+  refuses to publish an exam that has a paper not published).
+- **Locks, so two decisions never both win.** Every write takes the exam's row first (`FOR SHARE` when it leaves every
+  status alone: a draft save, a moderation edit; `FOR UPDATE` when it may move one: submit, send back, approve, reopen,
+  publish), then the paper(s) `FOR UPDATE` in id order. An approve and a send-back of one paper at the same moment:
+  one answers 200, the other 409.
+- **The marks lock is in the database** (trigger `marks_guard`, `EX003`). A mark is inserted, changed or deleted only
+  (a) while its exam is in marks entry and its paper a draft, or (b) on a submitted paper, or a published one, by an
+  `INSERT`/`UPDATE` whose transaction carries a moderation context (`app.marks_moderation`: who and why), in which
+  case the trigger itself writes the change to `mark_moderations` (who, when, old, new, the reason, `moderation` or
+  `correction`). So no route, job or hand-written SQL as `app_user` changes a locked mark without its trail, and an
+  approved paper takes no change at all until it is reopened. `mark_moderations` is append-only and takes rows only
+  from that trigger.
+- **The exam cell on a draft fills blanks only.** On a paper the teacher still has, anyone but a teacher
+  (`PUT …/marks`, `POST …/submit`) may enter a mark where there is none; changing or clearing one already entered is
+  `409 conflict` (except a mark the caller entered itself: a typo in its own fill-in). A teacher's mark changes only
+  by her own hand, or after she submits, as a moderation edit.
+- **Never over a mark you didn't see.** Every row of a moderation edit names the mark it was made on (`expected`:
+  marks or absent; `null` for "no mark"). If the saved mark is anything else the request is `409 marks_changed` with
+  each conflict in `details`, and nothing is written. The exam cell's entry on a draft paper (`PUT …/marks`) sends
+  `expected` too; a teacher's own entry doesn't have to.
+- **Who.** A teacher holds none of the three actions (403). The exam cell (admin) moderates, approves and publishes;
+  the principal approves, sends back, reopens and publishes but never changes a mark. Each also needs the school's
+  Academics level for the role (Edit for the admin, Approve for the principal), so Settings can switch them off.
+- **Publishing** (`src/exams/publish.ts`) is one transaction: the exam and every paper locked; every paper approved
+  with a mark or absent for every student of its class, else `409 transition_blocked` listing each blocker and nothing
+  changes; a card frozen per student (version 1); the papers, then the exam, published on the school's day; a bell
+  item `notice.results` per parent account and child (it names the child and the exam, never a mark), pushed through
+  the message gateway by the `results-push` job (or the request, when the queue isn't running). Nothing unpublishes
+  an exam.
+- **The frozen card** (`report_cards.data`, `ReportCardData`): the school's letterhead, the student, guardians, class
+  teacher and principal as they were; each subject's marks, grade (the school's scheme) and class average; total,
+  percentage, rank among classmates with marks in every paper (ties share a rank; absent from a paper: no rank);
+  attendance from the start of the year to the publishing day (a half day counts 0.5); co-scholastic grades and the
+  class teacher's remark (`report_card_notes`). A card's content never changes and a card is never deleted
+  (trigger `report_cards_guard`).
+- **Rank "of N" and the published date.** `rankOf` is the number of students ranked (marks in every paper), not the
+  class size; the card also carries `classSize`, and the screens print both ("Rank 3 of 24 ranked · class of 40").
+  `published_on` and a card's `issued_at` are the real day and time (the server's clock in IST) for every school, the
+  demo included: its fixed day is for its seeded data, not for when someone presses Publish.
+- **A correction after publishing** is a moderation edit on a published paper (kind `correction`), made for the
+  class the cards were issued to (a student who has left the section since still has a card to correct). The cards
+  stay as issued (staff see `outdated: true` on a card whose result would differ now) until
+  `POST …/report-cards/reissue` writes the next version for the students named: only the result changes, ranked
+  among the same classmates the card was issued with, the old version stays in the table (`is_current false`), and
+  the family gets a new bell item. A correction that moves a classmate's rank leaves that classmate's card
+  `outdated` too, until it is reissued as well.
+- **What a family can read:** only `GET /students/:id/results`, only for their own children (anyone else's, or no
+  student at all, is the same 403), and only cards of published exams (the query joins on the exam's status). Their
+  copy leaves out the class averages and the staff's `outdated` flag (`forFamily`); the rank stays, as on the card
+  the school hands out. The marks table, moderation notes and other students' results have no route for a parent.
+- **The purge.** A locked mark, a trail row or a report card is deleted only under `app.exam_purge` for a demo,
+  training or draft school (`exam_purge_allowed`), as the fee ledger is under `app.ledger_purge`: the seed's
+  `--reset`, the demo reset and `reset_training_sandbox` set it around the exam tables. A live school's never go.
 
 ## Staff leave, holidays and claims (Prompt 28; PRD HR-1, HR-2)
 
@@ -1918,8 +2075,9 @@ included, stay in `pgboss.job` for 30 days for inspection. Recurring jobs, sched
 School queues (worked on demand, no schedule; enqueued only through `enqueue()` with an ids-only payload, and created by
 the migrate step like the scheduled ones): `import-batch` (Prompt 10: a large import's inspect, dry run or commit),
 `absent-alert` (Prompt 15: `{ registerId }`, the parents of a submitted register's absent students; see "Notifications
-and web push"), `fee-payment-push` (Prompt 19: `{ notificationIds }`, an online payment's bell items to the family's
-devices).
+and web push"), `results-push` (Prompt 26: `{ examId }`, the pushes for a published exam's, or a reissued report
+card's, "results are out" bell items), `fee-payment-push` (Prompt 19: `{ notificationIds }`, an online payment's bell
+items to the family's devices).
 
 Keep pg-boss's `persistQueueStats` off in the app: its `queue_stats` table is partitioned by day, and the running
 instance creates and drops those partitions, which `app_user` can't (no DDL). Turning it on needs that upkeep moved

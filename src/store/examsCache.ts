@@ -5,7 +5,7 @@
 // sections, subjects, students and staff carry app ids (the demo bridge keeps the mock's, and the demo's three exams
 // keep their mock ids by name), anything else the API's.
 import { create } from 'zustand'
-import type { GradingSchemeKey, PaperStatus } from '@shared/exams'
+import type { GradingSchemeKey, ModerationKind, PaperStatus } from '@shared/exams'
 import type { Exam, Mark, Section, Student, Subject } from '@/mock/types'
 
 /** A paper (section × subject of an exam) as the API last said. */
@@ -22,6 +22,30 @@ export interface PaperEntry {
   /** Staff app id, and IST "YYYY-MM-DDTHH:mm". */
   submittedBy?: string
   submittedAt?: string
+  /** Prompt 26: who approved it (staff app id, when they have a staff record), as whom and when. */
+  decidedBy?: string
+  decidedByRole?: 'admin' | 'principal'
+  decidedAt?: string
+  /** The last time it was sent back to the teacher, by whom and why. */
+  sentBackBy?: string
+  sentBackAt?: string
+  sentBackReason?: string
+  /** Marks the exam cell changed outside marks entry, all told. */
+  moderations: number
+}
+
+/** One change the exam cell made to a mark outside marks entry (app ids). */
+export interface ModerationEntry {
+  id: string
+  studentId: string
+  kind: ModerationKind
+  /** "AB", the marks, or null for "no mark". */
+  from: number | 'AB' | null
+  to: number | 'AB'
+  reason: string
+  /** Staff app id (undefined: an account with no staff record). */
+  by?: string
+  at: string
 }
 
 export interface ExamMeta {
@@ -43,11 +67,13 @@ export interface ExamsCacheState {
   exams: Exam[]
   examMeta: Record<string, ExamMeta>
   papers: Record<string, PaperEntry>
-  /** A loaded paper's class (roll order) and its marks. */
-  paperMarks: Record<string, { students: Student[]; marks: Mark[] }>
+  /** A loaded paper's class (roll order), its marks, and the exam cell's changes to them (oldest first). */
+  paperMarks: Record<string, { students: Student[]; marks: Mark[]; moderations: ModerationEntry[] }>
   /** Sections and subjects the responses named (for labels the other caches don't have). */
   sections: Record<string, Section>
   subjects: Record<string, Subject>
+  /** The names of the staff the responses named (who submitted, approved, sent back or moderated a paper). */
+  staffNames: Record<string, string>
   gradingScheme: GradingSchemeKey | null
   /** The server's day (the demo school's fixed day). */
   today: string | null
@@ -61,6 +87,7 @@ export interface ExamsCacheState {
       papers: PaperEntry[]
       sections: Section[]
       subjects: Subject[]
+      staffNames?: Record<string, string>
       gradingScheme: GradingSchemeKey
       today: string
     },
@@ -74,9 +101,27 @@ export interface ExamsCacheState {
       meta: ExamMeta
       students: Student[]
       marks: Mark[]
+      moderations: ModerationEntry[]
+      sections: Section[]
+      subjects: Subject[]
+      staffNames?: Record<string, string>
+      gradingScheme: GradingSchemeKey
+    },
+    ids: IdPair[],
+  ) => void
+  /**
+   * Prompt 26: exams named by a student's results or a class's cards (a parent has no exams list of her own). An exam
+   * the cache doesn't have is added; one it has keeps its papers and takes the fresher status. `loaded` marks the
+   * list as answered (a parent's session: these are all the exams she will ever get).
+   */
+  mergeExams: (
+    input: {
+      exams: Exam[]
+      meta: Record<string, ExamMeta>
       sections: Section[]
       subjects: Subject[]
       gradingScheme: GradingSchemeKey
+      loaded: boolean
     },
     ids: IdPair[],
   ) => void
@@ -87,9 +132,10 @@ const empty = () => ({
   exams: [] as Exam[],
   examMeta: {} as Record<string, ExamMeta>,
   papers: {} as Record<string, PaperEntry>,
-  paperMarks: {} as Record<string, { students: Student[]; marks: Mark[] }>,
+  paperMarks: {} as Record<string, { students: Student[]; marks: Mark[]; moderations: ModerationEntry[] }>,
   sections: {} as Record<string, Section>,
   subjects: {} as Record<string, Subject>,
+  staffNames: {} as Record<string, string>,
   gradingScheme: null as GradingSchemeKey | null,
   today: null as string | null,
   examsLoaded: false,
@@ -122,6 +168,7 @@ export const useExamsCache = create<ExamsCacheState>()((set) => ({
       papers: Object.fromEntries(input.papers.map((p) => [paperKey(p.examId, p.sectionId, p.subjectId), p])),
       sections: byId(s.sections, input.sections),
       subjects: byId(s.subjects, input.subjects),
+      staffNames: { ...s.staffNames, ...input.staffNames },
       gradingScheme: input.gradingScheme,
       today: input.today,
       examsLoaded: true,
@@ -133,7 +180,10 @@ export const useExamsCache = create<ExamsCacheState>()((set) => ({
       const known = s.exams.some((e) => e.id === input.exam.id)
       return {
         papers: { ...s.papers, [k]: input.paper },
-        paperMarks: { ...s.paperMarks, [k]: { students: input.students, marks: input.marks } },
+        paperMarks: {
+          ...s.paperMarks,
+          [k]: { students: input.students, marks: input.marks, moderations: input.moderations },
+        },
         // The exam's status may have moved since the list loaded; its papers stay as listed.
         exams: known
           ? s.exams.map((e) => (e.id === input.exam.id ? { ...e, status: input.exam.status } : e))
@@ -141,7 +191,37 @@ export const useExamsCache = create<ExamsCacheState>()((set) => ({
         examMeta: { ...s.examMeta, [input.exam.id]: input.meta },
         sections: byId(s.sections, input.sections),
         subjects: byId(s.subjects, input.subjects),
+        staffNames: { ...s.staffNames, ...input.staffNames },
         gradingScheme: input.gradingScheme,
+        ...withIds(s, ids),
+      }
+    }),
+  mergeExams: (input, ids) =>
+    set((s) => {
+      const known = new Map(s.exams.map((e) => [e.id, e]))
+      for (const exam of input.exams) {
+        const have = known.get(exam.id)
+        // The list's own entry (every class and paper of the exam) is richer than a student's view of it: it learns
+        // that results are out, and any class it didn't name yet (a parent's second child sat the same exam in
+        // another class).
+        known.set(
+          exam.id,
+          have
+            ? {
+                ...have,
+                status: exam.status === 'published' ? 'published' : have.status,
+                sectionIds: [...new Set([...have.sectionIds, ...exam.sectionIds])],
+              }
+            : exam,
+        )
+      }
+      return {
+        exams: [...known.values()],
+        examMeta: { ...s.examMeta, ...input.meta },
+        sections: byId(s.sections, input.sections),
+        subjects: byId(s.subjects, input.subjects),
+        gradingScheme: input.gradingScheme,
+        examsLoaded: s.examsLoaded || input.loaded,
         ...withIds(s, ids),
       }
     }),

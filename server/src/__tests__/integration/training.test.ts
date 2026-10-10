@@ -357,6 +357,8 @@ describe('resetting a sandbox', () => {
       'concession_decisions',
       'concession_requests',
       'late_fee_rules',
+      'fee_reminders', // reminders (0025): they name the accounts and instalments
+      'fee_reminder_runs',
       'fee_receipt_cancellations', // the counter (0019): what the ledger names, before the accounts
       'fee_receipts',
       'bank_deposits',
@@ -388,6 +390,9 @@ describe('resetting a sandbox', () => {
       'homework',
       'syllabus_chapters', // syllabus plans name the staff the reset deletes (Prompt 24)
       'syllabus_plans',
+      'report_cards', // report cards, notes and the moderation trail name the exams, papers and students (Prompt 26)
+      'report_card_notes',
+      'mark_moderations',
       'marks', // marks name the students; papers and exams the sections, subjects and staff (Prompt 25)
       'exam_papers',
       'exams',
