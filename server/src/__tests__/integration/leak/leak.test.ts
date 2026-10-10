@@ -105,6 +105,12 @@ const KNOWN_SCHOOL_TABLES = [
   'query_messages',
   'ptm_setups',
   'ptm_bookings',
+  // Prompt 18: concessions, late fees and refunds.
+  'concession_requests',
+  'concession_decisions',
+  'late_fee_rules',
+  'fee_refunds',
+  'fee_refund_decisions',
 ]
 
 let db: TestDatabase
@@ -319,6 +325,29 @@ describe('the leak suite', { timeout: 30_000 }, () => {
         { proname: 'school_by_subdomain', platform: false, app: true },
         { proname: 'schools_for_phone', platform: false, app: true },
       ])
+    })
+  })
+
+  describe('late_fee_schools (SECURITY DEFINER, app_user only; Prompt 18)', () => {
+    it('answers school ids only, of the schools with an active late-fee rule, and only to app_user', async () => {
+      const client = await db.appPool.connect()
+      try {
+        const r = await client.query('SELECT * FROM late_fee_schools()')
+        expect(r.fields.map((f) => f.name)).toEqual(['id'])
+        expect(r.rows.map((x: { id: string }) => x.id).sort()).toEqual([ctx.schoolA, ctx.schoolB].sort())
+        // Still nothing of a school's own rows without a school.
+        expect((await client.query('SELECT count(*)::int AS n FROM late_fee_rules')).rows[0].n).toBe(0)
+      } finally {
+        client.release()
+      }
+      const { rows } = await db.pool.query(
+        `SELECT has_function_privilege('platform_app', p.oid, 'EXECUTE') AS platform,
+                has_function_privilege('app_user', p.oid, 'EXECUTE') AS app
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = $1 AND p.proname = 'late_fee_schools'`,
+        [db.schema],
+      )
+      expect(rows).toEqual([{ platform: false, app: true }])
     })
   })
 

@@ -7,6 +7,7 @@
 import type { ApiFeeAccount, ApiAccountPayment } from '@shared/fee-setup'
 import type { ApiDayClosing, ApiDayEnd, ApiReceipt } from '@shared/fee-counter'
 import type { DayClosing, FeeAccount, FeeInstalment, Payment, PaymentMode } from '@/mock/types'
+import type { LedgerRow } from '@/mock'
 import { TODAY_ISO } from '@/mock/data/school'
 import { useSession } from '@/store/session'
 import { useFeesCache } from '@/store/feesCache'
@@ -39,6 +40,7 @@ const istDateTime = (iso: string) => istLocal(iso).slice(0, 16)
 export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount {
   const instalments = api.instalments.map(
     (i): FeeInstalment => ({
+      kind: i.kind,
       name: i.name,
       dueDate: i.dueDate,
       amount: toRupees(i.amountPaise),
@@ -46,6 +48,7 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
       ...(i.paidPaise > 0 ? { paidAmount: toRupees(i.paidPaise) } : {}),
       ...(i.paidOn ? { paidOn: i.paidOn } : {}),
       ...(i.receiptNo ? { receiptNo: i.receiptNo } : {}),
+      ...(i.paidBy?.length ? { paidBy: i.paidBy.map((p) => ({ name: p.name, amount: toRupees(p.amountPaise) })) } : {}),
     }),
   )
   return {
@@ -56,6 +59,10 @@ export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount 
     due: toRupees(api.instalments.reduce((s, i) => s + i.remainingPaise, 0)),
     concessions: api.concessions.map((c) => ({ name: c.name, amount: toRupees(c.amountPaise) })),
     instalments,
+    // Prompt 18: credit held, late fees, and the guardians who may be named as the payer.
+    credit: toRupees(api.advancePaise ?? 0),
+    lateFees: toRupees(api.lateFeePaise ?? 0),
+    payerOptions: api.guardians ?? [],
   }
 }
 
@@ -76,6 +83,8 @@ export function accountPaymentOf(p: ApiAccountPayment, studentId: string): Payme
     ...(p.reference ? { reference: p.reference } : {}),
     ...(p.remarks ? { remarks: p.remarks } : {}),
     ...(p.status === 'cancelled' ? { cancelled: { reason: '', byName: '', at: '' } } : {}),
+    ...(p.payerName ? { payerName: p.payerName } : {}),
+    ...(p.refundedPaise ? { refunded: toRupees(p.refundedPaise) } : {}),
   }
 }
 
@@ -106,6 +115,25 @@ export function receiptPaymentOf(r: ApiReceipt): Payment {
       parent: r.student.guardianName,
     },
     ...(r.cancellation ? { cancelled: { ...r.cancellation, at: istDateTime(r.cancellation.at) } } : {}),
+    ...(r.payerName ? { payerName: r.payerName } : {}),
+    ...(r.refundedPaise ? { refunded: toRupees(r.refundedPaise) } : {}),
+    ...(r.refunds?.length
+      ? {
+          refunds: r.refunds.map((f) => ({
+            id: f.id,
+            amount: toRupees(f.amountPaise),
+            mode: f.mode,
+            ...(f.reference ? { reference: f.reference } : {}),
+            reason: f.reason,
+            requestedByName: f.requestedByName,
+            requestedOn: f.requestedOn,
+            status: f.status,
+            ...(f.decidedByName ? { decidedByName: f.decidedByName } : {}),
+            ...(f.decidedOn ? { decidedOn: f.decidedOn } : {}),
+            ...(f.note ? { note: f.note } : {}),
+          })),
+        }
+      : {}),
   }
 }
 
@@ -145,6 +173,92 @@ export function cachedFeeAccount(studentId: string): FeeAccount | undefined {
 }
 
 export const feeAccountLoaded = (studentId: string) => Boolean(cache().accounts[studentId])
+
+/**
+ * A student's fee ledger from the API (Prompt 18: the account ledger view): every entry as it went in, oldest first,
+ * charges and late fees as debits, payments, concessions and credits as credits, refunds as debits, with the running
+ * balance (which ends at the sum of the ledger: negative is credit held).
+ */
+export function cachedFeeLedger(studentId: string): LedgerRow[] | undefined {
+  const api = cache().accounts[studentId]
+  if (!api) return undefined
+  let balance = 0
+  return api.ledger.map((e) => {
+    balance += e.amountPaise
+    const extra = [e.payerName && `paid by ${e.payerName}`, e.reason || e.note].filter(Boolean).join(' · ')
+    return {
+      id: e.id,
+      date: e.effectiveOn,
+      particulars: extra ? `${e.description} · ${extra}` : e.description,
+      ...(e.amountPaise > 0 ? { debit: toRupees(e.amountPaise) } : { credit: toRupees(-e.amountPaise) }),
+      balance: toRupees(balance),
+    }
+  })
+}
+
+/**
+ * One line of the account's activity (the counter's Ledger list, the parent's refunds): a receipt or a payment made
+ * before School OS (`payment`), money handed back from a receipt, a late fee charged, or a concession taken off.
+ */
+export type AccountActivity =
+  | { kind: 'payment'; id: string; date: string; payment: Payment }
+  | {
+      kind: 'refund' | 'late_fee' | 'concession'
+      id: string
+      date: string
+      /** Refunds: the receipt the money was handed back from. */
+      receiptNo?: string
+      /** What it is, after its kind: "Cash" (how a refund was handed back), "Term 3 (10 Oct)", "Merit (Term 3)". */
+      detail: string
+      /** Rupees, always positive: the kind says which way it goes. */
+      amount: number
+    }
+
+/**
+ * An API account's activity, newest first: every payment (cancelled receipts included, marked), and from the ledger
+ * every refund, late fee and concession that stands (one that was reversed is gone, like its reversal). The fee
+ * charges themselves are the instalments above the list.
+ */
+export function accountActivityOf(api: ApiFeeAccount, payments: readonly Payment[]): AccountActivity[] {
+  const gone = new Set<string>()
+  for (const e of api.ledger) {
+    if (e.type === 'reversal' && e.reversesEntryId) gone.add(e.reversesEntryId).add(e.id)
+  }
+  const rows: { at: string; row: AccountActivity }[] = payments.map((p) => ({
+    at: `${p.date}T${p.time ?? ''}`,
+    row: { kind: 'payment', id: p.id, date: p.date, payment: p },
+  }))
+  for (const e of api.ledger) {
+    if (gone.has(e.id)) continue
+    if (e.type !== 'refund' && e.type !== 'late_fee' && e.type !== 'concession') continue
+    // "Refund of AY26-0336 · Cash", "Late fee · Term 3 (10 Oct)", "Merit scholarship (Term 3)".
+    const detail =
+      e.type === 'concession' ? e.description : e.description.includes(' · ') ? e.description.split(' · ').slice(1).join(' · ') : ''
+    rows.push({
+      at: `${e.effectiveOn}T${istTime(e.createdAt)}`,
+      row: {
+        kind: e.type,
+        id: e.id,
+        date: e.effectiveOn,
+        ...(e.receiptNo ? { receiptNo: e.receiptNo } : {}),
+        detail,
+        amount: toRupees(Math.abs(e.amountPaise)),
+      },
+    })
+  }
+  // Newest first; entries of one moment keep the ledger's order reversed (stable sort over the reversed list).
+  return rows
+    .reverse()
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map((x) => x.row)
+}
+
+/** A student's account activity from the API (see accountActivityOf); undefined until the account is loaded. */
+export function cachedAccountActivity(studentId: string): AccountActivity[] | undefined {
+  const api = cache().accounts[studentId]
+  if (!api) return undefined
+  return accountActivityOf(api, cachedPayments(studentId) ?? [])
+}
 
 /** A student's payments from the API, newest first (receipts as the receipt cache knows them). */
 export function cachedPayments(studentId: string): Payment[] | undefined {

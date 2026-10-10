@@ -180,13 +180,24 @@ describe('collecting at the counter', () => {
     expect(r.body.instrumentStatus).toBe('received')
   })
 
-  it('refuses what the mode needs, more than is due, and a student without an account; nothing is numbered', async () => {
+  it('refuses what the mode needs, a payer who isn’t a guardian, a student without an account; nothing is numbered', async () => {
     const before = await nextValue()
     const cases: [CollectBody, number, RegExp][] = [
       [{ studentId: students.chitra, amountPaise: rupees(100), mode: 'cheque', reference: '1' }, 400, /bank/],
       [{ studentId: students.chitra, amountPaise: rupees(100), mode: 'upi' }, 400, /UPI transaction ID/],
       [{ studentId: students.chitra, amountPaise: rupees(100), mode: 'cash', bank: 'SBI' }, 400, /cheques and DDs/],
-      [{ studentId: students.chitra, amountPaise: rupees(30_001), mode: 'cash' }, 400, /Only ₹30,000 is due/],
+      // More than is due is no longer refused (Prompt 18 holds it as credit: fees-concessions.test.ts); a payer who
+      // isn't the student's guardian is.
+      [
+        {
+          studentId: students.chitra,
+          amountPaise: rupees(100),
+          mode: 'cash',
+          payerGuardianId: '00000000-0000-4000-8000-000000000001',
+        },
+        400,
+        /one of this student/,
+      ],
       [
         { studentId: '00000000-0000-4000-8000-000000000000', amountPaise: rupees(100), mode: 'cash' },
         404,
@@ -254,10 +265,21 @@ describe('the receipt counter under real concurrency', () => {
     for (let i = 0; i < 20; i++) {
       const studentId = people[i % 4]!
       if (i % 7 === 3) {
-        // Fails validation inside the transaction (after the account lock): more than the account owes.
+        // Refused inside the transaction after the account lock, before a number is taken: the payment's split
+        // (allocatePayment) refuses nothing to pay (the route's zod never lets 0 through; this calls the repository).
         tasks.push(
-          send({ studentId, amountPaise: rupees(99_999), mode: 'cash' }).then((r) =>
-            r.status === 400 ? 'failed' : (`unexpected ${r.status}` as never),
+          withSchool(p.h.appDb, p.h.a.id, (scope) =>
+            collectPayment(scope, {
+              studentId,
+              amountPaise: 0,
+              mode: 'cash',
+              actor: { userId: null, name: 'Concurrency' },
+              idempotencyKey: null,
+              now: p.h.runtime.clock.now(),
+            }),
+          ).then(
+            () => `unexpected success` as never,
+            (error: Error) => (/more than nothing/.test(error.message) ? ('failed' as const) : Promise.reject(error)),
           ),
         )
       } else if (i % 7 === 5) {

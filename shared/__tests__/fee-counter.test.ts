@@ -1,5 +1,5 @@
 // The counter's money rules (Prompt 17; PRD FEE-2, FEE-3, FEE-5): a payment split over the oldest dues first (across
-// terms, part payments, a brought-forward balance), overpayment refused, payments read back by allocateLedger, a
+// terms, part payments, a brought-forward balance), overpayment held as credit (Prompt 18), payments read back by allocateLedger, a
 // cancelled receipt's reversal restoring the balance, the day's totals by mode and the deposit slip's number.
 import { describe, expect, it } from 'vitest'
 import { dayTotals, slipNoOf } from '../fee-counter'
@@ -48,7 +48,9 @@ describe('allocatePayment: the oldest dues first', () => {
       entry({ type: 'imported_payment', amountPaise: -r(20_000), effectiveOn: '2026-07-10' }),
     ]
     const parts = allocatePayment(allocateLedger(TERMS, ledger, today), r(20_000))
-    expect(parts).toEqual([{ instalmentId: 'i3', seq: 3, name: 'Term 3', amountPaise: r(20_000), part: false }])
+    expect(parts).toEqual([
+      { instalmentId: 'i3', kind: 'instalment', seq: 3, name: 'Term 3', amountPaise: r(20_000), part: false },
+    ])
     expect(parts.map(paymentPartLabel)).toEqual(['Term 3'])
   })
 
@@ -82,13 +84,15 @@ describe('allocatePayment: the oldest dues first', () => {
     ])
   })
 
-  it('refuses more than is owed (advances are Prompt 18’s), nothing, and part paise', () => {
+  it('more than is owed is held as credit (Prompt 18); nothing and part paise are refused', () => {
     const read = allocateLedger(TERMS, rahul(), today)
-    expect(() => allocatePayment(read, r(60_000) + 1)).toThrow(/Only ₹60,000 is due/)
+    expect(allocatePayment(read, r(60_000) + 1).at(-1)).toMatchObject({ kind: 'advance', amountPaise: 1 })
     expect(() => allocatePayment(read, 0)).toThrow(FeeRuleError)
     expect(() => allocatePayment(read, 10.5)).toThrow(FeeRuleError)
     const paid = [...rahul(), entry({ type: 'imported_payment', amountPaise: -r(60_000) })]
-    expect(() => allocatePayment(allocateLedger(TERMS, paid, today), r(1))).toThrow(/Nothing is due/)
+    expect(allocatePayment(allocateLedger(TERMS, paid, today), r(1))).toEqual([
+      expect.objectContaining({ kind: 'advance', amountPaise: r(1) }),
+    ])
     expect(allocatePayment(read, r(60_000)).reduce((s, p) => s + p.amountPaise, 0)).toBe(r(60_000))
   })
 })

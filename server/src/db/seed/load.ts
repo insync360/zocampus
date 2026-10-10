@@ -22,6 +22,8 @@ import { homework, homeworkDone, homeworkReads, syllabusChapters, syllabusPlans 
 import { messageThreads, parentQueries, ptmBookings, ptmSetups, queryMessages, threadMessages } from '../threads-schema'
 import {
   bankDeposits,
+  concessionDecisions,
+  concessionRequests,
   concessionRules,
   dayClosings,
   feeAccounts,
@@ -29,8 +31,11 @@ import {
   feePayments,
   feeReceiptCancellations,
   feeReceipts,
+  feeRefundDecisions,
+  feeRefunds,
   feeStructures,
   instalments,
+  lateFeeRules,
   ledgerEntries,
   oneTimeHeads,
   routeFees,
@@ -1012,6 +1017,11 @@ const SEED_CHUNK = 500
 /** The fee tables, children first: deleted under the purge (migration 0017's guard is on each). */
 const FEE_TABLES = [
   ledgerEntries,
+  feeRefundDecisions,
+  feeRefunds,
+  concessionDecisions,
+  concessionRequests,
+  lateFeeRules,
   feeReceiptCancellations,
   feeReceipts,
   bankDeposits,
@@ -1032,7 +1042,14 @@ const RESET_ORDER = [
   // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
   // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it
   // refers to. The counter's records (Prompt 17) between: the ledger names the payments, the payments the accounts.
+  // Prompt 18's refunds, concession requests and late-fee rules right after the ledger (it names them; they name the
+  // receipts, payments, accounts, rules and the year).
   ledgerEntries,
+  feeRefundDecisions,
+  feeRefunds,
+  concessionDecisions,
+  concessionRequests,
+  lateFeeRules,
   feeReceiptCancellations,
   feeReceipts,
   bankDeposits,
