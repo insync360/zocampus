@@ -34,7 +34,7 @@ const istLocal = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_00
 /** "11:05" in India. */
 const istTime = (iso: string) => istLocal(iso).slice(11, 16)
 /** "2026-10-03T11:05" in India (the app's date-time shape). */
-const istDateTime = (iso: string) => istLocal(iso).slice(0, 16)
+export const istDateTime = (iso: string) => istLocal(iso).slice(0, 16)
 
 /** An API account as the app's fee account. A brought-forward balance is the first instalment, as the API lists it. */
 export function feeAccountOf(api: ApiFeeAccount, studentId: string): FeeAccount {
@@ -100,7 +100,8 @@ export function receiptPaymentOf(r: ApiReceipt): Payment {
     receiptNo: r.receiptNo,
     head: r.head,
     status: 'success',
-    channel: 'counter',
+    // Prompt 19: counter, or online (paid by a parent through the school's gateway).
+    channel: r.channel ?? 'counter',
     collectedByName: r.collectedByName,
     ...(r.reference ? { reference: r.reference } : {}),
     ...(r.bank ? { bank: r.bank } : {}),

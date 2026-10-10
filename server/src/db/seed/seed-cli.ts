@@ -23,6 +23,8 @@ import { PasswordHasher } from '../../auth/password'
 import { demoPlatformOwnerAllowed, demoSignInsAllowed, seedSchools } from './demo'
 import { demoUsers } from './demo-users'
 import { loadSchool } from './load'
+import { connectDemoGateway } from '../../payments/demo-gateway'
+import { toPaymentsConfig } from '../../payments/payments-config'
 import { placeholderFilesDir, writePlaceholderFiles } from './placeholder-files'
 import { seedSettings, type SeedSettings } from './seed-settings'
 import { seedPlatformUser, seedSchoolUsers } from './users'
@@ -98,6 +100,15 @@ async function main() {
       filesBucket: process.env.FILES_BUCKET || undefined,
       filesDir: process.env.FILES_DIR || undefined,
     })
+    const nodeEnv =
+      process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'test' ? 'test' : 'development'
+    const simulatedGateway = toPaymentsConfig(
+      {
+        APP_ENV: process.env.APP_ENV,
+        PAYMENT_SIMULATED_GATEWAY: process.env.PAYMENT_SIMULATED_GATEWAY === 'true' ? 'true' : undefined,
+      },
+      nodeEnv,
+    ).simulated
     for (const data of schools) {
       // With --reset, the delete and the reload are one transaction: a failed load leaves the school as it was.
       const { schoolId, counts, deleted } = await loadSchool(app, platform, data, { now: systemClock.now(), reset })
@@ -111,6 +122,19 @@ async function main() {
         const people = demoUsers(data, staffPassword)
         await seedSchoolUsers(app, schoolId, people, { hasher })
         log.info({ school: data.school.name, people: people.length }, 'demo sign-ins ready')
+      }
+      // Online payment (Prompt 19): the demo school pays through the simulated gateway, wherever that is allowed
+      // (never real production). Test School B has none: its parents pay at the counter.
+      if (data.school.isDemo && simulatedGateway) {
+        const secrets = new AuthSecrets(
+          process.env.AUTH_SECRET || DEV_AUTH_SECRET,
+          (process.env.AUTH_SECRET_PREVIOUS ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        )
+        const made = await connectDemoGateway(app, schoolId, secrets)
+        log.info({ school: data.school.name, made }, 'simulated payment gateway ready (no real money)')
       }
     }
     if (demoOwner && platformPassword) {

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronDown, CircleCheck, Clock, Download, Eye, IndianRupee } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StatusKey } from '@/lib/design'
@@ -22,6 +22,7 @@ import { useT } from '@/i18n'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { feesToday } from '@/data/fees/counter-read'
+import { useDataSource } from '@/data/source'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { DataTable, EmptyState, MoneyText, PageHeader, SectionCard, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -39,26 +40,72 @@ const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 /**
  * /parent/fees: summary + instalments (55%), fee structure + payment history (45%). In an API session the child's
  * instalments and receipts come from the ledger (Prompt 17: what the counter collects shows here); the rest of the
- * screen moves with Prompt 20.
+ * screen moves with Prompt 20. Prompt 19: "Pay" goes through the school's gateway, and a parent coming back from the
+ * gateway's page (`?order=<id>`, with `&pid=&sig=` after a payment) lands on the Pay dialog's processing step. The
+ * child a link is for (`?child=<the API's id>`, from a notification or the gateway's return) is selected by the shell.
  */
 export default function ParentFeesPage() {
   const loader = useChildFeeAccountLoader(useSelectedChildId())
+  // Kept above the gate: selecting the order's child loads another account, which remounts the screen below.
+  const [resumeOrderId, resumeReturn, clearResume] = useOrderFromLink()
   return (
     <LoadGate loader={loader}>
-      <ParentFees />
+      <ParentFees resumeOrderId={resumeOrderId} resumeReturn={resumeReturn} onResumeDone={clearResume} />
     </LoadGate>
   )
 }
 
-function ParentFees() {
+/**
+ * The order a parent has just come back from the gateway's page for (API sessions). What the gateway handed the
+ * browser (`pid`, `sig`) is passed to the server first; it never records a payment, and the dialog then waits for the
+ * server's own word on the order. The parameters are taken off the URL at once, so a reload doesn't resume again.
+ */
+function useOrderFromLink(): [string | undefined, { pid: string; sig: string } | undefined, () => void] {
+  const source = useDataSource()
+  const [params, setParams] = useSearchParams()
+  const [orderId, setOrderId] = useState<string>()
+  const [returned, setReturned] = useState<{ pid: string; sig: string }>()
+  const handled = useRef(false)
+  const linked = params.get('order')
+  useEffect(() => {
+    if (!linked || handled.current) return
+    handled.current = true
+    const pid = params.get('pid')
+    const sig = params.get('sig')
+    const rest = new URLSearchParams(params)
+    for (const name of ['order', 'pid', 'sig']) rest.delete(name)
+    setParams(rest, { replace: true })
+    // Only a real session has orders; a dev-switcher session just drops the parameters.
+    if (source !== 'api') return
+    // The dialog waits for the server's word at once, and passes the hand-back on with each check until the server has it.
+    setReturned(pid && sig ? { pid, sig } : undefined)
+    setOrderId(linked)
+  }, [linked]) // eslint-disable-line react-hooks/exhaustive-deps -- once per arrival
+  return [orderId, returned, () => setOrderId(undefined)]
+}
+
+function ParentFees({
+  resumeOrderId,
+  resumeReturn,
+  onResumeDone,
+}: {
+  resumeOrderId?: string
+  resumeReturn?: { pid: string; sig: string }
+  onResumeDone: () => void
+}) {
   useLiveData()
   const t = useT('parentCore')
   const c = useT('common')
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
   const selectedId = useSession((s) => s.selectedChildId)
-  const [pay, setPay] = useState({ open: false, amount: 0 })
+  const [pay, setPay] = useState({ open: Boolean(resumeOrderId), amount: 0 })
   const [structureOpen, setStructureOpen] = useState(true)
+
+  // Back from the gateway's page: the Pay dialog opens on that order.
+  useEffect(() => {
+    if (resumeOrderId) setPay({ open: true, amount: 0 })
+  }, [resumeOrderId])
 
   const children = user ? getChildrenOf(user.id) : []
   const child = children.find((ch) => ch.id === selectedId) ?? children[0]
@@ -398,7 +445,17 @@ function ParentFees() {
         </div>
       </div>
 
-      <PayFeesDialog open={pay.open} onOpenChange={(open) => setPay((s) => ({ ...s, open }))} student={child} defaultAmount={pay.amount} />
+      <PayFeesDialog
+        open={pay.open}
+        onOpenChange={(open) => {
+          setPay((s) => ({ ...s, open }))
+          if (!open) onResumeDone()
+        }}
+        student={child}
+        defaultAmount={pay.amount}
+        resumeOrderId={resumeOrderId}
+        resumeReturn={resumeReturn}
+      />
     </>
   )
 }

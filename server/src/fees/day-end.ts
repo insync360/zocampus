@@ -39,11 +39,14 @@ type ClosingRow = {
   instruments_paise: string
   instrument_count: number
   digital_paise: string
+  online_paise: string
+  online_count: number
   by_mode: ModeTotalRow[]
 }
 
 const CLOSING_COLUMNS = sql`id, closed_on::text AS closed_on, closed_at, closed_by_name, slip_no, receipt_count,
-  total_paise, cash_paise, cash_count, instruments_paise, instrument_count, digital_paise, by_mode`
+  total_paise, cash_paise, cash_count, instruments_paise, instrument_count, digital_paise, online_paise, online_count,
+  by_mode`
 
 function totalsOf(c: ClosingRow): ApiDayTotals {
   return {
@@ -59,6 +62,8 @@ function totalsOf(c: ClosingRow): ApiDayTotals {
     instrumentsPaise: Number(c.instruments_paise),
     instrumentCount: c.instrument_count,
     digitalPaise: Number(c.digital_paise),
+    onlinePaise: Number(c.online_paise),
+    onlineCount: c.online_count,
   }
 }
 
@@ -164,6 +169,8 @@ export async function closeDay(
     instrumentsPaise: totals.instrumentsPaise,
     instrumentCount: totals.instrumentCount,
     digitalPaise: totals.digitalPaise,
+    onlinePaise: totals.onlinePaise,
+    onlineCount: totals.onlineCount,
     byMode: totals.byMode.map((m) => ({ mode: m.mode, count: m.count, amountPaise: m.amountPaise })),
   })
   return readDayEnd(scope, day, today)

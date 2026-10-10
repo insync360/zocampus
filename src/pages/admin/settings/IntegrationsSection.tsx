@@ -4,9 +4,12 @@ import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/format'
 import { BIOMETRIC_DEVICES, DLT_TEMPLATES, INTEGRATION_NAME, TODAY_ISO, type IntegrationId, type IntegrationState } from '@/mock'
 import { useDataStore } from '@/store'
+import { useFeesCache } from '@/store/feesCache'
+import { useDataSource } from '@/data/source'
 import { ConfirmDialog, SidePanel, StatusDot, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { gatewayConnected, PaymentGatewayCard } from './PaymentGatewayCard'
 import { Field, SectionHeading } from './shared'
 
 const ORDER: IntegrationId[] = ['whatsapp', 'sms', 'payment', 'biometric', 'gps', 'tally', 'google']
@@ -80,7 +83,10 @@ const META: Record<IntegrationId, { description: string; icon: LucideIcon; field
   },
 }
 
-/** Integration cards (all mocked): status, Configure panel, Test → spinner → toast, Connect / Disconnect. */
+/**
+ * Integration cards: status, Configure panel, Test → spinner → toast, Connect / Disconnect. All mocked, except the
+ * payment gateway in an API session (Prompt 19: PaymentGatewayCard, the school's real gateway account from the API).
+ */
 export function IntegrationsSection() {
   const integrations = useDataStore((s) => s.integrations)
   const setConnected = useDataStore((s) => s.setIntegrationConnected)
@@ -92,7 +98,10 @@ export function IntegrationsSection() {
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  const connectedCount = integrations.filter((i) => i.connected).length
+  // In an API session the payment gateway is the API's, never the mock's Razorpay values.
+  const apiGateway = useDataSource() === 'api'
+  const gatewayOn = useFeesCache((s) => gatewayConnected(s.gatewaySettings))
+  const connectedCount = integrations.filter((i) => (apiGateway && i.id === 'payment' ? gatewayOn : i.connected)).length
 
   function test(s: IntegrationState) {
     setTesting(s.id)
@@ -116,6 +125,7 @@ export function IntegrationsSection() {
           const s = integrations.find((i) => i.id === id)!
           const meta = META[id]
           const name = INTEGRATION_NAME[id]
+          if (apiGateway && id === 'payment') return <PaymentGatewayCard key={id} />
           return (
             <li key={id} data-integration={id} className="flex flex-col rounded-card border border-line bg-paper p-5">
               <div className="flex items-start gap-3">

@@ -361,7 +361,16 @@ describe('resetting a sandbox', () => {
       'fee_receipts',
       'bank_deposits',
       'day_closings',
+      'gateway_mismatch_resolutions', // online payments (0024): a resolution names the fee payment it posted
+      'gateway_mismatches',
       'fee_payments',
+      'gateway_settlements', // the gateway's records, which the fee payments named, before the accounts
+      'gateway_payments',
+      'gateway_events',
+      'sim_gateway_payments',
+      'gateway_orders',
+      'gateway_reconciliation_runs',
+      'gateway_accounts',
       'fee_accounts',
       'student_routes',
       'instalments',

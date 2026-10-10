@@ -43,6 +43,8 @@ export const ERROR_STATUS = {
   already_invited: 409,
   // The fee counter (Prompt 17): today's counter is closed, so it takes no more collections today.
   counter_closed: 409,
+  // Online payment (Prompt 19): an earlier payment for this account is still being confirmed by the gateway.
+  payment_pending: 409,
   // Marks entry (Prompt 25): the paper was submitted (or its exam doesn't take marks), so its marks can't change here.
   paper_locked: 409,
   payload_too_large: 413,

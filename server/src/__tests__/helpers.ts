@@ -1,5 +1,6 @@
 // Test helpers: an app wired with a fixed clock, in-memory stores, a captured logger and a recording error reporter.
 // No database: the pool points at a closed port, so anything that touches it fails fast (as when Postgres is down).
+import { createPayments } from '../payments'
 import { Writable } from 'node:stream'
 import { createApp, type CreateAppOptions } from '../app'
 import { createFileStore } from '../storage'
@@ -75,6 +76,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}, options: CreateAp
     reporter,
     auth: createAuthDeps(config, messaging, { hasher: { params: { ln: 10, r: 8, p: 1 } } }),
     messaging,
+    payments: createPayments(config, db),
     files: createFileStore(config, clock),
     ...overrides,
   }
