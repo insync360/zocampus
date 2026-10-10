@@ -522,7 +522,7 @@ describe('actions', () => {
     await actions.saveHoliday({ id: U(905), date: '2026-09-21', name: 'Heavy rain', kind: 'School' })
     expect(calls[1]).toMatchObject({ method: 'PUT', path: `/v1/hr/holidays/${U(905)}` })
     expect(findHoliday('2026-09-21')?.name).toBe('Heavy rain')
-    expect(await actions.removeHoliday(U(905))).toEqual({ recounted: 0 })
+    expect(await actions.removeHoliday(U(905))).toEqual({ recounted: 0, overdrawn: 0 })
     expect(calls[2]).toMatchObject({ method: 'DELETE', path: `/v1/hr/holidays/${U(905)}` })
     expect(getHolidays().map((h) => h.name)).toEqual(['Ganesh Chaturthi'])
   })
