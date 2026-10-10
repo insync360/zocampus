@@ -133,6 +133,8 @@ function ParentHome() {
   const classTeacher = section ? getStaff(section.classTeacherId) : undefined
   const account = getFeeAccount(child.id)
   const due = account?.due ?? 0
+  // No fee account on School OS for this child (yet): there is no figure to show, and nothing to say is paid.
+  const noAccount = !account
   const nextDue = account?.instalments.find((i) => i.status !== 'paid')
   const overdue = account?.instalments.some((i) => i.status === 'overdue') ?? false
   const route = child.routeId ? getRoute(child.routeId) : undefined
@@ -260,9 +262,11 @@ function ParentHome() {
               compact
               module="fin"
               label={t('home.tile.feesDue')}
-              value={due > 0 ? formatINR(due) : t('home.tile.paid')}
+              value={noAccount ? '—' : due > 0 ? formatINR(due) : t('home.tile.paid')}
               sub={
-                nextDue
+                noAccount
+                  ? t('home.tile.noFeeAccount')
+                  : nextDue
                   ? t(overdue ? 'home.tile.overdueOn' : 'home.tile.by', { date: formatDayMonth(parseISODate(nextDue.dueDate)) })
                   : t('home.tile.allClear')
               }
@@ -287,7 +291,7 @@ function ParentHome() {
                 ? t('home.payOverdue', { amount: formatINR(due) })
                 : t('home.payBy', { amount: formatINR(due), date: formatDayMonth(parseISODate(nextDue.dueDate)) })}
             </Button>
-          ) : (
+          ) : noAccount ? null : (
             <Button size="lg" disabled className="w-full bg-paper2 text-ink2 ring-1 ring-line ring-inset disabled:opacity-100">
               <CircleCheck className="text-good" />
               {t('allFeesPaid')}
