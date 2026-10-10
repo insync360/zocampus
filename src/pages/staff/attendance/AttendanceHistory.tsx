@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { formatDate, formatMonthYear, formatTime, parseISODate, weekdayName } from '@/lib/format'
 import { useT, type TFunction } from '@/i18n'
 import {
+  getLeaveBalance,
   getPeriodSlot,
   getRegisterSummaries,
   getStaff,
@@ -18,6 +19,7 @@ import {
   type RegisterSummary,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
+import { useMyLeaveStatus } from '@/data/hr/loaders'
 import {
   DataTable,
   EmptyState,
@@ -85,11 +87,17 @@ function TeacherAttendance() {
           <ClassRegisters sectionIds={teacher.sectionIds} />
         </TabsContent>
         <TabsContent value="mine">
-          <MyAttendance staffId={teacher.id} leaveBalance={teacher.leaveBalance} />
+          <MyAttendance staffId={teacher.id} />
         </TabsContent>
       </Tabs>
     </>
   )
+}
+
+/** Days left of one type, or "—" until the balance is known (an API session's load). */
+const leaveLeft = (balance: ReturnType<typeof getLeaveBalance>, type: string) => {
+  const b = balance.find((x) => x.type === type)
+  return b?.known ? b.left : '—'
 }
 
 // ── My classes ────────────────────────────────────────────────────────────────
@@ -203,7 +211,10 @@ function shiftMonth(month: string, n: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance: { CL: number; SL: number; EL: number } }) {
+function MyAttendance({ staffId }: { staffId: string }) {
+  // Prompt 28: her own leave balances from the API's ledger (a real session), without holding the page.
+  useMyLeaveStatus()
+  const leaveBalance = getLeaveBalance(staffId)
   const t = useT('teacher')
   const c = useT('common')
   // The demo's history, or (signed in) this academic year, up to this month.
@@ -319,7 +330,7 @@ function MyAttendance({ staffId, leaveBalance }: { staffId: string; leaveBalance
             {(['CL', 'SL', 'EL'] as const).map((k) => (
               <div key={k} className="px-5 py-4 text-center">
                 <dt className="text-xs font-semibold text-ink3">{t(`history.leave.${k}`)}</dt>
-                <dd className="text-2xl font-extrabold text-ink tabular-nums">{leaveBalance[k]}</dd>
+                <dd className="text-2xl font-extrabold text-ink tabular-nums">{leaveLeft(leaveBalance, k)}</dd>
               </div>
             ))}
           </dl>

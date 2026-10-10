@@ -4,6 +4,7 @@ import { useSyllabusPlansLoader } from '@/data/learning/loaders'
 import { useExamsLoader } from '@/data/exams/loaders'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader } from '@/data/attendance/office-loaders'
+import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ChevronDown, Megaphone, Sparkles } from 'lucide-react'
 import { formatDateLong, formatINRShort, formatNumber, pct } from '@/lib/format'
@@ -44,6 +45,8 @@ function PrincipalToday() {
   useLiveData()
   // Prompt 24: the syllabus plans behind the behind / stale alerts, without holding up the page.
   useSyllabusPlansLoader()
+  // Prompt 28: staff leave requests, balances and claims waiting for the principal, without holding up the page.
+  const hr = useHrOfficeStatus()
   // Prompt 26: the exams and their papers, for the marks waiting for approval and the results ready to publish.
   useExamsLoader()
   const t = useT('principal')
@@ -183,6 +186,14 @@ function PrincipalToday() {
                   <WaitingCard key={item.id} item={item} principalId={user?.id ?? ''} />
                 ))}
               </ul>
+            ) : hr.failed ? (
+              // The leave requests and claims couldn't be read: say so, rather than "Nothing waiting".
+              <EmptyState
+                compact
+                title={t('today.waiting.failedTitle')}
+                description={t('today.waiting.failedDesc')}
+                action={{ label: tc('retry'), onClick: hr.retry }}
+              />
             ) : (
               <EmptyState
                 compact

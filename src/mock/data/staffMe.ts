@@ -3,7 +3,7 @@ import type { ReimbursementClaim, StudentRemark } from '../types'
 
 /** Days a year for each leave type. The days left are on each staff record (staff.leaveBalance). */
 export const LEAVE_ENTITLEMENT = { CL: 12, SL: 10, EL: 15 } as const
-export const LEAVE_TYPE_NAME = { CL: 'Casual leave', SL: 'Sick leave', EL: 'Earned leave' } as const
+export const LEAVE_TYPE_NAME = { CL: 'Casual leave', SL: 'Sick leave', EL: 'Earned leave', LOP: 'Leave without pay' } as const
 
 /** Salary is credited on the last day of the month. (The July and August payslips are in data/staff.ts.) */
 export const PAYSLIP_PAID_ON: Record<string, string> = { '2026-08': '2026-08-31', '2026-07': '2026-07-31' }

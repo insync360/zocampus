@@ -30,13 +30,14 @@ import {
   subjectShort,
   learningToday,
   isStaleSyllabus,
-  TODAY_ISO,
+  getUpcomingApprovedLeave,
   type TimetableSlot,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
 import { attendanceToday } from '@/data/attendance/today'
 import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { useThreadsLoader } from '@/data/threads/loaders'
+import { useMyLeaveStatus } from '@/data/hr/loaders'
 import { WaitingMessagesPanel } from './WaitingMessagesPanel'
 import { actionErrorMessage } from '@/data/people/actions'
 import { AlertRow, EmptyState, SectionCard, StatTileLight, StatusPill, toast } from '@/components/app'
@@ -60,7 +61,7 @@ interface Reminder {
 
 /** /staff for teachers: the day, generated from the timetable. Left 25% · centre 50% · right 25%. */
 export default function TeacherToday() {
-  const data = useLiveData()
+  useLiveData()
   const navigate = useNavigate()
   const t = useT('teacher')
   const c = useT('common')
@@ -74,6 +75,8 @@ export default function TeacherToday() {
   // Prompt 23: the teacher's threads from the API (the waiting messages), without holding up the page. A message's
   // notification opens the panel (?messages=open).
   useThreadsLoader()
+  // Prompt 28: her own leave (the "leave approved" reminder), without holding up the page.
+  useMyLeaveStatus()
   const [params, setParams] = useSearchParams()
   const messagesOpen = params.get('messages') === 'open'
   const setMessagesOpen = (open: boolean) =>
@@ -167,7 +170,7 @@ export default function TeacherToday() {
       onClick: () => setMessagesOpen(true),
     })
   }
-  for (const leave of data.leaveRequests.filter((l) => l.staffId === teacherId && l.status === 'approved' && l.from >= TODAY_ISO)) {
+  for (const leave of getUpcomingApprovedLeave(teacherId)) {
     reminders.push({
       id: `leave-${leave.id}`,
       status: 'good',

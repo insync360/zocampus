@@ -1,6 +1,7 @@
 // The bell's data in an API session (Prompt 15, through the Prompt 9 pattern): the person's latest items from the
 // notification centre, refreshed every minute (an absent alert arrives without a reload), and the read actions, which
 // refresh the list and the count. In a mock session nothing is fetched; the bell keeps reading the mock.
+import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { NotificationItem } from '@/mock'
 import { useDataSource } from '@/data/source'
@@ -12,6 +13,14 @@ export interface ServerNotifications {
   unread: number
   markRead(id: string): Promise<void>
   markAllRead(): Promise<void>
+}
+
+/** The ids of the bell's staff leave and claim items, as one string (it changes when one arrives). */
+export function hrNoticeIds(entries: readonly { id: string; titleKey: string }[]): string {
+  return entries
+    .filter((e) => e.titleKey.startsWith('notice.leave') || e.titleKey.startsWith('notice.claim'))
+    .map((e) => e.id)
+    .join(',')
 }
 
 /** How many items the bell fetches (it shows the first five). */
@@ -28,6 +37,15 @@ export function useServerNotifications(api: NotificationsApi = notificationsApi)
     refetchInterval: 60_000,
   })
   const refresh = () => client.invalidateQueries({ queryKey: notificationKeys.all })
+  // Prompt 28: a new leave or claim item (a request for the people who decide, a decision for the person who asked)
+  // means the HR queues, balances and the person's own requests have moved: read them again.
+  const hrItems = hrNoticeIds(list.data?.entries ?? [])
+  const seenHrItems = useRef<string | null>(null)
+  useEffect(() => {
+    if (!enabled || list.data === undefined) return
+    if (seenHrItems.current !== null && seenHrItems.current !== hrItems) void client.invalidateQueries({ queryKey: ['hr'] })
+    seenHrItems.current = hrItems
+  }, [enabled, list.data, hrItems, client])
   const read = useMutation({ mutationFn: (id: string) => api.markRead(id), onSettled: refresh })
   const readAll = useMutation({ mutationFn: () => api.markAllRead(), onSettled: refresh })
   if (!enabled) return null

@@ -93,6 +93,22 @@ import {
 } from '@/data/exams/read'
 import type { ModerationEntry, PaperEntry } from '@/store/examsCache'
 import {
+  cachedAway,
+  cachedBalancesOf, hrBalancesKnown,
+  cachedClaims,
+  cachedClaimsOf,
+  cachedHrHolidays,
+  cachedHrStaff,
+  cachedHrStaffList,
+  cachedLeaveRequests,
+  cachedLeaveRequestsOf,
+  cachedLeaveTypes,
+  cachedWorkingDays,
+  previewLeaveDays,
+} from '@/data/hr/read'
+import { policyFrom } from '@/data/hr/normalize'
+import type { HrStaffRef } from '@/store/hrCache'
+import {
   cachedCorrections as cachedOfficeCorrections,
   cachedDailyAttendance,
   cachedDailyRecord,
@@ -256,7 +272,7 @@ import {
 import type { LineItem as FeeLineItem, OneTimeFee } from './types'
 import { academicYears as opsAcademicYears, feeStructures as opsFeeStructures, school as opsSchool } from './data/school'
 import { admissionsArchive, ENQUIRY_EXTRAS, RTE_FILLED, SEATS_PER_SECTION, WAITLIST } from './data/admissions'
-import { ATTENDANCE_NOT_LOCKED, ESI_WAGE_LIMIT, FORM16 as opsForm16, OTHER_DEDUCTIONS, PT_MONTHLY, STAFF_BANK } from './data/hr'
+import { ATTENDANCE_NOT_LOCKED, ESI_WAGE_LIMIT, FORM16 as opsForm16, LEAVE_POLICIES as opsLeavePolicies, OTHER_DEDUCTIONS, PT_MONTHLY, STAFF_BANK } from './data/hr'
 import { AUDITED_ACCOUNTS, FEE_INCREASE_CAP, RTE_INCOME_CERTIFICATES_PENDING, RTE_REIMBURSEMENT_PER_CHILD, SCHOOL_CODES, UDISE_PROFILE_UPDATED } from './data/compliance'
 import { schoolStats as opsSchoolStats } from './data/school'
 import { formatMonthYear as opsFormatMonthYear, formatNumber as opsFormatNumber } from '@/lib/format'
@@ -272,6 +288,8 @@ import type {
   FeeAccount,
   FeeReminder,
   Holiday,
+  LeavePolicy,
+  LeaveType,
   // LeaveRequest is imported in the track-staff region above.
   Payment,
   PaymentMode,
@@ -372,11 +390,39 @@ export const getStaff = (id: string) => {
     // A real school's teachers the people cache doesn't hold (a teacher can't list the staff): the timetable's names.
     if (!demoFallback()) {
       const named = cachedTimetableTeacher(id)
-      return named ? staffFromTimetable(named) : undefined
+      if (named) return staffFromTimetable(named)
+      // Prompt 28: someone HR's lists named (a leave request, a claim) whom the people cache doesn't hold.
+      const hr = cachedHrStaff(id)
+      return hr ? staffFromHr(hr) : undefined
     }
   }
   return staff.find((s) => s.id === id) ?? live().extraStaff.find((s) => s.id === id)
 }
+/** A staff member as HR's responses name them: who they are, nothing the people module owns. */
+function staffFromHr(ref: HrStaffRef): ConsoleStaff {
+  return {
+    id: ref.id,
+    employeeId: ref.employeeId,
+    name: ref.name,
+    type: 'teaching',
+    department: ref.department,
+    designation: ref.designation,
+    joiningDate: '',
+    subjectIds: [],
+    sectionIds: [],
+    attendancePct: 0,
+    leaveBalance: { CL: 0, SL: 0, EL: 0 },
+    salary: { basic: 0, allowances: [], deductions: [] },
+  }
+}
+/**
+ * Staff leave requests and claims (Prompt 28): the HR cache in an API session, the demo school included (its leave
+ * and claims are seeded on the server, so the mock's are never read there); the mock store in a dev-switcher session.
+ */
+const staffLeave = (): LeaveRequest[] => (api() ? cachedLeaveRequests() : live().leaveRequests)
+const staffClaims = (): ReimbursementClaim[] => (api() ? cachedClaims() : live().claims)
+/** The day leave and claims are dated by: the demo's fixed day, or a real school's IST day (attendanceToday). */
+export const hrToday = (): string => (api() ? attendanceToday() : TODAY_ISO)
 /**
  * Fixture guardians, then guardians created when an enquiry is admitted (store), then guardians added in the
  * students console (Add student, import). Edits made in the console are applied on top.
@@ -589,7 +635,7 @@ export interface PendingApproval {
 
 /** What is waiting for the principal: pending leave requests and exams in moderation. */
 export function getPendingApprovals(): PendingApproval[] {
-  const { leaveRequests } = live()
+  const leaveRequests = staffLeave()
   // Prompt 26: in an API session an exam waits for publishing once every one of its papers is approved.
   const exams = api()
     ? cachedExams().filter((e) => {
@@ -644,7 +690,28 @@ export interface NotificationItem {
   /** English fallback; circular titles are data and stay as written. */
   title: string
   /** Shell key for the titles this file writes, so the bell follows the app language (Prompt 33). */
-  titleKey?: 'notice.leave' | 'notice.payment' | 'notice.marksPending' | 'notice.absent' | 'notice.messagingCap' | 'notice.circular' | 'notice.message' | 'notice.homework' | 'notice.syllabusNudge' | 'notice.results' | 'notice.feeReminder' | 'notice.feePaid' | 'notice.feePaymentFailed' | 'notice.feePaymentHeld'
+  titleKey?:
+    | 'notice.leave'
+    | 'notice.payment'
+    | 'notice.marksPending'
+    | 'notice.absent'
+    | 'notice.messagingCap'
+    | 'notice.circular'
+    | 'notice.message'
+    | 'notice.homework'
+    | 'notice.syllabusNudge'
+    | 'notice.results'
+    | 'notice.feeReminder'
+    | 'notice.feePaid'
+    | 'notice.feePaymentFailed'
+    | 'notice.feePaymentHeld'
+    | 'notice.leaveApproved'
+    | 'notice.leaveRejected'
+    | 'notice.leaveCancelled'
+    | 'notice.claim'
+    | 'notice.claimApproved'
+    | 'notice.claimRejected'
+    | 'notice.claimPaid'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */
@@ -658,7 +725,10 @@ export interface NotificationItem {
 
 /** Newest first. The bell shows the first five. */
 export function getNotifications(role: RoleKey, userId?: string): NotificationItem[] {
-  const { leaveRequests, payments, exams, marks } = live()
+  const { payments, exams, marks } = live()
+  // Prompt 28: in an API session a leave request reaches the bell as the server's own item (notice.leave), so the
+  // mock's approvals are never added.
+  const leaveRequests = api() ? [] : live().leaveRequests
   const items: NotificationItem[] = getInbox(role).map((a) => ({
     id: `n-${a.id}`, kind: 'announcement', title: a.title, at: a.sentAt, module: 'com', unread: a.unread, refId: a.id,
   }))
@@ -1396,15 +1466,67 @@ export const canViewFees = (role: string | null | undefined) => roleCanViewFees(
 
 /** A staff member's leave requests, newest first. */
 export function getStaffLeaveRequests(staffId: string) {
-  return live()
-    .leaveRequests.filter((l) => l.staffId === staffId)
-    .sort((a, b) => b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from))
+  return (api() ? cachedLeaveRequestsOf(staffId) : live().leaveRequests.filter((l) => l.staffId === staffId)).sort(
+    (a, b) => b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from),
+  )
 }
 
-/** Days left of each leave type (from the staff record) against the yearly entitlement. */
-export function getLeaveBalance(staffId: string) {
+/** The leave types with a balance, in the order the tiles and HR's columns show them. */
+const BALANCE_TYPES = ['CL', 'SL', 'EL'] as const
+
+/**
+ * Days left of each leave type against the year's entitlement. A mock session reads the staff record; an API session
+ * the balance the server derives from its ledger (Prompt 28): the three standard types always, then any other type the
+ * school gives a quota. `known` is false until the person's balances have loaded (and when the load was refused or
+ * failed): the numbers are then placeholders, and a screen shows "—" rather than a zero nobody measured.
+ */
+export function getLeaveBalance(staffId: string): { type: LeaveType; name: string; left: number; total: number; known: boolean }[] {
+  if (api()) {
+    const balances = cachedBalancesOf(staffId)
+    const types = cachedLeaveTypes()
+    const known = hrBalancesKnown(staffId)
+    const nameOf = (code: string) => types.find((t) => t.code === code)?.name ?? LEAVE_TYPE_NAME[code as LeaveType] ?? code
+    const row = (code: string) => {
+      const b = balances.find((x) => x.type === code)
+      return { type: code as LeaveType, name: nameOf(code), left: b?.left ?? 0, total: b?.entitled ?? 0, known }
+    }
+    const standard: readonly string[] = BALANCE_TYPES
+    return [...BALANCE_TYPES.map(row), ...balances.filter((b) => !standard.includes(b.type)).map((b) => row(b.type))]
+  }
   const s = getStaff(staffId)
-  return (['CL', 'SL', 'EL'] as const).map((type) => ({ type, name: LEAVE_TYPE_NAME[type], left: s?.leaveBalance[type] ?? 0, total: LEAVE_ENTITLEMENT[type] }))
+  return BALANCE_TYPES.map((type) => ({ type, name: LEAVE_TYPE_NAME[type], left: s?.leaveBalance[type] ?? 0, total: LEAVE_ENTITLEMENT[type], known: true }))
+}
+
+/** "CL 8 · SL 10 · EL 11": a person's days left, or "—" while their balances aren't known (an API session's load). */
+export function leaveBalanceSummary(staffId: string): string {
+  const balance = getLeaveBalance(staffId).slice(0, 3)
+  return balance.every((b) => b.known) ? balance.map((b) => `${b.type} ${b.left}`).join(' · ') : '—'
+}
+
+/** Days left of the casual leave, for sorting a list by it (-1 while unknown, so unknown sorts first). */
+export function casualLeaveLeft(staffId: string): number {
+  const cl = getLeaveBalance(staffId)[0]
+  return cl?.known ? cl.left : -1
+}
+
+/** The leave types a request can be for: the balance types, plus leave without pay in an API session. */
+export function getLeaveTypeOptions(staffId: string): { type: LeaveType; name: string; left: number | null }[] {
+  // A balance that hasn't loaded offers no type: the panel can't say what is left.
+  const withBalance = getLeaveBalance(staffId)
+    .filter((b) => b.known)
+    .map((b) => ({ type: b.type, name: b.name, left: b.left as number | null }))
+  if (!api()) return withBalance
+  const listed = new Set<string>(withBalance.map((b) => b.type))
+  const unpaid = cachedLeaveTypes()
+    .filter((t) => t.quotaHalfDays === null && !listed.has(t.code))
+    .map((t) => ({ type: t.code as LeaveType, name: t.name, left: null }))
+  return [...withBalance, ...unpaid]
+}
+
+/** A staff member's approved leave that starts today or later (Teacher Today's reminder). */
+export function getUpcomingApprovedLeave(staffId: string): LeaveRequest[] {
+  const today = hrToday()
+  return getStaffLeaveRequests(staffId).filter((l) => l.status === 'approved' && l.from >= today)
 }
 
 /** Payslips, newest first, from the payslips fixture (July and August; HR's processed payroll months). */
@@ -1422,9 +1544,9 @@ export function getPayslip(id: string): PayslipView | undefined {
 
 /** A staff member's reimbursement claims, newest first. */
 export function getClaims(staffId: string): ReimbursementClaim[] {
-  return live()
-    .claims.filter((c) => c.staffId === staffId)
-    .sort((a, b) => b.submittedOn.localeCompare(a.submittedOn) || b.id.localeCompare(a.id))
+  return (api() ? cachedClaimsOf(staffId) : live().claims.filter((c) => c.staffId === staffId)).sort(
+    (a, b) => b.submittedOn.localeCompare(a.submittedOn) || b.id.localeCompare(a.id),
+  )
 }
 
 /** A teacher's own week across every section they teach. */
@@ -1445,7 +1567,8 @@ export type PrincipalQueueItem =
  * same list the rest of the app uses. Submitted reimbursement claims and teachers' marks submissions are added on top.
  */
 export function getPrincipalQueue(): PrincipalQueueItem[] {
-  const { leaveRequests, claims } = live()
+  const leaveRequests = staffLeave()
+  const claims = staffClaims()
   // Prompt 26: in an API session the papers waiting for approval are the API's (submitted, not yet approved).
   const markSubmissions: MarkSubmission[] = api()
     ? cachedExams()
@@ -1580,7 +1703,7 @@ export function getStudentsBelow75(): Student[] {
 
 /** Every staff leave request: pending first, then newest. */
 export function getAllLeaveRequests(): LeaveRequest[] {
-  return [...live().leaveRequests].sort(
+  return [...staffLeave()].sort(
     (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.appliedOn.localeCompare(a.appliedOn) || b.from.localeCompare(a.from),
   )
 }
@@ -2809,8 +2932,27 @@ export function countTimetableClashes(): number {
 /** The timetable's "today": the demo's fixed day, or a real school's real date (Substitutions works from it). */
 export const getTimetableToday = (): string => timetableTodayIso()
 
-/** Staff leave the Substitutions tab covers: the demo's (mock) leave, none for a real school until leave moves to the API. */
-export const getStaffLeaveForCover = () => (api() && !demoFallback() ? [] : live().leaveRequests)
+/**
+ * Staff leave the Substitutions tab covers. A mock session: the mock's requests. An API session (Prompt 28): who is on
+ * approved leave for a whole day, from GET /hr/leave/away, one entry per day; the note is the leave type's name, never
+ * the reason (which may be about someone's health).
+ */
+export function getStaffLeaveForCover(): LeaveRequest[] {
+  if (!api()) return live().leaveRequests
+  const types = cachedLeaveTypes()
+  return cachedAway()
+    .filter((a) => !a.halfDay)
+    .map((a) => ({
+      id: `${a.requestId}:${a.date}`,
+      staffId: a.staffId,
+      type: a.type as LeaveType,
+      from: a.date,
+      to: a.date,
+      reason: types.find((t) => t.code === a.type)?.name ?? LEAVE_TYPE_NAME[a.type as LeaveType] ?? 'Approved leave',
+      status: 'approved' as const,
+      appliedOn: a.date,
+    }))
+}
 
 export interface TeacherAway {
   teacher: ConsoleStaff
@@ -3388,16 +3530,18 @@ export function daysInMonth(month: string): number {
 
 /** HR's holiday list (store), in date order. */
 export function getHolidays(): Holiday[] {
-  return [...live().holidays].sort((a, b) => a.date.localeCompare(b.date))
+  // Prompt 28: the school's one holiday list from the API (never the mock's in an API session).
+  return [...(api() ? cachedHrHolidays() : live().holidays)].sort((a, b) => a.date.localeCompare(b.date))
 }
 
 /** The holiday on a date, if any (multi-day holidays included). */
 export function findHoliday(iso: string): Holiday | undefined {
-  return live().holidays.find((h) => h.date <= iso && iso <= (h.endDate ?? h.date))
+  return (api() ? cachedHrHolidays() : live().holidays).find((h) => h.date <= iso && iso <= (h.endDate ?? h.date))
 }
 
-/** Working days in a month: Monday to Saturday, minus HR's holidays. */
+/** Working days in a month: Monday to Saturday, minus HR's holidays (an API session: the school's own working weekdays). */
 export function getWorkingDays(month: string): number {
+  if (api()) return cachedWorkingDays(month)
   let n = 0
   for (let d = 1; d <= daysInMonth(month); d++) {
     const iso = `${month}-${String(d).padStart(2, '0')}`
@@ -3407,7 +3551,10 @@ export function getWorkingDays(month: string): number {
 }
 
 /** Working days a leave request covers (Sundays and holidays left out; a half day is 0.5). */
-export function leaveDaysOf(l: LeaveRequest): number {
+export function leaveDaysOf(l: Pick<LeaveRequest, 'from' | 'to' | 'halfDay' | 'days'>): number {
+  // Prompt 28: the server's count for a request it holds; the shared rule on the school's calendar for a preview.
+  if (l.days !== undefined) return l.days
+  if (api()) return previewLeaveDays(l)
   if (l.halfDay) return 0.5
   let n = 0
   for (let d = l.from; d <= l.to; d = addDays(d, 1)) if (parseISODate(d).getDay() !== 0 && !findHoliday(d)) n++
@@ -3416,25 +3563,28 @@ export function leaveDaysOf(l: LeaveRequest): number {
 
 /** Staff leave waiting for approval, oldest request first. It's the same collection the principal approves from. */
 export function getPendingStaffLeave(): LeaveRequest[] {
-  return live()
-    .leaveRequests.filter((l) => l.status === 'pending')
+  return staffLeave()
+    .filter((l) => l.status === 'pending')
     .sort((a, b) => a.appliedOn.localeCompare(b.appliedOn) || a.from.localeCompare(b.from))
 }
 
 /** Staff leave HR decided today. */
 export function getStaffLeaveDecided(): LeaveRequest[] {
-  return live().leaveRequests.filter((l) => l.decidedOn === TODAY_ISO)
+  const today = hrToday()
+  return staffLeave().filter((l) => l.decidedOn === today && (l.status === 'approved' || l.status === 'rejected'))
 }
 
 /** Staff on leave (approved or waiting for approval) on a date. */
 export function getStaffOnLeave(iso: string): LeaveRequest[] {
-  return live().leaveRequests.filter((l) => l.status !== 'rejected' && l.from <= iso && iso <= l.to)
+  return staffLeave().filter((l) => (l.status === 'pending' || l.status === 'approved') && l.from <= iso && iso <= l.to)
 }
 
 /** Every staff member's balance (from the staff record) and the days waiting for approval. */
 export function getStaffLeaveBalances() {
-  const pending = live().leaveRequests.filter((l) => l.status === 'pending')
-  return getAllStaff().map((s) => ({
+  const pending = staffLeave().filter((l) => l.status === 'pending')
+  // Prompt 28: the current staff as HR's balances list names them (people the directory hasn't loaded included).
+  const everyone = api() ? cachedHrStaffList().map((ref) => getStaff(ref.id) ?? staffFromHr(ref)) : getAllStaff()
+  return everyone.map((s) => ({
     staff: s,
     balance: getLeaveBalance(s.id),
     pendingDays: pending.filter((l) => l.staffId === s.id).reduce((t, l) => t + leaveDaysOf(l), 0),
@@ -3444,7 +3594,12 @@ export function getStaffLeaveBalances() {
 /** Every staff claim: waiting first, then approved (to pay), then paid and rejected; newest first within each. */
 export function getAllClaims(): ReimbursementClaim[] {
   const rank = { submitted: 0, approved: 1, paid: 2, rejected: 3 } as const
-  return [...live().claims].sort((a, b) => rank[a.status] - rank[b.status] || b.submittedOn.localeCompare(a.submittedOn))
+  return [...staffClaims()].sort((a, b) => rank[a.status] - rank[b.status] || b.submittedOn.localeCompare(a.submittedOn))
+}
+
+/** HR's leave policy table: the mock's six rows, or the school's own leave types from the API (Prompt 28). */
+export function getLeavePolicies(): LeavePolicy[] {
+  return api() ? cachedLeaveTypes().map(policyFrom) : opsLeavePolicies
 }
 
 /** A staff member's salary structure today and any change scheduled for later. */

@@ -43,6 +43,7 @@ const kn: Translation<typeof en> = {
   'status.approved': 'ಅನುಮೋದಿಸಲಾಗಿದೆ',
   'status.declined': 'ನಿರಾಕರಿಸಲಾಗಿದೆ',
   'status.rejected': 'ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
+  'status.cancelled': 'ರದ್ದಾಗಿದೆ',
   'status.resolved': 'ಪರಿಹರಿಸಲಾಗಿದೆ',
   'status.inProgress': 'ಪ್ರಗತಿಯಲ್ಲಿದೆ',
   'status.open': 'ತೆರೆದಿದೆ',

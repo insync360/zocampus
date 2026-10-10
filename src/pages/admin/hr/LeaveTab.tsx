@@ -11,14 +11,18 @@ import {
   getStaffLeaveBalances,
   getStaffLeaveDecided,
   getStaffOnLeave,
-  LEAVE_POLICIES,
+  getLeavePolicies,
+  hrToday,
   LEAVE_TYPE_NAME,
   leaveDaysOf,
-  TODAY_ISO,
   type LeavePolicy,
   type LeaveRequest,
 } from '@/mock'
-import { useDataStore, useSession } from '@/store'
+import { useSession } from '@/store'
+import { useHrActions } from '@/data/hr/actions'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { Avatar, DataTable, EmptyState, FilterBar, SectionCard, StatusDot, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -27,6 +31,15 @@ import { dateRange } from './meta'
 type BalanceRow = ReturnType<typeof getStaffLeaveBalances>[number]
 
 const CALENDAR_MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']
+/** The months the who's-away calendar pages through: the mock's six, or two back and three ahead of a real school's today. */
+function calendarMonths(today: string): string[] {
+  if (CALENDAR_MONTHS.includes(today.slice(0, 7))) return CALENDAR_MONTHS
+  const [y, m] = today.split('-').map(Number)
+  return Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 + (i - 2), 1))
+    return d.toISOString().slice(0, 7)
+  })
+}
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const daysLabel = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 
@@ -56,8 +69,14 @@ export function LeaveTab() {
     { id: 'encash', header: 'Encashment', accessor: (p) => p.encashment },
   ]
 
+  // Unknown (not loaded, or refused) sorts first and shows a dash: never a zero nobody measured.
+  const left = (r: BalanceRow, type: 'CL' | 'SL' | 'EL') => {
+    const b = r.balance.find((x) => x.type === type)
+    return b?.known ? b.left : -1
+  }
   const balanceCell = (r: BalanceRow, type: 'CL' | 'SL' | 'EL') => {
-    const b = r.balance.find((x) => x.type === type)!
+    const b = r.balance.find((x) => x.type === type)
+    if (!b?.known) return <span className="text-ink3">—</span>
     return (
       <span className="tabular-nums">
         <span className={cn('font-semibold', b.left <= 2 ? 'text-ink' : 'text-ink2')}>{b.left}</span>
@@ -84,9 +103,9 @@ export function LeaveTab() {
       ),
     },
     { id: 'dept', header: 'Department', accessor: (r) => r.staff.department, sortable: true },
-    { id: 'cl', header: 'Casual (CL)', align: 'right', accessor: (r) => r.balance[0].left, sortable: true, cell: (r) => balanceCell(r, 'CL') },
-    { id: 'sl', header: 'Sick (SL)', align: 'right', accessor: (r) => r.balance[1].left, sortable: true, cell: (r) => balanceCell(r, 'SL') },
-    { id: 'el', header: 'Earned (EL)', align: 'right', accessor: (r) => r.balance[2].left, sortable: true, cell: (r) => balanceCell(r, 'EL') },
+    { id: 'cl', header: 'Casual (CL)', align: 'right', accessor: (r) => left(r, 'CL'), sortable: true, cell: (r) => balanceCell(r, 'CL') },
+    { id: 'sl', header: 'Sick (SL)', align: 'right', accessor: (r) => left(r, 'SL'), sortable: true, cell: (r) => balanceCell(r, 'SL') },
+    { id: 'el', header: 'Earned (EL)', align: 'right', accessor: (r) => left(r, 'EL'), sortable: true, cell: (r) => balanceCell(r, 'EL') },
     {
       id: 'pending',
       header: 'Waiting for approval',
@@ -145,7 +164,7 @@ export function LeaveTab() {
         <h2 id="policy-title" className="text-base font-bold text-ink">
           Leave policy
         </h2>
-        <DataTable label="Leave policy" data={LEAVE_POLICIES} columns={policyColumns} getRowId={(p) => p.code} pagination={false} controls={false} />
+        <DataTable label="Leave policy" data={getLeavePolicies()} columns={policyColumns} getRowId={(p) => p.code} pagination={false} controls={false} />
       </section>
 
       <section aria-labelledby="balances-title" className="flex flex-col gap-2">
@@ -173,18 +192,29 @@ export function LeaveTab() {
 }
 
 function QueueItem({ request: l }: { request: LeaveRequest }) {
-  const decideLeave = useDataStore((s) => s.decideLeave)
+  const { decideLeave } = useHrActions()
   const user = useSession((s) => s.currentUser)
+  // A real session: only the roles that decide leave see Approve / Reject (the API refuses the rest, and their own).
+  const mayDecide = useCan('hr.leave.decide')
+  const canDecide = useDataSource() !== 'api' || mayDecide
+  const [saving, setSaving] = useState(false)
   const [note, setNote] = useState('')
   const s = getStaff(l.staffId)
   const balance = getLeaveBalance(l.staffId).find((b) => b.type === l.type)
   const days = leaveDaysOf(l)
 
-  function decide(status: 'approved' | 'rejected') {
-    decideLeave(l.id, status, note.trim(), user?.id ?? '')
+  async function decide(status: 'approved' | 'rejected') {
     const text = `${s?.name ?? l.staffId} · ${l.type} · ${dateRange(l.from, l.to)}`
-    if (status === 'approved') toast.success('Leave approved', { description: text })
-    else toast.info('Leave rejected', { description: text })
+    setSaving(true)
+    try {
+      await decideLeave(l.id, status, note.trim(), user?.id ?? '')
+      if (status === 'approved') toast.success('Leave approved', { description: text })
+      else toast.info('Leave rejected', { description: text })
+    } catch (error) {
+      toast.error(status === 'approved' ? 'Leave not approved' : 'Leave not rejected', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -196,15 +226,16 @@ function QueueItem({ request: l }: { request: LeaveRequest }) {
             {s?.name} <span className="font-medium text-ink3">· {s?.designation}</span>
           </p>
           <p className="text-sm text-ink2">
-            <span className="font-semibold">{LEAVE_TYPE_NAME[l.type]}</span> · {dateRange(l.from, l.to)} · {l.halfDay ? 'half day' : daysLabel(days)}
+            <span className="font-semibold">{LEAVE_TYPE_NAME[l.type] ?? l.type}</span> · {dateRange(l.from, l.to)} · {l.halfDay ? 'half day' : daysLabel(days)}
           </p>
           <p className="text-sm text-ink3">“{l.reason}”</p>
           <p className="mt-0.5 text-xs text-ink3">
             Applied {formatDate(parseISODate(l.appliedOn))}
-            {balance ? ` · ${balance.left} of ${balance.total} ${l.type} left` : ''}
+            {balance?.known ? ` · ${balance.left} of ${balance.total} ${l.type} left` : ''}
           </p>
         </div>
       </div>
+      {canDecide && (
       <div className="flex items-end gap-2">
         <Textarea
           aria-label={`Note for ${s?.name ?? 'this request'}`}
@@ -214,23 +245,26 @@ function QueueItem({ request: l }: { request: LeaveRequest }) {
           onChange={(e) => setNote(e.target.value.slice(0, 200))}
           className="min-h-9"
         />
-        <Button variant="outline" onClick={() => decide('rejected')}>
+        <Button variant="outline" disabled={saving} onClick={() => void decide('rejected')}>
           <X />
           Reject
         </Button>
-        <Button onClick={() => decide('approved')}>
+        <Button disabled={saving} onClick={() => void decide('approved')}>
           <Check />
           Approve
         </Button>
       </div>
+      )}
     </li>
   )
 }
 
 /** Month grid of who is on leave (approved, and waiting for approval), with the HR holiday list. */
 function LeaveCalendar() {
-  const [month, setMonth] = useState(TODAY_ISO.slice(0, 7))
-  const index = CALENDAR_MONTHS.indexOf(month)
+  const today = hrToday()
+  const months = calendarMonths(today)
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const index = months.indexOf(month)
   const [y, m] = month.split('-').map(Number)
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
   const days = new Date(y, m, 0).getDate()
@@ -242,10 +276,10 @@ function LeaveCalendar() {
       aside={formatMonthYear(month)}
       action={
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label="Previous month" disabled={index <= 0} onClick={() => setMonth(CALENDAR_MONTHS[index - 1])}>
+          <Button variant="ghost" size="icon-sm" aria-label="Previous month" disabled={index <= 0} onClick={() => setMonth(months[index - 1])}>
             <ChevronLeft />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Next month" disabled={index >= CALENDAR_MONTHS.length - 1} onClick={() => setMonth(CALENDAR_MONTHS[index + 1])}>
+          <Button variant="ghost" size="icon-sm" aria-label="Next month" disabled={index >= months.length - 1} onClick={() => setMonth(months[index + 1])}>
             <ChevronRight />
           </Button>
         </div>
@@ -271,11 +305,11 @@ function LeaveCalendar() {
                 title={[holiday?.name, ...names].filter(Boolean).join('\n') || undefined}
                 className={cn(
                   'flex min-h-[74px] flex-col gap-0.5 rounded-control border p-1 text-left',
-                  iso === TODAY_ISO ? 'border-role' : 'border-line',
+                  iso === today ? 'border-role' : 'border-line',
                   sunday || holiday ? 'bg-paper2' : 'bg-paper',
                 )}
               >
-                <span className={cn('text-[11px] font-semibold tabular-nums', iso === TODAY_ISO ? 'text-role' : 'text-ink3')}>{Number(iso.slice(8))}</span>
+                <span className={cn('text-[11px] font-semibold tabular-nums', iso === today ? 'text-role' : 'text-ink3')}>{Number(iso.slice(8))}</span>
                 {holiday && <span className="truncate text-[10px] font-medium text-ink3">{holiday.name}</span>}
                 {leaves.slice(0, 2).map((l) => (
                   <span

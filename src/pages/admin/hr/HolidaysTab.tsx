@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Info, Pencil, Plus, Trash2 } from 'lucide-react'
 import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
-import { getHolidays, getWorkingDays, school, type Holiday } from '@/mock'
-import { useDataStore } from '@/store'
+import { newIdempotencyKey } from '@/lib/api'
+import { getHolidays, getWorkingDays, hrToday, school, type Holiday } from '@/mock'
+import { useHrActions } from '@/data/hr/actions'
+import { cachedHrYear } from '@/data/hr/read'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { ConfirmDialog, DataTable, EmptyState, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,15 +17,42 @@ import { HOLIDAY_KINDS, OPEN_MONTH } from './meta'
 
 const day = (iso: string) => formatDate(parseISODate(iso), { year: true })
 /** The academic year runs April to March ("2026-27" → 1 Apr 2026 to 31 Mar 2027). */
-const YEAR_START = `${school.academicYear.slice(0, 4)}-04-01`
-const YEAR_END = `${Number(school.academicYear.slice(0, 4)) + 1}-03-31`
+const MOCK_YEAR = { label: school.academicYear, startsOn: `${school.academicYear.slice(0, 4)}-04-01`, endsOn: `${Number(school.academicYear.slice(0, 4)) + 1}-03-31` }
+/**
+ * The year the list is for: the school's current academic year from the API in a real session (null while the school
+ * hasn't set one up: never the mock's year), the mock's in a dev-switcher session.
+ */
+function useHolidayYear() {
+  const apiSession = useDataSource() === 'api'
+  return apiSession ? cachedHrYear() : MOCK_YEAR
+}
+/** "2 approved leave requests were counted again", when a holiday changed days already approved as leave. */
+const recountNote = (n: number, overdrawn = 0) =>
+  (n > 0 ? ` · ${n} approved leave ${n === 1 ? 'request was' : 'requests were'} counted again` : '') +
+  // A working day came back that a balance couldn't cover: HR sees it and adjusts.
+  (overdrawn > 0 ? ` · ${overdrawn} ${overdrawn === 1 ? 'balance is' : 'balances are'} now below zero` : '')
 
 /** The academic year's holiday list (editable). Holidays aren't working days, so they're left out of LOP and attendance. */
 export function HolidaysTab() {
-  const removeHoliday = useDataStore((s) => s.removeHoliday)
+  const { removeHoliday } = useHrActions()
+  const apiSession = useDataSource() === 'api'
+  // A real session: only a role with HR edit changes the list (the API refuses the rest).
+  const mayEdit = useCan('hr.edit')
+  const canEdit = !apiSession || mayEdit
+  const year = useHolidayYear()
+  /** The payroll month the note counts working days for: the open month (a real school: this month). */
+  const month = apiSession ? hrToday().slice(0, 7) : OPEN_MONTH
   const [editing, setEditing] = useState<{ holiday?: Holiday; open: boolean }>({ open: false })
   const [removing, setRemoving] = useState<Holiday | null>(null)
+  // One key per opening of the confirm dialog: a resend of the same removal is made once.
+  const [removeKey, setRemoveKey] = useState(newIdempotencyKey)
+  const askRemove = (h: Holiday) => {
+    setRemoveKey(newIdempotencyKey())
+    setRemoving(h)
+  }
   const holidays = getHolidays()
+  // A real school that hasn't set up its academic year has no list to add to yet.
+  const canAdd = canEdit && year !== null
 
   const columns: Column<Holiday>[] = [
     {
@@ -38,13 +70,14 @@ export function HolidaysTab() {
       header: '',
       align: 'right',
       hideable: false,
-      cell: (h) => (
+      cell: (h) =>
+        !canEdit ? null : (
         <span className="inline-flex gap-1">
           <Button size="sm" variant="ghost" aria-label={`Edit ${h.name}`} onClick={() => setEditing({ holiday: h, open: true })}>
             <Pencil />
             Edit
           </Button>
-          <Button size="sm" variant="ghost" aria-label={`Remove ${h.name}`} onClick={() => setRemoving(h)}>
+          <Button size="sm" variant="ghost" aria-label={`Remove ${h.name}`} onClick={() => askRemove(h)}>
             <Trash2 />
             Remove
           </Button>
@@ -58,16 +91,18 @@ export function HolidaysTab() {
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex flex-1 items-start gap-2 rounded-control bg-paper2 px-3 py-2 text-sm text-ink2">
           <Info className="mt-0.5 size-4 shrink-0 text-ink3" aria-hidden />
-          Holidays aren't working days, so they're left out of LOP and attendance calculations. {formatMonthYear(OPEN_MONTH)} has {getWorkingDays(OPEN_MONTH)} working
+          Holidays aren't working days, so they're left out of LOP and attendance calculations. {formatMonthYear(month)} has {getWorkingDays(month)} working
           days.
         </p>
-        <Button onClick={() => setEditing({ open: true })}>
-          <Plus />
-          Add holiday
-        </Button>
+        {canAdd && (
+          <Button onClick={() => setEditing({ open: true })}>
+            <Plus />
+            Add holiday
+          </Button>
+        )}
       </div>
       <DataTable
-        label={`Holidays ${school.academicYear}`}
+        label={year ? `Holidays ${year.label}` : 'Holidays'}
         data={holidays}
         columns={columns}
         getRowId={(h) => h.id}
@@ -75,7 +110,13 @@ export function HolidaysTab() {
         pagination={false}
         controls={false}
         emptyState={
-          <EmptyState compact module="hr" title="No holidays yet" description="Add the year's holidays so LOP and attendance leave them out." action={{ label: 'Add holiday', onClick: () => setEditing({ open: true }) }} />
+          <EmptyState
+            compact
+            module="hr"
+            title={year ? 'No holidays yet' : 'The academic year isn’t set up yet'}
+            description={year ? "Add the year's holidays so LOP and attendance leave them out." : 'Set up the academic year in Settings → Setup; its holidays are added here afterwards.'}
+            action={canAdd ? { label: 'Add holiday', onClick: () => setEditing({ open: true }) } : undefined}
+          />
         }
       />
 
@@ -89,8 +130,11 @@ export function HolidaysTab() {
         tone="destructive"
         onConfirm={() => {
           if (!removing) return
-          removeHoliday(removing.id)
-          toast.success('Holiday removed', { description: `${removing.name} · ${day(removing.date)}` })
+          const gone = removing
+          removeHoliday(gone.id, removeKey).then(
+            ({ recounted, overdrawn }) => toast.success('Holiday removed', { description: `${gone.name} · ${day(gone.date)}${recountNote(recounted, overdrawn)}` }),
+            (error: unknown) => toast.error('Holiday not removed', { description: actionErrorMessage(error) }),
+          )
         }}
       />
     </div>
@@ -98,7 +142,14 @@ export function HolidaysTab() {
 }
 
 function HolidayPanel({ holiday, open, onOpenChange }: { holiday?: Holiday; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const saveHoliday = useDataStore((s) => s.saveHoliday)
+  const { saveHoliday } = useHrActions()
+  // The panel only opens when there is a year (the Add and Edit buttons need one).
+  const year = useHolidayYear() ?? MOCK_YEAR
+  const YEAR_START = year.startsOn
+  const YEAR_END = year.endsOn
+  // One key per opening of the form: a resend of the same save is made once.
+  const [key, setKey] = useState(newIdempotencyKey)
+  const [saving, setSaving] = useState(false)
   const [date, setDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [name, setName] = useState('')
@@ -112,20 +163,28 @@ function HolidayPanel({ holiday, open, onOpenChange }: { holiday?: Holiday; open
     setName(holiday?.name ?? '')
     setKind(holiday?.kind ?? 'Festival')
     setTouched(false)
+    setKey(newIdempotencyKey())
   }, [open, holiday])
 
   const errors = {
-    date: !date ? 'Choose a date.' : date < YEAR_START || date > YEAR_END ? `Pick a date in ${school.academicYear} (April to March).` : '',
-    endDate: endDate && endDate < date ? 'The last day is before the first.' : '',
+    date: !date ? 'Choose a date.' : date < YEAR_START || date > YEAR_END ? `Pick a date in ${year.label} (April to March).` : '',
+    endDate: endDate && endDate < date ? 'The last day is before the first.' : endDate && endDate > YEAR_END ? `The last day is after ${year.label}.` : '',
     name: !name.trim() ? 'Name the holiday.' : '',
   }
 
-  function save() {
+  async function save() {
     setTouched(true)
-    if (errors.date || errors.endDate || errors.name) return
-    saveHoliday({ id: holiday?.id, date, endDate: endDate && endDate !== date ? endDate : undefined, name: name.trim(), kind })
-    toast.success(holiday ? 'Holiday saved' : 'Holiday added', { description: `${name.trim()} · ${day(date)}` })
-    onOpenChange(false)
+    if (errors.date || errors.endDate || errors.name || saving) return
+    setSaving(true)
+    try {
+      const { recounted, overdrawn } = await saveHoliday({ id: holiday?.id, date, endDate: endDate && endDate !== date ? endDate : undefined, name: name.trim(), kind, key })
+      toast.success(holiday ? 'Holiday saved' : 'Holiday added', { description: `${name.trim()} · ${day(date)}${recountNote(recounted, overdrawn)}` })
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(holiday ? 'Holiday not saved' : 'Holiday not added', { description: actionErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   const error = (text: string) => touched && text && <p className="text-xs font-medium text-bad">{text}</p>
@@ -141,7 +200,9 @@ function HolidayPanel({ holiday, open, onOpenChange }: { holiday?: Holiday; open
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save}>{holiday ? 'Save holiday' : 'Add holiday'}</Button>
+          <Button onClick={() => void save()} disabled={saving}>
+            {holiday ? 'Save holiday' : 'Add holiday'}
+          </Button>
         </>
       }
     >

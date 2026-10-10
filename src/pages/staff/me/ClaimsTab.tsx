@@ -1,11 +1,18 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { FileImage, Paperclip, ReceiptIndianRupee, X } from 'lucide-react'
 import type { StatusKey } from '@/lib/design'
-import { formatDate, formatINR, parseISODate } from '@/lib/format'
+import { formatDate, parseISODate } from '@/lib/format'
+import { addDaysIso, CLAIM_EXPENSE_PAST_DAYS } from '@shared/hr'
 import { useT } from '@/i18n'
-import { DEMO_RECEIPT_FILE, getClaims, TODAY_ISO, type ClaimStatus, type ClaimType, type ReimbursementClaim } from '@/mock'
-import { useDataStore } from '@/store'
-import { DataTable, EmptyState, MoneyText, SidePanel, StatusPill, toast, type Column } from '@/components/app'
+import { newIdempotencyKey } from '@/lib/api'
+import { DEMO_RECEIPT_FILE, getClaims, hrToday, type ClaimStatus, type ClaimType, type ReimbursementClaim } from '@/mock'
+import { claimFileProblem, useHrActions } from '@/data/hr/actions'
+import { hrErrorMessage } from './leave'
+import { formatClaimAmount } from '@/data/hr/read'
+import { openFetchedLink } from '@/data/openLink'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { DataTable, EmptyState, SidePanel, StatusPill, toast, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,6 +27,8 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
   const t = useT('me')
   const tc = useT('common')
   const claims = getClaims(staffId)
+  const { claimReceiptLink } = useHrActions()
+  const apiSession = useDataSource() === 'api'
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
   const openPanel = () => {
@@ -56,13 +65,34 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
       accessor: (c) => c.date,
       cell: (c) => <span className="whitespace-nowrap text-ink2">{formatDate(parseISODate(c.date))}</span>,
     },
-    { id: 'amount', header: tc('amount'), width: '110px', align: 'right', sortable: true, accessor: (c) => c.amount, cell: (c) => <MoneyText amount={c.amount} /> },
+    {
+      id: 'amount',
+      header: tc('amount'),
+      width: '110px',
+      align: 'right',
+      sortable: true,
+      accessor: (c) => c.amount,
+      cell: (c) => <span className="font-semibold whitespace-nowrap tabular-nums text-ink">{formatClaimAmount(c.amount)}</span>,
+    },
     {
       id: 'receipt',
       header: t('claims.col.receipt'),
       width: '190px',
       cell: (c) =>
-        c.receiptName ? (
+        c.receiptName && apiSession ? (
+          // A real session opens the stored bill through a short-lived signed link.
+          <button
+            type="button"
+            aria-label={t('claims.openReceipt', { file: c.receiptName })}
+            className="inline-flex max-w-[170px] cursor-pointer items-center gap-1.5 rounded-sm text-ink2 underline-offset-2 hover:underline"
+            onClick={() => openFetchedLink(() => claimReceiptLink(c.id), (error) => toast.error(t('claims.receiptFailed'), { description: actionErrorMessage(error) }))}
+          >
+            <Paperclip className="size-3.5 shrink-0 text-ink3" aria-hidden />
+            <span className="truncate" title={c.receiptName}>
+              {c.receiptName}
+            </span>
+          </button>
+        ) : c.receiptName ? (
           <span className="inline-flex max-w-[170px] items-center gap-1.5 text-ink2">
             <Paperclip className="size-3.5 shrink-0 text-ink3" aria-hidden />
             <span className="truncate" title={c.receiptName}>
@@ -116,25 +146,60 @@ export function ClaimsTab({ staffId }: { staffId: string }) {
 function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChange: (o: boolean) => void; staffId: string }) {
   const t = useT('me')
   const tc = useT('common')
-  const submitClaim = useDataStore((s) => s.submitClaim)
+  const { submitClaim } = useHrActions()
+  const apiSession = useDataSource() === 'api'
+  const today = hrToday()
+  const picker = useRef<HTMLInputElement>(null)
   const [type, setType] = useState<ClaimType>('Travel')
   const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(TODAY_ISO)
+  const [date, setDate] = useState(today)
   const [description, setDescription] = useState('')
   const [receipt, setReceipt] = useState<string | null>(null)
+  /** The bill itself, in a real session (the mock keeps only the demo file's name). */
+  const [file, setFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState<string>()
   const [tried, setTried] = useState(false)
+  const [saving, setSaving] = useState(false)
+  // One key per opening of the form: a resend of the same claim is made once.
+  const [key] = useState(newIdempotencyKey)
 
   const value = Number(amount)
   const amountError = tried && (!amount.trim() || !Number.isFinite(value) || value <= 0) ? t('claims.err.amount') : undefined
-  const dateError = !date ? t('claims.err.date') : date > TODAY_ISO ? t('claims.err.future') : undefined
+  const dateError = !date ? t('claims.err.date') : date > today ? t('claims.err.future') : undefined
   const descriptionError = tried && !description.trim() ? t('claims.err.description') : undefined
 
-  function submit() {
+  function pick(chosen: File | undefined) {
+    if (!chosen) return
+    const problem = claimFileProblem(chosen)
+    setFileError(problem === 'type' ? t('claims.err.fileType') : problem === 'size' ? t('claims.err.fileSize') : undefined)
+    if (problem) return
+    setFile(chosen)
+    setReceipt(chosen.name)
+  }
+
+  async function submit() {
     setTried(true)
-    if (!amount.trim() || !Number.isFinite(value) || value <= 0 || dateError || !description.trim()) return
-    const claim = submitClaim({ staffId, type, amount: Math.round(value), date, description: description.trim(), ...(receipt ? { receiptName: receipt } : {}) })
-    onOpenChange(false)
-    toast.success(t('claims.toast'), { description: t('claims.toastDesc', { id: claim.id, amount: formatINR(claim.amount) }) })
+    if (!amount.trim() || !Number.isFinite(value) || value <= 0 || dateError || !description.trim() || saving) return
+    setSaving(true)
+    try {
+      const claim = await submitClaim({
+        staffId,
+        type,
+        // A real session keeps the paise as typed; the mock works in whole rupees.
+        amount: apiSession ? Math.round(value * 100) / 100 : Math.round(value),
+        date,
+        description: description.trim(),
+        ...(receipt ? { receiptName: receipt } : {}),
+        ...(file ? { file } : {}),
+        key,
+      })
+      onOpenChange(false)
+      toast.success(t('claims.toast'), { description: t('claims.toastDesc', { id: claim.id, amount: formatClaimAmount(claim.amount) }) })
+    } catch (error) {
+      toast.error(t('claims.failed'), { description: hrErrorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -148,7 +213,9 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {tc('cancel')}
           </Button>
-          <Button onClick={submit}>{t('claims.submit')}</Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {t('claims.submit')}
+          </Button>
         </>
       }
     >
@@ -168,7 +235,7 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
           <Field label={t('claims.amount')} htmlFor="claim-amount" error={amountError}>
             <Input
               id="claim-amount"
-              inputMode="numeric"
+              inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
               placeholder={t('claims.amountPlaceholder')}
@@ -176,7 +243,7 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
             />
           </Field>
           <Field label={t('claims.col.date')} htmlFor="claim-date" error={dateError}>
-            <Input id="claim-date" type="date" max={TODAY_ISO} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(dateError)} />
+            <Input id="claim-date" type="date" min={addDaysIso(today, -CLAIM_EXPENSE_PAST_DAYS)} max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={Boolean(dateError)} />
           </Field>
         </div>
         <Field label={t('claims.for')} htmlFor="claim-description" error={descriptionError}>
@@ -202,18 +269,48 @@ function ClaimPanel({ open, onOpenChange, staffId }: { open: boolean; onOpenChan
                 <span className="block truncate text-sm font-semibold text-ink" title={receipt}>
                   {receipt}
                 </span>
-                <span className="block text-xs text-ink3">{t('claims.attached')}</span>
+                <span className="block text-xs text-ink3">{apiSession ? t('claims.attachedFile') : t('claims.attached')}</span>
               </span>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('claims.remove', { file: receipt })} onClick={() => setReceipt(null)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('claims.remove', { file: receipt })}
+                onClick={() => {
+                  setReceipt(null)
+                  setFile(null)
+                }}
+              >
                 <X />
               </Button>
             </div>
+          ) : apiSession ? (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => {
+                  pick(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+              <Button type="button" variant="outline" className="self-start" onClick={() => picker.current?.click()}>
+                <Paperclip />
+                {t('claims.attach')}
+              </Button>
+              <p className="text-xs text-ink3">{t('claims.fileHint')}</p>
+            </>
           ) : (
             <Button type="button" variant="outline" className="self-start" onClick={() => setReceipt(DEMO_RECEIPT_FILE)}>
               <Paperclip />
               {t('claims.attach')}
             </Button>
           )}
+          {fileError && <p className="text-xs font-medium text-bad">{fileError}</p>}
         </div>
       </div>
     </SidePanel>

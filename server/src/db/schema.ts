@@ -8,6 +8,7 @@ import { circularsSchema } from './circulars-schema'
 import { coreSchema } from './core-schema'
 import { examsSchema } from './exams-schema'
 import { feesSchema } from './fees-schema'
+import { hrSchema } from './hr-schema'
 import { paymentsSchema } from './payments-schema'
 import { importsSchema } from './imports-schema'
 import { learningSchema } from './learning-schema'
@@ -69,6 +70,7 @@ export const schema = {
   ...feesSchema,
   ...learningSchema,
   ...threadsSchema,
+  ...hrSchema,
   ...examsSchema,
   ...paymentsSchema,
 }

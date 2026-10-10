@@ -49,6 +49,7 @@ export default {
   'status.approved': 'Approved',
   'status.declined': 'Declined',
   'status.rejected': 'Rejected',
+  'status.cancelled': 'Cancelled',
   'status.resolved': 'Resolved',
   'status.inProgress': 'In progress',
   'status.open': 'Open',

@@ -126,6 +126,17 @@ export const FIXED_ACTIONS = {
   'finance.pay_online': ['parent'],
   'settings.gateway.view': ['admin', 'principal', 'accountant'],
   'settings.gateway.edit': ['admin'],
+  // Staff leave and claims (Prompt 28, HR-1, HR-2). Anyone on the staff applies for their own leave and submits their
+  // own claims (their own staff record only, like the check-in; no table level is needed, so non-teaching staff can
+  // too). The principal and the admin decide leave requests and claims, never their own (the route checks the record),
+  // and also need the school's HR view. An approved claim is paid, with a month's salary or separately, by the office
+  // that runs payroll: the admin or the accountant, who also need the school's HR edit. HR's holiday list and balance
+  // adjustments are the table's hr.edit.
+  'hr.leave.apply': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'hr.leave.decide': ['principal', 'admin'],
+  'hr.claims.submit': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'hr.claims.decide': ['principal', 'admin'],
+  'hr.claims.pay': ['admin', 'accountant'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -165,6 +176,9 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'finance.remind': 'finance.view',
   'finance.export': 'finance.view',
   'finance.pay_online': 'finance.view',
+  'hr.leave.decide': 'hr.view',
+  'hr.claims.decide': 'hr.view',
+  'hr.claims.pay': 'hr.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

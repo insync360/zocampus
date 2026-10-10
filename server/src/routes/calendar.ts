@@ -16,6 +16,8 @@ import { signedIn } from '../auth/middleware'
 import { findUserById } from '../auth/users'
 import { addCalendarEntry, listCalendar } from '../circulars/calendar'
 import { createCircular, type NextStep } from '../circulars/create'
+import { hrActor, lockCalendarForChange } from '../hr/common'
+import { recountLeave } from '../hr/leave'
 import { dispatchCircular, settleDispatch } from '../circulars/send'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { permission, withSchoolFor } from '../http/permission'
@@ -50,14 +52,34 @@ export function calendarRoutes() {
       const name = (await findUserById(db, session.userId))?.name?.trim() || 'School office'
       const notice = input.notify ? eventNoticeAudience(input.audience) : null
       const { body, circular } = await withSchoolFor(c, async (scope) => {
+        // Prompt 28: a holiday changes what approved staff leave costs, so it is added under the calendar's lock and
+        // the leave it touches is counted again in this transaction (as HR → Holidays does).
+        if (input.type === 'holiday') await lockCalendarForChange(scope)
         const entry = await addCalendarEntry(scope, clock, input, session.userId)
+        const recount =
+          entry.source === 'holiday'
+            ? await recountLeave(
+                scope,
+                clock,
+                { from: entry.date, to: entry.endDate ?? entry.date },
+                await hrActor(scope, session.userId, name),
+              )
+            : { changed: 0, overdrawn: 0 }
         await audit(
           scope,
           auditContextOf(c),
           entry.source === 'holiday' ? 'holiday.create' : 'calendar_event.create',
           { type: entry.source === 'holiday' ? 'holiday' : 'calendar_event', id: entry.id },
           null,
-          { title: entry.title, type: entry.type, date: entry.date, endDate: entry.endDate, audience: entry.audience },
+          {
+            title: entry.title,
+            type: entry.type,
+            date: entry.date,
+            endDate: entry.endDate,
+            audience: entry.audience,
+            ...(recount.changed ? { leaveRecounted: recount.changed } : {}),
+            ...(recount.overdrawn ? { leaveOverdrawn: recount.overdrawn } : {}),
+          },
         )
         let sent: { id: string; next: NextStep } | null = null
         if (notice) {

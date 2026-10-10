@@ -78,6 +78,15 @@ export default {
   'notice.feePaid': '{amount} received for {name}. Receipt {receipt}',
   'notice.feePaymentFailed': 'The payment of {amount} for {name} did not go through. Nothing was charged to the fees',
   'notice.feePaymentHeld': 'The school office is checking a payment of {amount} for {name}',
+  // Prompt 28: staff leave and claims, written by the server (PUSH_TEXT has the same bodies). {type} is the
+  // leave type's code (CL); never the reason.
+  'notice.leaveApproved': 'Your {type} leave from {date} was approved',
+  'notice.leaveRejected': 'Your {type} leave from {date} was not approved',
+  'notice.leaveCancelled': 'Your {type} leave from {date} was cancelled by the school office',
+  'notice.claim': '{name} submitted a claim of {amount}',
+  'notice.claimApproved': 'Your claim {number} of {amount} was approved',
+  'notice.claimRejected': 'Your claim {number} of {amount} was not approved',
+  'notice.claimPaid': 'Your claim {number} of {amount} was paid',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

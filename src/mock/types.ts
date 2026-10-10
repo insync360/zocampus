@@ -323,7 +323,8 @@ export interface CalendarEvent {
   type: CalendarEventType
 }
 
-export type LeaveType = 'CL' | 'SL' | 'EL'
+/** LOP: leave without pay (no balance; payroll deducts it). */
+export type LeaveType = 'CL' | 'SL' | 'EL' | 'LOP'
 
 export interface LeaveRequest {
   id: string
@@ -332,10 +333,12 @@ export interface LeaveRequest {
   from: ISODate
   to: ISODate
   reason: string
-  status: 'pending' | 'approved' | 'rejected'
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   appliedOn: ISODate
   /** Half a day (from = to). */
   halfDay?: boolean
+  /** Working days it takes, as the API counted them (weekly offs and holidays left out). Absent in a mock session. */
+  days?: number
 }
 
 export type EnquirySource = 'walk-in' | 'website' | 'whatsapp' | 'referral' | 'phone'
