@@ -2,6 +2,8 @@
 // build it with a fixed clock and in-memory stores, or against the test database.
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
+//   /api/status                                     the public status page's data: incidents and maintenance for every
+//                                                   school, nothing else; rate-limited (routes/status.ts; Prompt 33)
 //   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
 //                                                   notifications and push (Prompt 15), and the modules (circulars
 //                                                   and the calendar: Prompt 22)

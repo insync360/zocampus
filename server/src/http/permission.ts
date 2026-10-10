@@ -26,6 +26,7 @@ import { SUPPORT_EXIT_PATH } from '../auth/middleware'
 import { principalOf, supportIdentity } from '../auth/principal'
 import { recordSupportRequest } from '../support/audit'
 import type { SupportContext } from '../support/context'
+import { maskForSupport } from '../support/mask'
 import { supportReadable } from '../support/readable'
 import { withSchool, type SchoolActor, type SchoolScope } from '../db/school-scope'
 import { AppError, toErrorResponse } from '../lib/errors'
@@ -59,7 +60,9 @@ export function permission(access: RouteAccess, options: PermissionOptions = {})
     const support = c.var.support
     if (support) {
       await supportGate(c, support, access)
-      return next()
+      await next()
+      await maskSupportResponse(c)
+      return
     }
     if (access === 'platform') {
       if (!c.var.platformUserId) throw new AppError('unauthorized', 'Sign in to the platform console.')
@@ -125,6 +128,26 @@ async function supportGate(c: Context<AppEnv>, view: SupportContext, access: Rou
     throw new AppError('support_not_allowed', "This page isn't part of the support view.")
   }
   await recordSupportRequest(c, view, 'support.view', route)
+}
+
+/**
+ * Whatever a route answered a support view with passes through the mask (src/support/mask.ts): secrets removed,
+ * identity and bank numbers hidden, phones and emails cut down. A JSON answer that can't be read back is not sent.
+ */
+async function maskSupportResponse(c: Context<AppEnv>): Promise<void> {
+  const res = c.res
+  if (!res.body || !(res.headers.get('content-type') ?? '').includes('application/json')) return
+  let masked: string
+  try {
+    masked = JSON.stringify(maskForSupport(JSON.parse(await res.text())))
+  } catch (error) {
+    c.var.log.error({ err: error }, 'a support view response could not be masked: refused')
+    throw new AppError('service_unavailable', 'Support access is unavailable right now. Please try again later.')
+  }
+  const headers = new Headers(res.headers)
+  headers.delete('content-length')
+  c.res = undefined
+  c.res = new Response(masked, { status: res.status, headers })
 }
 
 /** The declaration on a route handler, if it is one (for the route table test). */

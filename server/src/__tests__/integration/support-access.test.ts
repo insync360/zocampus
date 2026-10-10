@@ -381,6 +381,19 @@ describe('the support view', { timeout: 180_000 }, () => {
       [p.h.a.id],
     )
     for (const { phone } of phones) expect(all.includes(phone), 'a guardian phone appears').toBe(false)
+    // And so is every other contact detail and identity number, by the mask every answer passes through: staff
+    // phones and emails, the school's own, students' APAAR ids.
+    const { rows: contacts } = await p.h.db.pool.query<{ v: string }>(
+      `SELECT phone AS v FROM staff WHERE school_id = $1 AND phone IS NOT NULL
+       UNION SELECT email FROM staff WHERE school_id = $1 AND email IS NOT NULL
+       UNION SELECT email FROM guardians WHERE school_id = $1 AND email IS NOT NULL
+       UNION SELECT apaar_id FROM students WHERE school_id = $1 AND apaar_id IS NOT NULL`,
+      [p.h.a.id],
+    )
+    expect(contacts.length).toBeGreaterThan(3)
+    for (const { v } of contacts)
+      expect(all.includes(v), `a contact or identity value appears: ${v.slice(0, 4)}…`).toBe(false)
+    expect(all).toContain('••••')
     await endAll()
   })
 
