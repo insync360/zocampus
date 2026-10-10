@@ -98,7 +98,7 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
  * means its writes show within the TTL instead of at once.
  */
 const FEEDS_FIGURES =
-  /^\/api\/v1\/(attendance|fees|students|sections|guardians|enrolments|staff|syllabus|calendar|timetable|imports|setup|hr)(\/|$)/
+  /^\/api\/v1\/(attendance|fees|students|sections|guardians|enrolments|staff|syllabus|calendar|timetable|imports|setup|hr|payroll)(\/|$)/
 
 /**
  * POSTs under those modules that change no figure: files taken out, estimates, messages sent about a record, a

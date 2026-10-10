@@ -53,6 +53,8 @@ export default {
   'payslip.pan': 'PAN',
   'payslip.bank': 'Bank account',
   'payslip.paidOn': 'Paid on',
+  'payslip.daysPaid': 'Days paid',
+  'payslip.lop': 'Loss of pay (days)',
   'payslip.earnings': 'Earnings',
   'payslip.deductions': 'Deductions',
   'payslip.gross': 'Gross earnings',

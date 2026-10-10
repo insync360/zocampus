@@ -11,6 +11,7 @@ import { useExamsCache } from './examsCache'
 import { useDashboardsCache } from './dashboardsCache'
 import { useResultsCache } from './resultsCache'
 import { useHrCache } from './hrCache'
+import { usePayrollCache } from './payrollCache'
 import type {
   Announcement,
   AttendanceCorrection,
@@ -1538,5 +1539,7 @@ export function useLiveData() {
   useResultsCache()
   // Prompt 28: staff leave, HR's holidays and claims from the API.
   useHrCache()
+  // Prompt 29: payroll runs, salary structures and payslips from the API.
+  usePayrollCache()
   return useDataStore()
 }

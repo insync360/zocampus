@@ -143,6 +143,18 @@ export const FIXED_ACTIONS = {
   'hr.claims.submit': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
   'hr.claims.decide': ['principal', 'admin'],
   'hr.claims.pay': ['admin', 'accountant'],
+  // Payroll (Prompt 29, HR-3, HR-4, HR-6). The office that runs payroll (the admin and the accountant) sets salary
+  // structures, bank accounts, loans and adjustments, starts, calculates and discards a run (payroll.manage), locks it
+  // and publishes its payslips (payroll.lock), and takes the bank transfer sheet out (payroll.export: the one file
+  // with full account numbers; audited). The principal reads runs and structures (payroll.view). Each also needs the
+  // school's HR level below AND the salaries field rule (the routes check it: switching "HM can see salaries" off
+  // takes pay away from the admin and the principal, here too). Anyone on the staff reads their own published
+  // payslips (their own staff record only; no table level, so non-teaching staff can too).
+  'payroll.view': ['admin', 'principal', 'accountant'],
+  'payroll.manage': ['admin', 'accountant'],
+  'payroll.lock': ['admin', 'accountant'],
+  'payroll.export': ['admin', 'accountant'],
+  'payroll.payslips.own': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
   // Help and support (Prompt 33, BILL-5, BILL-6). Anyone on the staff raises a ticket with the platform team and
   // follows their own (parents ask the school, through queries); the admin and the principal see every ticket the
   // school raised. Support access ("view as school") is the school's to give, by its admin alone (as the handover
@@ -195,6 +207,10 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'hr.leave.decide': 'hr.view',
   'hr.claims.decide': 'hr.view',
   'hr.claims.pay': 'hr.edit',
+  'payroll.view': 'hr.view',
+  'payroll.manage': 'hr.edit',
+  'payroll.lock': 'hr.edit',
+  'payroll.export': 'hr.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

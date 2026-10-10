@@ -248,7 +248,7 @@ export async function complianceChecks(
     'payroll-filings',
     'payroll',
     'Payroll month',
-    'Payroll isn’t on School OS yet: EPF, ESI, Professional Tax and TDS figures arrive with the payroll run.',
+    'Statutory deductions aren’t on School OS yet: EPF, ESI, Professional Tax and TDS figures arrive with the statutory exports.',
   )
 
   // ── State fee-regulation return ──

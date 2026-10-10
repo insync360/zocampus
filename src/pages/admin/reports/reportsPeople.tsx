@@ -6,8 +6,10 @@ import { formatDate, formatMonthYear, parseISODate } from '@/lib/format'
 import {
   getAllExams,
   getExamAnalytics,
+  canSeeSalaries,
   getPayrollRows,
   getPayrollRun,
+  getPayrollRuns,
   getSchoolSyllabus,
   getStaff,
   getSubject,
@@ -18,7 +20,9 @@ import {
   type PayrollRow,
   type SyllabusGapRow,
 } from '@/mock'
-import { useDataStore } from '@/store'
+import { useLiveData, useSession } from '@/store'
+import { usePayrollMonthStatus, usePayrollStatus, useSalarySetupStatus } from '@/data/payroll/loaders'
+import { asCachedRow, payrollRunsLoaded } from '@/data/payroll/read'
 import { DataTable, EmptyState, FilterBar, MoneyText, SectionCard, StatusPill, type Column, type FilterDef } from '@/components/app'
 import { MODE_COLOUR } from '../fees/chartColours'
 import { BarPanel, PairBarPanel, ReportActions, ReportNote, useReportFilters } from './reportKit'
@@ -35,9 +39,25 @@ const classOf = (sectionId: string) => schoolSections.find((s) => s.id === secti
 
 /** The salary register for a payroll month: the same rows as HR → Payroll run. */
 export function PayrollReport() {
-  const runs = useDataStore((s) => s.payrollRuns)
+  useLiveData()
+  // Prompt 29: the runs and the chosen month's register from the API, for a role that may see pay.
+  const fromApi = useDataSource() === 'api'
+  const seesPay = canSeeSalaries(useSession((s) => s.currentRole))
+  usePayrollStatus(seesPay)
+  useSalarySetupStatus(seesPay)
+  const runs = getPayrollRuns()
   const open = runs.find((r) => r.status === 'open') ?? runs[runs.length - 1]
-  const departments = [...new Set(staff.map((s) => s.department))].sort()
+  const [values, setValues] = useReportFilters(['month', 'dept'])
+  const month = typeof values.month === 'string' ? values.month : open?.month
+  const monthStatus = usePayrollMonthStatus(month, seesPay)
+  if (fromApi && !seesPay) {
+    return <EmptyState module="hr" title="Not shown for your role" description="Salary figures are limited to the roles the school lets see pay (Settings → Roles & permissions)." />
+  }
+  if (!open || !month) {
+    return fromApi && !payrollRunsLoaded() ? <></> : <EmptyState module="hr" title="No payroll yet" description="The register fills in once a month's payroll is run in HR → Payroll run." />
+  }
+  const deptOf = (r: PayrollRow) => asCachedRow(r)?.department ?? getStaff(r.staffId)?.department
+  const departments = fromApi ? [...new Set(getPayrollRows(month).map((r) => deptOf(r) ?? ''))].filter(Boolean).sort() : [...new Set(staff.map((s) => s.department))].sort()
   const FILTERS: FilterDef[] = [
     {
       type: 'select',
@@ -48,13 +68,11 @@ export function PayrollReport() {
     },
     { type: 'select', id: 'dept', label: 'Department', options: departments.map((d) => ({ value: d, label: d })) },
   ]
-  const [values, setValues] = useReportFilters(['month', 'dept'])
-  const month = typeof values.month === 'string' ? values.month : open.month
   const run = getPayrollRun(month)
-  const rows = getPayrollRows(month).filter((r) => !values.dept || getStaff(r.staffId)?.department === values.dept)
+  const rows = getPayrollRows(month).filter((r) => !values.dept || deptOf(r) === values.dept)
   const t = payrollTotals(rows)
   const byDept = departments
-    .map((d) => ({ label: d, value: rows.filter((r) => getStaff(r.staffId)?.department === d).reduce((s, r) => s + r.net, 0) }))
+    .map((d) => ({ label: d, value: rows.filter((r) => deptOf(r) === d).reduce((s, r) => s + r.net, 0) }))
     .filter((d) => d.value > 0)
     .sort((a, b) => b.value - a.value)
     .slice(0, 8)
@@ -63,17 +81,17 @@ export function PayrollReport() {
     {
       id: 'staff',
       header: 'Staff',
-      accessor: (r) => getStaff(r.staffId)?.name,
+      accessor: (r) => asCachedRow(r)?.staffName ?? getStaff(r.staffId)?.name,
       sortable: true,
       hideable: false,
       cell: (r) => (
         <span>
-          <span className="block font-semibold text-ink">{getStaff(r.staffId)?.name}</span>
-          <span className="block text-xs text-ink3">{getStaff(r.staffId)?.employeeId}</span>
+          <span className="block font-semibold text-ink">{asCachedRow(r)?.staffName ?? getStaff(r.staffId)?.name}</span>
+          <span className="block text-xs text-ink3">{asCachedRow(r)?.employeeId ?? getStaff(r.staffId)?.employeeId}</span>
         </span>
       ),
     },
-    { id: 'dept', header: 'Department', accessor: (r) => getStaff(r.staffId)?.department, sortable: true },
+    { id: 'dept', header: 'Department', accessor: (r) => deptOf(r), sortable: true },
     { id: 'days', header: 'Days paid', align: 'right', accessor: (r) => r.daysPaid, sortable: true },
     { id: 'lop', header: 'LOP', align: 'right', accessor: (r) => r.lopDays, sortable: true },
     { id: 'gross', header: 'Gross', align: 'right', accessor: (r) => r.gross, sortable: true, cell: (r) => <MoneyText amount={r.gross} /> },
@@ -86,6 +104,11 @@ export function PayrollReport() {
       <div className="flex items-center gap-2 text-sm text-ink2">
         {run?.status === 'processed' ? <StatusPill variant="good">Processed</StatusPill> : <StatusPill variant="warn">Not locked yet</StatusPill>}
         <span>{formatMonthYear(month)} · the same rows as HR → Payroll run.</span>
+        {monthStatus.failed && (
+          <button type="button" className="cursor-pointer rounded-sm font-semibold text-role hover:underline" onClick={monthStatus.retry}>
+            Couldn't load it. Try again
+          </button>
+        )}
       </div>
       <BarPanel title="Net pay by department" aside="Largest eight" data={byDept} color={HR} name="Net pay" format={(n) => `₹${Math.round(n / 1000)}k`} />
       <DataTable

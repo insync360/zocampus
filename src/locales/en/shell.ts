@@ -87,6 +87,9 @@ export default {
   'notice.claimApproved': 'Your claim {number} of {amount} was approved',
   'notice.claimRejected': 'Your claim {number} of {amount} was not approved',
   'notice.claimPaid': 'Your claim {number} of {amount} was paid',
+  // Prompt 29: the same words as the push (PUSH_TEXT); the bell writes {monthName} in the reader's language from the
+  // month the notice carries ("2026-09" → "September 2026"). Never an amount.
+  'notice.payslip': 'Your payslip for {monthName} is ready',
   'notice.supportRequest': '{name} from School OS support asks to view your school',
   'notice.supportBreakGlass': '{name} from School OS support opened read-only access to your school without waiting for approval',
   'notice.ticketReply': 'School OS support replied to ticket {number}',

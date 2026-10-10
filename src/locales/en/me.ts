@@ -138,6 +138,8 @@ export default {
   'pay.earnings': 'Earnings',
   'pay.totalDeductions': 'Total deductions',
   'pay.equation': 'Gross {gross} − deductions {deductions} = net pay {net}',
+  'pay.daysPaid': 'Days paid: {paid} of {total}',
+  'pay.lop': 'Loss of pay (days): {days}',
 
   // Timetable
   'tt.empty.title': 'No periods this week',

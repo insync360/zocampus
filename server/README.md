@@ -2109,6 +2109,152 @@ from an account's dues, the syllabus averages, the "Needs attention" list) are `
 - **Permissions added:** `dashboard.view` and `reports.export`, both fixed for the admin, the principal and the
   accountant (`shared/permissions.ts`).
 
+## Payroll runs and payslips (Prompt 29; PRD HR-3, HR-4, HR-6)
+
+Contract and rules: `shared/payroll.ts` (a structure's lines, pro-rating and its rounding, a month's loss of pay, a
+payslip's lines, settling a locked month in a later run, a run's states). Code: `src/payroll/` (`structures.ts`,
+`bank.ts`, `calculate.ts`, `runs.ts`, `payslips.ts`, `entries.ts`, `export.ts`, `notify.ts`), `src/routes/payroll.ts`
+and `payroll-setup.ts` (zod in `payroll-schemas.ts`), migration 0029.
+
+| Endpoint (`/api/v1`)                                    | Who                         | What                                                                                                                                       |
+| ------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /payroll/structures`                               | `payroll.view` + salaries   | `ApiSalarySetup`: templates as they stand this month, what is scheduled, everyone's structure, the earliest month a change may take effect |
+| `PUT /payroll/templates/:key`                           | `payroll.manage` + salaries | a template's components from a month; audited `salary_template.change`                                                                     |
+| `PUT /payroll/structures/:staffId`                      | `payroll.manage` + salaries | a person's template, basic pay and monthly TDS from a month; never one's own (403 `own_pay`); audited `salary_structure.assign`            |
+| `GET /payroll/bank-accounts`                            | `payroll.manage` + salaries | salary accounts, masked (last four digits)                                                                                                 |
+| `PUT /payroll/bank-accounts/:staffId`                   | `payroll.manage` + salaries | set an account; the number is sealed; audited `staff_bank.update` (never the number)                                                       |
+| `POST /payroll/bank-accounts/:staffId/reveal`           | `payroll.manage` + salaries | one full number; audited `staff_bank.reveal` in the same transaction; 30 per 10 minutes per user                                           |
+| `GET /payroll/loans`, `POST`, `POST …/:id/cancel`       | view / manage               | loans and advances repaid from pay; never one's own; audited                                                                               |
+| `GET /payroll/adjustments`, `POST`, `POST …/:id/cancel` | view / manage               | one-off earnings and deductions waiting for the next run; never one's own; audited                                                         |
+| `GET /payroll/runs`                                     | `payroll.view` + salaries   | every run, the school's month, and the month that can be run next                                                                          |
+| `GET /payroll/preview?month=`                           | `payroll.view` + salaries   | the month worked out as it stands; writes nothing                                                                                          |
+| `POST /payroll/runs`                                    | `payroll.manage` + salaries | start a month: 201, or 200 with that month's open run as it is; 409 `payroll_locked`, `run_open`, `month_passed`, `month_skipped`          |
+| `GET /payroll/runs/:id`                                 | `payroll.view` + salaries   | the run and its register (one row per payslip, with its lines)                                                                             |
+| `POST /payroll/runs/:id/calculate`                      | `payroll.manage` + salaries | work the month out and replace the run's payslips; audited `payroll_run.calculate`                                                         |
+| `DELETE /payroll/runs/:id`                              | `payroll.manage` + salaries | discard an open run; audited `payroll_run.discard`                                                                                         |
+| `POST /payroll/runs/:id/lock`                           | `payroll.lock` + salaries   | `{ expectedDigest, expectedNetPaise, expectedHeadcount, payDate? }`; 409 `changed`, `stale`, `blocked`; audited `payroll_run.lock`         |
+| `POST /payroll/runs/:id/publish`                        | `payroll.lock` + salaries   | payslips to the staff, the month's claims paid; audited `payroll_run.payslips_published`; the staff's bells                                |
+| `POST /payroll/exports/bank-file`                       | `payroll.export` + salaries | `{ runId }`: the bank transfer sheet of a locked run (CSV); audited `payroll.bank_file.export` before the first byte                       |
+| `GET /payroll/payslips/me`                              | `payroll.payslips.own`      | the person's own published payslips                                                                                                        |
+| `GET /payroll/payslips?staffId=`                        | `payroll.view` + salaries   | a staff member's locked payslips (the office)                                                                                              |
+| `GET /payroll/payslips/:id`                             | `payroll.payslips.own`      | one's own once published; the office reads anyone's; anyone else's is 403 whether or not it exists                                         |
+
+- **Permissions.** Fixed actions (`shared/permissions.ts`): the admin and the accountant manage, lock and export (with
+  the school's HR edit); the principal views (HR view); anyone on the staff reads their own published payslips. Every
+  office route also needs the **salaries field rule**: with "HM can see salaries" off, the admin and the principal get
+  403 `salaries_hidden`. Nobody sets their own structure, loan or adjustment. Whoever calculated and whoever locked are
+  both on the run and in the audit log (the prompt asks for no separation; a school can keep them apart by role).
+- **The rules** (all in `shared/payroll.ts`, unit-tested):
+  - A month is paid by its calendar days (September: 30). Loss of pay is counted on working days only, in half days:
+    approved leave without pay (`staff_leave_days` where not paid), a day staff attendance recorded as absent, and a
+    day recorded as leave that nobody approved; a recorded half day loses half. Paid approved leave loses nothing;
+    holidays and weekly offs lose nothing whatever was recorded on them. A day with no record is paid, and flagged
+    while it is in the past ("Attendance not locked").
+  - A full month pays every amount as written. A part month pays amount × paid half days ÷ (2 × days in the month),
+    rounded to the nearest rupee, halves up, line by line. A percentage of basic is rounded to the rupee. A percentage
+    deduction (PF) is taken on the basic actually paid, up to its cap; a deduction with a threshold (PT) applies only
+    when the month's regular gross reaches it; TDS is the monthly amount entered on the person's structure.
+  - Gross is the sum of the earning lines, deductions the sum of the deduction lines, net = gross − deductions. Loan
+    instalments are taken last and never beyond what is left to pay (the rest stays owed). If the other deductions
+    exceed the pay the payslip says so and the run cannot be locked.
+- **Statutory deductions are Prompt 30's.** Until then PF and PT are template components (generic: a percentage with a
+  cap, an amount with a threshold) and TDS is entered by hand. The seam: deduction lines carry codes (`pf`, `esi`, `pt`,
+  `tds`; `STATUTORY_CODES`), `structureDeductions()` is the one place they are worked out, and `rowColumns()` already
+  gives the register its PF / ESI / PT / TDS columns.
+- **Structures have history.** A template version and a person's structure are in force from a month; the one that
+  applies to a payroll month is the latest at or before it. Nothing in force in a locked month can be inserted,
+  changed or deleted (409 `payroll_locked` from the API; a trigger for every writer), so a change always takes effect
+  from a month after the latest locked run. A school with no template rows has the defaults (PGT, TGT, PRT, Office,
+  Support), written the first time it writes payroll. When a structure in force this month is saved, the staff
+  record's `basic_pay_paise` follows it.
+- **A run is a state machine: draft → calculated → locked → published**, enforced by the routes and by a trigger on
+  `payroll_runs`. One run per school per month (a unique key), one open run per school (a partial unique index), months
+  only forward. Every payroll write takes the school's advisory lock (`lockPayroll`), so two clicks can't make two
+  runs, or lock or publish twice (tested with concurrent requests).
+  - **Calculate** replaces the run's payslips and lines and stores a digest of everything a payslip pays, takes or is
+    paid to.
+  - **Lock** works the month out again and compares: if anything differs from what was calculated (409 `stale`: the
+    digest covers every line, the days, who the run does not pay, and the account each payslip goes to, by a keyed
+    hash of its number: another number is a change, the same account saved again is not) or the digest and
+    totals are not the ones the approver was shown and sent back (409 `changed`), nothing is locked. The trigger then checks, in the
+    database, that every payslip's lines add up to its gross and deductions, that no payslip pays less than nothing,
+    that the run's totals are the sum of its payslips, that every claim on a payslip is still approved and set for
+    this month, and that no loan is recovered beyond its principal.
+  - **A locked run never changes.** Its row accepts one more change (publishing); its payslips and lines accept no
+    insert, update or delete from anyone, the owner and superusers included (`ENABLE ALWAYS` triggers; `app_user` has no
+    UPDATE on them at all). TRUNCATE is refused on every payroll table.
+  - **Publish** shows the payslips to the staff (`notice.payslip`: the month, never an amount), and marks the month's
+    claims paid on salary day through `settlePayrollClaims`: only the claims on the run's payslips, which must all
+    settle or the publish rolls back. A claim set for the month whose owner has no payslip stays approved, to be given
+    another month or paid separately.
+  - **Discard** deletes an open run's working figures. Nothing was paid: its claims, adjustments and loans wait for
+    the next calculation.
+- **A claim is paid once.** A claim is in at most one payslip line, ever (a unique index). Once its run is locked a
+  claim can only be marked paid by that run: it can't be moved to another month or paid separately (409
+  `in_locked_payroll`; a trigger on `staff_claims`), and no claim can be set for, or settled with, a month whose
+  payroll is locked without it (409 `payroll_locked`). `POST /hr/claims/:id/payout` takes the payroll lock, and accepts
+  an earlier month while its payroll is still to be locked here (September's run made in October).
+- **Corrections go in a later run** (the answer to Prompt 28's open rule). Leave without pay in a locked month can
+  still be approved late, cancelled or counted again, and staff attendance of a locked month can still be recorded or
+  corrected: the locked payslips do not move, and the next run adds one line per month, `lop_trueup` ("Loss of pay
+  returned for September 2026 (1 day)"), for exactly the difference between what the month's fixed earnings should now
+  have been and what they were (`lopTrueUpPaise`; any number of such lines add up to one fresh calculation of the
+  month). The leave routes record `lockedPayrollMonths` in the audit entry of such a change. What it covers and what
+  it does not:
+  - It is worked out from the payslip's own record of the structure's full monthly earnings (`payslips.full_earnings`),
+    so a month that paid nothing is settled too; and on unpaid half days as a whole (days lost plus days not on the
+    staff), so a joining date or last working day corrected after the lock moves pay as well.
+  - A locked month is settled on the working week it was calculated on (`payroll_runs.working_weekdays`): changing the
+    school's working days later never rewrites it. Its holidays are today's: one declared afterwards gives the day back.
+  - Someone on the staff: pay to recover is taken only when the month's pay covers it; otherwise it waits, whole, for
+    a run that can (flagged each time).
+  - Someone who has left: everything owed either way is netted, never part of it (and no loan instalment is taken). A
+    net of nothing or more is a payslip that records every line. A shortfall is no payslip and the whole amount
+    reported on the run (`notOnPayroll`, `recovery_due`), in every run until the office records what it recovered
+    outside payroll as an adjustment; the lines then net to nothing and a payslip settles them, once.
+  - It looks back twelve months (`TRUEUP_LOOKBACK_MONTHS`) at runs made here, never at history runs: a change to an
+    older month is a manual adjustment (`POST /payroll/adjustments`), applied by the run that locks with it.
+  - Only the fixed earnings are settled: a locked month's PF and PT stay as locked (Prompt 30's statutory wages will
+    need the line's `forMonth`).
+- **Who a run does not pay** is on the run (`notOnPayroll`, stored when it is calculated): staff with no salary
+  structure in force that month, and leavers with pay to recover. Months are run in order, none skipped (409
+  `month_skipped`; the trigger on `payroll_runs` refuses a gap for every writer), so a month can't be left unpayable
+  behind a later one.
+- **A database guard never surfaces as a 500**: `PR001`–`PR003` from migration 0029's triggers answer 409
+  `payroll_guard` (`src/lib/errors.ts`), for whatever slips past the routes' own checks. `PR001` also guards the sums,
+  so it is still logged and reported as an unexpected error.
+- **Bank accounts.** `staff_bank_accounts.account_sealed` holds the number sealed by the application (AES-256-GCM,
+  `encryptSecret`, bound to the school and the person; `AUTH_SECRET_PREVIOUS` keeps old ones readable through a
+  rotation); the last four digits are in clear, beside a keyed hash of the number (`account_fingerprint`, HMAC under a
+  key derived from `AUTH_SECRET`), which lets a run tell a changed account from a re-saved one without opening either. Lists, payslips and the audit log carry the last four only. The number
+  is opened in two places, both audited: the reveal route and the bank sheet. A payslip snapshots the account when it
+  is calculated, so a locked run's sheet pays the account that was reviewed.
+- **The bank transfer sheet** follows Prompt 20's export pattern: POST, planned first (capped at 5,000 transfers, never
+  cut short), audited before a byte leaves, then streamed 200 rows at a time, each page in its own transaction; UTF-8
+  with a byte-order mark, CRLF, plain rupees, and text cells that a spreadsheet would run as a formula get a leading
+  apostrophe. People without an account are listed after the total ("Not in this sheet"), so the file reconciles with
+  the run. It is a generic sheet, not a bank's bulk-upload format (none is chosen); account numbers are written as
+  digits, so open it as text if a spreadsheet would drop leading zeros.
+- **Deleting.** Locked runs, payslips, lines, loans, adjustments, bank accounts and templates are permanent records:
+  DELETE needs both `app.payroll_purge` set to the school in the transaction and a school whose data isn't real (the
+  demo, a training sandbox, a draft school). Only the seed's reset sets it (`src/db/seed/load.ts`), and
+  `reset_training_sandbox` inside the database.
+- **Migration 0029** (`0029_payroll.sql`): the nine tables (forced RLS, `school_id`-leading indexes, leak-suite
+  fixture rows), the triggers above, `notice.payslip` and message purpose `payslip` (each CHECK rebuilt from its live
+  definition), and `reset_training_sandbox` (0027's text plus the payroll deletes inside `app.payroll_purge`, before
+  the claims and staff they name; salary templates stay, like leave types).
+- **The school's day** is the IST date, or the demo school's fixed day (10 September 2026); a month can be run once it
+  has begun.
+- **Seed:** the demo's five templates, a structure per person since April (HR's template, the staff record's basic pay
+  and TDS), 34 salary accounts (made-up numbers, sealed with the seeding key; Prakash Naik and Neha Joshi have none),
+  Kiran Kumar's ₹6,000 advance at ₹2,000 a month from September, and July and August as **history** runs (published,
+  36 payslips each, as the mock paid them). September is still to run: Priya's net is ₹75,600; the transport crew's
+  September attendance is deliberately not loaded, which the run flags. Test School B has a structure per person and
+  no run.
+- **In the app** (`src/data/payroll/*`, `src/store/payrollCache.ts`): HR → Payroll run and Salary structures, the
+  staff profile's Payroll tab, Me → Payslips, `/print/payslip/:id`, the payroll register report and the principal's
+  Money read the API in an API session; see `docs/backend/ui-migration-pattern.md`.
+
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 
 Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:

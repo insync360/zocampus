@@ -32,6 +32,8 @@ import type { ModuleKey } from './modules'
  * leave type and its first day, never the reason (which may be about someone's health). notice.claim,
  * notice.claimApproved, notice.claimRejected and notice.claimPaid (HR-2): the same for a reimbursement claim, with its
  * number and amount.
+ * notice.payslip (Prompt 29, HR-6): a month's payslip is ready, for the person it is for. It carries the month, never
+ * an amount.
  * notice.supportRequest and notice.supportBreakGlass (Prompt 33, BILL-5): a platform team member asks to view the
  * school (for its admins), or the platform owner opened access without consent (for its admins and principal).
  * notice.ticketReply and notice.ticketResolved (BILL-6): the platform team answered or resolved a ticket, for the
@@ -57,6 +59,7 @@ export const NOTIFICATION_KEYS = [
   'notice.claimApproved',
   'notice.claimRejected',
   'notice.claimPaid',
+  'notice.payslip',
   'notice.supportRequest',
   'notice.supportBreakGlass',
   'notice.ticketReply',
@@ -299,6 +302,13 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Claim paid', body: 'Your claim {number} of {amount} was paid' },
     hi: { title: 'दावे का भुगतान', body: '{amount} के आपके दावे {number} का भुगतान हो गया' },
     kn: { title: 'ಕ್ಲೇಮ್ ಪಾವತಿಸಲಾಗಿದೆ', body: '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ' },
+  },
+  // Prompt 29: a payslip is ready. {monthName} is the month in English ("September 2026"); the bell writes {month}
+  // ("2026-09") in the reader's language. Never an amount: a push can be read on a locked screen.
+  'notice.payslip': {
+    en: { title: 'Payslip ready', body: 'Your payslip for {monthName} is ready' },
+    hi: { title: 'वेतन पर्ची तैयार', body: '{monthName} की आपकी वेतन पर्ची तैयार है' },
+    kn: { title: 'ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ', body: '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ' },
   },
   // Prompt 33: support access (for the school's admins: who asks, never why) and tickets (for whoever raised it).
   'notice.supportRequest': {

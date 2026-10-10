@@ -85,6 +85,7 @@ const kn: Translation<typeof en> = {
   'notice.claimApproved': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದಿಸಲಾಗಿದೆ',
   'notice.claimRejected': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಅನುಮೋದನೆಯಾಗಿಲ್ಲ',
   'notice.claimPaid': '{amount} ಮೊತ್ತದ ನಿಮ್ಮ ಕ್ಲೇಮ್ {number} ಪಾವತಿಸಲಾಗಿದೆ',
+  'notice.payslip': '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ',
   'notice.supportRequest': 'School OS ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}',
   'notice.supportBreakGlass': 'School OS ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
   'notice.ticketReply': 'School OS ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ',

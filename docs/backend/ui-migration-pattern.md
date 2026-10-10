@@ -570,8 +570,9 @@ arrive as integer half days and are shown as days (÷ 2); money arrives as paise
   queue. Holiday writes carry one idempotency key per opening of the form or dialog. On the staff screens a refusal
   the server names by `details.reason`, and a failed bill upload (`ClaimUploadError`), are said in the reader's language
   (`hrErrorMessage`, the `me` locale's `refusal.*` keys); anything else is the server's text.
-- **Claims queue:** an approved claim set for a payroll month keeps "Pay separately instead" in an API session (payroll
-  doesn't run on the API until Prompt 29), a real session never reads the mock's payroll run, and rejecting needs a
+- **Claims queue:** an approved claim set for a payroll month keeps "Pay separately instead" in an API session until that
+  month's payroll is locked (Prompt 29: from then it is paid with the run and no other way), a real session never reads
+  the mock's payroll run, and rejecting needs a
   typed reason (the mock keeps its default wording).
 - **Permissions in the UI** (API sessions): Approve / Reject on leave need `hr.leave.decide`, on claims
   `hr.claims.decide`; the payout buttons `hr.claims.pay`; holiday Add / Edit / Remove `hr.edit`. The API also refuses
@@ -581,9 +582,8 @@ arrive as integer half days and are shown as days (÷ 2); money arrives as paise
 
 Known gaps after Prompt 28: the staff apply panel still refuses a start date before today (the API takes leave up to
 7 days back); HR's balance adjustments, unpaid-leave report and leave-type policy have no screen (API only); the
-principal's and the admin's own leave has no screen (`/staff/me` is the teacher's and non-teaching staff's); the payroll
-run, salary structures and statutory tabs stay on the mock (Prompts 29–30), so a claim set to "pay in payroll" is not
-yet marked paid by a payroll lock in an API session; the who's-away calendar pages six months around today.
+principal's and the admin's own leave has no screen (`/staff/me` is the teacher's and non-teaching staff's); the statutory
+tab stays on the mock (Prompt 30; the payroll run and salary structures moved in Prompt 29, below); the who's-away calendar pages six months around today.
 
 ## Dashboards and reports (Prompt 27)
 
@@ -719,7 +719,7 @@ empty or "not available yet" state. "Demo only" = shown for the demo school (its
 | Defaulters | `GET /fees/defaulters` | Real | CSV (`defaulters`, with the list's filters) |
 | Syllabus pacing | `GET /syllabus/plans` | Real | CSV |
 | Exam analysis | the published exam's analysis (Prompt 26) | Real | none yet |
-| Payroll register | mock | Demo only; "Not available yet" (Prompts 29–30) | — |
+| Payroll register | the payroll API (Prompt 29) | Live: the same rows as HR → Payroll run | — |
 | Admissions funnel, transport roster, library overdue | mock | Demo only; "Coming in v1.1" | — |
 | Compliance: six filings' checks | `GET /compliance` | Real; RTE, payroll and audited accounts say they aren't on School OS | — |
 | Compliance: "Generate" file, due dates | mock | Demo only (dev switcher) | — |
@@ -744,3 +744,45 @@ student's attendance % is counted from the school's academic year on the server 
 screens (the same day for every April–March school); exam analysis has no export; a real school's admin staff list still prints a section's id where it has not
 loaded that section's name; teacher remarks, monthly progress reports and scheduled report emails have no API; payroll figures wait for Prompts 29–30; the academic-year select and logo in the top bar are still
 the demo's.
+
+## Payroll runs and payslips (Prompt 29)
+
+`src/data/payroll/*` and `src/store/payrollCache.ts`, on the contract in `shared/payroll.ts` (whose pure rules the app
+uses too: `rowColumns`, `resolveStructure` for a structure's preview, `PAYROLL_EXCEPTION_LABEL`, `maskAccount`). Money
+arrives as paise and is shown in rupees; days arrive as half days and are shown as days (a loss of pay can be 0.5).
+
+- **No mock payroll in an API session**, the demo included (its structures, bank accounts, July and August are seeded):
+  an unloaded or refused screen shows its empty state, never the mock's rows. A dev-switcher session reads the mock
+  store as before.
+- **Selectors keep their names** and read the payroll cache in an API session: `getPayrollRun`, `getPayrollRows`,
+  `payrollTotals` (unchanged), `getPayslipsFor`, `getPayslip`, `getSalaryAssignment`; `getStatutory` follows through
+  `getPayrollRows`. New: `getPayrollRuns()` (replaces reading the store's `payrollRuns`), `payrollOpenMonth()` and
+  `payrollNextEffective()` (the server's month to run and earliest effective month, in place of `OPEN_MONTH` and
+  `NEXT_EFFECTIVE`), `getSalaryTemplates()`, `getSalaryAssignmentCount()`, `getStaffSalary(staffId, 'current' |
+  'upcoming')` (a person's `Staff['salary']` from their structure), `previewSalaryFor(templateId, basic, staffId?)`
+  and `staffHasBank(staffId, row?)`.
+- **Run states:** the app's `PayrollRun.status` is `open` for no run, a draft or a calculated run and `processed` for
+  a locked or published one; `payslipsOn` is the publish date; the cached run also carries the API's own status and id.
+  A month loads through `GET /payroll/preview?month=`: the dry run for a month not run yet, the stored run otherwise.
+- **Loaders:** `usePayrollConsoleLoader` (gates the Payroll and Structures tabs of `/admin/hr`, only for roles that
+  may see pay), `usePayrollMonthStatus`, `usePayrollStatus`, `useSalarySetupStatus`, `useMyPayslipsLoader`
+  (`/staff/me`), `useStaffPayrollStatus` (the staff profile's Payroll tab), `usePayslipLoader` (the print page). A 403
+  loads as empty or refused. Query keys sit under `['payroll', ...]`.
+- **Actions** (`usePayrollActions`): `previewPayroll` (start the month's run and calculate it: the dialog then shows
+  the stored totals), `lockPayroll` (sends the totals the dialog showed; a 409 `stale`, `changed` or `blocked` shows
+  the server's message and reloads), `markPayslipsGenerated` (publish; also invalidates `['hr']`, since the month's
+  claims are now paid), `discardPayroll`, `downloadBankSheet` (POST through `postForFile`), `assignSalaryTemplate`,
+  `scheduleSalaryChange`, `saveBankAccount` and `revealBankAccount`. A bank account number is never put in a store or
+  a cache: a saved one goes only to the server, a revealed one stays in the panel's state until it closes.
+- **Screens:** the row panel (`PayrollRowPanel`) shows the payslip's real lines, the loss-of-pay days, the exceptions
+  with their detail and, for `payroll.manage`, the bank account (masked, "Show number", edit). "Export to Tally" is
+  hidden in an API session (Prompt 30). "Download payslip" and Me → Payslips' "Download" open the print page with
+  `?print=1`. The principal's Money shows the latest locked run's total when the role may see pay.
+- **Permissions in the UI:** `useCan('payroll.manage' | 'payroll.lock' | 'payroll.export')` for the buttons, and
+  `canSeeSalaries` (the salaries field rule) for the tabs themselves.
+
+Known gaps after Prompt 29: loans and adjustments have no screen (API only: `POST /payroll/loans`,
+`POST /payroll/adjustments`); a person's basic pay and monthly TDS can't be edited from the app (the assign flow
+changes the template and the month; the API takes both); the bank sheet's toast counts from the cached rows (the
+export's own `x-export-*` headers aren't read); the print page's letterhead is still the store's school profile; the
+Statutory tab is Prompt 30's (a real school sees "Not available yet").

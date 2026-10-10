@@ -14,6 +14,7 @@ import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
 import { loadExamsFixture } from './exams-fixture'
 import { loadHrFixture } from './hr-fixture'
+import { loadPayrollFixture } from './payroll-fixture'
 import { loadSupportFixture, supportFixtureUser } from './support-fixture'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
@@ -60,6 +61,8 @@ beforeAll(async () => {
   await loadThreadsFixture(db.pool, b.schoolId)
   await loadHrFixture(db.pool, a.schoolId)
   await loadHrFixture(db.pool, b.schoolId)
+  await loadPayrollFixture(db.pool, a.schoolId)
+  await loadPayrollFixture(db.pool, b.schoolId)
   const supportUser = await supportFixtureUser(db.pool)
   await loadSupportFixture(db.pool, a.schoolId, supportUser, authA.userId)
   await loadSupportFixture(db.pool, b.schoolId, supportUser, authB.userId)

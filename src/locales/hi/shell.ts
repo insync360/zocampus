@@ -85,6 +85,7 @@ const hi: Translation<typeof en> = {
   'notice.claimApproved': '{amount} का आपका दावा {number} स्वीकृत हो गया',
   'notice.claimRejected': '{amount} का आपका दावा {number} स्वीकृत नहीं हुआ',
   'notice.claimPaid': '{amount} के आपके दावे {number} का भुगतान हो गया',
+  'notice.payslip': '{monthName} की आपकी वेतन पर्ची तैयार है',
   'notice.supportRequest': 'School OS सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
   'notice.supportBreakGlass': 'School OS सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
   'notice.ticketReply': 'School OS सहायता टीम ने टिकट {number} का उत्तर दिया',

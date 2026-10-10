@@ -46,6 +46,8 @@ import { settingsGatewayRoutes } from './routes/settings-gateway'
 import { hrClaimRoutes } from './routes/hr-claims'
 import { hrHolidayRoutes } from './routes/hr-holidays'
 import { hrLeaveRoutes } from './routes/hr-leave'
+import { payrollRoutes } from './routes/payroll'
+import { payrollSetupRoutes } from './routes/payroll-setup'
 import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
 import { statusRoutes } from './routes/status'
@@ -203,6 +205,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', hrLeaveRoutes())
   v1.route('/', hrHolidayRoutes())
   v1.route('/', hrClaimRoutes())
+  // Prompt 29: salary structures, payroll runs, payslips and the bank transfer sheet (shared/payroll.ts).
+  v1.route('/', payrollSetupRoutes())
+  v1.route('/', payrollRoutes())
   // Prompt 33: support access (the school's side: its admin grants, declines and revokes; a team member's view
   // starts and ends).
   v1.route('/auth/support', supportViewRoutes())

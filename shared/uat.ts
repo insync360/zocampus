@@ -62,6 +62,8 @@ export const MESSAGE_PURPOSES = [
   // Prompt 28: a staff leave request or claim, and its decision, pushed to the staff concerned.
   'staff_leave',
   'staff_claim',
+  // Prompt 29: a month's payslip is ready, pushed to the person it is for.
+  'payslip',
   // Prompt 33: support access asked for or opened (to the school's admins), and a ticket answered (to its raiser).
   'support_access',
   'support_ticket',

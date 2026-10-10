@@ -57,6 +57,19 @@ import {
 } from '../payments-schema'
 import { loadExams } from './exams'
 import { loadHr } from './hr'
+import { loadPayroll } from './payroll'
+import type { AuthSecrets } from '../../auth/crypto'
+import {
+  payrollAdjustments,
+  payrollRuns,
+  payslipLines,
+  payslips,
+  salaryTemplates,
+  salaryTemplateVersions,
+  staffBankAccounts,
+  staffLoans,
+  staffSalaryStructures,
+} from '../payroll-schema'
 import { leaveBalanceEntries, leaveTypes, staffClaims, staffLeaveDays, staffLeaveRequests } from '../hr-schema'
 import {
   examPapers,
@@ -101,7 +114,16 @@ export async function loadSchool(
   app: Database,
   platform: PlatformDatabase,
   input: SeedData,
-  { now = new Date(), reset = false }: { now?: Date; reset?: boolean } = {},
+  {
+    now = new Date(),
+    reset = false,
+    secrets,
+  }: {
+    now?: Date
+    reset?: boolean
+    /** Seals the seed's salary bank accounts (Prompt 29). Without it they are not loaded. */
+    secrets?: AuthSecrets
+  } = {},
 ): Promise<LoadResult & { deleted?: Record<string, number> }> {
   const data = seedDataSchema.parse(input)
   const schoolKey = data.school.key
@@ -899,6 +921,9 @@ export async function loadSchool(
       currentYear: { id: currentYearId, startsOn: current.startsOn, endsOn: current.endsOn },
     })
 
+    // Payroll (Prompt 29): templates, structures, bank accounts, loans and the months paid before School OS.
+    await loadPayroll({ tx, schoolId }, data, { id, secrets })
+
     // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
     // replies and bookings), like the circulars above.
     {
@@ -1091,6 +1116,22 @@ const FEE_TABLES = [
   concessionRules,
 ] as const
 
+/**
+ * The payroll tables deleted under app.payroll_purge (migration 0029), children first: lines name payslips, claims,
+ * adjustments and loans; adjustments the run that applied them; structures and versions their template.
+ */
+const PAYROLL_TABLES = [
+  payslipLines,
+  payslips,
+  payrollAdjustments,
+  payrollRuns,
+  staffLoans,
+  staffSalaryStructures,
+  staffBankAccounts,
+  salaryTemplateVersions,
+  salaryTemplates,
+] as const
+
 /** The exam tables deleted under app.exam_purge (migration 0026), children first. */
 const EXAM_TABLES = [reportCards, reportCardNotes, markModerations, examMarks, examPapers, exams] as const
 
@@ -1183,6 +1224,10 @@ const RESET_ORDER = [
   // Staff leave and claims (Prompt 28): the days and the ledger name their request; requests and claims name staff,
   // a leave type and the year. The ledger and the claims have a delete guard (migration 0027): only a school whose
   // data isn't real (demo, training, draft) can be reset once it has any.
+  // Payroll (Prompt 29) before them: payslip lines name the claims. Locked runs, payslips, loans and adjustments are
+  // permanent records, deleted under their own documented bypass (migration 0029: app.payroll_purge for this school,
+  // which must be the demo school, a training sandbox or a draft school; deleteSchoolRows sets it around these).
+  ...PAYROLL_TABLES,
   staffLeaveDays,
   leaveBalanceEntries,
   staffLeaveRequests,
@@ -1233,7 +1278,10 @@ async function deleteSchoolRows(tx: SchoolTx, schoolId: string): Promise<Record<
     // Published marks, the moderation trail and report cards are guarded the same way (migration 0026): this
     // transaction may delete this school's only while the purge is asked for, and only if its results aren't real.
     if (table === EXAM_TABLES[0]) await tx.execute(sql`SELECT set_config('app.exam_purge', ${schoolId}, true)`)
+    if (table === PAYROLL_TABLES[0]) await tx.execute(sql`SELECT set_config('app.payroll_purge', ${schoolId}, true)`)
     const result = await tx.delete(table)
+    if (table === PAYROLL_TABLES[PAYROLL_TABLES.length - 1])
+      await tx.execute(sql`SELECT set_config('app.payroll_purge', '', true)`)
     if (table === FEE_TABLES[FEE_TABLES.length - 1])
       await tx.execute(sql`SELECT set_config('app.ledger_purge', '', true)`)
     if (table === EXAM_TABLES[EXAM_TABLES.length - 1])
