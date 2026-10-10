@@ -62,6 +62,8 @@ export const MESSAGE_PURPOSES = [
   // Prompt 28: a staff leave request or claim, and its decision, pushed to the staff concerned.
   'staff_leave',
   'staff_claim',
+  // Prompt 32: the platform's own email to a school about its invoice (the invoice, or a reminder; migration 0030).
+  'platform_invoice',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 
@@ -99,7 +101,7 @@ export const MESSAGE_STATUS_LABEL: Record<MessageStatus, string> = {
 // monthly cap (suppressed_cap). The UAT whitelist applies on top of all of this.
 
 /** Messages that are the platform's cost and always go out on the channel they need. */
-export const SYSTEM_PURPOSES: readonly MessagePurpose[] = ['sign_in_code', 'reset_code', 'invite']
+export const SYSTEM_PURPOSES: readonly MessagePurpose[] = ['sign_in_code', 'reset_code', 'invite', 'platform_invoice']
 
 /** The channels billed to the school (with the markup). */
 export const PAID_CHANNELS: readonly MessageChannel[] = ['sms', 'whatsapp']
