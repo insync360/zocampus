@@ -13,8 +13,10 @@ import PlatformAudit from '@/pages/platform/PlatformAudit'
 import UsageCost from '@/pages/platform/UsageCost'
 import { ComingSoon } from '@/pages/platform/platformUi'
 // Prompt 33: support access, tickets and status in the console; a support view's way in and out; its banner.
+import HelpPage from '@/pages/help/HelpPage'
 import PlatformSupport from '@/pages/platform/support/PlatformSupport'
 import SupportEnter, { SupportEnded } from '@/pages/support/SupportEnter'
+import StatusPage from '@/pages/status/StatusPage'
 import { SupportViewBanner } from '@/components/shell/SupportViewBanner'
 import { isDevMode } from '@/lib/dev'
 import { homeForCurrentRole, useSession } from '@/store'
@@ -124,6 +126,8 @@ const SCREENS: Record<string, ReactElement> = {
 const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement }[]>> = {
   staff: [
     { path: 'attendance/mark/:sectionId', element: <MarkAttendance /> },
+    // Prompt 33: Help & support (tickets with the School OS team), reached from the user menu.
+    { path: 'help', element: <HelpPage /> },
     // #region track-staff extra routes
     { path: 'students/:id', element: <TeacherStudents /> },
     // #endregion track-staff extra routes
@@ -140,6 +144,8 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     // #region track-ops extra routes
     { path: 'reports/:id', element: <ReportViewer /> },
     // #endregion track-ops extra routes
+    // Prompt 33: Help & support.
+    { path: 'help', element: <HelpPage /> },
   ],
 }
 
@@ -204,6 +210,8 @@ function AppRoutes() {
       {/* A support view (Prompt 33): the console's one-time link lands here, at the school's address; and where it ends. */}
       <Route path="/support/enter" element={<SupportEnter />} />
       <Route path="/support/ended" element={<SupportEnded />} />
+      {/* Prompt 33: the public status page. No sign-in; it reads GET /api/status and nothing else. */}
+      <Route path="/status" element={<StatusPage />} />
       <Route path="/parent" element={<AppShell portal="parent" />}>
         {portalRoutes('parent')}
       </Route>

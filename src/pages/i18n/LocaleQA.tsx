@@ -78,6 +78,7 @@ const SOURCES = import.meta.glob<string>(
     '/src/components/app/*.tsx',
     '/src/pages/PlaceholderPage.tsx',
     '/src/pages/auth/*.tsx',
+    '/src/pages/help/**/*.tsx',
   ],
   { query: '?raw', import: 'default' },
 )

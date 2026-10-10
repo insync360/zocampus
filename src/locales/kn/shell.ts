@@ -112,6 +112,7 @@ const kn: Translation<typeof en> = {
   'install.button': 'ಆ್ಯಪ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ',
   'install.iosBody': 'iPhone ನಲ್ಲಿ: Share ಒತ್ತಿ, ನಂತರ “ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ” ಆಯ್ಕೆಮಾಡಿ. ಸೂಚನೆಗಳನ್ನು ಪಡೆಯಲು ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ನಿಂದ School OS ತೆರೆಯಿರಿ.',
   'install.dismiss': 'ಮುಚ್ಚಿ',
+  help: 'ಸಹಾಯ ಮತ್ತು ಬೆಂಬಲ',
   signOut: 'ಸೈನ್ ಔಟ್',
   signedOut: 'ಸೈನ್ ಔಟ್ ಆಗಿದೆ',
   parentOf: '{children} ಅವರ ಪೋಷಕರು',
@@ -138,6 +139,14 @@ const kn: Translation<typeof en> = {
   'testMode.title.training': 'ಪರೀಕ್ಷಾ ಮೋಡ್: ಇದು ತರಬೇತಿ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್',
   'testMode.body': 'ಸಂದೇಶಗಳು ಪರೀಕ್ಷಾ ಪಟ್ಟಿಗೆ ಮಾತ್ರ ಹೋಗುತ್ತವೆ, ಮತ್ತು ಪಾವತಿಗಳು ಪರೀಕ್ಷಾ ಪಾವತಿಗಳು. ಇಲ್ಲಿಂದ ಏನೂ ಪೋಷಕರನ್ನು ತಲುಪುವುದಿಲ್ಲ, ನಿಜವಾದ ಹಣವೂ ವರ್ಗಾವಣೆಯಾಗುವುದಿಲ್ಲ.',
   'testMode.openHandover': 'ಹಸ್ತಾಂತರ ತೆರೆಯಿರಿ',
+  // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
+  'banner.maintenance.scheduled': 'ಯೋಜಿತ ನಿರ್ವಹಣೆ: {title}. {day}, {start} ರಿಂದ {end} ವರೆಗೆ. ಈ ಸಮಯದಲ್ಲಿ School OS ಸ್ವಲ್ಪ ಹೊತ್ತು ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು.',
+  'banner.maintenance.inProgress': 'ನಿರ್ವಹಣೆ ನಡೆಯುತ್ತಿದೆ: {title}. ಸುಮಾರು {end} ವರೆಗೆ ಕೆಲವು ಸೌಲಭ್ಯಗಳು ನಿಧಾನವಾಗಿರಬಹುದು ಅಥವಾ ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು.',
+  'banner.incident': 'ನಾವು ಒಂದು ಸಮಸ್ಯೆಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದ್ದೇವೆ: {title}.',
+  'banner.statusPage': 'ಸ್ಥಿತಿ ಪುಟ',
+  'banner.dismiss': 'ಈ ಸೂಚನೆಯನ್ನು ಮರೆಮಾಡಿ',
+  'banner.more': '+{count} ಇನ್ನಷ್ಟು',
+  'banner.allTitle': 'School OS ಸೂಚನೆಗಳು',
 }
 
 export default kn

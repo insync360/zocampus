@@ -100,6 +100,7 @@ export default {
   consoleEnglish: 'The console stays in English for now. Your choice applies to the parent and staff portals.',
   switchRole: 'Switch role',
   dev: 'Dev',
+  help: 'Help & support',
   signOut: 'Sign out',
   signedOut: 'Signed out',
   parentOf: 'Parent of {children}',
@@ -144,4 +145,12 @@ export default {
   'testMode.title.training': 'Test mode: this is a training sandbox',
   'testMode.body': 'Messages go only to the test list, and payments are test payments. Nothing here reaches parents or moves real money.',
   'testMode.openHandover': 'Open the handover',
+  // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
+  'banner.maintenance.scheduled': 'Planned maintenance: {title}. {day}, {start} to {end}. School OS may be unavailable for a short time.',
+  'banner.maintenance.inProgress': 'Maintenance in progress: {title}. Some things may be slow or unavailable until about {end}.',
+  'banner.incident': 'We’re looking into a problem: {title}.',
+  'banner.statusPage': 'Status page',
+  'banner.dismiss': 'Hide this notice',
+  'banner.more': '+{count} more',
+  'banner.allTitle': 'Notices from School OS',
 } satisfies Dict

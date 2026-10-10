@@ -14,6 +14,7 @@ import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { SuspendedBanner } from './SuspendedBanner'
 import { TestModeBanner } from './TestModeBanner'
+import { NoticeBanner } from './NoticeBanner'
 import { PushPrompt } from './PushPrompt'
 import { InstallForAlerts } from './InstallForAlerts'
 
@@ -123,6 +124,8 @@ export default function AppShell({ portal }: { portal: Portal }) {
       <TopBar role={role} />
       <SuspendedBanner />
       <TestModeBanner />
+      {/* Prompt 33: incidents and planned maintenance for this school, from the platform owner. */}
+      <NoticeBanner />
       {/* A support view (Prompt 33) is nobody at the school: no push, no install prompt. */}
       {!support && <PushPrompt />}
       {!support && role === 'parent' && source === 'server' && <InstallForAlerts />}

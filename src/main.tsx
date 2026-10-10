@@ -27,7 +27,9 @@ installSupportViewHandling()
 // Prompt 9: loaded data belongs to one person in one school; a sign-out or role switch clears it.
 clearCachesOnSessionChange()
 // Not on /support/enter: that page swaps its one-time code for the view first, then asks who is signed in.
-if (!(isDevMode() && useSession.getState().source === 'mock') && !window.location.pathname.startsWith('/support/enter')) {
+// Not on /status: the public status page asks the API for the status and nothing else.
+const bootPath = window.location.pathname
+if (!(isDevMode() && useSession.getState().source === 'mock') && !bootPath.startsWith('/support/enter') && bootPath !== '/status') {
   void refreshServerSession()
 }
 // Prompt 13: attendance saved on this phone while offline is sent when the connection returns (and on every open).

@@ -112,6 +112,7 @@ const hi: Translation<typeof en> = {
   'install.button': 'ऐप इंस्टॉल करें',
   'install.iosBody': 'iPhone पर: शेयर पर टैप करें, फिर “होम स्क्रीन में जोड़ें” चुनें। सूचनाएँ पाने के लिए होम स्क्रीन से School OS खोलें।',
   'install.dismiss': 'बंद करें',
+  help: 'सहायता और समर्थन',
   signOut: 'साइन आउट',
   signedOut: 'साइन आउट हो गया',
   parentOf: '{children} के अभिभावक',
@@ -138,6 +139,14 @@ const hi: Translation<typeof en> = {
   'testMode.title.training': 'टेस्ट मोड: यह एक ट्रेनिंग सैंडबॉक्स है',
   'testMode.body': 'संदेश केवल टेस्ट सूची तक जाते हैं, और भुगतान टेस्ट भुगतान हैं। यहाँ से कुछ भी अभिभावकों तक नहीं पहुँचता और न ही असली पैसे का लेन-देन होता है।',
   'testMode.openHandover': 'हैंडओवर खोलें',
+  // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
+  'banner.maintenance.scheduled': 'नियोजित रखरखाव: {title}। {day}, {start} से {end} तक। इस दौरान School OS थोड़ी देर के लिए उपलब्ध नहीं रह सकता।',
+  'banner.maintenance.inProgress': 'रखरखाव चल रहा है: {title}। लगभग {end} तक कुछ चीज़ें धीमी या अनुपलब्ध रह सकती हैं।',
+  'banner.incident': 'हम एक समस्या की जाँच कर रहे हैं: {title}।',
+  'banner.statusPage': 'स्थिति पृष्ठ',
+  'banner.dismiss': 'यह सूचना छिपाएँ',
+  'banner.more': '+{count} और',
+  'banner.allTitle': 'School OS की सूचनाएँ',
 }
 
 export default hi
