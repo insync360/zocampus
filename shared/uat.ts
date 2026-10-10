@@ -53,6 +53,8 @@ export const MESSAGE_PURPOSES = [
   'homework',
   'syllabus_nudge',
   'message',
+  // Prompt 26: the push telling a parent their child's results are out (migration 0026).
+  'results',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

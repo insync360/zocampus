@@ -4,6 +4,7 @@ import {
   ACTIONS,
   actionOf,
   can,
+  PUBLISH_RESULTS,
   canSeeField,
   DEFAULT_FIELD_PERMISSIONS,
   DEFAULT_PERMISSIONS,
@@ -262,5 +263,33 @@ describe('can(): student leave and check-ins (Prompt 14)', () => {
     expect(can(principal('teacher', { staffId: 'stf-1' }), 'attendance.checkin', { staffId: 'stf-2' })).toBe(false)
     expect(can(principal('staff', { staffId: 'stf-1' }), 'attendance.checkin', { staffId: 'stf-1' })).toBe(true)
     expect(can(principal('parent'), 'attendance.checkin')).toBe(false)
+  })
+})
+
+describe('can(): moderation and publishing (Prompt 26)', () => {
+  const ACTIONS = ['academics.marks.moderate', 'academics.marks.approve', 'academics.results.publish'] as const
+
+  it('a teacher, a parent and the accountant hold none of them', () => {
+    for (const role of ['teacher', 'parent', 'accountant', 'counsellor', 'front_office', 'staff'] as SchoolRole[]) {
+      for (const action of ACTIONS) expect(can(principal(role), action), `${role} ${action}`).toBe(false)
+    }
+  })
+
+  it('the exam cell (the admin) moderates, approves and publishes; the principal approves and publishes, never edits a mark', () => {
+    expect(ACTIONS.map((a) => can(principal('admin'), a))).toEqual([true, true, true])
+    expect(ACTIONS.map((a) => can(principal('principal'), a))).toEqual([false, true, true])
+    expect(PUBLISH_RESULTS).toBe('academics.results.publish')
+  })
+
+  it('each needs the school’s Academics level for the role: Edit for the admin, Approve for the principal', () => {
+    const adminNoEdit = principal('admin', { modules: { ...DEFAULT_PERMISSIONS.admin, aca: ['view'] } })
+    expect(ACTIONS.map((a) => can(adminNoEdit, a))).toEqual([false, false, false])
+    const principalNoApprove = principal('principal', { modules: { ...DEFAULT_PERMISSIONS.principal, aca: ['view'] } })
+    expect(ACTIONS.map((a) => can(principalNoApprove, a))).toEqual([false, false, false])
+    // Giving the principal Edit doesn't make her a moderator: the action is the exam cell's.
+    const principalEdit = principal('principal', {
+      modules: { ...DEFAULT_PERMISSIONS.principal, aca: ['view', 'edit', 'approve'] },
+    })
+    expect(can(principalEdit, 'academics.marks.moderate')).toBe(false)
   })
 })

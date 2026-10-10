@@ -45,6 +45,8 @@ export const ERROR_STATUS = {
   counter_closed: 409,
   // Marks entry (Prompt 25): the paper was submitted (or its exam doesn't take marks), so its marks can't change here.
   paper_locked: 409,
+  // Moderation (Prompt 26): a mark changed since the sender saw it (details name each); nothing was written.
+  marks_changed: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,

@@ -25,6 +25,7 @@ import { runCircularJob } from './circulars/create'
 import { dispatchResend } from './circulars/send'
 import { runLateFeeJob } from './fees/late-fee-job'
 import { pushHomework, pushNudges } from './learning/notify'
+import { pushResults } from './exams/publish'
 
 export interface RuntimeOptions {
   config: Config
@@ -163,6 +164,13 @@ export function createRuntime({
         queue: 'message-push',
         handle: async ({ schoolId, messageId }) =>
           pushMessage({ db, clock, gateway: messaging.gateway }, schoolId, messageId as string),
+      },
+      // Results (Prompt 26): "results are out" for a published exam's (or a reissued card's) families.
+      {
+        queue: 'results-push',
+        handle: async ({ schoolId, examId }) => {
+          await pushResults({ db, clock, gateway: messaging.gateway }, schoolId, examId as string)
+        },
       },
     ],
     schema: jobsSchema,

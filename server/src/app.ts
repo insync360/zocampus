@@ -31,6 +31,8 @@ import { schoolAuthRoutes, meRoutes } from './routes/auth'
 import { devRoutes } from './routes/dev'
 import { feeRoutes } from './routes/fees'
 import { examRoutes } from './routes/exams'
+import { examModerationRoutes } from './routes/exam-moderation'
+import { reportCardRoutes } from './routes/report-cards'
 import { feeConcessionRoutes } from './routes/fees-concessions'
 import { homeworkRoutes } from './routes/homework'
 import { syllabusRoutes } from './routes/syllabus'
@@ -144,6 +146,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', syllabusRoutes())
   // Prompt 25: exams, papers and marks entry (shared/exams.ts).
   v1.route('/', examRoutes())
+  // Moderation, publishing and report cards (Prompt 26).
+  v1.route('/', examModerationRoutes())
+  v1.route('/', reportCardRoutes())
   v1.route('/', feeCounterRoutes())
   // Prompt 18: concessions, late fees and refunds (shared/fee-concessions.ts).
   v1.route('/', feeConcessionRoutes())

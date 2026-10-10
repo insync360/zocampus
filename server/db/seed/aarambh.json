@@ -55009,7 +55009,9 @@
           "subjectKey": "sub-sci",
           "maxMarks": 80,
           "date": "2026-09-01",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-ravi",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-10a-01",
@@ -55218,7 +55220,9 @@
           "subjectKey": "sub-eng",
           "maxMarks": 80,
           "date": "2026-09-02",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-anitha",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-10a-01",
@@ -55435,7 +55439,9 @@
           "subjectKey": "sub-hin",
           "maxMarks": 80,
           "date": "2026-09-04",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-sunita",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-10a-01",
@@ -55644,7 +55650,9 @@
           "subjectKey": "sub-kan",
           "maxMarks": 80,
           "date": "2026-09-05",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-manjunath",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-10a-01",
@@ -55861,7 +55869,9 @@
           "subjectKey": "sub-sci",
           "maxMarks": 80,
           "date": "2026-09-01",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-farah",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-9b-01",
@@ -56070,7 +56080,9 @@
           "subjectKey": "sub-eng",
           "maxMarks": 80,
           "date": "2026-09-02",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-anitha",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-9b-01",
@@ -56287,7 +56299,9 @@
           "subjectKey": "sub-hin",
           "maxMarks": 80,
           "date": "2026-09-04",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-sunita",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-9b-01",
@@ -56496,7 +56510,9 @@
           "subjectKey": "sub-kan",
           "maxMarks": 80,
           "date": "2026-09-05",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-manjunath",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-9b-01",
@@ -56713,7 +56729,9 @@
           "subjectKey": "sub-sci",
           "maxMarks": 80,
           "date": "2026-09-01",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-ravi",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-8a-01",
@@ -56922,7 +56940,9 @@
           "subjectKey": "sub-eng",
           "maxMarks": 80,
           "date": "2026-09-02",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-rebecca",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-8a-01",
@@ -57139,7 +57159,9 @@
           "subjectKey": "sub-hin",
           "maxMarks": 80,
           "date": "2026-09-04",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-sunita",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-8a-01",
@@ -57348,7 +57370,9 @@
           "subjectKey": "sub-kan",
           "maxMarks": 80,
           "date": "2026-09-05",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-shwetha",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-8a-01",
@@ -57557,7 +57581,9 @@
           "subjectKey": "sub-mat",
           "maxMarks": 80,
           "date": "2026-08-31",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-venkatesh",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-6b-01",
@@ -57766,7 +57792,9 @@
           "subjectKey": "sub-sci",
           "maxMarks": 80,
           "date": "2026-09-01",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-farah",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-6b-01",
@@ -57975,7 +58003,9 @@
           "subjectKey": "sub-eng",
           "maxMarks": 80,
           "date": "2026-09-02",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-rebecca",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-6b-01",
@@ -58192,7 +58222,9 @@
           "subjectKey": "sub-hin",
           "maxMarks": 80,
           "date": "2026-09-04",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-pooja",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-6b-01",
@@ -58401,7 +58433,9 @@
           "subjectKey": "sub-kan",
           "maxMarks": 80,
           "date": "2026-09-05",
-          "status": "draft",
+          "status": "submitted",
+          "submittedByKey": "stf-shwetha",
+          "submittedAt": "2026-09-09T16:30",
           "marks": [
             {
               "studentKey": "stu-6b-01",
@@ -58606,6 +58640,808 @@
           ]
         }
       ]
+    }
+  ],
+  "reportCardNotes": [
+    {
+      "studentKey": "stu-10a-01",
+      "remark": "Devika has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "A"]
+    },
+    {
+      "studentKey": "stu-10a-02",
+      "remark": "Teja has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "C"]
+    },
+    {
+      "studentKey": "stu-10a-03",
+      "remark": "Sreya has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "C"]
+    },
+    {
+      "studentKey": "stu-10a-04",
+      "remark": "Gautham has made steady progress this term.",
+      "coScholastic": ["B", "A", "C", "B"]
+    },
+    {
+      "studentKey": "stu-10a-05",
+      "remark": "Harika has made steady progress this term.",
+      "coScholastic": ["B", "A", "C", "A"]
+    },
+    {
+      "studentKey": "stu-10a-06",
+      "remark": "Teresa has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-07",
+      "remark": "Isha has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-08",
+      "remark": "Vivaan has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-10a-09",
+      "remark": "Charan has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-10a-10",
+      "remark": "Parth has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-11",
+      "remark": "Nithya has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-rahul",
+      "remark": "Rahul has shown consistent improvement this term and takes an active part in Maths. Regular revision will help him before the board exams.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-10a-13",
+      "remark": "Omkar has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "C"]
+    },
+    {
+      "studentKey": "stu-10a-14",
+      "remark": "Divya has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-15",
+      "remark": "Ishita has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-16",
+      "remark": "Pradeep has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-17",
+      "remark": "Gauri has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-18",
+      "remark": "Angela has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "C"]
+    },
+    {
+      "studentKey": "stu-10a-19",
+      "remark": "Janani has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-20",
+      "remark": "Aditya has made steady progress this term.",
+      "coScholastic": ["C", "B", "C", "B"]
+    },
+    {
+      "studentKey": "stu-10a-21",
+      "remark": "Shreyas has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-10a-22",
+      "remark": "Kiara has made steady progress this term.",
+      "coScholastic": ["B", "C", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-23",
+      "remark": "Sindhu has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-24",
+      "remark": "Namratha has made steady progress this term.",
+      "coScholastic": ["A", "C", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-25",
+      "remark": "Shawn has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-10a-26",
+      "remark": "Anagha has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-10a-27",
+      "remark": "Aarav has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-10a-28",
+      "remark": "Shreya has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-10a-29",
+      "remark": "Arun has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-10a-30",
+      "remark": "Aparna has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "C"]
+    },
+    {
+      "studentKey": "stu-10a-31",
+      "remark": "Neel has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-32",
+      "remark": "Harsha has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-10a-33",
+      "remark": "Ayush has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-34",
+      "remark": "Aadhya has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-10a-35",
+      "remark": "Aryan has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-36",
+      "remark": "Varun has made steady progress this term.",
+      "coScholastic": ["B", "C", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-37",
+      "remark": "Aditi has made steady progress this term.",
+      "coScholastic": ["C", "B", "A", "C"]
+    },
+    {
+      "studentKey": "stu-10a-38",
+      "remark": "Prisha has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-10a-39",
+      "remark": "Sahana has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-10a-40",
+      "remark": "Avni has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-9b-01",
+      "remark": "Nikhil has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-02",
+      "remark": "Zaid has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-03",
+      "remark": "Harika has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-9b-04",
+      "remark": "Neel has made steady progress this term.",
+      "coScholastic": ["B", "C", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-05",
+      "remark": "Sreehari has made steady progress this term.",
+      "coScholastic": ["C", "C", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-06",
+      "remark": "Angela has made steady progress this term.",
+      "coScholastic": ["C", "A", "B", "C"]
+    },
+    {
+      "studentKey": "stu-9b-07",
+      "remark": "Pradeep has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-08",
+      "remark": "Namratha has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "C"]
+    },
+    {
+      "studentKey": "stu-9b-09",
+      "remark": "Adarsh has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-10",
+      "remark": "Arun has made steady progress this term.",
+      "coScholastic": ["A", "C", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-11",
+      "remark": "Avni has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-12",
+      "remark": "Vishnu has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-13",
+      "remark": "Sara has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-14",
+      "remark": "Meghana has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-15",
+      "remark": "Rohan has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "B"]
+    },
+    {
+      "studentKey": "stu-9b-16",
+      "remark": "Divya has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-17",
+      "remark": "Devika has made steady progress this term.",
+      "coScholastic": ["C", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-18",
+      "remark": "Joanna has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-19",
+      "remark": "Farhan has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-20",
+      "remark": "Zoya has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-21",
+      "remark": "Aaron has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-22",
+      "remark": "Tanvi has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "B"]
+    },
+    {
+      "studentKey": "stu-9b-23",
+      "remark": "Ankita has made steady progress this term.",
+      "coScholastic": ["C", "A", "B", "C"]
+    },
+    {
+      "studentKey": "stu-9b-24",
+      "remark": "Shawn has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-25",
+      "remark": "Keerthana has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-9b-26",
+      "remark": "Riya has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-27",
+      "remark": "Harsh has made steady progress this term.",
+      "coScholastic": ["B", "C", "C", "A"]
+    },
+    {
+      "studentKey": "stu-9b-28",
+      "remark": "Spoorthi has made steady progress this term.",
+      "coScholastic": ["C", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-9b-29",
+      "remark": "Sakshi has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-9b-30",
+      "remark": "Teja has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-31",
+      "remark": "Anjali has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-32",
+      "remark": "Tejaswini has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-33",
+      "remark": "Ishaan has made steady progress this term.",
+      "coScholastic": ["C", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-9b-34",
+      "remark": "Ayush has made steady progress this term.",
+      "coScholastic": ["C", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-35",
+      "remark": "Srija has made steady progress this term.",
+      "coScholastic": ["A", "A", "C", "B"]
+    },
+    {
+      "studentKey": "stu-9b-36",
+      "remark": "Rehan has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-37",
+      "remark": "Ashwin has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-38",
+      "remark": "Tejas has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-9b-39",
+      "remark": "Chaitra has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-9b-40",
+      "remark": "Rakshit has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "C"]
+    },
+    {
+      "studentKey": "stu-8a-01",
+      "remark": "Karthik has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-8a-02",
+      "remark": "Kiara has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-8a-03",
+      "remark": "Harika has made steady progress this term.",
+      "coScholastic": ["C", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-04",
+      "remark": "Sravya has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-05",
+      "remark": "Dhruv has made steady progress this term.",
+      "coScholastic": ["C", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-06",
+      "remark": "Anjali has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-07",
+      "remark": "Nikhil has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-8a-08",
+      "remark": "Keerthi has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-09",
+      "remark": "Angela has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-8a-10",
+      "remark": "Chirag has made steady progress this term.",
+      "coScholastic": ["C", "C", "B", "A"]
+    },
+    {
+      "studentKey": "stu-8a-11",
+      "remark": "Pradeep has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-12",
+      "remark": "Kabir has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-8a-13",
+      "remark": "Ankita has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-14",
+      "remark": "Tejaswini has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-15",
+      "remark": "Vihaan has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-16",
+      "remark": "Aparna has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "C"]
+    },
+    {
+      "studentKey": "stu-8a-17",
+      "remark": "Aariz has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-18",
+      "remark": "Isha has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "C"]
+    },
+    {
+      "studentKey": "stu-8a-19",
+      "remark": "Lasya has made steady progress this term.",
+      "coScholastic": ["B", "C", "B", "A"]
+    },
+    {
+      "studentKey": "stu-8a-20",
+      "remark": "Vishnu has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-21",
+      "remark": "Gauri has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-22",
+      "remark": "Rehan has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-23",
+      "remark": "Arun has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-24",
+      "remark": "Fatima has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-25",
+      "remark": "Divya has made steady progress this term.",
+      "coScholastic": ["B", "C", "A", "C"]
+    },
+    {
+      "studentKey": "stu-8a-26",
+      "remark": "Swetha has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-8a-27",
+      "remark": "Deeksha has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-28",
+      "remark": "Sumanth has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-8a-29",
+      "remark": "Swagatika has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "C"]
+    },
+    {
+      "studentKey": "stu-8a-30",
+      "remark": "Srija has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-31",
+      "remark": "Meghana has made steady progress this term.",
+      "coScholastic": ["A", "B", "C", "A"]
+    },
+    {
+      "studentKey": "stu-8a-32",
+      "remark": "Rakshit has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "C"]
+    },
+    {
+      "studentKey": "stu-8a-33",
+      "remark": "Tejas has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-34",
+      "remark": "Subham has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-8a-35",
+      "remark": "Ishaan has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-36",
+      "remark": "Teja has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-8a-37",
+      "remark": "Aarav has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "A"]
+    },
+    {
+      "studentKey": "stu-8a-38",
+      "remark": "Farhan has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-8a-39",
+      "remark": "Sindhu has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "B"]
+    },
+    {
+      "studentKey": "stu-8a-40",
+      "remark": "Rohan has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-01",
+      "remark": "Lipsa has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-02",
+      "remark": "Teja has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-03",
+      "remark": "Harsh has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-04",
+      "remark": "Kabir has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "C"]
+    },
+    {
+      "studentKey": "stu-6b-05",
+      "remark": "Rehan has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-6b-06",
+      "remark": "Ishita has made steady progress this term.",
+      "coScholastic": ["A", "C", "A", "B"]
+    },
+    {
+      "studentKey": "stu-ananya",
+      "remark": "Ananya has had a confident term: she reads fluently, helps classmates in group work and should keep practising her multiplication tables.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-6b-08",
+      "remark": "Devika has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-09",
+      "remark": "Zaid has made steady progress this term.",
+      "coScholastic": ["A", "A", "C", "C"]
+    },
+    {
+      "studentKey": "stu-6b-10",
+      "remark": "Teresa has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-11",
+      "remark": "Shaurya has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "A"]
+    },
+    {
+      "studentKey": "stu-6b-12",
+      "remark": "Gautham has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "C"]
+    },
+    {
+      "studentKey": "stu-6b-13",
+      "remark": "Sasmita has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-14",
+      "remark": "Prarthana has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-6b-15",
+      "remark": "Sindhu has made steady progress this term.",
+      "coScholastic": ["B", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-6b-16",
+      "remark": "Spoorthi has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "C"]
+    },
+    {
+      "studentKey": "stu-6b-17",
+      "remark": "Shreyas has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-18",
+      "remark": "Sai has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-19",
+      "remark": "Ashwin has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-20",
+      "remark": "Namratha has made steady progress this term.",
+      "coScholastic": ["A", "B", "C", "A"]
+    },
+    {
+      "studentKey": "stu-6b-21",
+      "remark": "Avni has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-6b-22",
+      "remark": "Rishi has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-6b-23",
+      "remark": "Nandana has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-24",
+      "remark": "Sumanth has made steady progress this term.",
+      "coScholastic": ["C", "B", "A", "B"]
+    },
+    {
+      "studentKey": "stu-6b-25",
+      "remark": "Soumya has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-26",
+      "remark": "Bhaswati has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-27",
+      "remark": "Meghana has made steady progress this term.",
+      "coScholastic": ["B", "B", "B", "A"]
+    },
+    {
+      "studentKey": "stu-6b-28",
+      "remark": "Gauri has made steady progress this term.",
+      "coScholastic": ["A", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-29",
+      "remark": "Charan has made steady progress this term.",
+      "coScholastic": ["B", "A", "C", "B"]
+    },
+    {
+      "studentKey": "stu-6b-30",
+      "remark": "Anagha has made steady progress this term.",
+      "coScholastic": ["C", "C", "B", "B"]
+    },
+    {
+      "studentKey": "stu-6b-31",
+      "remark": "Shreya has made steady progress this term.",
+      "coScholastic": ["A", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-32",
+      "remark": "Tejaswini has made steady progress this term.",
+      "coScholastic": ["B", "B", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-33",
+      "remark": "Aritra has made steady progress this term.",
+      "coScholastic": ["A", "B", "C", "A"]
+    },
+    {
+      "studentKey": "stu-6b-34",
+      "remark": "Nilakshi has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-6b-35",
+      "remark": "Aariz has made steady progress this term.",
+      "coScholastic": ["B", "C", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-36",
+      "remark": "Surya has made steady progress this term.",
+      "coScholastic": ["A", "B", "B", "B"]
+    },
+    {
+      "studentKey": "stu-6b-37",
+      "remark": "Deeksha has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-38",
+      "remark": "Srija has made steady progress this term.",
+      "coScholastic": ["B", "A", "A", "A"]
+    },
+    {
+      "studentKey": "stu-6b-39",
+      "remark": "Divya has made steady progress this term.",
+      "coScholastic": ["A", "A", "B", "B"]
+    },
+    {
+      "studentKey": "stu-6b-40",
+      "remark": "Trisha has made steady progress this term.",
+      "coScholastic": ["B", "B", "C", "B"]
     }
   ],
   "messageThreads": [

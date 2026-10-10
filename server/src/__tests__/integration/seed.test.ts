@@ -660,3 +660,128 @@ describe('attendance on a re-seed (Prompt 13)', () => {
     expect(rows).toEqual([{ status: 'late' }])
   }, 30_000) // reloads the whole demo school: seconds on a busy machine (Prompt 23 added its messages and PTM)
 })
+
+describe('exams and report cards (Prompts 25 and 26)', () => {
+  const schoolId = schoolIdFor('aarambh')
+  const examId = (key: string) => seedId('aarambh', `exam:${key}`)
+  const rahul = seedId('aarambh', 'student:stu-rahul')
+  const cards = async (key: string) =>
+    (
+      await db.pool.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM report_cards WHERE school_id = $1 AND exam_id = $2 AND is_current AND version = 1',
+        [schoolId, examId(key)],
+      )
+    ).rows[0]!.n
+
+  it('the June Class Test and Unit Test 1 are published with a frozen card per student; nobody was notified', async () => {
+    const { rows } = await db.pool.query(
+      `SELECT e.name, e.status, e.published_on::text AS on,
+              (SELECT array_agg(DISTINCT p.status) FROM exam_papers p WHERE p.exam_id = e.id) AS papers
+         FROM exams e WHERE e.school_id = $1 ORDER BY e.name`,
+      [schoolId],
+    )
+    expect(rows).toEqual([
+      { name: 'June Class Test', status: 'published', on: '2026-07-03', papers: ['published'] },
+      { name: 'Mid-term Examination', status: 'marks_entry', on: null, papers: ['draft', 'submitted'] },
+      { name: 'Unit Test 1', status: 'published', on: '2026-08-28', papers: ['published'] },
+    ])
+    expect([await cards('ex-ct1'), await cards('ex-ut1'), await cards('ex-mid')]).toEqual([160, 160, 0])
+    const notices = await db.pool.query(
+      `SELECT 1 FROM notifications WHERE school_id = $1 AND title_key = 'notice.results'`,
+      [schoolId],
+    )
+    expect(notices.rowCount).toBe(0)
+  })
+
+  it('the Mid-term opens with 17 papers submitted by their teachers and 7 still with theirs (10-A Maths is Priya’s)', async () => {
+    const { rows } = await db.pool.query<{ status: string; n: number; named: number }>(
+      `SELECT status, count(*)::int AS n, count(submitted_by)::int AS named FROM exam_papers
+        WHERE exam_id = $1 GROUP BY status ORDER BY status`,
+      [examId('ex-mid')],
+    )
+    expect(rows).toEqual([
+      { status: 'draft', n: 7, named: 0 },
+      { status: 'submitted', n: 17, named: 17 },
+    ])
+    const [priya] = (
+      await db.pool.query(
+        `SELECT p.status, (SELECT count(*)::int FROM marks m WHERE m.paper_id = p.id) AS entered
+           FROM exam_papers p JOIN subjects s ON s.id = p.subject_id JOIN sections sec ON sec.id = p.section_id
+           JOIN classes c ON c.id = sec.class_id
+          WHERE p.exam_id = $1 AND s.code = 'MAT' AND c.name = '10' AND sec.name = 'A'`,
+        [examId('ex-mid')],
+      )
+    ).rows
+    expect(priya).toEqual({ status: 'draft', entered: 32 })
+  })
+
+  it('Rahul’s Unit Test 1 card is frozen as of 28 August: marks, rank, attendance, remark and names', async () => {
+    const { rows } = await db.pool.query<{ data: Record<string, unknown> }>(
+      'SELECT data FROM report_cards WHERE exam_id = $1 AND student_id = $2 AND is_current',
+      [examId('ex-ut1'), rahul],
+    )
+    expect(rows[0]!.data).toMatchObject({
+      school: { name: 'Aarambh Public School', board: 'CBSE', academicYear: '2026-27' },
+      exam: { name: 'Unit Test 1', publishedOn: '2026-08-28' },
+      student: { firstName: 'Rahul', lastName: 'Sharma', rollNo: 12, className: '10', sectionName: 'A' },
+      guardians: { father: 'Suresh Sharma', mother: 'Kavita Sharma' },
+      classTeacher: 'Priya Sharma',
+      principal: 'Meera Nair',
+      gradingScheme: 'cbse',
+      total: 127,
+      totalMax: 150,
+      fullMax: 150,
+      rank: 3,
+      rankOf: 24,
+      attendance: { from: '2026-07-01', to: '2026-08-28', working: 50, attended: 46.5, pct: 93 },
+      coScholastic: [
+        { area: 'Work education', grade: 'A' },
+        { area: 'Art education', grade: 'B' },
+        { area: 'Health and physical education', grade: 'A' },
+        { area: 'Discipline', grade: 'A' },
+      ],
+    })
+    expect(String(rows[0]!.data.remark)).toMatch(/^Rahul has shown consistent improvement this term/)
+    expect((rows[0]!.data.subjects as unknown[]).length).toBe(6)
+  })
+
+  it('a published exam seeded before report cards existed gets its cards on the next seed, and only then', async () => {
+    // As a database migrated from before 0026 looks: the exam published, no cards (the demo is the one school whose
+    // cards may be purged).
+    const client = await db.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(`SELECT set_config('app.exam_purge', $1, true)`, [schoolId])
+      await client.query('DELETE FROM report_cards WHERE exam_id = $1', [examId('ex-ut1')])
+      await client.query('COMMIT')
+    } finally {
+      client.release()
+    }
+    expect(await cards('ex-ut1')).toBe(0)
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    expect([await cards('ex-ct1'), await cards('ex-ut1')]).toEqual([160, 160])
+    // And once more changes nothing: one version each.
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    const versions = await db.pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM report_cards WHERE school_id = $1',
+      [schoolId],
+    )
+    expect(versions.rows[0]!.n).toBe(320)
+  }, 60_000)
+
+  it('a re-seed keeps what the exam cell has done since: an approved paper stays approved, a changed mark stays', async () => {
+    const [paper] = (
+      await db.pool.query<{ id: string }>(
+        `SELECT id FROM exam_papers WHERE exam_id = $1 AND status = 'submitted' ORDER BY id LIMIT 1`,
+        [examId('ex-mid')],
+      )
+    ).rows
+    await db.pool.query(
+      `UPDATE exam_papers SET status = 'approved', decided_at = now(), decided_by_role = 'admin' WHERE id = $1`,
+      [paper!.id],
+    )
+    await loadSchool(app(), platform(), aarambh, { now: NOW })
+    const after = await db.pool.query<{ status: string }>('SELECT status FROM exam_papers WHERE id = $1', [paper!.id])
+    expect(after.rows).toEqual([{ status: 'approved' }])
+  }, 30_000)
+})

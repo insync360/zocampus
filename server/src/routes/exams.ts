@@ -15,8 +15,9 @@
 //
 // A teacher's papers are the timetable's (Prompt 12): her subject_teachers rows and her lessons this year. The exam cell
 // is the admin (whole school). A paper takes marks only while its exam is in marks entry and the paper is a draft: a
-// submitted paper refuses every save and submit (409 paper_locked) whoever asks; moderation is Prompt 26's. Parents
-// get 403 here: results reach them once Prompt 26 publishes them.
+// submitted paper refuses every save and submit (409 paper_locked) whoever asks, and the database refuses them too
+// (migration 0026's marks_guard). What happens after a submit (moderation, approval, publishing) is
+// routes/exam-moderation.ts; parents get 403 here and read published results in routes/report-cards.ts.
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { can, type PermissionRecord } from '@shared/permissions'
@@ -31,7 +32,18 @@ import { rateLimit } from '../http/rate-limit'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
 import { learningRefs, postedAtFor, schoolDay, taughtClassSubjects, teachesClassSubject } from '../learning/common'
-import { findPaper, gradingSchemeOf, listExams, paperMarks, paperRoster, type PaperWithExam } from '../exams/read'
+import { syncExamStatus } from '../exams/moderation'
+import {
+  findPaper,
+  gradingSchemeOf,
+  listExams,
+  paperMarks,
+  paperModerations,
+  paperRoster,
+  paperStaffIds,
+  type ExamLock,
+  type PaperWithExam,
+} from '../exams/read'
 import { previewMarksSheet } from '../exams/sheet'
 import { assertOpen, blankStudents, createExam, markSubmitted, openMarksEntry, saveRows } from '../exams/write'
 import { byId, createExamBody, marksSheetBody, saveMarksBody } from './exams-schemas'
@@ -58,13 +70,16 @@ async function paperRecord(
   return teaches ? { staffId: principal.staffId } : { sectionId: forWrite ? null : paper.sectionId }
 }
 
-/** The paper, after the caller's check on it: 403 for one she may not touch, then 404 for one that doesn't exist. */
-async function loadPaper(
+/**
+ * The paper, after the caller's check on it: 403 for one she may not touch, then 404 for one that doesn't exist. With
+ * `lock`, read again with its exam and then itself locked (see ExamLock; true is 'share').
+ */
+export async function loadPaper(
   c: Context<AppEnv>,
   scope: SchoolScope,
   id: string,
-  action: 'academics.view' | 'academics.marks.enter',
-  options: { lock?: boolean } = {},
+  action: 'academics.view' | 'academics.marks.enter' | 'academics.marks.moderate' | 'academics.marks.approve',
+  options: { lock?: boolean | ExamLock } = {},
 ): Promise<PaperWithExam> {
   // Checked before the lock: someone who may not touch the paper never takes its row lock.
   const seen = await findPaper(scope, id)
@@ -76,25 +91,26 @@ async function loadPaper(
   await authorize(c, action, await paperRecord(c, scope, seen.paper, action === 'academics.marks.enter'))
   if (!options.lock) return seen
   // Read again under the lock (its status may have changed since); who may touch it depends on nothing that changes.
-  const locked = await findPaper(scope, id, { lock: true })
+  const locked = await findPaper(scope, id, { lock: options.lock })
   if (!locked) throw new AppError('not_found', 'No such exam paper.')
   return locked
 }
 
-/** The paper with its class, marks, the grading scheme and the records it names. */
-async function paperBody(scope: SchoolScope, id: string): Promise<PaperMarks> {
+/** The paper with its class, marks, the exam cell's changes to them, the grading scheme and the records it names. */
+export async function paperBody(scope: SchoolScope, id: string): Promise<PaperMarks> {
   const found = (await findPaper(scope, id))!
-  const [students, marks, gradingScheme] = [
+  const [students, marks, moderations, gradingScheme] = [
     await paperRoster(scope, found.paper.sectionId),
     await paperMarks(scope, id),
+    await paperModerations(scope, id),
     await gradingSchemeOf(scope),
   ]
   const refs = await learningRefs(scope, {
     sectionIds: [found.paper.sectionId],
     subjectIds: [found.paper.subjectId],
-    teacherIds: found.paper.submittedBy ? [found.paper.submittedBy] : [],
+    teacherIds: [...paperStaffIds(found.paper), ...moderations.flatMap((m) => (m.byStaffId ? [m.byStaffId] : []))],
   })
-  return { exam: found.exam, paper: found.paper, students, marks, gradingScheme, refs }
+  return { exam: found.exam, paper: found.paper, students, marks, moderations, gradingScheme, refs }
 }
 
 export function examRoutes() {
@@ -115,7 +131,7 @@ export function examRoutes() {
       const refs = await learningRefs(scope, {
         sectionIds: papers.map((p) => p.sectionId),
         subjectIds: papers.map((p) => p.subjectId),
-        teacherIds: papers.flatMap((p) => (p.submittedBy ? [p.submittedBy] : [])),
+        teacherIds: papers.flatMap(paperStaffIds),
       })
       const day = await schoolDay(scope, c.var.deps.clock)
       return { exams, refs, gradingScheme: await gradingSchemeOf(scope), today: day.today }
@@ -231,7 +247,8 @@ export function examRoutes() {
       const principal = await principalOf(c)
       const { clock } = c.var.deps
       const body = await withSchoolFor(c, async (scope) => {
-        const found = await loadPaper(c, scope, id, 'academics.marks.enter', { lock: true })
+        // A submit may move the exam's own status (its last draft paper), so it holds the exam for itself.
+        const found = await loadPaper(c, scope, id, 'academics.marks.enter', { lock: 'update' })
         assertOpen(found)
         const roster = await paperRoster(scope, found.paper.sectionId)
         if (!roster.length) throw new AppError('conflict', 'There are no students in this class to submit marks for.')
@@ -254,6 +271,8 @@ export function examRoutes() {
         const day = await schoolDay(scope, clock)
         const at = postedAtFor(day, clock.now())
         await markSubmitted(scope, id, { staffId: principal.staffId, userId: ctx.actorId, at })
+        // The exam is in moderation once none of its papers is a draft.
+        await syncExamStatus(scope, found.exam.id)
         const result = await paperBody(scope, id)
         const absent = result.marks.filter((m) => m.absent).length
         await audit(

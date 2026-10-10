@@ -20,7 +20,8 @@ import type { ModuleKey } from './modules'
  * teacher thread, for the other side, in the bell and pushed. It names who wrote, never what they wrote.
  * notice.homework (Prompt 24, COM-8): new homework for the person's child's class (its title and subject are data).
  * notice.syllabusNudge (Prompt 24): the principal or the office asks a teacher to update a class-subject's syllabus
- * progress.
+ * progress. notice.results (Prompt 26, ACA-5): an exam's results are out (or a report card was reissued) for the
+ * person's child. It names the child and the exam, never a mark.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -29,6 +30,7 @@ export const NOTIFICATION_KEYS = [
   'notice.message',
   'notice.homework',
   'notice.syllabusNudge',
+  'notice.results',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -180,6 +182,12 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Syllabus update', body: 'Please update syllabus progress for {class}' },
     hi: { title: 'पाठ्यक्रम अपडेट', body: 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें' },
     kn: { title: 'ಪಠ್ಯಕ್ರಮ ನವೀಕರಣ', body: 'ದಯವಿಟ್ಟು ಪಠ್ಯಕ್ರಮದ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ: {class}' },
+  },
+  // Prompt 26. The child's first name and the exam's name; the marks stay in the app.
+  'notice.results': {
+    en: { title: 'Results published', body: '{exam} results are out for {name}' },
+    hi: { title: 'परिणाम प्रकाशित', body: '{name} के {exam} के परिणाम आ गए हैं' },
+    kn: { title: 'ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ', body: '{exam} ಫಲಿತಾಂಶ ಪ್ರಕಟವಾಗಿದೆ: {name}' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
   'notice.message': {

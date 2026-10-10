@@ -265,31 +265,8 @@ describe('marks entry', () => {
     expect(await count()).toBe(before)
   })
 
-  it('an exam in moderation or published takes no marks', async () => {
-    const paperId = paperOf(p.sections.other, subjects.eng)
-    const set = (status: string, on: string | null) =>
-      p.h.db.pool.query(`UPDATE exams SET status = $2, published_on = $3 WHERE id = $1`, [exam.id, status, on])
-    try {
-      for (const [status, on] of [
-        ['moderation', null],
-        ['published', '2026-10-02'],
-      ] as const) {
-        await set(status, on)
-        for (const person of ['otherTeacher', 'admin'] as Person[]) {
-          const b = await p.as(person)
-          expect((await save(b, paperId, [mark(roster.other[0]!, 3)], 409)).error?.code).toBe('paper_locked')
-          expect((await submit(b, paperId, [], 409)).error?.code).toBe('paper_locked')
-        }
-      }
-    } finally {
-      await set('marks_entry', null)
-    }
-    const [row] = await q<{ marks: string }>(`SELECT marks FROM marks WHERE paper_id = $1 AND student_id = $2`, [
-      paperId,
-      roster.other[0],
-    ])
-    expect(row!.marks).toBe('21.0')
-  })
+  // An exam in moderation or published takes no marks either: moderation.test.ts, which reaches those states the way
+  // a school does (the database refuses to be put there by hand since migration 0026).
 })
 
 describe('submit for moderation', () => {

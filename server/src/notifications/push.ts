@@ -41,6 +41,8 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.syllabusNudge': 'syllabus_nudge',
   // Prompt 23: a new message in a parent ↔ teacher thread, to the other side's devices.
   'notice.message': 'message',
+  // Prompt 26: an exam's results are out for the person's child.
+  'notice.results': 'results',
 }
 
 export type PushOutcome = {
