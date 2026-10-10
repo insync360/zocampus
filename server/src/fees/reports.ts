@@ -1,6 +1,9 @@
 // Fee reports (Prompt 20; PRD FEE-9): the dashboards' summary, collections by day, mode, class and head, concessions,
 // cancelled receipts, cheques and refunds. Every function takes a SchoolScope.
 //
+// Receipts are the counter's and, since Prompt 19, online payments' (the same fee_receipts, through the one
+// postPayment): both are counted, under the mode the money came by (UPI, card, net banking for online).
+//
 // Collections count the receipts that stand (issued, not cancelled), exactly as day-end does (shared/fee-counter.ts
 // dayTotals), so a day in a report is that day's day-end total. A receipt's money by head comes from the receipt's own
 // ledger entries (one per due it paid when it was taken): a part that paid a term is split over the account's heads,
@@ -43,6 +46,9 @@ export interface ReceiptFact extends CollectedReceipt {
   seq: number
   reference: string | null
   bank: string | null
+  /** counter, or online (Prompt 19: paid by a parent through the school's gateway; its reference is the gateway's payment id). */
+  channel: 'counter' | 'online'
+  /** Who took it at the counter; "Online payment" for a payment the gateway confirmed. */
   collectedByName: string
   /** What it paid, as issued: "Term 2, Term 3 (part)". */
   head: string
@@ -108,6 +114,7 @@ export async function receiptPage(
     mode: PaymentMode
     reference: string | null
     bank: string | null
+    channel: 'counter' | 'online'
     collected_by_name: string
     head: string
     student_id: string
@@ -127,7 +134,7 @@ export async function receiptPage(
     parts: { description: string; amount: number | string; instalment: string | null }[]
   }>(sql`
     SELECT r.id, r.receipt_no, r.financial_year, r.seq, r.issued_on::text AS issued_on, p.amount_paise, p.mode,
-           p.reference, p.bank, p.collected_by_name, r.head,
+           p.reference, p.bank, p.channel, p.collected_by_name, r.head,
            s.id AS student_id, s.first_name, s.last_name, s.admission_no, a.structure_id, a.transport_paise,
            e.class_name, e.section_name, e.roll_no,
            x.reason AS cancel_reason, x.cancelled_on::text AS cancelled_on, x.cancelled_by_name,
@@ -182,6 +189,7 @@ export async function receiptPage(
       mode: r.mode,
       reference: r.reference,
       bank: r.bank,
+      channel: r.channel,
       collectedByName: r.collected_by_name,
       head: r.head,
       cancelled: r.cancel_reason !== null,

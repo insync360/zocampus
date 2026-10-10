@@ -110,6 +110,12 @@ export const FIXED_ACTIONS = {
   // Finance view, so switching Finance off for a role switches these off too.
   'finance.remind': ['admin', 'principal', 'accountant'],
   'finance.export': ['admin', 'principal', 'accountant'],
+  // Online fee payment (Prompt 19, FEE-8). A parent pays online towards their own children's fees (also needs the
+  // school's Finance view for parents). The school's payment gateway is connected by the admin alone (its keys take the
+  // school's money); the principal and the accountant see that it is connected and whether it works, never a secret.
+  'finance.pay_online': ['parent'],
+  'settings.gateway.view': ['admin', 'principal', 'accountant'],
+  'settings.gateway.edit': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -136,6 +142,7 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction>> = {
   'academics.exams.manage': 'academics.edit',
   'finance.remind': 'finance.view',
   'finance.export': 'finance.view',
+  'finance.pay_online': 'finance.view',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

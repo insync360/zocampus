@@ -98,7 +98,7 @@ export function tallyVoucher(r: ReceiptFact): string {
   const narration = [
     `Fees received from ${r.student.name} (${r.student.admissionNo}${r.student.sectionLabel ? `, ${r.student.sectionLabel}` : ''})`,
     r.head,
-    `${MODE_NARRATION[r.mode]}${r.reference ? ` ${r.reference}` : ''}${r.bank ? `, ${r.bank}` : ''}`,
+    `${r.channel === 'online' ? 'Online ' : ''}${MODE_NARRATION[r.mode]}${r.reference ? ` ${r.reference}` : ''}${r.bank ? `, ${r.bank}` : ''}`,
   ].join(' · ')
   return (
     `    <TALLYMESSAGE xmlns:UDF="TallyUDF">\n` +

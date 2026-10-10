@@ -55,6 +55,8 @@ export const MESSAGE_PURPOSES = [
   'message',
   // Prompt 20: a fee reminder to a family with something overdue (the bell's push, and WhatsApp or SMS when asked).
   'fee_reminder',
+  // Prompt 19: an online fee payment received, failed or held, pushed to the family.
+  'fee_payment',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

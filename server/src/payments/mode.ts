@@ -6,7 +6,13 @@ import { sql } from 'drizzle-orm'
 import { PAYMENT_MODES, type PaymentMode } from '@shared/uat'
 import type { SchoolScope } from '../db/school-scope'
 
-export async function paymentModeFor({ tx, schoolId }: SchoolScope): Promise<PaymentMode> {
+/** `forceTest`: this deployment never takes real money (staging; payments-config.ts), whatever the school's state. */
+export interface ModePolicy {
+  forceTest?: boolean
+}
+
+export async function paymentModeFor({ tx, schoolId }: SchoolScope, policy: ModePolicy = {}): Promise<PaymentMode> {
+  if (policy.forceTest) return 'test'
   const { rows } = await tx.execute<{ mode: string }>(
     sql`SELECT payment_mode_effective AS mode FROM schools WHERE id = ${schoolId}`,
   )

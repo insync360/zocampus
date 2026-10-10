@@ -190,6 +190,8 @@ export const feePayments = pgTable('fee_payments', {
   /** Who paid (0022): one of the student's guardians, and the name as it was then. */
   payerGuardianId: uuid('payer_guardian_id'),
   payerName: text('payer_name'),
+  /** Online payments (0024): the gateway payment (same account) it records; one fee payment per gateway payment. */
+  gatewayPaymentId: uuid('gateway_payment_id'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
@@ -245,6 +247,9 @@ export const dayClosings = pgTable('day_closings', {
   instrumentsPaise: paise('instruments_paise').notNull(),
   instrumentCount: integer('instrument_count').notNull(),
   digitalPaise: paise('digital_paise').notNull(),
+  /** Of the digital money, what came through the gateway (0024). */
+  onlinePaise: paise('online_paise').notNull().default(0),
+  onlineCount: integer('online_count').notNull().default(0),
   byMode: jsonb('by_mode').$type<ModeTotalRow[]>().notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })

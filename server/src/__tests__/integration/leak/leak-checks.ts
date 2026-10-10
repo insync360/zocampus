@@ -432,6 +432,13 @@ export async function jobCodeTableWrites(admin: pg.Pool, jobsSchema: string): Pr
  * - late_fee_schools(): app_user only. The ids of the billing schools (setup to live) whose current year has an active
  *   late-fee rule, for the daily late-fee job, which then works each in its own withSchool (Prompt 18); ids only, no
  *   argument (leak.test.ts and fees-concessions.test.ts).
+ * - gateway_webhook_account(text,text): app_user only. A payment gateway's webhook has no session: this resolves the
+ *   token in its URL (with the provider) to the one school and gateway account it belongs to, ids only; everything
+ *   after runs in that school's withSchool, where the signature is checked with that account's secret (Prompt 19;
+ *   leak.test.ts and fees-online.test.ts). An exact match on a 256-bit random token: no pattern, no listing.
+ * - gateway_schools(): app_user only. The ids of the billing schools (setup to live) with a gateway account switched
+ *   on for the mode they are in, for the nightly reconciliation, which then works each in its own withSchool
+ *   (Prompt 19); ids only, no argument (leak.test.ts).
  */
 export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'school_by_subdomain(text)',
@@ -448,6 +455,8 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
   'reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone)',
   'schools_for_user(uuid)',
   'late_fee_schools()',
+  'gateway_webhook_account(text,text)',
+  'gateway_schools()',
   // Prompt 21: a provider's signed delivery callback moves one message's delivery_status forward (no school named).
   'record_message_delivery(text,text,text,timestamp with time zone)',
 ])

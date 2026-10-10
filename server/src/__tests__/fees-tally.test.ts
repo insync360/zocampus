@@ -23,6 +23,7 @@ const receipt = (over: Partial<ReceiptFact> = {}): ReceiptFact => ({
   mode: 'cash',
   reference: null,
   bank: null,
+  channel: 'counter',
   collectedByName: 'Shalini Kamath',
   head: 'Term 3',
   cancelled: false,

@@ -691,6 +691,7 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
       'Admission no',
       'Class',
       'Mode',
+      'Channel',
       'Reference',
       'Bank',
       'Amount',
@@ -701,10 +702,11 @@ describe('exports: files, limits and the audit entry', { timeout: 30_000 }, () =
       'Collected by',
     ])
     expect(lines).toHaveLength(1 + 5 + 1)
-    const bounced = lines.find((l) => l[6] === '000999')!
-    expect(bounced.slice(8, 13)).toEqual(['2000.00', 'Term 1 (part)', 'Cancelled', '2026-10-05', 'Cheque bounced'])
+    const bounced = lines.find((l) => l[7] === '000999')!
+    expect(bounced[6]).toBe('Counter')
+    expect(bounced.slice(9, 14)).toEqual(['2000.00', 'Term 1 (part)', 'Cancelled', '2026-10-05', 'Cheque bounced'])
     expect(lines[6]![0]).toBe('Total of 4 receipts that stand')
-    expect(lines[6]![8]).toBe('76000.00')
+    expect(lines[6]![9]).toBe('76000.00')
 
     const entries = await auditOf('fee_report.export')
     expect(entries).toHaveLength(before + 1)
@@ -1370,6 +1372,82 @@ describe('a family nobody can reach', { timeout: 60_000 }, () => {
     })
     expect(again.body).toMatchObject({ accounts: 0, skipped: { already_today: 1 } })
     await setMessaging([])
+  })
+})
+
+describe('an online payment (Prompt 19) in the reports', { timeout: 60_000 }, () => {
+  it('counts like any receipt: by mode and head, in day-end’s total, the register (as an online receipt) and Tally', async () => {
+    at('2026-10-19')
+    const admin = await as('admin')
+    const connected = await admin.request(
+      'PUT',
+      '/api/v1/settings/payment-gateway/test',
+      { provider: 'simulated', enabled: true },
+      key(),
+    )
+    expect(connected.status, JSON.stringify(connected.body)).toBe(200)
+    await collect({ studentId: students.asha, amountPaise: rupees(500), mode: 'cash' })
+    // Asha's father pays ₹1,000 by UPI through the gateway; the webhook records it.
+    const parent = await p.asParent()
+    const order = await parent.request<{ order: { id: string }; checkout: { url: string } }>(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: students.asha, amountPaise: rupees(1_000) },
+      key(),
+    )
+    expect(order.status, JSON.stringify(order.body)).toBe(201)
+    const paid = await p.h.app.request(
+      `/api/sim-gateway/pay${order.body.checkout.url.slice(order.body.checkout.url.indexOf('?'))}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ outcome: 'success', method: 'upi' }),
+      },
+    )
+    expect(paid.status).toBe(200)
+    const online = await q<{ receipt_no: string; channel: string; mode: string }>(
+      `SELECT r.receipt_no, fp.channel, fp.mode FROM fee_payments fp JOIN fee_receipts r ON r.payment_id = fp.id
+        WHERE fp.school_id = $1 AND fp.channel = 'online'`,
+      [p.h.a.id],
+    )
+    expect(online).toHaveLength(1)
+    expect(online[0]).toMatchObject({ channel: 'online', mode: 'upi' })
+
+    const day = await ok<ApiDayEnd>('accountant', '/fees/day-end')
+    const report = await ok<ApiCollectionReport>(
+      'accountant',
+      '/fees/reports/collections?from=2026-10-19&to=2026-10-19',
+    )
+    expect(day.totals).toMatchObject({ totalPaise: rupees(1_500), onlinePaise: rupees(1_000), onlineCount: 1 })
+    expect(report.days).toHaveLength(1)
+    expect(report.days[0]).toMatchObject({ count: 2, totalPaise: day.totals.totalPaise })
+    for (const m of day.totals.byMode) expect(report.days[0]!.byMode[m.mode], m.mode).toBe(m.amountPaise)
+    expect(report.byMode).toEqual([
+      { key: 'cash', count: 1, amountPaise: rupees(500) },
+      { key: 'upi', count: 1, amountPaise: rupees(1_000) },
+    ])
+    expect(report.byHead.reduce((sum, h) => sum + h.amountPaise, 0)).toBe(rupees(1_500))
+    expect((await ok<ApiFeeSummary>('accountant', '/fees/summary')).collectedTodayPaise).toBe(rupees(1_500))
+
+    const range = { from: '2026-10-19', to: '2026-10-19' }
+    const register = cells((await exportFile(await as('accountant'), { kind: 'receipts', ...range })).text)
+    const line = register.find((l) => l[0] === online[0]!.receipt_no)!
+    // Mode, channel, the gateway's payment id as its reference; taken by "Online payment", not a member of staff.
+    expect([line[5], line[6]]).toEqual(['UPI', 'Online'])
+    expect(line[7]).not.toBe('')
+    expect(line.at(-1)).toBe('Online payment')
+    expect(register.at(-1)![9]).toBe('1500.00')
+    const tally = (await exportFile(await as('accountant'), { kind: 'tally', ...range })).text
+    const voucher = tally
+      .split('<VOUCHER ')
+      .find((v) => v.includes(`<VOUCHERNUMBER>${online[0]!.receipt_no}</VOUCHERNUMBER>`))!
+    expect(voucher).toContain('<PARTYLEDGERNAME>School Bank Account</PARTYLEDGERNAME>')
+    expect(voucher).toContain('Online UPI')
+    const amounts = [...voucher.matchAll(/<AMOUNT>(-?\d+\.\d\d)<\/AMOUNT>/g)].map((m) => Math.round(Number(m[1]) * 100))
+    expect(amounts.reduce((sum, a) => sum + a, 0)).toBe(0)
+    // Dues still add up to the ledger with an online payment in it.
+    const out = await ok<ApiOutstandingReport>('accountant', '/fees/reports/outstanding')
+    expect(out.totals.duePaise - out.totals.creditPaise).toBe(await ledgerTotal(p.h.a.id))
   })
 })
 

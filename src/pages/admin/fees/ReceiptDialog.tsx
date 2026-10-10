@@ -85,6 +85,9 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
       ? `Give a reason of at least ${COUNTER_LIMITS.minReason} characters.`
       : ''
   const shownError = cancelling?.touched ? reasonError || cancelling.failed || '' : ''
+  // Prompt 19: a payment a parent made through the gateway is never cancelled (the money is with the bank): it is
+  // refunded. The API refuses the cancellation too.
+  const paidOnline = Boolean(payment) && source === 'api' && paymentChannel(payment!) === 'online'
 
   // Prompt 18: refunds.
   const { requestRefund, decideRefund } = useCounterActions()
@@ -225,7 +228,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 Refund
               </Button>
             )}
-            {canCancel && !payment.cancelled && standing.length === 0 && (
+            {canCancel && !paidOnline && !payment.cancelled && standing.length === 0 && (
               <Button variant="outline" onClick={() => setCancelling({ reason: '', key: newIdempotencyKey(), touched: false })}>
                 <Ban />
                 Cancel receipt
@@ -271,6 +274,11 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                   {payment.cancelled.at && ` · ${formatDateTime(payment.cancelled.at)}`}
                 </span>
               )}
+            </p>
+          )}
+          {paidOnline && canCancel && !payment.cancelled && (
+            <p className="rounded-control border border-line px-3 py-2 text-xs text-ink2">
+              An online payment can&apos;t be cancelled: refund it instead.
             </p>
           )}
           {payment.refunds && payment.refunds.length > 0 && (

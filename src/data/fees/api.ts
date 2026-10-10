@@ -42,6 +42,22 @@ import type {
   ExportBody,
   ReminderBody,
 } from '@shared/fee-reports'
+import type {
+  ApiGatewayAccount,
+  ApiGatewaySettings,
+  ApiGatewayTest,
+  ApiOnlineOrder,
+  ApiOnlineOrderCreated,
+  ApiReconciliation,
+  ApiReconciliationRun,
+  CreateOrderBody,
+  OnlinePayConfig,
+  ResolveMismatchBody,
+  ResolveMismatchResult,
+  ReturnBody,
+  SaveGatewayBody,
+} from '@shared/fee-online'
+import type { PaymentMode as GatewayMode } from '@shared/uat'
 import { api, type ApiClient } from '@/lib/api'
 
 export function createFeesApi(client: ApiClient = api) {
@@ -84,6 +100,20 @@ export function createFeesApi(client: ApiClient = api) {
     outstanding: () => client.get<ApiOutstandingReport>('/v1/fees/reports/outstanding'),
     cheques: () => client.get<ApiChequeReport>('/v1/fees/reports/cheques'),
     exportFile: (body: ExportBody) => client.postForFile('/v1/fees/exports', body),
+    // Prompt 19: online payment through the school's gateway (shared/fee-online.ts).
+    onlineConfig: () => client.get<OnlinePayConfig>('/v1/fees/online/config'),
+    createOrder: (body: CreateOrderBody, idempotencyKey: string) =>
+      client.post<ApiOnlineOrderCreated>('/v1/fees/online/orders', body, { idempotencyKey }),
+    order: (id: string) => client.get<ApiOnlineOrder>(`/v1/fees/online/orders/${id}`),
+    orderReturn: (id: string, body: ReturnBody) => client.post<ApiOnlineOrder>(`/v1/fees/online/orders/${id}/return`, body),
+    reconciliation: () => client.get<ApiReconciliation>('/v1/fees/online/reconciliation'),
+    reconcile: (idempotencyKey: string) => client.post<ApiReconciliationRun>('/v1/fees/online/reconcile', {}, { idempotencyKey }),
+    resolveMismatch: (id: string, body: ResolveMismatchBody, idempotencyKey: string) =>
+      client.post<ResolveMismatchResult>(`/v1/fees/online/mismatches/${id}/resolve`, body, { idempotencyKey }),
+    gatewaySettings: () => client.get<ApiGatewaySettings>('/v1/settings/payment-gateway'),
+    saveGateway: (mode: GatewayMode, body: SaveGatewayBody, idempotencyKey: string) =>
+      client.put<ApiGatewayAccount>(`/v1/settings/payment-gateway/${mode}`, body, { idempotencyKey }),
+    testGateway: (mode: GatewayMode) => client.post<ApiGatewayTest>(`/v1/settings/payment-gateway/${mode}/test`, {}),
   }
 }
 

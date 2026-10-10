@@ -123,7 +123,8 @@ export interface ApiReceipt {
   }
   amountPaise: number
   mode: PaymentMode
-  channel: 'counter'
+  /** counter: taken at the fee counter. online (Prompt 19): paid by a parent through the school's gateway. */
+  channel: 'counter' | 'online'
   reference: string | null
   bank: string | null
   remarks: string | null
@@ -168,6 +169,9 @@ export interface ApiDayTotals {
   instrumentCount: number
   /** UPI, card and net banking: settled to the bank directly. */
   digitalPaise: number
+  /** Of the digital money, what parents paid online through the gateway (Prompt 19). */
+  onlinePaise: number
+  onlineCount: number
 }
 
 export interface ApiBankDeposit {
@@ -214,7 +218,9 @@ export interface ApiClosingsPage {
 }
 
 /** The day's totals from its receipts: cancelled receipts don't count. */
-export function dayTotals(receipts: readonly Pick<ApiReceipt, 'mode' | 'amountPaise' | 'status'>[]): ApiDayTotals {
+export function dayTotals(
+  receipts: readonly (Pick<ApiReceipt, 'mode' | 'amountPaise' | 'status'> & { channel?: ApiReceipt['channel'] })[],
+): ApiDayTotals {
   const counted = receipts.filter((r) => r.status === 'issued')
   const byMode = DAY_END_MODES.map((mode): ApiModeTotal => {
     const of = counted.filter((r) => r.mode === mode)
@@ -224,6 +230,7 @@ export function dayTotals(receipts: readonly Pick<ApiReceipt, 'mode' | 'amountPa
   const totalPaise = counted.reduce((s, r) => s + r.amountPaise, 0)
   const instruments = [pick('cheque'), pick('dd')]
   const instrumentsPaise = instruments.reduce((s, m) => s + m.amountPaise, 0)
+  const online = counted.filter((r) => r.channel === 'online')
   return {
     count: counted.length,
     totalPaise,
@@ -233,6 +240,8 @@ export function dayTotals(receipts: readonly Pick<ApiReceipt, 'mode' | 'amountPa
     instrumentsPaise,
     instrumentCount: instruments.reduce((s, m) => s + m.count, 0),
     digitalPaise: totalPaise - pick('cash').amountPaise - instrumentsPaise,
+    onlinePaise: online.reduce((s, r) => s + r.amountPaise, 0),
+    onlineCount: online.length,
   }
 }
 

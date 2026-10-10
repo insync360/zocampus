@@ -42,6 +42,9 @@ export const SCHOOL_QUEUES = {
   'message-push': idsOnly({ messageId: z.uuid() }),
   // Fee reminders (Prompt 20): hand a run's paid messages and pushes to the gateway (src/fees/reminders.ts).
   'fee-reminder-send': idsOnly({ runId: z.uuid() }),
+  // Online fee payments (Prompt 19): push a payment's bell items (received, failed, held) to the family's devices
+  // (src/payments/notify.ts).
+  'fee-payment-push': idsOnly({ notificationIds: z.array(z.uuid()).min(1).max(50) }),
 } satisfies QueueRegistry
 export type SchoolQueue = keyof typeof SCHOOL_QUEUES
 export type SchoolEnqueue = ReturnType<typeof createEnqueue<typeof SCHOOL_QUEUES>>

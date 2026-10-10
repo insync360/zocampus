@@ -414,3 +414,57 @@ Known gaps after Prompt 20: `student.feeStatus` (the pills on student lists and 
 mock's; the principal's Money shows the demo's expenses for the demo school only (a real school gets an empty state:
 expenses aren't on School OS); the cheque register has no "cleared" state (clearance has no screen); the reports
 viewer's (`/admin/reports`) own exports are still the mock's toasts; the parent's "Pay now" is Prompt 19's.
+## Online payment (Prompt 19)
+
+`src/data/fees/online.ts` and the fees cache's `onlineConfig`, `reconciliation` and `gatewaySettings`, on the contract
+in `shared/fee-online.ts`. The parent's "Pay" goes through the school's own gateway; the office reconciles on Day-end;
+the admin connects the gateway in Settings → Integrations.
+
+- **The one rule: never success from the browser.** A payment is paid when the server's order says `paid` (the
+  gateway's signed webhook, or reconciliation), and only then does the dialog show a receipt. What the checkout hands
+  the browser (`pid`, `sig`) is passed to `POST /orders/:id/return`, which records nothing.
+- **Loaders:** `useOnlinePayConfig()` (the Pay dialog: `GET /v1/fees/online/config`, without holding the page;
+  undefined in a mock session), `useReconciliationLoader()` (Day-end's card, beside the tab's own loader) and
+  `useGatewaySettingsLoader(enabled)` (the Integrations card). The last two return `{ data, loading, failed }` rather
+  than a `Loader`, because neither gates its screen; a 403 loads as nothing (no card, or "Your role can't see…").
+  Query keys sit under `feesKeys.all` (`onlineKeys`).
+- **Cache and selectors:** the API's answers as they came. `receiptPaymentOf` now carries the receipt's real `channel`
+  (`counter` or `online`), so `paymentChannel(p)` is the server's word in an API session; a payment listed on an
+  account without its receipt in the cache still reads as the counter's. Everything clears with the fees cache on a
+  session change. A typed key secret or webhook secret is never put in a store or a cache: it lives in the Configure
+  panel's state until the panel closes.
+- **Actions:** `useOnlinePayActions()`: `onlineConfig()`, `startOnlinePayment(studentAppId, amountRupees, key)` (the
+  API's student id, paise), `checkOrder(orderId)`, `returnFromCheckout(orderId, pid, sig)`, `refreshAccount`. When an
+  order comes back `paid`, its receipt is fetched once into the cache (`putReceipt`) and the child's account query
+  (`counterKeys.account`) is invalidated, so the fee screen shows the instalment paid and the receipt.
+  `useGatewayOfficeActions()`: `reconcileNow()`, `resolveMismatch(id, 'post' | 'dismiss', note, key)` (both refresh the
+  reconciliation, the day-end and the affected accounts), `saveGateway(mode, body, key)`, `testGateway(mode)`. In a mock
+  session all of them refuse, and nothing is fetched.
+- **The dialog's flow** (`PayFeesDialog`, API sessions; the mock flow is untouched). Step 0 takes the amount only (the
+  gateway's checkout offers the methods). Submit asks the config (not enabled: the "pay at the counter" toast, nothing
+  recorded), makes the order with the attempt's Idempotency-Key, then hands over to the gateway: Razorpay's Checkout
+  opens over the page (`razorpayCheckout.ts`; the dialog steps aside while it is open), the simulated gateway is its
+  own page and the browser comes back to `/parent/fees?order=<id>&child=<api id>[&pid=&sig=]`. `ParentFees` passes
+  `pid`/`sig` to the server, strips the parameters and opens the dialog on that order (`resumeOrderId`). Step 1 asks
+  `checkOrder` every 2 s until `paid` (step 2: the real receipt, "View receipt" → `/print/receipt/:id`), `failed` or
+  `expired` (a toast, back to step 0 with a new key, so the next attempt is a new order), or `held` (the office is
+  checking it; Done). After a minute still waiting, the spinner gives way to "still waiting for the bank's confirmation"
+  and the dialog can be closed; it keeps asking while it is open. A network error keeps asking; a 4xx stops.
+- **The simulated gateway's pay page:** `/sim-gateway/pay?order=&a=&t=&return=` (`src/pages/sim-gateway/`), a top-level
+  route with no shell and no sign-in, English only. It calls `/api/sim-gateway/*` with plain `fetch` (it is "the
+  gateway's site"), offers Pay, Fail and "Pay, but lose the bank's confirmation" (the webhook is dropped, so
+  reconciliation must find it), and goes back only to a path that is `/parent/fees` (`safeReturnPath`). The API behind
+  it doesn't exist in production, where the page shows "not valid".
+- **Day-end:** the Digital tile adds what was paid online; an online receipt's Mode reads "UPI · online"; the receipt
+  dialog hides "Cancel receipt" for it (refund it instead); the "Online payments" card (`OnlinePaymentsCard`) shows the
+  gateway and mode, the last run, "Reconcile now" (Finance edit) and the open mismatches with "Post to account" (held
+  ones, not a currency mismatch) and "Dismiss" (both Finance approve, each with a note of 5+ characters).
+- **Integrations:** in an API session the payment gateway card is `PaymentGatewayCard` (fixed actions
+  `settings.gateway.view` / `settings.gateway.edit` through `useCan`); the other six cards stay on the mock store.
+
+Known gaps after Prompt 19: the Razorpay path is written to Razorpay's documented Checkout and has never run (no keys
+exist locally; the simulated gateway covers the flow); a dialog closed while still waiting doesn't keep polling (the
+account is read again on close; the parent's notification brings them back); the parent's own receipt list shows an
+online payment's mode but not "online" as a channel; "Download receipt" is still the mock's toast; `student.feeStatus`
+and the dashboard's fee tiles don't follow an online payment until Prompt 20; a deployment with a strict
+Content-Security-Policy must allow `checkout.razorpay.com` (script and frame).

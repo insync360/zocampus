@@ -70,6 +70,10 @@ const kn: Translation<typeof en> = {
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'ಹೊಸ ಸಂದೇಶ: {name}',
   'notice.feeReminder': 'ಶಾಲಾ ಶುಲ್ಕ {amount} ಬಾಕಿ ಇದೆ: {name}',
+  // Prompt 19: an online fee payment (the push text in shared/notifications.ts is the same).
+  'notice.feePaid': '{amount} ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}. ರಸೀದಿ {receipt}',
+  'notice.feePaymentFailed': '{amount} ಪಾವತಿ ಆಗಲಿಲ್ಲ. ವಿದ್ಯಾರ್ಥಿ: {name}. ಶುಲ್ಕದಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ',
+  'notice.feePaymentHeld': 'ಶಾಲಾ ಕಚೇರಿ {amount} ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತಿದೆ. ವಿದ್ಯಾರ್ಥಿ: {name}',
 
   language: 'ಭಾಷೆ',
   languageSet: 'ಭಾಷೆ ಬದಲಾಗಿದೆ: {language}',

@@ -145,6 +145,7 @@ async function* receiptsCsv(run: Transaction, range: ReportRange): AsyncGenerato
       'Admission no',
       'Class',
       'Mode',
+      'Channel',
       'Reference',
       'Bank',
       'Amount',
@@ -168,6 +169,7 @@ async function* receiptsCsv(run: Transaction, range: ReportRange): AsyncGenerato
         r.issuedOn,
         ...studentCells(r.student),
         MODE_LABEL[r.mode],
+        r.channel === 'online' ? 'Online' : 'Counter',
         r.reference,
         r.bank,
         money(r.amountPaise),
@@ -180,7 +182,7 @@ async function* receiptsCsv(run: Transaction, range: ReportRange): AsyncGenerato
     }
     yield out
   }
-  yield csvRow([`Total of ${count} receipts that stand`, '', '', '', '', '', '', '', money(total)])
+  yield csvRow([`Total of ${count} receipts that stand`, '', '', '', '', '', '', '', '', money(total)])
 }
 
 async function* chequesCsv(run: Transaction, range: ReportRange): AsyncGenerator<string> {

@@ -1,7 +1,7 @@
 -- 0025: fee reminders (Prompt 20; PRD FEE-9). Reports, defaulters and exports add nothing here: every figure they show
 -- is read from the ledger when it is asked for.
 -- Forward-only: never edit this file once merged; add a new numbered migration instead. Numbered 0025 on its branch
--- (0023 is exams'; 0024 is reserved for online payments).
+-- (0023 is exams'; 0024 is online payments').
 --
 -- 1. fee_reminder_runs: one row per "Send reminders" that reminded anybody: the day (the server's IST date), whether
 --    paid channels (WhatsApp, SMS) were asked for, the message_log batch its messages are logged in, the billed estimate
@@ -17,8 +17,8 @@
 -- 3. notifications.title_key gains 'notice.feeReminder' (a guardian's bell item and push); message_log.purpose gains
 --    'fee_reminder' (shared/uat.ts MESSAGE_PURPOSES); platform_message_templates.key gains 'fee_reminder', with its
 --    three language rows (ids empty until the template is registered with DLT and Meta). Each keeps every earlier
---    value, and a guard stops this migration if a migration merged before it added a value this list doesn't have.
--- 4. reset_training_sandbox: 0023's function, plus the sandbox's reminders and their runs, deleted inside the fee
+--    value (0024's 'notice.feePaid', 'notice.feePaymentFailed', 'notice.feePaymentHeld' and 'fee_payment' included), and a guard stops this migration if a migration merged before it added a value this list doesn't have.
+-- 4. reset_training_sandbox: 0024's function, plus the sandbox's reminders and their runs, deleted inside the fee
 --    purge before the accounts and instalments they name.
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys, an index for each foreign key,
@@ -101,10 +101,11 @@ BEGIN
     SELECT * FROM (VALUES
       ('notifications', 'notifications_title_key_check',
        ARRAY['notice.absent', 'notice.messagingCap', 'notice.circular', 'notice.message', 'notice.homework',
-             'notice.syllabusNudge', 'notice.feeReminder']),
+             'notice.syllabusNudge', 'notice.feePaid', 'notice.feePaymentFailed', 'notice.feePaymentHeld',
+                       'notice.feeReminder']),
       ('message_log', 'message_log_purpose_check',
        ARRAY['sign_in_code', 'reset_code', 'invite', 'test_message', 'substitution', 'absent_alert', 'circular',
-             'message', 'homework', 'syllabus_nudge', 'fee_reminder']),
+             'message', 'homework', 'syllabus_nudge', 'fee_payment', 'fee_reminder']),
       ('platform_message_templates', 'platform_message_templates_key_check',
        ARRAY['otp', 'absent_alert', 'circular', 'test_message', 'fee_reminder'])
     ) AS t(tbl, con, vals)
@@ -127,13 +128,14 @@ $$;
 ALTER TABLE notifications DROP CONSTRAINT notifications_title_key_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_title_key_check
   CHECK (title_key IN ('notice.absent', 'notice.messagingCap', 'notice.circular', 'notice.message', 'notice.homework',
-                       'notice.syllabusNudge', 'notice.feeReminder')) NOT VALID;
+                       'notice.syllabusNudge', 'notice.feePaid', 'notice.feePaymentFailed', 'notice.feePaymentHeld',
+                       'notice.feeReminder')) NOT VALID;
 ALTER TABLE notifications VALIDATE CONSTRAINT notifications_title_key_check;
 
 ALTER TABLE message_log DROP CONSTRAINT message_log_purpose_check;
 ALTER TABLE message_log ADD CONSTRAINT message_log_purpose_check CHECK (
   purpose IN ('sign_in_code', 'reset_code', 'invite', 'test_message', 'substitution', 'absent_alert', 'circular',
-              'message', 'homework', 'syllabus_nudge', 'fee_reminder')
+              'message', 'homework', 'syllabus_nudge', 'fee_payment', 'fee_reminder')
 ) NOT VALID;
 ALTER TABLE message_log VALIDATE CONSTRAINT message_log_purpose_check;
 
@@ -156,7 +158,7 @@ INSERT INTO platform_message_templates (id, key, language, body, variables) VALU
    '{school,amount,students,link}');
 
 -- ── 4. The training sandbox's reset deletes reminders too ───────────────────────────────────────────────────────────
--- 0023's function, with the reminders and their runs emptied inside the fee purge, before the accounts and instalments
+-- 0024's function, with the reminders and their runs emptied inside the fee purge, before the accounts and instalments
 -- they name (marked 0025 below); everything else is unchanged. CREATE OR REPLACE keeps the owner and the grants; the
 -- search_path setting is set again below.
 
@@ -271,8 +273,30 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('bank_deposits', n);
   DELETE FROM day_closings WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('day_closings', n);
+  -- 0024: online payments. What the office was shown (a resolution names the fee payment it posted) before the
+  -- fee payments.
+  DELETE FROM gateway_mismatch_resolutions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_mismatch_resolutions', n);
+  DELETE FROM gateway_mismatches WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_mismatches', n);
   DELETE FROM fee_payments WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_payments', n);
+  -- 0024: the gateway's records (the fee payments named their gateway payments), before the fee accounts the
+  -- orders name; the gateway accounts last.
+  DELETE FROM gateway_settlements WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_settlements', n);
+  DELETE FROM gateway_payments WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_payments', n);
+  DELETE FROM gateway_events WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_events', n);
+  DELETE FROM sim_gateway_payments WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('sim_gateway_payments', n);
+  DELETE FROM gateway_orders WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_orders', n);
+  DELETE FROM gateway_reconciliation_runs WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_reconciliation_runs', n);
+  DELETE FROM gateway_accounts WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('gateway_accounts', n);
   -- 0025: fee reminders and their runs name the accounts and instalments deleted next.
   DELETE FROM fee_reminders WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('fee_reminders', n);

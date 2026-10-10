@@ -14,6 +14,7 @@ import type {
   ApiFeeSummary,
   ApiOutstandingReport,
 } from '@shared/fee-reports'
+import type { ApiGatewayAccount, ApiGatewaySettings, ApiReconciliation, OnlinePayConfig } from '@shared/fee-online'
 
 export interface FeesCacheState {
   /** Bumped by reset(): a load that started before a sign-out or role switch must not write into the new session. */
@@ -44,6 +45,12 @@ export interface FeesCacheState {
   chequesTruncated: boolean
   /** Loads this role may not make (403: Finance view or the fee_dues rule is off for it): shown as "not shown", never as zero. */
   refused: { summary: boolean; defaulters: boolean; outstanding: boolean }
+  /** Prompt 19: whether the school takes online payments now (the parent's Pay dialog). */
+  onlineConfig: OnlinePayConfig | null
+  /** The office's "Online payments" card: mismatches and the latest reconciliation runs. */
+  reconciliation: ApiReconciliation | null
+  /** Settings → Integrations: the gateway accounts as the API shows them (masked key id; never a secret). */
+  gatewaySettings: ApiGatewaySettings | null
 
   ingestSetup: (setup: ApiFeeSetup) => void
   /** One class after a structure save (its new version). */
@@ -68,6 +75,11 @@ export interface FeesCacheState {
   putOutstanding: (report: ApiOutstandingReport) => void
   putCheques: (cheques: ApiCheque[], truncated?: boolean) => void
   setRefused: (what: keyof FeesCacheState['refused'], refused: boolean) => void
+  putOnlineConfig: (config: OnlinePayConfig) => void
+  putReconciliation: (reconciliation: ApiReconciliation) => void
+  putGatewaySettings: (settings: ApiGatewaySettings) => void
+  /** One mode's account after a save or a test. */
+  putGatewayAccount: (account: ApiGatewayAccount) => void
   reset: () => void
 }
 
@@ -86,6 +98,9 @@ const EMPTY = {
   cheques: null,
   chequesTruncated: false,
   refused: { summary: false, defaulters: false, outstanding: false },
+  onlineConfig: null,
+  reconciliation: null,
+  gatewaySettings: null,
 }
 
 export const useFeesCache = create<FeesCacheState>()((set) => ({
@@ -131,5 +146,10 @@ export const useFeesCache = create<FeesCacheState>()((set) => ({
   putOutstanding: (outstanding) => set({ outstanding }),
   putCheques: (cheques, truncated = false) => set({ cheques, chequesTruncated: truncated }),
   setRefused: (what, refused) => set((s) => ({ refused: { ...s.refused, [what]: refused } })),
+  putOnlineConfig: (onlineConfig) => set({ onlineConfig }),
+  putReconciliation: (reconciliation) => set({ reconciliation }),
+  putGatewaySettings: (gatewaySettings) => set({ gatewaySettings }),
+  putGatewayAccount: (account) =>
+    set((s) => (s.gatewaySettings ? { gatewaySettings: { ...s.gatewaySettings, [account.mode]: account } } : {})),
   reset: () => set((s) => ({ generation: s.generation + 1, ...EMPTY })),
 }))
