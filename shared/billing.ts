@@ -8,8 +8,8 @@
 //
 //   What is invoiced   One invoice per school per month, from the CLOSED usage month (shared/usage.ts): the
 //                      subscription for the month, plus one line per paid messaging channel with what message_log
-//                      billed the school that month (provider cost plus the school's markup, usage_daily's frozen
-//                      copy). The demo school, training sandboxes and schools whose billing has not started are never
+//                      billed the school that month from the day its billing started (provider cost plus the school's
+//                      markup, usage_daily's frozen copy). No day's subscription is ever invoiced twice. The demo school, training sandboxes and schools whose billing has not started are never
 //                      invoiced.
 //   Monthly plan       The monthly price for each day the school was on the service in the month, from its billing
 //                      start date to the day it was offboarded (both included): price × billed days ÷ days in the
@@ -260,7 +260,8 @@ export interface BillingSchoolFacts {
   offboardedOn: string | null
 }
 
-export type NotBillableReason = 'demo' | 'training' | 'no_plan' | 'not_started' | 'offboarded' | 'nothing_to_bill'
+export type NotBillableReason =
+  'demo' | 'training' | 'no_plan' | 'not_started' | 'offboarded' | 'nothing_to_bill' | 'subscription_conflict'
 
 export const NOT_BILLABLE_LABEL: Record<NotBillableReason, string> = {
   demo: 'Not invoiced: the demo school',
@@ -269,6 +270,8 @@ export const NOT_BILLABLE_LABEL: Record<NotBillableReason, string> = {
   not_started: 'Not invoiced: billing had not started in this month',
   offboarded: 'Not invoiced: offboarded before this month',
   nothing_to_bill: 'Nothing to invoice: the subscription is prepaid and no paid messages were sent',
+  subscription_conflict:
+    'Can’t be invoiced: an annual term from this month would overlap days a later invoice already covers. Credit that invoice in full, or change the school’s plan',
 }
 
 /** The days of a month a school is billed for, or why it is not billed at all. */
@@ -458,11 +461,17 @@ export function subscriptionLine(
 export function messagingLines(
   month: string,
   channels: Readonly<Record<UsageChannel, { messages: number; billedPaise: number }>>,
+  /** The first day billed, when the school's billing began after the month did: the line then says so. */
+  from?: string,
 ): ChargeLine[] {
+  const period =
+    from && from > monthFirstDay(month)
+      ? `from ${formatBillingDay(from)} to ${formatBillingDay(monthLastDay(month))}`
+      : `in ${formatMonthYear(month, 'en')}`
   return BILLABLE_CHANNELS.filter((c) => channels[c].billedPaise > 0).map((c) => ({
     kind: 'messaging' as const,
     channel: c,
-    description: `${USAGE_CHANNEL_LABEL[c]} messages sent in ${formatMonthYear(month, 'en')}: ${channels[c].messages.toLocaleString('en-IN')} sent, billed at provider cost plus markup`,
+    description: `${USAGE_CHANNEL_LABEL[c]} messages sent ${period}: ${channels[c].messages.toLocaleString('en-IN')} sent, billed at provider cost plus markup`,
     taxablePaise: channels[c].billedPaise,
     coverFrom: null,
     coverTo: null,

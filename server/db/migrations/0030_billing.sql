@@ -53,7 +53,8 @@ SET LOCAL ROLE migrator;
 -- ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 -- One advisory lock per key, held to the end of the transaction: 'school-month:<school>:<YYYY-MM>' (issuing a month),
--- 'invoice:<id>' (credit notes, payments and reversals of one invoice). The key includes this schema's
+-- 'invoice:<id>' (credit notes, payments and reversals of one invoice), 'school-cover:<school>' (a subscription line's
+-- check that no other standing line covers its days), 'drafts:<YYYY-MM>' and 'settings' (the API's own). The key includes this schema's
 -- billing_invoices table (its oid), so the tests' throwaway schemas in one database don't share locks.
 CREATE FUNCTION billing_lock(p_key text) RETURNS void
 LANGUAGE plpgsql

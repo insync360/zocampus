@@ -261,6 +261,17 @@ describe('the amount in words', () => {
       expect(amountInWordsPaise(paise), String(paise)).toBe(amountInWords(paise / 100))
     }
   })
+})
+
+describe('who is invoiced for a month', () => {
+  it('never the demo school, a training sandbox, or a school whose billing has not started', () => {
+    expect(billableWindow('2026-09', school({ isDemo: true }))).toEqual({ reason: 'demo' })
+    expect(billableWindow('2026-09', school({ isTraining: true }))).toEqual({ reason: 'training' })
+    expect(billableWindow('2026-09', school({ billingStartsOn: null }))).toEqual({ reason: 'not_started' })
+    expect(billableWindow('2026-09', school({ billingStartsOn: '2026-10-01' }))).toEqual({ reason: 'not_started' })
+    expect(billableWindow('2026-09', school({ plan: null }))).toEqual({ reason: 'no_plan' })
+    expect(billableWindow('2026-09', school({ monthlyPricePaise: null }))).toEqual({ reason: 'no_plan' })
+  })
 
   it('a school is billed from its billing start to the day it was offboarded, both included', () => {
     expect(billableWindow('2026-09', school())).toEqual({ from: '2026-09-01', to: '2026-09-30' })
@@ -418,6 +429,11 @@ describe('messaging lines', () => {
       'SMS messages sent in September 2026: 1,240 sent, billed at provider cost plus markup',
     )
     expect(messagingLines('2026-09', emptyChannels())).toEqual([])
+    // Billing began mid-month: the line says which days it bills.
+    expect(messagingLines('2026-09', channels, '2026-09-12')[0]!.description).toBe(
+      'SMS messages sent from 12 Sep 2026 to 30 Sep 2026: 1,240 sent, billed at provider cost plus markup',
+    )
+    expect(messagingLines('2026-09', channels, '2026-09-01')[0]!.description).toMatch(/sent in September 2026/)
   })
 })
 

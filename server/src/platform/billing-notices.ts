@@ -24,7 +24,6 @@ import { formatMonthYear } from '@shared/format'
 import { formatPaise } from '@shared/usage'
 import type { PlatformTx } from '../db/school-scope'
 import { AppError } from '../lib/errors'
-import { uuidv7 } from '../lib/uuid'
 import type { MessageGateway, OutboundMessage, SendResult } from '../messaging/gateway'
 import { maskAddress } from '../messaging/mask'
 import { lockInvoice } from './billing-invoices'
@@ -155,15 +154,19 @@ export async function recordInvoiceNotice(
     status: string
     /** A real email provider took it (false: the logging stub, so nothing reached the school). */
     live: boolean
+    /** Made once per send, so recording it again (a retry after a lost answer) writes nothing twice. */
+    noticeId: string
   },
 ): Promise<InvoiceView> {
-  const noticeId = uuidv7(input.now.getTime())
+  const { noticeId } = input
   const masked = maskAddress(input.to)
-  await tx.execute(sql`
+  const inserted = await tx.execute(sql`
     INSERT INTO billing_notices (id, invoice_id, kind, status, recipient_masked, live, sent_at, sent_by)
     VALUES (${noticeId}, ${input.invoiceId}, ${input.kind}, ${input.status}, ${masked}, ${input.live},
-            ${input.now.toISOString()}::timestamptz, ${input.platformUserId})`)
+            ${input.now.toISOString()}::timestamptz, ${input.platformUserId})
+    ON CONFLICT (id) DO NOTHING`)
   const view = await invoiceView(tx, input.invoiceId, input.now)
+  if (!inserted.rowCount) return view
   await auditBilling(tx, input, {
     action: input.kind === 'reminder' ? 'billing.reminder_sent' : 'billing.invoice_sent',
     entityType: 'billing_invoice',

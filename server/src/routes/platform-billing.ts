@@ -17,7 +17,8 @@
 //   POST /billing/invoices/:id/credit-notes   CreditNoteRequest                      → InvoiceView
 //   GET  /billing/credit-notes/:id            → CreditNoteView
 //   POST /billing/invoices/:id/notices        { kind: invoice | reminder }           → InvoiceView (emailed)
-//   POST /billing/invoices/:id/suspend-school { confirm: the invoice number }        → InvoiceView (never automatic)
+//   POST /billing/invoices/:id/suspend-school { confirm: the invoice number, contactConfirmed? } → InvoiceView (never
+//                                             automatic; contactConfirmed when no reminder reached the school by email)
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { BILLING_MAX_PAISE, INVOICE_PAYMENT_MODES, isBillingDay, SUPPLIER_LIMITS } from '@shared/billing'
@@ -28,6 +29,7 @@ import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
+import { uuidv7 } from '../lib/uuid'
 import { billingMonth, invoiceDraft, prepareDrafts } from '../platform/billing-drafts'
 import { issueInvoice } from '../platform/billing-invoices'
 import {
@@ -291,13 +293,15 @@ export function platformBillingRoutes() {
       )
       // Through the one gateway (the logging stub unless an email provider is configured and approved).
       const { status, live } = await dispatchInvoiceNotice(c.var.deps.messaging.gateway, plan)
-      // The email has gone: recording it is retried, so a hiccup here doesn't lose the record and a retry of the
-      // whole request doesn't send it twice.
+      // The email has gone: recording it is retried under one id, so a hiccup here doesn't lose the record and a
+      // lost answer doesn't record it twice. If every try fails the request fails (logged): the owner then sees no
+      // notice on the invoice and may send again.
+      const noticeId = uuidv7(ctx.now.getTime())
       let view
       for (let attempt = 1; ; attempt++) {
         try {
           view = await withPlatform(platformDb(c), (tx) =>
-            recordInvoiceNotice(tx, { ...ctx, invoiceId: id, kind, to: plan.to, status, live }),
+            recordInvoiceNotice(tx, { ...ctx, invoiceId: id, kind, to: plan.to, status, live, noticeId }),
           )
           break
         } catch (error) {

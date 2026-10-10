@@ -247,7 +247,10 @@ export function CreditNoteDialog({ view, onClose, onDone }: DialogProps) {
           <Checkbox checked={full} onCheckedChange={(v) => (setFull(v === true), setErrors({}))} className="mt-0.5" />
           <span>
             Credit everything that is left on the invoice
-            <span className="block text-xs font-normal text-ink3">Untick to credit part of chosen lines. A month can be invoiced again only once its invoice is credited in full.</span>
+            <span className="block text-xs font-normal text-ink3">
+              Untick to credit part of chosen lines. A month can be invoiced again only once its invoice is credited in full: to re-bill a subscription,
+              credit the whole invoice, not just its subscription line.
+            </span>
           </span>
         </label>
         <div className="overflow-x-auto rounded-card ring-1 ring-line">
@@ -370,7 +373,7 @@ export function SuspendSchoolDialog({ view, onClose, onDone }: DialogProps) {
             <span>
               I have contacted the school about this invoice myself
               <span className="block text-xs font-normal text-ink3">
-                No email provider is configured here, so the reminder was only logged and did not reach the school. Your confirmation is written to the
+                No reminder since the due date reached the school by email (it was only logged: no email provider was configured). Your confirmation is written to the
                 audit with the suspension.
               </span>
             </span>

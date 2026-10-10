@@ -22,8 +22,9 @@ import { withPlatform, withSchool } from '../../db/school-scope'
 import { loadSchool } from '../../db/seed/load'
 import { syntheticSchool } from '../../db/seed/synthetic'
 import { uuidv7 } from '../../lib/uuid'
-import { runBillingDraftsJob } from '../../platform/billing-drafts'
-import { takeBillingNumber } from '../../platform/billing-invoices'
+import { invoiceDraft, prepareDrafts, runBillingDraftsJob } from '../../platform/billing-drafts'
+import { issueInvoice, takeBillingNumber } from '../../platform/billing-invoices'
+import { recordPayment } from '../../platform/billing-payments'
 import { planInvoiceNotice, recordInvoiceNotice, suspendForInvoice } from '../../platform/billing-notices'
 import { invoiceView } from '../../platform/billing-read'
 import { recordUsage } from '../../platform/usage'
@@ -1315,6 +1316,7 @@ describe('sending an invoice and reminders', () => {
 
 describe('overdue, the grace period and Suspend', () => {
   const ctx = (now: Date) => ({ platformUserId: p.ownerId, requestId: 'test', now })
+  const REMINDER_ID = '00000000-0000-7000-8000-00000000beef'
 
   it('nothing suspends a school by itself, and the owner can’t either until the invoice allows it', async () => {
     const view = (await invoice(p.owner, issued.b2!)).body
@@ -1377,8 +1379,23 @@ describe('overdue, the grace period and Suspend', () => {
         to: plan.to,
         status: 'delivered',
         live: false,
+        noticeId: REMINDER_ID,
       }),
     )
+    // Recorded again under the same id (a retry whose first answer was lost): still one notice, one audit entry.
+    await withPlatform(h.platformDb, (tx) =>
+      recordInvoiceNotice(tx, {
+        ...ctx(overdue),
+        invoiceId: issued.b2!,
+        kind: 'reminder',
+        to: plan.to,
+        status: 'delivered',
+        live: false,
+        noticeId: REMINDER_ID,
+      }),
+    )
+    expect(await count('billing_notices')).toBe(3)
+    expect((await auditOf('billing.reminder_sent')).length).toBe(2)
     const ready = await withPlatform(h.platformDb, (tx) => invoiceView(tx, issued.b2!, afterGrace))
     expect(ready.suspendBlockers).toEqual([])
     // The reminder was only logged (no email provider): the owner has to vouch for having contacted the school.
@@ -1456,11 +1473,13 @@ describe('months are invoiced in order, and no day twice', () => {
     // August's is still to be invoiced. It can be read, never issued.
     await prepare(p.owner, '2026-09')
     const september = (await draft(p.owner, gap, '2026-09')).body
-    expect(september.blockers).toContain('2026-08 comes first: issue its invoice before this one.')
+    expect(september.blockers).toEqual([
+      expect.stringMatching(/^2026-08 comes first: its subscription has not been invoiced/),
+    ])
     const refused = await issue(p.owner, gap, september.contentHash, '2026-09')
     expect(refused.status).toBe(409)
     expect(refused.body.error?.details).toMatchObject({
-      blockers: expect.arrayContaining(['2026-08 comes first: issue its invoice before this one.']),
+      blockers: [expect.stringMatching(/^2026-08 comes first/)],
     })
     // August: the term starts on the billing start date.
     await prepare(p.owner, '2026-08')
@@ -1506,10 +1525,82 @@ describe('months are invoiced in order, and no day twice', () => {
     expect(await series('invoice')).toBe(before)
   })
 
-  it('a replacement takes a payment dated from the month’s first invoice', async () => {
-    const replacement = (await invoice(p.owner, issued.b2!)).body
+  it('a monthly school is not held up by an earlier month; an annual term that would overlap a later invoice is refused', async () => {
+    const mono = (
+      await loadSchool(
+        h.appDb,
+        h.platformDb,
+        syntheticSchool({ key: 'bill-mono', name: 'Monthly Then Annual', students: 4, lifecycleState: 'live' }),
+      )
+    ).schoolId
+    await h.db.pool.query(
+      `UPDATE schools SET plan = 'monthly', monthly_price_paise = 1000000, billing_starts_on = '2026-08-20',
+              address = '3 Mill Road' WHERE id = $1`,
+      [mono],
+    )
+    // August was never invoiced, and September can still be: a monthly month stands on its own.
+    await prepare(p.owner, '2026-09')
+    const september = (await draft(p.owner, mono, '2026-09')).body
+    expect(september.blockers).toEqual([])
+    expect((await issue(p.owner, mono, september.contentHash, '2026-09')).status).toBe(201)
+    // The plan becomes annual. August would now start a 12-month term on 20 August, over September's invoiced days:
+    // it is refused with its reason, whether or not it has messaging to bill, and never silently dropped.
+    await h.db.pool.query(`UPDATE schools SET plan = 'annual' WHERE id = $1`, [mono])
+    const view = (await prepare(p.owner, '2026-08')).body
+    expect(rowOf(view, mono)).toMatchObject({
+      state: 'not_billable',
+      notBillable: 'subscription_conflict',
+      draft: null,
+    })
+    const refused = await draft(p.owner, mono, '2026-08')
+    expect(refused.status).toBe(409)
+    expect(refused.body.error?.details).toMatchObject({ reason: 'subscription_conflict' })
+    expect((await issue(p.owner, mono, 'a'.repeat(64), '2026-08')).status).toBe(409)
+  })
+
+  it('a replacement issued days later takes a payment dated from the month’s first invoice, not before it', async () => {
+    // August's invoice (2 October) is credited in full and replaced on 5 October.
+    expect((await credit(p.owner, august, { reason: 'Issued with the wrong address' })).status).toBe(200)
+    const on5th = new Date('2026-10-05T04:30:00.000Z')
+    const ctx = { platformUserId: p.ownerId, requestId: 'test', now: on5th }
+    const replacement = await withPlatform(h.platformDb, async (tx) => {
+      await prepareDrafts(tx, { month: '2026-08', now: on5th, preparedBy: p.ownerId })
+      const d = await invoiceDraft(tx, { schoolId: gap, month: '2026-08', now: on5th })
+      expect(d.document.revision).toBe(2)
+      return issueInvoice(tx, { ...ctx, schoolId: gap, month: '2026-08', contentHash: d.contentHash })
+    })
+    expect(replacement.summary).toMatchObject({ revision: 2, issuedOn: '2026-10-05' })
     expect(replacement.paymentsFrom).toBe('2026-10-02')
-    expect((await invoice(p.owner, august)).body.paymentsFrom).toBe('2026-10-02')
+    const on6th = new Date('2026-10-06T04:30:00.000Z')
+    const payOn = (paidOn: string, key: string) =>
+      withPlatform(h.platformDb, (tx) =>
+        recordPayment(tx, {
+          platformUserId: p.ownerId,
+          requestId: 'test',
+          now: on6th,
+          invoiceId: replacement.summary.id,
+          idempotencyKey: key,
+          request: { amountPaise: 100_000, paidOn, mode: 'bank_transfer', reference: 'UTR-GAP' },
+        }),
+      ).catch((e: unknown) => e)
+    // Paid on 3 October against the first invoice: before the replacement's date, on or after the first's.
+    const paid = (await payOn('2026-10-03', '00000000-0000-4000-8000-0000000a0001')) as InvoiceView
+    expect(paid.summary.balance.paidPaise).toBe(100_000)
+    // Before the first invoice existed: refused by the API and by the database.
+    expect(await payOn('2026-10-01', '00000000-0000-4000-8000-0000000a0002')).toMatchObject({
+      code: 'validation_failed',
+    })
+    const direct = (paidOn: string) =>
+      withPlatform(h.platformDb, (tx) =>
+        tx.execute(sql`
+          INSERT INTO billing_payments (id, invoice_id, amount_paise, paid_on, mode, reference, recorded_at, recorded_by,
+                                        idempotency_key)
+          VALUES (gen_random_uuid(), ${replacement.summary.id}, 1, ${paidOn}::date, 'upi', 'x', ${on6th.toISOString()}::timestamptz,
+                  ${p.ownerId}, gen_random_uuid())`),
+      ).catch((e: unknown) => e)
+    expect(pgCode(await direct('2026-10-01'))).toBe('BL007')
+    expect(pgCode(await direct('2026-10-07'))).toBe('BL007')
+    expect((await direct('2026-10-04')) instanceof Error).toBe(false)
   })
 })
 

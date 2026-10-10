@@ -2054,10 +2054,14 @@ as the PDF the owner prints. The migration adds no SECURITY DEFINER function. Ow
   line per channel with what `usage_daily` says the school was billed (cost + markup, frozen by the close) from the
   day its billing started (messages of UAT and handover days are never invoiced). The demo school, training sandboxes
   and schools whose billing has not started are never invoiced (`billableWindow`, and the database's own BL001).
-- **In order.** A month can't be issued while an earlier month of the school still has something to invoice (its
-  draft says which comes first), so an annual term always starts where the last one ended. The database refuses a
-  subscription line over days another standing line of the school covers (BL008): no day is invoiced twice, whatever
-  the order. A subscription line "stands" until it is credited in full; a partly credited line still covers its days.
+- **No day twice.** The database refuses a subscription line over days another standing line of the school covers
+  (BL008), whatever order months are issued in. A subscription line "stands" until it is credited in full; a partly
+  credited line still covers its days (to re-bill a subscription, credit the whole invoice and issue the month
+  again). An annual term is not started while an earlier month that was never invoiced still has subscription days
+  to invoice (the draft says which month comes first); a month whose annual term would overlap a later invoice is
+  shown as "can't be invoiced" with the way out (credit that invoice in full, or change the plan). A month credited
+  in full and not re-billed holds nothing up. An offboarded school starts no new annual term: its last days are
+  charged by the day.
 - **Price.** The monthly price is the one `usage_daily` recorded on the month's latest day with facts (a price
   changed mid-month applies to the whole month); when the month recorded none, the school's price now, and the
   invoice says so. The plan and the annual discount are the school's when the draft is built.

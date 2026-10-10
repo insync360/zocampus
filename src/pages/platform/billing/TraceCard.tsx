@@ -31,7 +31,8 @@ export function TraceCard({ document }: { document: InvoiceDocument }) {
         <div>
           <dt className="font-semibold text-ink">Messaging</dt>
           <dd>
-            The messaging lines add up to {formatPaise(messaging)}. The closed month billed the school {formatPaise(trace.usageBilledPaise)}:{' '}
+            The messaging lines add up to {formatPaise(messaging)}. The closed month billed the school {formatPaise(trace.usageBilledPaise)} from the day its
+            billing started (Usage &amp; cost shows the whole month, including any days before that):{' '}
             <strong className="font-semibold text-ink">{matches ? 'they match' : 'they differ'}</strong>. The message log held{' '}
             {formatPaise(trace.messageLogBilledPaise)} for the month when this was {document.lines[0]?.id ? 'issued' : 'drawn up'}:{' '}
             <strong className="font-semibold text-ink">{logMatches ? 'it matches too' : 'it has changed since the month was closed; the closed figure stands'}</strong>.

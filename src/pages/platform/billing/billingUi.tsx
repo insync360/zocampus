@@ -39,7 +39,7 @@ export const IGST_LABEL = `IGST ${pctOf(GST_RATE_BP)}`
 export const BILLING_RULES: { title: string; text: string }[] = [
   {
     title: 'What a month’s invoice carries',
-    text: 'The subscription for the month and one line per paid messaging channel with what the school was billed that month (provider cost plus its markup), taken from the closed month in Usage & cost. Messages sent before a school’s billing started are not invoiced. The demo school, training sandboxes and schools whose billing has not started are never invoiced. Months are invoiced in order: an earlier month that still has something to invoice comes first.',
+    text: 'The subscription for the month and one line per paid messaging channel with what the school was billed that month (provider cost plus its markup), taken from the closed month in Usage & cost. Messages sent before a school’s billing started are not invoiced. The demo school, training sandboxes and schools whose billing has not started are never invoiced. No day’s subscription is ever invoiced twice, whatever order months are issued in.',
   },
   {
     title: 'A part month',
@@ -47,7 +47,7 @@ export const BILLING_RULES: { title: string; text: string }[] = [
   },
   {
     title: 'Annual prepay',
-    text: 'Twelve months at the monthly price, less the school’s discount, invoiced with the first month of each 12-month term. The other months of the term carry messaging only, and no invoice at all when no paid messages were sent.',
+    text: 'Twelve months at the monthly price, less the school’s discount, invoiced with the first month of each 12-month term. The other months of the term carry messaging only, and no invoice at all when no paid messages were sent. A term is not started while an earlier month’s subscription was never invoiced, and a school that has been offboarded is charged its last days by the day instead of a new term.',
   },
   {
     title: 'GST',
