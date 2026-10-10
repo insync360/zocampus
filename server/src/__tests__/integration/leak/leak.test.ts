@@ -18,6 +18,7 @@ import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
 import { loadExamsFixture } from './exams-fixture'
 import { loadHrFixture } from './hr-fixture'
+import { loadPayrollFixture } from './payroll-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
@@ -141,6 +142,16 @@ const KNOWN_SCHOOL_TABLES = [
   'staff_leave_days',
   'leave_balance_entries',
   'staff_claims',
+  // Prompt 29: payroll.
+  'salary_templates',
+  'salary_template_versions',
+  'staff_salary_structures',
+  'staff_bank_accounts',
+  'staff_loans',
+  'payroll_adjustments',
+  'payroll_runs',
+  'payslips',
+  'payslip_lines',
 ]
 
 let db: TestDatabase
@@ -180,6 +191,8 @@ beforeAll(async () => {
   await loadThreadsFixture(db.pool, b.schoolId)
   await loadHrFixture(db.pool, a.schoolId)
   await loadHrFixture(db.pool, b.schoolId)
+  await loadPayrollFixture(db.pool, a.schoolId)
+  await loadPayrollFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

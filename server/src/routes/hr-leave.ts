@@ -51,6 +51,7 @@ import {
   decideLeave,
   getRequest,
   listRequests,
+  lockedPayrollMonths,
   requestsOf,
   unpaidLeaveIn,
 } from '../hr/leave'
@@ -104,6 +105,16 @@ const requestView = (r: ApiStaffLeaveRequest) => ({
   days: halfDaysToDays(r.halfDays),
   status: r.status,
 })
+
+/**
+ * Leave without pay changed in a month whose payroll is locked (Prompt 29): the locked payslips stay as they are and
+ * the next payroll run settles the difference. Recorded with the change, so the trail says why next month's pay moved.
+ */
+async function payrollNote(scope: SchoolScope, r: ApiStaffLeaveRequest) {
+  if (r.paid || r.status === 'rejected') return {}
+  const months = await lockedPayrollMonths(scope, r.from, r.to)
+  return months.length ? { lockedPayrollMonths: months, settledIn: 'the next payroll run' } : {}
+}
 
 export function hrLeaveRoutes() {
   const r = new Hono<AppEnv>()
@@ -185,7 +196,7 @@ export function hrLeaveRoutes() {
           after.status === 'approved' ? 'staff_leave.approve' : 'staff_leave.reject',
           { type: 'staff_leave_request', id },
           { status: before.status, days: halfDaysToDays(before.halfDays) },
-          requestView(after),
+          { ...requestView(after), ...(await payrollNote(scope, after)) },
         )
         const ids = await noticeLeaveOutcome(scope, clock, after, input.decision, ctx.actorId)
         const queued = await queueStaffPush(scope, jobs.enqueue, ids)
@@ -233,7 +244,7 @@ export function hrLeaveRoutes() {
           'staff_leave.cancel',
           { type: 'staff_leave_request', id },
           { status: before.status },
-          { ...requestView(after), by: own ? 'applicant' : 'office' },
+          { ...requestView(after), by: own ? 'applicant' : 'office', ...(await payrollNote(scope, after)) },
         )
         // The applicant knows what they did themselves; the office's cancellation they are told about.
         const ids = own ? [] : await noticeLeaveOutcome(scope, clock, after, 'cancelled', ctx.actorId)

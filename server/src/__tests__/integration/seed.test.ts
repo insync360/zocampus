@@ -58,11 +58,21 @@ const AARAMBH_COUNTS = {
   attendance_registers: 246,
   attendance_marks: 9840,
   // Prompt 14: today's head counts (every section on paper but 9-C and 3-B), four earlier corrections, three leave
-  // requests (Rahul's two, Kiara's), and 61 days of check-ins for 36 staff.
+  // requests (Rahul's two, Kiara's), and 61 days of check-ins for 36 staff, less the transport crew's nine days of
+  // September (Prompt 29: theirs come from the bus log and aren't in yet, which the payroll run flags).
   section_headcounts: 26,
   attendance_corrections: 4,
   student_leave_requests: 3,
-  staff_attendance: 2196,
+  staff_attendance: 2178,
+  // Payroll (Prompt 29): five templates with a version each, a structure per person, Kiran's advance, and July and
+  // August as history runs with 36 payslips each (4 earning lines; PF and PT for all, TDS for those who pay it).
+  salary_templates: 5,
+  salary_template_versions: 5,
+  staff_salary_structures: 36,
+  staff_loans: 1,
+  payroll_runs: 2,
+  payslips: 72,
+  payroll_adjustments: 0,
   // Staff leave and claims (Prompt 28): four leave types; the mock's seven requests (four approved, five working
   // days between them) and eight claims; the balance ledger: a grant per person and type (36 × 3), the approved
   // requests' four debits, and an opening adjustment wherever the mock's balance isn't the whole quota.
@@ -88,7 +98,7 @@ const AARAMBH_COUNTS = {
 async function tableCounts(schoolId: string) {
   const { rows } = await db.pool.query(
     `SELECT t, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I WHERE school_id = %L', t, $1::text), false, true, '')))[1]::text::int AS n
-       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','leave_types','staff_leave_requests','staff_leave_days','leave_balance_entries','staff_claims','fee_structures','fee_heads','instalments','route_fees','student_routes','one_time_heads','concession_rules','fee_accounts','ledger_entries','audit_log']) AS t`,
+       FROM unnest(ARRAY['academic_years','classes','subjects','bell_periods','staff','staff_documents','sections','students','guardians','student_guardians','enrolments','student_notes','student_health','student_documents','attendance_registers','attendance_marks','section_headcounts','attendance_corrections','student_leave_requests','staff_attendance','leave_types','staff_leave_requests','staff_leave_days','leave_balance_entries','staff_claims','salary_templates','salary_template_versions','staff_salary_structures','staff_loans','payroll_runs','payslips','payroll_adjustments','fee_structures','fee_heads','instalments','route_fees','student_routes','one_time_heads','concession_rules','fee_accounts','ledger_entries','audit_log']) AS t`,
     [schoolId],
   )
   return Object.fromEntries(rows.map((r) => [r.t, r.n]))
@@ -321,6 +331,79 @@ describe('db:seed', () => {
       expect(keys.length).toBe(7)
       expect(keys.every((k) => k.receipt_key.startsWith(`schools/${schoolId}/claims/`))).toBe(true)
     })
+  })
+
+  it('carries payroll (Prompt 29): structures since April, July and August paid and locked, September still to run', async () => {
+    const schoolId = schoolIdFor('aarambh')
+    const one = async <T>(text: string, values: unknown[] = []) => (await db.pool.query(text, values)).rows as T[]
+    // Priya: TGT on a basic of ₹52,000 with ₹2,000 TDS, in force since April.
+    expect(
+      await one(
+        `SELECT t.key, s.effective_month, s.basic_pay_paise::int AS basic, s.tds_monthly_paise::int AS tds
+           FROM staff_salary_structures s JOIN salary_templates t ON t.id = s.template_id
+          WHERE s.school_id = $1 AND s.staff_id = $2`,
+        [schoolId, seedId('aarambh', 'staff:stf-priya')],
+      ),
+    ).toEqual([{ key: 'tgt', effective_month: '2026-04', basic: 5_200_000, tds: 200_000 }])
+    // July and August: history, published, each run the sum of its payslips; the mock's ₹21,12,400 a month.
+    expect(
+      await one(
+        `SELECT r.month, r.origin, r.status, r.headcount, r.net_paise::bigint::text AS net, r.pay_date::text AS pay_date,
+                r.locked_by_name, (SELECT sum(p.net_paise)::text FROM payslips p WHERE p.run_id = r.id) AS slips
+           FROM payroll_runs r WHERE r.school_id = $1 ORDER BY r.month`,
+        [schoolId],
+      ),
+    ).toEqual([
+      {
+        month: '2026-07',
+        origin: 'history',
+        status: 'published',
+        headcount: 36,
+        net: '211240000',
+        pay_date: '2026-07-31',
+        locked_by_name: 'Shalini Kamath',
+        slips: '211240000',
+      },
+      {
+        month: '2026-08',
+        origin: 'history',
+        status: 'published',
+        headcount: 36,
+        net: '211240000',
+        pay_date: '2026-08-31',
+        locked_by_name: 'Shalini Kamath',
+        slips: '211240000',
+      },
+    ])
+    // Priya's August payslip is the mock's: ₹79,600 less ₹4,000 is ₹75,600, and its lines add up to it.
+    expect(
+      await one(
+        `SELECT p.gross_paise::int AS gross, p.deductions_paise::int AS deductions, p.net_paise::int AS net,
+                (SELECT sum(CASE l.kind WHEN 'earning' THEN l.amount_paise ELSE -l.amount_paise END)::int
+                   FROM payslip_lines l WHERE l.payslip_id = p.id) AS lines
+           FROM payslips p WHERE p.school_id = $1 AND p.staff_id = $2 AND p.month = '2026-08'`,
+        [schoolId, seedId('aarambh', 'staff:stf-priya')],
+      ),
+    ).toEqual([{ gross: 7_960_000, deductions: 400_000, net: 7_560_000, lines: 7_560_000 }])
+    // Kiran's advance: ₹6,000, ₹2,000 a month from September.
+    expect(
+      await one(
+        `SELECT principal_paise::int AS p, instalment_paise::int AS i, start_month FROM staff_loans WHERE school_id = $1`,
+        [schoolId],
+      ),
+    ).toEqual([{ p: 600_000, i: 200_000, start_month: '2026-09' }])
+    // Without the sealing key (this test's loader has none) no bank account is loaded: never a number in clear.
+    expect(await one(`SELECT count(*)::int AS n FROM staff_bank_accounts WHERE school_id = $1`, [schoolId])).toEqual([
+      { n: 0 },
+    ])
+    // Test School B: a structure for each of its four staff, nothing run.
+    expect(
+      await one(
+        `SELECT (SELECT count(*)::int FROM staff_salary_structures WHERE school_id = $1) AS structures,
+                (SELECT count(*)::int FROM payroll_runs WHERE school_id = $1) AS runs`,
+        [schoolIdFor('test-school-b')],
+      ),
+    ).toEqual([{ structures: 4, runs: 0 }])
   })
 
   it('is idempotent: a second run changes no counts and adds only its audit entry', async () => {
@@ -916,5 +999,47 @@ describe('db:seed onto a school that has written leave', () => {
       [schoolId],
     )
     expect(kinds[0]!.n).toBe(types.length)
+  })
+})
+
+describe('payroll with the sealing key (Prompt 29)', () => {
+  it('with the sealing key, the demo’s salary accounts are loaded sealed: 34 of 36, and September works out', async () => {
+    const { AuthSecrets } = await import('../../auth/crypto')
+    const { computeRun } = await import('../../payroll/calculate')
+    const { openAccount } = await import('../../payroll/bank')
+    const secrets = new AuthSecrets('seed-test-secret-at-least-32-bytes-long!')
+    await loadSchool(app(), platform(), aarambh, { now: NOW, secrets })
+    const schoolId = schoolIdFor('aarambh')
+    const { rows } = await db.pool.query<{ staff_id: string; account_sealed: string; account_last4: string }>(
+      `SELECT staff_id, account_sealed, account_last4 FROM staff_bank_accounts WHERE school_id = $1`,
+      [schoolId],
+    )
+    expect(rows).toHaveLength(34)
+    const seeded = aarambh.staffBankAccounts!
+    for (const row of rows) {
+      expect(seeded.some((b) => row.account_sealed.includes(b.accountNumber))).toBe(false)
+      expect(openAccount(secrets, schoolId, row.staff_id, row.account_sealed).endsWith(row.account_last4)).toBe(true)
+    }
+    // September on the demo's day: 36 people; Priya's net is ₹75,600; six people are flagged (two without a bank
+    // account, the two transport staff whose attendance isn't in, two with leave waiting) and Kiran's advance.
+    const run = await withSchool(app(), schoolId, (scope) => computeRun(scope, '2026-09', '2026-09-10'))
+    expect(run.headcount).toBe(36)
+    expect(run.notOnPayroll).toEqual([])
+    expect(run.rows.find((r) => r.staff.name === 'Priya Sharma')!.slip.netPaise).toBe(7_560_000)
+    expect(run.netPaise).toBe(run.rows.reduce((sum, r) => sum + r.slip.netPaise, 0))
+    const flagged = (code: string) =>
+      run.rows
+        .filter((r) => r.exceptions.some((x) => x.code === code))
+        .map((r) => r.staff.name)
+        .sort()
+    expect(flagged('bank_missing')).toEqual(['Neha Joshi', 'Prakash Naik'])
+    expect(flagged('attendance_open')).toEqual(['Nagaraj K', 'Syed Imran'])
+    expect(flagged('leave_pending')).toEqual(['Anitha Rao', 'Ravi Kumar'])
+    expect(flagged('loan')).toEqual(['Kiran Kumar'])
+    // Eight people lose a day or two to absences and unapproved leave; nobody is settled against July or August
+    // (history: paid before School OS, never worked out again).
+    expect(run.rows.filter((r) => r.lop.lopHalfDays > 0)).toHaveLength(8)
+    expect(run.rows.flatMap((r) => r.slip.lines).filter((l) => l.code === 'lop_trueup')).toEqual([])
+    expect(run.netPaise).toBe(209_382_600)
   })
 })

@@ -15,6 +15,7 @@ import { loadImportFixture } from './leak/import-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { loadFeesFixture } from './leak/fees-fixture'
 import { loadHrFixture } from './leak/hr-fixture'
+import { loadPayrollFixture } from './leak/payroll-fixture'
 
 const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
 
@@ -283,6 +284,20 @@ describe('resetting a sandbox', () => {
     // Staff leave and a claim (Prompt 28): an approved request with its day and ledger entry, and a claim. Their
     // delete guard lets a sandbox lose them; they name staff the reset deletes.
     await loadHrFixture(h.db.pool, SANDBOX_ID)
+    // Payroll (Prompt 29): a structure, a bank account, a loan, an adjustment and a LOCKED run with its payslip. A
+    // locked run is a permanent record; a sandbox's goes under its one documented bypass (app.payroll_purge).
+    await loadPayrollFixture(h.db.pool, SANDBOX_ID)
+    await h.db.pool.query(
+      `UPDATE payroll_runs SET status = 'calculated', as_of = '2026-10-31', calc_digest = repeat('a', 64), headcount = 1,
+              gross_paise = 3000000, deductions_paise = 200000, net_paise = 2800000, calculated_by_name = 'Fixture',
+              calculated_at = now() WHERE school_id = $1`,
+      [SANDBOX_ID],
+    )
+    await h.db.pool.query(
+      `UPDATE payroll_runs SET status = 'locked', pay_date = '2026-10-31', locked_by_name = 'Fixture', locked_at = now()
+        WHERE school_id = $1`,
+      [SANDBOX_ID],
+    )
     const ledger = (await one('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [SANDBOX_ID]))[0].n
     expect(ledger).toBeGreaterThan(0)
     const before = (await one('SELECT id FROM students WHERE school_id = $1', [SANDBOX_ID])).map((r) => r.id)
@@ -299,6 +314,19 @@ describe('resetting a sandbox', () => {
       staff_leave_requests: 1,
       staff_claims: 1,
     })
+    expect(r.body.deleted).toMatchObject({
+      payslip_lines: 2,
+      payslips: 1,
+      payroll_adjustments: 1,
+      payroll_runs: 1,
+      staff_loans: 1,
+      staff_salary_structures: 1,
+      staff_bank_accounts: 1,
+    })
+    // The salary templates stay with the structure, like the leave types.
+    expect(
+      (await one('SELECT count(*)::int AS n FROM salary_template_versions WHERE school_id = $1', [SANDBOX_ID]))[0].n,
+    ).toBe(1)
     // The leave types stay, like the holidays: they are structure.
     expect((await one('SELECT count(*)::int AS n FROM leave_types WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(1)
     expect(r.body.deleted).toMatchObject({ ledger_entries: ledger, fee_accounts: before.length, route_fees: 1 })
@@ -424,6 +452,13 @@ describe('resetting a sandbox', () => {
       'section_headcounts', // head counts, leave and staff days go with the sections' people and staff (0015)
       'student_leave_requests',
       'staff_attendance',
+      'payslip_lines', // payroll names the claims and the staff the reset deletes (0029): lines first
+      'payslips',
+      'payroll_adjustments',
+      'payroll_runs',
+      'staff_loans',
+      'staff_salary_structures',
+      'staff_bank_accounts',
       'staff_leave_days', // staff leave and claims name the staff the reset deletes (0027): days and ledger first
       'leave_balance_entries',
       'staff_leave_requests',
@@ -451,6 +486,8 @@ describe('resetting a sandbox', () => {
       'bell_periods',
       'timetable_settings', // the builder's school day stays with the structure
       'holidays',
+      'salary_templates', // the school's salary templates stay with the structure, like its leave types (Prompt 29)
+      'salary_template_versions',
       'leave_types', // the school's leave types stay with the structure, like its holidays (Prompt 28)
       'message_templates',
       'calendar_events', // the school calendar stays with the structure, like its holidays (Prompt 22)

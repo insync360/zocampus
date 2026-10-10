@@ -495,11 +495,12 @@ BEGIN
   -- Locks the run's row against a concurrent lock of the run: one of the two waits and then sees the other.
   SELECT r.status INTO v_status FROM payroll_runs r WHERE r.school_id = v_school AND r.id = v_run FOR SHARE;
   IF NOT FOUND THEN
-    -- Its run is gone in this statement (the run's own delete cascades nothing; the API deletes children first).
+    -- No run this role can see: row-level security or the foreign key refuses the row next (a row of another school,
+    -- or of no run). Nothing is decided here.
     IF TG_OP = 'DELETE' THEN
       RETURN OLD;
     END IF;
-    RAISE EXCEPTION 'no such payroll run' USING ERRCODE = 'foreign_key_violation';
+    RETURN NEW;
   END IF;
   IF v_status IN ('locked', 'published') THEN
     RAISE EXCEPTION 'this payroll run is locked: its payslips never change' USING ERRCODE = 'PR002',

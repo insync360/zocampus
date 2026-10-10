@@ -628,3 +628,16 @@ export async function unpaidLeaveIn({ tx }: SchoolScope, month: string): Promise
   }
   return { month, items }
 }
+
+/**
+ * The locked payroll months a request's dates touch (Prompt 29). Leave without pay that is approved, cancelled or
+ * counted again in such a month can't change that month's payslips (a locked run never changes): the difference is
+ * settled by the next payroll run, as a line of its own. The routes record these months with the change.
+ */
+export async function lockedPayrollMonths({ tx }: SchoolScope, from: string, to: string): Promise<string[]> {
+  const { rows } = await tx.execute<{ month: string }>(sql`
+    SELECT month FROM payroll_runs
+     WHERE status IN ('locked', 'published') AND month BETWEEN ${from.slice(0, 7)} AND ${to.slice(0, 7)}
+     ORDER BY month`)
+  return rows.map((r) => r.month)
+}

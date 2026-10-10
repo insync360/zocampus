@@ -320,11 +320,20 @@ export async function setClaimPayout(
   // Never before the claim was made. The demo school's day is fixed (10 September 2026) while a claim made through
   // the API is stamped by the real clock, so there the bound is the school's day itself.
   const submitted = istDateOf(new Date(row.submitted_at))
-  const problem = claimPayoutProblem(
+  let problem = claimPayoutProblem(
     { status: row.status, submittedOn: submitted < today ? submitted : today },
     body,
     today,
   )
+  // An earlier month is still fine while its payroll is yet to be locked here (September's run made in October):
+  // its run is open, or it comes after the school's latest run.
+  if (problem === 'month_past' && body.method === 'payroll') {
+    const { rows: runs } = await scope.tx.execute<{ open: boolean; latest: string | null }>(sql`
+      SELECT coalesce(bool_or(month = ${body.payrollMonth} AND status IN ('draft', 'calculated')), false) AS open,
+             max(month) AS latest
+        FROM payroll_runs`)
+    if (runs[0]?.open || (runs[0]?.latest && runs[0].latest < body.payrollMonth)) problem = null
+  }
   if (problem === 'not_approved') {
     throw refusal('not_approved', 'Only an approved claim that is not paid yet can be paid.', { status: row.status })
   }
