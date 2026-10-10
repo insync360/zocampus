@@ -172,6 +172,7 @@ export function platformUatRoutes() {
         platformUserId: user,
         requestId: c.var.requestId,
         now: c.var.deps.clock.now(),
+        secrets: c.var.deps.auth.secrets,
         ...(c.var.deps.payments.isWired('simulated') ? { simulatedGateway: { secrets: c.var.deps.auth.secrets } } : {}),
       })
       c.var.log.info({ school_id: id }, 'demo school reset')

@@ -37068,77 +37068,6 @@
       "source": "device"
     },
     {
-      "staffKey": "stf-imran",
-      "date": "2026-09-01",
-      "status": "present",
-      "checkIn": "07:47",
-      "checkOut": "15:56",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-02",
-      "status": "present",
-      "checkIn": "07:49",
-      "checkOut": "15:54",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-03",
-      "status": "present",
-      "checkIn": "07:51",
-      "checkOut": "15:48",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-04",
-      "status": "present",
-      "checkIn": "07:54",
-      "checkOut": "15:48",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-05",
-      "status": "present",
-      "checkIn": "07:49",
-      "checkOut": "15:57",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-07",
-      "status": "present",
-      "checkIn": "07:45",
-      "checkOut": "15:52",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-08",
-      "status": "present",
-      "checkIn": "07:56",
-      "checkOut": "15:46",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-09",
-      "status": "present",
-      "checkIn": "07:48",
-      "checkOut": "15:51",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-imran",
-      "date": "2026-09-10",
-      "status": "present",
-      "checkIn": "07:56",
-      "source": "device"
-    },
-    {
       "staffKey": "stf-mary",
       "date": "2026-07-01",
       "status": "present",
@@ -38519,77 +38448,6 @@
       "status": "present",
       "checkIn": "07:52",
       "checkOut": "15:59",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-01",
-      "status": "present",
-      "checkIn": "07:45",
-      "checkOut": "15:58",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-02",
-      "status": "present",
-      "checkIn": "07:52",
-      "checkOut": "15:46",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-03",
-      "status": "present",
-      "checkIn": "07:54",
-      "checkOut": "15:50",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-04",
-      "status": "present",
-      "checkIn": "07:52",
-      "checkOut": "15:47",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-05",
-      "status": "present",
-      "checkIn": "07:54",
-      "checkOut": "15:52",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-07",
-      "status": "present",
-      "checkIn": "07:57",
-      "checkOut": "15:47",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-08",
-      "status": "present",
-      "checkIn": "07:45",
-      "checkOut": "15:46",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-09",
-      "status": "present",
-      "checkIn": "07:57",
-      "checkOut": "15:57",
-      "source": "device"
-    },
-    {
-      "staffKey": "stf-nagaraj",
-      "date": "2026-09-10",
-      "status": "present",
-      "checkIn": "07:55",
       "source": "device"
     },
     {
@@ -64449,6 +64307,3381 @@
       "payrollMonth": "2026-08",
       "paidOn": "2026-08-31",
       "paidByKey": "stf-shalini"
+    }
+  ],
+  "salaryStructures": [
+    {
+      "staffKey": "stf-meera",
+      "templateKey": "pgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 95000,
+      "tdsMonthly": 8400
+    },
+    {
+      "staffKey": "stf-priya",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 52000,
+      "tdsMonthly": 2000
+    },
+    {
+      "staffKey": "stf-venkatesh",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 46000,
+      "tdsMonthly": 1100
+    },
+    {
+      "staffKey": "stf-deepa",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 44000,
+      "tdsMonthly": 800
+    },
+    {
+      "staffKey": "stf-mohan",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 41000,
+      "tdsMonthly": 300
+    },
+    {
+      "staffKey": "stf-ravi",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 50000,
+      "tdsMonthly": 1700
+    },
+    {
+      "staffKey": "stf-farah",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 45000,
+      "tdsMonthly": 900
+    },
+    {
+      "staffKey": "stf-joseph",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 47000,
+      "tdsMonthly": 1200
+    },
+    {
+      "staffKey": "stf-meenakshi",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 43000,
+      "tdsMonthly": 600
+    },
+    {
+      "staffKey": "stf-anitha",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 49000,
+      "tdsMonthly": 1500
+    },
+    {
+      "staffKey": "stf-rebecca",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 44000,
+      "tdsMonthly": 800
+    },
+    {
+      "staffKey": "stf-sanjay",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 42000,
+      "tdsMonthly": 500
+    },
+    {
+      "staffKey": "stf-neha",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 38000
+    },
+    {
+      "staffKey": "stf-rajesh",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 48000,
+      "tdsMonthly": 1400
+    },
+    {
+      "staffKey": "stf-kavitha",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 43000,
+      "tdsMonthly": 600
+    },
+    {
+      "staffKey": "stf-abdul",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 40000,
+      "tdsMonthly": 200
+    },
+    {
+      "staffKey": "stf-sunita",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 45000,
+      "tdsMonthly": 900
+    },
+    {
+      "staffKey": "stf-pooja",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 37000
+    },
+    {
+      "staffKey": "stf-manjunath",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 46000,
+      "tdsMonthly": 1100
+    },
+    {
+      "staffKey": "stf-shwetha",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 39000
+    },
+    {
+      "staffKey": "stf-geetha",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 41000,
+      "tdsMonthly": 300
+    },
+    {
+      "staffKey": "stf-arjun",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 47000,
+      "tdsMonthly": 1200
+    },
+    {
+      "staffKey": "stf-harpreet",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 40000,
+      "tdsMonthly": 200
+    },
+    {
+      "staffKey": "stf-nandini",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 36000
+    },
+    {
+      "staffKey": "stf-prakash",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 35000
+    },
+    {
+      "staffKey": "stf-lakshmi",
+      "templateKey": "tgt",
+      "effectiveMonth": "2026-04",
+      "basicPay": 34000
+    },
+    {
+      "staffKey": "stf-ramesh",
+      "templateKey": "office",
+      "effectiveMonth": "2026-04",
+      "basicPay": 38000
+    },
+    {
+      "staffKey": "stf-shalini",
+      "templateKey": "office",
+      "effectiveMonth": "2026-04",
+      "basicPay": 36000
+    },
+    {
+      "staffKey": "stf-kiran",
+      "templateKey": "office",
+      "effectiveMonth": "2026-04",
+      "basicPay": 24000
+    },
+    {
+      "staffKey": "stf-divya",
+      "templateKey": "office",
+      "effectiveMonth": "2026-04",
+      "basicPay": 28000
+    },
+    {
+      "staffKey": "stf-mahesh",
+      "templateKey": "support",
+      "effectiveMonth": "2026-04",
+      "basicPay": 22000
+    },
+    {
+      "staffKey": "stf-imran",
+      "templateKey": "support",
+      "effectiveMonth": "2026-04",
+      "basicPay": 26000
+    },
+    {
+      "staffKey": "stf-mary",
+      "templateKey": "office",
+      "effectiveMonth": "2026-04",
+      "basicPay": 27000
+    },
+    {
+      "staffKey": "stf-rohit",
+      "templateKey": "office",
+      "effectiveMonth": "2026-04",
+      "basicPay": 30000
+    },
+    {
+      "staffKey": "stf-nagaraj",
+      "templateKey": "support",
+      "effectiveMonth": "2026-04",
+      "basicPay": 19000
+    },
+    {
+      "staffKey": "stf-basavaraj",
+      "templateKey": "support",
+      "effectiveMonth": "2026-04",
+      "basicPay": 18000
+    }
+  ],
+  "staffBankAccounts": [
+    {
+      "staffKey": "stf-meera",
+      "holderName": "Meera Nair",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "501000004478"
+    },
+    {
+      "staffKey": "stf-priya",
+      "holderName": "Priya Sharma",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "501079191906"
+    },
+    {
+      "staffKey": "stf-venkatesh",
+      "holderName": "Venkatesh Iyer",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "501158385950"
+    },
+    {
+      "staffKey": "stf-deepa",
+      "holderName": "Deepa Kulkarni",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "501237579964"
+    },
+    {
+      "staffKey": "stf-mohan",
+      "holderName": "Mohan Das",
+      "bankName": "ICICI Bank",
+      "ifsc": "ICIC0000628",
+      "accountNumber": "501316763978"
+    },
+    {
+      "staffKey": "stf-ravi",
+      "holderName": "Ravi Kumar",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "501395957326"
+    },
+    {
+      "staffKey": "stf-farah",
+      "holderName": "Farah Siddiqui",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "501475148509"
+    },
+    {
+      "staffKey": "stf-joseph",
+      "holderName": "Joseph Mathew",
+      "bankName": "ICICI Bank",
+      "ifsc": "ICIC0000628",
+      "accountNumber": "501554332027"
+    },
+    {
+      "staffKey": "stf-meenakshi",
+      "holderName": "Meenakshi Sundaram",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "501633529279"
+    },
+    {
+      "staffKey": "stf-anitha",
+      "holderName": "Anitha Rao",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "501712718422"
+    },
+    {
+      "staffKey": "stf-rebecca",
+      "holderName": "Rebecca D'Souza",
+      "bankName": "ICICI Bank",
+      "ifsc": "ICIC0000628",
+      "accountNumber": "501791904765"
+    },
+    {
+      "staffKey": "stf-sanjay",
+      "holderName": "Sanjay Gupta",
+      "bankName": "ICICI Bank",
+      "ifsc": "ICIC0000628",
+      "accountNumber": "501871098612"
+    },
+    {
+      "staffKey": "stf-rajesh",
+      "holderName": "Rajesh Hegde",
+      "bankName": "ICICI Bank",
+      "ifsc": "ICIC0000628",
+      "accountNumber": "502029478247"
+    },
+    {
+      "staffKey": "stf-kavitha",
+      "holderName": "Kavitha Menon",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "502108662585"
+    },
+    {
+      "staffKey": "stf-abdul",
+      "holderName": "Abdul Rahman",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "502187858579"
+    },
+    {
+      "staffKey": "stf-sunita",
+      "holderName": "Sunita Verma",
+      "bankName": "State Bank of India",
+      "ifsc": "SBIN0040512",
+      "accountNumber": "502267049145"
+    },
+    {
+      "staffKey": "stf-pooja",
+      "holderName": "Pooja Tiwari",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "502346232787"
+    },
+    {
+      "staffKey": "stf-manjunath",
+      "holderName": "Manjunath Gowda",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "502425424888"
+    },
+    {
+      "staffKey": "stf-shwetha",
+      "holderName": "Shwetha Bhat",
+      "bankName": "State Bank of India",
+      "ifsc": "SBIN0040512",
+      "accountNumber": "502504617271"
+    },
+    {
+      "staffKey": "stf-geetha",
+      "holderName": "Geetha Krishnan",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "502583801900"
+    },
+    {
+      "staffKey": "stf-arjun",
+      "holderName": "Arjun Reddy",
+      "bankName": "ICICI Bank",
+      "ifsc": "ICIC0000628",
+      "accountNumber": "502662998580"
+    },
+    {
+      "staffKey": "stf-harpreet",
+      "holderName": "Harpreet Singh",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "502742185568"
+    },
+    {
+      "staffKey": "stf-nandini",
+      "holderName": "Nandini Ghosh",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "502821375084"
+    },
+    {
+      "staffKey": "stf-lakshmi",
+      "holderName": "Lakshmi Narayan",
+      "bankName": "State Bank of India",
+      "ifsc": "SBIN0040512",
+      "accountNumber": "502979757042"
+    },
+    {
+      "staffKey": "stf-ramesh",
+      "holderName": "Ramesh Pai",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "503058941644"
+    },
+    {
+      "staffKey": "stf-shalini",
+      "holderName": "Shalini Kamath",
+      "bankName": "Canara Bank",
+      "ifsc": "CNRB0000417",
+      "accountNumber": "503138136483"
+    },
+    {
+      "staffKey": "stf-kiran",
+      "holderName": "Kiran Kumar",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "503217329946"
+    },
+    {
+      "staffKey": "stf-divya",
+      "holderName": "Divya Shetty",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "503296518671"
+    },
+    {
+      "staffKey": "stf-mahesh",
+      "holderName": "Mahesh Patil",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "503375702756"
+    },
+    {
+      "staffKey": "stf-imran",
+      "holderName": "Syed Imran",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "503454897164"
+    },
+    {
+      "staffKey": "stf-mary",
+      "holderName": "Mary Thomas",
+      "bankName": "HDFC Bank",
+      "ifsc": "HDFC0001234",
+      "accountNumber": "503534088088"
+    },
+    {
+      "staffKey": "stf-rohit",
+      "holderName": "Rohit Jain",
+      "bankName": "State Bank of India",
+      "ifsc": "SBIN0040512",
+      "accountNumber": "503613276199"
+    },
+    {
+      "staffKey": "stf-nagaraj",
+      "holderName": "Nagaraj K",
+      "bankName": "State Bank of India",
+      "ifsc": "SBIN0040512",
+      "accountNumber": "503692466009"
+    },
+    {
+      "staffKey": "stf-basavaraj",
+      "holderName": "Basavaraj M",
+      "bankName": "Karnataka Bank",
+      "ifsc": "KARB0000052",
+      "accountNumber": "503771657058"
+    }
+  ],
+  "staffLoans": [
+    {
+      "key": "loan-stf-kiran-1",
+      "staffKey": "stf-kiran",
+      "kind": "advance",
+      "description": "Salary advance recovery",
+      "principal": 6000,
+      "instalment": 2000,
+      "startMonth": "2026-09",
+      "createdOn": "2026-08-20",
+      "createdByKey": "stf-shalini"
+    }
+  ],
+  "payrollHistory": [
+    {
+      "month": "2026-07",
+      "lockedOn": "2026-07-28",
+      "payslipsOn": "2026-07-29",
+      "paidOn": "2026-07-31",
+      "lockedByKey": "stf-shalini",
+      "payslips": [
+        {
+          "staffKey": "stf-meera",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 95000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 38000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 9500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 8400
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-priya",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 52000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 20800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 5200
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 2000
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-venkatesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 46000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1100
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-deepa",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 44000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-mohan",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 41000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4100
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 300
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-ravi",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 50000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 20000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 5000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1700
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-farah",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 45000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 900
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-joseph",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 47000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-meenakshi",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 43000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4300
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 600
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-anitha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 49000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 19600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4900
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1500
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-rebecca",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 44000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-sanjay",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 42000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4200
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 500
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-neha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 38000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 15200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-rajesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 48000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 19200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1400
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-kavitha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 43000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4300
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 600
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-abdul",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 40000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-sunita",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 45000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 900
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-pooja",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 37000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-manjunath",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 46000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1100
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-shwetha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 39000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 15600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3900
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-geetha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 41000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4100
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 300
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-arjun",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 47000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-harpreet",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 40000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-nandini",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 36000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-prakash",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 35000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-lakshmi",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 34000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 13600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-ramesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 38000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 15200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-shalini",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 36000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-kiran",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 24000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 9600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-divya",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 28000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 11200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-mahesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 22000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 8800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2200
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-imran",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 26000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 10400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-mary",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 27000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 10800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-rohit",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 30000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 12000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-nagaraj",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 19000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 7600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 1900
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-basavaraj",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 18000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 7200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 1800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "month": "2026-08",
+      "lockedOn": "2026-08-28",
+      "payslipsOn": "2026-08-29",
+      "paidOn": "2026-08-31",
+      "lockedByKey": "stf-shalini",
+      "payslips": [
+        {
+          "staffKey": "stf-meera",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 95000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 38000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 9500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 8400
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-priya",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 52000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 20800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 5200
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 2000
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-venkatesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 46000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1100
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-deepa",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 44000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-mohan",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 41000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4100
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 300
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-ravi",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 50000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 20000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 5000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1700
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-farah",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 45000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 900
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-joseph",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 47000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-meenakshi",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 43000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4300
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 600
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-anitha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 49000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 19600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4900
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1500
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-rebecca",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 44000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 800
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-sanjay",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 42000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4200
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 500
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-neha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 38000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 15200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-rajesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 48000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 19200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1400
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-kavitha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 43000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 17200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4300
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 600
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-abdul",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 40000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-sunita",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 45000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 900
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-pooja",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 37000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-manjunath",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 46000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1100
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-shwetha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 39000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 15600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3900
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-geetha",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 41000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4100
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 300
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-arjun",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 47000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 18800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 1200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-harpreet",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 40000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 16000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 4000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            },
+            {
+              "code": "tds",
+              "name": "TDS",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-nandini",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 36000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-prakash",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 35000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3500
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-lakshmi",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 34000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 13600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-ramesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 38000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 15200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-shalini",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 36000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 14400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-kiran",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 24000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 9600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2400
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-divya",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 28000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 11200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-mahesh",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 22000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 8800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2200
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-imran",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 26000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 10400
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2600
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-mary",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 27000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 10800
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 2700
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-rohit",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 30000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 12000
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 3000
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-nagaraj",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 19000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 7600
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 1900
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        },
+        {
+          "staffKey": "stf-basavaraj",
+          "earnings": [
+            {
+              "code": "basic",
+              "name": "Basic",
+              "amount": 18000
+            },
+            {
+              "code": "hra",
+              "name": "HRA",
+              "amount": 7200
+            },
+            {
+              "code": "da",
+              "name": "DA",
+              "amount": 1800
+            },
+            {
+              "code": "ta",
+              "name": "Transport allowance",
+              "amount": 1600
+            }
+          ],
+          "deductions": [
+            {
+              "code": "pf",
+              "name": "Provident fund",
+              "amount": 1800
+            },
+            {
+              "code": "pt",
+              "name": "Professional tax",
+              "amount": 200
+            }
+          ]
+        }
+      ]
     }
   ]
 }

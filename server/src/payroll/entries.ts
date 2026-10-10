@@ -124,7 +124,8 @@ export async function cancelLoan(
   if (actor.staffId === before.staff.id) {
     throw new AppError('forbidden', "You can't cancel your own loan.", { details: { reason: 'own_pay' } })
   }
-  if (before.status !== 'active') throw refusal('already_closed', 'This loan is already closed.', { status: before.status })
+  if (before.status !== 'active')
+    throw refusal('already_closed', 'This loan is already closed.', { status: before.status })
   await scope.tx.execute(sql`
     UPDATE staff_loans
        SET status = 'cancelled', cancelled_by = ${actor.userId}::uuid, cancelled_by_name = ${actor.name},
@@ -231,9 +232,13 @@ export async function cancelAdjustment(
     throw new AppError('forbidden', "You can't cancel your own adjustment.", { details: { reason: 'own_pay' } })
   }
   if (before.status !== 'pending') {
-    throw refusal('already_closed', before.status === 'applied' ? 'A locked run has already applied it.' : 'It is already cancelled.', {
-      status: before.status,
-    })
+    throw refusal(
+      'already_closed',
+      before.status === 'applied' ? 'A locked run has already applied it.' : 'It is already cancelled.',
+      {
+        status: before.status,
+      },
+    )
   }
   // An open run's payslips may be carrying it: that run is discarded (or locked) first, so its figures stay true.
   const { rows: carrying } = await scope.tx.execute<{ run_id: string }>(

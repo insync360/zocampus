@@ -65,14 +65,22 @@ export async function listBankAccounts({ tx }: SchoolScope): Promise<ApiBankAcco
 }
 
 /** The accounts as a run snapshots them onto its payslips (sealed: never opened here). */
-export async function bankSnapshots(
-  { tx }: SchoolScope,
-): Promise<Map<string, { bankName: string; ifsc: string; holderName: string; last4: string; sealed: string }>> {
+export async function bankSnapshots({
+  tx,
+}: SchoolScope): Promise<
+  Map<string, { bankName: string; ifsc: string; holderName: string; last4: string; sealed: string }>
+> {
   const { rows } = await tx.execute<BankRow>(SELECT_BANK)
   return new Map(
     rows.map((r) => [
       r.staff_id,
-      { bankName: r.bank_name, ifsc: r.ifsc, holderName: r.holder_name, last4: r.account_last4, sealed: r.account_sealed },
+      {
+        bankName: r.bank_name,
+        ifsc: r.ifsc,
+        holderName: r.holder_name,
+        last4: r.account_last4,
+        sealed: r.account_sealed,
+      },
     ]),
   )
 }

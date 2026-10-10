@@ -140,7 +140,10 @@ export async function templatesOf(scope: SchoolScope): Promise<{ templates: Temp
  * The school's templates as rows, writing the defaults the first time the school writes payroll. Serialised by the
  * payroll lock (call it under lockPayroll).
  */
-export async function ensureSalaryTemplates(scope: SchoolScope, clock: Clock): Promise<(TemplateRow & { id: string })[]> {
+export async function ensureSalaryTemplates(
+  scope: SchoolScope,
+  clock: Clock,
+): Promise<(TemplateRow & { id: string })[]> {
   const stored = await storedTemplates(scope)
   if (stored.length) return stored
   const now = clock.now()
@@ -165,7 +168,11 @@ export async function ensureSalaryTemplates(scope: SchoolScope, clock: Clock): P
 export function versionFor(versions: readonly VersionRow[], templateId: string, month: string): VersionRow | null {
   let found: VersionRow | null = null
   for (const v of versions) {
-    if (v.templateId === templateId && v.effectiveMonth <= month && (!found || v.effectiveMonth > found.effectiveMonth)) {
+    if (
+      v.templateId === templateId &&
+      v.effectiveMonth <= month &&
+      (!found || v.effectiveMonth > found.effectiveMonth)
+    ) {
       found = v
     }
   }

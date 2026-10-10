@@ -167,7 +167,9 @@ function toPayslip(s: SlipRow, lines: readonly PayLine[]): ApiPayslip {
 
 /** A run's register: one row per payslip, by name. */
 export async function runRows(scope: SchoolScope, runId: string): Promise<ApiPayrollRow[]> {
-  const { rows } = await scope.tx.execute<SlipRow>(sql`${SELECT_SLIP} WHERE p.run_id = ${runId} ORDER BY p.staff_name, p.id`)
+  const { rows } = await scope.tx.execute<SlipRow>(
+    sql`${SELECT_SLIP} WHERE p.run_id = ${runId} ORDER BY p.staff_name, p.id`,
+  )
   const lines = await linesOf(scope, sql`l.run_id = ${runId}`)
   return rows.map((s) => {
     const mine = lines.get(s.id) ?? []

@@ -27,6 +27,7 @@ const amount = z.number().int().min(1).max(PAY_MAX_PAISE)
 export const byId = z.object({ id: z.uuid() })
 export const byStaffId = z.object({ staffId: z.uuid() })
 export const byTemplateKey = z.object({ key: z.string().regex(TEMPLATE_KEY) })
+export const byRun = z.strictObject({ runId: z.uuid() })
 export const monthQuery = z.object({ month })
 export const staffQuery = z.object({ staffId: z.uuid() })
 

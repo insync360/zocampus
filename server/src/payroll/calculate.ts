@@ -29,7 +29,14 @@ import {
 } from '@shared/payroll'
 import type { SchoolScope } from '../db/school-scope'
 import { claimsForPayroll } from '../hr/claims'
-import { holidaysBetween, HR_STAFF_COLUMNS, toHrStaff, workingDaysOf, yearContaining, type HrStaffRow } from '../hr/common'
+import {
+  holidaysBetween,
+  HR_STAFF_COLUMNS,
+  toHrStaff,
+  workingDaysOf,
+  yearContaining,
+  type HrStaffRow,
+} from '../hr/common'
 import { bankSnapshots } from './bank'
 import { componentsOf, structureFor, structureRows, templatesOf } from './structures'
 
@@ -321,5 +328,7 @@ export function digestOf(month: string, rows: readonly ComputedRow[]): string {
       ]),
     }))
     .sort((a, b) => a.s.localeCompare(b.s))
-  return createHash('sha256').update(JSON.stringify([month, canonical])).digest('hex')
+  return createHash('sha256')
+    .update(JSON.stringify([month, canonical]))
+    .digest('hex')
 }

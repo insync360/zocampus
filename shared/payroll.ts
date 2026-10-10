@@ -197,11 +197,13 @@ export const DEFAULT_TEMPLATE_MONTH = '2000-01'
 
 /** Why a template's components can't be saved, or null. */
 export function componentsProblem(components: readonly SalaryComponent[]): string | null {
-  if (components.length > TEMPLATE_COMPONENTS_MAX) return `A structure has at most ${TEMPLATE_COMPONENTS_MAX} components.`
+  if (components.length > TEMPLATE_COMPONENTS_MAX)
+    return `A structure has at most ${TEMPLATE_COMPONENTS_MAX} components.`
   const seen = new Set<string>()
   for (const c of components) {
     if (!COMPONENT_CODE.test(c.code)) return 'A component code is lower-case letters, digits and underscores.'
-    if ((RESERVED_CODES as readonly string[]).includes(c.code)) return `"${c.code}" is not a component: it is set elsewhere.`
+    if ((RESERVED_CODES as readonly string[]).includes(c.code))
+      return `"${c.code}" is not a component: it is set elsewhere.`
     if (seen.has(c.code)) return `Two components share the code "${c.code}".`
     seen.add(c.code)
     if (!c.name.trim() || c.name.length > COMPONENT_NAME_MAX) return 'Name every component (40 characters at most).'
@@ -212,7 +214,11 @@ export function componentsProblem(components: readonly SalaryComponent[]): strin
     } else if (c.value > PAY_MAX_PAISE) return `${c.name}: the amount is too large.`
     if (c.type === 'deduction' && c.pay !== 'fixed') return `${c.name}: a deduction is a fixed monthly component.`
     for (const limit of [c.capPaise, c.minGrossPaise]) {
-      if (limit !== undefined && limit !== null && (!Number.isSafeInteger(limit) || limit < 0 || limit > PAY_MAX_PAISE)) {
+      if (
+        limit !== undefined &&
+        limit !== null &&
+        (!Number.isSafeInteger(limit) || limit < 0 || limit > PAY_MAX_PAISE)
+      ) {
         return `${c.name}: its limit is a whole number of paise, zero or more.`
       }
     }
@@ -357,14 +363,21 @@ export function computePayslip(input: PayslipInput): ComputedPayslip {
 
   for (const e of fullEarnings(input.basicPaise, input.components)) {
     const amountPaise = prorate(e.fullPaise, paidUnits, totalUnits)
-    if (amountPaise > 0) lines.push({ kind: 'earning', code: e.code, label: e.label, amountPaise, fullPaise: e.fullPaise })
+    if (amountPaise > 0)
+      lines.push({ kind: 'earning', code: e.code, label: e.label, amountPaise, fullPaise: e.fullPaise })
   }
   const regularGrossPaise = sumOf(lines, 'earning')
   const paidBasicPaise = lines.find((l) => l.code === 'basic')?.amountPaise ?? 0
 
   for (const c of input.claims) {
     if (c.amountPaise > 0) {
-      lines.push({ kind: 'earning', code: 'claim', label: `Reimbursement ${c.number}`, amountPaise: c.amountPaise, claimId: c.id })
+      lines.push({
+        kind: 'earning',
+        code: 'claim',
+        label: `Reimbursement ${c.number}`,
+        amountPaise: c.amountPaise,
+        claimId: c.id,
+      })
     }
   }
   for (const a of input.adjustments.filter((x) => x.kind === 'earning')) {
@@ -385,7 +398,13 @@ export function computePayslip(input: PayslipInput): ComputedPayslip {
     lines.push({ kind: 'deduction', code: d.code, label: d.label, amountPaise: d.amountPaise })
   }
   for (const a of input.adjustments.filter((x) => x.kind === 'deduction')) {
-    lines.push({ kind: 'deduction', code: 'adjustment', label: a.label, amountPaise: a.amountPaise, adjustmentId: a.id })
+    lines.push({
+      kind: 'deduction',
+      code: 'adjustment',
+      label: a.label,
+      amountPaise: a.amountPaise,
+      adjustmentId: a.id,
+    })
   }
   for (const t of input.trueUps.filter((x) => x.amountPaise < 0)) {
     lines.push({
@@ -860,7 +879,11 @@ export function resolveStructure(
   tdsMonthlyPaise: number,
   components: readonly SalaryComponent[],
 ): Pick<ApiResolvedStructure, 'earnings' | 'deductions' | 'grossPaise' | 'deductionsPaise' | 'netPaise'> {
-  const earnings = fullEarnings(basicPayPaise, components).map((e) => ({ code: e.code, name: e.label, amountPaise: e.fullPaise }))
+  const earnings = fullEarnings(basicPayPaise, components).map((e) => ({
+    code: e.code,
+    name: e.label,
+    amountPaise: e.fullPaise,
+  }))
   const grossPaise = earnings.reduce((sum, e) => sum + e.amountPaise, 0)
   const deductions = structureDeductions(basicPayPaise, grossPaise, components, tdsMonthlyPaise).map((d) => ({
     code: d.code,

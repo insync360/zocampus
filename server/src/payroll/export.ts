@@ -75,7 +75,8 @@ export async function planBankFile(run: Transaction, secrets: AuthSecrets, runId
   const narration = `Salary ${monthLabel(plan.month)}`
 
   async function* body(): AsyncGenerator<string> {
-    yield BOM + csvRow(['Sl no', 'Employee ID', 'Beneficiary name', 'Account number', 'IFSC', 'Bank', 'Amount', 'Narration'])
+    yield BOM +
+      csvRow(['Sl no', 'Employee ID', 'Beneficiary name', 'Account number', 'IFSC', 'Bank', 'Amount', 'Narration'])
     let after = ''
     let n = 0
     let total = 0
@@ -119,7 +120,16 @@ export async function planBankFile(run: Transaction, secrets: AuthSecrets, runId
       return rows
     })
     for (const r of unpaid) {
-      yield csvRow(['Not in this sheet', r.employee_id, r.staff_name, 'No bank account on file', '', '', paiseToDecimal(Number(r.net_paise)), 'Pay by cheque or cash'])
+      yield csvRow([
+        'Not in this sheet',
+        r.employee_id,
+        r.staff_name,
+        'No bank account on file',
+        '',
+        '',
+        paiseToDecimal(Number(r.net_paise)),
+        'Pay by cheque or cash',
+      ])
     }
   }
 

@@ -299,9 +299,13 @@ export async function setClaimPayout(
     SELECT r.month FROM payslip_lines l JOIN payroll_runs r ON r.school_id = l.school_id AND r.id = l.run_id
      WHERE l.claim_id = ${id} AND r.status IN ('locked', 'published')`)
   if (inRun[0]) {
-    throw refusal('in_locked_payroll', `This claim is in the locked payroll of ${inRun[0].month}: it is paid with it.`, {
-      month: inRun[0].month,
-    })
+    throw refusal(
+      'in_locked_payroll',
+      `This claim is in the locked payroll of ${inRun[0].month}: it is paid with it.`,
+      {
+        month: inRun[0].month,
+      },
+    )
   }
   if (body.method === 'payroll') {
     const { rows: locked } = await scope.tx.execute(

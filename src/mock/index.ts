@@ -718,6 +718,7 @@ export interface NotificationItem {
     | 'notice.claimApproved'
     | 'notice.claimRejected'
     | 'notice.claimPaid'
+    | 'notice.payslip'
   /** Values for that key. `leaveType` is a code the shell translates ("CL" → Casual leave). */
   titleVars?: Record<string, string>
   /** ISO date-time */

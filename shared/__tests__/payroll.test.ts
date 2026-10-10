@@ -155,7 +155,10 @@ describe('a salary structure', () => {
     [[{ code: 'hra', name: 'HRA', type: 'earning', pay: 'fixed', calc: 'amount', value: -1 }], /zero or more/],
     [[{ code: 'hra', name: 'HRA', type: 'earning', pay: 'fixed', calc: 'amount', value: 1.5 }], /whole number/],
     [[{ code: 'hra', name: 'HRA', type: 'earning', pay: 'fixed', calc: 'percent_of_basic', value: 10_001 }], /100%/],
-    [[{ code: 'ot', name: 'OT', type: 'earning', pay: 'variable', calc: 'percent_of_basic', value: 100 }], /fixed monthly/],
+    [
+      [{ code: 'ot', name: 'OT', type: 'earning', pay: 'variable', calc: 'percent_of_basic', value: 100 }],
+      /fixed monthly/,
+    ],
     [[{ code: 'fine', name: 'Fine', type: 'deduction', pay: 'variable', calc: 'amount', value: 100 }], /fixed monthly/],
     [[{ code: 'pf', name: 'PF', type: 'deduction', pay: 'fixed', calc: 'amount', value: 1, capPaise: -1 }], /limit/],
   ] as [SalaryComponent[], RegExp][])('refuses bad components', (components, message) => {
@@ -242,8 +245,15 @@ describe('a payslip', () => {
       }),
     )
     const claim = slip.lines.find((l) => l.code === 'claim')
-    expect(claim).toMatchObject({ kind: 'earning', label: 'Reimbursement CLM-0036', amountPaise: rs(1_250), claimId: 'c1' })
-    expect(slip.lines.filter((l) => l.code === 'adjustment').map((l) => [l.kind, l.amountPaise, l.adjustmentId])).toEqual([
+    expect(claim).toMatchObject({
+      kind: 'earning',
+      label: 'Reimbursement CLM-0036',
+      amountPaise: rs(1_250),
+      claimId: 'c1',
+    })
+    expect(
+      slip.lines.filter((l) => l.code === 'adjustment').map((l) => [l.kind, l.amountPaise, l.adjustmentId]),
+    ).toEqual([
       ['earning', rs(1_000), 'a1'],
       ['deduction', rs(300), 'a2'],
     ])
@@ -274,7 +284,9 @@ describe('a payslip', () => {
     expect(computePayslip(priya({ loans: [loan] })).netPaise).toBe(rs(73_600))
     const last = computePayslip(priya({ loans: [{ ...loan, outstandingPaise: rs(500) }] }))
     expect(last.lines.find((l) => l.code === 'loan')).toMatchObject({ amountPaise: rs(500), loanId: 'l1' })
-    expect(computePayslip(priya({ loans: [{ ...loan, outstandingPaise: 0 }] })).lines.some((l) => l.code === 'loan')).toBe(false)
+    expect(
+      computePayslip(priya({ loans: [{ ...loan, outstandingPaise: 0 }] })).lines.some((l) => l.code === 'loan'),
+    ).toBe(false)
   })
 
   it('a loan never takes pay below zero: the rest stays owed', () => {
@@ -314,8 +326,14 @@ describe('a payslip', () => {
         components: DEFAULT_SALARY_TEMPLATES[next(5)]!.components,
         tdsMonthlyPaise: next(3) === 0 ? rs(next(5_000)) : 0,
         claims: next(3) === 0 ? [{ id: 'c', number: 'CLM-0001', amountPaise: next(500_000) + 1 }] : [],
-        adjustments: next(4) === 0 ? [{ id: 'a', kind: next(2) ? 'earning' : 'deduction', label: 'A', amountPaise: next(90_000) + 1 }] : [],
-        loans: next(4) === 0 ? [{ id: 'l', label: 'Loan', instalmentPaise: rs(next(3_000) + 1), outstandingPaise: rs(next(9_000)) }] : [],
+        adjustments:
+          next(4) === 0
+            ? [{ id: 'a', kind: next(2) ? 'earning' : 'deduction', label: 'A', amountPaise: next(90_000) + 1 }]
+            : [],
+        loans:
+          next(4) === 0
+            ? [{ id: 'l', label: 'Loan', instalmentPaise: rs(next(3_000) + 1), outstandingPaise: rs(next(9_000)) }]
+            : [],
       })
       const slip = computePayslip(input)
       const earn = slip.lines.filter((l) => l.kind === 'earning').reduce((s, l) => s + l.amountPaise, 0)

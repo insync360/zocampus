@@ -99,7 +99,10 @@ function computedRows(computed: ComputedRun, ids?: ReadonlyMap<string, string>):
 /** A month can be run once it has begun: never a month ahead of the school's day. */
 function checkMonth(month: string, today: string): void {
   if (month > monthOf(today)) {
-    throw new AppError('bad_request', `${monthLabel(month)} has not begun: payroll is run for this month or an earlier one.`)
+    throw new AppError(
+      'bad_request',
+      `${monthLabel(month)} has not begun: payroll is run for this month or an earlier one.`,
+    )
   }
 }
 
@@ -373,9 +376,13 @@ export async function lockRun(
   }
   const blocked = computed.rows.filter((r) => r.exceptions.some((x) => BLOCKING_EXCEPTIONS.includes(x.code)))
   if (blocked.length) {
-    throw refusal('blocked', `${blocked[0]!.staff.name}'s deductions exceed their pay. Change them, then calculate again.`, {
-      staff: blocked.map((r) => r.staff.name),
-    })
+    throw refusal(
+      'blocked',
+      `${blocked[0]!.staff.name}'s deductions exceed their pay. Change them, then calculate again.`,
+      {
+        staff: blocked.map((r) => r.staff.name),
+      },
+    )
   }
   const payDate = payDateOf(run.month, body.payDate)
   await scope.tx.execute(sql`
