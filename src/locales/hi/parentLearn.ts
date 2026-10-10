@@ -83,6 +83,8 @@ const hi: Translation<typeof en> = {
   'marks.compare.ariaAvg': '{name} {value}%, कक्षा औसत {avg}%',
   'marks.compare.pts': '{diff} अंक',
   'marks.legend': 'संकेत',
+  // Prompt 26: opens the child's report card for the chosen exam (the school's printed card).
+  'marks.reportCard': 'रिपोर्ट कार्ड',
 
   'reports.empty.title': 'अभी कोई रिपोर्ट नहीं',
   'reports.empty.description': 'कक्षा अध्यापक द्वारा जारी होने पर मासिक प्रगति रिपोर्ट यहाँ दिखेंगी।',

@@ -87,6 +87,8 @@ export default {
   'marks.compare.ariaAvg': '{name} {value}%, class average {avg}%',
   'marks.compare.pts': '{diff} pts',
   'marks.legend': 'Legend',
+  // Prompt 26: opens the child's report card for the chosen exam (the school's printed card).
+  'marks.reportCard': 'Report card',
 
   // Reports
   'reports.empty.title': 'No reports yet',

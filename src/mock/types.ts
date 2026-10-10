@@ -462,6 +462,8 @@ export interface MarkSubmission {
   status?: 'submitted' | 'approved'
   /** Staff id of whoever approved it */
   decidedBy?: string
+  /** API sessions: whether the exam cell ('admin') or the principal approved it. */
+  decidedByRole?: 'admin' | 'principal'
 }
 
 /** One row read from an uploaded marks sheet. */

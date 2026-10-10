@@ -83,6 +83,8 @@ const kn: Translation<typeof en> = {
   'marks.compare.ariaAvg': '{name} {value}%, ತರಗತಿ ಸರಾಸರಿ {avg}%',
   'marks.compare.pts': '{diff} ಅಂಕ',
   'marks.legend': 'ಸೂಚಿ',
+  // Prompt 26: opens the child's report card for the chosen exam (the school's printed card).
+  'marks.reportCard': 'ರಿಪೋರ್ಟ್ ಕಾರ್ಡ್',
 
   'reports.empty.title': 'ಇನ್ನೂ ಯಾವುದೇ ವರದಿ ಇಲ್ಲ',
   'reports.empty.description': 'ತರಗತಿ ಶಿಕ್ಷಕರು ಪ್ರಕಟಿಸಿದಾಗ ಮಾಸಿಕ ಪ್ರಗತಿ ವರದಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',

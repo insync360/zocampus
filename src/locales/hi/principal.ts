@@ -73,6 +73,8 @@ const hi: Translation<typeof en> = {
   'waiting.marksPublished': 'अंक प्रकाशित',
   'waiting.marksPublishedDesc': '{exam} · अभिभावक अब परिणाम देख सकते हैं',
   'waiting.sentBackToTeachers': 'शिक्षकों को वापस भेजा गया',
+  // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
+  'waiting.failed': 'यह नहीं हो पाया',
 
   // Send circular panel
   'circular.title': 'परिपत्र भेजें',

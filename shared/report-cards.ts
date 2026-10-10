@@ -212,6 +212,7 @@ export interface ReissueResult {
 /** One student's overall result in an exam, for the analysis. */
 export interface AnalysisScore {
   studentId: string
+  admissionNo: string
   name: string
   sectionId: string
   rollNo: number
@@ -394,6 +395,7 @@ export function scoreOf(
 ): AnalysisScore {
   return {
     studentId: card.student.id,
+    admissionNo: card.student.admissionNo,
     name: `${card.student.firstName} ${card.student.lastName}`.trim(),
     sectionId: card.student.sectionId,
     rollNo: card.student.rollNo ?? 0,

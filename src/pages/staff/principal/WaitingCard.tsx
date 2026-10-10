@@ -1,8 +1,13 @@
+import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { ModuleKey } from '@/lib/design'
 import { formatDate, formatDateTime, formatINR, parseISODate } from '@/lib/format'
 import { getAllExams, getExamsForSection, getLeaveBalance, getStaff, sectionLabel, subjectShort, TODAY_ISO, type PrincipalQueueItem, type ReimbursementClaim } from '@/mock'
 import { useDataStore } from '@/store'
+import { useModerationActions } from '@/data/exams/moderation-actions'
+import { cachedExamStaffName, cachedExamsToday } from '@/data/exams/read'
+import { actionErrorMessage } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
 import { useT, type Key } from '@/i18n'
 import { Avatar, ModuleChip, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
@@ -20,8 +25,9 @@ interface CardView {
   meta: string
   approveLabel: string
   rejectLabel: string
-  onApprove: () => void
-  onReject: () => void
+  onApprove: () => void | Promise<void>
+  /** Absent when there is nothing to send back to (a signed-in session's exam ready to publish). */
+  onReject?: () => void | Promise<void>
 }
 
 /** One request in the principal's "Waiting for you", with Approve / Reject that update the store and toast. */
@@ -30,10 +36,26 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
   const tc = useT('common')
   const setLeaveStatus = useDataStore((s) => s.setLeaveStatus)
   const setClaimStatus = useDataStore((s) => s.setClaimStatus)
-  const decideMarks = useDataStore((s) => s.decideMarkSubmission)
   const setExamStatus = useDataStore((s) => s.setExamStatus)
-  const publishExam = useDataStore((s) => s.publishExam)
+  // Prompt 26: approving or sending back a paper and publishing results go through the API in a signed-in session
+  // (the server decides: someone else may have got there first), and through the mock store otherwise.
+  const { approvePaper, sendBackPaper, publishExam } = useModerationActions()
+  const api = useDataSource() === 'api'
+  const [busy, setBusy] = useState(false)
   const view = describe(item)
+
+  /** Runs one decision; a refusal (already approved, sent back or published by someone else) is said, not hidden. */
+  async function run(action: (() => void | Promise<void>) | undefined) {
+    if (!action) return
+    setBusy(true)
+    try {
+      await action()
+    } catch (error) {
+      toast.error(t('waiting.failed'), { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <li className="rounded-card border border-line p-4" data-queue-id={item.id}>
@@ -50,11 +72,13 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
         </div>
       </div>
       <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={view.onReject}>
-          <X />
-          {view.rejectLabel}
-        </Button>
-        <Button size="sm" onClick={view.onApprove}>
+        {view.onReject && (
+          <Button size="sm" variant="outline" onClick={() => void run(view.onReject)} disabled={busy}>
+            <X />
+            {view.rejectLabel}
+          </Button>
+        )}
+        <Button size="sm" onClick={() => void run(view.onApprove)} disabled={busy}>
           <Check />
           {view.approveLabel}
         </Button>
@@ -116,7 +140,8 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
       }
       case 'marks': {
         const m = i.submission
-        const who = getStaff(m.by)?.name ?? m.by
+        const who = getStaff(m.by)?.name ?? cachedExamStaffName(m.by) ?? m.by
+        const ref = { examId: m.examId, sectionId: m.sectionId, subjectId: m.subjectId, by: principalId }
         const exam = getExamsForSection(m.sectionId).find((e) => e.id === m.examId)
         const what = `${exam?.name ?? t('waiting.exam')} · ${sectionLabel(m.sectionId)} ${subjectShort(m.subjectId)}`
         return {
@@ -125,15 +150,15 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           chip: tc('marks'),
           headline: what,
           detail: t('waiting.marks.detail'),
-          meta: t('waiting.marks.submitted', { when: formatDateTime(m.at, TODAY_ISO) }),
+          meta: t('waiting.marks.submitted', { when: formatDateTime(m.at, (api ? cachedExamsToday() : null) || TODAY_ISO) }),
           approveLabel: tc('approve'),
           rejectLabel: t('waiting.sendBack'),
-          onApprove: () => {
-            decideMarks({ examId: m.examId, sectionId: m.sectionId, subjectId: m.subjectId, decision: 'approved', by: principalId })
+          onApprove: async () => {
+            await approvePaper(ref)
             toast.success(t('waiting.marksApproved'), { description: what })
           },
-          onReject: () => {
-            decideMarks({ examId: m.examId, sectionId: m.sectionId, subjectId: m.subjectId, decision: 'returned', by: principalId })
+          onReject: async () => {
+            await sendBackPaper(ref)
             toast.info(t('waiting.marksSentBack'), { description: t('waiting.marksSentBackDesc', { who, what }) })
           },
         }
@@ -151,15 +176,19 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
           meta: t('waiting.exam.meta'),
           approveLabel: t('waiting.publish'),
           rejectLabel: t('waiting.sendBack'),
-          onApprove: () => {
+          onApprove: async () => {
             // Same action as the exam cell's Publish results: dated today, report cards, and the audit log.
-            publishExam(i.examId)
+            await publishExam(i.examId)
             toast.success(t('waiting.marksPublished'), { description: t('waiting.marksPublishedDesc', { exam: name }) })
           },
-          onReject: () => {
-            setExamStatus(i.examId, 'marks_entry')
-            toast.info(t('waiting.sentBackToTeachers'), { description: name })
-          },
+          // In a signed-in session an exam is here because every paper is approved: a paper that needs another look is
+          // reopened or sent back by the exam cell, paper by paper, not the whole exam from here.
+          onReject: api
+            ? undefined
+            : () => {
+                setExamStatus(i.examId, 'marks_entry')
+                toast.info(t('waiting.sentBackToTeachers'), { description: name })
+              },
         }
       }
     }

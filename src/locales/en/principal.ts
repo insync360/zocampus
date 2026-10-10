@@ -73,6 +73,8 @@ export default {
   'waiting.marksPublished': 'Marks published',
   'waiting.marksPublishedDesc': '{exam} · parents can see the results',
   'waiting.sentBackToTeachers': 'Sent back to teachers',
+  // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
+  'waiting.failed': "That didn't go through",
 
   // Send circular panel
   'circular.title': 'Send circular',

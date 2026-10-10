@@ -73,6 +73,8 @@ const kn: Translation<typeof en> = {
   'waiting.marksPublished': 'ಅಂಕಗಳನ್ನು ಪ್ರಕಟಿಸಲಾಗಿದೆ',
   'waiting.marksPublishedDesc': '{exam} · ಪೋಷಕರು ಈಗ ಫಲಿತಾಂಶ ನೋಡಬಹುದು',
   'waiting.sentBackToTeachers': 'ಶಿಕ್ಷಕರಿಗೆ ಹಿಂದಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ',
+  // Prompt 26: a decision the server refused (someone else approved, sent back or published first); its reason follows.
+  'waiting.failed': 'ಇದು ಆಗಲಿಲ್ಲ',
 
   // Send circular panel
   'circular.title': 'ಸುತ್ತೋಲೆ ಕಳುಹಿಸಿ',

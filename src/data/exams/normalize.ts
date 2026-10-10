@@ -3,13 +3,14 @@
 // by code, as the learning module's), and for the demo school its three exams keep the mock's ids by name ("Mid-term
 // Examination" → ex-mid), so screens still on the mock (the exam cell's moderation, report cards, the parent's marks)
 // keep working. Any other school keeps the API's ids.
-import type { ApiExam, ApiPaper, ApiPaperStudent, PaperMarks } from '@shared/exams'
+import type { ApiExam, ApiMarkModeration, ApiPaper, ApiPaperStudent, PaperMarks } from '@shared/exams'
 import type { LearningRefs } from '@shared/learning'
+import type { ApiReportCard, ResultExam } from '@shared/report-cards'
 import type { Exam, Mark, Section, Student, Subject } from '@/mock/types'
 import { exams as fixtureExams } from '@/mock/data/academics'
 import { subjects as fixtureSubjects } from '@/mock/data/school'
 import type { Bridge } from '@/data/people/bridge'
-import type { ExamMeta, IdPair, PaperEntry } from '@/store/examsCache'
+import type { ExamMeta, IdPair, ModerationEntry, PaperEntry } from '@/store/examsCache'
 
 export interface ExamIdMap {
   exam: (apiId: string, name: string) => string
@@ -20,6 +21,8 @@ export interface ExamIdMap {
   ids: IdPair[]
   sections: Section[]
   subjects: Subject[]
+  /** The staff the response named (who submitted, approved, sent back or moderated), by app id. */
+  staffNames: Record<string, string>
 }
 
 /** How the ids a response names become app ids. `known`: earlier loads' mapping, for ids this response doesn't name. */
@@ -30,6 +33,7 @@ export function examIdMap(refs: LearningRefs, bridge: Bridge, demo: boolean, kno
   const staff = new Map<string, string>()
   const sections: Section[] = []
   const subjects: Subject[] = []
+  const staffNames: Record<string, string> = {}
   for (const s of refs.sections) {
     const app = bridge.section({ id: s.id, className: s.className, sectionName: s.sectionName, label: s.label })
     section.set(s.id, app)
@@ -47,6 +51,7 @@ export function examIdMap(refs: LearningRefs, bridge: Bridge, demo: boolean, kno
     const app = bridge.staff(t.id, t.employeeId)
     staff.set(t.id, app)
     ids.push({ appId: app, apiId: t.id })
+    staffNames[app] = t.name
   }
   const examByName = new Map(fixtureExams.map((e) => [e.name, e.id] as const))
   const of = (map: Map<string, string>) => (apiId: string) => map.get(apiId) ?? known[apiId] ?? apiId
@@ -67,6 +72,7 @@ export function examIdMap(refs: LearningRefs, bridge: Bridge, demo: boolean, kno
     ids,
     sections,
     subjects,
+    staffNames,
   }
 }
 
@@ -83,6 +89,28 @@ export function paperFrom(p: ApiPaper, examId: string, m: ExamIdMap): PaperEntry
     total: p.total,
     ...(p.submittedBy ? { submittedBy: m.staff(p.submittedBy) } : {}),
     ...(p.submittedAt ? { submittedAt: p.submittedAt } : {}),
+    ...(p.decidedBy ? { decidedBy: m.staff(p.decidedBy) } : {}),
+    ...(p.decidedByRole ? { decidedByRole: p.decidedByRole } : {}),
+    ...(p.decidedAt ? { decidedAt: p.decidedAt } : {}),
+    ...(p.sentBackBy ? { sentBackBy: m.staff(p.sentBackBy) } : {}),
+    ...(p.sentBackAt ? { sentBackAt: p.sentBackAt } : {}),
+    ...(p.sentBackReason ? { sentBackReason: p.sentBackReason } : {}),
+    moderations: p.moderations ?? 0,
+  }
+}
+
+/** A change the exam cell made to a mark, with app ids and marks as the screens print them. */
+export function moderationFrom(x: ApiMarkModeration, studentOf: (apiId: string) => string, m: ExamIdMap): ModerationEntry {
+  const had = x.oldAbsent || x.oldMarks !== null
+  return {
+    id: x.id,
+    studentId: studentOf(x.studentId),
+    kind: x.kind,
+    from: !had ? null : x.oldAbsent ? 'AB' : x.oldMarks,
+    to: x.newAbsent ? 'AB' : (x.newMarks ?? 0),
+    reason: x.reason,
+    ...(x.byStaffId ? { by: m.staff(x.byStaffId) } : {}),
+    at: x.at,
   }
 }
 
@@ -148,11 +176,46 @@ export function paperMarksFrom(body: PaperMarks, m: ExamIdMap) {
     marks: x.marks,
     absent: x.absent,
   }))
+  const studentOf = (apiId: string) => appOf.get(apiId) ?? apiId
   return {
     paper,
     exam: examFrom(body.exam, [paper], examId),
     meta: { apiId: body.exam.id, publishedOn: body.exam.publishedOn },
     students,
     marks,
+    moderations: (body.moderations ?? []).map((x) => moderationFrom(x, studentOf, m)),
+  }
+}
+
+// ── Results and report cards (Prompt 26) ────────────────────────────────────────────────────────────────────────────
+
+/** A frozen card with its ids turned into app ids (the student, the class, the exam, each subject). */
+export function cardFrom(card: ApiReportCard, m: ExamIdMap): ApiReportCard {
+  return {
+    ...card,
+    exam: { ...card.exam, id: m.exam(card.exam.id, card.exam.name) },
+    student: {
+      ...card.student,
+      id: m.student({ id: card.student.id, admissionNo: card.student.admissionNo }),
+      sectionId: m.section(card.student.sectionId),
+    },
+    subjects: card.subjects.map((s) => ({ ...s, subjectId: m.subject(s.subjectId) })),
+  }
+}
+
+/** An exam as a student's results name it: the student's class and its papers only. */
+export function resultExamFrom(e: ResultExam, sectionId: string, published: boolean, m: ExamIdMap): { exam: Exam; meta: ExamMeta } {
+  const id = m.exam(e.id, e.name)
+  return {
+    exam: {
+      id,
+      name: e.name,
+      term: e.term,
+      sectionIds: [sectionId],
+      subjects: e.papers.map((p) => ({ subjectId: m.subject(p.subjectId), maxMarks: p.maxMarks, date: p.date })),
+      // What matters to a family is whether results are out; an exam still to come reads as "marks entry".
+      status: published ? 'published' : 'marks_entry',
+    },
+    meta: { apiId: e.id, publishedOn: e.publishedOn },
   }
 }

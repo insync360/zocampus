@@ -71,6 +71,8 @@ export default {
   'notice.syllabusNudge': 'Please update syllabus progress for {class}',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': 'New message from {name}',
+  // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
+  'notice.results': '{exam} results are out for {name}',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

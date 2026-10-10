@@ -69,6 +69,8 @@ const hi: Translation<typeof en> = {
   'notice.syllabusNudge': 'कृपया {class} की पाठ्यक्रम प्रगति अपडेट करें',
   // Prompt 23: a new message in a parent ↔ teacher thread (PUSH_TEXT has the same body). Never the message itself.
   'notice.message': '{name} का नया संदेश',
+  // Prompt 26: an exam's results are out for the parent's child (PUSH_TEXT has the same body). Never a mark.
+  'notice.results': '{name} के {exam} के परिणाम आ गए हैं',
 
   language: 'भाषा',
   languageSet: 'भाषा {language} में बदली गई',

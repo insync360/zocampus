@@ -3,26 +3,24 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCheck, FileText, PlayCircle, Send } from 'lucide-react'
 import { formatDate, formatDayMonth, parseISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { getExamMatrix, getExamPublishedOn, getMarks, getStudentsBySection, getSubject, sectionLabel, subjectShort, TEACHING, type Exam, type Mark, type PaperCell } from '@/mock'
+import { getExamMatrix, getExamPublishedOn, getStudentsBySection, getSubject, sectionLabel, subjectShort, type Exam, type PaperCell } from '@/mock'
 import { useExamsActions } from '@/data/exams/actions'
+import { useModerationActions } from '@/data/exams/moderation-actions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { LoadGate } from '@/data/LoadGate'
 import { useExamsLoader } from '@/data/exams/loaders'
-import { DEMO_SCHOOL } from '@/data/people/bridge'
+import { useExamAnalysisLoader } from '@/data/exams/results-loaders'
 import { useDataSource } from '@/data/source'
-import { useDataStore, useLiveData, useSession } from '@/store'
+import { useCan } from '@/lib/permissions'
+import { useLiveData, useSession } from '@/store'
 import { ConfirmDialog, EmptyState, PageHeader, SectionCard, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
-import { AdminOnly, EXAM_STATUS, examDates, Facts, PAPER_ORDER, PAPER_STATUS, PaperPill, sectionsText, teacherName } from './academicsUi'
+import { AdminOnly, EXAM_STATUS, examDates, Facts, PAPER_ORDER, PAPER_STATUS, paperTeacher, PaperPill, sectionsText } from './academicsUi'
 import { ExamAnalysis } from './ExamAnalysis'
 import { ModerationPanel } from './ModerationPanel'
 import { ReportCardDialog } from './ReportCardDialog'
 
 type Tab = 'status' | 'analysis'
-
-/** A paper's marks as saved (without the student record getMarks adds). */
-const paperMarks = (examId: string, sectionId: string, subjectId: string): Mark[] =>
-  getMarks(examId, sectionId, subjectId).map((m) => ({ examId: m.examId, studentId: m.studentId, subjectId: m.subjectId, marks: m.marks, absent: m.absent }))
 
 /** /admin/exams/:examId (?tab=status|analysis): the paper status matrix, moderation, publishing, report cards and analysis. */
 export default function ExamDetail() {
@@ -52,14 +50,14 @@ function ExamPage() {
   const [publishOpen, setPublishOpen] = useState(false)
   const [approveAllOpen, setApproveAllOpen] = useState(false)
   const [cardOpen, setCardOpen] = useState(false)
-  const moderatePaper = useDataStore((s) => s.moderatePaper)
-  const publishExam = useDataStore((s) => s.publishExam)
   const { setExamStatus } = useExamsActions()
-  // Moderation and publishing reach the API with Prompt 26. Until then a real school's exam cell sees the paper
-  // status only: nothing here may say "approved" or "published" when the server knows nothing of it. (The demo
-  // school keeps the demo's moderation, on its own session data.)
-  const subdomain = useSession((s) => s.school?.subdomain)
-  const moderationLater = useDataSource() === 'api' && subdomain !== DEMO_SCHOOL
+  // Prompt 26: Approve all and Publish go through the API in a real session (the server approves all or none, and
+  // publishes all or nothing); the buttons follow the person's permissions.
+  const { approveAll: approveAllPapers, publishExam } = useModerationActions()
+  const api = useDataSource() === 'api'
+  const mayApprove = useCan('academics.marks.approve') || !api
+  const mayPublish = useCan('academics.results.publish') || !api
+  const [busy, setBusy] = useState(false)
   const matrix = getExamMatrix(examId)
 
   if (!matrix) {
@@ -72,19 +70,40 @@ function ExamPage() {
   }
 
   const { exam, cells, counts, readyToPublish } = matrix
-  const students = exam.sectionIds.reduce((n, id) => n + getStudentsBySection(id).length, 0)
+  // A class's size: in a signed-in session the papers say (the server counted the class); otherwise the mock's roster.
+  const classSize = (id: string) => (api ? Math.max(0, ...cells.filter((c) => c.sectionId === id).map((c) => c.total)) : getStudentsBySection(id).length)
+  const students = exam.sectionIds.reduce((n, id) => n + classSize(id), 0)
   const publishedOn = getExamPublishedOn(exam.id)
   const published = exam.status === 'published'
   const submitted = cells.filter((c) => c.status === 'submitted')
 
-  function approveAll() {
-    for (const c of submitted) moderatePaper({ examId: exam.id, sectionId: c.sectionId, subjectId: c.subjectId, marks: paperMarks(exam.id, c.sectionId, c.subjectId), by: userId })
-    toast.success(`${submitted.length} papers approved`, { description: `${exam.name} · ${counts.moderated + submitted.length} of ${cells.length} moderated · locked for teachers` })
+  async function approveAll() {
+    setBusy(true)
+    try {
+      // Exactly the papers this screen lists as submitted: the server approves them all, or none if one has moved on.
+      const approved = await approveAllPapers(
+        exam.id,
+        submitted.map((c) => ({ examId: exam.id, sectionId: c.sectionId, subjectId: c.subjectId })),
+        userId,
+      )
+      toast.success(`${approved} ${approved === 1 ? 'paper' : 'papers'} approved`, { description: `${exam.name} · ${counts.moderated + approved} of ${cells.length} moderated · locked for teachers` })
+    } catch (error) {
+      toast.error("The papers weren't approved", { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
   }
 
-  function publish() {
-    publishExam(exam.id)
-    toast.success('Results published', { description: `${exam.name} · report cards generated for ${students} students · parents can see them now` })
+  async function publish() {
+    setBusy(true)
+    try {
+      const done = await publishExam(exam.id)
+      toast.success('Results published', { description: `${exam.name} · report cards generated for ${done.reportCards ?? students} students · parents can see them now` })
+    } catch (error) {
+      toast.error("Results weren't published", { description: actionErrorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
   }
 
   const statusPill = published ? (
@@ -140,7 +159,7 @@ function ExamPage() {
             </Button>
           ) : (
             !published && (
-              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish || moderationLater} aria-describedby="publish-note">
+              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish || !mayPublish || busy} aria-describedby="publish-note">
                 <Send />
                 Publish results
               </Button>
@@ -162,8 +181,8 @@ function ExamPage() {
             title="Papers by subject and class"
             aside={published ? `Published${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}` : `${counts.moderated} of ${cells.length} moderated`}
             action={
-              submitted.length > 0 && !published && !moderationLater ? (
-                <Button variant="outline" onClick={() => setApproveAllOpen(true)}>
+              submitted.length > 0 && !published && mayApprove ? (
+                <Button variant="outline" onClick={() => setApproveAllOpen(true)} disabled={busy}>
                   <CheckCheck />
                   Approve all submitted ({submitted.length})
                 </Button>
@@ -179,22 +198,15 @@ function ExamPage() {
               ))}
               {!published && (
                 <p id="publish-note" className="ml-auto text-xs text-ink3">
-                  {moderationLater
-                    ? 'Moderation and publishing are not switched on for your school yet.'
-                    : readyToPublish
-                      ? 'Every paper is moderated. You can publish results.'
-                      : 'Publish results unlocks when every paper is moderated.'}
+                  {readyToPublish ? (mayPublish ? 'Every paper is moderated. You can publish results.' : 'Every paper is moderated. Results are ready to publish.') : 'Publish results unlocks when every paper is moderated.'}
                 </p>
               )}
             </div>
             <Matrix
               exam={exam}
+              classSize={classSize}
               cellOf={(sectionId, subjectId) => cells.find((c) => c.sectionId === sectionId && c.subjectId === subjectId)!}
               onOpen={(sectionId, subjectId) => {
-                if (moderationLater) {
-                  toast.info('Moderation is not switched on yet', { description: 'Teachers enter and submit marks now. Checking and approving them here comes next.' })
-                  return
-                }
                 setCell({ sectionId, subjectId })
                 setPanelOpen(true)
               }}
@@ -204,12 +216,14 @@ function ExamPage() {
 
         <TabsContent value="analysis">
           {published ? (
-            <ExamAnalysis exam={exam} />
+            <AnalysisGate examId={exam.id}>
+              <ExamAnalysis exam={exam} />
+            </AnalysisGate>
           ) : (
             <EmptyState
               module="aca"
               title="Analysis appears once results are published"
-              description={moderationLater ? 'Subject averages, the grade spread and toppers show here once results are published.' : `${counts.moderated} of ${cells.length} papers are moderated. Moderate the rest, then publish results to see subject averages, the grade spread and toppers.`}
+              description={`${counts.moderated} of ${cells.length} papers are moderated. Moderate the rest, then publish results to see subject averages, the grade spread and toppers.`}
               action={{ label: 'Go to paper status', onClick: () => setTab('status') }}
             />
           )}
@@ -238,8 +252,23 @@ function ExamPage() {
   )
 }
 
+/** Prompt 26: the published exam's analysis from the API (its frozen report cards) before the tab shows. */
+function AnalysisGate({ examId, children }: { examId: string; children: ReactNode }) {
+  return <LoadGate loader={useExamAnalysisLoader([examId])}>{children}</LoadGate>
+}
+
 /** Subjects down, classes across. Every cell opens the paper. */
-function Matrix({ exam, cellOf, onOpen }: { exam: Exam; cellOf: (sectionId: string, subjectId: string) => PaperCell; onOpen: (sectionId: string, subjectId: string) => void }) {
+function Matrix({
+  exam,
+  classSize,
+  cellOf,
+  onOpen,
+}: {
+  exam: Exam
+  classSize: (sectionId: string) => number
+  cellOf: (sectionId: string, subjectId: string) => PaperCell
+  onOpen: (sectionId: string, subjectId: string) => void
+}) {
   return (
     <div className="overflow-x-auto px-3 py-3">
       <table className="w-full border-separate border-spacing-2 text-sm">
@@ -251,7 +280,7 @@ function Matrix({ exam, cellOf, onOpen }: { exam: Exam; cellOf: (sectionId: stri
             </th>
             {exam.sectionIds.map((id) => (
               <th key={id} scope="col" className="px-2 text-left text-xs font-bold text-ink2">
-                {sectionLabel(id)} <span className="font-normal text-ink3">· {getStudentsBySection(id).length} students</span>
+                {sectionLabel(id)} <span className="font-normal text-ink3">· {classSize(id)} students</span>
               </th>
             ))}
           </tr>
@@ -267,7 +296,7 @@ function Matrix({ exam, cellOf, onOpen }: { exam: Exam; cellOf: (sectionId: stri
               </th>
               {exam.sectionIds.map((sectionId) => {
                 const c = cellOf(sectionId, sub.subjectId)
-                const teacher = teacherName(TEACHING[sectionId]?.[sub.subjectId])
+                const teacher = paperTeacher(sectionId, sub.subjectId, c.submission?.by)
                 const count = c.status === 'draft' || c.status === 'not_started' ? `${c.entered} of ${c.total} entered` : `${c.total} students`
                 return (
                   <td key={sectionId} className="p-0">
@@ -283,7 +312,7 @@ function Matrix({ exam, cellOf, onOpen }: { exam: Exam; cellOf: (sectionId: stri
                       <PaperPill status={c.status} />
                       <span className="text-xs leading-tight text-ink3">
                         <span className="tabular-nums">{count}</span>
-                        <span className="block truncate">{teacher}</span>
+                        {teacher.id && <span className="block truncate">{teacher.name}</span>}
                       </span>
                     </button>
                   </td>

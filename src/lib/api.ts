@@ -47,6 +47,7 @@ export type ApiErrorCode =
   | 'already_invited'
   | 'counter_closed'
   | 'paper_locked'
+  | 'marks_changed'
   | 'marks_invalid'
   | 'school_suspended'
   | 'payload_too_large'

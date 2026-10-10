@@ -1,13 +1,15 @@
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { CornerDownRight, FileSpreadsheet, Keyboard, Lock, Save, Send } from 'lucide-react'
+import { CornerDownRight, FileSpreadsheet, Keyboard, Lock, PencilLine, Save, Send, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatDayMonth, parseISODate } from '@/lib/format'
 import { useT } from '@/i18n'
 import {
   fullName,
   getExamPublishedOn,
+  getMarkModerations,
   getMarkSubmission,
   getMarks,
+  getPaperSentBack,
   getStaff,
   sectionLabel,
   subjectShort,
@@ -20,7 +22,7 @@ import {
 } from '@/mock'
 import { newIdempotencyKey } from '@/lib/api'
 import { isPaperLocked, useExamsActions } from '@/data/exams/actions'
-import { cachedExamsToday, cachedPaper } from '@/data/exams/read'
+import { cachedExamStaffName, cachedExamsToday, cachedPaper } from '@/data/exams/read'
 import { isApiSource } from '@/data/source'
 import { actionErrorMessage } from '@/data/people/actions'
 import { Avatar, DataTable, EmptyState, PageHeader, StatusPill, toast, type Column } from '@/components/app'
@@ -310,7 +312,8 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   ) : submission ? (
     <StatusPill variant="good">
       {submission.status === 'approved'
-        ? getStaff(submission.decidedBy ?? '')?.designation === 'Principal'
+        ? // A signed-in session says who approved (the exam cell or the principal); the mock reads the designation.
+          (submission.decidedByRole ? submission.decidedByRole === 'principal' : getStaff(submission.decidedBy ?? '')?.designation === 'Principal')
           ? t('pill.approvedPrincipal')
           : t('pill.moderatedCell')
         : t('pill.awaitingHod')}
@@ -357,7 +360,14 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   )
 
   // The school's day (the API's in a real session) for "Today, 1:10 PM".
-  const when = submission ? formatDateTime(submission.at, (isApiSource() ? cachedExamsToday() : null) || TODAY_ISO) : ''
+  const schoolToday = (isApiSource() ? cachedExamsToday() : null) || TODAY_ISO
+  const when = submission ? formatDateTime(submission.at, schoolToday) : ''
+  // A name from the people the screens know, or from the exams responses (who submitted, approved or sent back).
+  const nameOf = (id: string | undefined) => (id ? (getStaff(id)?.name ?? cachedExamStaffName(id)) : undefined)
+  // Prompt 26: what the exam cell or the principal last did with this paper: sent it back (with a reason), or changed
+  // marks on it after she submitted (each with its reason).
+  const sentBack = !submission && !published ? getPaperSentBack(exam.id, sectionId, subjectId) : undefined
+  const moderations = getMarkModerations(exam.id, sectionId, subjectId)
   const lockNote = published
     ? publishedOn
       ? t('lock.publishedOn', { date: formatDate(parseISODate(publishedOn)) })
@@ -365,13 +375,13 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
     : submission
       ? submission.status === 'approved'
         ? submission.by === submission.decidedBy
-          ? t('lock.moderatedBy', { name: getStaff(submission.by)?.name ?? t('lock.theExamCell'), when })
+          ? t('lock.moderatedBy', { name: nameOf(submission.by) ?? t('lock.theExamCell'), when })
           : t('lock.approvedBy', {
-              name: getStaff(submission.by)?.name ?? t('lock.theTeacher'),
+              name: nameOf(submission.by) ?? t('lock.theTeacher'),
               when,
-              approver: getStaff(submission.decidedBy ?? '')?.name ?? t('lock.thePrincipal'),
+              approver: nameOf(submission.decidedBy) ?? (submission.decidedByRole === 'admin' ? t('lock.theExamCell') : t('lock.thePrincipal')),
             })
-        : t('lock.submittedBy', { name: getStaff(submission.by)?.name ?? t('lock.theTeacher'), when })
+        : t('lock.submittedBy', { name: nameOf(submission.by) ?? t('lock.theTeacher'), when })
       : exam.status === 'moderation'
         ? t('lock.inModeration')
         : notOpen
@@ -532,6 +542,42 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
           <Lock className="size-4 shrink-0 text-ink3" aria-hidden />
           {lockNote}
         </p>
+      )}
+
+      {sentBack && (
+        <p className="mb-4 flex items-start gap-2 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2">
+          <Undo2 className="mt-0.5 size-4 shrink-0 text-ink3" aria-hidden />
+          <span>
+            {t('sentBack.note', { name: nameOf(sentBack.by) ?? t('lock.theExamCell'), when: sentBack.at ? formatDateTime(sentBack.at, schoolToday) : '' })}
+            {sentBack.reason && <span className="mt-0.5 block font-medium text-ink">{t('sentBack.reason', { reason: sentBack.reason })}</span>}
+          </span>
+        </p>
+      )}
+
+      {moderations.length > 0 && (
+        <section aria-label={t('moderated.title', { count: moderations.length })} className="mb-4 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2">
+          <p className="flex items-center gap-2 font-medium text-ink">
+            <PencilLine className="size-4 shrink-0 text-ink3" aria-hidden />
+            {t('moderated.title', { count: moderations.length })}
+          </p>
+          <ul className="mt-1.5 flex flex-col gap-1">
+            {moderations.map((m) => {
+              const student = roster.find((s) => s.id === m.studentId)
+              return (
+                <li key={m.id}>
+                  <span className="tabular-nums">
+                    {t('moderated.row', { roll: student?.rollNo ?? '—', name: student ? fullName(student) : '', from: m.from ?? t('moderated.noMark'), to: m.to })}
+                  </span>
+                  <span className="text-ink3">
+                    {' '}
+                    · {m.reason}
+                    {m.kind === 'correction' ? ` · ${t('moderated.afterPublishing')}` : ''}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
 
       {!locked && (

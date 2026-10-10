@@ -43,6 +43,13 @@ const hi: Translation<typeof en> = {
   'lock.theExamCell': 'परीक्षा विभाग',
   'lock.theTeacher': 'शिक्षक',
   'lock.thePrincipal': 'प्रधानाचार्य',
+  // Prompt 26: what the exam cell or the principal did with the paper: sent it back, or changed marks on it.
+  'sentBack.note': '{name} ने {when} वापस भेजा। ज़रूरी अंक बदलकर फिर से जमा करें।',
+  'sentBack.reason': 'कारण: {reason}',
+  'moderated.title': { one: 'परीक्षा विभाग ने इस पेपर में {count} अंक बदला', other: 'परीक्षा विभाग ने इस पेपर में {count} अंक बदले' },
+  'moderated.row': 'रोल {roll} · {name}: {from} → {to}',
+  'moderated.noMark': 'कोई अंक नहीं',
+  'moderated.afterPublishing': 'प्रकाशन के बाद सुधारा गया',
 
   'summary.aria': 'अंकों का सारांश',
   'summary.max': 'पूर्णांक',
