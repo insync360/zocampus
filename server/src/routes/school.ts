@@ -26,7 +26,7 @@ import { audit, auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
-import { permission } from '../http/permission'
+import { permission, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -80,8 +80,8 @@ export function schoolRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/school', permission('signed_in'), async (c) => {
-    const session = signedIn(c)
-    return c.json(statusOf(await withSchool(c.var.deps.db, session.schoolId, (scope) => loadSchool(scope))))
+    // The session's school, or a support view's (Prompt 33).
+    return c.json(statusOf(await withSchool(c.var.deps.db, schoolIdOf(c), (scope) => loadSchool(scope))))
   })
 
   r.put(

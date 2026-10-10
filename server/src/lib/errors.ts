@@ -14,11 +14,16 @@ export const ERROR_STATUS = {
   idempotency_key_required: 400,
   idempotency_key_invalid: 400,
   unauthorized: 401,
+  // A support view (Prompt 33) whose access was revoked, ran out of time or was ended.
+  support_ended: 401,
   // Sign-in (Prompt 5). Deliberately vague: none says whether a phone or account exists.
   invalid_credentials: 401,
   invalid_code: 401,
   totp_required: 401,
   forbidden: 403,
+  // A support view never changes anything, and reads only the routes on its allowlist (src/support/readable.ts).
+  support_read_only: 403,
+  support_not_allowed: 403,
   csrf_failed: 403,
   school_unavailable: 403,
   not_found: 404,

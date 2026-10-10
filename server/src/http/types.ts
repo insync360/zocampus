@@ -16,6 +16,7 @@ import type { Logger } from '../lib/logger'
 import type { ErrorReporter } from '../lib/sentry'
 import type { FileStore } from '../storage/files'
 import type { SchoolEnqueue } from '../jobs/enqueue'
+import type { SupportContext } from '../support/context'
 import type { ClaimRef, IdempotencyStore } from './idempotency'
 import type { RateLimitStore } from './rate-limit'
 
@@ -61,6 +62,13 @@ export interface AppVariables {
   userId?: string
   schoolId?: string
   session?: SessionRow
+  /**
+   * Set by authenticate() for a live support view (Prompt 33): a platform team member looking at one school,
+   * read-only. Never set together with `session`, `userId` or `schoolId`: a support view is nobody at the school.
+   */
+  support?: SupportContext
+  /** The request carried a support cookie that no longer stands (revoked, out of time, ended). */
+  supportEnded?: boolean
   /** A session still waiting for its authenticator code: only the TOTP routes accept it. */
   pendingSession?: SessionRow
   /** Set by authenticatePlatform() for a live platform-team session (/api/platform/*). */

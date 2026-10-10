@@ -87,6 +87,10 @@ export default {
   'notice.claimApproved': 'Your claim {number} of {amount} was approved',
   'notice.claimRejected': 'Your claim {number} of {amount} was not approved',
   'notice.claimPaid': 'Your claim {number} of {amount} was paid',
+  'notice.supportRequest': '{name} from School OS support asks to view your school',
+  'notice.supportBreakGlass': '{name} from School OS support opened read-only access to your school without waiting for approval',
+  'notice.ticketReply': 'School OS support replied to ticket {number}',
+  'notice.ticketResolved': 'Ticket {number} was marked resolved',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',

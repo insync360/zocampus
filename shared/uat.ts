@@ -62,6 +62,9 @@ export const MESSAGE_PURPOSES = [
   // Prompt 28: a staff leave request or claim, and its decision, pushed to the staff concerned.
   'staff_leave',
   'staff_claim',
+  // Prompt 33: support access asked for or opened (to the school's admins), and a ticket answered (to its raiser).
+  'support_access',
+  'support_ticket',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

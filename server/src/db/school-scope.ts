@@ -12,6 +12,7 @@ import type { Pool } from 'pg'
 import { createDatabase, type Database, type Transaction } from './pool'
 import type { SchoolRole } from '@shared/auth'
 import { isUuid } from '../lib/uuid'
+import { currentSupport } from '../support/context'
 
 declare const schoolTxBrand: unique symbol
 declare const platformTxBrand: unique symbol
@@ -66,11 +67,23 @@ export function withSchool<T>(
   if (actor && !isUuid(actor.userId)) {
     return Promise.reject(new SchoolScopeError('withSchool needs the actor as a user id (a UUID)'))
   }
+  // A support view (Prompt 33) reads one school, the grant's: any other school is refused here, whoever asked. And
+  // nobody acts for a person of the school from inside one.
+  const support = currentSupport()
+  if (support && support.schoolId !== schoolId) {
+    return Promise.reject(new SchoolScopeError('a support view is limited to the school of its grant'))
+  }
+  if (support && actor) {
+    return Promise.reject(new SchoolScopeError('a support view never acts as a person of the school'))
+  }
   return db.transaction(async (tx) => {
-    // Always all three, transaction-locally: an actor never carries over from an earlier transaction.
+    // Always all four, transaction-locally: an actor or a support view never carries over from an earlier
+    // transaction. app.support_grant marks a support view: the database then refuses every write to a school table
+    // and shows no row of the secret tables (migration 0031).
     await tx.execute(
       sql`SELECT set_config('app.school_id', ${schoolId}, true), set_config('app.actor_id', ${actor?.userId ?? ''}, true),
-                 set_config('app.actor_role', ${actor?.role ?? ''}, true)`,
+                 set_config('app.actor_role', ${actor?.role ?? ''}, true),
+                 set_config('app.support_grant', ${support?.grantId ?? ''}, true)`,
     )
     return fn({ schoolId, tx: tx as SchoolTx })
   })

@@ -18,7 +18,7 @@ import { AppError } from './lib/errors'
 import { corsForOrigins, handleError, notFound, requestContext, requestLog, securityHeaders } from './http/middleware'
 import { reviewedMiddleware } from './http/route-gates'
 import type { AppDeps, AppEnv } from './http/types'
-import { authenticate, csrfProtection } from './auth/middleware'
+import { authenticate, csrfProtection, supportViewGuard } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
 import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
@@ -71,6 +71,8 @@ import { settingsRoutes } from './routes/settings'
 import { createSchoolFactsCache, invalidateOnWrite } from './dashboards/cache'
 import { dashboardRoutes } from './routes/dashboards'
 import { setupRoutes } from './routes/setup'
+import { supportAccessRoutes, supportViewRoutes } from './routes/support-access'
+import { platformSupportRoutes } from './routes/platform-support'
 
 export type App = Hono<AppEnv>
 
@@ -129,6 +131,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   const v1 = new Hono<AppEnv>()
   const platform = new Hono<AppEnv>()
   v1.use('*', reviewedMiddleware('authenticate', authenticate()))
+  // Prompt 33: a support view never writes (403 support_read_only), before any route or its middleware runs.
+  v1.use('*', reviewedMiddleware('supportViewGuard', supportViewGuard()))
   // Prompt 7: a suspended school is read-only (423 school_suspended on writes; src/http/read-only.ts).
   v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
@@ -192,6 +196,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', hrLeaveRoutes())
   v1.route('/', hrHolidayRoutes())
   v1.route('/', hrClaimRoutes())
+  // Prompt 33: support access (the school's side: its admin grants, declines and revokes; a team member's view
+  // starts and ends).
+  v1.route('/auth/support', supportViewRoutes())
+  v1.route('/', supportAccessRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.
@@ -200,6 +208,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   platform.route('/', platformUatRoutes())
   // Prompt 31: usage, cost and margin per school.
   platform.route('/', platformUsageRoutes())
+  // Prompt 33: support access requests, break-glass and opening a support view.
+  platform.route('/', platformSupportRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })
