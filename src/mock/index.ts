@@ -958,6 +958,7 @@ export function getExamResult(examId: string, studentId: string): ExamResultView
     /** Only when every paper is marked. */
     rank: complete ? 1 + totals.filter((t) => t > total).length : undefined,
     rankOf: totals.length,
+    classSize: roster.length,
     classAvgTotal,
     classAvgPct: classAvgTotal != null && fullMax ? (classAvgTotal / fullMax) * 100 : null,
   }

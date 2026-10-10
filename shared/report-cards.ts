@@ -68,8 +68,13 @@ export interface StudentResult {
   grade: string | null
   /** Among classmates with marks in every paper; null when this student misses one. */
   rank: number | null
-  /** How many classmates are ranked. */
+  /**
+   * How many classmates are ranked: those with marks in every paper. Never the class size (a classmate absent from a
+   * paper is not ranked), which is `classSize`; a screen that prints "of N" says which it means.
+   */
   rankOf: number
+  /** The students of the class the exam was sat in. Absent on cards frozen before this was recorded. */
+  classSize?: number
   /** The sum of the subjects' class averages (when every paper has one), and it as a percentage. Staff only. */
   classAvgTotal?: number | null
   classAvgPct?: number | null
@@ -341,6 +346,7 @@ export function classResults(
       grade: pct == null ? null : gradeFor(scheme, pct),
       rank: complete ? rankOf(total, completeTotals) : null,
       rankOf: completeTotals.length,
+      classSize: studentIds.length,
       classAvgTotal,
       classAvgPct: classAvgTotal != null && fullMax ? (classAvgTotal * 100) / fullMax : null,
     })
@@ -386,6 +392,7 @@ export function resultFingerprint(result: StudentResult): string {
     result.totalMax,
     result.rank,
     result.rankOf,
+    // (classSize is not part of it: a card frozen before it was recorded is not "outdated" for lacking it.)
   ])
 }
 

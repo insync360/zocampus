@@ -732,7 +732,9 @@ describe('exams and report cards (Prompts 25 and 26)', () => {
       totalMax: 150,
       fullMax: 150,
       rank: 3,
+      // 24 of the 40 in 10-A sat every paper and are ranked; the card says both.
       rankOf: 24,
+      classSize: 40,
       attendance: { from: '2026-07-01', to: '2026-08-28', working: 50, attended: 46.5, pct: 93 },
       coScholastic: [
         { area: 'Work education', grade: 'A' },

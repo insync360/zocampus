@@ -119,6 +119,7 @@ const card = (over: Partial<ApiReportCard> = {}): ApiReportCard => ({
   grade: 'A2',
   rank: null,
   rankOf: 24,
+  classSize: 40,
   classAvgTotal: 33.5,
   classAvgPct: 67,
   school: { name: 'Aarambh Public School', address: 'Jayanagar, Bengaluru', board: 'CBSE', logoUrl: null, academicYear: '2026-27' },
@@ -267,7 +268,7 @@ describe('a parent’s results', () => {
       ['ex-mid', 'marks_entry'],
     ])
     const result = getExamResult('ex-ut1', 'stu-rahul')!
-    expect(result).toMatchObject({ total: 22, totalMax: 25, pct: 88, rank: undefined, rankOf: 24, classAvgTotal: null, classAvgPct: null })
+    expect(result).toMatchObject({ total: 22, totalMax: 25, pct: 88, rank: undefined, rankOf: 24, classSize: 40, classAvgTotal: null, classAvgPct: null })
     expect(result.exam).toMatchObject({ id: 'ex-ut1', name: 'Unit Test 1', status: 'published' })
     expect(result.rows).toEqual([
       { subjectId: 'sub-mat', maxMarks: 25, marks: 22, absent: false, classAvg: null, name: 'Mathematics', grade: 'A2' },
@@ -564,6 +565,9 @@ describe('the server’s result maths is the mock’s', () => {
           const ours = results.get(student.id)!
           const where = `${exam.id} ${student.id}`
           expect([ours.total, ours.totalMax, ours.rank ?? undefined, ours.rankOf], where).toEqual([mock.total, mock.totalMax, mock.rank, mock.rankOf])
+          // The number ranked is never the class size unless everyone sat every paper; both say the class is 40.
+          expect([ours.classSize, mock.classSize], where).toEqual([roster.length, roster.length])
+          expect(ours.rankOf, where).toBeLessThanOrEqual(roster.length)
           expect(ours.pct ?? -1, where).toBeCloseTo(mock.pct ?? -1, 9)
           expect(ours.classAvgTotal ?? -1, where).toBeCloseTo(mock.classAvgTotal ?? -1, 9)
           expect(ours.subjects.map((s) => [s.subjectId, s.marks, s.absent]), where).toEqual(mock.rows.map((r) => [r.subjectId, r.marks, r.absent]))

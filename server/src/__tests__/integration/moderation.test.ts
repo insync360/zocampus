@@ -1355,6 +1355,71 @@ describe('a class that changes after results are out', () => {
   })
 })
 
+describe('the rank’s "of N" and the published date', () => {
+  it('"of N" is the students ranked, and the card carries the class size beside it', async () => {
+    const e = await newExam()
+    // 1-A: roll 1 is absent from English, so one of the class of two is ranked.
+    await submitPaper(e, 'own', 'mat', [20, 15])
+    const eng = await (
+      await p.as('otherTeacher')
+    ).post(
+      `/api/v1/exam-papers/${e.paper('own', 'eng')}/submit`,
+      { rows: [mark(roster.own[0]!, null, true), mark(roster.own[1]!, 10)] },
+      key(),
+    )
+    expect(eng.status).toBe(200)
+    await submitPaper(e, 'other', 'mat', [20, 10])
+    await submitPaper(e, 'other', 'eng', [10, 20])
+    const admin = await p.as('admin')
+    expect(
+      (await admin.post(`/api/v1/exams/${e.exam.id}/approve-all`, { paperIds: e.exam.papers.map((x) => x.id) }, key()))
+        .status,
+    ).toBe(200)
+    expect((await publish(admin, e.exam.id)).status).toBe(200)
+    const cards = (
+      await admin.get<SectionReportCards>(`/api/v1/exams/${e.exam.id}/report-cards?sectionId=${p.sections.own}`)
+    ).body.cards
+    expect(cards.map((x) => [x.rank, x.rankOf, x.classSize])).toEqual([
+      [null, 1, 2],
+      [1, 1, 2],
+    ])
+    // The family's copy has both numbers too.
+    const mine = (await results(await p.asParent(), roster.own[0]!)).body.results.find((x) => x.exam.id === e.exam.id)!
+    expect(mine.card).toMatchObject({ rank: null, rankOf: 1, classSize: 2 })
+  })
+
+  it('the demo school’s results are published on the real day, not its fixed demo day', async () => {
+    const e = await approvedExam()
+    // School A as the demo school: its "today" for seeded data is 10 September 2026; the clock says 2 October.
+    await p.h.db.pool.query('UPDATE schools SET is_demo = true WHERE id = $1', [p.h.a.id])
+    try {
+      const r = await publish(await p.as('admin'), e.exam.id)
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+      expect(r.body.exam.publishedOn).toBe('2026-10-02')
+      const [row] = await q<{ on: string; issued: string }>(
+        `SELECT e.published_on::text AS on,
+                (SELECT to_char(min(c.issued_at) AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') FROM report_cards c
+                  WHERE c.exam_id = e.id) AS issued
+           FROM exams e WHERE e.id = $1`,
+        [e.exam.id],
+      )
+      expect(row).toEqual({ on: '2026-10-02', issued: '2026-10-02 10:00' })
+      const mine = (await results(await p.asParent(), roster.own[0]!)).body.results.find(
+        (x) => x.exam.id === e.exam.id,
+      )!
+      expect([mine.exam.publishedOn, mine.card.exam.publishedOn, mine.card.issuedAt]).toEqual([
+        '2026-10-02',
+        '2026-10-02',
+        '2026-10-02T10:00',
+      ])
+      const list = await (await p.as('admin')).get<ExamList>('/api/v1/exams')
+      expect(list.body.exams.find((x) => x.id === e.exam.id)!.publishedOn).toBe('2026-10-02')
+    } finally {
+      await p.h.db.pool.query('UPDATE schools SET is_demo = false WHERE id = $1', [p.h.a.id])
+    }
+  })
+})
+
 describe('school isolation', () => {
   it('school B never moderates, approves, publishes or reads school A’s results', async () => {
     const e = await newExam()

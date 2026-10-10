@@ -275,11 +275,13 @@ export function examModerationRoutes() {
       const { clock, jobs, db, messaging, log } = { ...c.var.deps, log: c.var.log }
       const { body, queued } = await mapGuardErrors(() =>
         withSchoolFor(c, async (scope) => {
-          const day = await schoolDay(scope, clock)
+          // Results go out on the real day, for the demo school too: its fixed day is for its seeded data, and
+          // "published on" is a fact about when a person pressed Publish (as a fee receipt carries the real date).
           const now = clock.now()
+          const today = clock.todayIST()
           const published = await publishExam(scope, id, {
-            today: day.today,
-            at: postedAtFor(day, now),
+            today,
+            at: now,
             by: ctx.actorId,
             notify: true,
             nowMs: now.getTime(),
@@ -293,7 +295,7 @@ export function examModerationRoutes() {
             { status: published.before, publishedOn: null },
             {
               status: 'published',
-              publishedOn: day.today,
+              publishedOn: today,
               papers: published.papers,
               reportCards: published.reportCards,
               notified: published.notified,

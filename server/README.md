@@ -1826,6 +1826,10 @@ averages, attendance; the frozen card; the analysis). Code: `src/exams/moderatio
   attendance from the start of the year to the publishing day (a half day counts 0.5); co-scholastic grades and the
   class teacher's remark (`report_card_notes`). A card's content never changes and a card is never deleted
   (trigger `report_cards_guard`).
+- **Rank "of N" and the published date.** `rankOf` is the number of students ranked (marks in every paper), not the
+  class size; the card also carries `classSize`, and the screens print both ("Rank 3 of 24 ranked · class of 40").
+  `published_on` and a card's `issued_at` are the real day and time (the server's clock in IST) for every school, the
+  demo included: its fixed day is for its seeded data, not for when someone presses Publish.
 - **A correction after publishing** is a moderation edit on a published paper (kind `correction`), made for the
   class the cards were issued to (a student who has left the section since still has a card to correct). The cards
   stay as issued (staff see `outdated: true` on a card whose result would differ now) until

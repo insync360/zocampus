@@ -120,7 +120,12 @@ export function MarksTab({ child }: { child: Student }) {
   const childOnTop = !lastPoint || lastPoint.classAvg == null || (lastPoint.child ?? 0) >= lastPoint.classAvg
   const trendWithClass = trend.some((p) => p.classAvg != null)
   const rankCell = result?.rank ? (
-    <span className="font-semibold text-ink">{t('marks.rank', { rank: result.rank, of: result.rankOf })}</span>
+    <span className="font-semibold text-ink">
+      {/* "of N" is the students ranked (marks in every paper), never passed off as the class size. */}
+      {result.classSize != null
+        ? t('marks.rankRanked', { rank: result.rank, of: result.rankOf, size: result.classSize })
+        : t('marks.rankOfRanked', { rank: result.rank, of: result.rankOf })}
+    </span>
   ) : (
     <span className="text-xs font-medium text-ink3">{absentPapers ? t('marks.rankUnavailableAbsent', { count: absentPapers }) : t('marks.rankUnavailable')}</span>
   )

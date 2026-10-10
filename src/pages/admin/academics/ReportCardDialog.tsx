@@ -307,7 +307,9 @@ export function ReportCardSheet({ card, exam, className }: { card: Card; exam: E
           Percentage <b className="text-ink tabular-nums">{result.pct != null ? `${round1(result.pct)}%` : '—'}</b>
         </span>
         <span>
-          Rank in class <b className="text-ink tabular-nums">{result.rank ? `${result.rank} of ${result.rankOf}` : '—'}</b>
+          Rank in class <b className="text-ink tabular-nums">{result.rank ? `${result.rank} of ${result.rankOf} ranked` : '—'}</b>
+          {/* The rank is among students with marks in every paper; the class may be larger. */}
+          {result.classSize != null && <span className="text-ink3"> · class of {result.classSize}; a student absent from a paper is not ranked</span>}
         </span>
         {marked < result.rows.length && <span className="text-ink3">{result.rows.length - marked} papers not marked yet; the percentage counts marked papers only</span>}
       </p>

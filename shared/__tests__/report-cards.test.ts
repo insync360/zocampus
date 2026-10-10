@@ -151,7 +151,8 @@ describe('rank', () => {
       f: [78, 70, 32], // 180
     })
     expect(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => r.get(id)!.rank)).toEqual([4, 2, 2, null, null, 1])
-    for (const id of ['a', 'd', 'e']) expect(r.get(id)!.rankOf).toBe(4)
+    // "of N" is the students ranked (4 with marks in every paper), on every card; the class is 6 and says so itself.
+    for (const id of ['a', 'd', 'e']) expect([r.get(id)!.rankOf, r.get(id)!.classSize]).toEqual([4, 6])
   })
 })
 

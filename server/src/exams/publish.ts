@@ -248,7 +248,8 @@ export async function reissueCards(
   // A reissue changes what the correction changed: the result. Everything else on the card stays as first issued.
   const cards = changed.map((card) => {
     const was = currentOf.get(card.studentId)!.data
-    const { subjects, total, totalMax, fullMax, pct, grade, rank, rankOf, classAvgTotal, classAvgPct } = card.data
+    const { subjects, total, totalMax, fullMax, pct, grade, rank, rankOf, classSize, classAvgTotal, classAvgPct } =
+      card.data
     return {
       ...card,
       data: {
@@ -261,6 +262,7 @@ export async function reissueCards(
         grade,
         rank,
         rankOf,
+        classSize,
         classAvgTotal,
         classAvgPct,
         // The grades above are by the scheme in force now; the card's scale footnote must be the same one.

@@ -32,7 +32,10 @@ export interface ExamResultView {
   pct: number | null
   /** Only when every paper is marked. */
   rank: number | undefined
+  /** How many classmates are ranked (those with marks in every paper): not the class size. */
   rankOf: number
+  /** The students of the class, when the result carries it. */
+  classSize?: number
   classAvgTotal: number | null
   classAvgPct: number | null
 }
@@ -110,6 +113,7 @@ export function resultViewOf(card: ApiReportCard, exam: Exam): ExamResultView {
     pct: card.pct,
     rank: card.rank ?? undefined,
     rankOf: card.rankOf,
+    ...(card.classSize != null ? { classSize: card.classSize } : {}),
     classAvgTotal: card.classAvgTotal ?? null,
     classAvgPct: card.classAvgPct ?? null,
   }

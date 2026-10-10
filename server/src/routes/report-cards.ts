@@ -40,7 +40,7 @@ import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { JobQueueNotRunningError } from '../jobs/enqueue'
 import { AppError } from '../lib/errors'
-import { learningRefs, postedAtFor, schoolDay } from '../learning/common'
+import { learningRefs, schoolDay } from '../learning/common'
 import { buildCards, sectionCards, studentCards, withOutdated } from '../exams/cards'
 import { pushResults, reissueCards } from '../exams/publish'
 import { currentYear, findExam, gradingSchemeOf, lockExam } from '../exams/read'
@@ -223,11 +223,11 @@ export function reportCardRoutes() {
       const ctx = auditContextOf(c)
       const { clock, jobs, db, messaging } = c.var.deps
       const { body, queued } = await withSchoolFor(c, async (scope) => {
-        const day = await schoolDay(scope, clock)
+        // Issued on the real day and time, for the demo school too (as publishing is).
         const now = clock.now()
         const done = await reissueCards(scope, id, studentIds, reason, {
-          today: day.today,
-          at: postedAtFor(day, now),
+          today: clock.todayIST(),
+          at: now,
           by: ctx.actorId,
           nowMs: now.getTime(),
         })

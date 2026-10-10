@@ -69,6 +69,10 @@ const hi: Translation<typeof en> = {
   'marks.classAverage': 'कक्षा औसत',
   'marks.compared': 'कक्षा से तुलना',
   'marks.rank': '{of} में से रैंक {rank}',
+  // Prompt 26: the rank is among the students ranked (marks in every paper); the class size is said beside it, so
+  // nobody reads the number ranked as the size of the class.
+  'marks.rankRanked': 'रैंक {rank} · रैंक पाने वाले {of} विद्यार्थी · कक्षा में {size}',
+  'marks.rankOfRanked': 'रैंक {rank} · रैंक पाने वाले {of} विद्यार्थी',
   'marks.rankUnavailable': 'रैंक उपलब्ध नहीं',
   'marks.rankUnavailableAbsent': {
     one: 'रैंक उपलब्ध नहीं · {count} पेपर में अनुपस्थित',
