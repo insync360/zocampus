@@ -15,6 +15,7 @@ import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import { rupeesOfPaise, MAX_AMOUNT_PAISE } from '@shared/fee-ledger'
 import {
   HELD_KINDS,
+  POSTABLE_KINDS,
   type ApiGatewayMismatch,
   type ApiReconciliation,
   type ApiReconciliationRun,
@@ -45,7 +46,7 @@ import type { MessageGateway } from '../messaging'
 import { activeAccount, credentialsOf } from './accounts'
 import { GatewayError, type GatewayPayment, type GatewaySettlement } from './gateway'
 import type { Payments } from './index'
-import { paymentModeFor } from './mode'
+import { paymentModeFor, type ModePolicy } from './mode'
 import { pushFeeNotifications, queueFeePush } from './notify'
 import { bookingDay, noteMismatch, notifyFamily, postOnline, recordCaptured } from './record'
 
@@ -93,7 +94,8 @@ export async function reconcileSchool(
 ): Promise<ApiReconciliationRun | null> {
   const { db, clock } = deps
   const now = clock.now()
-  const active = await withSchool(db, schoolId, (scope) => activeAccount(scope))
+  const forceTest = deps.payments.forceTestMode
+  const active = await withSchool(db, schoolId, (scope) => activeAccount(scope, { forceTest }))
   if (!active) return null
   const account = active.row
   const window = { from: new Date(now.getTime() - RECONCILE_LOOKBACK_MS), to: now }
@@ -153,18 +155,28 @@ export async function reconcileSchool(
   const mine = listed.filter((p) => p.orderId && ours.has(p.orderId))
   counts.gatewayPayments = mine.length
 
+  let unrecorded = 0
   // 1. Captured at the gateway, never reported to us: recorded (or held) now. One transaction per payment.
   for (const payment of mine) {
     // Captured only: one the gateway has since refunded in full was never the school's money.
     if (payment.status !== 'captured') continue
-    const { result, push } = await withSchool(db, schoolId, async (scope) => {
-      const result = await recordCaptured(scope, account, payment, { source: 'reconciliation', now })
-      const ids = result.outcome === 'recorded' || result.outcome === 'held' ? result.notifications : []
-      return { result, push: { ids, how: await queueFeePush(scope, deps.enqueue, ids) } }
-    })
-    if (result.outcome === 'recorded') counts.recovered++
-    if (result.outcome === 'held') counts.held++
-    if (push.how === 'inline') await pushFeeNotifications(deps, schoolId, push.ids)
+    try {
+      const { result, push } = await withSchool(db, schoolId, async (scope) => {
+        const result = await recordCaptured(scope, account, payment, { source: 'reconciliation', now, forceTest })
+        const ids = result.outcome === 'recorded' || result.outcome === 'held' ? result.notifications : []
+        return { result, push: { ids, how: await queueFeePush(scope, deps.enqueue, ids) } }
+      })
+      if (result.outcome === 'recorded') counts.recovered++
+      if (result.outcome === 'held') counts.held++
+      if (push.how === 'inline') await pushFeeNotifications(deps, schoolId, push.ids)
+    } catch (error) {
+      // One payment that can't be recorded never stops the others, the comparison below or the run's own row.
+      unrecorded++
+      deps.log.error(
+        { err: error, school_id: schoolId, payment: payment.id },
+        'reconciliation: a payment could not be recorded',
+      )
+    }
   }
 
   // 2. What we hold against what the gateway says, the settlements, and the run itself.
@@ -315,7 +327,9 @@ export async function reconcileSchool(
         .onConflictDoNothing()
     }
   })
-  return finish('ok', null)
+  return unrecorded
+    ? finish('failed', `${unrecorded} captured payment(s) could not be recorded. They will be tried again.`)
+    : finish('ok', null)
 }
 
 /** The nightly job: every school that takes online payments now (gateway_schools(): ids only). */
@@ -416,22 +430,22 @@ async function mismatchRows({ tx }: SchoolScope, where: ReturnType<typeof sql>):
 }
 
 /** Whether the school takes online payments now, with which gateway and in which mode. */
-export async function onlineConfig(scope: SchoolScope): Promise<OnlinePayConfig> {
-  const active = await activeAccount(scope)
+export async function onlineConfig(scope: SchoolScope, policy: ModePolicy = {}): Promise<OnlinePayConfig> {
+  const active = await activeAccount(scope, policy)
   return active
     ? { enabled: true, provider: active.row.provider, mode: active.mode }
-    : { enabled: false, provider: null, mode: await paymentModeFor(scope) }
+    : { enabled: false, provider: null, mode: await paymentModeFor(scope, policy) }
 }
 
 /** The Day-end tab's "Online payments" card: open mismatches first, then resolved ones, and the latest runs. */
-export async function readReconciliation(scope: SchoolScope): Promise<ApiReconciliation> {
+export async function readReconciliation(scope: SchoolScope, policy: ModePolicy = {}): Promise<ApiReconciliation> {
   const runs = await scope.tx
     .select()
     .from(gatewayReconciliationRuns)
     .orderBy(desc(gatewayReconciliationRuns.ranAt), desc(gatewayReconciliationRuns.id))
     .limit(10)
   return {
-    config: await onlineConfig(scope),
+    config: await onlineConfig(scope, policy),
     mismatches: await mismatchRows(scope, sql`true`),
     runs: runs.map(toApiRun),
   }
@@ -477,6 +491,12 @@ export async function resolveMismatch(
   if (input.action === 'post') {
     if (payment.status !== 'held' || !HELD_KINDS.includes(mismatch.kind)) {
       throw new AppError('bad_request', 'Only a held payment can be posted to the account.')
+    }
+    if (!POSTABLE_KINDS.includes(mismatch.kind) || payment.holdReason === 'mode_mismatch') {
+      throw new AppError(
+        'bad_request',
+        'This payment can’t be posted: it wasn’t made in rupees, or it was made in another mode than the school is in. Dismiss it with a note.',
+      )
     }
     if (payment.currency !== 'INR') {
       throw new AppError('bad_request', 'A payment that isn’t in rupees can’t be posted. Refund it at the gateway.')

@@ -46,7 +46,7 @@ export const gatewayOrders = pgTable('gateway_orders', {
 })
 
 export const GATEWAY_PAYMENT_STATUSES = ['recorded', 'held'] as const
-export const HOLD_REASONS = ['amount_mismatch', 'currency_mismatch', 'order_already_paid'] as const
+export const HOLD_REASONS = ['amount_mismatch', 'currency_mismatch', 'order_already_paid', 'mode_mismatch'] as const
 export type HoldReason = (typeof HOLD_REASONS)[number]
 export const PAYMENT_SOURCES = ['webhook', 'reconciliation'] as const
 export type PaymentSource = (typeof PAYMENT_SOURCES)[number]

@@ -148,6 +148,10 @@ export interface GatewayOfficeActions {
   testGateway: (mode: GatewayMode) => Promise<ApiGatewayTest>
 }
 
+/** How often, and how far apart, the browser's return is told to the server before giving up. */
+export const RETURN_ATTEMPTS = 3
+export const RETURN_RETRY_MS = 800
+
 class OnlineUnavailableError extends Error {
   override name = 'OnlineUnavailableError'
 }
@@ -202,8 +206,19 @@ export function apiOnlinePayActions(api: FeesApi = feesApi, client: QueryClient 
       return api.createOrder({ studentId: apiId, amountPaise: toPaise(amountRupees) }, idempotencyKey)
     },
     checkOrder: async (orderId) => settle(await api.order(orderId)),
-    returnFromCheckout: async (orderId, providerPaymentId, signature) =>
-      settle(await api.orderReturn(orderId, { providerPaymentId, signature })),
+    // Telling the server twice is harmless, and not telling it lets a failed first attempt read as the order's end:
+    // a call that got no answer (offline, 5xx, 429) is tried again, a moment apart.
+    returnFromCheckout: async (orderId, providerPaymentId, signature) => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await settle(await api.orderReturn(orderId, { providerPaymentId, signature }))
+        } catch (error) {
+          const final = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429
+          if (final || attempt >= RETURN_ATTEMPTS) throw error
+          await new Promise((resolve) => setTimeout(resolve, RETURN_RETRY_MS * attempt))
+        }
+      }
+    },
     refreshAccount: (studentId) => client.invalidateQueries({ queryKey: counterKeys.account(studentId) }),
   }
 }

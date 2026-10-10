@@ -44,11 +44,18 @@ interface PayFeesDialogProps {
    * processing step and waits for the server's word on it.
    */
   resumeOrderId?: string
+  /** The parent came back with the gateway's signed hand-back (a payment was attempted and, the gateway says, made). */
+  resumeReturned?: boolean
 }
 
 /** How often the dialog asks the server about an order, and when it stops asking the parent to wait. */
 const POLL_MS = 2000
 const SLOW_AFTER_MS = 60_000
+/**
+ * After the gateway's checkout said a payment was made, an order that still reads `failed` is an earlier attempt's
+ * failure (the confirmation of the one that worked is on its way): it isn't believed until this long has passed.
+ */
+const FAILED_GRACE_MS = 45_000
 
 /** A refusal that won't change by asking again (the order isn't this parent's, or doesn't exist). */
 const isFinalRefusal = (error: unknown) =>
@@ -65,7 +72,7 @@ const isFinalRefusal = (error: unknown) =>
  * two seconds → the receipt. Success is only ever the server's `paid` (the gateway's signed webhook, or reconciliation):
  * what the browser brings back from the checkout is passed on and proves nothing here.
  */
-export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resumeOrderId }: PayFeesDialogProps) {
+export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resumeOrderId, resumeReturned }: PayFeesDialogProps) {
   const t = useT('parentCore')
   const c = useT('common')
   const navigate = useNavigate()
@@ -87,6 +94,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
   const [orderId, setOrderId] = useState<string>()
   const [wait, setWait] = useState<'polling' | 'slow' | 'held'>('polling')
   const [paidOrder, setPaidOrder] = useState<ApiOnlineOrder>()
+  /** When the gateway's checkout handed the browser a payment for this order (never proof; see FAILED_GRACE_MS). */
+  const returnedAt = useRef<number | undefined>(undefined)
 
   const account = getFeeAccount(student.id)
   const due = account?.due ?? 0
@@ -113,7 +122,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
     setOrderId(resuming ? resumeOrderId : undefined)
     setWait('polling')
     setPaidOrder(undefined)
-  }, [open, defaultAmount, api, resumeOrderId])
+    returnedAt.current = resuming && resumeReturned ? Date.now() : undefined
+  }, [open, defaultAmount, api, resumeOrderId, resumeReturned])
 
   /** Back to the amount after an order that didn't end in a payment: the next attempt is a new order. */
   function backToAmount() {
@@ -121,6 +131,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
     setGatewayOpen(false)
     setStarting(false)
     setOrderId(undefined)
+    returnedAt.current = undefined
     setWait('polling')
     setTouched(false)
     setAmountText((text) => (Number(text) > 0 ? text : dueNow.current > 0 ? String(dueNow.current) : ''))
@@ -155,12 +166,13 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
         setStep(2)
         return
       }
-      if (order?.status === 'failed') {
+      const believed = returnedAt.current === undefined || Date.now() - returnedAt.current >= FAILED_GRACE_MS
+      if (order?.status === 'failed' && believed) {
         toast.error(translate('parentCore', 'pay.failed'), { description: translate('parentCore', 'pay.failedNotCharged') })
         toAmount.current()
         return
       }
-      if (order?.status === 'expired') {
+      if (order?.status === 'expired' && believed) {
         toast.info(translate('parentCore', 'pay.expired'))
         toAmount.current()
         return
@@ -210,35 +222,60 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
       }
       const { order, checkout } = await online.startOnlinePayment(student.id, amount, key.current)
       if (checkout.provider === 'simulated') {
+        // Only ever the simulated gateway's own page in this app.
+        if (!checkout.url.startsWith('/sim-gateway/pay?')) throw new Error('Unexpected checkout address.')
         // The simulated gateway has its own page, as a bank's does; it sends the browser back here with the order.
         const back = `/parent/fees?order=${order.id}&child=${order.studentId}`
         window.location.assign(`${checkout.url}&return=${encodeURIComponent(back)}`)
         return
       }
       setOrderId(order.id)
-      setGatewayOpen(true)
       try {
         await openRazorpayCheckout(checkout, {
+          // The dialog steps aside only once the gateway's checkout is on screen.
+          onOpen: () => setGatewayOpen(true),
           onReturn: (providerPaymentId, signature) => {
-            // Tell the server the browser is back, then wait for the server's own word on the order.
-            void online
-              .returnFromCheckout(order.id, providerPaymentId, signature)
-              .catch(() => undefined)
-              .finally(() => {
-                setGatewayOpen(false)
-                setStarting(false)
-                setWait('polling')
-                setStep(1)
-              })
+            // The checkout says a payment was made: wait for the server's own word at once, and tell the server the
+            // browser is back meanwhile (retried; a failure to tell it changes nothing about the payment).
+            returnedAt.current = Date.now()
+            setGatewayOpen(false)
+            setStarting(false)
+            setWait('polling')
+            setStep(1)
+            void online.returnFromCheckout(order.id, providerPaymentId, signature).catch(() => undefined)
           },
-          onDismiss: () => toAmount.current(),
+          onDismiss: () => {
+            // Closed without the checkout reporting a payment. One may still have been made (a UPI request approved
+            // on the phone after closing): ask the server once before offering to pay again.
+            setGatewayOpen(false)
+            void online
+              .checkOrder(order.id)
+              .then((latest) => {
+                if (latest.status === 'paid') {
+                  setPaidOrder(latest)
+                  setStarting(false)
+                  setStep(2)
+                } else if (latest.status === 'held' || latest.status === 'processing') {
+                  setStarting(false)
+                  setWait(latest.status === 'held' ? 'held' : 'polling')
+                  setStep(1)
+                } else toAmount.current()
+              })
+              .catch(() => toAmount.current())
+              .finally(() => void online.refreshAccount(student.id))
+          },
         })
       } catch {
         toast.error(translate('parentCore', 'pay.failed'), { description: translate('parentCore', 'pay.gatewayLoadFailed') })
         toAmount.current()
       }
     } catch (failure) {
-      toast.error(translate('parentCore', 'pay.failed'), { description: actionErrorMessage(failure) })
+      // An earlier payment is still on its way: said in the parent's language, and the account read again.
+      const pending = failure instanceof ApiError && failure.code === 'payment_pending'
+      if (pending) void online.refreshAccount(student.id)
+      toast.error(translate('parentCore', pending ? 'pay.title.processing' : 'pay.failed'), {
+        description: pending ? translate('parentCore', 'pay.pending') : actionErrorMessage(failure),
+      })
       setStarting(false)
     }
   }
@@ -257,7 +294,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
   }
 
   // The processing step can't be dismissed while it is asking the parent to wait.
-  const canDismiss = step !== 1 || (api && wait !== 'polling')
+  // Nor while the order is being made: the gateway's page would open over a closed dialog.
+  const canDismiss = !starting && (step !== 1 || (api && wait !== 'polling'))
   // API sessions: the receipt as the server issued it (in the cache once the order is paid).
   const receiptId = api ? (paidOrder?.receiptId ?? undefined) : undefined
   const receipt: Payment | undefined = api ? (receiptId ? getPaymentById(receiptId) : undefined) : payment
@@ -286,7 +324,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
       footer={
         step === 0 ? (
           <>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" disabled={starting} onClick={() => onOpenChange(false)}>
               {c('cancel')}
             </Button>
             <Button className="bg-fin text-white hover:bg-fin/90" onClick={submit} disabled={starting}>

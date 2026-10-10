@@ -26,7 +26,7 @@ import type { SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import type { GatewayCredentials } from './gateway'
-import { paymentModeFor } from './mode'
+import { paymentModeFor, type ModePolicy } from './mode'
 
 export type GatewayAccountRow = typeof gatewayAccounts.$inferSelect
 
@@ -75,8 +75,11 @@ export async function accountById({ tx }: SchoolScope, id: string): Promise<Gate
  * The account the school takes payments on now: the one of the mode the database says the school is in, when it is
  * switched on. Null: the school doesn't take online payments now.
  */
-export async function activeAccount(scope: SchoolScope): Promise<{ mode: PaymentMode; row: GatewayAccountRow } | null> {
-  const mode = await paymentModeFor(scope)
+export async function activeAccount(
+  scope: SchoolScope,
+  policy: ModePolicy = {},
+): Promise<{ mode: PaymentMode; row: GatewayAccountRow } | null> {
+  const mode = await paymentModeFor(scope, policy)
   const row = await accountOfMode(scope, mode)
   return row?.enabled ? { mode, row } : null
 }
@@ -119,6 +122,8 @@ export interface SaveAccountInput {
   providers: readonly GatewayProvider[]
   secrets: AuthSecrets
   actor: { userId: string | null; name: string }
+  /** Staging: no live account can be connected (payments-config.ts). */
+  forceTest?: boolean
 }
 
 /**
@@ -138,6 +143,12 @@ export async function saveAccount(
       body.provider === 'simulated'
         ? 'The simulated gateway is not available here.'
         : 'Razorpay can be connected on staging and production only; this environment uses the simulated gateway.',
+    )
+  }
+  if (input.forceTest && mode === 'live') {
+    throw new AppError(
+      'bad_request',
+      'This is the staging environment: it takes no real money, so no live account can be connected here.',
     )
   }
   if (body.provider === 'simulated' && mode !== 'test') {
@@ -170,9 +181,9 @@ export async function saveAccount(
     webhookSecret = body.webhookSecret?.trim() || undefined
     const sameKey = before?.provider === 'razorpay' && before.keyId === keyId
     // A different key's secret is a different secret: never keep the old one beside a new key id.
+    // A different key's secrets are different secrets: never keep the old ones beside a new key id.
     if (!sameKey && !keySecret) throw new AppError('bad_request', 'Enter the key secret.')
-    if (before?.provider !== 'razorpay' && !webhookSecret)
-      throw new AppError('bad_request', 'Enter the webhook secret.')
+    if (!sameKey && !webhookSecret) throw new AppError('bad_request', 'Enter the webhook secret.')
   }
   const secretsChanged = Boolean(keySecret || webhookSecret)
   const sealed = {

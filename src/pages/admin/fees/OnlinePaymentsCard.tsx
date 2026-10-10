@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { GATEWAY_LIMITS, MISMATCH_LABEL, type ApiGatewayMismatch, type GatewayProvider } from '@shared/fee-online'
+import { GATEWAY_LIMITS, MISMATCH_LABEL, POSTABLE_KINDS, type ApiGatewayMismatch, type GatewayProvider } from '@shared/fee-online'
 import { formatDateTime, formatINR } from '@/lib/format'
 import { newIdempotencyKey } from '@/lib/api'
 import { useCan } from '@/lib/permissions'
@@ -181,7 +181,7 @@ export function OnlinePaymentsCard() {
               </p>
               {canResolve && (
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {m.held && m.kind !== 'currency_mismatch' && (
+                  {m.held && POSTABLE_KINDS.includes(m.kind) && (
                     <Button size="sm" onClick={() => start(m, 'post')}>
                       Post to account
                     </Button>

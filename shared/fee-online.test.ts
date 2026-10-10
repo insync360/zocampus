@@ -9,6 +9,7 @@ import {
   MISMATCH_LABEL,
   modeOfGatewayMethod,
   orderIsOpen,
+  POSTABLE_KINDS,
   ORDER_OPEN_MINUTES,
 } from './fee-online'
 
@@ -54,7 +55,9 @@ describe('orders', () => {
 describe('mismatches', () => {
   it('every kind has a label, and the held kinds are the ones a payment is kept off the account for', () => {
     for (const kind of MISMATCH_KINDS) expect(MISMATCH_LABEL[kind].length).toBeGreaterThan(5)
-    expect(HELD_KINDS).toEqual(['amount_mismatch', 'currency_mismatch', 'order_already_paid'])
+    expect(HELD_KINDS).toEqual(['amount_mismatch', 'currency_mismatch', 'order_already_paid', 'mode_mismatch'])
+    // Never postable: money that isn't rupees, or that never moved.
+    expect(POSTABLE_KINDS).toEqual(['amount_mismatch', 'order_already_paid'])
   })
 })
 

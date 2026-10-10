@@ -390,7 +390,7 @@ describe('which gateways an environment may wire', () => {
 
   it('development and tests: the simulated gateway only; Razorpay is never wired', () => {
     for (const nodeEnv of ['development', 'test'] as const) {
-      expect(toPaymentsConfig({}, nodeEnv)).toEqual({ simulated: true, razorpay: false })
+      expect(toPaymentsConfig({}, nodeEnv)).toEqual({ simulated: true, razorpay: false, forceTest: false })
       const payments = createPayments(
         { nodeEnv, payments: toPaymentsConfig({}, nodeEnv) },
         undefined as unknown as Database,
@@ -402,13 +402,17 @@ describe('which gateways an environment may wire', () => {
   })
 
   it('production refuses the simulated gateway: not wired, and the switch for it stops the server', () => {
-    expect(toPaymentsConfig({ APP_ENV: 'production' }, 'production')).toEqual({ simulated: false, razorpay: true })
+    expect(toPaymentsConfig({ APP_ENV: 'production' }, 'production')).toEqual({
+      simulated: false,
+      razorpay: true,
+      forceTest: false,
+    })
     // Even asked for, production's config never says yes.
     expect(toPaymentsConfig({ APP_ENV: 'production', PAYMENT_SIMULATED_GATEWAY: 'true' }, 'production').simulated).toBe(
       false,
     )
     const config = loadConfig({ ...production, APP_ENV: 'production' })
-    expect(config.payments).toEqual({ simulated: false, razorpay: true })
+    expect(config.payments).toEqual({ simulated: false, razorpay: true, forceTest: false })
     const payments = createPayments(config, undefined as unknown as Database, {
       fetch: (async () => new Response('{}')) as typeof fetch,
     })
@@ -421,14 +425,19 @@ describe('which gateways an environment may wire', () => {
   })
 
   it('staging may switch the simulated gateway on (for the demo school); it is off unless asked for', () => {
-    expect(loadConfig({ ...production, APP_ENV: 'staging' }).payments).toEqual({ simulated: false, razorpay: true })
+    expect(loadConfig({ ...production, APP_ENV: 'staging' }).payments).toEqual({
+      simulated: false,
+      razorpay: true,
+      forceTest: true,
+    })
     expect(loadConfig({ ...production, APP_ENV: 'staging', PAYMENT_SIMULATED_GATEWAY: 'true' }).payments).toEqual({
       simulated: true,
       razorpay: true,
+      forceTest: true,
     })
     // A development config handed to a production process still wires no simulated gateway by itself.
     const sneaky = createPayments(
-      { nodeEnv: 'production', payments: { simulated: false, razorpay: true } },
+      { nodeEnv: 'production', payments: { simulated: false, razorpay: true, forceTest: false } },
       undefined as unknown as Database,
     )
     expect(sneaky.isWired('simulated')).toBe(false)

@@ -12,7 +12,13 @@
 // "paid" only when the gateway itself confirms the payment.
 import { and, eq, sql } from 'drizzle-orm'
 import { rupeesOfPaise } from '@shared/fee-ledger'
-import { MIN_ONLINE_PAISE, orderIsOpen, type ApiOnlineOrder, type OnlineOrderStatus } from '@shared/fee-online'
+import {
+  MIN_ONLINE_PAISE,
+  ORDER_OPEN_MINUTES,
+  orderIsOpen,
+  type ApiOnlineOrder,
+  type OnlineOrderStatus,
+} from '@shared/fee-online'
 import { feeAccounts } from '../db/fees-schema'
 import { gatewayEvents, gatewayOrders } from '../db/payments-schema'
 import type { SchoolScope } from '../db/school-scope'
@@ -47,10 +53,17 @@ export async function orderOfKey({ tx }: SchoolScope, key: string): Promise<type
  */
 export async function prepareOrder(
   scope: SchoolScope,
-  input: { studentId: string; amountPaise: number; payerPhone: string | null; today: string; now: Date },
+  input: {
+    studentId: string
+    amountPaise: number
+    payerPhone: string | null
+    today: string
+    now: Date
+    forceTest?: boolean
+  },
 ): Promise<PreparedOrder> {
   const { tx } = scope
-  const active = await activeAccount(scope)
+  const active = await activeAccount(scope, { forceTest: input.forceTest })
   if (!active) {
     throw new AppError('conflict', 'The school doesn’t take online payments right now. Please pay at the fee counter.')
   }
@@ -65,6 +78,29 @@ export async function prepareOrder(
   const duePaise = reading.instalments.reduce((sum, i) => sum + i.remainingPaise, 0)
   if (duePaise <= 0) throw new AppError('bad_request', 'Nothing is due on this account.')
   if (input.amountPaise < MIN_ONLINE_PAISE) throw new AppError('bad_request', 'The least you can pay online is ₹1.')
+  // A payment the parent came back from and the gateway hasn't confirmed yet: taking another now is how a family pays
+  // twice. It clears when the gateway confirms or fails it, or the order's half hour runs out.
+  const { rows: pending } = await tx.execute<{ amount_paise: string }>(sql`
+    SELECT o.amount_paise
+      FROM gateway_orders o
+     WHERE o.account_id = ${account.id}
+       AND o.created_at > ${new Date(input.now.getTime() - ORDER_OPEN_MINUTES * 60_000).toISOString()}::timestamptz
+       AND NOT EXISTS (SELECT 1 FROM gateway_payments gp WHERE gp.order_id = o.id)
+       AND EXISTS (
+         SELECT 1 FROM gateway_events r
+          WHERE r.gateway_account_id = o.gateway_account_id AND r.provider_order_id = o.provider_order_id
+            AND r.source = 'return'
+            AND NOT EXISTS (
+              SELECT 1 FROM gateway_events f
+               WHERE f.gateway_account_id = o.gateway_account_id AND f.provider_order_id = o.provider_order_id
+                 AND f.outcome = 'failed' AND f.received_at >= r.received_at))
+     LIMIT 1`)
+  if (pending[0]) {
+    throw new AppError(
+      'payment_pending',
+      `A payment of ${rupeesOfPaise(Number(pending[0].amount_paise))} is still being confirmed by the bank. Please wait for it before paying again: nothing is lost, and the receipt will appear here.`,
+    )
+  }
   if (input.amountPaise > duePaise) {
     throw new AppError('bad_request', `You can pay up to ${rupeesOfPaise(duePaise)}, which is what is due.`)
   }
@@ -93,12 +129,12 @@ export async function prepareOrder(
 export async function saveOrder(
   scope: SchoolScope,
   prepared: PreparedOrder,
-  input: { providerOrderId: string; createdBy: string; idempotencyKey: string | null; now: Date },
+  input: { providerOrderId: string; createdBy: string; idempotencyKey: string | null; now: Date; forceTest?: boolean },
 ): Promise<ApiOnlineOrder> {
   const { tx, schoolId } = scope
   // The account the order was prepared on must still be the one the school uses (it wasn't switched off or replaced
   // while the gateway was being called).
-  const active = await activeAccount(scope)
+  const active = await activeAccount(scope, { forceTest: input.forceTest })
   if (!active || active.row.id !== prepared.gateway.id || active.row.keyId !== prepared.gateway.keyId) {
     throw new AppError('conflict', 'The school’s payment gateway changed just now. Please try again.')
   }

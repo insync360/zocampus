@@ -32,7 +32,7 @@ describe('loadConfig', () => {
       },
       push: { delivery: 'log', vapid: undefined },
       messaging: { sms: undefined, whatsapp: undefined, email: undefined, outboundAllowlist: undefined },
-      payments: { simulated: true, razorpay: false },
+      payments: { simulated: true, razorpay: false, forceTest: false },
       files: { kind: 'local', dir: undefined },
       warnings: [],
     })

@@ -20,6 +20,8 @@ export interface Payments {
   /** The adapter of a wired provider (503 for one that isn't: a row left from another environment). */
   adapterOf(provider: GatewayProvider): GatewayAdapter
   isWired(provider: string): provider is GatewayProvider
+  /** Staging: every school is in test mode and no live account can be connected (payments-config.ts). */
+  forceTestMode: boolean
   /**
    * The simulated gateway only: how it reaches our own webhook endpoint. createApp sets it to the app's own fetch, so
    * its webhooks go through the real route (rate limit, signature check and all). Unset: nothing is delivered.
@@ -52,6 +54,7 @@ export function createPayments(
       return adapter
     },
     isWired: (provider): provider is GatewayProvider => adapters.has(provider as GatewayProvider),
+    forceTestMode: config.payments.forceTest,
     simWebhookDelayMs: config.nodeEnv === 'test' ? 0 : 1500,
   }
 }

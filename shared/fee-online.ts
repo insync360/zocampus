@@ -11,8 +11,9 @@
 //     signature checks out, or the reconciliation job asking the gateway with the school's key. The browser coming
 //     back saying "success" is noted and proves nothing.
 //   - Once per gateway payment id, under the fee account's lock, whatever reports it and however often.
-//   - A captured amount or currency that doesn't match the order, or a second payment on an order already paid, is
-//     held for the office (a mismatch), never posted automatically.
+//   - A captured amount or currency that doesn't match the order, a second payment on an order already paid, or a
+//     payment on an order made in another mode (a test order paid after the school went live: no money moved) is held
+//     for the office (a mismatch), never posted automatically.
 //   - Money that arrives after the dues were paid some other way (at the counter, say) is recorded and held on the
 //     account as credit ("Advance (credit)" on the receipt), as the counter does with an excess payment.
 //
@@ -118,6 +119,7 @@ export const MISMATCH_KINDS = [
   'amount_mismatch',
   'currency_mismatch',
   'order_already_paid',
+  'mode_mismatch',
   'missing_at_gateway',
   'refunded_at_gateway',
   'unsettled',
@@ -125,12 +127,24 @@ export const MISMATCH_KINDS = [
 export type MismatchKind = (typeof MISMATCH_KINDS)[number]
 
 /** The kinds whose payment is held (not on the account): the office may post it as received, or dismiss it. */
-export const HELD_KINDS: readonly MismatchKind[] = ['amount_mismatch', 'currency_mismatch', 'order_already_paid']
+export const HELD_KINDS: readonly MismatchKind[] = [
+  'amount_mismatch',
+  'currency_mismatch',
+  'order_already_paid',
+  'mode_mismatch',
+]
+
+/**
+ * The held kinds the office may post to the account once it has checked the gateway. A payment that isn't in rupees, or
+ * one made in test mode after the school went live (no money moved), can only be dismissed.
+ */
+export const POSTABLE_KINDS: readonly MismatchKind[] = ['amount_mismatch', 'order_already_paid']
 
 export const MISMATCH_LABEL: Record<MismatchKind, string> = {
   amount_mismatch: 'Amount differs from the order',
   currency_mismatch: 'Not paid in rupees',
   order_already_paid: 'Second payment on an order already paid',
+  mode_mismatch: 'Test payment on an order from before the school went live',
   missing_at_gateway: 'Recorded here, not found at the gateway',
   refunded_at_gateway: 'Refunded at the gateway',
   unsettled: 'Not settled to the bank yet',

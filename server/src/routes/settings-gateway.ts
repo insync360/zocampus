@@ -52,7 +52,7 @@ export function settingsGatewayRoutes() {
     const body = await readSchool(c, async (scope): Promise<ApiGatewaySettings> => {
       const [test, live] = [await accountOfMode(scope, 'test'), await accountOfMode(scope, 'live')]
       return {
-        effectiveMode: await paymentModeFor(scope),
+        effectiveMode: await paymentModeFor(scope, { forceTest: payments.forceTestMode }),
         test: test ? toApiAccount(test, origin) : null,
         live: live ? toApiAccount(live, origin) : null,
         providers: [...payments.providers],
@@ -81,6 +81,7 @@ export function settingsGatewayRoutes() {
           body: input,
           providers: payments.providers,
           secrets: auth.secrets,
+          forceTest: payments.forceTestMode,
           actor: { userId: ctx.actorId, name: actor.name },
         })
         await audit(

@@ -27,7 +27,9 @@ import type { ApiFeeAccount } from '@shared/fee-setup'
 import { withSchool } from '../../db/school-scope'
 import { generateAccounts } from '../../fees/accounts'
 import { feeYear, writeStructureVersion } from '../../fees/setup'
-import { accountOfMode, credentialsOf, saveAccount } from '../../payments/accounts'
+import { accountOfMode, activeAccount, credentialsOf, saveAccount } from '../../payments/accounts'
+import { hmacHex } from '../../payments/gateway'
+import { paymentModeFor } from '../../payments/mode'
 import type { GatewayCredentials, GatewayPayment } from '../../payments/gateway'
 import { prepareOrder } from '../../payments/orders'
 import { reconcileSchool, runReconciliationJob } from '../../payments/reconcile'
@@ -975,6 +977,220 @@ describe('reconciliation with the gateway', () => {
     expect(b.body.runs[0]).toMatchObject({ gatewayPayments: 0, recovered: 0, mismatches: 0 })
     const a = await (await p.as('principal')).get<ApiReconciliation>('/api/v1/fees/online/reconciliation')
     expect(a.body.mismatches.length).toBeGreaterThan(0)
+  })
+})
+
+describe('review fixes: mode, pending payments, refunds', () => {
+  it('a second order is refused while an earlier payment is still being confirmed; it clears once the gateway confirms', async () => {
+    const created = await newOrder(child, rupees(300))
+    const paid = await simPay(created, { outcome: 'success', webhook: 'drop' })
+    const parent = await p.asParent()
+    const back = await parent.post<ApiOnlineOrder>(`/api/v1/fees/online/orders/${created.order.id}/return`, {
+      providerPaymentId: paid.body.providerPaymentId,
+      signature: paid.body.signature,
+    })
+    expect(back.body.status).toBe('processing')
+    const again = await parent.request<{ error: { code: string; message: string } }>(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: child, amountPaise: rupees(300) },
+      key(),
+    )
+    expect(again.status).toBe(409)
+    expect(again.body.error.code).toBe('payment_pending')
+    expect(again.body.error.message).toContain('₹300')
+    // The gateway confirms (reconciliation here): the family can pay again.
+    const accountant = await p.as('accountant')
+    const run = await accountant.request<ApiReconciliationRun>(
+      'POST',
+      '/api/v1/fees/online/reconcile',
+      undefined,
+      key(),
+    )
+    expect(run.body.recovered).toBe(1)
+    await newOrder(child, rupees(100))
+  })
+
+  it('a refund that only started, or failed, at the gateway is not a refund; one that was processed is flagged once', async () => {
+    const created = await newOrder(child, rupees(400))
+    const payment = gatewayPayment(created.providerOrderId, rupees(400))
+    expect((await deliver(credsA, payment)).body.outcome).toBe('recorded')
+    const before = await ledgerSum(child)
+    const refundEvent = async (type: string, refundedPaise: number) => {
+      const body = JSON.stringify({
+        entity: 'event',
+        event: type,
+        payload: {
+          payment: {
+            entity: {
+              id: payment.id,
+              order_id: payment.orderId,
+              amount: payment.amountPaise,
+              currency: 'INR',
+              status: 'captured',
+              method: 'upi',
+              amount_refunded: refundedPaise,
+              created_at: Math.floor(now().getTime() / 1000),
+            },
+          },
+        },
+      })
+      const res = await p.h.app.request(`/api/webhooks/payments/simulated/${credsA.webhookToken}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-sim-signature': hmacHex(credsA.webhookSecret, body),
+          'x-sim-event-id': simId('evt_sim_'),
+        },
+        body,
+      })
+      return { status: res.status, body: (await res.json()) as { outcome: string } }
+    }
+    const flagged = () =>
+      q(`SELECT 1 FROM gateway_mismatches WHERE kind = 'refunded_at_gateway' AND provider_payment_id = $1`, [
+        payment.id,
+      ])
+    expect(await refundEvent('refund.created', 0)).toEqual({ status: 200, body: { outcome: 'ignored' } })
+    expect(await refundEvent('refund.failed', 0)).toEqual({ status: 200, body: { outcome: 'ignored' } })
+    expect(await flagged()).toHaveLength(0)
+    expect((await refundEvent('refund.processed', rupees(150))).body.outcome).toBe('noted')
+    expect((await refundEvent('refund.processed', rupees(150))).body.outcome).toBe('noted')
+    expect(await flagged()).toHaveLength(1)
+    const [m] = await q<{ detail: string; gateway_amount_paise: string }>(
+      `SELECT detail, gateway_amount_paise FROM gateway_mismatches WHERE kind = 'refunded_at_gateway' AND provider_payment_id = $1`,
+      [payment.id],
+    )
+    expect(m!.detail).toContain('₹150')
+    expect(Number(m!.gateway_amount_paise)).toBe(rupees(250))
+    // The ledger is the office's to change (a refund against the receipt), never a webhook's.
+    expect(await ledgerSum(child)).toBe(before)
+  })
+
+  it('a signed body that is not an event is answered 200 and ignored (the gateway would only resend the same bytes)', async () => {
+    const body = JSON.stringify({ hello: 'world' })
+    const res = await p.h.app.request(`/api/webhooks/payments/simulated/${credsA.webhookToken}`, {
+      method: 'POST',
+      headers: { 'x-sim-signature': hmacHex(credsA.webhookSecret, body), 'x-sim-event-id': simId('evt_sim_') },
+      body,
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ outcome: 'ignored' })
+  })
+
+  it('a test-mode order paid after the school went live is held, never posted, and can only be dismissed', async () => {
+    const created = await newOrder(child, rupees(200))
+    const before = { ledger: await ledgerSum(child), receipts: await receiptCount(child) }
+    // The school goes live (the admin's handover sign-off and the platform's live mode).
+    await p.h.db.pool.query(
+      `UPDATE schools SET payment_mode = 'live', handover_signed_at = now(),
+              handover_signed_by = (SELECT user_id FROM user_roles WHERE school_id = $1 AND role = 'admin' LIMIT 1)
+        WHERE id = $1`,
+      [p.h.a.id],
+    )
+    try {
+      const [school] = await q<{ m: string }>(`SELECT payment_mode_effective AS m FROM schools WHERE id = $1`, [
+        p.h.a.id,
+      ])
+      expect(school!.m).toBe('live')
+      // No live account: the school takes no online payment now, and its test account is not offered.
+      const config = await (await p.asParent()).get<OnlinePayConfig>('/api/v1/fees/online/config')
+      expect(config.body).toEqual({ enabled: false, provider: null, mode: 'live' })
+      // A validly signed test webhook for the order made before go-live.
+      const payment = gatewayPayment(created.providerOrderId, rupees(200))
+      expect((await deliver(credsA, payment)).body.outcome).toBe('held')
+      expect(await ledgerSum(child)).toBe(before.ledger)
+      expect(await receiptCount(child)).toBe(before.receipts)
+      const [held] = await q<{ status: string; hold_reason: string }>(
+        `SELECT status, hold_reason FROM gateway_payments WHERE provider_payment_id = $1`,
+        [payment.id],
+      )
+      expect(held).toEqual({ status: 'held', hold_reason: 'mode_mismatch' })
+      const accountant = await p.as('accountant')
+      const list = await accountant.get<ApiReconciliation>('/api/v1/fees/online/reconciliation')
+      const mismatch = list.body.mismatches.find((x) => x.providerPaymentId === payment.id)!
+      expect(mismatch).toMatchObject({ kind: 'mode_mismatch', held: true })
+      const post = await accountant.request(
+        'POST',
+        `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+        { action: 'post', note: 'Trying to post test money' },
+        key(),
+      )
+      expect(post.status).toBe(400)
+      expect(await receiptCount(child)).toBe(before.receipts)
+      const dismiss = await accountant.request(
+        'POST',
+        `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+        { action: 'dismiss', note: 'A test payment from before go-live' },
+        key(),
+      )
+      expect(dismiss.status).toBe(200)
+      // Staging: test mode whatever the school is in, and no live account can be connected.
+      await withSchool(p.h.appDb, p.h.a.id, async (scope) => {
+        expect(await paymentModeFor(scope)).toBe('live')
+        expect(await paymentModeFor(scope, { forceTest: true })).toBe('test')
+        expect((await activeAccount(scope, { forceTest: true }))?.mode).toBe('test')
+        await expect(
+          saveAccount(scope, {
+            mode: 'live',
+            body: {
+              provider: 'razorpay',
+              keyId: 'rzp_live_AbCdEfGh123456',
+              keySecret: 'not-a-real-secret',
+              webhookSecret: 'not-a-real-hook',
+              enabled: true,
+            },
+            providers: ['razorpay'],
+            secrets: p.h.runtime.deps.auth.secrets,
+            actor: { userId: null, name: 'Online Test' },
+            forceTest: true,
+          }),
+        ).rejects.toMatchObject({ code: 'bad_request' })
+      })
+    } finally {
+      await p.h.db.pool.query(
+        `UPDATE schools SET payment_mode = 'test', handover_signed_at = NULL, handover_signed_by = NULL WHERE id = $1`,
+        [p.h.a.id],
+      )
+    }
+  })
+
+  it('changing to another Razorpay key needs both of the new secrets', async () => {
+    await withSchool(p.h.appDb, p.h.c.id, async (scope) => {
+      const save = (body: Record<string, unknown>) =>
+        saveAccount(scope, {
+          mode: 'test',
+          body: { provider: 'razorpay', enabled: true, ...body },
+          providers: ['razorpay'],
+          secrets: p.h.runtime.deps.auth.secrets,
+          actor: { userId: null, name: 'Online Test' },
+        })
+      await save({
+        keyId: 'rzp_test_AbCdEfGh123456',
+        keySecret: 'first-key-secret',
+        webhookSecret: 'first-hook-secret',
+      })
+      // Switching it off keeps everything.
+      const off = await save({ enabled: false })
+      expect(off.secretsChanged).toBe(false)
+      await expect(save({ keyId: 'rzp_test_ZyXwVuTs987654', keySecret: 'second-key-secret' })).rejects.toMatchObject({
+        code: 'bad_request',
+      })
+      await expect(
+        save({ keyId: 'rzp_test_ZyXwVuTs987654', webhookSecret: 'second-hook-secret' }),
+      ).rejects.toMatchObject({
+        code: 'bad_request',
+      })
+      const changed = await save({
+        keyId: 'rzp_test_ZyXwVuTs987654',
+        keySecret: 'second-key-secret',
+        webhookSecret: 'second-hook-secret',
+      })
+      expect(credentialsOf(p.h.runtime.deps.auth.secrets, changed.after)).toMatchObject({
+        keySecret: 'second-key-secret',
+        webhookSecret: 'second-hook-secret',
+      })
+      throw new Error('rollback')
+    }).catch((error: Error) => expect(error.message).toBe('rollback'))
   })
 })
 

@@ -221,6 +221,7 @@ export default {
   'pay.starting': 'Opening the payment page…',
   'pay.confirming': 'Confirming your payment with the bank…',
   'pay.failedNotCharged': 'The payment didn’t go through and nothing was added to the fees. You can try again.',
+  'pay.pending': 'An earlier payment is still being confirmed by the bank. Please wait for it before paying again: nothing is lost, and the receipt will appear here.',
   'pay.expired': 'This payment wasn’t completed in time. Start it again.',
   'pay.title.held': 'Payment being checked',
   'pay.held': 'The school office is checking this payment. You will be notified as soon as it is done.',

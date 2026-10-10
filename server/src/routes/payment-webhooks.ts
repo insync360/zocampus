@@ -74,7 +74,11 @@ export function paymentWebhookRoutes() {
         } catch {
           return { refused: 'unreadable' as const }
         }
-        const applied = await applyWebhookEvent(scope, account, event, { payload, now })
+        const applied = await applyWebhookEvent(scope, account, event, {
+          payload,
+          now,
+          forceTest: payments.forceTestMode,
+        })
         return {
           refused: null,
           type: event.type,
@@ -88,7 +92,12 @@ export function paymentWebhookRoutes() {
         requestLog.warn({ provider, school_id: target.school_id }, 'payment webhook refused: bad signature')
         throw new AppError('unauthorized', 'The webhook signature is not valid.')
       }
-      if (result.refused === 'unreadable') throw new AppError('bad_request', 'The webhook body could not be read.')
+      // Signed by the school's gateway but not an event we can read: a retry would be the same bytes, so it is
+      // answered 200 and logged, never retried for a day.
+      if (result.refused === 'unreadable') {
+        requestLog.warn({ provider, school_id: target.school_id }, 'payment webhook ignored: signed but unreadable')
+        return c.json({ outcome: 'ignored' })
+      }
       if (result.push.how === 'inline') {
         await pushFeeNotifications(
           { db, clock, gateway: messaging.gateway, log: requestLog },

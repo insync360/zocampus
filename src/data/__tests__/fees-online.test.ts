@@ -184,6 +184,31 @@ describe('the parent pays online', () => {
     expect(calls).toEqual([])
   })
 
+  it('telling the server the browser is back is tried again when no answer comes, and not after a refusal', async () => {
+    signInServer('parent')
+    let attempts = 0
+    const { client } = stubClient({
+      [`POST /v1/fees/online/orders/${ORDER}/return`]: () => {
+        attempts++
+        if (attempts < 3) throw new ApiError({ code: 'network_error', status: 0, message: 'offline' })
+        return order({ status: 'processing' })
+      },
+    })
+    const actions = apiOnlinePayActions(createFeesApi(client), queryClient)
+    expect((await actions.returnFromCheckout(ORDER, 'pay_sim_1', 'a'.repeat(64))).status).toBe('processing')
+    expect(attempts).toBe(3)
+    let refusals = 0
+    const refusing = stubClient({
+      [`POST /v1/fees/online/orders/${ORDER}/return`]: () => {
+        refusals++
+        throw new ApiError({ code: 'not_found', status: 404, message: 'No such order.' })
+      },
+    })
+    const refused = apiOnlinePayActions(createFeesApi(refusing.client), queryClient)
+    await expect(refused.returnFromCheckout(ORDER, 'pay_sim_1', 'a'.repeat(64))).rejects.toMatchObject({ status: 404 })
+    expect(refusals).toBe(1)
+  })
+
   it('an order that isn’t paid yet records nothing, whatever the browser brought back', async () => {
     signInServer('parent')
     const invalidated = watchInvalidations()

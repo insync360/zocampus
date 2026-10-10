@@ -12,7 +12,8 @@
 --    webhook body's alone. The request's Idempotency-Key is kept on the row.
 -- 3. gateway_payments: one row per payment the gateway captured for one of our orders, by the gateway's payment id
 --    (unique per school and provider): 'recorded' (posted to the ledger with a receipt) or 'held' for the office (the
---    amount or currency doesn't match the order, or the order was already paid). However many times a webhook, the
+--    amount or currency doesn't match the order, the order was already paid, or the order was made in another mode: a
+--    test order paid after the school went live). However many times a webhook, the
 --    browser's return or reconciliation report a payment, there is one row, written under the account's lock.
 -- 4. fee_payments.gateway_payment_id: the online payment's gateway payment (same account, a composite key), unique per
 --    school: one fee payment, so one receipt and one set of ledger entries, per gateway payment, whatever the code
@@ -134,7 +135,7 @@ CREATE TABLE gateway_payments (
   -- The gateway's method as it named it: upi, card, netbanking, wallet ...
   method text NOT NULL CHECK (method ~ '^[a-z_]{1,30}$'),
   status text NOT NULL CHECK (status IN ('recorded', 'held')),
-  hold_reason text CHECK (hold_reason IN ('amount_mismatch', 'currency_mismatch', 'order_already_paid')),
+  hold_reason text CHECK (hold_reason IN ('amount_mismatch', 'currency_mismatch', 'order_already_paid', 'mode_mismatch')),
   -- What first reported it.
   source text NOT NULL CHECK (source IN ('webhook', 'reconciliation')),
   captured_at timestamptz NOT NULL,
@@ -202,7 +203,8 @@ CREATE TABLE gateway_mismatches (
   id uuid PRIMARY KEY,
   school_id uuid NOT NULL REFERENCES schools (id),
   kind text NOT NULL CHECK (kind IN (
-    'amount_mismatch', 'currency_mismatch', 'order_already_paid', 'missing_at_gateway', 'refunded_at_gateway', 'unsettled'
+    'amount_mismatch', 'currency_mismatch', 'order_already_paid', 'mode_mismatch', 'missing_at_gateway',
+    'refunded_at_gateway', 'unsettled'
   )),
   provider text NOT NULL CHECK (provider IN ('razorpay', 'simulated')),
   provider_payment_id text NOT NULL CHECK (provider_payment_id ~ '^[A-Za-z0-9_]{6,30}$'),
@@ -419,10 +421,9 @@ AS $$
   SELECT s.id
     FROM schools s
    WHERE s.lifecycle_state IN ('setup', 'uat', 'handover', 'live')
-     AND EXISTS (
-       SELECT 1 FROM gateway_accounts a
-        WHERE a.school_id = s.id AND a.mode = s.payment_mode_effective AND a.enabled
-     )
+     -- Any account switched on: which one the school uses now is decided in its own transaction (staging uses the
+     -- test account whatever the school's state).
+     AND EXISTS (SELECT 1 FROM gateway_accounts a WHERE a.school_id = s.id AND a.enabled)
    ORDER BY s.id
 $$;
 DO $$

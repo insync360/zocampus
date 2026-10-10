@@ -56,7 +56,7 @@ export function feeOnlineRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/fees/online/config', permission('signed_in'), async (c) => {
-    return c.json(await readSchool(c, (scope) => onlineConfig(scope)))
+    return c.json(await readSchool(c, (scope) => onlineConfig(scope, { forceTest: c.var.deps.payments.forceTestMode })))
   })
 
   r.post(
@@ -118,6 +118,7 @@ export function feeOnlineRoutes() {
           payerPhone: phone,
           today: clock.todayIST(),
           now,
+          forceTest: payments.forceTestMode,
         }),
       )
       // The gateway is called with no transaction open, and the secrets opened only for this.
@@ -150,6 +151,7 @@ export function feeOnlineRoutes() {
           createdBy: session.userId,
           idempotencyKey: key,
           now,
+          forceTest: payments.forceTestMode,
         })
         const created: ApiOnlineOrderCreated = {
           order,
@@ -157,7 +159,8 @@ export function feeOnlineRoutes() {
             providerOrderId,
             amountPaise: prepared.amountPaise,
             schoolName: prepared.schoolName,
-            description: `School fees: ${prepared.studentFirstName}`,
+            // Shown on the gateway's checkout, so it goes to the gateway: no name.
+            description: 'School fees',
           }),
         }
         await completeIdempotentIn(c, scope.tx, 201, created)
@@ -212,7 +215,9 @@ export function feeOnlineRoutes() {
   )
 
   r.get('/fees/online/reconciliation', permission('finance.view', { scope: 'school-only' }), async (c) => {
-    return c.json(await readSchool(c, (scope) => readReconciliation(scope)))
+    return c.json(
+      await readSchool(c, (scope) => readReconciliation(scope, { forceTest: c.var.deps.payments.forceTestMode })),
+    )
   })
 
   r.post(

@@ -32,6 +32,8 @@ declare global {
 
 const SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js'
 
+const LOAD_TIMEOUT_MS = 15_000
+
 let loading: Promise<void> | null = null
 
 /** Loads Razorpay's checkout script once; a failed load can be tried again. */
@@ -43,6 +45,8 @@ export function loadRazorpayCheckout(): Promise<void> {
     script.async = true
     script.onload = () => (window.Razorpay ? resolve() : reject(new Error('Razorpay Checkout did not load.')))
     script.onerror = () => reject(new Error('Razorpay Checkout did not load.'))
+    // A script that never answers (a blocked or very slow connection) must not leave the parent waiting forever.
+    window.setTimeout(() => reject(new Error('Razorpay Checkout did not load in time.')), LOAD_TIMEOUT_MS)
     document.head.appendChild(script)
   }).catch((error: unknown) => {
     loading = null
@@ -57,7 +61,7 @@ export function loadRazorpayCheckout(): Promise<void> {
  */
 export async function openRazorpayCheckout(
   checkout: Extract<ApiCheckout, { provider: 'razorpay' }>,
-  on: { onReturn: (providerPaymentId: string, signature: string) => void; onDismiss: () => void },
+  on: { onReturn: (providerPaymentId: string, signature: string) => void; onDismiss: () => void; onOpen?: () => void },
 ): Promise<void> {
   await loadRazorpayCheckout()
   if (!window.Razorpay) throw new Error('Razorpay Checkout did not load.')
@@ -79,4 +83,5 @@ export async function openRazorpayCheckout(
       },
     },
   }).open()
+  on.onOpen?.()
 }

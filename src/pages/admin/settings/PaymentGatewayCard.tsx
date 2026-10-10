@@ -400,7 +400,12 @@ function GatewayPanel({ open, onClose, settings }: { open: boolean; onClose: () 
               <Input
                 id="gw-key-secret"
                 type="password"
-                autoComplete="off"
+                // A gateway secret is not a sign-in password: the browser and password managers must neither offer to
+                // save it nor fill the admin's own password into it.
+                autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
+                data-form-type="other"
                 value={form.keySecret}
                 placeholder={secretPlaceholder}
                 aria-invalid={Boolean(touched && errors.keySecret)}
@@ -411,7 +416,12 @@ function GatewayPanel({ open, onClose, settings }: { open: boolean; onClose: () 
               <Input
                 id="gw-webhook-secret"
                 type="password"
-                autoComplete="off"
+                // A gateway secret is not a sign-in password: the browser and password managers must neither offer to
+                // save it nor fill the admin's own password into it.
+                autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
+                data-form-type="other"
                 value={form.webhookSecret}
                 placeholder={secretPlaceholder}
                 aria-invalid={Boolean(touched && errors.webhookSecret)}

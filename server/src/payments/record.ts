@@ -42,6 +42,7 @@ import { istDateOf } from '../lib/clock'
 import { uuidv7 } from '../lib/uuid'
 import type { GatewayAccountRow } from './accounts'
 import type { GatewayEvent, GatewayPayment } from './gateway'
+import { paymentModeFor } from './mode'
 
 /** How an online payment's records name who took it. */
 export const ONLINE_ACTOR: FeeActor = { userId: null, name: 'Online payment' }
@@ -207,7 +208,7 @@ export async function recordCaptured(
   scope: SchoolScope,
   account: GatewayAccountRow,
   payment: GatewayPayment,
-  opts: { source: PaymentSource; now: Date },
+  opts: { source: PaymentSource; now: Date; forceTest?: boolean },
 ): Promise<CapturedResult> {
   const { tx, schoolId } = scope
   const { now, source } = opts
@@ -230,14 +231,19 @@ export async function recordCaptured(
     .select({ id: gatewayPayments.id })
     .from(gatewayPayments)
     .where(and(eq(gatewayPayments.orderId, order.id), eq(gatewayPayments.status, 'recorded')))
+  // An order made in test mode and paid after the school went live (or the other way round) is not this mode's money:
+  // a test payment moves none at all. Never posted.
+  const schoolMode = await paymentModeFor(scope, { forceTest: opts.forceTest })
   const reason: HoldReason | null =
-    payment.currency !== 'INR' || order.currency !== 'INR'
-      ? 'currency_mismatch'
-      : payment.amountPaise !== order.amountPaise
-        ? 'amount_mismatch'
-        : paid
-          ? 'order_already_paid'
-          : null
+    order.mode !== schoolMode || account.mode !== order.mode
+      ? 'mode_mismatch'
+      : payment.currency !== 'INR' || order.currency !== 'INR'
+        ? 'currency_mismatch'
+        : payment.amountPaise !== order.amountPaise
+          ? 'amount_mismatch'
+          : paid
+            ? 'order_already_paid'
+            : null
 
   const gatewayPaymentId = uuidv7(now.getTime())
   const row = {
@@ -266,11 +272,13 @@ export async function recordCaptured(
       gatewayAmountPaise: payment.amountPaise,
       expectedAmountPaise: order.amountPaise,
       detail:
-        reason === 'amount_mismatch'
-          ? `The gateway captured ${amount}; the order was for ${rupeesOfPaise(order.amountPaise)}.`
-          : reason === 'currency_mismatch'
-            ? `The gateway captured ${amount}; the order was in rupees.`
-            : `The order was already paid; the gateway captured ${amount} on it again.`,
+        reason === 'mode_mismatch'
+          ? `A ${order.mode}-mode order was paid while the school is in ${schoolMode} mode (${amount}). ${order.mode === 'test' ? 'No real money moved.' : 'Check the gateway before doing anything with it.'}`
+          : reason === 'amount_mismatch'
+            ? `The gateway captured ${amount}; the order was for ${rupeesOfPaise(order.amountPaise)}.`
+            : reason === 'currency_mismatch'
+              ? `The gateway captured ${amount}; the order was in rupees.`
+              : `The order was already paid; the gateway captured ${amount} on it again.`,
       foundBy: source,
       now,
     })
@@ -280,6 +288,10 @@ export async function recordCaptured(
       { type: 'gateway_payment', id: gatewayPaymentId, key: payment.id },
       { reason, gatewayAmount: amount, orderAmount: rupeesOfPaise(order.amountPaise), source },
     )
+    // A test payment after go-live moved no money: nothing to tell the family.
+    if (reason === 'mode_mismatch' && order.mode === 'test') {
+      return { outcome: 'held', gatewayPaymentId, reason, notifications: [] }
+    }
     const notifications = await notifyFamily(
       scope,
       order.accountId,
@@ -395,11 +407,25 @@ async function noteGatewayRefund(
     payment: ours,
     gatewayAmountPaise: Math.max(0, payment.amountPaise - payment.refundedPaise),
     expectedAmountPaise: ours.amountPaise,
-    detail: `The gateway refunded ${rupeesOfPaise(payment.refundedPaise || payment.amountPaise)} of this payment. Record the refund against its receipt if the school gave the money back.`,
+    detail: `The gateway refunded ${payment.refundedPaise > 0 ? rupeesOfPaise(payment.refundedPaise) : payment.status === 'refunded' ? rupeesOfPaise(payment.amountPaise) : 'part'} of this payment. Record the refund against its receipt if the school gave the money back.`,
     foundBy: 'webhook',
     now,
   })
   return 'noted'
+}
+
+/**
+ * The event as stored: as it arrived, unless it is too big for the column (a gateway's event is a few KB; the row must
+ * never be the reason a payment isn't recorded), in which case what identifies it.
+ */
+function storablePayload(payload: Record<string, unknown>, event: GatewayEvent): Record<string, unknown> {
+  if (Buffer.byteLength(JSON.stringify(payload)) <= 48_000) return payload
+  return {
+    truncated: true,
+    event: event.type,
+    paymentId: event.payment?.id ?? null,
+    orderId: event.payment?.orderId ?? null,
+  }
 }
 
 export interface AppliedEvent {
@@ -416,7 +442,7 @@ export async function applyWebhookEvent(
   scope: SchoolScope,
   account: GatewayAccountRow,
   event: GatewayEvent,
-  opts: { payload: Record<string, unknown>; now: Date },
+  opts: { payload: Record<string, unknown>; now: Date; forceTest?: boolean },
 ): Promise<AppliedEvent> {
   const { tx, schoolId } = scope
   const [replay] = await tx
@@ -430,14 +456,19 @@ export async function applyWebhookEvent(
   const payment = event.payment
   if (payment) {
     if ((event.type === 'payment.captured' || event.type === 'order.paid') && payment.status === 'captured') {
-      const result = await recordCaptured(scope, account, payment, { source: 'webhook', now: opts.now })
+      const result = await recordCaptured(scope, account, payment, {
+        source: 'webhook',
+        now: opts.now,
+        forceTest: opts.forceTest,
+      })
       outcome = result.outcome
       if (result.outcome === 'recorded' || result.outcome === 'held') notifications = result.notifications
     } else if (event.type === 'payment.failed' && payment.status === 'failed') {
       const result = await noteFailed(scope, account, payment, opts.now)
       outcome = result.outcome
       notifications = result.notifications
-    } else if (event.type.startsWith('refund.') || payment.status === 'refunded') {
+    } else if (event.type === 'refund.processed' || payment.status === 'refunded' || payment.refundedPaise > 0) {
+      // Only a refund that happened: refund.created and refund.failed say nothing has been handed back.
       outcome = await noteGatewayRefund(scope, account, payment, opts.now)
     }
   }
@@ -456,7 +487,7 @@ export async function applyWebhookEvent(
       providerOrderId: payment?.orderId ?? null,
       providerPaymentId: payment?.id ?? null,
       outcome,
-      payload: opts.payload,
+      payload: storablePayload(opts.payload, event),
       receivedAt: opts.now,
     })
     .onConflictDoNothing()

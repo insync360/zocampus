@@ -48,10 +48,10 @@ const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 export default function ParentFeesPage() {
   const loader = useChildFeeAccountLoader(useSelectedChildId())
   // Kept above the gate: selecting the order's child loads another account, which remounts the screen below.
-  const [resumeOrderId, clearResume] = useOrderFromLink()
+  const [resumeOrderId, resumeReturned, clearResume] = useOrderFromLink()
   return (
     <LoadGate loader={loader}>
-      <ParentFees resumeOrderId={resumeOrderId} onResumeDone={clearResume} />
+      <ParentFees resumeOrderId={resumeOrderId} resumeReturned={resumeReturned} onResumeDone={clearResume} />
     </LoadGate>
   )
 }
@@ -61,11 +61,12 @@ export default function ParentFeesPage() {
  * browser (`pid`, `sig`) is passed to the server first; it never records a payment, and the dialog then waits for the
  * server's own word on the order. The parameters are taken off the URL at once, so a reload doesn't resume again.
  */
-function useOrderFromLink(): [string | undefined, () => void] {
+function useOrderFromLink(): [string | undefined, boolean, () => void] {
   const source = useDataSource()
   const [params, setParams] = useSearchParams()
   const { returnFromCheckout } = useOnlinePayActions()
   const [orderId, setOrderId] = useState<string>()
+  const [returned, setReturned] = useState(false)
   const handled = useRef(false)
   const linked = params.get('order')
   useEffect(() => {
@@ -78,15 +79,23 @@ function useOrderFromLink(): [string | undefined, () => void] {
     setParams(rest, { replace: true })
     // Only a real session has orders; a dev-switcher session just drops the parameters.
     if (source !== 'api') return
-    void (async () => {
-      if (pid && sig) await returnFromCheckout(linked, pid, sig).catch(() => undefined)
-      setOrderId(linked)
-    })()
+    // The dialog waits for the server's word at once; telling the server the browser is back is retried meanwhile.
+    setReturned(Boolean(pid && sig))
+    setOrderId(linked)
+    if (pid && sig) void returnFromCheckout(linked, pid, sig).catch(() => undefined)
   }, [linked]) // eslint-disable-line react-hooks/exhaustive-deps -- once per arrival
-  return [orderId, () => setOrderId(undefined)]
+  return [orderId, returned, () => setOrderId(undefined)]
 }
 
-function ParentFees({ resumeOrderId, onResumeDone }: { resumeOrderId?: string; onResumeDone: () => void }) {
+function ParentFees({
+  resumeOrderId,
+  resumeReturned,
+  onResumeDone,
+}: {
+  resumeOrderId?: string
+  resumeReturned: boolean
+  onResumeDone: () => void
+}) {
   useLiveData()
   const t = useT('parentCore')
   const c = useT('common')
@@ -448,6 +457,7 @@ function ParentFees({ resumeOrderId, onResumeDone }: { resumeOrderId?: string; o
         student={child}
         defaultAmount={pay.amount}
         resumeOrderId={resumeOrderId}
+        resumeReturned={resumeReturned}
       />
     </>
   )

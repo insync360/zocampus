@@ -1207,6 +1207,14 @@ Parents pay online and the money goes straight to the school's own gateway accou
   paid, is kept off the account: a `gateway_payments` row with status `held`, a mismatch for the office and a bell item
   for the family ("the school office is checking a payment"). Someone with Finance approve posts it as the gateway
   captured it (after checking the gateway's dashboard) or dismisses it with a note, once.
+- **Another mode's order.** An order made in test mode and paid after the school went live (a validly signed test
+  webhook: no money moved), or any order whose mode isn't the school's now, is held as `mode_mismatch` and can only be
+  dismissed, never posted. **Staging forces test mode** (`APP_ENV=staging`): every school there uses its test account
+  whatever its lifecycle says, and no live account can be connected.
+- **One payment at a time.** While a payment the parent came back from is still unconfirmed (no capture, no failure,
+  inside the order's half hour), a new order for that account is refused (`409 payment_pending`), so a family isn't led
+  into paying twice; the dialog waits for the server's word and never believes an earlier attempt's failure within 45
+  seconds of the checkout reporting a payment.
 - **Paid at the counter meanwhile.** A payment that arrives after its dues were paid some other way is real money: it is
   recorded, with a receipt, and held on the account as credit ("Advance (credit)"), as the counter does with an excess
   payment (Prompt 18). The office refunds it if the family asks.
@@ -1256,6 +1264,14 @@ Parents pay online and the money goes straight to the school's own gateway accou
 - **Seed.** The demo school gets the simulated gateway as its test account (`src/payments/demo-gateway.ts`, wherever the
   simulated gateway is allowed); Test School B has none, so its parents see "pay at the fee counter".
 - **In the app**: see "Online payment (Prompt 19)" in `docs/backend/ui-migration-pattern.md`.
+- **For the school's Razorpay account:** payments must be captured automatically (Razorpay's default; with manual
+  capture a payment stays `authorized`, is never recorded here and is refunded by Razorpay after a few days), and the
+  webhook (the address shown in Settings, with the same secret) must send `payment.captured`, `payment.failed`,
+  `order.paid` and `refund.processed`.
+- **Known gaps:** "test connection" checks the key, not the webhook secret (a wrong one shows only as 401s in the log,
+  and payments then arrive with the nightly reconciliation); replacing an account's key id in place leaves payments
+  made under the old key to be checked by hand (they show as "not found at the gateway"); a school suspended for more
+  than the 7-day window misses reconciliation for captures made meanwhile.
 - **Not built yet:** Cashfree (the PRD names it beside Razorpay; the adapter interface is where it goes); refunds through
   the gateway's API (a refund is recorded by the office, Prompt 18, and paid back by hand or from the gateway's
   dashboard); the settlement report as a screen (settlements are stored, and only a missing one is shown).
