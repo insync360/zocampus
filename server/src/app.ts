@@ -68,6 +68,8 @@ import { timetableRoutes } from './routes/timetable'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
 import { settingsRoutes } from './routes/settings'
+import { createSchoolFactsCache, invalidateOnWrite } from './dashboards/cache'
+import { dashboardRoutes } from './routes/dashboards'
 import { setupRoutes } from './routes/setup'
 
 export type App = Hono<AppEnv>
@@ -130,6 +132,10 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 7: a suspended school is read-only (423 school_suspended on writes; src/http/read-only.ts).
   v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
+  // Prompt 27: the dashboards' figures are kept per school for 60 seconds; a successful write by the school to a
+  // module they are made of drops them (src/dashboards/cache.ts).
+  const schoolFacts = createSchoolFactsCache()
+  v1.use('*', reviewedMiddleware('dashboardInvalidate', invalidateOnWrite(schoolFacts)))
   v1.route('/auth', schoolAuthRoutes())
   v1.route('/', meRoutes())
   // Prompt 6: every route declares its permission (src/http/permission.ts; route-permissions.test.ts checks).
@@ -180,6 +186,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 19: online payment through the school's gateway (shared/fee-online.ts), and its settings.
   v1.route('/', feeOnlineRoutes())
   v1.route('/', settingsGatewayRoutes())
+  // Prompt 27: dashboards, reports, compliance checks and report exports (shared/dashboards.ts).
+  v1.route('/', dashboardRoutes(schoolFacts))
   // Prompt 28: staff leave, the holiday list and reimbursement claims (shared/hr.ts).
   v1.route('/', hrLeaveRoutes())
   v1.route('/', hrHolidayRoutes())

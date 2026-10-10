@@ -2010,6 +2010,94 @@ will want its revenue from issued invoices once they exist.
 from the first of last month), made-up `message_log` rows for Aarambh and the pilot for last month and this month,
 and last month's costs. The current month's costs are left to be carried forward.
 
+## Dashboards and reports on real data (Prompt 27; PRD ACA-6, CMP-5)
+
+The whole-school figures behind the admin dashboard and the principal's screens, per-person attendance and fee
+status, the reports the viewer reads from the server, the compliance checks, and report exports. The contract and the
+pure rules (attendance percentages and the "below" rule, the school's attendance from the day's registers, fee status
+from an account's dues, the syllabus averages, the "Needs attention" list) are `shared/dashboards.ts`; the route is
+`src/routes/dashboards.ts` (zod schemas in `dashboards-schemas.ts`); the queries are `src/dashboards/` (`facts.ts`,
+`cache.ts`, `directory.ts`, `reports.ts`, `exports.ts`, `compliance.ts`). No migration: nothing is stored.
+
+| Endpoint (`/api/v1`)                        | Permission                      | What                                                                                                           |
+| ------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET /dashboard/school`                     | `dashboard.view`, whole school  | `ApiSchoolDashboard`: the tiles and the alerts; each block needs its own module's View (dues: `fee_dues`)      |
+| `GET /dashboard/students`                   | `students.view` + scope         | each student's attendance this year (`attendance.view`) and fee status (`finance.view` + `fee_dues`), in scope |
+| `GET /dashboard/staff`                      | `attendance.view`, whole school | each staff member's attendance this year                                                                       |
+| `GET /reports/below-threshold?threshold=&…` | `reports.view`, whole school    | students under 75 / 80 / 85 / 90 % this year, lowest first (+ `attendance.view`, `students.view`)              |
+| `GET /reports/data-gaps?className=`         | `reports.view`, whole school    | active students with no APAAR id (+ `students.view`)                                                           |
+| `GET /compliance`                           | `reports.view`, whole school    | the six filings' readiness checks from the school's own records                                                |
+| `POST /reports/exports`                     | `reports.export`, whole school  | a CSV file (attendance register, below-threshold, syllabus pacing, data gaps); audited `report.export`         |
+
+- **Every figure is its source's.** `computeSchoolFacts` reads each figure with the query or rule its own screen
+  uses: `overviewOn` for today's registers and head counts (the console's Today), `listPlans` for the syllabus (the
+  academics screens), `schoolDues` for the ledger (the fee summary and the defaulters list), `staff_attendance` for the
+  staff day. So a tile and the screen behind it agree by construction; `dashboards.test.ts` compares each figure with
+  the module's own endpoint **and** with a direct database query, listed beside it.
+  - Attendance today = present ÷ strength over the sections whose morning register or head count is in (`null` until
+    one is: the tile prints "—"). "Sections marked" is Prompt 14's `sectionsMarked`.
+  - A student's attendance % is the daily view over the academic year: the latest register of each day, present and
+    late one, a half day half (`attendancePercent`'s rule, added up by the database). "Below 75%" counts whole
+    percentages under 75 among students with at least one register day.
+  - Staff present = present, late or a half day today, of the staff on the rolls; no rate until anyone's day is
+    recorded.
+  - Syllabus = the average of the plans' actual and expected %, with the plans' own figures for the school's day.
+  - Fees = the receipts that stand (today, this month) and the ledger's overdue total, on the server's real IST day.
+- **The school's day.** Attendance, staff and syllabus figures are for `schoolDay()` (the IST date; the demo school's
+  fixed 10 September 2026, with its clock at 13:10); fee figures are always for the real IST date, as everywhere in
+  fees. The response says both (`today`, `fees.today`).
+- **"Needs attention"** (`buildAttentionAlerts`): classes more than 10 points behind, students below 75%, teachers with
+  a plan not updated this week, students with fees overdue (with the calendar's next fee-due event), and morning
+  registers still open. The last appears only after 10:30 IST on a day the school is open (one of its working days,
+  not in the holiday list), and names registers submitted after 10:30 as "marked late". An alert whose module the role
+  may not see is left out.
+- **Hidden, never zero.** A block the role's row of the permission table doesn't give is absent from the response and
+  named in `hidden`; fee dues are absent without the `fee_dues` rule; a per-student figure the role may not see is
+  absent on every row and `shows` says so. Teachers, the counsellor, the front office and parents get 403 from
+  `/dashboard/school`, `/dashboard/staff`, the reports, compliance and exports; `/dashboard/students` gives a teacher
+  her class-teacher sections' students and a parent their own children only.
+- **Cached per school for 60 seconds** (`cache.ts`, in this process's memory; each API server has its own, there is no
+  Redis). Both a short TTL and explicit invalidation:
+  - an entry is used for at most 60 s by the injected clock, and never across the IST day changing;
+  - a successful write by someone at the school to a module the figures are made of (attendance, fees, students, sections, guardians, enrolments, staff, syllabus, the calendar, the timetable,
+    imports, setup, HR's holidays and leave, but not their exports, estimates, reminders, nudges or notes;
+    `writesFigures`) through this server
+    drops the school's entry at once (`invalidateOnWrite`, a reviewed middleware on `/api/v1`), so whoever marked a
+    register or took a payment sees it on the dashboard straight away. A refused or failed write, and a write to
+    anything else (a message, a notification, a homework tick, an export), leaves it alone, so ordinary traffic
+    doesn't cost the school its aggregate. A write through the other server, a job or a gateway webhook shows
+    within 60 s;
+  - a computation that was running when the school wrote is never stored (a generation check), and requests that
+    arrive while one runs share it (one computation per school at a time).
+    The cached value is role-independent; the route cuts it down per request. Only whole-school callers use it: a
+    teacher's or a parent's `/dashboard/students` reads just their own students' marks and accounts
+    (`scopedStudentFigures`, by the student index), and an export other than below-threshold reads only the school's
+    day, so neither works the whole school out. Nothing is persisted, so nothing can
+    drift from the registers or the ledger. The fee tiles on the screens still read `GET /fees/summary` (never cached).
+- **Cost.** A fixed number of statements whatever the school's size (about a dozen, plus the ledger reading's one per
+  500 accounts, as the fee summary does); no per-student or per-section query. The one statement that grows with the
+  school is the year's attendance aggregate: it reads the year's marks once through
+  `attendance_marks_student_idx (school_id, student_id)` with a memoized lookup of each register by primary key and an
+  incremental sort (presorted by student). Measured on the seeded demo school (160 students, 9,840 marks): 13 ms for
+  the statement, about 110 ms for the whole uncached dashboard and 12 ms cached. With the demo grown to 2,000 students
+  and 180 register days each (341,040 marks, in a rolled-back transaction): 460 ms for the statement, which is why it
+  is computed once a minute per school rather than per request.
+- **Reports and exports.** A report and its export are built by the same function (`reports.ts`), and each file ends
+  with the screen's totals row, so a file opens with the same totals as the screen. Exports follow Prompt 20's
+  pattern: `POST`, `reports.export` (a fixed action for the admin, the principal and the accountant; it also needs
+  the school's Reports view) plus the report's own module, planned first (rows counted; over 50,000 refused, never cut
+  short), **audited before the first byte** (`report.export`: who, which report, as of which day, how many rows, the
+  filters), then written a page of 500 at a time (the missing-data file lists its students' ids once, then reads a page
+  per transaction by id, so a record changed meanwhile can't shift the pages; its totals row counts the rows written). CSV is UTF-8
+  with a byte-order mark, CRLF, and text cells that a spreadsheet would run as a formula get a leading apostrophe
+  (`csvCell`). Guardian phones appear only with the `guardian_phones` field rule. The fee reports keep their own
+  exports (`POST /fees/exports`).
+- **Compliance** (`compliance.ts`): one statement of counts plus the dashboard's facts. A check about something School
+  OS doesn't hold (the UDISE and affiliation codes, RTE seats, payroll, audited accounts, admissions and library
+  registers) is `attention` and says so; a check whose module the role may not read says "Not shown for your role".
+- **Permissions added:** `dashboard.view` and `reports.export`, both fixed for the admin, the principal and the
+  accountant (`shared/permissions.ts`).
+
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 
 Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:

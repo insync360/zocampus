@@ -1,6 +1,7 @@
 import type { ModuleKey } from '@/lib/design'
 import { formatINR } from '@/lib/format'
 import { FINE_PER_DAY } from '@/mock'
+import { REPORT_AVAILABILITY, type ReportAvailability } from '@shared/dashboards'
 
 export interface ReportMeta {
   id: string
@@ -13,7 +14,7 @@ export interface ReportMeta {
 
 /** The report library, in the order the cards appear. Every figure comes from the screen the report summarises. */
 export const REPORTS: ReportMeta[] = [
-  { id: 'attendance-register', title: 'Attendance register', module: 'att', description: "Today's morning register for all 32 sections: present, total, and who marked it when." },
+  { id: 'attendance-register', title: 'Attendance register', module: 'att', description: "Today's morning register for every section: present, total, and who marked it when." },
   { id: 'below-threshold', title: 'Below-threshold students', module: 'att', description: 'Students whose attendance is under the level you choose.' },
   { id: 'fee-collection', title: 'Fee collection', module: 'fin', description: 'Whole-school collections by day or month, the same figures as the dashboard.' },
   { id: 'outstanding-by-class', title: 'Outstanding by class', module: 'fin', description: 'What each class still owes, and how much of it is overdue.' },
@@ -38,3 +39,11 @@ export const REPORT_GROUPS: { module: ModuleKey; label: string }[] = [
 ]
 
 export const reportById = (id?: string) => REPORTS.find((r) => r.id === id)
+
+/**
+ * Where a report stands for a real school (Prompt 27; shared/dashboards.ts): on real data, waiting for its module
+ * (the reason is shown), or a v1.1 module ("Coming in v1.1"). The demo school keeps every report.
+ */
+export function reportAvailability(id: string): ReportAvailability {
+  return (REPORT_AVAILABILITY as Record<string, ReportAvailability | undefined>)[id] ?? { state: 'live' }
+}

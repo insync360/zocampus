@@ -91,7 +91,7 @@ function StudentProfileScreen({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-ink">{fullName(student)}</h1>
             {isNewStudent(student.id) && <StatusPill variant="good">New</StatusPill>}
-            <StatusPill variant={fee.variant}>Fees {fee.label.toLowerCase()}</StatusPill>
+            {student.feeKnown !== false && <StatusPill variant={fee.variant}>Fees {fee.label.toLowerCase()}</StatusPill>}
           </div>
           <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
             {facts.map(([k, v]) => (

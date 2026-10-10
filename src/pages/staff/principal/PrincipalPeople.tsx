@@ -1,7 +1,15 @@
 import { useState } from 'react'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader, useSchoolLeaveLoader } from '@/data/attendance/office-loaders'
-import { combineLoaders } from '@/data/loader'
+import { useChildAttendanceLoader, useStaffTodayLoader } from '@/data/attendance/office-loaders'
+import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
+import { useStaffListLoader, useStudentsListLoader } from '@/data/people/loaders'
+import { useAdminTimetableLoader } from '@/data/timetable/loaders'
+import { useSchoolDashboardLoader, useStaffFiguresLoader, useStudentFiguresLoader } from '@/data/dashboards/loaders'
+import { useDataSource } from '@/data/source'
+
+import { attendanceKnown, attendanceText, feeStatusKnown, NO_FIGURE } from '@/lib/figures'
+import { allowRefused, combineLoaders } from '@/data/loader'
 import { useHrActions } from '@/data/hr/actions'
 import { useHrOfficeStatus } from '@/data/hr/loaders'
 import { actionErrorMessage } from '@/data/people/actions'
@@ -12,7 +20,9 @@ import {
   fullName,
   getAllLeaveRequests,
   getAllStaff,
+  getAllStudents,
   getAttentionAlerts,
+  getSchoolFigures,
   leaveBalanceSummary,
   getSchoolRegisters,
   getStaff,
@@ -96,7 +106,20 @@ function useTodayStatus(): Record<string, { label: string; variant: StatusKey }>
 export default function PrincipalPeoplePage() {
   // Prompt 14: today's registers and head counts from the API, so the principal and the console agree.
   // And every leave request, for the read-only student profiles' Requests.
-  const loader = combineLoaders(useOverviewLoader(), useSchoolLeaveLoader())
+  // Prompt 27: the school's students and staff, each person's attendance and fee status, and the school's totals, from
+  // the API. A part the school's permission table hides from the principal loads as nothing ("Not shown for your role").
+  const loader = combineLoaders(
+    useOverviewLoader(),
+    useSchoolLeaveLoader(),
+    allowRefused(useStudentsListLoader()),
+    allowRefused(useStaffListLoader()),
+    useStudentFiguresLoader(),
+    useStaffFiguresLoader(),
+    useSchoolDashboardLoader(),
+  )
+  // Everyone's check-in today and the week's lessons (periods a week) fill in without holding the page.
+  useStaffTodayLoader()
+  useAdminTimetableLoader()
   return (
     <LoadGate loader={loader}>
       <PrincipalPeople />
@@ -116,10 +139,18 @@ function PeoplePage() {
   const [rawTab, setTab] = useTabParam<Tab>('students')
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? rawTab : 'students'
   const pendingLeave = getAllLeaveRequests().filter((l) => l.status === 'pending').length
+  const fromApi = useDataSource() === 'api'
+  const figures = getSchoolFigures()
+  // The school's own counts in a signed-in session; a count this role may not see is left out, not printed as 0.
+  const subtitle = !fromApi
+    ? t('people.subtitle', { students: formatNumber(schoolStats.students), teachers: schoolStats.teachers })
+    : figures.students.state === 'ready' && figures.staff.state === 'ready'
+      ? t('people.subtitleSchool', { students: formatNumber(figures.students.value.count), teachers: formatNumber(figures.staff.value.teaching) })
+      : t('people.subtitlePlain')
 
   return (
     <>
-      <PageHeader title={t('people.title')} subtitle={t('people.subtitle', { students: formatNumber(schoolStats.students), teachers: schoolStats.teachers })} />
+      <PageHeader title={t('people.title')} subtitle={subtitle} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="students">{t('people.tab.students')}</TabsTrigger>
@@ -150,13 +181,20 @@ function StudentsTab({ principalId }: { principalId: string }) {
   const [selected, setSelected] = useState<Student | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
 
-  const everyone = sections.flatMap((s) => getStudentsBySection(s.id))
+  const fromApi = useDataSource() === 'api'
+  const figures = getSchoolFigures()
+  // A signed-in session lists the school's own students (the API's, in class and roll order); the dev switcher the
+  // mock's sample sections.
+  const everyone = fromApi
+    ? [...getAllStudents()].sort((a, b) => sectionLabel(a.sectionId).localeCompare(sectionLabel(b.sectionId), 'en', { numeric: true }) || a.rollNo - b.rollNo)
+    : sections.flatMap((s) => getStudentsBySection(s.id))
   const absentToday = (s: Student) => getTodayAttendance(s.id)?.status === 'absent'
   const lists: Record<StudentFilter, Student[]> = {
     all: everyone,
     below75: getStudentsBelow75(),
     absent: everyone.filter(absentToday),
-    fees: everyone.filter((s) => s.feeStatus !== 'paid'),
+    // Only students whose fee status is known: an unknown one is never counted as pending.
+    fees: everyone.filter((s) => feeStatusKnown(s) && s.feeStatus !== 'paid'),
   }
   const q = query.trim().toLowerCase()
   const rows = lists[filter].filter(
@@ -193,12 +231,15 @@ function StudentsTab({ principalId }: { principalId: string }) {
       header: tc('attendance'),
       width: '130px',
       sortable: true,
-      accessor: (s) => s.attendancePct,
-      cell: (s) => (
-        <StatusPill size="sm" variant={attendanceVariant(s.attendancePct)}>
-          {s.attendancePct}%
-        </StatusPill>
-      ),
+      accessor: (s) => (attendanceKnown(s) ? s.attendancePct : null),
+      cell: (s) =>
+        attendanceKnown(s) ? (
+          <StatusPill size="sm" variant={attendanceVariant(s.attendancePct)}>
+            {attendanceText(s)}
+          </StatusPill>
+        ) : (
+          <span className="text-ink3">{NO_FIGURE}</span>
+        ),
     },
     {
       id: 'today',
@@ -221,12 +262,15 @@ function StudentsTab({ principalId }: { principalId: string }) {
       header: tc('fees'),
       width: '110px',
       sortable: true,
-      accessor: (s) => s.feeStatus,
-      cell: (s) => (
-        <StatusPill size="sm" variant={FEE_STATUS[s.feeStatus].variant}>
-          {tc(FEE_STATUS[s.feeStatus].key)}
-        </StatusPill>
-      ),
+      accessor: (s) => (feeStatusKnown(s) ? s.feeStatus : ''),
+      cell: (s) =>
+        feeStatusKnown(s) ? (
+          <StatusPill size="sm" variant={FEE_STATUS[s.feeStatus].variant}>
+            {tc(FEE_STATUS[s.feeStatus].key)}
+          </StatusPill>
+        ) : (
+          <span className="text-ink3">{NO_FIGURE}</span>
+        ),
     },
   ]
 
@@ -234,12 +278,20 @@ function StudentsTab({ principalId }: { principalId: string }) {
     <div className="flex flex-col gap-3">
       {filter === 'below75' && (
         <p className="rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="below75-note">
-          {t('people.below75Note', {
-            count: lists.below75.length,
-            total: STUDENTS_BELOW_75,
-            all: formatNumber(schoolStats.students),
-            sections: sections.map((s) => sectionLabel(s.id)).join(', '),
-          })}
+          {fromApi
+            ? figures.attendance.state === 'ready'
+              ? t('people.below75NoteYear', {
+                  count: lists.below75.length,
+                  counted: formatNumber(figures.attendance.value.studentsCounted),
+                  threshold: figures.attendance.value.threshold,
+                })
+              : t('fees.notShown')
+            : t('people.below75Note', {
+                count: lists.below75.length,
+                total: STUDENTS_BELOW_75,
+                all: formatNumber(schoolStats.students),
+                sections: sections.map((s) => sectionLabel(s.id)).join(', '),
+              })}
         </p>
       )}
       <DataTable
@@ -300,12 +352,20 @@ function StudentsTab({ principalId }: { principalId: string }) {
           description={t('people.profileReadOnly')}
         >
           <div className="-mx-6 -my-5">
+            <ProfileLoads key={`loads-${selected.id}`} studentId={selected.id} />
             <StudentProfile key={selected.id} student={selected} teacherId={principalId} role="principal" readOnly tabParam="profile" />
           </div>
         </SidePanel>
       )}
     </div>
   )
+}
+
+/** The opened student's days this year and fee account from the API (the profile's month, calendar and fees card). */
+function ProfileLoads({ studentId }: { studentId: string }) {
+  useChildAttendanceLoader(studentId)
+  useChildFeeAccountLoader(studentId)
+  return null
 }
 
 // ── Staff ─────────────────────────────────────────────────────────────────────
@@ -336,6 +396,9 @@ function StaffTab() {
   const unmarked = getAttentionAlerts().find((a) => a.kind === 'unmarked-registers')
   const leaves = getAllLeaveRequests()
   const pending = leaves.filter((l) => l.status === 'pending').length
+  // A principal the school has taken Attendance from sees "Not shown for your role", not "0 of 0 marked".
+  const attendanceHidden = getSchoolFigures().attendance.state === 'hidden'
+  
 
   const q = ((filters.q as string | undefined) ?? '').trim().toLowerCase()
   const rows = getAllStaff().filter(
@@ -382,12 +445,15 @@ function StaffTab() {
       header: tc('attendance'),
       width: '150px',
       sortable: true,
-      accessor: (s) => s.attendancePct,
-      cell: (s) => (
-        <StatusPill size="sm" variant={staffVariant(s.attendancePct)}>
-          {s.attendancePct}%
-        </StatusPill>
-      ),
+      accessor: (s) => (attendanceKnown(s) ? s.attendancePct : null),
+      cell: (s) =>
+        attendanceKnown(s) ? (
+          <StatusPill size="sm" variant={staffVariant(s.attendancePct)}>
+            {attendanceText(s)}
+          </StatusPill>
+        ) : (
+          <span className="text-ink3">{NO_FIGURE}</span>
+        ),
     },
     {
       id: 'leave',
@@ -485,9 +551,15 @@ function StaffTab() {
   return (
     <div className="flex flex-col gap-5">
       <p className="flex flex-wrap items-center gap-2 rounded-control bg-paper2 px-4 py-2.5 text-sm text-ink2" data-testid="registers-note">
-        <StatusDot variant={unmarked ? 'warn' : 'good'} />
-        {t('people.registersNote', { marked, total: registers.length })}
-        {unmarked && <span>{t('people.alertLine', alertText(unmarked, t))}</span>}
+        {attendanceHidden ? (
+          t('fees.notShown')
+        ) : (
+          <>
+            <StatusDot variant={unmarked ? 'warn' : 'good'} />
+            {t('people.registersNote', { marked, total: registers.length })}
+            {unmarked && <span>{t('people.alertLine', alertText(unmarked, t))}</span>}
+          </>
+        )}
       </p>
 
       <DataTable
@@ -533,7 +605,7 @@ function StaffTab() {
             getRowId={(l) => l.id}
             controls={false}
             pageSize={8}
-            emptyState={<EmptyState compact module="hr" title={t('people.noLeaveTitle')} description={t('people.noLeaveDesc')} />}
+                        emptyState={<EmptyState compact module="hr" title={t('people.noLeaveTitle')} description={t('people.noLeaveDesc')} />}
           />
         </div>
       </SectionCard>

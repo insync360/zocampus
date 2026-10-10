@@ -36,7 +36,11 @@ function mergeStudent(core: StudentCore, c: PeopleCacheState, mock: Map<string, 
   return {
     attendancePct: 0,
     feeStatus: 'due',
-    ...(known && { photoUrl: known.photoUrl, routeId: known.routeId, stopName: known.stopName, attendancePct: known.attendancePct, feeStatus: known.feeStatus }),
+    // A student the mock doesn't know (every student of a real school) has no attendance or fee figure until the
+    // API's arrive (src/data/dashboards, the parent's own days): screens print "—", never 0% or "Due".
+    ...(known
+      ? { photoUrl: known.photoUrl, routeId: known.routeId, stopName: known.stopName, attendancePct: known.attendancePct, feeStatus: known.feeStatus }
+      : { attendanceDays: 0, feeKnown: false }),
     ...extras,
     ...core,
     siblingIds: siblings.get(core.id) ?? known?.siblingIds ?? [],
@@ -80,7 +84,9 @@ function mergeStaff(core: StaffCore, c: PeopleCacheState, extraStaff: Staff[]): 
     joiningDate: core.joiningDate,
     subjectIds: known?.subjectIds ?? extras?.subjectIds ?? [],
     sectionIds: known?.sectionIds ?? extras?.sectionIds ?? core.classTeacherOf,
-    attendancePct: known?.attendancePct ?? extras?.attendancePct ?? 0,
+    // Prompt 27: the API's figure (this year's recorded days) over the mock's; none yet prints "—".
+    attendancePct: extras?.attendancePct ?? known?.attendancePct ?? 0,
+    ...(extras?.attendanceDays !== undefined ? { attendanceDays: extras.attendanceDays } : known ? {} : { attendanceDays: 0 }),
     leaveBalance: NO_LEAVE_BALANCE,
     salary: {
       // Hidden by the salaries field rule: 0 (the Payroll tab is hidden for those roles too).

@@ -8,8 +8,11 @@ import { EVENT_STYLE, type StatusKey } from '@/lib/design'
 import { formatDate, formatDateLong, formatDayMonth, formatTime, parseISODate } from '@/lib/format'
 import { useT, type Key } from '@/i18n'
 import {
-  bellSchedule,
+  getBellSchedule,
   getCurrentPeriod,
+  getLunchBreak,
+  getScopedSectionIds,
+  getTeacherClassSubjects,
   getPendingMarkExams,
   getPeriodRegister,
   getStaff,
@@ -23,8 +26,6 @@ import {
   getUpcomingEvents,
   getWaitingMessages,
   getStudent,
-  lunchBreak,
-  NOW_TIME,
   sectionLabel,
   sections,
   subjectShort,
@@ -34,7 +35,9 @@ import {
   type TimetableSlot,
 } from '@/mock'
 import { useLiveData, useSession } from '@/store'
-import { attendanceToday } from '@/data/attendance/today'
+import { attendanceToday, schoolNowTime } from '@/data/attendance/today'
+import { useDataSource } from '@/data/source'
+import { useTeacherStudentsLoader } from '@/data/people/loaders'
 import { useAttendanceOfficeActions } from '@/data/attendance/office-actions'
 import { useThreadsLoader } from '@/data/threads/loaders'
 import { useMyLeaveStatus } from '@/data/hr/loaders'
@@ -75,6 +78,14 @@ export default function TeacherToday() {
   // Prompt 23: the teacher's threads from the API (the waiting messages), without holding up the page. A message's
   // notification opens the panel (?messages=open).
   useThreadsLoader()
+  // Prompt 27: her own class's students (the Students tile), without holding up the page.
+  useTeacherStudentsLoader()
+  const fromApi = useDataSource() === 'api'
+  // The school's clock and bell schedule: the real time and the school's own periods in a signed-in session at a real
+  // school; the demo's fixed 1:10 PM and fixture otherwise.
+  const NOW_TIME = schoolNowTime()
+  const bellSchedule = getBellSchedule()
+  const lunchBreak = getLunchBreak()
   // Prompt 28: her own leave (the "leave approved" reminder), without holding up the page.
   useMyLeaveStatus()
   const [params, setParams] = useSearchParams()
@@ -119,9 +130,12 @@ export default function TeacherToday() {
   const record = getStaffToday(teacherId)
 
   // ── Quick stats ──
-  const classes = teacher?.sectionIds ?? []
-  const studentCount = classes.reduce((n, sec) => n + getStudentsBySection(sec).length, 0)
-  const ownSection = sections.find((s) => s.classTeacherId === teacherId)
+  // A signed-in session: the classes she teaches are the timetable's, and her students are her own class's (the
+  // sections the API scopes her to, as /staff/students lists them). The dev switcher keeps the mock's staff record.
+  const ownSections = fromApi ? (getScopedSectionIds() ?? []) : (teacher?.sectionIds ?? [])
+  const classes = fromApi ? [...new Set(getTeacherClassSubjects(teacherId).map((cs) => cs.sectionId))] : (teacher?.sectionIds ?? [])
+  const studentCount = ownSections.reduce((n, sec) => n + getStudentsBySection(sec).length, 0)
+  const ownSection = fromApi ? (ownSections[0] ? { id: ownSections[0] } : undefined) : sections.find((s) => s.classTeacherId === teacherId)
   const plans = getTeacherPlans(teacherId)
   const mainPlan = plans.find((p) => p.sectionId === ownSection?.id) ?? plans[0]
   const progress = mainPlan ? getSyllabusProgress(mainPlan) : undefined
@@ -232,8 +246,8 @@ export default function TeacherToday() {
             compact
             module="stu"
             label={t('today.tile.students')}
-            value={String(studentCount)}
-            sub={t('today.tile.across', { count: classes.length })}
+            value={fromApi && getScopedSectionIds() === null ? '—' : String(studentCount)}
+            sub={t('today.tile.across', { count: ownSections.length })}
             icon={false}
             onClick={() => navigate('/staff/students')}
           />
@@ -363,7 +377,7 @@ export default function TeacherToday() {
                       </div>
                     )}
                   </li>
-                  {bell.period === lunchBreak.afterPeriod && (
+                  {lunchBreak && bell.period === lunchBreak.afterPeriod && (
                     <li className="grid grid-cols-[76px_minmax(0,1fr)] gap-3" aria-current={now === 'lunch' ? 'time' : undefined}>
                       <p className={cn('pt-1.5 text-right text-xs text-ink3 tabular-nums', lunchBreak.endTime <= NOW_TIME && 'opacity-60')}>{formatTime(lunchBreak.startTime)}</p>
                       <div className="flex items-center justify-between gap-2 rounded-control bg-paper2 px-4 py-2 text-xs font-semibold tracking-wide text-ink3 uppercase">

@@ -29,6 +29,7 @@ const kn: Translation<typeof en> = {
   'home.tile.overdueOn': '{date} ರಿಂದ ಬಾಕಿ',
   'home.tile.by': '{date} ರೊಳಗೆ',
   'home.tile.allClear': 'ಏನೂ ಬಾಕಿ ಇಲ್ಲ',
+  'home.tile.noFeeAccount': 'ಇನ್ನೂ ಸಿದ್ಧಪಡಿಸಿಲ್ಲ',
   'home.tile.bus': 'ಬಸ್',
   'home.tile.none': 'ಇಲ್ಲ',
   'home.tile.pickup': '{route} ಪಿಕಪ್',

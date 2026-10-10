@@ -1,5 +1,9 @@
 import { useNavigate } from 'react-router-dom'
-import { useDefaultersStatus, useFeeSummaryStatus, useOutstandingStatus } from '@/data/fees/reports'
+import { downloadFeeExport, useDefaultersStatus, useFeeSummaryStatus, useOutstandingStatus } from '@/data/fees/reports'
+import { useConcessionsLoader } from '@/data/fees/concessions'
+import { useCan } from '@/lib/permissions'
+import type { ExportBody } from '@shared/fee-reports'
+import { addDaysISO } from '@shared/learning'
 import { defaultersRefused, feeSummaryDay, outstandingRefused } from '@/data/fees/reports-read'
 import { useDataSource } from '@/data/source'
 import { formatDate, formatDayMonth, formatINR, formatINRShort, formatMonthYear, formatNumber, parseISODate } from '@/lib/format'
@@ -27,6 +31,15 @@ const SECTION_OPTIONS = sections.map((s) => ({ value: s.id, label: sectionLabel(
 /** The year's last instalment (every class shares the term dates). */
 const LAST_TERM = feeStructures[0].instalments[feeStructures[0].instalments.length - 1]
 
+/**
+ * The download for a fee report (Prompt 20's POST /v1/fees/exports: audited on the server), or undefined when this
+ * role may not take fee reports out of School OS (the button is then not shown; the server refuses it too).
+ */
+function useFeeExport(): ((body: ExportBody) => Promise<string>) | undefined {
+  const canExport = useCan('finance.export')
+  return canExport ? (body) => downloadFeeExport(body) : undefined
+}
+
 /** Whole-school collections by day (30 days) or month: the dashboard's and Fees → Reports' figures. */
 export function FeeCollectionReport() {
   const FILTERS: FilterDef[] = [{ type: 'select', id: 'period', label: 'Period', allLabel: 'Last 30 days, by day', options: [{ value: 'month', label: 'By month' }] }]
@@ -35,6 +48,7 @@ export function FeeCollectionReport() {
   // Prompt 20: the server's series in an API session.
   useFeeSummaryStatus()
   const fromApi = useDataSource() === 'api'
+  const exportFee = useFeeExport()
   // The server's day in an API session only; figures that aren't known (loading, or hidden from this role) aren't printed.
   const day = fromApi ? (feeSummaryDay() ?? TODAY_ISO) : TODAY_ISO
   const feeState = getFeeFiguresState()
@@ -68,7 +82,21 @@ export function FeeCollectionReport() {
         getRowId={(p) => p.key}
         defaultDensity="dense"
         pageSize={by === 'day' ? 10 : 25}
-        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="fee-collection" title="Fee collection" rows={rows.length} />} />}
+        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={
+              <ReportActions
+                reportId="fee-collection"
+                title="Fee collection"
+                rows={rows.length}
+                // The days on screen: the last 30, or (by month) this academic year to date, which is the export's default.
+                onExport={
+                  exportFee && collectedKnown && series.length
+                    ? () => exportFee(by === 'day' ? { kind: 'collections_by_day', from: addDaysISO(day, -29), to: day } : { kind: 'collections_by_day' })
+                    : undefined
+                }
+              />
+            }
+          />
+        }
         footerRow={{ period: 'Total', amount: <MoneyText amount={total} className="font-extrabold" /> }}
         emptyState={<EmptyState compact module="fin" title="No collections match these filters" description="Clear the filters to see the last 30 days." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
       />
@@ -95,6 +123,7 @@ export function OutstandingReport() {
   useOutstandingStatus()
   useFeeSummaryStatus()
   const fromApi = useDataSource() === 'api'
+  const exportFee = useFeeExport()
   const duesShown = getFeeFiguresState() === 'ready'
   const refused = fromApi && outstandingRefused()
   const rows = getOutstandingByClass().filter((r) => !values.overdue || r.overdue > 0)
@@ -118,7 +147,7 @@ export function OutstandingReport() {
         getRowId={(r) => r.sectionId}
         pagination={false}
         controls={false}
-        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="outstanding-by-class" title="Outstanding by class" rows={rows.length} />} />}
+        toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="outstanding-by-class" title="Outstanding by class" rows={rows.length} onExport={exportFee && !refused ? () => exportFee({ kind: 'outstanding' }) : undefined} />} />}
         footerRow={{ class: 'Total', students: sum('students'), overdue: <MoneyText amount={sum('overdue')} />, due: <MoneyText amount={sum('due')} className="font-extrabold" /> }}
         emptyState={
           refused ? (
@@ -144,10 +173,18 @@ export function OutstandingReport() {
 /** Every concession on a fee account (Fees → Concessions → register). */
 export function ConcessionReport() {
   const navigate = useNavigate()
+  // Prompt 18's register from the API (and the students it names), without holding the report: the rows fill in.
+  useConcessionsLoader()
+  const fromApi = useDataSource() === 'api'
+  const exportFee = useFeeExport()
   const all = getConcessionRegister()
+  // A signed-in session offers the classes the register names; the mock its four sample sections.
+  const sectionOptions = fromApi
+    ? [...new Set(all.map((r) => r.student.sectionId))].map((id) => ({ value: id, label: sectionLabel(id) })).sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }))
+    : SECTION_OPTIONS
   const FILTERS: FilterDef[] = [
     { type: 'select', id: 'name', label: 'Concession', options: [...new Set(all.map((r) => r.name))].map((n) => ({ value: n, label: n })) },
-    { type: 'select', id: 'section', label: 'Class', options: SECTION_OPTIONS },
+    { type: 'select', id: 'section', label: 'Class', options: sectionOptions },
   ]
   const [values, setValues] = useReportFilters(['name', 'section'])
   const rows = all.filter((r) => (!values.name || r.name === values.name) && (!values.section || r.student.sectionId === values.section))
@@ -180,7 +217,8 @@ export function ConcessionReport() {
       columns={columns}
       getRowId={(r) => r.id}
       defaultDensity="dense"
-      toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="concession-register" title="Concession register" rows={rows.length} />} />}
+      toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="concession-register" title="Concession register" rows={rows.length} // The whole register only: a filtered view has no matching file.
+              onExport={exportFee && !values.name && !values.section ? () => exportFee({ kind: 'concessions' }) : undefined} />} />}
       footerRow={{ student: `${rows.length} concessions`, amount: <span className="text-fin tabular-nums">−{formatINR(total)}</span> }}
       emptyState={<EmptyState compact module="fin" title="No concessions match" description="Clear the filters to see the whole register." action={{ label: 'Clear filters', onClick: () => setValues({}) }} />}
     />
@@ -195,6 +233,7 @@ export function DefaultersReport() {
   const classOf = (d: FeeDefaulter) => d.classLabel ?? sectionLabel(d.student.sectionId)
   // An API session lists the classes the server's list names; the mock its four sample sections.
   const fromApi = useDataSource() === 'api'
+  const exportFee = useFeeExport()
   const refused = fromApi && defaultersRefused()
   const classOptions = fromApi
     ? [...new Set(all.map(classOf))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((c) => ({ value: c, label: c }))
@@ -247,7 +286,24 @@ export function DefaultersReport() {
       getRowId={(d) => d.student.id}
       defaultDensity="dense"
       initialSort={{ id: 'days', dir: 'desc' }}
-      toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={<ReportActions reportId="defaulters" title="Defaulters" rows={rows.length} />} />}
+      toolbar={<FilterBar filters={FILTERS} values={values} onChange={setValues} actions={
+            <ReportActions
+              reportId="defaulters"
+              title="Defaulters"
+              rows={rows.length}
+              // The list's filters go with it, so the file is the list on screen.
+              onExport={
+                exportFee && !refused
+                  ? () => {
+                      const sectionId = values.section ? all.find((d) => classOf(d) === values.section)?.apiSectionId : undefined
+                      return exportFee({ kind: 'defaulters', ...(sectionId ? { sectionId } : {}), ...(values.days ? { minDays: Number(values.days) } : {}) })
+                    }
+                  : undefined
+              }
+            />
+          }
+        />
+      }
       footerRow={{ student: `${rows.length} students`, overdue: <MoneyText amount={sum('overdue')} className="font-extrabold" />, due: <MoneyText amount={sum('due')} /> }}
       emptyState={
         refused ? (

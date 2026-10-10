@@ -126,6 +126,12 @@ export const FIXED_ACTIONS = {
   'finance.pay_online': ['parent'],
   'settings.gateway.view': ['admin', 'principal', 'accountant'],
   'settings.gateway.edit': ['admin'],
+  // Dashboards and reports (Prompt 27, ACA-6). The whole-school dashboard (the admin console's and the principal's
+  // Today) is for the office, the principal and the accountant; each figure on it still needs its own module's View
+  // (and fee dues the fee_dues rule), so a role sees only the tiles the school's table lets it. Taking a report out
+  // of School OS as a file is audited, and also needs the school's Reports view and the report's module.
+  'dashboard.view': ['admin', 'principal', 'accountant'],
+  'reports.export': ['admin', 'principal', 'accountant'],
   // Staff leave and claims (Prompt 28, HR-1, HR-2). Anyone on the staff applies for their own leave and submits their
   // own claims (their own staff record only, like the check-in; no table level is needed, so non-teaching staff can
   // too). The principal and the admin decide leave requests and claims, never their own (the route checks the record),
@@ -176,6 +182,7 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'finance.remind': 'finance.view',
   'finance.export': 'finance.view',
   'finance.pay_online': 'finance.view',
+  'reports.export': 'reports.view',
   'hr.leave.decide': 'hr.view',
   'hr.claims.decide': 'hr.view',
   'hr.claims.pay': 'hr.edit',
