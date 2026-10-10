@@ -1,4 +1,4 @@
-// The client cache for fees from the API (Prompts 16–17, docs/backend/ui-migration-pattern.md). Loaders
+// The client cache for fees from the API (Prompts 16–19, docs/backend/ui-migration-pattern.md). Loaders
 // (src/data/fees/loaders.ts, counter-loaders.ts) fetch through TanStack Query and write here; the '@/mock' fee selectors
 // read it in a real (API) session. A dev-switcher session never touches it. It keeps the API's answers as they came
 // (paise, API ids); src/data/fees/read.ts and counter-read.ts turn them into the app's shapes (rupees, the app's ids).
@@ -6,6 +6,7 @@ import { create } from 'zustand'
 import type { ApiClassFees, ApiFeeAccount, ApiFeeSetup, ApiInstalmentPlan, ApiRouteFee } from '@shared/fee-setup'
 import type { ApiDayClosing, ApiDayEnd, ApiReceipt } from '@shared/fee-counter'
 import type { ApiConcessionRequest, ApiConcessionRule, ApiConcessions } from '@shared/fee-concessions'
+import type { ApiGatewayAccount, ApiGatewaySettings, ApiReconciliation, OnlinePayConfig } from '@shared/fee-online'
 
 export interface FeesCacheState {
   /** Bumped by reset(): a load that started before a sign-out or role switch must not write into the new session. */
@@ -24,6 +25,12 @@ export interface FeesCacheState {
   closings: ApiDayClosing[] | null
   /** Prompt 18: the Concessions tab (rules, requests, register), once loaded. */
   concessions: ApiConcessions | null
+  /** Prompt 19: whether the school takes online payments now (the parent's Pay dialog). */
+  onlineConfig: OnlinePayConfig | null
+  /** The office's "Online payments" card: mismatches and the latest reconciliation runs. */
+  reconciliation: ApiReconciliation | null
+  /** Settings → Integrations: the gateway accounts as the API shows them (masked key id; never a secret). */
+  gatewaySettings: ApiGatewaySettings | null
 
   ingestSetup: (setup: ApiFeeSetup) => void
   /** One class after a structure save (its new version). */
@@ -42,10 +49,26 @@ export interface FeesCacheState {
   putConcessionRequest: (request: ApiConcessionRequest) => void
   /** A rule after its switch. */
   putConcessionRule: (rule: ApiConcessionRule) => void
+  putOnlineConfig: (config: OnlinePayConfig) => void
+  putReconciliation: (reconciliation: ApiReconciliation) => void
+  putGatewaySettings: (settings: ApiGatewaySettings) => void
+  /** One mode's account after a save or a test. */
+  putGatewayAccount: (account: ApiGatewayAccount) => void
   reset: () => void
 }
 
-const EMPTY = { setup: null, draftPlans: {}, accounts: {}, receipts: {}, dayEnd: null, closings: null, concessions: null }
+const EMPTY = {
+  setup: null,
+  draftPlans: {},
+  accounts: {},
+  receipts: {},
+  dayEnd: null,
+  closings: null,
+  concessions: null,
+  onlineConfig: null,
+  reconciliation: null,
+  gatewaySettings: null,
+}
 
 export const useFeesCache = create<FeesCacheState>()((set) => ({
   generation: 0,
@@ -84,5 +107,10 @@ export const useFeesCache = create<FeesCacheState>()((set) => ({
     set((s) =>
       s.concessions ? { concessions: { ...s.concessions, rules: s.concessions.rules.map((r) => (r.key === rule.key ? rule : r)) } } : {},
     ),
+  putOnlineConfig: (onlineConfig) => set({ onlineConfig }),
+  putReconciliation: (reconciliation) => set({ reconciliation }),
+  putGatewaySettings: (gatewaySettings) => set({ gatewaySettings }),
+  putGatewayAccount: (account) =>
+    set((s) => (s.gatewaySettings ? { gatewaySettings: { ...s.gatewaySettings, [account.mode]: account } } : {})),
   reset: () => set((s) => ({ generation: s.generation + 1, ...EMPTY })),
 }))

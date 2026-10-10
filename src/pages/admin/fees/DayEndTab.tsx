@@ -11,6 +11,7 @@ import {
   getDayClosings,
   getStaff,
   getStudent,
+  paymentChannel,
   SCHOOL_BANK,
   totalsByMode,
   type DayClosing,
@@ -27,6 +28,7 @@ import { toRupees } from '@/data/fees/normalize'
 import { ConfirmDialog, DataTable, EmptyState, MoneyText, SectionCard, StatTileLight, StatusPill, toast, useTabParam, type Column } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { DepositDialog } from './DepositDialog'
+import { OnlinePaymentsCard } from './OnlinePaymentsCard'
 import { cashierOf, ReceiptDialog } from './ReceiptDialog'
 
 type ClosingRow = ReturnType<typeof getDayClosings>[number]
@@ -36,7 +38,8 @@ const isInstrument = (p: Payment) => p.mode === 'cheque' || p.mode === 'dd'
 /**
  * Day-end: today's collections by mode, expected cash, "Close day" (locks today's entries, prepares the deposit slip) and
  * past closings. In an API session the day, its totals (frozen once closed) and the closings come from the API, and the
- * day's bank deposits are matched to its closing (Prompt 17).
+ * day's bank deposits are matched to its closing (Prompt 17). Prompt 19: what parents paid online shows in the Digital
+ * tile and on its receipts, and the "Online payments" card reconciles with the school's gateway.
  */
 export function DayEndTab() {
   const loader = useDayEndLoader()
@@ -75,6 +78,8 @@ function DayEndScreen() {
   const instrumentTotal = apiTotals ? toRupees(apiTotals.instrumentsPaise) : instruments.reduce((s, p) => s + p.amount, 0)
   const digital = total - cash.amount - instrumentTotal
   const receiptCount = apiTotals ? apiTotals.count : covered.length
+  // Of the digital money, what parents paid online through the gateway (API sessions).
+  const onlineSub = apiTotals?.onlineCount ? ` · ${formatINR(toRupees(apiTotals.onlinePaise))} online (${apiTotals.onlineCount})` : ''
   const cheques = getCheques()
   const history = getDayClosings().filter((c) => c.date !== todayISO)
 
@@ -108,7 +113,13 @@ function DayEndScreen() {
       sortable: true,
     },
     { id: 'head', header: 'Towards', accessor: (p) => p.head },
-    { id: 'mode', header: 'Mode', accessor: (p) => PAYMENT_MODE_LABEL[p.mode], sortable: true },
+    {
+      id: 'mode',
+      header: 'Mode',
+      // An API receipt says where it was taken: "UPI · online" for one a parent paid through the gateway.
+      accessor: (p) => `${PAYMENT_MODE_LABEL[p.mode]}${source === 'api' && paymentChannel(p) === 'online' ? ' · online' : ''}`,
+      sortable: true,
+    },
     { id: 'amount', header: 'Amount', align: 'right', accessor: (p) => p.amount, sortable: true, cell: (p) => <MoneyText amount={p.amount} /> },
     { id: 'by', header: 'Taken by', accessor: (p) => cashierOf(p) },
   ]
@@ -176,7 +187,7 @@ function DayEndScreen() {
         <StatTileLight module="fin" label="Collected today" value={formatINR(total)} sub={`${receiptCount} ${receiptCount === 1 ? 'receipt' : 'receipts'}`} />
         <StatTileLight module="fin" label="Expected cash in hand" value={formatINR(cash.amount)} sub={`${cash.count} cash ${cash.count === 1 ? 'receipt' : 'receipts'}`} />
         <StatTileLight module="fin" label="Cheques and DDs" value={formatINR(instrumentTotal)} sub={`${instruments.length} to deposit`} />
-        <StatTileLight module="fin" label="Digital" value={formatINR(digital)} sub="UPI, card and net banking settle to the bank" />
+        <StatTileLight module="fin" label="Digital" value={formatINR(digital)} sub={`UPI, card and net banking settle to the bank${onlineSub}`} />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -355,6 +366,8 @@ function DayEndScreen() {
               </p>
             </SectionCard>
           )}
+
+          <OnlinePaymentsCard />
         </div>
       </div>
 

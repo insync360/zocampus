@@ -1,16 +1,23 @@
-import { isApiSource } from '@/data/source'
-import { useEffect, useState } from 'react'
-import { CircleCheck, CreditCard, Download, Landmark, LoaderCircle, Smartphone, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { CircleCheck, Clock, CreditCard, Download, Eye, Landmark, LoaderCircle, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react'
+import type { ApiOnlineOrder } from '@shared/fee-online'
 import { cn } from '@/lib/utils'
 import { amountInWords, formatDate, formatINR, formatTime, parseISODate } from '@/lib/format'
 import { instalmentRemaining } from '@/lib/fees'
-import { getFeeAccount, type Payment, type PaymentMode, type Student } from '@/mock'
+import { ApiError, newIdempotencyKey } from '@/lib/api'
+import { getFeeAccount, getPaymentById, type Payment, type PaymentMode, type Student } from '@/mock'
 import { useDataStore } from '@/store'
+import { useDataSource } from '@/data/source'
+import { actionErrorMessage } from '@/data/people/actions'
+import { toRupees } from '@/data/fees/normalize'
+import { useOnlinePayActions, useOnlinePayConfig } from '@/data/fees/online'
 import { translate, useT, type Key, type TFunction } from '@/i18n'
 import { Dialog, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { openRazorpayCheckout } from './razorpayCheckout'
 
 const METHODS: { mode: PaymentMode; hint: Key<'parentCore'>; icon: LucideIcon }[] = [
   { mode: 'upi', hint: 'pay.hint.upi', icon: Smartphone },
@@ -32,21 +39,54 @@ interface PayFeesDialogProps {
   student: Student
   /** Pre-filled amount, e.g. the total due or what's due up to a chosen instalment. */
   defaultAmount: number
+  /**
+   * API sessions: an order the parent has just come back from the gateway's page for. The dialog opens on the
+   * processing step and waits for the server's word on it.
+   */
+  resumeOrderId?: string
 }
 
+/** How often the dialog asks the server about an order, and when it stops asking the parent to wait. */
+const POLL_MS = 2000
+const SLOW_AFTER_MS = 60_000
+
+/** A refusal that won't change by asking again (the order isn't this parent's, or doesn't exist). */
+const isFinalRefusal = (error: unknown) =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)
+
 /**
- * Online fee payment: amount + method → processing (1.5 s) → receipt. The payment is recorded in the
- * store the moment it succeeds, so closing the dialog on the receipt step never loses it.
+ * Online fee payment.
+ *
+ * Dev-switcher (mock) session: amount + method → processing (1.5 s) → receipt. The payment is recorded in the store
+ * the moment it succeeds, so closing the dialog on the receipt step never loses it.
+ *
+ * API session (Prompt 19): the amount → an order made by the server → the school's gateway (Razorpay's checkout over
+ * this page, or the simulated gateway's own page) → processing, where the dialog asks the server about the order every
+ * two seconds → the receipt. Success is only ever the server's `paid` (the gateway's signed webhook, or reconciliation):
+ * what the browser brings back from the checkout is passed on and proves nothing here.
  */
-export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: PayFeesDialogProps) {
+export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resumeOrderId }: PayFeesDialogProps) {
   const t = useT('parentCore')
   const c = useT('common')
+  const navigate = useNavigate()
   const payFees = useDataStore((s) => s.payFees)
+  const api = useDataSource() === 'api'
+  const config = useOnlinePayConfig()
+  const online = useOnlinePayActions()
   const [step, setStep] = useState(0)
   const [amountText, setAmountText] = useState(String(defaultAmount))
   const [mode, setMode] = useState<PaymentMode>('upi')
   const [touched, setTouched] = useState(false)
   const [payment, setPayment] = useState<Payment>()
+  // API sessions.
+  /** One Idempotency-Key per attempt: a retried submit never makes two orders. */
+  const key = useRef(newIdempotencyKey())
+  const [starting, setStarting] = useState(false)
+  /** The gateway's own checkout is over the page: this dialog steps aside for it. */
+  const [gatewayOpen, setGatewayOpen] = useState(false)
+  const [orderId, setOrderId] = useState<string>()
+  const [wait, setWait] = useState<'polling' | 'slow' | 'held'>('polling')
+  const [paidOrder, setPaidOrder] = useState<ApiOnlineOrder>()
 
   const account = getFeeAccount(student.id)
   const due = account?.due ?? 0
@@ -54,21 +94,95 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
   const amount = Number(amountText || 0)
   const error = !amount ? t('pay.errEnter') : amount > due ? t('pay.errMax', { amount: formatINR(due) }) : ''
   const steps = [c('amount'), t('pay.step.processing'), t('pay.step.receipt')]
-  const titles = [t('pay.title.pay'), t('pay.title.processing'), t('pay.title.success')]
+  const titles = [t('pay.title.pay'), api && wait === 'held' ? t('pay.title.held') : t('pay.title.processing'), t('pay.title.success')]
+  const dueNow = useRef(due)
+  dueNow.current = due
 
-  // Fresh form every time the dialog opens.
+  // Fresh form every time the dialog opens (an API session coming back from the gateway opens on its order).
   useEffect(() => {
     if (!open) return
-    setStep(0)
-    setAmountText(String(defaultAmount))
+    const resuming = api && Boolean(resumeOrderId)
+    setStep(resuming ? 1 : 0)
+    setAmountText(api && defaultAmount <= 0 ? '' : String(defaultAmount))
     setMode('upi')
     setTouched(false)
     setPayment(undefined)
-  }, [open, defaultAmount])
+    key.current = newIdempotencyKey()
+    setStarting(false)
+    setGatewayOpen(false)
+    setOrderId(resuming ? resumeOrderId : undefined)
+    setWait('polling')
+    setPaidOrder(undefined)
+  }, [open, defaultAmount, api, resumeOrderId])
 
-  // Step 2: pretend to talk to the gateway for 1.5 s, then record the payment.
+  /** Back to the amount after an order that didn't end in a payment: the next attempt is a new order. */
+  function backToAmount() {
+    key.current = newIdempotencyKey()
+    setGatewayOpen(false)
+    setStarting(false)
+    setOrderId(undefined)
+    setWait('polling')
+    setTouched(false)
+    setAmountText((text) => (Number(text) > 0 ? text : dueNow.current > 0 ? String(dueNow.current) : ''))
+    setStep(0)
+  }
+  const toAmount = useRef(backToAmount)
+  toAmount.current = backToAmount
+
+  // API sessions, the processing step: ask the server about the order until it says how it ended. A network error
+  // keeps asking; closing the dialog (or leaving the page) stops.
+  const held = wait === 'held'
   useEffect(() => {
-    if (step !== 1) return
+    if (!api || !open || gatewayOpen || step !== 1 || !orderId || held) return
+    let stopped = false
+    let timer: number | undefined
+    const started = Date.now()
+    const poll = async () => {
+      let order: ApiOnlineOrder | undefined
+      try {
+        order = await online.checkOrder(orderId)
+      } catch (error) {
+        if (stopped) return
+        if (isFinalRefusal(error)) {
+          toast.error(translate('parentCore', 'pay.failed'), { description: actionErrorMessage(error) })
+          toAmount.current()
+          return
+        }
+      }
+      if (stopped) return
+      if (order?.status === 'paid') {
+        setPaidOrder(order)
+        setStep(2)
+        return
+      }
+      if (order?.status === 'failed') {
+        toast.error(translate('parentCore', 'pay.failed'), { description: translate('parentCore', 'pay.failedNotCharged') })
+        toAmount.current()
+        return
+      }
+      if (order?.status === 'expired') {
+        toast.info(translate('parentCore', 'pay.expired'))
+        toAmount.current()
+        return
+      }
+      if (order?.status === 'held') {
+        setWait('held')
+        return
+      }
+      // Still created or processing: after a minute stop asking the parent to wait, and keep asking the server.
+      if (Date.now() - started >= SLOW_AFTER_MS) setWait('slow')
+      timer = window.setTimeout(() => void poll(), POLL_MS)
+    }
+    void poll()
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+  }, [api, open, gatewayOpen, step, orderId, held, online])
+
+  // Mock sessions, step 2: pretend to talk to the gateway for 1.5 s, then record the payment.
+  useEffect(() => {
+    if (api || step !== 1) return
     const timer = setTimeout(() => {
       const result = payFees({ studentId: student.id, amount, mode })
       if (result) {
@@ -80,28 +194,91 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
       }
     }, 1500)
     return () => clearTimeout(timer)
-  }, [step, amount, mode, payFees, student.id])
+  }, [api, step, amount, mode, payFees, student.id])
+
+  /** API sessions: make the order, then hand the parent to the school's gateway. */
+  async function payOnline() {
+    if (starting) return
+    setStarting(true)
+    try {
+      const cfg = config ?? (await online.onlineConfig())
+      // The school takes no online payment (yet): pay at the counter, and nothing is recorded here.
+      if (!cfg.enabled) {
+        toast.info(translate('parentCore', 'pay.atCounter'))
+        setStarting(false)
+        return
+      }
+      const { order, checkout } = await online.startOnlinePayment(student.id, amount, key.current)
+      if (checkout.provider === 'simulated') {
+        // The simulated gateway has its own page, as a bank's does; it sends the browser back here with the order.
+        const back = `/parent/fees?order=${order.id}&child=${order.studentId}`
+        window.location.assign(`${checkout.url}&return=${encodeURIComponent(back)}`)
+        return
+      }
+      setOrderId(order.id)
+      setGatewayOpen(true)
+      try {
+        await openRazorpayCheckout(checkout, {
+          onReturn: (providerPaymentId, signature) => {
+            // Tell the server the browser is back, then wait for the server's own word on the order.
+            void online
+              .returnFromCheckout(order.id, providerPaymentId, signature)
+              .catch(() => undefined)
+              .finally(() => {
+                setGatewayOpen(false)
+                setStarting(false)
+                setWait('polling')
+                setStep(1)
+              })
+          },
+          onDismiss: () => toAmount.current(),
+        })
+      } catch {
+        toast.error(translate('parentCore', 'pay.failed'), { description: translate('parentCore', 'pay.gatewayLoadFailed') })
+        toAmount.current()
+      }
+    } catch (failure) {
+      toast.error(translate('parentCore', 'pay.failed'), { description: actionErrorMessage(failure) })
+      setStarting(false)
+    }
+  }
 
   function submit() {
     setTouched(true)
     if (error) return
-    // Online payment arrives with Prompt 19 (the school's gateway); until then a real session pays at the counter, and
-    // nothing is recorded here (the mock's payment would never reach the school's ledger).
-    if (isApiSource()) {
-      toast.info(translate('parentCore', 'pay.atCounter'))
-      return
-    }
-    setStep(1)
+    if (api) void payOnline()
+    else setStep(1)
   }
+
+  /** Closing while the bank's confirmation is still on its way: read the account again, in case it has landed. */
+  function close() {
+    if (api && step === 1) void online.refreshAccount(student.id)
+    onOpenChange(false)
+  }
+
+  // The processing step can't be dismissed while it is asking the parent to wait.
+  const canDismiss = step !== 1 || (api && wait !== 'polling')
+  // API sessions: the receipt as the server issued it (in the cache once the order is paid).
+  const receiptId = api ? (paidOrder?.receiptId ?? undefined) : undefined
+  const receipt: Payment | undefined = api ? (receiptId ? getPaymentById(receiptId) : undefined) : payment
+  const paidAmount = receipt?.amount ?? (paidOrder ? toRupees(paidOrder.amountPaise) : 0)
+  const receiptNo = receipt?.receiptNo ?? paidOrder?.receiptNo ?? ''
+  const showReceipt = step === 2 && Boolean(receipt || (api && paidOrder))
+  // What is still owed after this payment, as the receipt recorded it (credit held is not a due).
+  const balanceAfter = api && receipt?.balanceAfter !== undefined ? Math.max(0, receipt.balanceAfter) : due
 
   const chips: [string, number][] = [[t('pay.fullDue'), due]]
   if (nextInstalment && instalmentRemaining(nextInstalment) !== due) chips.push([feeName(nextInstalment.name, t), instalmentRemaining(nextInstalment)])
 
   return (
     <Dialog
-      open={open}
+      open={open && !gatewayOpen}
       // Can't be dismissed while the payment is processing.
-      onOpenChange={(o) => step !== 1 && onOpenChange(o)}
+      onOpenChange={(o) => {
+        if (gatewayOpen || !canDismiss) return
+        if (o) onOpenChange(o)
+        else close()
+      }}
       steps={steps}
       currentStep={step}
       title={titles[step]}
@@ -112,18 +289,36 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               {c('cancel')}
             </Button>
-            <Button className="bg-fin text-white hover:bg-fin/90" onClick={submit}>
-              {amount ? t('payAmount', { amount: formatINR(amount) }) : t('pay.pay')}
+            <Button className="bg-fin text-white hover:bg-fin/90" onClick={submit} disabled={starting}>
+              {starting ? t('pay.starting') : amount ? t('payAmount', { amount: formatINR(amount) }) : t('pay.pay')}
             </Button>
           </>
-        ) : step === 2 && payment ? (
+        ) : showReceipt ? (
           <>
-            <Button variant="outline" onClick={() => toast.success(t('receiptDownloaded'), { description: payment.receiptNo })}>
+            <Button variant="outline" onClick={() => toast.success(t('receiptDownloaded'), { description: receiptNo })}>
               <Download />
               {t('downloadReceipt')}
             </Button>
+            {receiptId && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  onOpenChange(false)
+                  navigate(`/print/receipt/${receiptId}`)
+                }}
+              >
+                <Eye />
+                {t('pay.viewReceipt')}
+              </Button>
+            )}
             <Button onClick={() => onOpenChange(false)}>{c('done')}</Button>
           </>
+        ) : step === 1 && api && wait === 'slow' ? (
+          <Button variant="outline" onClick={close}>
+            {c('close')}
+          </Button>
+        ) : step === 1 && api && wait === 'held' ? (
+          <Button onClick={close}>{c('done')}</Button>
         ) : undefined
       }
     >
@@ -167,7 +362,17 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
             </div>
           </div>
 
-          <fieldset>
+          {api && (
+            // The gateway's checkout offers the methods; this dialog only takes the amount.
+            <div className="flex items-start gap-3 rounded-control border border-line bg-paper2 p-3">
+              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-fin" aria-hidden />
+              <div className="min-w-0 text-sm text-ink2">
+                <p>{t('pay.gatewayNote')}</p>
+                {config?.enabled && config.mode === 'test' && <p className="mt-1 text-xs font-semibold text-ink">{t('pay.testMode')}</p>}
+              </div>
+            </div>
+          )}
+          <fieldset hidden={api}>
             <legend className="mb-2 text-sm font-medium text-ink2">{t('pay.method')}</legend>
             <div role="radiogroup" aria-label={t('pay.method')} className="grid gap-2">
               {METHODS.map((m) => {
@@ -200,7 +405,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
         </div>
       )}
 
-      {step === 1 && (
+      {step === 1 && !api && (
         <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 py-10 text-center">
           <LoaderCircle className="size-10 animate-spin text-role" aria-hidden />
           <p className="text-sm font-semibold text-ink">{t('pay.processing', { amount: formatINR(amount), mode: t(modeKey(mode)) })}</p>
@@ -208,19 +413,42 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount }: Pa
         </div>
       )}
 
-      {step === 2 && payment && (
+      {step === 1 && api && (
+        <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 py-10 text-center">
+          {wait === 'polling' ? (
+            <>
+              <LoaderCircle className="size-10 animate-spin text-role" aria-hidden />
+              <p className="text-sm font-semibold text-ink">{t('pay.confirming')}</p>
+              <p className="text-xs text-ink3">{t('pay.dontClose')}</p>
+            </>
+          ) : (
+            <>
+              <span className="flex size-12 items-center justify-center rounded-full bg-paper2 text-ink2">
+                <Clock className="size-6" aria-hidden />
+              </span>
+              <p className="max-w-sm text-sm text-ink2">{wait === 'held' ? t('pay.held') : t('pay.stillWaiting')}</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {showReceipt && (
         <div className="flex flex-col items-center py-2 text-center">
           <span className="flex size-16 items-center justify-center rounded-full ring-4 ring-good/20">
             <CircleCheck className="size-14 text-good" strokeWidth={1.75} aria-hidden />
           </span>
-          <p className="mt-3 text-2xl font-extrabold text-ink">{t('pay.paid', { amount: formatINR(payment.amount) })}</p>
-          <p className="text-sm text-ink3">{amountInWords(payment.amount)}</p>
+          <p className="mt-3 text-2xl font-extrabold text-ink">{t('pay.paid', { amount: formatINR(paidAmount) })}</p>
+          <p className="text-sm text-ink3">{amountInWords(paidAmount)}</p>
           <dl className="mt-5 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-card bg-paper2 p-4 text-left text-sm">
-            <Detail label={t('pay.receiptNumber')} value={payment.receiptNo} />
-            <Detail label={t('pay.dateTime')} value={`${formatDate(parseISODate(payment.date), { year: true })}, ${payment.time ? formatTime(payment.time) : ''}`} />
-            <Detail label={t('pay.paidBy')} value={t(modeKey(payment.mode))} />
-            <Detail label={t('pay.towards')} value={feeName(payment.head, t)} />
-            <Detail label={t('pay.balanceDue')} value={formatINR(due)} />
+            <Detail label={t('pay.receiptNumber')} value={receiptNo} />
+            {receipt && (
+              <>
+                <Detail label={t('pay.dateTime')} value={`${formatDate(parseISODate(receipt.date), { year: true })}, ${receipt.time ? formatTime(receipt.time) : ''}`} />
+                <Detail label={t('pay.paidBy')} value={t(modeKey(receipt.mode))} />
+                <Detail label={t('pay.towards')} value={feeName(receipt.head, t)} />
+              </>
+            )}
+            <Detail label={t('pay.balanceDue')} value={formatINR(balanceAfter)} />
           </dl>
         </div>
       )}
