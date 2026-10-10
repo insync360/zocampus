@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ScrollText } from 'lucide-react'
 import type { PlatformAuditEntry, PlatformSchoolRow } from '@shared/platform'
+import { formatPaise } from '@shared/usage'
 import { ApiError } from '@/lib/api'
 import { platformApi, type PlatformAuditQuery } from '@/lib/platformApi'
 import { DataTable, EmptyState, FilterBar, PageHeader, Skeleton, type Column, type FilterValues } from '@/components/app'
@@ -13,6 +14,7 @@ const ACTIONS = [
   { value: 'auth.*', label: 'Sign-ins and sign-outs' },
   { value: 'auth.sign_in_failed', label: 'Failed sign-ins' },
   { value: 'platform.*', label: 'Team accounts and enrolment links' },
+  { value: 'usage.*', label: 'Usage and cost' },
 ]
 
 const ACTION_LABEL: Record<string, string> = {
@@ -29,6 +31,8 @@ const ACTION_LABEL: Record<string, string> = {
   'platform.owner_created': 'Owner created (ops)',
   'platform.enrolment_issued': 'Enrolment link issued (ops)',
   'platform.enrolment_revoked': 'Enrolment link revoked (ops)',
+  'usage.cost_changed': 'Platform cost entered',
+  'usage.month_closed': 'Usage month closed',
 }
 
 /** "state: draft → setup" for a before/after pair. */
@@ -38,7 +42,9 @@ function change(e: PlatformAuditEntry): string {
     const reason = e.detail && typeof e.detail.reason === 'string' ? e.detail.reason : null
     return reason ? `Reason: ${reason.replaceAll('_', ' ')}` : ''
   }
-  return keys.map((k) => `${k}: ${String(e.before?.[k] ?? '—')} → ${String(e.after?.[k] ?? '—')}`).join(' · ')
+  // Amounts are paise in the audit; show them as rupees.
+  const show = (k: string, v: unknown) => (v === undefined || v === null ? '—' : k.endsWith('Paise') && typeof v === 'number' ? formatPaise(v) : String(v))
+  return keys.map((k) => `${k.replace(/Paise$/, '')}: ${show(k, e.before?.[k])} → ${show(k, e.after?.[k])}`).join(' · ')
 }
 
 /** /platform/audit (spec §10.7): every platform action, newest first, filterable. */
