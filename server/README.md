@@ -1954,13 +1954,13 @@ and the file tables through its ordinary cross-school SELECT policies, and count
 through 0006's `school_activity`. The migration adds no SECURITY DEFINER function. Responses carry counts and amounts
 per school, never a person.
 
-| Route                                 | Who   | What                                                                      |
-| ------------------------------------- | ----- | ------------------------------------------------------------------------- |
-| `GET /api/platform/usage`             | team  | `?month=YYYY-MM` (default: this month) → `UsageReport`                    |
-| `GET /api/platform/usage/schools/:id` | team  | one school's month, day by day, next to its message log's sums            |
-| `POST /api/platform/usage/refresh`    | team  | `{ month }`: record an open month again now                               |
-| `PUT /api/platform/usage/costs`       | owner | `{ month, category, amountPaise, note? }`; audited (`usage.cost_changed`) |
-| `POST /api/platform/usage/close`      | owner | `{ month, confirm: month }`; audited (`usage.month_closed`); final        |
+| Route                                 | Who   | What                                                                         |
+| ------------------------------------- | ----- | ---------------------------------------------------------------------------- |
+| `GET /api/platform/usage`             | team  | `?month=YYYY-MM` (default: this month) → `UsageReport`                       |
+| `GET /api/platform/usage/schools/:id` | team  | one school's month, day by day, next to its message log's sums               |
+| `POST /api/platform/usage/refresh`    | team  | `{ month }`: record an open month again now                                  |
+| `PUT /api/platform/usage/costs`       | owner | `{ month, category, amountPaise, note? }`; audited (`usage.cost_changed`)    |
+| `POST /api/platform/usage/close`      | owner | `{ month, confirm, acceptWarnings? }`; audited (`usage.month_closed`); final |
 
 **Where each figure comes from.**
 
