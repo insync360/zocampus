@@ -415,11 +415,12 @@ async function noteGatewayRefund(
 }
 
 /**
- * The event as stored: as it arrived, unless it is too big for the column (a gateway's event is a few KB; the row must
- * never be the reason a payment isn't recorded), in which case what identifies it.
+ * The event as stored: as it arrived, unless it is big (a gateway's event is a few KB; the column takes 64 KB of jsonb,
+ * which can be several times its text, and the row must never be the reason a payment isn't recorded), in which case
+ * what identifies it.
  */
 function storablePayload(payload: Record<string, unknown>, event: GatewayEvent): Record<string, unknown> {
-  if (Buffer.byteLength(JSON.stringify(payload)) <= 48_000) return payload
+  if (Buffer.byteLength(JSON.stringify(payload)) <= 12_000) return payload
   return {
     truncated: true,
     event: event.type,
@@ -467,8 +468,9 @@ export async function applyWebhookEvent(
       const result = await noteFailed(scope, account, payment, opts.now)
       outcome = result.outcome
       notifications = result.notifications
-    } else if (event.type === 'refund.processed' || payment.status === 'refunded' || payment.refundedPaise > 0) {
-      // Only a refund that happened: refund.created and refund.failed say nothing has been handed back.
+    } else if (event.type === 'refund.processed' || payment.status === 'refunded') {
+      // Only a refund that happened: refund.created and refund.failed say nothing has been handed back (whatever
+      // running total their payment entity carries).
       outcome = await noteGatewayRefund(scope, account, payment, opts.now)
     }
   }

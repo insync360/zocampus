@@ -16,6 +16,7 @@
 import type { ApiCheckout } from '@shared/fee-online'
 import { istDateOf } from '../lib/clock'
 import {
+  eventIdOf,
   eventOfBody,
   GatewayError,
   hmacHex,
@@ -123,7 +124,7 @@ export class RazorpayAdapter implements GatewayAdapter {
 
   parseWebhook(request: WebhookRequest) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(request.rawBody)
-    return eventOfBody(text, request.headers['x-razorpay-event-id'])
+    return eventOfBody(text, eventIdOf(request.headers['x-razorpay-event-id'], request.rawBody))
   }
 
   verifyReturn(

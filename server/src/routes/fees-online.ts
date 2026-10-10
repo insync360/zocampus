@@ -286,6 +286,7 @@ export function feeOnlineRoutes() {
           note: input.note,
           actor: await actorOf(scope),
           now: clock.now(),
+          forceTest: c.var.deps.payments.forceTestMode,
         })
         await audit(
           scope,

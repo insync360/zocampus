@@ -1066,6 +1066,79 @@ describe('review fixes: mode, pending payments, refunds', () => {
     expect(await ledgerSum(child)).toBe(before)
   })
 
+  it('an earlier attempt’s failure arriving late never cancels a later attempt the parent came back from', async () => {
+    const created = await newOrder(child, rupees(250))
+    // Attempt 1 fails at the gateway; its webhook is delayed.
+    const first = gatewayPayment(created.providerOrderId, rupees(250), { status: 'failed' })
+    // Attempt 2 is captured (webhook lost for now) and the parent comes back with its signed hand-back.
+    const second = await simPay(created, { outcome: 'success', webhook: 'drop' })
+    const parent = await p.asParent()
+    const back = await parent.post<ApiOnlineOrder>(`/api/v1/fees/online/orders/${created.order.id}/return`, {
+      providerPaymentId: second.body.providerPaymentId,
+      signature: second.body.signature,
+    })
+    expect(back.body.status).toBe('processing')
+    // Now attempt 1's failure lands, after the return.
+    p.h.runtime.clock.advance(5_000)
+    expect((await deliver(credsA, first)).body.outcome).toBe('failed')
+    expect((await orderStatus(created.order.id)).status).toBe('processing')
+    const again = await parent.request<{ error: { code: string } }>(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: child, amountPaise: rupees(250) },
+      key(),
+    )
+    expect(again.status).toBe(409)
+    expect(again.body.error.code).toBe('payment_pending')
+    // The capture of attempt 2 arrives: paid, once.
+    const capture = gatewayPayment(created.providerOrderId, rupees(250), { id: second.body.providerPaymentId })
+    expect((await deliver(credsA, capture)).body.outcome).toBe('recorded')
+    expect((await orderStatus(created.order.id)).status).toBe('paid')
+  })
+
+  it('a payment held in test mode for any reason can’t be posted once the school is live', async () => {
+    const created = await newOrder(child, rupees(350))
+    const payment = gatewayPayment(created.providerOrderId, rupees(300))
+    expect((await deliver(credsA, payment)).body.outcome).toBe('held')
+    const accountant = await p.as('accountant')
+    const list = await accountant.get<ApiReconciliation>('/api/v1/fees/online/reconciliation')
+    const mismatch = list.body.mismatches.find((x) => x.providerPaymentId === payment.id)!
+    expect(mismatch.kind).toBe('amount_mismatch')
+    const before = { ledger: await ledgerSum(child), receipts: await receiptCount(child) }
+    await p.h.db.pool.query(
+      `UPDATE schools SET payment_mode = 'live', handover_signed_at = now(),
+              handover_signed_by = (SELECT user_id FROM user_roles WHERE school_id = $1 AND role = 'admin' LIMIT 1)
+        WHERE id = $1`,
+      [p.h.a.id],
+    )
+    try {
+      const post = await accountant.request<{ error: { message: string } }>(
+        'POST',
+        `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+        { action: 'post', note: 'Posting test money after go-live' },
+        key(),
+      )
+      expect(post.status).toBe(400)
+      expect(post.body.error.message).toContain('no real money moved')
+      expect(await ledgerSum(child)).toBe(before.ledger)
+      expect(await receiptCount(child)).toBe(before.receipts)
+    } finally {
+      await p.h.db.pool.query(
+        `UPDATE schools SET payment_mode = 'test', handover_signed_at = NULL, handover_signed_by = NULL WHERE id = $1`,
+        [p.h.a.id],
+      )
+    }
+    // Back in test mode (as the order was made), the office may post it.
+    const posted = await accountant.request(
+      'POST',
+      `/api/v1/fees/online/mismatches/${mismatch.id}/resolve`,
+      { action: 'post', note: 'Checked: 300 rupees captured in test mode' },
+      key(),
+    )
+    expect(posted.status).toBe(200)
+    expect(await receiptCount(child)).toBe(before.receipts + 1)
+  })
+
   it('a signed body that is not an event is answered 200 and ignored (the gateway would only resend the same bytes)', async () => {
     const body = JSON.stringify({ hello: 'world' })
     const res = await p.h.app.request(`/api/webhooks/payments/simulated/${credsA.webhookToken}`, {

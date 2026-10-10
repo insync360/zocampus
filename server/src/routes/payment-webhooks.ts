@@ -71,8 +71,8 @@ export function paymentWebhookRoutes() {
         try {
           event = adapter.parseWebhook({ rawBody, headers })
           payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody)) as Record<string, unknown>
-        } catch {
-          return { refused: 'unreadable' as const }
+        } catch (error) {
+          return { refused: 'unreadable' as const, reason: error instanceof Error ? error.message : 'unreadable' }
         }
         const applied = await applyWebhookEvent(scope, account, event, {
           payload,
@@ -95,7 +95,10 @@ export function paymentWebhookRoutes() {
       // Signed by the school's gateway but not an event we can read: a retry would be the same bytes, so it is
       // answered 200 and logged, never retried for a day.
       if (result.refused === 'unreadable') {
-        requestLog.warn({ provider, school_id: target.school_id }, 'payment webhook ignored: signed but unreadable')
+        requestLog.warn(
+          { provider, school_id: target.school_id, reason: result.reason, bytes: rawBody.byteLength },
+          'payment webhook ignored: signed but unreadable',
+        )
         return c.json({ outcome: 'ignored' })
       }
       if (result.push.how === 'inline') {

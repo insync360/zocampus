@@ -1208,8 +1208,8 @@ Parents pay online and the money goes straight to the school's own gateway accou
   for the family ("the school office is checking a payment"). Someone with Finance approve posts it as the gateway
   captured it (after checking the gateway's dashboard) or dismisses it with a note, once.
 - **Another mode's order.** An order made in test mode and paid after the school went live (a validly signed test
-  webhook: no money moved), or any order whose mode isn't the school's now, is held as `mode_mismatch` and can only be
-  dismissed, never posted. **Staging forces test mode** (`APP_ENV=staging`): every school there uses its test account
+  webhook: no money moved), or any order whose mode isn't the school's now, is held as `mode_mismatch` and can only be dismissed while the modes differ: the office can post a held payment only while the school is in the mode its order
+  was made in, whatever it was held for. **Staging forces test mode** (`APP_ENV=staging`): every school there uses its test account
   whatever its lifecycle says, and no live account can be connected.
 - **One payment at a time.** While a payment the parent came back from is still unconfirmed (no capture, no failure,
   inside the order's half hour), a new order for that account is refused (`409 payment_pending`), so a family isn't led
@@ -1271,7 +1271,10 @@ Parents pay online and the money goes straight to the school's own gateway accou
 - **Known gaps:** "test connection" checks the key, not the webhook secret (a wrong one shows only as 401s in the log,
   and payments then arrive with the nightly reconciliation); replacing an account's key id in place leaves payments
   made under the old key to be checked by hand (they show as "not found at the gateway"); a school suspended for more
-  than the 7-day window misses reconciliation for captures made meanwhile.
+  than the 7-day window misses reconciliation for captures made meanwhile; a payment approved after the parent closed
+  the checkout (a UPI request answered later) isn't known as pending, so a second order is allowed and the second
+  payment becomes credit; on staging the school banner still shows the database's mode while payments are forced to
+  test.
 - **Not built yet:** Cashfree (the PRD names it beside Razorpay; the adapter interface is where it goes); refunds through
   the gateway's API (a refund is recorded by the office, Prompt 18, and paid back by hand or from the gateway's
   dashboard); the settlement report as a screen (settlements are stored, and only a missing one is shown).

@@ -161,8 +161,11 @@ describe('the Razorpay adapter (stub fetch only)', () => {
         method: 'upi',
       },
     })
-    // No event id header: not an event we can store once.
-    expect(() => adapter.parseWebhook({ rawBody, headers: {} })).toThrow()
+    // No event id header: stored once under the hash of its bytes (a retry is the same bytes), never dropped.
+    const hashed = adapter.parseWebhook({ rawBody, headers: {} })
+    expect(hashed.eventId).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(adapter.parseWebhook({ rawBody, headers: { 'x-razorpay-event-id': 'bad id' } }).eventId).toBe(hashed.eventId)
+    expect(hashed.payment?.id).toBe('pay_29QQoUBi66xm2f')
   })
 
   it('checks the checkout’s return: HMAC of "order|payment" under the key secret', () => {

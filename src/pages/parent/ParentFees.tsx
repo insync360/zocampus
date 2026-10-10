@@ -22,7 +22,6 @@ import { useT } from '@/i18n'
 import { LoadGate } from '@/data/LoadGate'
 import { useChildFeeAccountLoader } from '@/data/fees/counter-loaders'
 import { feesToday } from '@/data/fees/counter-read'
-import { useOnlinePayActions } from '@/data/fees/online'
 import { useDataSource } from '@/data/source'
 import { useSelectedChildId } from '@/data/attendance/selected-child'
 import { DataTable, EmptyState, MoneyText, PageHeader, SectionCard, StatusPill, toast, type Column } from '@/components/app'
@@ -48,10 +47,10 @@ const dayMonth = (iso: string) => formatDayMonth(parseISODate(iso))
 export default function ParentFeesPage() {
   const loader = useChildFeeAccountLoader(useSelectedChildId())
   // Kept above the gate: selecting the order's child loads another account, which remounts the screen below.
-  const [resumeOrderId, resumeReturned, clearResume] = useOrderFromLink()
+  const [resumeOrderId, resumeReturn, clearResume] = useOrderFromLink()
   return (
     <LoadGate loader={loader}>
-      <ParentFees resumeOrderId={resumeOrderId} resumeReturned={resumeReturned} onResumeDone={clearResume} />
+      <ParentFees resumeOrderId={resumeOrderId} resumeReturn={resumeReturn} onResumeDone={clearResume} />
     </LoadGate>
   )
 }
@@ -61,12 +60,11 @@ export default function ParentFeesPage() {
  * browser (`pid`, `sig`) is passed to the server first; it never records a payment, and the dialog then waits for the
  * server's own word on the order. The parameters are taken off the URL at once, so a reload doesn't resume again.
  */
-function useOrderFromLink(): [string | undefined, boolean, () => void] {
+function useOrderFromLink(): [string | undefined, { pid: string; sig: string } | undefined, () => void] {
   const source = useDataSource()
   const [params, setParams] = useSearchParams()
-  const { returnFromCheckout } = useOnlinePayActions()
   const [orderId, setOrderId] = useState<string>()
-  const [returned, setReturned] = useState(false)
+  const [returned, setReturned] = useState<{ pid: string; sig: string }>()
   const handled = useRef(false)
   const linked = params.get('order')
   useEffect(() => {
@@ -79,21 +77,20 @@ function useOrderFromLink(): [string | undefined, boolean, () => void] {
     setParams(rest, { replace: true })
     // Only a real session has orders; a dev-switcher session just drops the parameters.
     if (source !== 'api') return
-    // The dialog waits for the server's word at once; telling the server the browser is back is retried meanwhile.
-    setReturned(Boolean(pid && sig))
+    // The dialog waits for the server's word at once, and passes the hand-back on with each check until the server has it.
+    setReturned(pid && sig ? { pid, sig } : undefined)
     setOrderId(linked)
-    if (pid && sig) void returnFromCheckout(linked, pid, sig).catch(() => undefined)
   }, [linked]) // eslint-disable-line react-hooks/exhaustive-deps -- once per arrival
   return [orderId, returned, () => setOrderId(undefined)]
 }
 
 function ParentFees({
   resumeOrderId,
-  resumeReturned,
+  resumeReturn,
   onResumeDone,
 }: {
   resumeOrderId?: string
-  resumeReturned: boolean
+  resumeReturn?: { pid: string; sig: string }
   onResumeDone: () => void
 }) {
   useLiveData()
@@ -457,7 +454,7 @@ function ParentFees({
         student={child}
         defaultAmount={pay.amount}
         resumeOrderId={resumeOrderId}
-        resumeReturned={resumeReturned}
+        resumeReturn={resumeReturn}
       />
     </>
   )

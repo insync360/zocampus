@@ -457,6 +457,8 @@ export interface ResolveInput {
   note: string
   actor: FeeActor
   now: Date
+  /** Staging: the school is in test mode whatever its state (payments-config.ts). */
+  forceTest?: boolean
 }
 
 /**
@@ -492,10 +494,20 @@ export async function resolveMismatch(
     if (payment.status !== 'held' || !HELD_KINDS.includes(mismatch.kind)) {
       throw new AppError('bad_request', 'Only a held payment can be posted to the account.')
     }
-    if (!POSTABLE_KINDS.includes(mismatch.kind) || payment.holdReason === 'mode_mismatch') {
+    if (!POSTABLE_KINDS.includes(mismatch.kind)) {
+      throw new AppError('bad_request', 'This payment can’t be posted. Dismiss it with a note.')
+    }
+    // Whatever it was held for: money goes on the books only in the mode it was paid in. A test order's payment is
+    // never posted once the school is live (no money moved), and a live order's waits until the school is live again.
+    const [held] = await tx
+      .select({ mode: gatewayOrders.mode })
+      .from(gatewayOrders)
+      .where(eq(gatewayOrders.id, payment.orderId))
+    const schoolMode = await paymentModeFor(scope, { forceTest: input.forceTest })
+    if (!held || held.mode !== schoolMode) {
       throw new AppError(
         'bad_request',
-        'This payment can’t be posted: it wasn’t made in rupees, or it was made in another mode than the school is in. Dismiss it with a note.',
+        `This payment was made on a ${held?.mode ?? 'different'}-mode order and the school is in ${schoolMode} mode, so it can’t be posted${held?.mode === 'test' ? ': no real money moved. Dismiss it with a note.' : ' now.'}`,
       )
     }
     if (payment.currency !== 'INR') {

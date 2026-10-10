@@ -10,7 +10,7 @@
 // An adapter never sees the database rows of a payment and never decides what is recorded: it makes orders, checks
 // signatures, turns an event's body into a GatewayEvent and answers what the gateway has captured and settled.
 // src/payments/record.ts decides, from the server's own order record.
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { ApiCheckout, GatewayProvider } from '@shared/fee-online'
 
 /** A school's gateway account with its secrets opened, in memory only for the call that needs them. Never logged. */
@@ -111,6 +111,16 @@ export class GatewayError extends Error {
   ) {
     super(message)
   }
+}
+
+/**
+ * The id an event is stored once under: the gateway's own (the same on every retry), or, when the header is missing,
+ * the hash of the exact bytes (a retry is the same bytes). A payment is never dropped for want of a header.
+ */
+export function eventIdOf(header: string | undefined, rawBody: Uint8Array): string {
+  return typeof header === 'string' && /^[A-Za-z0-9_.:-]{6,100}$/.test(header)
+    ? header
+    : `sha256:${createHash('sha256').update(rawBody).digest('hex')}`
 }
 
 export const hmacHex = (secret: string, data: string | Uint8Array): string =>

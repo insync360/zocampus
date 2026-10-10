@@ -22,6 +22,7 @@ import { withSchool, type SchoolScope } from '../db/school-scope'
 import { istDateOf } from '../lib/clock'
 import { uuidv7 } from '../lib/uuid'
 import {
+  eventIdOf,
   eventOfBody,
   hmacHex,
   sameSignature,
@@ -130,7 +131,7 @@ export class SimulatedGateway implements GatewayAdapter {
 
   parseWebhook(request: WebhookRequest) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(request.rawBody)
-    return eventOfBody(text, request.headers['x-sim-event-id'])
+    return eventOfBody(text, eventIdOf(request.headers['x-sim-event-id'], request.rawBody))
   }
 
   verifyReturn(

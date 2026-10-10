@@ -180,7 +180,6 @@ export async function saveAccount(
     keySecret = body.keySecret?.trim() || undefined
     webhookSecret = body.webhookSecret?.trim() || undefined
     const sameKey = before?.provider === 'razorpay' && before.keyId === keyId
-    // A different key's secret is a different secret: never keep the old one beside a new key id.
     // A different key's secrets are different secrets: never keep the old ones beside a new key id.
     if (!sameKey && !keySecret) throw new AppError('bad_request', 'Enter the key secret.')
     if (!sameKey && !webhookSecret) throw new AppError('bad_request', 'Enter the webhook secret.')

@@ -135,16 +135,17 @@ export const HELD_KINDS: readonly MismatchKind[] = [
 ]
 
 /**
- * The held kinds the office may post to the account once it has checked the gateway. A payment that isn't in rupees, or
- * one made in test mode after the school went live (no money moved), can only be dismissed.
+ * The held kinds the office may post to the account once it has checked the gateway, and only while the school is in
+ * the mode the order was made in (the server checks): a test order's payment is never posted once the school is live
+ * (no money moved). A payment that isn't in rupees can only be dismissed.
  */
-export const POSTABLE_KINDS: readonly MismatchKind[] = ['amount_mismatch', 'order_already_paid']
+export const POSTABLE_KINDS: readonly MismatchKind[] = ['amount_mismatch', 'order_already_paid', 'mode_mismatch']
 
 export const MISMATCH_LABEL: Record<MismatchKind, string> = {
   amount_mismatch: 'Amount differs from the order',
   currency_mismatch: 'Not paid in rupees',
   order_already_paid: 'Second payment on an order already paid',
-  mode_mismatch: 'Test payment on an order from before the school went live',
+  mode_mismatch: 'Paid in another mode than the school is in',
   missing_at_gateway: 'Recorded here, not found at the gateway',
   refunded_at_gateway: 'Refunded at the gateway',
   unsettled: 'Not settled to the bank yet',

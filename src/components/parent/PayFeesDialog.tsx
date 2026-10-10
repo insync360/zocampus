@@ -44,8 +44,11 @@ interface PayFeesDialogProps {
    * processing step and waits for the server's word on it.
    */
   resumeOrderId?: string
-  /** The parent came back with the gateway's signed hand-back (a payment was attempted and, the gateway says, made). */
-  resumeReturned?: boolean
+  /**
+   * What the gateway's page handed the browser on the way back (a payment was attempted and, the gateway says, made).
+   * The dialog passes it to the server and keeps passing it until the server has it; it proves nothing here.
+   */
+  resumeReturn?: { pid: string; sig: string }
 }
 
 /** How often the dialog asks the server about an order, and when it stops asking the parent to wait. */
@@ -72,7 +75,7 @@ const isFinalRefusal = (error: unknown) =>
  * two seconds → the receipt. Success is only ever the server's `paid` (the gateway's signed webhook, or reconciliation):
  * what the browser brings back from the checkout is passed on and proves nothing here.
  */
-export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resumeOrderId, resumeReturned }: PayFeesDialogProps) {
+export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resumeOrderId, resumeReturn }: PayFeesDialogProps) {
   const t = useT('parentCore')
   const c = useT('common')
   const navigate = useNavigate()
@@ -96,6 +99,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
   const [paidOrder, setPaidOrder] = useState<ApiOnlineOrder>()
   /** When the gateway's checkout handed the browser a payment for this order (never proof; see FAILED_GRACE_MS). */
   const returnedAt = useRef<number | undefined>(undefined)
+  /** The checkout's hand-back the server hasn't acknowledged yet: sent with every check until it has. */
+  const unsentReturn = useRef<{ pid: string; sig: string } | undefined>(undefined)
 
   const account = getFeeAccount(student.id)
   const due = account?.due ?? 0
@@ -122,8 +127,9 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
     setOrderId(resuming ? resumeOrderId : undefined)
     setWait('polling')
     setPaidOrder(undefined)
-    returnedAt.current = resuming && resumeReturned ? Date.now() : undefined
-  }, [open, defaultAmount, api, resumeOrderId, resumeReturned])
+    unsentReturn.current = resuming ? resumeReturn : undefined
+    returnedAt.current = resuming && resumeReturn ? Date.now() : undefined
+  }, [open, defaultAmount, api, resumeOrderId, resumeReturn?.pid, resumeReturn?.sig]) // eslint-disable-line react-hooks/exhaustive-deps -- the hand-back by value
 
   /** Back to the amount after an order that didn't end in a payment: the next attempt is a new order. */
   function backToAmount() {
@@ -132,6 +138,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
     setStarting(false)
     setOrderId(undefined)
     returnedAt.current = undefined
+    unsentReturn.current = undefined
     setWait('polling')
     setTouched(false)
     setAmountText((text) => (Number(text) > 0 ? text : dueNow.current > 0 ? String(dueNow.current) : ''))
@@ -151,7 +158,10 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
     const poll = async () => {
       let order: ApiOnlineOrder | undefined
       try {
-        order = await online.checkOrder(orderId)
+        // The return answers with the order too, so while the server hasn't got the hand-back it is the check.
+        const back = unsentReturn.current
+        order = back ? await online.returnFromCheckout(orderId, back.pid, back.sig) : await online.checkOrder(orderId)
+        if (back && unsentReturn.current === back) unsentReturn.current = undefined
       } catch (error) {
         if (stopped) return
         if (isFinalRefusal(error)) {
@@ -166,7 +176,10 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
         setStep(2)
         return
       }
-      const believed = returnedAt.current === undefined || Date.now() - returnedAt.current >= FAILED_GRACE_MS
+      // A failure isn't believed while the server hasn't heard that the checkout reported a payment, nor straight after.
+      const believed =
+        unsentReturn.current === undefined &&
+        (returnedAt.current === undefined || Date.now() - returnedAt.current >= FAILED_GRACE_MS)
       if (order?.status === 'failed' && believed) {
         toast.error(translate('parentCore', 'pay.failed'), { description: translate('parentCore', 'pay.failedNotCharged') })
         toAmount.current()
@@ -235,19 +248,21 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
           // The dialog steps aside only once the gateway's checkout is on screen.
           onOpen: () => setGatewayOpen(true),
           onReturn: (providerPaymentId, signature) => {
-            // The checkout says a payment was made: wait for the server's own word at once, and tell the server the
-            // browser is back meanwhile (retried; a failure to tell it changes nothing about the payment).
+            // The checkout says a payment was made: wait for the server's own word at once. Each check carries the
+            // hand-back until the server has it (a failure to tell it changes nothing about the payment).
             returnedAt.current = Date.now()
+            unsentReturn.current = { pid: providerPaymentId, sig: signature }
             setGatewayOpen(false)
             setStarting(false)
             setWait('polling')
             setStep(1)
-            void online.returnFromCheckout(order.id, providerPaymentId, signature).catch(() => undefined)
           },
           onDismiss: () => {
             // Closed without the checkout reporting a payment. One may still have been made (a UPI request approved
             // on the phone after closing): ask the server once before offering to pay again.
             setGatewayOpen(false)
+            // The form is usable again at once: the check must never hold the dialog on a hung connection.
+            setStarting(false)
             void online
               .checkOrder(order.id)
               .then((latest) => {

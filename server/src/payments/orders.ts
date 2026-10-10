@@ -90,10 +90,11 @@ export async function prepareOrder(
          SELECT 1 FROM gateway_events r
           WHERE r.gateway_account_id = o.gateway_account_id AND r.provider_order_id = o.provider_order_id
             AND r.source = 'return'
+            -- That same payment's failure, never another attempt's.
             AND NOT EXISTS (
               SELECT 1 FROM gateway_events f
                WHERE f.gateway_account_id = o.gateway_account_id AND f.provider_order_id = o.provider_order_id
-                 AND f.outcome = 'failed' AND f.received_at >= r.received_at))
+                 AND f.provider_payment_id = r.provider_payment_id AND f.outcome = 'failed'))
      LIMIT 1`)
   if (pending[0]) {
     throw new AppError(
@@ -167,8 +168,8 @@ type OrderStatusRow = {
   receipt_id: string | null
   receipt_no: string | null
   captured: boolean
-  last_failed: Date | string | null
-  last_return: Date | string | null
+  return_pending: boolean
+  any_failed: boolean
 }
 
 /** An order with its status (see OnlineOrderStatus); null when the school has none with that id. */
@@ -177,12 +178,19 @@ export async function readOrder({ tx }: SchoolScope, id: string, now: Date): Pro
     SELECT o.id, a.student_id, o.amount_paise, o.provider, o.mode, o.created_at,
            paid.receipt_id, paid.receipt_no,
            EXISTS (SELECT 1 FROM gateway_payments gp WHERE gp.order_id = o.id) AS captured,
-           (SELECT max(e.received_at) FROM gateway_events e
-             WHERE e.gateway_account_id = o.gateway_account_id AND e.provider_order_id = o.provider_order_id
-               AND e.outcome = 'failed') AS last_failed,
-           (SELECT max(e.received_at) FROM gateway_events e
-             WHERE e.gateway_account_id = o.gateway_account_id AND e.provider_order_id = o.provider_order_id
-               AND e.source = 'return') AS last_return
+           -- A return the gateway signed for a payment it hasn't since reported as failed. Compared per payment:
+           -- an earlier attempt's failure (webhooks arrive in any order) says nothing about a later attempt.
+           EXISTS (SELECT 1 FROM gateway_events r
+                    WHERE r.gateway_account_id = o.gateway_account_id AND r.provider_order_id = o.provider_order_id
+                      AND r.source = 'return'
+                      AND NOT EXISTS (SELECT 1 FROM gateway_events f
+                                       WHERE f.gateway_account_id = r.gateway_account_id
+                                         AND f.provider_order_id = r.provider_order_id
+                                         AND f.provider_payment_id = r.provider_payment_id
+                                         AND f.outcome = 'failed')) AS return_pending,
+           EXISTS (SELECT 1 FROM gateway_events e
+                    WHERE e.gateway_account_id = o.gateway_account_id AND e.provider_order_id = o.provider_order_id
+                      AND e.outcome = 'failed') AS any_failed
       FROM gateway_orders o
       JOIN fee_accounts a ON a.id = o.account_id
       LEFT JOIN LATERAL (
@@ -196,16 +204,14 @@ export async function readOrder({ tx }: SchoolScope, id: string, now: Date): Pro
      WHERE o.id = ${id}`)
   const o = rows[0]
   if (!o) return null
-  const failedAt = o.last_failed ? new Date(o.last_failed).getTime() : null
-  const returnedAt = o.last_return ? new Date(o.last_return).getTime() : null
   const status: OnlineOrderStatus = o.receipt_id
     ? 'paid'
     : o.captured
       ? 'held'
-      : failedAt !== null && (returnedAt === null || failedAt >= returnedAt)
-        ? 'failed'
-        : returnedAt !== null
-          ? 'processing'
+      : o.return_pending
+        ? 'processing'
+        : o.any_failed
+          ? 'failed'
           : orderIsOpen(new Date(o.created_at), now)
             ? 'created'
             : 'expired'
