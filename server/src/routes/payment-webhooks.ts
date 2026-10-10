@@ -72,7 +72,7 @@ export function paymentWebhookRoutes() {
           event = adapter.parseWebhook({ rawBody, headers })
           payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody)) as Record<string, unknown>
         } catch (error) {
-          return { refused: 'unreadable' as const, reason: error instanceof Error ? error.message : 'unreadable' }
+          return { refused: 'unreadable' as const, reason: error instanceof SyntaxError ? 'not JSON' : 'not an event' }
         }
         const applied = await applyWebhookEvent(scope, account, event, {
           payload,

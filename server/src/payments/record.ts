@@ -468,7 +468,10 @@ export async function applyWebhookEvent(
       const result = await noteFailed(scope, account, payment, opts.now)
       outcome = result.outcome
       notifications = result.notifications
-    } else if (event.type === 'refund.processed' || payment.status === 'refunded') {
+    } else if (
+      event.type === 'refund.processed' ||
+      (!event.type.startsWith('refund.') && payment.status === 'refunded')
+    ) {
       // Only a refund that happened: refund.created and refund.failed say nothing has been handed back (whatever
       // running total their payment entity carries).
       outcome = await noteGatewayRefund(scope, account, payment, opts.now)

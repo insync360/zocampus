@@ -101,6 +101,8 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
   const returnedAt = useRef<number | undefined>(undefined)
   /** The checkout's hand-back the server hasn't acknowledged yet: sent with every check until it has. */
   const unsentReturn = useRef<{ pid: string; sig: string } | undefined>(undefined)
+  /** Counts attempts, so an answer that belongs to an earlier one (a slow check after a dismissal) is ignored. */
+  const attempt = useRef(0)
 
   const account = getFeeAccount(student.id)
   const due = account?.due ?? 0
@@ -133,6 +135,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
 
   /** Back to the amount after an order that didn't end in a payment: the next attempt is a new order. */
   function backToAmount() {
+    attempt.current++
     key.current = newIdempotencyKey()
     setGatewayOpen(false)
     setStarting(false)
@@ -160,8 +163,18 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
       try {
         // The return answers with the order too, so while the server hasn't got the hand-back it is the check.
         const back = unsentReturn.current
-        order = back ? await online.returnFromCheckout(orderId, back.pid, back.sig) : await online.checkOrder(orderId)
-        if (back && unsentReturn.current === back) unsentReturn.current = undefined
+        if (back) {
+          try {
+            order = await online.returnFromCheckout(orderId, back.pid, back.sig)
+            if (unsentReturn.current === back) unsentReturn.current = undefined
+          } catch (error) {
+            // The server won't take this hand-back (a damaged link, say): that says nothing about the payment. Stop
+            // sending it and ask about the order itself; only that answer can end the wait.
+            if (!isFinalRefusal(error)) throw error
+            if (unsentReturn.current === back) unsentReturn.current = undefined
+          }
+        }
+        order ??= await online.checkOrder(orderId)
       } catch (error) {
         if (stopped) return
         if (isFinalRefusal(error)) {
@@ -243,6 +256,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
         return
       }
       setOrderId(order.id)
+      const mine = ++attempt.current
       try {
         await openRazorpayCheckout(checkout, {
           // The dialog steps aside only once the gateway's checkout is on screen.
@@ -250,8 +264,10 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
           onReturn: (providerPaymentId, signature) => {
             // The checkout says a payment was made: wait for the server's own word at once. Each check carries the
             // hand-back until the server has it (a failure to tell it changes nothing about the payment).
+            attempt.current++
             returnedAt.current = Date.now()
             unsentReturn.current = { pid: providerPaymentId, sig: signature }
+            setOrderId(order.id)
             setGatewayOpen(false)
             setStarting(false)
             setWait('polling')
@@ -266,6 +282,7 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
             void online
               .checkOrder(order.id)
               .then((latest) => {
+                if (attempt.current !== mine) return
                 if (latest.status === 'paid') {
                   setPaidOrder(latest)
                   setStarting(false)
@@ -276,7 +293,9 @@ export function PayFeesDialog({ open, onOpenChange, student, defaultAmount, resu
                   setStep(1)
                 } else toAmount.current()
               })
-              .catch(() => toAmount.current())
+              .catch(() => {
+                if (attempt.current === mine) toAmount.current()
+              })
               .finally(() => void online.refreshAccount(student.id))
           },
         })
