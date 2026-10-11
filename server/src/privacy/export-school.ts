@@ -79,7 +79,11 @@ const ident = (name: string) => {
   return `"${name}"`
 }
 
-const README = (generatedAt: string, skipped: readonly string[]) => `School OS: school data export
+const README = (
+  generatedAt: string,
+  skipped: readonly string[],
+  withheld: readonly { table: string; columns: string[] }[],
+) => `School OS: school data export
 Prepared: ${generatedAt}
 
 data/      one .csv file per table (a large table is cut into numbered files). The first line names the columns.
@@ -91,7 +95,13 @@ files.csv  the list of those files with their sizes.
 
 Not included: sign-in sessions and codes, secrets (payment gateway keys, invitation tokens, full bank account
 numbers are stored sealed and are left out), and the platform's own records (its invoices to the school and usage
-counts).${skipped.length ? `\nTables left out: ${skipped.join(', ')}.` : ''}
+counts).${skipped.length ? `\nTables left out: ${skipped.join(', ')}.` : ''}${
+  withheld.length
+    ? `\nColumns left out because whoever prepared this export may not read them: ${withheld
+        .map((t) => `${t.table} (${t.columns.join(', ')})`)
+        .join('; ')}.`
+    : ''
+}
 
 This archive contains personal data of students, parents and staff. Keep it safe.
 `
@@ -102,27 +112,42 @@ export async function buildSchoolExport(input: SchoolExportInput): Promise<Recor
   if (!isUuid(schoolId)) throw new Error('school export: a school id is required')
   const contents: Record<string, number> = {}
 
-  // Tables this role may read that carry a school_id, with their columns in order.
+  // Every table that carries a school_id, with the columns this role may read, in order. A table the role can't read
+  // at all is not skipped quietly: unless it is on the list above, the export stops, because a "full" export with a
+  // table missing is worse than none. A column the role can't read (the platform never sees a gateway's raw payloads
+  // or sealed keys) is left out and named in the README.
   const tables = await run(async (tx) => {
-    const { rows } = await tx.execute<{ table_name: string; columns: string[] }>(sql`
+    const { rows } = await tx.execute<{
+      table_name: string
+      columns: string[] | null
+      unreadable: string[] | null
+    }>(sql`
       SELECT c.relname AS table_name,
-             array_agg(a.attname::text ORDER BY a.attnum) AS columns
+             array_agg(a.attname::text ORDER BY a.attnum)
+               FILTER (WHERE has_column_privilege(c.oid, a.attnum, 'SELECT')) AS columns,
+             array_agg(a.attname::text ORDER BY a.attnum)
+               FILTER (WHERE NOT has_column_privilege(c.oid, a.attnum, 'SELECT')) AS unreadable
         FROM pg_class c
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
        WHERE c.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())
          AND c.relkind IN ('r', 'p')
-         AND has_table_privilege(c.oid, 'SELECT')
          AND EXISTS (SELECT 1 FROM pg_attribute s
                       WHERE s.attrelid = c.oid AND s.attname = 'school_id' AND s.attnum > 0 AND NOT s.attisdropped)
        GROUP BY c.relname ORDER BY c.relname`)
-    return rows
+    return rows.map((r) => ({ table_name: r.table_name, columns: r.columns ?? [], unreadable: r.unreadable ?? [] }))
   })
   const exported = tables.filter((t) => !SCHOOL_EXPORT_SKIPPED.has(t.table_name))
+  const closed = exported.filter((t) => !t.columns.includes('school_id'))
+  if (closed.length) throw new Error(`school export: no read access to ${closed.map((t) => t.table_name).join(', ')}`)
+  const withheld = exported
+    .map((t) => ({ table: t.table_name, columns: t.unreadable.filter((c) => !isSecretColumn(c)) }))
+    .filter((t) => t.columns.length)
   await zip.add(
     'README.txt',
     README(
       now.toISOString(),
       tables.filter((t) => SCHOOL_EXPORT_SKIPPED.has(t.table_name)).map((t) => t.table_name),
+      withheld,
     ),
   )
 

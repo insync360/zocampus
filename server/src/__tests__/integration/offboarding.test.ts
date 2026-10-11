@@ -11,6 +11,7 @@ import {
 } from '@shared/privacy'
 import { withPlatform, withSchool } from '../../db/school-scope'
 import { offboardingIdle } from '../../platform/offboarding'
+import { SCHOOL_EXPORT_SKIPPED } from '../../privacy/export-school'
 import { schoolPrefix } from '../../storage/files'
 import type { LocalFileStore } from '../../storage/local'
 import { readCsv, readZip } from '../zip-reader'
@@ -194,6 +195,19 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
     expect(view.body.export).toMatchObject({ status: 'ready', problem: null })
     expect(view.body.export.contents).toMatchObject({ students: 4, guardians: 8, files: 2 })
     expect(view.body.status).toBe('export_ready')
+    // A full export: every table the deletion would empty is in it, row for row, bar the ones the README names
+    // (sessions, codes, the platform's own records), and the audit log, which is exported and then kept.
+    const dry = await people.owner.post<OffboardingCounts>(`${base()}/dry-run`, {})
+    const contents = view.body.export.contents as Record<string, number>
+    const short = Object.entries(dry.body.tables)
+      .filter(([table, rows]) => rows > 0 && !SCHOOL_EXPORT_SKIPPED.has(table) && table !== 'support_ticket_messages')
+      .filter(([table, rows]) => contents[table] !== rows)
+      .map(([table, rows]) => `${table}: ${contents[table] ?? 'missing'} of ${rows}`)
+    expect(short).toEqual([])
+    expect(contents.audit_log).toBeGreaterThan(0)
+    // The platform may not read a gateway's raw payloads (0024), so the export says so instead of leaving them out
+    // unsaid. The school's own export (privacy.test) carries them.
+    expect(view.body.export.contents).toMatchObject({ gateway_events: 1, gateway_accounts: 1 })
     const link = await people.owner.post<{ url: string; expiresAt: string }>(`${base()}/export-link`, { part: 0 })
     expect(link.status, JSON.stringify(link.body)).toBe(200)
     const zip = readZip(Buffer.from(await (await h.app.request(link.body.url)).arrayBuffer()))
