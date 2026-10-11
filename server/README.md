@@ -2705,6 +2705,11 @@ brought-forward entry on the student's account in the current year, and the old 
 no undo and no certificate cancellation. The demo school's fixed day (10 September 2026) stays in 2026-27 after a demo
 rollover, so its leave screens then name an archived year until the demo is reset.
 
+**Support views** (Prompt 33). None of these routes is on the support-readable allowlist: a support view reads
+neither a student's history, a certificate nor the rollover's plan (a certificate and the plan carry names, dates of
+birth and dues), and every write here is refused like any other (`support_read_only`; `support-access.test.ts` names
+them). A view always reads the current year.
+
 **Migration 0033** (`0033_rollover.sql`): `academic_years.archived_at`; `app_year_id()`, `app_year_purge()`; the
 archive guards; `fee_payments`' key to its gateway payment without the account (a late payment lands on the new
 year's account); `student_lifecycle_events`, `student_certificates`, `rollover_runs`, `rollover_decisions`,
