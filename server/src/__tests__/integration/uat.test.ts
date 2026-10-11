@@ -291,6 +291,7 @@ describe('the platform’s "Send test message to all staff and guardians"', () =
       suppressed_channel_off: 0,
       suppressed_cap: 0,
       suppressed_staging: 0,
+      suppressed_consent: 0,
       failed: 0,
     })
     expect(log.body.entries).toHaveLength(12)
