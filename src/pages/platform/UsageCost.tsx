@@ -8,6 +8,7 @@ import {
   formatPaise,
   isUsageMonth,
   MARGIN_BAND_LABEL,
+  REVENUE_SOURCE_LABEL,
   type MarginBand,
   type UsageReport,
   type UsageSchoolRow,
@@ -151,10 +152,17 @@ export default function UsageCost() {
         cell: (s) => (
           <div>
             {money(s.revenuePaise)}
-            {s.billing === 'billed' && (
-              <p className="text-xs whitespace-nowrap text-ink3">
-                {formatPaise(s.subscriptionPaise)} subscription + {formatPaise(s.messagingRevenuePaise)} messaging
-              </p>
+            {s.revenueSource !== 'none' && (
+              <>
+                <p className="text-xs whitespace-nowrap text-ink3">
+                  {formatPaise(s.subscriptionPaise)} subscription + {formatPaise(s.messagingRevenuePaise)} messaging
+                </p>
+                {/* Prompt 32: whether this is what the invoices charged, or still the estimate. Always in words. */}
+                <p className="text-xs font-semibold whitespace-nowrap text-ink2">
+                  {REVENUE_SOURCE_LABEL[s.revenueSource]}
+                  {s.invoiceNos.length ? `: ${s.invoiceNos.join(', ')}` : ''}
+                </p>
+              </>
             )}
           </div>
         ),

@@ -31,6 +31,7 @@ import { pushNotifications } from './notifications/push'
 import { pushHomework, pushNudges } from './learning/notify'
 import { pushResults } from './exams/publish'
 import { runUsageJob } from './platform/usage'
+import { runBillingDraftsJob } from './platform/billing-drafts'
 
 export interface RuntimeOptions {
   config: Config
@@ -138,6 +139,8 @@ export function createRuntime({
         }),
       // Usage per school (Prompt 31): daily, as the platform (it reads across schools).
       usageDaily: () => runUsageJob({ platformDb, clock, log }),
+      // Invoice drafts (Prompt 32): daily, for the closed months still to be invoiced. Drafts only: an owner issues.
+      billingDrafts: () => runBillingDraftsJob({ platformDb, clock, log }),
     }),
     // Data imports (Prompt 10): a large file's inspect, dry run or commit (src/imports/steps.ts).
     workers: [

@@ -217,6 +217,8 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'otp_challenges',
       'platform_audit',
       'usage_daily',
+      'billing_invoice_drafts',
+      'billing_invoices',
     ])
   })
 
@@ -274,6 +276,64 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       ),
     )
     expect(seen.rows[0]!.n).toBe(2)
+  })
+
+  it("the platform's billing tables (0030) are out of every school's reach: no grant, no policy, no function", async () => {
+    const tables = [
+      'billing_settings',
+      'billing_number_series',
+      'billing_invoice_drafts',
+      'billing_invoices',
+      'billing_invoice_lines',
+      'billing_credit_notes',
+      'billing_credit_note_lines',
+      'billing_payments',
+      'billing_payment_reversals',
+      'billing_notices',
+    ]
+    const { rows: grants } = await db.pool.query<{ t: string; privilege: string }>(
+      `SELECT t, privilege FROM unnest($1::text[]) AS t, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) AS privilege
+        WHERE has_table_privilege('app_user', $2 || '.' || t, privilege)
+           OR has_any_column_privilege('app_user', $2 || '.' || t, CASE privilege WHEN 'DELETE' THEN 'SELECT' WHEN 'TRUNCATE' THEN 'SELECT' ELSE privilege END)`,
+      [tables, db.schema],
+    )
+    expect(grants).toEqual([])
+    const { rows: policies } = await db.pool.query<{ tablename: string; roles: string[] }>(
+      `SELECT tablename, roles::text[] AS roles FROM pg_policies WHERE schemaname = $1 AND tablename = ANY($2::text[])`,
+      [db.schema, tables],
+    )
+    expect(policies.length).toBe(tables.length * 2)
+    for (const policy of policies) expect(['{platform_app}', '{migrator}']).toContain(`{${policy.roles.join(',')}}`)
+    const { rows: rls } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relrowsecurity AND c.relforcerowsecurity`,
+      [db.schema, tables],
+    )
+    expect(rls[0].n).toBe(tables.length)
+    // No billing function is SECURITY DEFINER, and app_user can call none of them.
+    const { rows: functions } = await db.pool.query<{ name: string }>(
+      `SELECT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = $1 AND p.proname LIKE 'billing%'
+          AND (has_function_privilege('app_user', p.oid, 'EXECUTE') OR p.prosecdef)`,
+      [db.schema],
+    )
+    expect(functions).toEqual([])
+    const appDb = createDatabase(db.appPool)
+    for (const table of tables) {
+      const t = sql.identifier(table)
+      for (const statement of [sql`SELECT count(*) FROM ${t}`, sql`DELETE FROM ${t}`]) {
+        const inSchool = await withSchool(appDb, ctx.schoolA, ({ tx }) => tx.execute(statement)).catch(
+          (e: unknown) => e,
+        )
+        expect(pgCode(inSchool), table).toBe('42501')
+        expect(pgCode(await appDb.execute(statement).catch((e: unknown) => e)), table).toBe('42501')
+      }
+    }
+    // The one billing column on a school table, schools.billing_email, is the platform's: a school can't set it.
+    const own = await withSchool(appDb, ctx.schoolA, ({ tx }) =>
+      tx.execute(sql`UPDATE schools SET billing_email = 'x@example.invalid' WHERE id = ${ctx.schoolA}`),
+    ).catch((e: unknown) => e)
+    expect(pgCode(own)).toBe('42501')
   })
 
   it('every school table has RLS enabled and forced, a school policy per command, and a school_id index', async () => {

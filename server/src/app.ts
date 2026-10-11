@@ -64,6 +64,7 @@ import { platformRoutes } from './routes/platform'
 import { platformOnboardingRoutes } from './routes/platform-onboarding'
 import { platformUatRoutes } from './routes/platform-uat'
 import { platformUsageRoutes } from './routes/platform-usage'
+import { platformBillingRoutes } from './routes/platform-billing'
 import { handoverRoutes } from './routes/handover'
 import { staffAttendanceRoutes } from './routes/staff-attendance'
 import { timetableRoutes } from './routes/timetable'
@@ -205,6 +206,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   platform.route('/', platformUatRoutes())
   // Prompt 31: usage, cost and margin per school.
   platform.route('/', platformUsageRoutes())
+  // Prompt 32: billing and GST invoices.
+  platform.route('/', platformBillingRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })

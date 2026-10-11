@@ -30,6 +30,7 @@ import { toPaymentsConfig } from '../../payments/payments-config'
 import { placeholderFilesDir, writePlaceholderFiles } from './placeholder-files'
 import { seedSettings, type SeedSettings } from './seed-settings'
 import { seedUsageDemo, usageDemoAllowed } from './usage-demo'
+import { seedBillingDemo } from './billing-demo'
 import { seedPlatformUser, seedSchoolUsers } from './users'
 
 async function main() {
@@ -180,6 +181,14 @@ async function main() {
           staffPassword: demo ? staffPassword : undefined,
         })
         log.info(usage, 'usage demo ready (Pilot School One, made-up messages and costs)')
+        // Billing (Prompt 32): placeholder supplier details and the pilot school's billing email, so a demo invoice
+        // can be issued locally. No month is closed and nothing is issued here (./billing-demo).
+        const billing = await seedBillingDemo(platform, {
+          now: systemClock.now(),
+          ownerId,
+          pilotSchoolId: String(usage.pilotSchoolId),
+        })
+        log.info(billing, 'billing demo ready (placeholder supplier details: not a real company)')
       }
     }
   } catch (error) {

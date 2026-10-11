@@ -20,6 +20,21 @@ import type {
 import type { HandoverItem, HandoverItemRequest, HandoverView } from '@shared/handover'
 import type { MessageLogPage, MessageStatus, TestMessageResult } from '@shared/uat'
 import type { InfraCostRequest, UsageReport, UsageSchoolDetail } from '@shared/usage'
+import type {
+  BillingMonth,
+  CreditNoteRequest,
+  CreditNoteView,
+  InvoiceDraftView,
+  InvoiceList,
+  InvoiceNoticeKind,
+  InvoiceView,
+  IssueInvoiceRequest,
+  RecordPaymentRequest,
+  SchoolBillingProfile,
+  SchoolBillingUpdate,
+  SupplierSettings,
+  SupplierSettingsView,
+} from '@shared/billing'
 import { api } from './api'
 
 /** POST .../training-sandbox (Prompt 11). */
@@ -96,4 +111,34 @@ export const platformApi = {
   setInfraCost: (body: InfraCostRequest) => api.put<UsageReport>('/platform/usage/costs', body),
   closeUsageMonth: (month: string, confirm: string, acceptedWarnings: string[]) =>
     api.post<UsageReport>('/platform/usage/close', { month, confirm, acceptedWarnings }),
+}
+
+// Billing and GST invoices (Prompt 32). The contract is shared/billing.ts; the server is
+// server/src/routes/platform-billing.ts.
+export const billingApi = {
+  settings: () => api.get<SupplierSettingsView>('/platform/billing/settings'),
+  saveSettings: (body: SupplierSettings) => api.put<SupplierSettingsView>('/platform/billing/settings', body),
+  school: (id: string) => api.get<SchoolBillingProfile>(`/platform/billing/schools/${id}`),
+  saveSchool: (id: string, body: SchoolBillingUpdate) =>
+    api.put<SchoolBillingProfile>(`/platform/billing/schools/${id}`, body),
+  month: (month?: string) => api.get<BillingMonth>('/platform/billing/month', { query: { month } }),
+  prepareDrafts: (month: string) => api.post<BillingMonth>('/platform/billing/drafts', { month }),
+  draft: (schoolId: string, month: string) =>
+    api.get<InvoiceDraftView>(`/platform/billing/drafts/${schoolId}/${month}`),
+  issue: (body: IssueInvoiceRequest) => api.post<InvoiceView>('/platform/billing/invoices', body),
+  invoices: (query: { filter?: 'all' | 'outstanding' | 'overdue' | 'paid'; school?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<InvoiceList>('/platform/billing/invoices', { query: { ...query } }),
+  invoice: (id: string) => api.get<InvoiceView>(`/platform/billing/invoices/${id}`),
+  // A payment and a credit note keep their Idempotency-Key on the record: the form reuses one key for its retries.
+  recordPayment: (id: string, body: RecordPaymentRequest, idempotencyKey: string) =>
+    api.post<InvoiceView>(`/platform/billing/invoices/${id}/payments`, body, { idempotencyKey }),
+  reversePayment: (paymentId: string, reason: string) =>
+    api.post<InvoiceView>(`/platform/billing/payments/${paymentId}/reversal`, { reason }),
+  creditNote: (id: string, body: CreditNoteRequest, idempotencyKey: string) =>
+    api.post<InvoiceView>(`/platform/billing/invoices/${id}/credit-notes`, body, { idempotencyKey }),
+  creditNoteView: (id: string) => api.get<CreditNoteView>(`/platform/billing/credit-notes/${id}`),
+  sendNotice: (id: string, kind: InvoiceNoticeKind) =>
+    api.post<InvoiceView>(`/platform/billing/invoices/${id}/notices`, { kind }),
+  suspendSchool: (id: string, confirm: string, contactConfirmed: boolean) =>
+    api.post<InvoiceView>(`/platform/billing/invoices/${id}/suspend-school`, { confirm, contactConfirmed }),
 }

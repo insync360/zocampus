@@ -58,9 +58,11 @@ export function UsageCostsCard({ report, canEdit, onSaved }: { report: UsageRepo
               : `There is no school with usage this month, so the total, ${formatPaise(report.infraTotalPaise)}, is not shared with anyone.`}
         </p>
         <p className="mt-2">
-          <strong className="font-semibold text-ink">Margin</strong> = revenue − messaging cost − infrastructure share. Revenue is the subscription
-          (the full monthly price, not prorated) plus billed messaging, for a school being billed. The demo school, training sandboxes and schools
-          whose billing has not started earn nothing; their costs are still shown and counted in the platform total.
+          <strong className="font-semibold text-ink">Margin</strong> = revenue − messaging cost − infrastructure share. Once a school’s month is
+          invoiced, its revenue is what the invoices charged before GST, after credit notes (an annual prepay is spread over its 12 months by the
+          day). Until then it is an estimate: the full monthly price, not prorated, plus billed messaging, for a school being billed. Each row says
+          which it shows. The demo school, training sandboxes and schools whose billing has not started earn nothing; their costs are still shown
+          and counted in the platform total.
         </p>
         {!canEdit && <p className="mt-2">Only a platform owner enters costs and closes a month.</p>}
       </div>
