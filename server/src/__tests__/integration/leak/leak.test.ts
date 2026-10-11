@@ -383,6 +383,13 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'payroll_runs',
       'payslips',
       'payslip_lines',
+      // People's own bell items, raw import rows, and the parents of the private conversations.
+      'notifications',
+      'import_rows',
+      'import_records',
+      'message_threads',
+      'parent_queries',
+      'ptm_bookings',
     ]
     const problems: string[] = []
     const rollback = new Error('rollback')

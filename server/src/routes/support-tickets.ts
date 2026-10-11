@@ -50,6 +50,10 @@ import {
 
 const RAISE = 'support.tickets.raise' as const
 const RAISE_LIMIT = rateLimit({ name: 'support.tickets.raise', limit: 20, windowSeconds: 3600, by: 'user' })
+// An upload link is a 10 MB slot in the school's file store, and a reply is a row and a bell item for the platform
+// team: both are bounded per person, generously for real use.
+const UPLOAD_LIMIT = rateLimit({ name: 'support.tickets.upload', limit: 30, windowSeconds: 3600, by: 'user' })
+const REPLY_LIMIT = rateLimit({ name: 'support.tickets.reply', limit: 60, windowSeconds: 3600, by: 'user' })
 
 const byId = z.strictObject({ id: z.uuid() })
 const byMessage = z.strictObject({ id: z.uuid(), messageId: z.uuid() })
@@ -112,14 +116,20 @@ async function viewerOf(c: Context<AppEnv>): Promise<TicketViewer> {
 export function supportTicketRoutes() {
   const r = new Hono<AppEnv>()
 
-  r.post('/support/tickets/attachments', permission(RAISE), validate('json', attachmentRequest), async (c) => {
-    const input = c.req.valid('json')
-    const { clock, files } = c.var.deps
-    const viewer = await viewerOf(c)
-    // Nothing is written: the ticket is a link to upload to, bound to this person, type and size.
-    const ticket = await requestTicketAttachment(signedIn(c).schoolId, viewer.userId, input, { clock, files })
-    return c.json(ticket, 201)
-  })
+  r.post(
+    '/support/tickets/attachments',
+    permission(RAISE),
+    UPLOAD_LIMIT,
+    validate('json', attachmentRequest),
+    async (c) => {
+      const input = c.req.valid('json')
+      const { clock, files } = c.var.deps
+      const viewer = await viewerOf(c)
+      // Nothing is written: the ticket is a link to upload to, bound to this person, type and size.
+      const ticket = await requestTicketAttachment(signedIn(c).schoolId, viewer.userId, input, { clock, files })
+      return c.json(ticket, 201)
+    },
+  )
 
   r.post('/support/tickets', permission(RAISE), RAISE_LIMIT, idempotent(), validate('json', raiseBody), async (c) => {
     const input = c.req.valid('json')
@@ -162,6 +172,7 @@ export function supportTicketRoutes() {
   r.post(
     '/support/tickets/:id/messages',
     permission(RAISE),
+    REPLY_LIMIT,
     idempotent(),
     validate('param', byId),
     validate('json', replyBody),
@@ -213,6 +224,8 @@ export function supportTicketRoutes() {
       const link = await withSchoolFor(c, (scope) =>
         schoolAttachmentLink(scope, viewer, id, messageId, c.var.deps.files),
       )
+      // A signed link is a short-lived secret: never cached.
+      c.header('cache-control', 'no-store')
       return c.json(link)
     },
   )

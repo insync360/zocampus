@@ -360,7 +360,9 @@ BEGIN
     'gateway_accounts', 'gateway_events', 'staff_invites', 'push_subscriptions', 'student_documents',
     'staff_documents', 'student_health', 'student_notes', 'thread_messages', 'query_messages',
     'salary_templates', 'salary_template_versions', 'staff_salary_structures', 'staff_bank_accounts', 'staff_loans',
-    'payroll_adjustments', 'payroll_runs', 'payslips', 'payslip_lines'
+    'payroll_adjustments', 'payroll_runs', 'payslips', 'payslip_lines',
+    -- People's own bell items, the raw rows of import sheets, and the parents of the private conversations above.
+    'notifications', 'import_rows', 'import_records', 'message_threads', 'parent_queries', 'ptm_bookings'
   ] LOOP
     EXECUTE format(
       'CREATE POLICY %I ON %I AS RESTRICTIVE FOR SELECT TO app_user USING (NOT (SELECT app_support_view()))',
@@ -380,6 +382,13 @@ CREATE POLICY message_log_not_in_support_view ON message_log AS RESTRICTIVE FOR 
   WITH CHECK (NOT (SELECT app_support_view()));
 CREATE POLICY support_grants_not_in_support_view ON support_grants AS RESTRICTIVE FOR UPDATE TO app_user
   USING (NOT (SELECT app_support_view())) WITH CHECK (NOT (SELECT app_support_view()));
+
+-- Telling a school about support access is the platform's act, written with the grant in one transaction (so an
+-- access without consent can never exist untold), and it must work at a suspended school too, where the school's own
+-- connection writes nothing. platform_app may add these two kinds of bell item and no other.
+CREATE POLICY notifications_platform_support_insert ON notifications FOR INSERT TO platform_app
+  WITH CHECK (title_key IN ('notice.supportRequest', 'notice.supportBreakGlass'));
+GRANT INSERT ON notifications TO platform_app;
 
 -- ── 4. Tickets ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -483,6 +492,10 @@ CREATE POLICY support_ticket_messages_no_internal ON support_ticket_messages AS 
   USING (NOT internal);
 CREATE POLICY support_ticket_messages_school_side ON support_ticket_messages AS RESTRICTIVE FOR INSERT TO app_user
   WITH CHECK (author_type = 'school' AND NOT internal);
+-- A school raises a ticket as it is: open, unassigned, unanswered. Its priority is normal or urgent, as asked.
+CREATE POLICY support_tickets_raised_plain ON support_tickets AS RESTRICTIVE FOR INSERT TO app_user
+  WITH CHECK (status = 'open' AND assignee_id IS NULL AND first_responded_at IS NULL AND resolved_at IS NULL
+              AND closed_at IS NULL AND last_message_by = 'school');
 -- The platform team answers and works the queue.
 CREATE POLICY support_ticket_messages_platform_insert ON support_ticket_messages FOR INSERT TO platform_app
   WITH CHECK (author_type = 'platform');

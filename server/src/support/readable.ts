@@ -94,6 +94,12 @@ export const SUPPORT_READABLE: ReadonlySet<string> = new Set(
   ].map((path) => `GET /api/v1${path}`),
 )
 
+/**
+ * The public routes a support view's browser calls: which school this address is (the app asks before anything else).
+ * It returns the school's name and subdomain, which the view was granted anyway, so it is not written to the audit log.
+ */
+export const SUPPORT_PUBLIC: ReadonlySet<string> = new Set(['GET /api/v1/auth/school'])
+
 /** Whether a support view may read this route (`routePath` is the registered pattern, e.g. /api/v1/students/:id). */
 export function supportReadable(method: string, routePath: string): boolean {
   return SUPPORT_READABLE.has(`${method} ${routePath}`)

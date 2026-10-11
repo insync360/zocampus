@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, Hourglass, ShieldOff } from 'lucide-react'
+import { ApiError } from '@/lib/api'
 import { supportApi } from '@/lib/supportApi'
 import { refreshServerSession, useSession } from '@/store'
 import { useRoleAccent } from '@/components/app'
@@ -32,6 +33,7 @@ const CODE = /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i
 export default function SupportEnter() {
   const navigate = useNavigate()
   const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
   const started = useRef(false)
 
   useEffect(() => {
@@ -52,7 +54,10 @@ export default function SupportEnter() {
         const me = await refreshServerSession()
         if (!me?.support) throw new Error('not a support view')
         navigate('/admin', { replace: true })
-      } catch {
+      } catch (error) {
+        // Someone's school session is in this browser: the server won't start a view on top of it.
+        const details = error instanceof ApiError ? (error.details as { reason?: string } | undefined) : undefined
+        if (details?.reason === 'school_session_present') setBusy(true)
         setFailed(true)
       }
     })()
@@ -62,6 +67,17 @@ export default function SupportEnter() {
     return (
       <Page icon={<Hourglass className="size-5" aria-hidden />} title="Opening the support view…">
         <p>Checking your access with the school’s records.</p>
+      </Page>
+    )
+  }
+  if (busy) {
+    return (
+      <Page icon={<ShieldOff className="size-5" aria-hidden />} title="Someone is signed in to this school here">
+        <p>
+          A support view never opens on top of a school sign-in. Sign out of the school in this browser, or use another
+          browser or a private window, then choose “Open support view” again in the platform console (this link was not
+          used up, but it lasts only a minute).
+        </p>
       </Page>
     )
   }

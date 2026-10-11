@@ -752,10 +752,17 @@ describe('answering', { timeout: 120_000 }, () => {
     const same = key()
     const first = await pp.support.post<PlatformTicketDto>(`${QUEUE}/${ticket.id}/messages`, { body: 'On it.' }, same)
     const second = await pp.support.post<PlatformTicketDto>(`${QUEUE}/${ticket.id}/messages`, { body: 'On it.' }, same)
-    expect([first.status, second.status]).toEqual([201, 201])
-    expect(second.headers.get('idempotent-replayed')).toBe('true')
+    // The write ran once. A platform answer is never kept for replay (it carries internal notes, and the key table
+    // is readable by every connection of the app): the retry is told it was already done.
+    expect([first.status, second.status]).toEqual([201, 409])
+    expect((second.body as unknown as Refusal).error.code).toBe('idempotency_already_processed')
+    await pp.support.post(`${QUEUE}/${ticket.id}/messages`, { body: 'SECRET-INTERNAL-REPLAY', internal: true }, key())
+    const kept = await p.h.db.appPool.query(
+      `SELECT count(*)::int AS n FROM idempotency_keys WHERE response_body LIKE '%SECRET-INTERNAL-REPLAY%' OR response_body LIKE '%On it.%'`,
+    )
+    expect(kept.rows[0].n).toBe(0)
     const full = await pp.support.get<PlatformTicketDto>(`${QUEUE}/${ticket.id}`)
-    expect(full.body.messages).toHaveLength(2)
+    expect(full.body.messages).toHaveLength(3)
     expect(await notices('teacher', ticket.id)).toHaveLength(1)
     expect((await messageLog(p.h, p.h.a.id)).filter((m) => m.purpose === 'support_ticket').length).toBe(logBefore + 1)
     // The school's side too.
@@ -763,7 +770,53 @@ describe('answering', { timeout: 120_000 }, () => {
     const mineKey = key()
     await teacher.post(`${TICKETS}/${ticket.id}/messages`, { body: 'Thanks.' }, mineKey)
     await teacher.post(`${TICKETS}/${ticket.id}/messages`, { body: 'Thanks.' }, mineKey)
-    expect((await pp.support.get<PlatformTicketDto>(`${QUEUE}/${ticket.id}`)).body.messages).toHaveLength(3)
+    expect((await pp.support.get<PlatformTicketDto>(`${QUEUE}/${ticket.id}`)).body.messages).toHaveLength(4)
+  })
+
+  it('a closed ticket takes no public answer unless it is reopened with it; a reopened ticket is not "resolved"', async () => {
+    const ticket = await raise('teacher')
+    const teacher = await p.as('teacher')
+    await pp.support.request('PATCH', `${QUEUE}/${ticket.id}`, { status: 'resolved' }, key())
+    // The school replies: the ticket is open work again, and its resolve timer runs again.
+    expect((await teacher.post(`${TICKETS}/${ticket.id}/messages`, { body: 'Still happening.' }, key())).status).toBe(
+      201,
+    )
+    const reopened = await pp.support.get<PlatformTicketDto>(`${QUEUE}/${ticket.id}`)
+    expect(reopened.body.status).not.toBe('resolved')
+    expect(reopened.body.timers.resolve).toBe('running')
+    // Closed by the school: the platform can note, or reopen with its reply, never answer into the void.
+    expect((await teacher.post(`${TICKETS}/${ticket.id}/close`, undefined, key())).status).toBe(200)
+    const before = (await notices('teacher', ticket.id)).length
+    const refused = await pp.support.post<Refusal>(`${QUEUE}/${ticket.id}/messages`, { body: 'Hello?' }, key())
+    expect(refused.status).toBe(409)
+    expect((await notices('teacher', ticket.id)).length).toBe(before)
+    expect(
+      (await pp.support.post(`${QUEUE}/${ticket.id}/messages`, { body: 'For the team.', internal: true }, key()))
+        .status,
+    ).toBe(201)
+    const again = await pp.support.post<PlatformTicketDto>(
+      `${QUEUE}/${ticket.id}/messages`,
+      { body: 'We found it. Reopening.', status: 'in_progress' },
+      key(),
+    )
+    expect(again.status).toBe(201)
+    expect(again.body.status).toBe('in_progress')
+    expect((await teacher.post(`${TICKETS}/${ticket.id}/messages`, { body: 'Thank you.' }, key())).status).toBe(201)
+  })
+
+  it('a school’s connection cannot raise a ticket already assigned, answered or resolved', async () => {
+    const admin = (await p.h.db.pool.query(`SELECT id FROM users WHERE email = 'admin@people.example'`)).rows[0].id
+    const insert = (extra: string, values: string) =>
+      asSchool(
+        p.h.a.id,
+        `INSERT INTO support_tickets (id, school_id, category, subject, raised_by, raised_by_name, raised_by_role,
+                                      created_at, first_response_due_at, resolve_due_at, last_message_at${extra})
+         VALUES (gen_random_uuid(), '${p.h.a.id}', 'other', 'Forged', '${admin}', 'Admin', 'admin', now(),
+                 now() + interval '1 hour', now() + interval '2 hours', now()${values})`,
+      )
+    expect(pgCode(await insert(', status', `, 'resolved'`))).toBe('42501')
+    expect(pgCode(await insert(', first_responded_at', ', now()'))).toBe('42501')
+    expect(pgCode(await insert(', last_message_by', `, 'platform'`))).toBe('42501')
   })
 })
 

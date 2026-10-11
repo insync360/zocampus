@@ -27,7 +27,7 @@ import { principalOf, supportIdentity } from '../auth/principal'
 import { recordSupportRequest } from '../support/audit'
 import type { SupportContext } from '../support/context'
 import { maskForSupport } from '../support/mask'
-import { supportReadable } from '../support/readable'
+import { SUPPORT_PUBLIC, supportReadable } from '../support/readable'
 import { withSchool, type SchoolActor, type SchoolScope } from '../db/school-scope'
 import { AppError, toErrorResponse } from '../lib/errors'
 import type { AppEnv } from './types'
@@ -120,7 +120,13 @@ async function supportGate(c: Context<AppEnv>, view: SupportContext, access: Rou
     await recordSupportRequest(c, view, 'support.write_refused', route)
     throw new AppError('support_read_only', 'This is a support view: it is read-only, so nothing can be changed.')
   }
-  if (access === 'public') return
+  // Public routes are public for everyone, but a support view calls only the ones named here: a public GET added
+  // later under /api/v1 is closed to it until it is listed (and nothing public reads school data).
+  if (access === 'public') {
+    if (SUPPORT_PUBLIC.has(`${method} ${route}`)) return
+    await recordSupportRequest(c, view, 'support.view_refused', route)
+    throw new AppError('support_not_allowed', "This page isn't part of the support view.")
+  }
   const allowed =
     supportReadable(method, route) && (access === 'signed_in' || can(supportPrincipal(supportIdentity(view)), access))
   if (!allowed) {

@@ -93,6 +93,11 @@ async function tellRaiser(c: Context<AppEnv>, notices: readonly TicketNotice[]):
   }
 }
 
+// A ticket as the platform sees it carries its internal notes. The idempotency table is readable by the school's
+// connections too, so these writes keep no response body there: a retried write runs once and answers 409
+// idempotency_already_processed, and the console loads the ticket again.
+const NO_STORED_BODY = { storeBody: false } as const
+
 export function platformTicketRoutes() {
   const r = new Hono<AppEnv>()
 
@@ -119,7 +124,7 @@ export function platformTicketRoutes() {
   r.post(
     '/support/tickets/:id/messages',
     permission('platform'),
-    idempotent(),
+    idempotent(NO_STORED_BODY),
     validate('param', byId),
     validate('json', replyBody),
     async (c) => {
@@ -141,7 +146,7 @@ export function platformTicketRoutes() {
   r.patch(
     '/support/tickets/:id',
     permission('platform'),
-    idempotent(),
+    idempotent(NO_STORED_BODY),
     validate('param', byId),
     validate('json', patchBody),
     async (c) => {

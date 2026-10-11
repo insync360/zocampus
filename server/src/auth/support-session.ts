@@ -199,12 +199,15 @@ export async function createSupportHandoff(
 }
 
 /**
- * School side: swaps a one-time code for the support cookie. One UPDATE decides it, so a code works once however many
- * requests race; then the grant is checked like on any request. Returns the view, or null for a code that is wrong,
- * used, late, for another school's address, or whose grant no longer stands.
+ * School side: swaps a one-time code for a support session. One UPDATE decides it, so a code works once however many
+ * requests race; then the grant is checked like on any request. Returns the view and its cookie value (not yet set),
+ * or null for a code that is wrong, used, late, for another school's address, or whose grant no longer stands.
  */
-export async function redeemSupportHandoff(c: Context<AppEnv>, code: string): Promise<SupportContext | null> {
-  const { db, platformDb, clock, config } = c.var.deps
+export async function redeemSupportHandoff(
+  c: Context<AppEnv>,
+  code: string,
+): Promise<{ view: SupportContext; cookie: string } | null> {
+  const { db, platformDb, clock } = c.var.deps
   const carrier = parseCarrier(code)
   if (!carrier || !platformDb) return null
   const now = clock.now()
@@ -225,8 +228,13 @@ export async function redeemSupportHandoff(c: Context<AppEnv>, code: string): Pr
     await revokeSupportSession(db, carrier.schoolId, sessionId, now)
     return null
   }
-  writeCookie(c, config.auth, 'support', cookie, view.expiresAt)
-  return view
+  // The caller records the start in the school's audit log and only then hands the cookie over (startSupportCookie).
+  return { view, cookie }
+}
+
+/** Sets the support cookie, for as long as the grant lasts. */
+export function startSupportCookie(c: Context<AppEnv>, cookie: string, view: SupportContext): void {
+  writeCookie(c, c.var.deps.config.auth, 'support', cookie, view.expiresAt)
 }
 
 /** Ends one support session (leaving the view). The grant stays as it is. */

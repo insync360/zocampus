@@ -116,7 +116,8 @@ export async function publicStatus(db: Database, now: Date): Promise<PublicStatu
   const open = await publicNotices(
     db,
     sql`n.audience = 'all' AND n.status NOT IN ${FINISHED}`,
-    sql`n.starts_at, n.id`,
+    // Incidents first, then the newest: a pile of stale windows can never push an open incident off the page.
+    sql`(n.kind = 'incident') DESC, n.starts_at DESC, n.id DESC`,
     50,
   )
   // Finished when its last update says so.
@@ -128,13 +129,21 @@ export async function publicStatus(db: Database, now: Date): Promise<PublicStatu
     STATUS_HISTORY_MAX,
   )
   const current = open.filter((n) => n.kind === 'incident' || n.status === 'in_progress')
-  const upcoming = open.filter((n) => n.kind === 'maintenance' && n.status === 'scheduled')
+  // A window nobody closed is not "upcoming" once its planned end has passed.
+  const upcoming = open.filter(
+    (n) => n.kind === 'maintenance' && n.status === 'scheduled' && (!n.endsAt || Date.parse(n.endsAt) > now.getTime()),
+  )
   return { overall: overallStatus(current), current, upcoming, history, updatedAt: now.toISOString() }
 }
 
 /** GET /api/v1/notices: this school's banners. Row-level security limits the rows to 'all' and this school's. */
 export async function schoolNotices({ tx }: SchoolScope, now: Date): Promise<PublicNotice[]> {
-  const open = await publicNotices(tx, sql`n.status NOT IN ${FINISHED}`, sql`n.starts_at, n.id`, 50)
+  const open = await publicNotices(
+    tx,
+    sql`n.status NOT IN ${FINISHED}`,
+    sql`(n.kind = 'incident') DESC, n.starts_at DESC, n.id DESC`,
+    50,
+  )
   return open.filter((n) => noticeShowsBanner(n, now))
 }
 

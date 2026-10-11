@@ -22,7 +22,7 @@ import {
   type SupportGrantList,
 } from '@shared/support'
 import { createSupportHandoff } from '../auth/support-session'
-import { withPlatform, withSchool, type PlatformDatabase } from '../db/school-scope'
+import { withPlatform, type PlatformDatabase } from '../db/school-scope'
 import { pushStaffNotices } from '../hr/notify'
 import { idempotent } from '../http/idempotency'
 import { permission } from '../http/permission'
@@ -37,7 +37,7 @@ import {
   requestAccess,
   type PlatformActor,
 } from '../support/grants'
-import { noticeSupportAccess } from '../support/notify'
+import type { SupportAccessNotice } from '../support/notify'
 
 function platformDb(c: Context<AppEnv>): PlatformDatabase {
   const db = c.var.deps.platformDb
@@ -64,33 +64,19 @@ const breakGlassBody = z.strictObject({
 })
 
 /**
- * Tells the school, as the school (its bell items are its own rows): the admins for a request; the admins and the
- * principal, by email too, for a break-glass. Returns after the bell items are committed.
+ * After the commit: the school was already told (its bell items were written with the grant, src/support/notify.ts);
+ * this sends their pushes and, for a break-glass, the emails. Never throws: a push or an email that fails is logged
+ * and reported, and the bell items and the audit log stand.
  */
-async function tellSchool(
-  c: Context<AppEnv>,
-  grant: { id: string; schoolId: string; requestedByName: string; minutes: number },
-  breakGlass: boolean,
-): Promise<void> {
-  const { db, clock, jobs, messaging } = c.var.deps
-  const notice = await withSchool(db, grant.schoolId, (scope) =>
-    noticeSupportAccess(scope, { clock, enqueue: jobs.enqueue }, grant, breakGlass),
-  )
-  if (notice.queued === 'inline') {
-    await pushStaffNotices(
-      { db, clock, gateway: messaging.gateway, log: c.var.log },
-      grant.schoolId,
-      notice.notificationIds,
-    )
-  }
-  if (notice.emails.length) {
-    try {
-      await messaging.gateway.dispatch(notice.emails, { scope: { schools: [grant.schoolId] } })
-    } catch (error) {
-      // The bell items are in and the audit log has it; the email is the third notice, and its failure is reported.
-      c.var.log.error({ err: error }, 'support access emails could not be handed to the message gateway')
-      c.var.deps.reporter.capture(error, { request_id: c.var.requestId })
-    }
+async function sendNotice(c: Context<AppEnv>, schoolId: string, notice: SupportAccessNotice): Promise<void> {
+  const { db, clock, messaging } = c.var.deps
+  await pushStaffNotices({ db, clock, gateway: messaging.gateway, log: c.var.log }, schoolId, notice.notificationIds)
+  if (!notice.emails.length) return
+  try {
+    await messaging.gateway.dispatch(notice.emails, { scope: { schools: [schoolId] } })
+  } catch (error) {
+    c.var.log.error({ err: error }, 'support access emails could not be handed to the message gateway')
+    c.var.deps.reporter.capture(error, { request_id: c.var.requestId })
   }
 }
 
@@ -109,18 +95,8 @@ export function platformSupportRoutes() {
   r.post('/support/grants', permission('platform'), idempotent(), validate('json', requestBody), async (c) => {
     const input = c.req.valid('json')
     const actor = actorOf(c)
-    const { grant } = await withPlatform(platformDb(c), (tx) => requestAccess(tx, actor, input))
-    try {
-      await tellSchool(
-        c,
-        { id: grant.id, schoolId: input.schoolId, requestedByName: grant.requestedBy.name, minutes: input.minutes },
-        false,
-      )
-    } catch (error) {
-      // The request stands and shows in the school's Settings; only its bell item is missing.
-      c.var.log.error({ err: error }, 'the school could not be told about a support access request')
-      c.var.deps.reporter.capture(error, { request_id: c.var.requestId })
-    }
+    const { grant, notice } = await withPlatform(platformDb(c), (tx) => requestAccess(tx, actor, input))
+    await sendNotice(c, input.schoolId, notice)
     c.var.log.info({ school_id: input.schoolId, support_grant_id: grant.id }, 'support access requested')
     return c.json(grant, 201)
   })
@@ -133,24 +109,9 @@ export function platformSupportRoutes() {
     async (c) => {
       const input = c.req.valid('json')
       const actor = actorOf(c)
-      const db = platformDb(c)
-      const { grant } = await withPlatform(db, (tx) => openBreakGlass(tx, actor, input))
-      try {
-        await tellSchool(
-          c,
-          { id: grant.id, schoolId: input.schoolId, requestedByName: grant.requestedBy.name, minutes: input.minutes },
-          true,
-        )
-      } catch (error) {
-        // Access without consent is only allowed with the school told at once: if it can't be, there is no access.
-        c.var.log.error({ err: error }, 'the school could not be told about a break-glass access: ending it')
-        c.var.deps.reporter.capture(error, { request_id: c.var.requestId })
-        await withPlatform(db, (tx) => endGrant(tx, { ...actor, now: c.var.deps.clock.now() }, grant.id))
-        throw new AppError(
-          'service_unavailable',
-          'The school could not be told, so the access was not opened. Try again.',
-        )
-      }
+      // One transaction: the grant, both audit entries and the school's bell items. Nothing exists unless all do.
+      const { grant, notice } = await withPlatform(platformDb(c), (tx) => openBreakGlass(tx, actor, input))
+      await sendNotice(c, input.schoolId, notice)
       c.var.log.warn({ school_id: input.schoolId, support_grant_id: grant.id }, 'break-glass support access opened')
       return c.json(grant, 201)
     },

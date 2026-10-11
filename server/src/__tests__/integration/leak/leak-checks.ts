@@ -225,6 +225,8 @@ const PLATFORM_EXTRA_POLICIES = new Set([
   'support_tickets_platform_update',
   // Notices: which schools a notice is for.
   'platform_notice_schools_platform_insert',
+  // The school is told about a support access by the platform, with the grant (two kinds of bell item only).
+  'notifications_platform_support_insert',
 ])
 
 const SCHOOL_PREDICATE = /^\(?school_id = \( SELECT app_school_id\(\) AS app_school_id\)\)?$/

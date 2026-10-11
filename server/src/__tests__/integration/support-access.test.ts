@@ -853,12 +853,40 @@ describe('time-boxed and revocable', { timeout: 120_000 }, () => {
       expect((await view.get('/api/v1/students')).status).toBe(200)
       expect((await decide('admin', 'revoke', grantId)).status).toBe(200)
       expect((await view.get('/api/v1/students')).status).toBe(401)
-      const again = await ask(pp.support, p.h.a.id)
-      expect((await decide('admin', 'grant', again.body.id)).status).toBe(423)
-      expect((await decide('admin', 'decline', again.body.id)).status).toBe(200)
     } finally {
       await setState(p.h, p.h.a.id, 'live')
     }
+    // A request made while the school was open can be declined, never granted, once it is suspended.
+    const again = await ask(pp.support, p.h.a.id)
+    await setState(p.h, p.h.a.id, 'suspended')
+    try {
+      expect((await decide('admin', 'grant', again.body.id)).status).toBe(423)
+      expect((await decide('admin', 'decline', again.body.id)).status).toBe(200)
+      // Asking a suspended school is refused: nobody there could say yes.
+      const asked = await ask(pp.support, p.h.a.id)
+      expect(asked.status).toBe(409)
+      expect(asked.body.error.details).toMatchObject({ reason: 'school_read_only' })
+    } finally {
+      await setState(p.h, p.h.a.id, 'live')
+    }
+  })
+
+  it('a view never starts on top of a school sign-in, and a link opened there is not used up', async () => {
+    await endAll()
+    const asked = await ask(pp.support, p.h.a.id)
+    await decide('admin', 'grant', asked.body.id)
+    const link = await enterLink(pp.support, asked.body.id)
+    // The link reaches the school admin's own browser (sent to them, or opened by mistake).
+    const admin = await p.as('admin')
+    const refused = await admin.post<Refusal>('/api/v1/auth/support/enter', { code: codeOf(link.body) })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.details).toMatchObject({ reason: 'school_session_present' })
+    expect(admin.cookies.get('sos_support') ?? '').toBe('')
+    // The admin is still the admin: able to revoke this very access and to sign out.
+    expect((await admin.get<MeResponse>('/api/v1/me')).body.support).toBeUndefined()
+    // The code was not burned: the team member's own browser can still use it within its minute.
+    expect((await redeem(codeOf(link.body), p.h.a.subdomain)).reply.status).toBe(200)
+    expect((await decide('admin', 'revoke', asked.body.id)).body.status).toBe('revoked')
   })
 
   it('leaving ends that session only; disabling the team member ends everything of theirs', async () => {
@@ -1003,6 +1031,61 @@ describe('break-glass: the owner alone, with a reason, and the school told at on
     })
     expect((await decide('admin', 'revoke', id)).body.status).toBe('revoked')
     expect((await view.get('/api/v1/students')).status).toBe(401)
+  })
+
+  it('with nobody at the school to tell, it is refused and nothing is left behind', async () => {
+    await endAll()
+    // School C has no accounts at all.
+    const before = await count('support_grants WHERE school_id = $1', [p.h.c.id])
+    const opened = await open(pp.owner, { schoolId: p.h.c.id, confirm: p.h.c.subdomain })
+    expect(opened.status).toBe(409)
+    expect(opened.body.error.details).toMatchObject({ reason: 'nobody_to_tell' })
+    expect(await count('support_grants WHERE school_id = $1', [p.h.c.id])).toBe(before)
+    expect(await audits(p.h.c.id)).toEqual([])
+    // A request for consent there has nobody to answer it either.
+    expect((await ask(pp.support, p.h.c.id)).status).toBe(409)
+  })
+
+  it('it works at a suspended school too: the school is still told, and can still end it', async () => {
+    await endAll()
+    await setState(p.h, p.h.a.id, 'suspended')
+    try {
+      const opened = await open(pp.owner)
+      expect(opened.status, JSON.stringify(opened.body)).toBe(201)
+      // Told in the same transaction as the grant, by the platform (the school's own connection writes nothing now).
+      expect(
+        await count(
+          `notifications WHERE school_id = $1 AND title_key = 'notice.supportBreakGlass' AND params ->> 'grantId' = $2`,
+          [p.h.a.id, opened.body.id],
+        ),
+      ).toBe(2)
+      const link = await enterLink(pp.owner, opened.body.id)
+      const { browser: view, reply } = await redeem(codeOf(link.body), p.h.a.subdomain)
+      expect(reply.status).toBe(200)
+      expect((await view.get('/api/v1/students')).status).toBe(200)
+      expect((await decide('admin', 'revoke', opened.body.id)).body.status).toBe('revoked')
+      expect((await view.get('/api/v1/students')).status).toBe(401)
+    } finally {
+      await setState(p.h, p.h.a.id, 'live')
+    }
+  })
+
+  it('the platform can write a school only these two kinds of bell item', async () => {
+    const admin = (await p.h.db.pool.query(`SELECT id FROM users WHERE email = 'admin@people.example'`)).rows[0].id
+    const insert = (key: string) =>
+      p.h.db.platformPool
+        .query(
+          `INSERT INTO notifications (id, school_id, user_id, title_key, title_vars, params, link, module, language, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $3, '{}'::jsonb, '{}'::jsonb, '/admin', 'rep', 'en', now())`,
+          [p.h.a.id, admin, key],
+        )
+        .then(() => 'ok')
+        .catch((e: unknown) => pgCode(e))
+    expect(await insert('notice.circular')).toBe('42501')
+    expect(await insert('notice.feePaid')).toBe('42501')
+    for (const statement of ['UPDATE notifications SET read_at = now()', 'DELETE FROM notifications']) {
+      expect(pgCode(await p.h.db.platformPool.query(statement).catch((e: unknown) => e))).toBe('42501')
+    }
   })
 
   it('an owner who stops being the owner loses a break-glass view at once', async () => {

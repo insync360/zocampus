@@ -1,7 +1,7 @@
 // The accounts support access and tickets tell (Prompt 33). Here because users is sign-in's table
 // (auth-boundary.test.ts): the rest of the support code gets ids, names and an address to write to, nothing else.
 import { sql } from 'drizzle-orm'
-import type { SchoolScope } from '../db/school-scope'
+import type { PlatformTx, SchoolScope } from '../db/school-scope'
 
 export interface LeaderAccount {
   userId: string
@@ -15,7 +15,10 @@ export interface LeaderAccount {
  * The enabled admins of this school (who answer a support-access request), and with `withPrincipal` the principal
  * too (who is told when access is opened without consent). Someone who is both counts as an admin.
  */
-export async function schoolLeaders({ tx, schoolId }: SchoolScope, withPrincipal: boolean): Promise<LeaderAccount[]> {
+export async function schoolLeaders(
+  { tx, schoolId }: SchoolScope | { tx: PlatformTx; schoolId: string },
+  withPrincipal: boolean,
+): Promise<LeaderAccount[]> {
   const { rows } = await tx.execute<{ user_id: string; name: string; email: string | null; is_admin: boolean }>(sql`
     SELECT u.id AS user_id, u.name, u.email, bool_or(ur.role = 'admin') AS is_admin
       FROM user_roles ur

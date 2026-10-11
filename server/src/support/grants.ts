@@ -15,12 +15,14 @@ import {
   type SupportGrantDto,
   type SupportGrantKind,
 } from '@shared/support'
+import { isLifecycleState, isReadOnly } from '@shared/lifecycle'
 import { audit, type AuditContext } from '../audit/audit'
 import { SIGN_IN_STATES } from '../auth/school-context'
 import type { PlatformTx, SchoolScope } from '../db/school-scope'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { writeSupportAudit } from './audit'
+import { noticeSupportAccess, type SupportAccessNotice } from './notify'
 
 interface GrantRow extends Record<string, unknown> {
   id: string
@@ -143,6 +145,7 @@ async function auditBoth(
 async function schoolForRequest(
   tx: PlatformTx,
   schoolId: string,
+  kind: SupportGrantKind,
 ): Promise<{ id: string; name: string; subdomain: string }> {
   const { rows } = await tx.execute<{ id: string; name: string; subdomain: string; lifecycle_state: string }>(
     sql`SELECT id, name, subdomain, lifecycle_state FROM schools WHERE id = ${schoolId} FOR UPDATE`,
@@ -155,7 +158,16 @@ async function schoolForRequest(
       'This school is not open (it is in Draft or Offboarded), so there is nothing to view.',
     )
   }
-  return school
+  // A suspended school is read-only for its own people: its admin can decline or revoke, never grant. Asking would
+  // only leave a request nobody can say yes to.
+  if (kind === 'consent' && isLifecycleState(school.lifecycle_state) && isReadOnly(school.lifecycle_state)) {
+    throw new AppError(
+      'conflict',
+      'This school is suspended, so its admin can’t grant access. Only the platform owner can open it, without consent.',
+      { details: { reason: 'school_read_only' } },
+    )
+  }
+  return { id: school.id, name: school.name, subdomain: school.subdomain }
 }
 
 /** One open request or access per team member and school at a time. */
@@ -181,6 +193,8 @@ async function refuseIfOpen(tx: PlatformTx, schoolId: string, member: TeamMember
 export interface NewGrant {
   grant: SupportGrantDto
   school: { id: string; name: string; subdomain: string }
+  /** The school was told in this same transaction; its pushes and emails go out after the commit. */
+  notice: SupportAccessNotice
 }
 
 /** A team member asks to view a school. The school's admin decides (decideGrant). */
@@ -190,7 +204,7 @@ export async function requestAccess(
   input: { schoolId: string; reason: string; minutes: SupportAccessMinutes },
 ): Promise<NewGrant> {
   const member = await teamMember(tx, actor.platformUserId)
-  const school = await schoolForRequest(tx, input.schoolId)
+  const school = await schoolForRequest(tx, input.schoolId, 'consent')
   await refuseIfOpen(tx, school.id, member, actor.now)
   const id = uuidv7(actor.now.getTime())
   const lapses = new Date(actor.now.getTime() + SUPPORT_REQUEST_TTL_HOURS * 3_600_000 - 1000)
@@ -208,7 +222,13 @@ export async function requestAccess(
     { supportUser: member.name, minutes: input.minutes },
     input.reason,
   )
-  return { grant: { ...toDto(rows[0]!, actor.now), school }, school }
+  const notice = await noticeSupportAccess(
+    tx,
+    actor.now,
+    { id, schoolId: school.id, schoolName: school.name, requestedByName: member.name, minutes: input.minutes },
+    false,
+  )
+  return { grant: { ...toDto(rows[0]!, actor.now), school }, school, notice }
 }
 
 /**
@@ -230,7 +250,7 @@ export async function openBreakGlass(
       `Say why in at least ${BREAK_GLASS_REASON_MIN} characters: the school reads this.`,
     )
   }
-  const school = await schoolForRequest(tx, input.schoolId)
+  const school = await schoolForRequest(tx, input.schoolId, 'break_glass')
   if (input.confirm.trim().toLowerCase() !== school.subdomain) {
     throw new AppError('bad_request', `Type the school's address name (${school.subdomain}) to confirm.`)
   }
@@ -254,7 +274,14 @@ export async function openBreakGlass(
     { supportUser: member.name, minutes: input.minutes, breakGlass: true, expiresAt: expires },
     input.reason,
   )
-  return { grant: { ...toDto(rows[0]!, actor.now), school }, school }
+  // In this transaction: no access without consent exists unless the school's bell items were written with it.
+  const notice = await noticeSupportAccess(
+    tx,
+    actor.now,
+    { id, schoolId: school.id, schoolName: school.name, requestedByName: member.name, minutes: input.minutes },
+    true,
+  )
+  return { grant: { ...toDto(rows[0]!, actor.now), school }, school, notice }
 }
 
 async function grantForPlatform(tx: PlatformTx, id: string, lock: boolean): Promise<GrantRow> {

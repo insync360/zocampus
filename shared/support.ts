@@ -255,7 +255,9 @@ export function ticketTimers(
     if (t.status === 'closed') return 'none'
     return at > Date.parse(due) ? 'overdue' : 'running'
   }
-  return { firstResponse: one(t.firstResponseDueAt, t.firstRespondedAt), resolve: one(t.resolveDueAt, t.resolvedAt) }
+  // A ticket the school reopened by replying is not resolved, whatever time its earlier resolution left behind.
+  const resolvedAt = t.status === 'resolved' || t.status === 'closed' ? t.resolvedAt : null
+  return { firstResponse: one(t.firstResponseDueAt, t.firstRespondedAt), resolve: one(t.resolveDueAt, resolvedAt) }
 }
 
 /** What the platform team may move a ticket to, and what the school may (close it, or reopen it by replying). */

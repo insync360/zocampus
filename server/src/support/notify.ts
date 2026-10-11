@@ -8,10 +8,11 @@ import { sql } from 'drizzle-orm'
 import type { NotificationKey } from '@shared/notifications'
 import { supportAccessLink, ticketLink } from '@shared/support'
 import { memberContact, schoolLeaders, type LeaderAccount } from '../auth/support-accounts'
-import type { SchoolScope } from '../db/school-scope'
+import type { PlatformTx, SchoolScope } from '../db/school-scope'
 import { queueStaffPush } from '../hr/notify'
 import type { SchoolEnqueue } from '../jobs/enqueue'
 import type { Clock } from '../lib/clock'
+import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import type { OutboundMessage } from '../messaging'
 
@@ -67,45 +68,63 @@ function emailTo(
   )
 }
 
+export interface SupportAccessNotice {
+  /** Bell items written (committed with the grant). */
+  notificationIds: string[]
+  /** Emails to hand to the gateway after the commit (break-glass only). */
+  emails: OutboundMessage[]
+}
+
 /**
  * A team member asked to view the school: its admins are told (bell and push). With `breakGlass`, access was opened
- * without consent: the admins and the principal are told at once, by email too.
+ * without consent: the admins and the principal are told, by email too.
+ *
+ * Written by the platform, in the SAME transaction as the grant: a request or an access can't exist with nobody told,
+ * and it works at a suspended school (where the school's own connection writes nothing). If there is nobody to tell
+ * (no enabled admin, nor principal for a break-glass), it throws and the grant is never made.
  */
 export async function noticeSupportAccess(
-  scope: SchoolScope,
-  deps: { clock: Clock; enqueue: SchoolEnqueue },
-  grant: { id: string; requestedByName: string; minutes: number },
+  tx: PlatformTx,
+  now: Date,
+  grant: { id: string; schoolId: string; schoolName: string; requestedByName: string; minutes: number },
   breakGlass: boolean,
-): Promise<SupportNotice> {
-  const leaders: LeaderAccount[] = await schoolLeaders(scope, breakGlass)
-  if (!leaders.length) return NOTHING
+): Promise<SupportAccessNotice> {
+  const leaders: LeaderAccount[] = await schoolLeaders({ tx, schoolId: grant.schoolId }, breakGlass)
+  if (!leaders.length) {
+    throw new AppError(
+      'conflict',
+      breakGlass
+        ? 'This school has no admin or principal account to tell, so access can’t be opened without consent.'
+        : 'This school has no admin account to answer the request. Invite its admin first.',
+      { details: { reason: 'nobody_to_tell' } },
+    )
+  }
   const key: NotificationKey = breakGlass ? 'notice.supportBreakGlass' : 'notice.supportRequest'
-  const notificationIds = await writeNotices(
-    scope,
-    deps.clock,
-    leaders.map((l) => ({
-      userId: l.userId,
-      key,
-      vars: { name: grant.requestedByName },
-      params: { grantId: grant.id },
-      link: supportAccessLink(l.role),
-      dedupe: `support:${grant.id}:${breakGlass ? 'break_glass' : 'requested'}`,
-    })),
+  const dedupe = `support:${grant.id}:${breakGlass ? 'break_glass' : 'requested'}`
+  const values = leaders.map(
+    (l) => sql`(${uuidv7(now.getTime())}::uuid, ${grant.schoolId}::uuid, ${l.userId}::uuid, ${key},
+                ${JSON.stringify({ name: grant.requestedByName })}::jsonb, ${JSON.stringify({ grantId: grant.id })}::jsonb,
+                ${supportAccessLink(l.role)}, 'rep', 'en', ${dedupe}, ${now.toISOString()}::timestamptz)`,
   )
-  const queued = await queueStaffPush(scope, deps.enqueue, notificationIds)
-  if (!breakGlass) return { notificationIds, queued, emails: [] }
-  const name = await schoolName(scope)
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    INSERT INTO notifications (id, school_id, user_id, title_key, title_vars, params, link, module, language, dedupe_key,
+                               created_at)
+    VALUES ${sql.join(values, sql`, `)}
+    RETURNING id`)
+  if (rows.length !== leaders.length) throw new Error('support access: the school could not be told')
+  const notificationIds = rows.map((r) => r.id)
+  if (!breakGlass) return { notificationIds, emails: [] }
   const emails = emailTo(leaders, {
     purpose: 'support_access',
-    schoolName: name,
-    title: `${name}: School OS support opened read-only access`,
+    schoolName: grant.schoolName,
+    title: `${grant.schoolName}: School OS support opened read-only access`,
     text:
-      `${grant.requestedByName} from School OS support has opened read-only access to ${name} for up to ` +
+      `${grant.requestedByName} from School OS support has opened read-only access to ${grant.schoolName} for up to ` +
       `${grant.minutes} minutes, without waiting for approval. ` +
       'Nothing can be changed during this access, and everything that is viewed is recorded in your audit log. ' +
       'You can see the reason and end the access at any moment in Settings → Support access.',
   })
-  return { notificationIds, queued, emails }
+  return { notificationIds, emails }
 }
 
 /** The platform team answered a ticket, or marked it resolved: its raiser is told (bell, push and email). */

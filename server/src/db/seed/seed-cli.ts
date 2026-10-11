@@ -172,11 +172,18 @@ async function main() {
       // Prompt 33: a support user beside the owner, two tickets and a past maintenance window. A developer's machine
       // only. A missing password or authenticator secret is generated into the git-ignored .env, never printed.
       if (usageDemoAllowed({ nodeEnv: process.env.NODE_ENV, onRds: rows.length > 0, remote: settings.remote })) {
-        const supportEmail = process.env.DEMO_SUPPORT_EMAIL || 'support@schoolos.local'
+        const supportEmail = (process.env.DEMO_SUPPORT_EMAIL || 'support@schoolos.local').trim().toLowerCase()
+        // The same address as the owner would turn the owner into a support user (one row per address).
+        if (supportEmail === email.trim().toLowerCase()) {
+          throw new Error('DEMO_SUPPORT_EMAIL must differ from DEMO_PLATFORM_EMAIL')
+        }
         const supportPassword = process.env.DEMO_SUPPORT_PASSWORD || newLocalPassword()
         const supportTotp = process.env.DEMO_SUPPORT_TOTP_SECRET || newTotpSecret()
+        // The repo's own .env, and only when this is the source tree's seed (never a bundled dist/seed.js, whose
+        // relative path would point somewhere else).
+        const fromSource = import.meta.url.endsWith('/server/src/db/seed/seed-cli.ts')
         const written = ensureEnvValues(
-          fileURLToPath(new URL('../../../../.env', import.meta.url)),
+          fromSource ? fileURLToPath(new URL('../../../../.env', import.meta.url)) : '',
           {
             DEMO_SUPPORT_EMAIL: supportEmail,
             DEMO_SUPPORT_PASSWORD: supportPassword,

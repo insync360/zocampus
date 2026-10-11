@@ -209,10 +209,22 @@ describe('tickets', () => {
       firstResponse: 'met',
       resolve: 'overdue',
     })
-    expect(ticketTimers({ ...ticket, firstRespondedAt: at(130), resolvedAt: at(400) }, new Date(at(500)))).toEqual({
+    expect(
+      ticketTimers(
+        { ...ticket, status: 'resolved', firstRespondedAt: at(130), resolvedAt: at(400) },
+        new Date(at(500)),
+      ),
+    ).toEqual({
       firstResponse: 'overdue',
       resolve: 'met',
     })
+    // Reopened by the school's reply: the earlier resolution no longer counts.
+    expect(
+      ticketTimers(
+        { ...ticket, status: 'in_progress', firstRespondedAt: at(60), resolvedAt: at(100) },
+        new Date(at(200)),
+      ),
+    ).toEqual({ firstResponse: 'met', resolve: 'running' })
     expect(ticketTimers({ ...ticket, status: 'closed' }, new Date(at(9999)))).toEqual({
       firstResponse: 'none',
       resolve: 'none',

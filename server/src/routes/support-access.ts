@@ -15,7 +15,12 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { SUPPORT_ACCESS_MINUTES, type SupportGrantList } from '@shared/support'
 import { auditContextOf } from '../audit/audit'
-import { clearSupportCookie, redeemSupportHandoff, revokeSupportSession } from '../auth/support-session'
+import {
+  clearSupportCookie,
+  redeemSupportHandoff,
+  revokeSupportSession,
+  startSupportCookie,
+} from '../auth/support-session'
 import { findUserById } from '../auth/users'
 import { withPlatform } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
@@ -51,25 +56,46 @@ export function supportViewRoutes() {
   const r = new Hono<AppEnv>()
 
   r.post('/enter', permission('public'), ENTER_LIMIT, validate('json', enterBody), async (c) => {
-    const { platformDb, clock } = c.var.deps
-    const view = await redeemSupportHandoff(c, c.req.valid('json').code)
-    if (!view || !platformDb) {
+    const { db, platformDb, clock } = c.var.deps
+    // Never on top of someone's school session: a support view would then sit in that person's browser, refusing
+    // their writes (their own revoke of this very access, their sign-out) until it ran out. The person signs out of
+    // the school first, or the team member uses their own browser.
+    if (c.var.session || c.var.pendingSession) {
+      throw new AppError(
+        'conflict',
+        'Someone is signed in to this school on this browser. Sign out first, or open the support view in another browser.',
+        { details: { reason: 'school_session_present' } },
+      )
+    }
+    const redeemed = await redeemSupportHandoff(c, c.req.valid('json').code)
+    if (!redeemed || !platformDb) {
       // One answer for every reason (wrong, used, late, revoked meanwhile): nothing to learn from trying.
       throw new AppError(
         'support_ended',
         'This support link has expired or was already used. Open the view again from the console.',
       )
     }
-    await withPlatform(platformDb, (tx) =>
-      writeSupportAudit(tx, {
-        schoolId: view.schoolId,
-        platformUserId: view.platformUserId,
-        action: 'support.view_started',
-        grantId: view.grantId,
-        detail: { ...supportActorDetail(view), expiresAt: view.expiresAt.toISOString() },
-        requestId: c.var.requestId,
-      }),
-    )
+    const { view, cookie } = redeemed
+    // The start goes into the school's audit log BEFORE the cookie is handed over: a view that can't be recorded
+    // doesn't start (its session is ended again).
+    try {
+      await withPlatform(platformDb, (tx) =>
+        writeSupportAudit(tx, {
+          schoolId: view.schoolId,
+          platformUserId: view.platformUserId,
+          action: 'support.view_started',
+          grantId: view.grantId,
+          detail: { ...supportActorDetail(view), expiresAt: view.expiresAt.toISOString() },
+          requestId: c.var.requestId,
+        }),
+      )
+    } catch (error) {
+      c.var.log.error({ err: error }, 'a support view could not be recorded as started: not started')
+      c.var.deps.reporter.capture(error, { request_id: c.var.requestId })
+      await revokeSupportSession(db, view.schoolId, view.sessionId, clock.now()).catch(() => undefined)
+      throw new AppError('service_unavailable', 'Support access is unavailable right now. Please try again later.')
+    }
+    startSupportCookie(c, cookie, view)
     c.var.log.info({ school_id: view.schoolId, support_grant_id: view.grantId }, 'support view started')
     return c.json({
       status: 'entered' as const,

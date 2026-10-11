@@ -559,7 +559,9 @@ async function setStatus(tx: PlatformTx, row: TicketRow, to: TicketStatus, now: 
   await tx.execute(sql`
     UPDATE support_tickets
        SET status = ${to},
-           resolved_at = CASE WHEN ${to} = 'resolved' THEN ${at}::timestamptz ELSE resolved_at END,
+           resolved_at = CASE WHEN ${to} = 'resolved' THEN ${at}::timestamptz
+                              WHEN ${to} IN ('in_progress', 'waiting_school') THEN NULL
+                              ELSE resolved_at END,
            closed_at = CASE WHEN ${to} = 'closed' THEN ${at}::timestamptz ELSE NULL END
      WHERE id = ${row.id}`)
 }
@@ -577,6 +579,13 @@ export async function platformReply(
 ): Promise<{ ticket: PlatformTicketDto; notices: TicketNotice[] }> {
   const member = await teamMember(tx, actor.platformUserId)
   const row = await platformRow(tx, id, true)
+  // A closed ticket takes no answer the school could not reply to: reopen it with the reply (a status), or add a note.
+  if (!input.internal && row.status === 'closed' && (!input.status || input.status === 'closed')) {
+    throw new AppError(
+      'conflict',
+      'This ticket is closed. Reopen it with your reply (set a status), or add an internal note.',
+    )
+  }
   const at = actor.now.toISOString()
   const messageId = orderedUuidv7(actor.now.getTime())
   await tx.execute(sql`
