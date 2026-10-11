@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Eye, Info, KeyRound, ShieldAlert } from 'lucide-react'
 import type { PlatformSchoolRow } from '@shared/platform'
@@ -431,6 +431,23 @@ export function AccessTab() {
       ) : (
         <DataTable
           label="Support access"
+          // Below 768 px the table becomes cards: this one keeps every column that matters and the row's actions.
+          mobileCard={(row: SupportGrantDto) => (
+            <div className="flex flex-col gap-2 text-sm" data-testid="support-card">
+              {columns.find((c) => c.id === 'school')?.cell?.(row)}
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+                {columns
+                  .filter((c) => ['who', 'reason', 'status', 'asked', 'ends'].includes(c.id))
+                  .map((c) => (
+                    <Fragment key={c.id}>
+                      <dt className="text-xs font-semibold text-ink3">{c.header}</dt>
+                      <dd className="min-w-0 text-ink">{c.cell?.(row)}</dd>
+                    </Fragment>
+                  ))}
+              </dl>
+              <div>{columns.find((c) => c.id === 'actions')?.cell?.(row)}</div>
+            </div>
+          )}
           data={shown}
           columns={columns}
           getRowId={(g) => g.id}

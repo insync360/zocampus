@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, Fragment } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Clock, Download, EyeOff, LifeBuoy, Lock, Minus, Send, StickyNote } from 'lucide-react'
 import {
@@ -215,6 +215,37 @@ export function TicketsTab() {
       {error && <p className="mb-4 rounded-card bg-paper p-4 text-sm text-bad ring-1 ring-line">{error}</p>}
       <DataTable
         label="Support tickets"
+        // Below 768 px the table becomes cards: every column stays, and the card says how to act on the ticket
+        // (reply, note, status, assignee and priority are all in the panel it opens).
+        mobileCard={(row: PlatformTicketSummaryDto) => (
+          <div className="flex flex-col gap-2 text-sm" data-testid="support-card">
+            <div className="flex items-baseline gap-2">
+              {columns.find((c) => c.id === 'number')?.cell?.(row)}
+              <span className="min-w-0 flex-1">{columns.find((c) => c.id === 'subject')?.cell?.(row)}</span>
+            </div>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+              {columns
+                .filter((c) => ['school', 'status', 'priority', 'assignee', 'timers'].includes(c.id))
+                .map((c) => (
+                  <Fragment key={c.id}>
+                    <dt className="text-xs font-semibold text-ink3">{c.header}</dt>
+                    <dd className="min-w-0 text-ink">{c.cell?.(row)}</dd>
+                  </Fragment>
+                ))}
+            </dl>
+            <div>
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setOpenId(row.id)
+                }}
+              >
+                Open ticket
+              </Button>
+            </div>
+          </div>
+        )}
         data={visible}
         columns={columns}
         getRowId={(t) => t.id}
