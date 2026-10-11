@@ -134,9 +134,14 @@ export async function readLifecycle(
     certificate_no: string
     issued_on: string
     issued_by_name: string
+    event_id: string
+    left_on: string
   }>(sql`
-    SELECT id, certificate_no, issued_on::text AS issued_on, issued_by_name FROM student_certificates
-     WHERE student_id = ${studentId} ORDER BY issued_on DESC, seq DESC`)
+    SELECT c.id, c.certificate_no, c.issued_on::text AS issued_on, c.issued_by_name, c.lifecycle_event_id AS event_id,
+           e.effective_on::text AS left_on
+      FROM student_certificates c
+      JOIN student_lifecycle_events e ON e.school_id = c.school_id AND e.id = c.lifecycle_event_id
+     WHERE c.student_id = ${studentId} ORDER BY c.issued_on DESC, c.seq DESC`)
   return {
     studentId,
     status: students[0].status,
@@ -172,6 +177,8 @@ export async function readLifecycle(
       certificateNo: c.certificate_no,
       issuedOn: c.issued_on,
       issuedByName: c.issued_by_name,
+      eventId: c.event_id,
+      leftOn: c.left_on,
     })),
   }
 }

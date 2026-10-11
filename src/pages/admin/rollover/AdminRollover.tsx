@@ -120,7 +120,7 @@ function Wizard({ status, onCommitted }: { status: ApiRolloverStatus; onCommitte
         </SectionCard>
         {canManage && (
           <p className="mt-4 text-sm text-ink3">
-            The next rollover, to {toYear.label}, opens {status.opensOn ? `on ${formatDate(parseISODate(status.opensOn), { year: true })}` : 'at the end of the year'}.{' '}
+            The next rollover, to {toYear.label}, {status.opensOn ? `opens on ${formatDate(parseISODate(status.opensOn), { year: true })}` : 'can be run on any day'}.{' '}
             <button type="button" className="cursor-pointer rounded-sm font-semibold text-role underline-offset-2 hover:underline" onClick={() => setStartNext(true)}>
               Start preparing {toYear.label}
             </button>

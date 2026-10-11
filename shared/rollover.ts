@@ -327,7 +327,9 @@ export function buildPlan(input: PlanInput): RolloverPlan {
       studentId: b.studentId,
       fromAccountId: b.accountId,
       amountPaise: b.balancePaise,
-      classId: continuing ? s!.toClassId! : b.classId,
+      // Someone who isn't coming back: the class they would have gone to (where they join if they return and are
+      // reinstated, so the account can then be billed that class's fees), or their own from the last class.
+      classId: continuing ? s!.toClassId! : (nextClass(input.classes, b.classId)?.id ?? b.classId),
       carryOnly: !continuing,
     })
   }
@@ -400,6 +402,11 @@ export function planFingerprint(
   years: { from: string; to: string },
   plan: Pick<RolloverPlan, 'students' | 'carries'>,
   leave: readonly PlanLeaveCarry[],
+  /**
+   * Whatever else decides what the commit writes, as `name=value` lines: the dates it uses, the fee structure each
+   * class's accounts are opened from (so the amounts charged), the rules and route fees behind them, the riders.
+   */
+  extras: readonly string[] = [],
 ): string {
   const students = [...plan.students]
     .sort((a, b) => a.studentId.localeCompare(b.studentId))
@@ -414,7 +421,15 @@ export function planFingerprint(
     .sort((a, b) => a.staffId.localeCompare(b.staffId) || a.typeCode.localeCompare(b.typeCode))
     // By code, not id: a school on the default leave types has no rows (and so no ids) for them until its first write.
     .map((l) => `${l.staffId}:${l.typeCode}:${l.carryHalfDays}`)
-  return ['v1', years.from, years.to, students.join(','), carries.join(','), leaves.join(',')].join('|')
+  return [
+    'v2',
+    years.from,
+    years.to,
+    students.join(','),
+    carries.join(','),
+    leaves.join(','),
+    [...extras].sort().join(','),
+  ].join('|')
 }
 
 // ── Pre-flight ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -442,6 +457,7 @@ export const ROLLOVER_WARNINGS = [
   'concessions_pending',
   'refunds_pending',
   'payroll_open',
+  'late_records',
   'unplaced_active',
   'no_students',
 ] as const
@@ -463,9 +479,23 @@ export interface ApiRolloverPreflight {
   warnings: ApiRolloverCheck<RolloverWarning>[]
 }
 
-/** The rollover opens on the last day of the year it closes (a demo or training school may roll over any day). */
+/**
+ * The rollover opens the day after the year it closes ends: the year's last day is still a school day, with its
+ * attendance, leave and fees. (A demo or training school may roll over any day.)
+ */
 export function rolloverOpensOn(fromYear: { endsOn: ISODate }): ISODate {
-  return fromYear.endsOn
+  const next = new Date(`${fromYear.endsOn}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  return next.toISOString().slice(0, 10)
+}
+
+/**
+ * The day the classes turn over: old places end and new ones begin on it (an enrolment's end is the first day the
+ * student is no longer on the register). The new year's first day; for a demo or training school rolling over early,
+ * today.
+ */
+export function turnoverDay(toYear: { startsOn: ISODate }, today: ISODate, practice: boolean): ISODate {
+  return practice && today < toYear.startsOn ? today : toYear.startsOn
 }
 
 // ── The API's shapes ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -523,6 +553,9 @@ export interface PrepareRolloverBody {
 }
 
 export interface ApiPlanStudent extends Omit<PlanStudent, 'enrolmentId' | 'fromClassId' | 'toClassId'> {
+  /** "9": the class they are in, and the class they go to (null for a student who graduates or leaves). */
+  fromClassName: string
+  toClassName: string | null
   /** What is carried to the new year: owed (positive) or credit (negative). Field rule: fee_dues. */
   carryPaise?: number
 }

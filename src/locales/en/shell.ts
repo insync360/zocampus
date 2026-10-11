@@ -45,7 +45,7 @@ export default {
   'year.past': 'past year',
   'yearBanner.archived': 'You are looking at {year}. It is archived: nothing can be changed.',
   'yearBanner.past': 'You are looking at {year}. It is a past year: nothing can be changed.',
-  'yearBanner.upcoming': 'You are setting up {year}. It has not started yet.',
+  'yearBanner.upcoming': 'You are setting up {year}. It has not started yet: only its setup (classes, fee structures, timetable, holidays) can be changed.',
   'yearBanner.other': 'You are looking at {year}.',
   'yearBanner.back': 'Back to {year}',
   'yearBanner.backToCurrent': 'Back to the current year',

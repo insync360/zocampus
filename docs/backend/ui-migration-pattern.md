@@ -808,6 +808,16 @@ zustand cache of their own: the API's answers stay in the query cache as they ca
   `GET /me`, `GET /school`, `GET /academic-years`, every `/rollover` call, and the offline attendance queue's resend
   (a register saved on the phone belongs to the current year whatever year is in view when the connection returns).
   A new module's call that must never follow the year select does the same.
+- **Other years are the office's.** For roles other than admin, principal and accountant the API lists only the
+  current year (the top bar then shows it as plain text, with no menu) and answers 403 to another year's header. A
+  stored choice that isn't in the list falls back to the current year; a 403 or 404 on any load while another year is
+  in view asks for the list again (`installYearHeader`), so a stale choice can't leave every screen in error.
+- **A year that has not started takes only its setup**: any other write answers `409 conflict` with
+  `details.reason === 'year_not_started'` and a sentence, shown by the same error toasts.
+- **An enrolment's `endsOn` is exclusive** (the first day off the register): the profile prints the day before
+  (`lastDayOf`), and "Present" for an open place. A certificate of the present leaving is the one whose `eventId` is
+  the latest leaving event's (`certificateForLeaving`). The wizard takes classes from the plan rows' `fromClassName`
+  / `toClassName` (`targetClassName`), never from a label.
 - **Read-only years need no code in a module.** A write in an archived year answers `409 year_archived` with the
   server's sentence, which reaches the screen through the action's own error toast (`actionErrorMessage`). Screens
   don't hide their buttons in an archived year; the banner says nothing can be changed and the API refuses.
@@ -844,8 +854,7 @@ zustand cache of their own: the API's answers stay in the query cache as they ca
   'students.certificates.issue' | 'rollover.view' | 'rollover.manage' | 'rollover.commit')`.
 
 Known gaps after Prompt 34: the mock's bonafide, study and conduct certificates have no API and aren't offered in a
-signed-in session (the demo school included); the lifecycle answer doesn't say which leaving a certificate belongs to,
-so the profile takes "issued on or after the day the present leaving was recorded"; a student who has left shows "—"
+signed-in session (the demo school included); a student who has left shows "—"
 for class and roll, and the profile's other tabs show what the current year has for them (usually nothing); the
 wizard is English for the principal too (a console tool, read-only for her); screens don't disable their write
 buttons in an archived year (the banner and the API's refusal say it); the year select is hidden on phones (the

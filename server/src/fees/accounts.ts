@@ -171,11 +171,45 @@ export async function generateAccounts(
     })
     entries.push(...accountEntries(schoolId, accountId, structure, heads, concessions, input, newId))
   }
+  // An account that holds only a balance brought forward (Prompt 34: opened by the year rollover for someone who
+  // wasn't coming back, or for a late payment) gets its year's charges once its student has a class here again:
+  // without this a reinstated student would never be billed. Only when the account is under their class's structure
+  // (an account's structure can't change); under another class's it is reported, for the office to settle by hand.
+  const { rows: bare } = await tx.execute<{
+    id: string
+    student_id: string
+    structure_id: string
+    class_id: string
+  }>(sql`
+    SELECT a.id, a.student_id, a.structure_id, f.class_id
+      FROM fee_accounts a JOIN fee_structures f ON f.school_id = a.school_id AND f.id = a.structure_id
+     WHERE a.academic_year_id = ${input.year.id}
+       AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.account_id = a.id
+                          AND l.entry_type IN ('charge', 'concession'))`)
+  const targetOf = new Map(targets.map((s) => [s.studentId, s]))
+  const billable = bare.filter((a) => targetOf.get(a.student_id)?.classId === a.class_id)
+  const unbilled = bare.filter((a) => targetOf.has(a.student_id) && targetOf.get(a.student_id)!.classId !== a.class_id)
+  if (billable.length) {
+    await lockAccounts(
+      scope,
+      billable.map((a) => a.id),
+    )
+    for (const a of billable) {
+      const structure = await structureById(scope, a.structure_id, a.class_id, input.year.id)
+      entries.push(
+        ...accountEntries(schoolId, a.id, structure, accountHeads(structure.heads, null), [], input, (kind, key) =>
+          newId(kind, `${key}:billed`),
+        ),
+      )
+    }
+  }
   for (let i = 0; i < accounts.length; i += CHUNK) await tx.insert(feeAccounts).values(accounts.slice(i, i + CHUNK))
   for (let i = 0; i < entries.length; i += CHUNK) await tx.insert(ledgerEntries).values(entries.slice(i, i + CHUNK))
+  for (const a of unbilled)
+    missing.add(`${targetOf.get(a.student_id)!.className} (a balance-only account of another class)`)
   return {
-    created: accounts.length,
-    existing: alreadyThere,
+    created: accounts.length + billable.length,
+    existing: alreadyThere - billable.length,
     siblingDiscounts,
     missingStructure: [...missing].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
     accountIds: accounts.map((a) => a.id),
@@ -251,17 +285,58 @@ export async function lockAccounts({ tx, schoolId }: SchoolScope, accountIds: re
 /**
  * The account money for `accountId` goes to now (Prompt 34): the account itself, or, once its year has been rolled
  * over and archived (its ledger closed, its balance carried forward), the same student's account in the current year.
- * An archived account whose student has none this year stays as it is (the ledger then refuses the entry).
+ * A student whose balance was nil at the rollover has none there: one is opened that holds no charges (under the
+ * structure of the class they would be in now, else the class the old account was for), so the entry has a ledger to
+ * go to. Throws 409 when that class has no fee structure this year.
  */
-export async function liveAccountId({ tx }: SchoolScope, accountId: string): Promise<string> {
-  const { rows } = await tx.execute<{ id: string }>(sql`
-    SELECT n.id
+export async function liveAccountId(scope: SchoolScope, accountId: string, actor: FeeActor): Promise<string> {
+  const { tx, schoolId } = scope
+  const { rows } = await tx.execute<{
+    student_id: string
+    class_id: string
+    year_id: string
+    year_label: string
+    live_id: string | null
+  }>(sql`
+    SELECT o.student_id, f.class_id, ny.id AS year_id, ny.label AS year_label,
+           (SELECT n.id FROM fee_accounts n
+             WHERE n.school_id = o.school_id AND n.student_id = o.student_id AND n.academic_year_id = ny.id) AS live_id
       FROM fee_accounts o
       JOIN academic_years oy ON oy.school_id = o.school_id AND oy.id = o.academic_year_id AND oy.archived_at IS NOT NULL
       JOIN academic_years ny ON ny.school_id = o.school_id AND ny.is_current
-      JOIN fee_accounts n ON n.school_id = o.school_id AND n.student_id = o.student_id AND n.academic_year_id = ny.id
+      JOIN fee_structures f ON f.school_id = o.school_id AND f.id = o.structure_id
      WHERE o.id = ${accountId}`)
-  return rows[0]?.id ?? accountId
+  const old = rows[0]
+  if (!old) return accountId
+  if (old.live_id) return old.live_id
+  await lockSeries(scope, 'fees.accounts')
+  const [again] = await tx
+    .select({ id: feeAccounts.id })
+    .from(feeAccounts)
+    .where(and(eq(feeAccounts.studentId, old.student_id), eq(feeAccounts.academicYearId, old.year_id)))
+  if (again) return again.id
+  const { rows: placed } = await tx.execute<{ class_id: string }>(sql`
+    SELECT s.class_id FROM enrolments e JOIN sections s ON s.school_id = e.school_id AND s.id = e.section_id
+     WHERE e.student_id = ${old.student_id} AND e.academic_year_id = ${old.year_id} AND e.status = 'active'`)
+  const structures = await latestStructures(scope, old.year_id)
+  const structure = structures.get(placed[0]?.class_id ?? '') ?? structures.get(old.class_id)
+  if (!structure) {
+    throw new AppError(
+      'conflict',
+      `The student has no fee account in ${old.year_label} and their class has no fee structure there to open one under.`,
+    )
+  }
+  const id = uuidv7()
+  await tx.insert(feeAccounts).values({
+    id,
+    schoolId,
+    studentId: old.student_id,
+    academicYearId: old.year_id,
+    structureId: structure.id,
+    createdBy: actor.userId,
+    createdByName: actor.name,
+  })
+  return id
 }
 
 /** Charges, concessions and every other entry of an account, oldest first, as the money rules read them. */

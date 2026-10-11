@@ -213,12 +213,8 @@ export async function recordCaptured(
   const { tx, schoolId } = scope
   const { now, source } = opts
   if (payment.status !== 'captured' || !payment.orderId) return { outcome: 'ignored' }
-  const found = await orderOfProviderId(scope, account.id, payment.orderId)
-  if (!found) return { outcome: 'ignored' }
-  // Prompt 34: an order made before the year rollover names an account of the archived year, whose ledger is closed
-  // and whose balance was carried forward. The money goes where the balance now is: the same student's account this
-  // year. (The order row itself is not changed.)
-  const order = { ...found, accountId: await liveAccountId(scope, found.accountId) }
+  const order = await orderOfProviderId(scope, account.id, payment.orderId)
+  if (!order) return { outcome: 'ignored' }
 
   // The counter's lock order: the day, then the account.
   const day = await bookingDay(scope, now)
@@ -348,7 +344,12 @@ export async function postOnline(
   },
 ): Promise<{ paymentId: string; receiptId: string; receiptNo: string }> {
   const { order, gatewayPayment } = input
-  const [account] = await scope.tx.select().from(feeAccounts).where(eq(feeAccounts.id, order.accountId))
+  // Prompt 34: an order made before the year rollover names an account of the archived year, whose ledger is closed
+  // and whose balance was carried forward. The money goes where the balance now is: the same student's account this
+  // year, locked like the order's own. The order and the gateway payment keep naming the account they were made for.
+  const accountId = await liveAccountId(scope, order.accountId, input.actor ?? ONLINE_ACTOR)
+  if (accountId !== order.accountId) await lockAccounts(scope, [accountId])
+  const [account] = await scope.tx.select().from(feeAccounts).where(eq(feeAccounts.id, accountId))
   if (!account) throw new Error(`postOnline: order's fee account ${order.accountId} is gone`)
   const mode = modeOfGatewayMethod(gatewayPayment.method)
   // A method we have no mode for (a wallet, pay later) is kept in words beside the mode it is filed under.

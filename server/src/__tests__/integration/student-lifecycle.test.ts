@@ -149,7 +149,8 @@ describe('withdrawal', () => {
       `SELECT status, ends_on::text FROM enrolments WHERE student_id = $1`,
       [id],
     )
-    expect(enrolment).toEqual({ status: 'withdrawn', ends_on: '2026-09-30' })
+    // The place ends the day after the last day: rosters read an enrolment's end as the first day off the register.
+    expect(enrolment).toEqual({ status: 'withdrawn', ends_on: '2026-10-01' })
     const history = await lifecycle(id)
     expect(history.body.events[0]).toMatchObject({
       kind: 'withdrawn',
@@ -297,9 +298,11 @@ describe('transfer certificates', () => {
     )
     expect(audit).toHaveLength(1)
     expect(audit[0]!.after).toMatchObject({ certificateNo: 'TC/2026-27/001', studentId: students.asha })
-    expect((await lifecycle(students.asha!)).body.certificates).toEqual([
-      expect.objectContaining({ id: r.body.id, certificateNo: 'TC/2026-27/001' }),
+    const history = (await lifecycle(students.asha!)).body
+    expect(history.certificates).toEqual([
+      expect.objectContaining({ id: r.body.id, certificateNo: 'TC/2026-27/001', leftOn: '2026-09-30' }),
     ])
+    expect(history.certificates[0]!.eventId).toBe(history.events.find((e) => e.kind === 'withdrawn')!.id)
   })
 
   it('a withdrawal can issue the certificate in the same write', async () => {
@@ -369,7 +372,7 @@ describe('reinstatement', () => {
     expect(history.body.events[0]).toMatchObject({ fromStatus: 'withdrawn', toStatus: 'active', toSection: '2-A' })
     expect(history.body.enrolments.map((e) => [e.label, e.status, e.endsOn])).toEqual([
       ['2-A', 'active', null],
-      ['1-A', 'withdrawn', '2026-09-30'],
+      ['1-A', 'withdrawn', '2026-10-01'],
     ])
     // The certificate issued for the earlier leaving stays as it was issued.
     expect(history.body.certificates).toHaveLength(1)
@@ -466,11 +469,23 @@ describe('the student file changes status through the same transitions', () => {
 describe('the database holds the state machine whoever asks', () => {
   const asSchoolA = <T>(fn: Parameters<typeof withSchool<T>>[2]) => withSchool(p.h.appDb, p.h.a.id, fn)
 
-  it('a change of status with no event is refused when the transaction commits', async () => {
-    const id = students.bharat!
-    const attempt = asSchoolA(({ tx }) => tx.execute(sql`UPDATE students SET status = 'withdrawn' WHERE id = ${id}`))
-    await expect(attempt).rejects.toSatisfy((e) => pgCodeOf(e) === 'SL002')
-    expect((await lifecycle(id)).body.status).toBe('active')
+  it('a change of status that brings no event gets one from the database: a status never moves without its history', async () => {
+    const id = await newStudent('Bare')
+    await asSchoolA(({ tx }) => tx.execute(sql`UPDATE students SET status = 'withdrawn' WHERE id = ${id}`))
+    const history = await lifecycle(id)
+    expect(history.body.status).toBe('withdrawn')
+    expect(history.body.events[0]).toMatchObject({
+      kind: 'withdrawn',
+      fromStatus: 'active',
+      toStatus: 'withdrawn',
+      reasonCode: 'other',
+      byName: 'School OS',
+    })
+    // One event per change, and none added when the writer brought its own.
+    expect(history.body.events.filter((e) => e.kind === 'withdrawn')).toHaveLength(1)
+    const own = await newStudent('Own')
+    expect((await withdraw(own)).status).toBe(201)
+    expect((await lifecycle(own)).body.events.filter((e) => e.kind === 'withdrawn')).toHaveLength(1)
   })
 
   it('a transition the lifecycle does not have is refused at once', async () => {

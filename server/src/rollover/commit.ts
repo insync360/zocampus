@@ -19,7 +19,7 @@
 import { sql } from 'drizzle-orm'
 import type { ApiRolloverCommit, ApiRolloverPreflight, ApiRolloverSummary, PlanStudent } from '@shared/rollover'
 import type { SchoolScope } from '../db/school-scope'
-import { generateAccounts } from '../fees/accounts'
+import { generateAccounts, lockAccounts } from '../fees/accounts'
 import { ensureLeaveTypes } from '../hr/common'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
@@ -59,6 +59,22 @@ export async function commitRollover(
   await lockSeries(scope, 'people.students')
   await lockSeries(scope, 'fees.accounts')
   await lockSeries(scope, 'leave-types')
+  // Fee accounts the new year already has (a year set up ahead of time has few, if any) get an opening balance
+  // below: their own locks, like every writer to an account's ledger, so a collection that has read one of them
+  // finishes first. Above a few hundred the lock table is at stake (each is held to the commit); the year rows'
+  // locks below still stop any NEW entry from then on.
+  const { rows: ahead } = await tx.execute<{ id: string }>(sql`
+    SELECT a.id FROM fee_accounts a
+      JOIN academic_years c ON c.school_id = a.school_id AND c.is_current
+      JOIN academic_years y ON y.school_id = a.school_id AND y.id = a.academic_year_id
+           AND y.starts_on = (c.starts_on + interval '1 year')::date
+     LIMIT 501`)
+  if (ahead.length <= 500) {
+    await lockAccounts(
+      scope,
+      ahead.map((a) => a.id),
+    )
+  }
   const from = await realCurrentYear(scope, true)
   if (!from) throw new AppError('conflict', 'Set up the current academic year first.')
 
@@ -96,7 +112,7 @@ export async function commitRollover(
   }
 
   // 3. The plan as the records stand now, against the one that was reviewed.
-  const loaded = await loadPlan(scope, from, to, run.id)
+  const loaded = await loadPlan(scope, clock, from, to, run.id)
   if (loaded.planHash !== input.planHash) {
     throw new AppError(
       'plan_changed',
@@ -142,9 +158,6 @@ export async function commitRollover(
   }
 }
 
-const maxDate = (a: string, b: string) => (a > b ? a : b)
-const minDate = (a: string, b: string) => (a < b ? a : b)
-
 async function applyPlan(
   scope: SchoolScope,
   clock: Clock,
@@ -158,11 +171,9 @@ async function applyPlan(
   const { plan } = loaded
   const now = clock.now()
   const nowMs = now.getTime()
-  const today = clock.todayIST()
-  // The old year's last day in class: today, but never past the year's own last day.
-  const lastDay = minDate(today, from.ends_on)
-  // The new year's first day in class: its first day, or today when the rollover runs after it began.
-  const firstDay = maxDate(today, to.starts_on)
+  // Old places end and new ones begin on the turnover day (an enrolment's end is the first day off the register, so
+  // nobody is in two classes or in none); the old year's last day in class is the day before.
+  const { turnOn, lastDay, feeDay } = loaded.dates
 
   // ── Students ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const moving = plan.students.filter((s) => s.action === 'promote' || s.action === 'detain')
@@ -181,7 +192,7 @@ async function applyPlan(
   const closing = plan.students.map((s) => s.enrolmentId)
   if (closing.length) {
     await tx.execute(sql`
-      UPDATE enrolments SET status = 'completed', ends_on = GREATEST(starts_on, ${lastDay}::date)
+      UPDATE enrolments SET status = 'completed', ends_on = GREATEST(starts_on, ${turnOn}::date)
        WHERE id = ANY(${sql.param(closing)}::uuid[]) AND status = 'active'`)
   }
 
@@ -189,7 +200,7 @@ async function applyPlan(
   await tx.execute(sql`
     UPDATE enrolments e
        SET status = CASE s.status WHEN 'graduated' THEN 'completed' ELSE 'withdrawn' END,
-           ends_on = GREATEST(e.starts_on, ${lastDay}::date)
+           ends_on = GREATEST(e.starts_on, ${turnOn}::date)
       FROM students s
      WHERE s.school_id = e.school_id AND s.id = e.student_id AND s.status <> 'active'
        AND e.academic_year_id = ${from.id} AND e.status = 'active'`)
@@ -215,7 +226,7 @@ async function applyPlan(
       section_id: s.toSectionId,
       roll_no: s.rollNo,
       status: 'active',
-      starts_on: firstDay,
+      starts_on: turnOn,
     })),
   )
 
@@ -273,7 +284,7 @@ async function applyPlan(
       ...base,
       // A student placed by the office in the same class again was detained; in another class, promoted.
       kind: s.action === 'detain' || (s.action === 'placed' && s.toClassId === s.fromClassId) ? 'detained' : 'promoted',
-      effective_on: firstDay,
+      effective_on: turnOn,
       to_status: 'active',
       academic_year_id: to.id,
       to_enrolment_id: newEnrolment.get(s.studentId) ?? null,
@@ -331,7 +342,7 @@ async function applyPlan(
   // sure each class has one), exactly as Fees → Generate fee accounts makes them.
   const generated = await generateAccounts(scope, {
     year: { id: to.id, label: to.label, startsOn: to.starts_on },
-    effectiveOn: firstDay,
+    effectiveOn: feeDay,
     actor,
   })
   if (generated.missingStructure.length) {
@@ -389,7 +400,7 @@ async function applyPlan(
       account_id: toAccountId,
       entry_type: 'opening_balance',
       amount_paise: c.amountPaise,
-      effective_on: firstDay,
+      effective_on: feeDay,
       description:
         c.amountPaise > 0 ? `Balance brought forward from ${from.label}` : `Credit brought forward from ${from.label}`,
       created_by: actor.userId,
@@ -444,13 +455,15 @@ async function applyPlan(
   if (loaded.leave.length) {
     const types = await ensureLeaveTypes(scope, clock)
     const typeId = new Map(types.map((t) => [t.code, t.id]))
-    const rows = loaded.leave
-      .filter((l) => typeId.has(l.typeCode))
-      .map((l) => ({
+    const rows = loaded.leave.map((l) => {
+      const leaveTypeId = typeId.get(l.typeCode)
+      // The plan was drawn up from these very types under the same locks: a code without a row is a bug, not a skip.
+      if (!leaveTypeId) throw new Error(`rollover: leave type ${l.typeCode} has no row to carry forward under`)
+      return {
         id: uuidv7(nowMs),
         school_id: schoolId,
         staff_id: l.staffId,
-        leave_type_id: typeId.get(l.typeCode),
+        leave_type_id: leaveTypeId,
         academic_year_id: to.id,
         kind: 'carry_forward',
         half_days: l.carryHalfDays,
@@ -458,28 +471,26 @@ async function applyPlan(
         created_by: actor.userId,
         created_by_name: actor.name,
         created_at: now.toISOString(),
-      }))
-    await insertRows(
-      scope,
-      'leave_balance_entries',
-      [
-        ['id', 'uuid'],
-        ['school_id', 'uuid'],
-        ['staff_id', 'uuid'],
-        ['leave_type_id', 'uuid'],
-        ['academic_year_id', 'uuid'],
-        ['kind', 'text'],
-        ['half_days', 'smallint'],
-        ['reason', 'text'],
-        ['created_by', 'uuid'],
-        ['created_by_name', 'text'],
-        ['created_at', 'timestamptz'],
-      ],
-      rows,
-      `ON CONFLICT (school_id, staff_id, leave_type_id, academic_year_id, kind)
-         WHERE kind IN ('grant', 'carry_forward') DO NOTHING`,
-    )
-    leaveEntries = rows.length
+      }
+    })
+    // One carry-forward per person and type, ever (the ledger's unique index): the count is what really went in.
+    const { rows: added } = await tx.execute<{ n: number }>(sql`
+      WITH added AS (
+        INSERT INTO leave_balance_entries (id, school_id, staff_id, leave_type_id, academic_year_id, kind, half_days,
+                                           reason, created_by, created_by_name, created_at)
+        SELECT id, school_id, staff_id, leave_type_id, academic_year_id, kind, half_days, reason, created_by,
+               created_by_name, created_at
+          FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
+                 id uuid, school_id uuid, staff_id uuid, leave_type_id uuid, academic_year_id uuid, kind text,
+                 half_days smallint, reason text, created_by uuid, created_by_name text, created_at timestamptz)
+        ON CONFLICT (school_id, staff_id, leave_type_id, academic_year_id, kind)
+          WHERE kind IN ('grant', 'carry_forward') DO NOTHING
+        RETURNING 1)
+      SELECT count(*)::int AS n FROM added`)
+    leaveEntries = added[0]?.n ?? 0
+    if (leaveEntries !== rows.length) {
+      throw new Error(`rollover: ${rows.length} leave balances to carry, ${leaveEntries} went in`)
+    }
   }
 
   return {

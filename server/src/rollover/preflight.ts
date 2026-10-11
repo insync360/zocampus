@@ -32,14 +32,14 @@ export async function preflight(
   const warnings: ApiRolloverCheck<RolloverWarning>[] = []
   const today = clock.todayIST()
 
-  // The year has to be over: attendance, leave and fees of its last days still belong to it. A demo school or a
+  // The year has to be over: attendance, leave and fees of its last day still belong to it. A demo school or a
   // training sandbox may try the rollover on any day.
   const opensOn = rolloverOpensOn({ endsOn: from.ends_on })
   if (today < opensOn && !(await isPracticeSchool(scope))) {
     blockers.push({
       code: 'too_early',
       title: `${from.label} runs until ${from.ends_on}`,
-      detail: `The rollover opens on ${opensOn}, the last day of the year. Until then you can make ${to.label} ready, decide who is detained or leaving, and review the plan.`,
+      detail: `The rollover opens on ${opensOn}, the day after the year ends. Until then you can make ${to.label} ready, decide who is detained or leaving, and review the plan.`,
       count: 1,
       items: [],
     })
@@ -216,6 +216,29 @@ export async function preflight(
       detail: `Leave for ${from.label} can't be changed after it is archived, so these months' loss of pay stays as the leave records stand now.`,
       count: payroll.length,
       items: payroll.map((p) => p.month),
+    })
+  }
+
+  // A rollover run some days into the new year: what was recorded in the old year's classes since it ended stays
+  // there, and the new places count from the new year's first day.
+  const { rows: late } = await tx.execute<{ registers: number; homework: number }>(sql`
+    SELECT (SELECT count(*)::int FROM attendance_registers r
+              JOIN sections s ON s.school_id = r.school_id AND s.id = r.section_id AND s.academic_year_id = ${from.id}
+             WHERE r.register_date > ${from.ends_on}::date) AS registers,
+           (SELECT count(*)::int FROM homework h
+              JOIN sections s ON s.school_id = h.school_id AND s.id = h.section_id AND s.academic_year_id = ${from.id}
+             WHERE h.created_at::date > ${from.ends_on}::date) AS homework`)
+  const lateCount = (late[0]?.registers ?? 0) + (late[0]?.homework ?? 0)
+  if (lateCount) {
+    warnings.push({
+      code: 'late_records',
+      title: `${plural(lateCount, 'record')} made in ${from.label}'s classes after it ended`,
+      detail: `Registers and homework entered since ${from.ends_on} stay with the old classes in the archived year; the new classes start on ${to.starts_on} with none of them.`,
+      count: lateCount,
+      items: [
+        ...(late[0]?.registers ? [plural(late[0].registers, 'attendance register')] : []),
+        ...(late[0]?.homework ? [plural(late[0].homework, 'homework post')] : []),
+      ],
     })
   }
 

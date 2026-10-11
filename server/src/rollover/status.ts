@@ -2,6 +2,7 @@
 // school stands, the dry run, and the office's exceptions. Reads write nothing.
 import { sql } from 'drizzle-orm'
 import {
+  nextClass,
   nextYearOf,
   rolloverOpensOn,
   type ApiRolloverPlan,
@@ -15,7 +16,7 @@ import { AppError } from '../lib/errors'
 import { isPracticeSchool, lockRollover, realCurrentYear, toApiYear, yearAfter } from './common'
 import { loadPlan } from './plan'
 import { preflight } from './preflight'
-import { runOf, type RolloverActor } from './prepare'
+import { runOf, schoolClasses, type RolloverActor } from './prepare'
 
 export async function rolloverStatus(scope: SchoolScope, clock: Clock): Promise<ApiRolloverStatus> {
   const { tx } = scope
@@ -80,7 +81,7 @@ export async function rolloverPlan(scope: SchoolScope, clock: Clock): Promise<Ap
   if (!from || !to || !run || run.status !== 'draft') {
     throw new AppError('conflict', 'Make the next year ready first.', { details: { reason: 'not_prepared' } })
   }
-  const loaded = await loadPlan(scope, from, to, run.id)
+  const loaded = await loadPlan(scope, clock, from, to, run.id)
   const { plan } = loaded
   const checks = await preflight(scope, clock, from, to, loaded)
   const carryOf = new Map<string, number>()
@@ -97,8 +98,10 @@ export async function rolloverPlan(scope: SchoolScope, clock: Clock): Promise<Ap
     toYear: to.label,
     planHash: loaded.planHash,
     classes: plan.classes,
-    students: plan.students.map(({ enrolmentId: _e, fromClassId: _f, toClassId: _t, ...s }) => ({
+    students: plan.students.map(({ enrolmentId: _e, fromClassId, toClassId, ...s }) => ({
       ...s,
+      fromClassName: loaded.className.get(fromClassId) ?? '?',
+      toClassName: toClassId ? (loaded.className.get(toClassId) ?? '?') : null,
       carryPaise: carryOf.get(s.studentId) ?? 0,
     })),
     sections: loaded.toSections
@@ -162,12 +165,33 @@ export async function saveDecisions(
   if (ids.some((id) => !known.has(id))) {
     throw new AppError('bad_request', `Every student must have a class in ${from.label}.`)
   }
-  const sectionIds = [...new Set(decisions.flatMap((d) => (d.toSectionId ? [d.toSectionId] : [])))]
-  if (sectionIds.length) {
-    const { rows } = await tx.execute<{ id: string }>(sql`
-      SELECT id FROM sections WHERE academic_year_id = ${to.id} AND id = ANY(${sql.param(sectionIds)}::uuid[])`)
-    if (rows.length !== sectionIds.length) {
-      throw new AppError('bad_request', `Choose a section of ${to.label}.`)
+  // A chosen section must be one of the new year's, of the class the student is going to (the plan would otherwise
+  // quietly ignore it): the same class for someone detained, the next class for someone promoted.
+  const chosen = decisions.filter((d) => d.action !== 'leave' && d.toSectionId)
+  if (chosen.length) {
+    const classes = await schoolClasses(scope)
+    const { rows: targets } = await tx.execute<{ id: string; class_id: string }>(sql`
+      SELECT id, class_id FROM sections WHERE academic_year_id = ${to.id}
+         AND id = ANY(${sql.param(chosen.map((d) => d.toSectionId))}::uuid[])`)
+    const classOfTarget = new Map(targets.map((s) => [s.id, s.class_id]))
+    const { rows: places } = await tx.execute<{ student_id: string; class_id: string }>(sql`
+      SELECT e.student_id, s.class_id FROM enrolments e JOIN sections s ON s.school_id = e.school_id AND s.id = e.section_id
+       WHERE e.academic_year_id = ${from.id} AND e.status = 'active'
+         AND e.student_id = ANY(${sql.param(chosen.map((d) => d.studentId))}::uuid[])`)
+    const classOfStudent = new Map(places.map((p) => [p.student_id, p.class_id]))
+    for (const d of chosen) {
+      const target = classOfTarget.get(d.toSectionId!)
+      if (!target) throw new AppError('bad_request', `Choose a section of ${to.label}.`)
+      const here = classOfStudent.get(d.studentId)!
+      const wanted = d.action === 'detain' ? here : nextClass(classes, here)?.id
+      if (target !== wanted) {
+        throw new AppError(
+          'bad_request',
+          d.action === 'detain'
+            ? 'A detained student stays in the same class: choose one of its sections.'
+            : 'Choose a section of the class the student is promoted to.',
+        )
+      }
     }
   }
   let changed = 0

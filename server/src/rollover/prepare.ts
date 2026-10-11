@@ -122,7 +122,10 @@ async function addSections(scope: SchoolScope, from: YearRow, to: YearRow, now: 
     class_teacher_id: string | null
     students: number
   }>(sql`
-    SELECT s.class_id, s.name, s.room, s.class_teacher_id,
+    SELECT s.class_id, s.name, s.room,
+           -- A class teacher who has left is not carried over (the timetable copy leaves them out too).
+           (SELECT st.id FROM staff st WHERE st.school_id = s.school_id AND st.id = s.class_teacher_id
+               AND st.status <> 'left') AS class_teacher_id,
            (SELECT count(*)::int FROM enrolments e WHERE e.section_id = s.id AND e.status = 'active') AS students
       FROM sections s WHERE s.academic_year_id = ${from.id}`)
   const { rows: existing } = await tx.execute<{ class_id: string; name: string }>(

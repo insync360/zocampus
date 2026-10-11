@@ -20,7 +20,7 @@ import { loadFormerStudents, loadSections, loadStudentFile, loadStudents, people
 import { createLifecycleApi } from '@/data/lifecycle/api'
 import { apiActions, duesRefusal, isStatusMoved, lifecycleActions } from '@/data/lifecycle/actions'
 import { lifecycleKeys, loadCertificate, loadLifecycle } from '@/data/lifecycle/loaders'
-import { attendanceLine, certificateForLeaving, currentEnrolment, duesLine, eventBy, eventTitle, moneyOfPaise, STATUS_LABEL } from '@/data/lifecycle/read'
+import { attendanceLine, certificateForLeaving, currentEnrolment, duesLine, eventBy, eventTitle, lastDayOf, moneyOfPaise, STATUS_LABEL } from '@/data/lifecycle/read'
 
 const U = (n: number) => `0199e000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const SEC_10A: ApiSection = { id: U(1), className: '10', sectionName: 'A', label: '10-A', academicYearId: U(2), room: null, classTeacherId: null, classSortOrder: 10 }
@@ -404,19 +404,19 @@ describe('how a history reads', () => {
       byName: 'Ramesh Pai',
       at,
     })
-    const summary = (no: string, issuedOn: string, id: number) => ({ id: U(id), kind: 'transfer' as const, certificateNo: no, issuedOn, issuedByName: 'Ramesh Pai' })
-    const old = summary('TC/2026-27/001', '2026-07-02', 1)
+    const summary = (no: string, issuedOn: string, id: number, eventId: number) => ({ id: U(id), kind: 'transfer' as const, certificateNo: no, issuedOn, issuedByName: 'Ramesh Pai', eventId: U(eventId), leftOn: '2026-07-01' })
+    const old = summary('TC/2026-27/001', '2026-07-02', 1, 10)
     const first = history({ status: 'withdrawn', events: [event('withdrawn', '2026-07-01T05:00:00Z', 10)], certificates: [old] })
     expect(certificateForLeaving(first)?.certificateNo).toBe('TC/2026-27/001')
 
-    // Reinstated and withdrawn again: the July certificate isn't this leaving's.
+    // Reinstated and withdrawn again (even on the same day): the first certificate isn't this leaving's.
     const again = history({
       status: 'withdrawn',
-      events: [event('withdrawn', '2026-10-09T05:00:00Z', 12), event('reinstated', '2026-08-01T05:00:00Z', 11), event('withdrawn', '2026-07-01T05:00:00Z', 10)],
+      events: [event('withdrawn', '2026-07-02T09:00:00Z', 12), event('reinstated', '2026-07-02T07:00:00Z', 11), event('withdrawn', '2026-07-01T05:00:00Z', 10)],
       certificates: [old],
     })
     expect(certificateForLeaving(again)).toBeNull()
-    expect(certificateForLeaving({ ...again, certificates: [summary('TC/2026-27/004', '2026-10-11', 2), old] })?.certificateNo).toBe('TC/2026-27/004')
+    expect(certificateForLeaving({ ...again, certificates: [summary('TC/2026-27/004', '2026-07-02', 2, 12), old] })?.certificateNo).toBe('TC/2026-27/004')
     // An active student has none to print, whatever was issued before.
     expect(certificateForLeaving(history({ status: 'active', certificates: [old] }))).toBeNull()
     expect(certificateForLeaving(undefined)).toBeNull()
@@ -431,5 +431,10 @@ describe('how a history reads', () => {
     expect(attendanceLine({ attendance: null })).toBeNull()
     expect(currentEnrolment(history())?.startsOn).toBe('2026-04-01')
     expect(currentEnrolment(history({ enrolments: [] }))).toBeNull()
+    // endsOn is the first day off the register: the last day is the day before.
+    expect(lastDayOf('2026-10-10')).toBe('2026-10-09')
+    expect(lastDayOf('2027-04-01')).toBe('2027-03-31')
+    expect(lastDayOf('2028-03-01')).toBe('2028-02-29')
+    expect(lastDayOf(null)).toBeNull()
   })
 })

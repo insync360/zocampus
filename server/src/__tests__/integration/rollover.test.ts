@@ -16,7 +16,7 @@ import type { ApiStudent, Page } from '@shared/people'
 import type { ApiAcademicYears, ApiRolloverCommit, ApiRolloverPlan, ApiRolloverStatus } from '@shared/rollover'
 import type { ApiStudentLifecycle } from '@shared/student-lifecycle'
 import { withSchool } from '../../db/school-scope'
-import { generateAccounts, liveAccountId } from '../../fees/accounts'
+import { generateAccounts } from '../../fees/accounts'
 import { feeYear, writeStructureVersion } from '../../fees/setup'
 import { pgCodeOf } from '../../lib/errors'
 import { createPeopleHarness, type PeopleHarness } from './people-harness'
@@ -25,6 +25,9 @@ import { TEST_APP_DATABASE_URL } from './test-db'
 let p: PeopleHarness
 let classOne: string[]
 let classTwo: string[]
+/** A cheque receipt of the old year, and an online order made before the rollover and paid after it. */
+let chequeReceiptId: string
+let lateOrder: { order: { id: string }; checkout: { provider: string; url: string } }
 
 const rupees = (n: number) => n * 100
 const key = () => ({ headers: { 'idempotency-key': p.key() } })
@@ -140,8 +143,22 @@ beforeAll(async () => {
   await paid(classOne[0]!, rupees(10_000))
   await paid(classTwo[0]!, rupees(30_000))
   await paid(classTwo[1]!, rupees(35_000))
+  // The harness's parent is also a guardian of the student who will be promoted, and the school takes online payments.
+  await p.h.db.pool.query(
+    `INSERT INTO student_guardians (school_id, student_id, guardian_id, relation)
+     SELECT g.school_id, $2, g.id, 'guardian' FROM guardians g WHERE g.school_id = $1 AND g.phone = $3
+     ON CONFLICT DO NOTHING`,
+    [p.h.a.id, classOne[0], p.h.phoneA],
+  )
   // One person has used some sick leave, so not everyone carries the same forward.
   const admin = await p.as('admin')
+  const gateway = await admin.request(
+    'PUT',
+    '/api/v1/settings/payment-gateway/test',
+    { provider: 'simulated', enabled: true },
+    key(),
+  )
+  expect(gateway.status, JSON.stringify(gateway.body)).toBe(200)
   const adjusted = await admin.request(
     'POST',
     '/api/v1/hr/leave/adjustments',
@@ -168,7 +185,7 @@ describe('before anything is made ready', () => {
       status: 'none',
       fromYear: { label: '2026-27' },
       toYear: { id: null, label: '2027-28', startsOn: '2027-04-01', endsOn: '2028-03-31' },
-      opensOn: '2027-03-31',
+      opensOn: '2027-04-01',
       prepared: null,
       last: null,
     })
@@ -292,6 +309,17 @@ describe('making the next year ready', () => {
     const parent = await p.asParent()
     expect((await parent.get('/api/v1/students', year('2027-28'))).status).toBe(403)
     expect((await (await p.as('principal')).get('/api/v1/sections', year('2027-28'))).status).toBe(200)
+    // A year that hasn't started takes its setup, never money: a forgotten year select can't put a receipt there.
+    const collectAhead = await (
+      await p.as('accountant')
+    ).request(
+      'POST',
+      '/api/v1/fees/counter/collect',
+      { studentId: classOne[0], amountPaise: rupees(1_000), mode: 'cash' },
+      { headers: { 'idempotency-key': p.key(), 'x-academic-year': '2027-28' } },
+    )
+    expect(collectAhead.status).toBe(409)
+    expect(collectAhead.body).toMatchObject({ error: { details: { reason: 'year_not_started' } } })
     // Not one of the school's years: a 404, never a fall-back to the current year.
     expect((await admin.get('/api/v1/students', year('2031-32'))).status).toBe(404)
     expect((await admin.get('/api/v1/students', year('next'))).status).toBe(400)
@@ -383,7 +411,7 @@ describe('the dry run and the pre-flight checks', () => {
   })
 
   it('unfinished work is a warning the committer has to tick', async () => {
-    p.h.runtime.clock.set('2027-03-31T04:30:00.000Z')
+    p.h.runtime.clock.set('2027-04-01T04:30:00.000Z')
     p.signInAgain() // six months on, every session has run out
     // A staff member's leave request for the last day of the year, still waiting.
     const teacher = await p.as('teacher')
@@ -514,6 +542,47 @@ describe('the commit', () => {
     })
     expect((await commit({ planHash: reviewed.planHash, confirm: '2026-27', acknowledged: ack })).status).toBe(400)
 
+    // The accountant raises next year's Class 2 fee after the plan was reviewed: the commit would bill amounts nobody
+    // saw, so it refuses.
+    await withSchool(p.h.appDb, p.h.a.id, async (scope) => {
+      const { rows } = await scope.tx.execute<{ year_id: string; class_id: string }>(sql`
+        SELECT y.id AS year_id, c.id AS class_id FROM academic_years y, classes c WHERE y.label = '2027-28' AND c.name = '2'`)
+      await writeStructureVersion(scope, {
+        yearId: rows[0]!.year_id,
+        classId: rows[0]!.class_id,
+        baseVersion: 1,
+        heads: [{ name: 'Tuition', category: 'tuition', amountPaise: rupees(33_000), frequency: 'termly' }],
+        source: 'edit',
+        actor: { userId: null, name: 'Rollover Test' },
+      })
+    })
+    expect((await commit({ planHash: reviewed.planHash, confirm: '2027-28', acknowledged: ack })).body).toMatchObject({
+      error: { code: 'plan_changed' },
+    })
+    reviewed = await plan()
+    expect(reviewed.fees.classes.find((c) => c.className === '2')!.annualPaise).toBe(rupees(33_000))
+
+    // A cheque taken on the old year's account (it will bounce after the rollover), and the day closed.
+    const accountant = await p.as('accountant')
+    const cheque = await accountant.request<{ id: string }>(
+      'POST',
+      '/api/v1/fees/counter/collect',
+      {
+        studentId: classOne[1],
+        amountPaise: rupees(10_000),
+        mode: 'cheque',
+        reference: '004512',
+        bank: 'State Bank of India',
+      },
+      key(),
+    )
+    expect(cheque.status, JSON.stringify(cheque.body)).toBe(201)
+    chequeReceiptId = cheque.body.id
+    expect((await plan()).preflight.blockers.map((b) => b.code)).toEqual(['counter_open'])
+    expect((await accountant.request('POST', '/api/v1/fees/day-end/close', {}, key())).status).toBe(200)
+    reviewed = await plan()
+    expect(reviewed.preflight.blockers).toEqual([])
+
     // A payment that is being written while the commit starts: its transaction holds the old year's row (the archive
     // guard's lock), so the commit waits for it, then sees it and refuses the plan that didn't have it.
     const client = new pg.Client({
@@ -563,9 +632,23 @@ describe('the commit', () => {
         [p.h.a.id],
       ),
     ).toEqual([])
+    // A parent starts paying online: the commit waits for the payment to settle or the order's half hour to pass.
+    const parent = await p.asParent()
+    const order = await parent.request<{ order: { id: string }; checkout: { provider: string; url: string } }>(
+      'POST',
+      '/api/v1/fees/online/orders',
+      { studentId: classOne[0], amountPaise: rupees(5_000) },
+      key(),
+    )
+    expect(order.status, JSON.stringify(order.body)).toBe(201)
+    lateOrder = order.body
+    expect((await plan()).preflight.blockers.map((b) => b.code)).toEqual(['online_payments_open'])
+    p.h.runtime.clock.advance(31 * 60_000)
     reviewed = await plan()
+    expect(reviewed.preflight.blockers).toEqual([])
     oldYear = await oldYearRecords()
     expect(reviewed.students.find((s) => s.studentId === classOne[0])!.carryPaise).toBe(rupees(16_000))
+    expect(reviewed.students.find((s) => s.studentId === classOne[1])!.carryPaise).toBe(rupees(20_000))
   })
 
   it('commits the reviewed plan: the year turns, and the answer says what was done', async () => {
@@ -585,7 +668,7 @@ describe('the commit', () => {
         placed: 0,
         feeAccounts: 3,
         carriedAccounts: 3,
-        duesPaise: rupees(46_000),
+        duesPaise: rupees(36_000),
         creditPaise: rupees(5_000),
         leaveEntries: 8,
         leaveHalfDays: 194,
@@ -620,7 +703,7 @@ describe('the commit', () => {
         detained: 1,
         graduated: 1,
         left: 1,
-        carriedOwed: '₹46,000',
+        carriedOwed: '₹36,000',
         carriedCredit: '₹5,000',
       },
     })
@@ -648,7 +731,7 @@ describe('the commit', () => {
         year: '2026-27',
         label: planned.fromLabel,
         status: 'completed',
-        ends_on: '2027-03-31',
+        ends_on: '2027-04-01',
       })
       if (planned.action === 'promote' || planned.action === 'detain') {
         expect(student!.status).toBe('active')
@@ -716,11 +799,11 @@ describe('the commit', () => {
       [p.h.a.id],
     )
     expect(Number(sums!.openings)).toBe(Number(sums!.old_sum))
-    expect(Number(sums!.openings)).toBe(rupees(46_000) - rupees(5_000))
+    expect(Number(sums!.openings)).toBe(rupees(36_000) - rupees(5_000))
 
-    // The promoted student: last year's ₹16,000 brought forward, then this year's ₹30,000.
+    // The promoted student: last year's ₹16,000 brought forward, then this year's ₹33,000 (Class 2's new fee).
     expect(await balanceOf(classOne[0]!, '2026-27')).toBe(rupees(16_000))
-    expect(await balanceOf(classOne[0]!, '2027-28')).toBe(rupees(46_000))
+    expect(await balanceOf(classOne[0]!, '2027-28')).toBe(rupees(49_000))
     const accountant = await p.as('accountant')
     const account = await accountant.get<{
       openingBalancePaise: number
@@ -731,8 +814,8 @@ describe('the commit', () => {
     expect(account.body).toMatchObject({
       year: { label: '2027-28' },
       openingBalancePaise: rupees(16_000),
-      annualFeePaise: rupees(30_000),
-      balancePaise: rupees(46_000),
+      annualFeePaise: rupees(33_000),
+      balancePaise: rupees(49_000),
     })
     // The leaver settled last year: no account in the new year. The graduate's ₹5,000 credit has one, with nothing else on it.
     expect(
@@ -818,9 +901,7 @@ describe('the archived year', () => {
       sql.raw(`DELETE FROM academic_years WHERE label = '2026-27'`),
     ]
     for (const statement of statements) {
-      await expect(asSchoolA(({ tx }) => tx.execute(statement))).rejects.toSatisfy(
-        (e) => archived(e) || ['23514', '23503'].includes(pgCodeOf(e) ?? ''),
-      )
+      await expect(asSchoolA(({ tx }) => tx.execute(statement))).rejects.toSatisfy(archived)
     }
     // The owner of the tables is refused too, and so is the purge outside a demo, training or draft school.
     await expect(
@@ -835,9 +916,17 @@ describe('the archived year', () => {
     })
     await expect(purge).rejects.toSatisfy(archived)
     // A committed rollover and its records are permanent.
-    await expect(asSchoolA(({ tx }) => tx.execute(sql`UPDATE rollover_runs SET status = 'draft'`))).rejects.toBeTruthy()
-    await expect(asSchoolA(({ tx }) => tx.execute(sql`DELETE FROM rollover_fee_carries`))).rejects.toBeTruthy()
-    await expect(asSchoolA(({ tx }) => tx.execute(sql`DELETE FROM rollover_decisions`))).rejects.toBeTruthy()
+    const code = (wanted: string) => (e: unknown) => pgCodeOf(e) === wanted
+    await expect(asSchoolA(({ tx }) => tx.execute(sql`UPDATE rollover_runs SET status = 'draft'`))).rejects.toSatisfy(
+      code('YA002'),
+    )
+    await expect(asSchoolA(({ tx }) => tx.execute(sql`DELETE FROM rollover_runs`))).rejects.toSatisfy(code('YA002'))
+    await expect(asSchoolA(({ tx }) => tx.execute(sql`DELETE FROM rollover_fee_carries`))).rejects.toSatisfy(
+      code('23001'),
+    )
+    await expect(asSchoolA(({ tx }) => tx.execute(sql`DELETE FROM rollover_decisions`))).rejects.toSatisfy(
+      code('YA002'),
+    )
   })
 
   it('is readable through the API as it ended, and read-only', async () => {
@@ -848,6 +937,14 @@ describe('the archived year', () => {
       ['2027-28', 'current'],
       ['2026-27', 'archived'],
     ])
+    // Another year is the office's to look at: a teacher asking for the year she had another class in is refused
+    // (her scope is her classes of now), and is shown only the current year.
+    const teacher = await p.as('teacher')
+    expect((await teacher.get('/api/v1/students', year('2026-27'))).status).toBe(403)
+    expect((await teacher.get<ApiAcademicYears>('/api/v1/academic-years')).body.years.map((y) => y.label)).toEqual([
+      '2027-28',
+    ])
+    expect((await (await p.asParent()).get('/api/v1/students', year('2026-27'))).status).toBe(403)
     // The class lists as the year ended: all four students in their old sections, whatever became of them since.
     const then = await admin.get<Page<ApiStudent>>('/api/v1/students?sort=class', year('2026-27'))
     expect(then.status).toBe(200)
@@ -884,6 +981,9 @@ describe('the archived year', () => {
   })
 
   it('the school goes on in the new year: fees are collected against the balance brought forward', async () => {
+    // The next morning (the rollover's day was closed at the counter before the commit).
+    p.h.runtime.clock.advance(24 * 60 * 60_000)
+    p.signInAgain()
     const accountant = await p.as('accountant')
     const r = await accountant.request<{ lines: { label: string; amountPaise: number }[] }>(
       'POST',
@@ -893,19 +993,8 @@ describe('the archived year', () => {
     )
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.lines).toEqual([{ label: expect.stringMatching(/brought forward/i), amountPaise: rupees(16_000) }])
-    expect(await balanceOf(classOne[0]!, '2027-28')).toBe(rupees(30_000))
+    expect(await balanceOf(classOne[0]!, '2027-28')).toBe(rupees(33_000))
     expect(await balanceOf(classOne[0]!, '2026-27')).toBe(rupees(16_000))
-    // An online payment started before the rollover would now land on this year's account.
-    const [{ id: oldAccount }] = await q<{ id: string }>(
-      `SELECT a.id FROM fee_accounts a JOIN academic_years y ON y.id = a.academic_year_id AND y.label = '2026-27' WHERE a.student_id = $1`,
-      [classOne[0]],
-    )
-    const [{ id: newAccount }] = await q<{ id: string }>(
-      `SELECT a.id FROM fee_accounts a JOIN academic_years y ON y.id = a.academic_year_id AND y.label = '2027-28' WHERE a.student_id = $1`,
-      [classOne[0]],
-    )
-    expect(await withSchool(p.h.appDb, p.h.a.id, (scope) => liveAccountId(scope, oldAccount))).toBe(newAccount)
-    expect(await withSchool(p.h.appDb, p.h.a.id, (scope) => liveAccountId(scope, newAccount))).toBe(newAccount)
     // Leave for the archived year can no longer be decided.
     const principal = await p.as('principal')
     const [{ id: requestId }] = await q<{ id: string }>(
@@ -921,6 +1010,87 @@ describe('the archived year', () => {
     expect(decided.status).toBe(409)
   })
 
+  it('an online payment started before the rollover and confirmed after it lands on this year’s account', async () => {
+    const before = await balanceOf(classOne[0]!, '2027-28')
+    const oldBefore = await balanceOf(classOne[0]!, '2026-27')
+    const query = lateOrder.checkout.url.slice(lateOrder.checkout.url.indexOf('?'))
+    const res = await p.h.app.request(`/api/sim-gateway/pay${query}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'success', webhook: 'send' }),
+    })
+    expect(res.status, await res.clone().text()).toBe(200)
+    expect(await balanceOf(classOne[0]!, '2027-28')).toBe(before - rupees(5_000))
+    expect(await balanceOf(classOne[0]!, '2026-27')).toBe(oldBefore)
+    // The gateway's record keeps naming the account the order was made for; the money is on this year's.
+    const [where] = await q<{ gateway_year: string; payment_year: string; receipts: string }>(
+      `SELECT gy.label AS gateway_year, py.label AS payment_year,
+              (SELECT count(*) FROM fee_receipts r WHERE r.payment_id = fp.id) AS receipts
+         FROM gateway_payments gp
+         JOIN fee_accounts ga ON ga.id = gp.account_id JOIN academic_years gy ON gy.id = ga.academic_year_id
+         JOIN fee_payments fp ON fp.gateway_payment_id = gp.id
+         JOIN fee_accounts pa ON pa.id = fp.account_id JOIN academic_years py ON py.id = pa.academic_year_id
+        WHERE gp.order_id = $1`,
+      [lateOrder.order.id],
+    )
+    expect(where).toEqual({ gateway_year: '2026-27', payment_year: '2027-28', receipts: '1' })
+  })
+
+  it('a cheque of the old year that bounces is owed again on this year’s account; the old ledger is not touched', async () => {
+    const oldBefore = await balanceOf(classOne[1]!, '2026-27')
+    const before = await balanceOf(classOne[1]!, '2027-28')
+    const accountant = await p.as('accountant')
+    const r = await accountant.request<{ status: string }>(
+      'POST',
+      `/api/v1/fees/receipts/${chequeReceiptId}/cancel`,
+      { reason: 'Cheque 004512 returned unpaid by the bank' },
+      key(),
+    )
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(r.body.status).toBe('cancelled')
+    expect(await balanceOf(classOne[1]!, '2026-27')).toBe(oldBefore)
+    expect(await balanceOf(classOne[1]!, '2027-28')).toBe(before + rupees(10_000))
+    const again = await accountant.request(
+      'POST',
+      `/api/v1/fees/receipts/${chequeReceiptId}/cancel`,
+      { reason: 'Twice by mistake' },
+      key(),
+    )
+    expect(again.status).toBe(409)
+    expect(await balanceOf(classOne[1]!, '2027-28')).toBe(before + rupees(10_000))
+  })
+
+  it('a graduate with a balance-only account who comes back is billed this year’s fees', async () => {
+    const admin = await p.as('admin')
+    const [{ id: section }] = await q<{ id: string }>(
+      `SELECT s.id FROM sections s JOIN classes c ON c.id = s.class_id JOIN academic_years y ON y.id = s.academic_year_id
+        WHERE s.school_id = $1 AND y.label = '2027-28' AND c.name = '2'`,
+      [p.h.a.id],
+    )
+    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(-rupees(5_000))
+    const back = await admin.request(
+      'POST',
+      `/api/v1/students/${classTwo[1]}/reinstate`,
+      { sectionId: section, note: 'Repeating Class 2' },
+      key(),
+    )
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    const accountant = await p.as('accountant')
+    const made = await accountant.request<{ created: number; existing: number }>(
+      'POST',
+      '/api/v1/fees/accounts/generate',
+      {},
+      key(),
+    )
+    expect(made.status, JSON.stringify(made.body)).toBe(200)
+    expect(made.body).toMatchObject({ created: 1 })
+    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(rupees(33_000) - rupees(5_000))
+    // Once only.
+    const twice = await accountant.request<{ created: number }>('POST', '/api/v1/fees/accounts/generate', {}, key())
+    expect(twice.body.created).toBe(0)
+    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(rupees(33_000) - rupees(5_000))
+  })
+
   it('a student who left at the year’s end gets a transfer certificate from last year’s class', async () => {
     const admin = await p.as('admin')
     const r = await admin.request<{
@@ -929,7 +1099,7 @@ describe('the archived year', () => {
     }>('POST', `/api/v1/students/${classTwo[0]}/certificates`, { kind: 'transfer' }, key())
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body).toMatchObject({
-      certificateNo: 'TC/2026-27/001',
+      certificateNo: 'TC/2027-28/001',
       data: { lastClass: '2-A', lastYear: '2026-27', reason: 'Left at the end of the year', leftOn: '2027-03-31' },
     })
   })

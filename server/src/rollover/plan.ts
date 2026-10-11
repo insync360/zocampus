@@ -10,13 +10,22 @@ import {
   type PlanDecisionInput,
   type PlanLeaveCarry,
   type PlanSection,
+  turnoverDay,
   type RolloverPlan,
 } from '@shared/rollover'
 import type { SchoolScope } from '../db/school-scope'
 import { latestStructures } from '../fees/setup'
 import { balancesFor } from '../hr/balances'
 import { currentHrStaff, leaveTypesOf } from '../hr/common'
-import type { YearRow } from './common'
+import type { Clock } from '../lib/clock'
+import { isPracticeSchool, type YearRow } from './common'
+
+/** The day before an ISO date. */
+function dayBefore(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
 import { schoolClasses } from './prepare'
 
 export interface LoadedPlan {
@@ -29,10 +38,32 @@ export interface LoadedPlan {
   structures: Map<string, { id: string; annualPaise: number }>
   /** Bus riders whose route goes on in the new year (and who have none there yet). */
   riders: number
+  /** The class names by id. */
+  className: Map<string, string>
+  dates: RolloverDates
 }
 
-export async function loadPlan(scope: SchoolScope, from: YearRow, to: YearRow, runId: string): Promise<LoadedPlan> {
+/** The days the commit writes (part of the plan: a commit on another day is another plan). */
+export interface RolloverDates {
+  /** Old places end and new ones begin on it (an enrolment's end is exclusive). */
+  turnOn: string
+  /** The last day of the old places: the day before. Leavers' and graduates' events carry it. */
+  lastDay: string
+  /** The day the new accounts' charges and opening balances count from: the turnover, or today when later. */
+  feeDay: string
+}
+
+export async function loadPlan(
+  scope: SchoolScope,
+  clock: Clock,
+  from: YearRow,
+  to: YearRow,
+  runId: string,
+): Promise<LoadedPlan> {
   const { tx } = scope
+  const today = clock.todayIST()
+  const turnOn = turnoverDay({ startsOn: to.starts_on }, today, await isPracticeSchool(scope))
+  const dates: RolloverDates = { turnOn, lastDay: dayBefore(turnOn), feeDay: today > turnOn ? today : turnOn }
   const classes = await schoolClasses(scope)
   const className = new Map(classes.map((c) => [c.id, c.name]))
   const { rows: sections } = await tx.execute<{ id: string; class_id: string; name: string; year_id: string }>(sql`
@@ -105,7 +136,7 @@ export async function loadPlan(scope: SchoolScope, from: YearRow, to: YearRow, r
     })),
   })
 
-  const leave = await leaveCarries(scope, from)
+  const leave = await leaveCarries(scope, from, to)
   const structures = new Map<string, { id: string; annualPaise: number }>()
   for (const [classId, s] of await latestStructures(scope, to.id)) {
     structures.set(classId, { id: s.id, annualPaise: s.heads.reduce((sum, h) => sum + h.amountPaise, 0) })
@@ -124,8 +155,29 @@ export async function loadPlan(scope: SchoolScope, from: YearRow, to: YearRow, r
                               AND x.academic_year_id = ${to.id} AND x.student_id = sr.student_id)`)
     : { rows: [{ n: 0 }] }
 
-  const fingerprint = planFingerprint({ from: from.label, to: to.label }, plan, leave)
+  // Everything else the commit's writes depend on: the dates, the fee structure version each class's accounts are
+  // opened from (so every amount charged), the sibling rule and the route fees behind them, the riders carried, and
+  // the places still open for people who have already left (closed with the year).
+  const { rows: setup } = await tx.execute<{ sibling: string | null; routes: string | null; stray: number }>(sql`
+    SELECT (SELECT id::text FROM concession_rules WHERE academic_year_id = ${to.id} AND rule_key = 'sibling'
+             ORDER BY version DESC LIMIT 1) AS sibling,
+           (SELECT md5(string_agg(id::text || ':' || amount_paise, ',' ORDER BY id)) FROM route_fees
+             WHERE academic_year_id = ${to.id}) AS routes,
+           (SELECT count(*)::int FROM enrolments e JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id
+             WHERE e.academic_year_id = ${from.id} AND e.status = 'active' AND s.status <> 'active') AS stray`)
+  const extras = [
+    `turn=${dates.turnOn}`,
+    `fees=${dates.feeDay}`,
+    `riders=${riders[0]?.n ?? 0}`,
+    `sibling=${setup[0]?.sibling ?? ''}`,
+    `routes=${setup[0]?.routes ?? ''}`,
+    `stray=${setup[0]?.stray ?? 0}`,
+    ...plan.feeClasses.map((c) => `structure:${c.classId}=${structures.get(c.classId)?.id ?? ''}`),
+  ]
+  const fingerprint = planFingerprint({ from: from.label, to: to.label }, plan, leave, extras)
   return {
+    className,
+    dates,
     plan,
     leave,
     planHash: createHash('sha256').update(fingerprint).digest('hex'),
@@ -144,7 +196,7 @@ export async function loadPlan(scope: SchoolScope, from: YearRow, to: YearRow, r
  * the type's cap (shared/hr.ts carryForwardHalfDays). People who have left carry nothing; a type the new year already
  * holds a carry-forward entry for is skipped (posted once: the ledger's unique index).
  */
-async function leaveCarries(scope: SchoolScope, from: YearRow): Promise<PlanLeaveCarry[]> {
+async function leaveCarries(scope: SchoolScope, from: YearRow, to: YearRow): Promise<PlanLeaveCarry[]> {
   const types = (await leaveTypesOf(scope)).filter((t) => t.quotaHalfDays !== null && t.carryForwardMaxHalfDays > 0)
   if (!types.length) return []
   const staff = await currentHrStaff(scope)
@@ -155,11 +207,16 @@ async function leaveCarries(scope: SchoolScope, from: YearRow): Promise<PlanLeav
     staff,
   )
   const typeOf = new Map(types.map((t) => [t.code, t]))
+  const { rows: posted } = await scope.tx.execute<{ staff_id: string; code: string }>(sql`
+    SELECT e.staff_id, t.code FROM leave_balance_entries e
+      JOIN leave_types t ON t.school_id = e.school_id AND t.id = e.leave_type_id
+     WHERE e.academic_year_id = ${to.id} AND e.kind = 'carry_forward'`)
+  const already = new Set(posted.map((r) => `${r.staff_id}|${r.code}`))
   const out: PlanLeaveCarry[] = []
   for (const b of balances) {
     const type = typeOf.get(b.typeCode)!
     const carryHalfDays = carryForwardHalfDays(b.availableHalfDays, type)
-    if (carryHalfDays > 0) {
+    if (carryHalfDays > 0 && !already.has(`${b.staffId}|${b.typeCode}`)) {
       out.push({
         staffId: b.staffId,
         leaveTypeId: type.id ?? '',

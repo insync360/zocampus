@@ -9,7 +9,6 @@ import {
   type TransferCertificateData,
 } from '@shared/student-lifecycle'
 import { formatINR, formatINRPaise } from '@/lib/format'
-import { istDay } from '@/data/people/normalize'
 
 /** Paise as rupees: "₹12,500", or "₹640.50" when there are paise. */
 export function moneyOfPaise(paise: number): string {
@@ -69,18 +68,27 @@ export function currentEnrolment(lifecycle: Pick<ApiStudentLifecycle, 'enrolment
 }
 
 /**
- * The transfer certificate issued for the student's present leaving, if any: one issued on or after the day the
- * leaving was recorded. (An earlier leaving's certificate, before a reinstatement, stays in the list but isn't this
- * one.) Null for an active student.
+ * The transfer certificate issued for the student's present leaving, if any: the one whose `eventId` is the latest
+ * leaving event's. (An earlier leaving's certificate, before a reinstatement, stays in the list but isn't this one.)
+ * Null for an active student.
  */
 export function certificateForLeaving(lifecycle: Pick<ApiStudentLifecycle, 'status' | 'events' | 'certificates'> | null | undefined) {
   if (!lifecycle || lifecycle.status === 'active') return null
   // Events are newest first: the first leaving is the present one.
   const leaving = lifecycle.events.find((e) => e.kind === 'withdrawn' || e.kind === 'graduated')
   if (!leaving) return null
-  const since = istDay(leaving.at)
-  const issued = lifecycle.certificates.filter((c) => c.kind === 'transfer' && c.issuedOn >= since)
-  return issued.sort((a, b) => b.issuedOn.localeCompare(a.issuedOn) || b.certificateNo.localeCompare(a.certificateNo))[0] ?? null
+  return lifecycle.certificates.find((c) => c.kind === 'transfer' && c.eventId === leaving.id) ?? null
+}
+
+/**
+ * The last day of a place in a class. The API's `endsOn` is the first day the student is no longer on the register
+ * (exclusive), so the last day is the day before; null for a place that is still open.
+ */
+export function lastDayOf(endsOn: string | null): string | null {
+  if (!endsOn) return null
+  const d = new Date(`${endsOn}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
 }
 
 /** The certificate's fees line. */

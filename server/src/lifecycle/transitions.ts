@@ -44,6 +44,13 @@ async function openEnrolments({ tx }: SchoolScope, studentId: string): Promise<O
 
 const refused = (message: string) => new AppError('transition_refused', message)
 
+/** The day after an ISO date. */
+export function nextDay(date: string): string {
+  const next = new Date(`${date}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  return next.toISOString().slice(0, 10)
+}
+
 export interface LeaveInput {
   /** The student's last day; today when left out. */
   effectiveOn?: string
@@ -79,9 +86,12 @@ export async function leaveSchool(
   const place = open.find((e) => e.academic_year_id === year?.id) ?? open[0] ?? null
   const problem = withdrawalDateProblem(effectiveOn, today, place && place.starts_on <= today ? place.starts_on : null)
   if (problem) throw new AppError('bad_request', problem)
+  // An enrolment ends on the first day the student is no longer on the register (rosters read ends_on > date): the
+  // day after their last day, so they are still marked on it.
+  const dayAfter = nextDay(effectiveOn)
   for (const e of open) {
     // A place that starts later (next year's, given before the rollover) closes on its own first day.
-    const endsOn = effectiveOn < e.starts_on ? e.starts_on : effectiveOn
+    const endsOn = dayAfter < e.starts_on ? e.starts_on : dayAfter
     await scope.tx.execute(sql`
       UPDATE enrolments SET status = ${input.to === 'graduated' ? 'completed' : 'withdrawn'}, ends_on = ${endsOn}::date
        WHERE id = ${e.id}`)

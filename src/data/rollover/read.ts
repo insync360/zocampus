@@ -25,27 +25,29 @@ export const ACTION_LABEL: Record<RolloverAction, string> = {
   placed: 'Already placed',
 }
 
-/** The class part of a section label: "10-B" → "10" (class names may themselves carry a hyphen: "Pre-KG-A" → "Pre-KG"). */
-export function classOfLabel(label: string): string {
-  const cut = label.lastIndexOf('-')
-  return cut < 0 ? label : label.slice(0, cut)
+/**
+ * The class a student would be in next year under a decision: the same class when detained; when promoted, the
+ * row's own next class if it is being promoted now, else the class after theirs in the plan. Null when there is none
+ * (the last class promotes to nothing: they graduate).
+ */
+export function targetClassName(
+  plan: Pick<ApiRolloverPlan, 'classes'>,
+  student: Pick<ApiPlanStudent, 'fromClassName' | 'toClassName' | 'action'>,
+  action: RolloverDecision,
+): string | null {
+  if (action === 'leave') return null
+  if (action === 'detain') return student.fromClassName
+  if (student.action === 'promote' && student.toClassName) return student.toClassName
+  return plan.classes.find((c) => c.className === student.fromClassName)?.toClassName ?? null
 }
 
 /**
- * The class a student would be in next year under a decision: the next class when promoted, the same class when
- * detained. Null when there is none (the last class promotes to nothing: they graduate), or it can't be told.
+ * The new year's sections a student may be put in under a decision: those of the class they would be in (the API
+ * refuses a section of any other class).
  */
-export function targetClassName(plan: Pick<ApiRolloverPlan, 'classes'>, student: Pick<ApiPlanStudent, 'fromLabel'>, action: RolloverDecision): string | null {
-  if (action === 'leave') return null
-  const from = classOfLabel(student.fromLabel)
-  if (action === 'detain') return from
-  return plan.classes.find((c) => c.className === from)?.toClassName ?? null
-}
-
-/** The new year's sections a student may be put in under a decision: those of the class they would be in. */
 export function sectionChoices(
   plan: Pick<ApiRolloverPlan, 'classes' | 'sections'>,
-  student: Pick<ApiPlanStudent, 'fromLabel'>,
+  student: Pick<ApiPlanStudent, 'fromClassName' | 'toClassName' | 'action'>,
   action: RolloverDecision,
 ): { id: string; label: string }[] {
   const className = targetClassName(plan, student, action)
@@ -59,7 +61,7 @@ export function canDecide(student: Pick<ApiPlanStudent, 'action'>): boolean {
 }
 
 /** What happens to a student, in words (the Promotions table's "To" column). */
-export function outcomeText(student: Pick<ApiPlanStudent, 'action' | 'toLabel' | 'problem' | 'fromLabel'>): string {
+export function outcomeText(student: Pick<ApiPlanStudent, 'action' | 'toLabel' | 'problem'>): string {
   if (student.problem === 'no_section') return 'No section for them in the new year'
   switch (student.action) {
     case 'graduate':

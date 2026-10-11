@@ -4,7 +4,7 @@ import type { StudentStatus } from '@shared/people'
 import type { ApiStudentLifecycle } from '@shared/student-lifecycle'
 import { formatDate, parseISODate } from '@/lib/format'
 import type { LifecycleView } from '@/data/lifecycle/loaders'
-import { certificateForLeaving, ENROLMENT_STATUS_LABEL, eventBy, eventTitle } from '@/data/lifecycle/read'
+import { certificateForLeaving, ENROLMENT_STATUS_LABEL, eventBy, eventTitle, lastDayOf } from '@/data/lifecycle/read'
 import { EmptyState, SectionCard, StatusPill } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { certificatePrintUrl } from './LifecyclePanels'
@@ -82,7 +82,7 @@ function Enrolments({ enrolments }: { enrolments: ApiStudentLifecycle['enrolment
               <td className={`${cell} text-ink2 tabular-nums`}>{e.rollNo ?? '—'}</td>
               <td className={`${cell} text-ink2`}>{ENROLMENT_STATUS_LABEL[e.status] ?? e.status}</td>
               <td className={`${cell} whitespace-nowrap text-ink2`}>
-                {day(e.startsOn)} to {e.endsOn ? day(e.endsOn) : 'now'}
+                {day(e.startsOn)} to {e.endsOn ? day(lastDayOf(e.endsOn)!) : 'Present'}
               </td>
             </tr>
           ))}

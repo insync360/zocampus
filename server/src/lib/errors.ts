@@ -163,6 +163,25 @@ export function toErrorResponse(error: unknown): MappedError {
       },
     }
   }
+  if (pg === 'YA002' || pg === 'SL003') {
+    return {
+      // Neither can be reached through the API as written: a bug if it fires, so it is logged and reported too.
+      internal: true,
+      status: 409,
+      body: { error: { code: 'conflict', message: 'That can’t be done as things stand. Reload and try again.' } },
+    }
+  }
+  // Two writers each waiting on the other (Postgres stopped one of them: nothing of it was written).
+  if (pg === '40P01') {
+    return {
+      internal: false,
+      status: 409,
+      headers: { 'Retry-After': '1' },
+      body: {
+        error: { code: 'conflict', message: 'Someone else was changing the same records. Please try again.' },
+      },
+    }
+  }
   if (pg === 'SL001') {
     return {
       internal: false,

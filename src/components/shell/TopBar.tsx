@@ -89,7 +89,13 @@ export function TopBar({ role }: { role: AppRole }) {
         </Link>
         {fromApi ? (
           schoolYears.loaded &&
-          schoolYears.current && (
+          schoolYears.current &&
+          (schoolYears.years.length < 2 ? (
+            // One year to look at (other years are the office's): nothing to choose, so no menu to open.
+            <span aria-label={t('academicYear')} className="hidden rounded-control border border-line px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-ink2 md:inline">
+              {schoolYears.current}
+            </span>
+          ) : (
             <div className="hidden md:block">
               <Select
                 value={schoolYears.viewing?.label ?? schoolYears.current}
@@ -110,7 +116,7 @@ export function TopBar({ role }: { role: AppRole }) {
                 </SelectContent>
               </Select>
             </div>
-          )
+          ))
         ) : (
           <div className="hidden md:block">
             <Select

@@ -14,8 +14,11 @@
 --    racing it: each guard takes a KEY SHARE lock on the year's row, and the commit takes that row FOR UPDATE before it
 --    reads anything, so a payment (or any other write) either commits first and is seen, or waits and is refused.
 -- 4. The student lifecycle as a state machine: students.status moves only along the allowed transitions (a trigger),
---    and every move has its dated row in student_lifecycle_events written in the same transaction (a deferred
---    constraint trigger). The history is append-only.
+--    and every move has its dated row in student_lifecycle_events from the same transaction: a deferred constraint
+--    trigger checks at commit and, for a writer that brought none (the previous release during a rolling deploy),
+--    records the event itself, so a status never changes without its history. The history is append-only.
+--    fee_payments' key to its gateway payment no longer includes the account: a payment for an order made before a
+--    rollover is posted to the student's account in the new year.
 -- 5. student_certificates: transfer certificates, numbered from the school's gapless 'tc' series (number_series,
 --    0008) inside the write, with what the certificate says frozen in the row. Append-only.
 -- 6. rollover_runs, rollover_decisions, rollover_fee_carries: the one rollover a school does from a year (made ready,
@@ -190,6 +193,25 @@ BEGIN
 END
 $$;
 
+-- Syllabus chapters belong to a plan, the plan to a section.
+CREATE FUNCTION year_guard_plan() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    PERFORM year_archive_check(OLD.school_id,
+      (SELECT s.academic_year_id FROM syllabus_plans p JOIN sections s ON s.id = p.section_id WHERE p.id = OLD.plan_id),
+      TG_TABLE_NAME);
+  END IF;
+  IF TG_OP <> 'DELETE' AND (TG_OP = 'INSERT' OR NEW.plan_id IS DISTINCT FROM OLD.plan_id) THEN
+    PERFORM year_archive_check(NEW.school_id,
+      (SELECT s.academic_year_id FROM syllabus_plans p JOIN sections s ON s.id = p.section_id WHERE p.id = NEW.plan_id),
+      TG_TABLE_NAME);
+  END IF;
+  RETURN coalesce(NEW, OLD);
+END
+$$;
+
 DO $$
 DECLARE
   t text;
@@ -197,7 +219,7 @@ DECLARE
 BEGIN
   FOREACH fn IN ARRAY ARRAY['app_year_purge(uuid)', 'app_year_id()', 'year_archive_check(uuid, uuid, text)',
     'year_guard_direct()', 'year_guard_section()', 'year_guard_account()', 'year_guard_exam()', 'year_guard_paper()',
-    'year_guard_register()']
+    'year_guard_register()', 'year_guard_plan()']
   LOOP
     EXECUTE format('ALTER FUNCTION %s SET search_path = pg_catalog, %I, pg_temp', fn, current_schema());
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);
@@ -246,6 +268,13 @@ BEGIN
   CREATE TRIGGER attendance_marks_year_archived BEFORE INSERT OR UPDATE OR DELETE ON attendance_marks
     FOR EACH ROW EXECUTE FUNCTION year_guard_register();
   ALTER TABLE attendance_marks ENABLE ALWAYS TRIGGER attendance_marks_year_archived;
+  -- The moderation trail belongs to a paper, like the marks it changes; a syllabus chapter to its plan.
+  CREATE TRIGGER mark_moderations_year_archived BEFORE INSERT OR UPDATE OR DELETE ON mark_moderations
+    FOR EACH ROW EXECUTE FUNCTION year_guard_paper();
+  ALTER TABLE mark_moderations ENABLE ALWAYS TRIGGER mark_moderations_year_archived;
+  CREATE TRIGGER syllabus_chapters_year_archived BEFORE INSERT OR UPDATE OR DELETE ON syllabus_chapters
+    FOR EACH ROW EXECUTE FUNCTION year_guard_plan();
+  ALTER TABLE syllabus_chapters ENABLE ALWAYS TRIGGER syllabus_chapters_year_archived;
 END
 $$;
 GRANT EXECUTE ON FUNCTION app_year_id() TO app_user;
@@ -377,8 +406,10 @@ CREATE TRIGGER students_status_transition BEFORE UPDATE OF status ON students
   FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION students_status_transition();
 ALTER TABLE students ENABLE ALWAYS TRIGGER students_status_transition;
 
--- Every change of status has its event, written by the same transaction (checked when it commits, so the order of
--- the two writes doesn't matter).
+-- Every change of status has its event from the same transaction (checked when it commits, so the order of the two
+-- writes doesn't matter). A writer that brought none gets one written for it here, dated today: the API always brings
+-- its own (with the reason, the last day and who did it); this is for anything else, above all the previous release
+-- still running while this migration is already applied (expand first: its status changes must keep working).
 CREATE FUNCTION students_status_needs_event() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -388,8 +419,13 @@ BEGIN
      WHERE e.school_id = NEW.school_id AND e.student_id = NEW.id AND e.from_status = OLD.status
        AND e.to_status = NEW.status AND e.txid = txid_current()
   ) THEN
-    RAISE EXCEPTION 'a student''s status changed from % to % with no lifecycle event', OLD.status, NEW.status
-      USING ERRCODE = 'SL002', HINT = 'Record the withdrawal, graduation or reinstatement with the change.';
+    INSERT INTO student_lifecycle_events (id, school_id, student_id, kind, effective_on, from_status, to_status,
+                                          reason_code, note, txid, created_by_name)
+    VALUES (gen_random_uuid(), NEW.school_id, NEW.id,
+            CASE NEW.status WHEN 'withdrawn' THEN 'withdrawn' WHEN 'graduated' THEN 'graduated' ELSE 'reinstated' END,
+            (now() AT TIME ZONE 'Asia/Kolkata')::date, OLD.status, NEW.status,
+            CASE NEW.status WHEN 'withdrawn' THEN 'other' END,
+            'Recorded by the database: the change came without its event', 0, 'School OS');
   END IF;
   RETURN NULL;
 END
@@ -714,6 +750,14 @@ BEGIN
 END
 $$;
 GRANT EXECUTE ON FUNCTION app_may_commit_rollover() TO app_user;
+
+-- A fee payment still names its gateway payment (one each), but no longer has to sit on the gateway payment's own
+-- account: when the order was made before a rollover, that account is of the archived year (its ledger closed, its
+-- balance carried forward) and the money is posted to the same student's account in the new year.
+ALTER TABLE fee_payments
+  DROP CONSTRAINT fee_payments_gateway_payment_fk,
+  ADD CONSTRAINT fee_payments_gateway_payment_fk FOREIGN KEY (school_id, gateway_payment_id)
+    REFERENCES gateway_payments (school_id, id);
 
 -- ── 7. Isolation and grants ─────────────────────────────────────────────────────────────────────────────────────────
 

@@ -55,13 +55,13 @@ export const toApiYear = (year: YearRow, current: YearRow | null): ApiYear => ({
 })
 
 /** GET /academic-years: the years a person can look at (an older year that was never rolled over here has nothing). */
-export async function listYears(scope: SchoolScope, options: { upcoming: boolean }): Promise<ApiAcademicYears> {
+export async function listYears(scope: SchoolScope, options: { otherYears: boolean }): Promise<ApiAcademicYears> {
   const years = await allYears(scope)
   const current = years.find((y) => y.is_current) ?? null
   return {
     years: years
       .map((y) => toApiYear(y, current))
-      .filter((y) => y.state !== 'past' && (options.upcoming || y.state !== 'upcoming')),
+      .filter((y) => y.state === 'current' || (options.otherYears && y.state !== 'past')),
     current: current?.label ?? null,
   }
 }

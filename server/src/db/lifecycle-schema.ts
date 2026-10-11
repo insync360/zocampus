@@ -33,6 +33,8 @@ export const rolloverRuns = pgTable('rollover_runs', {
 export const studentLifecycleEvents = pgTable('student_lifecycle_events', {
   id: uuid('id').primaryKey(),
   schoolId: uuid('school_id').notNull(),
+  /** The order events were recorded in (an identity, assigned by the database). */
+  eventNo: bigint('event_no', { mode: 'number' }).generatedAlwaysAsIdentity(),
   studentId: uuid('student_id').notNull(),
   kind: text('kind', { enum: LIFECYCLE_EVENT_KINDS }).notNull(),
   effectiveOn: date('effective_on').notNull(),

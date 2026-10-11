@@ -171,7 +171,11 @@ export interface ApiStudentLifecycle {
   status: StudentStatus
   events: ApiLifecycleEvent[]
   enrolments: ApiEnrolmentHistory[]
-  certificates: Pick<ApiCertificate, 'id' | 'kind' | 'certificateNo' | 'issuedOn' | 'issuedByName'>[]
+  certificates: (Pick<ApiCertificate, 'id' | 'kind' | 'certificateNo' | 'issuedOn' | 'issuedByName'> & {
+    /** The leaving it certifies: that event's id (in `events`) and its day. */
+    eventId: string
+    leftOn: ISODate
+  })[]
 }
 
 /** POST /v1/students/:id/withdraw. */

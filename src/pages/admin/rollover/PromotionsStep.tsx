@@ -5,7 +5,7 @@ import { formatNumber } from '@/lib/format'
 import { actionErrorMessage } from '@/data/people/actions'
 import { moneyOfPaise } from '@/data/lifecycle/read'
 import { useRolloverActions, type Decision } from '@/data/rollover/actions'
-import { ACTION_LABEL, canDecide, classOfLabel, outcomeText, sectionChoices, targetClassName } from '@/data/rollover/read'
+import { ACTION_LABEL, canDecide, outcomeText, sectionChoices, targetClassName } from '@/data/rollover/read'
 import { DataTable, EmptyState, FilterBar, SectionCard, StatusPill, toast, type BulkAction, type Column, type FilterDef, type FilterValues } from '@/components/app'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -63,7 +63,7 @@ export function PromotionsStep({ plan, canManage }: { plan: ApiRolloverPlan; can
     const q = String(filters.q ?? '').trim().toLowerCase()
     return plan.students.filter((s) => {
       if (q && !s.name.toLowerCase().includes(q) && !s.admissionNo.toLowerCase().includes(q)) return false
-      if (filters.class && classOfLabel(s.fromLabel) !== filters.class) return false
+      if (filters.class && s.fromClassName !== filters.class) return false
       if (filters.action && s.action !== filters.action) return false
       if (filters.exceptions && !s.exception) return false
       if (filters.problems && !s.problem) return false

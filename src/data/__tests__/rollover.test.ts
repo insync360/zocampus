@@ -12,14 +12,13 @@ import { ROLE_PROFILES, useSession } from '@/store/session'
 import { queryClient, reloadAllData } from '@/data/queryClient'
 import { createYearsApi } from '@/data/years/api'
 import { loadYears, resolveViewYear, yearsKeys } from '@/data/years/loaders'
-import { headerYearOf, installYearHeader, selectYear } from '@/data/years/select'
+import { headerYearOf, installYearHeader, refusedForYear, selectYear } from '@/data/years/select'
 import { createRolloverApi, type PrepareResult } from '@/data/rollover/api'
 import { apiActions, rolloverActions, type Decision } from '@/data/rollover/actions'
 import { isNotPrepared, loadRolloverPlan, loadRolloverStatus, rolloverKeys } from '@/data/rollover/loaders'
 import {
   canDecide,
   chunk,
-  classOfLabel,
   commitBlockedBy,
   commitRefusal,
   daysOfHalfDays,
@@ -68,9 +67,11 @@ const student = (over: Partial<ApiPlanStudent> = {}): ApiPlanStudent => ({
   name: 'Aarav Rao',
   fromSectionId: U(20),
   fromLabel: '9-B',
+  fromClassName: '9',
   action: 'promote',
   toSectionId: U(31),
   toLabel: '10-B',
+  toClassName: '10',
   rollNo: 1,
   exception: false,
   problem: null,
@@ -200,6 +201,14 @@ describe('academic years', () => {
     expect(sent()).toEqual([null, '2025-26', '2025-26', null])
   })
 
+  it('a role shown only the current year falls back to it; a refusal while another year is in view rechecks the years', () => {
+    const own: ApiAcademicYears = { years: [year('2026-27', 'current', 2)], current: '2026-27' }
+    expect(resolveViewYear(own, '2025-26')).toBeNull()
+    expect(refusedForYear(new ApiError({ code: 'forbidden', status: 403, message: 'Other years are for the office.' }))).toBe(true)
+    expect(refusedForYear(new ApiError({ code: 'not_found', status: 404, message: 'No such year.' }))).toBe(true)
+    expect(refusedForYear(new ApiError({ code: 'conflict', status: 409, message: 'x', details: { reason: 'year_not_started' } }))).toBe(false)
+  })
+
   it('never looks at another year in a mock session', () => {
     useSession.getState().signInAs('admin')
     const generation = usePeopleCache.getState().generation
@@ -327,15 +336,20 @@ describe('rollover rules', () => {
 
   it("offers the sections of the class a decision puts the student in, by the plan's class names", () => {
     const p = plan()
-    expect(classOfLabel('Pre-KG-A')).toBe('Pre-KG')
     expect(targetClassName(p, student(), 'promote')).toBe('10')
     expect(targetClassName(p, student(), 'detain')).toBe('9')
     expect(targetClassName(p, student(), 'leave')).toBeNull()
     // The last class promotes to nothing: they graduate.
-    expect(targetClassName(p, student({ fromLabel: '10-A' }), 'promote')).toBeNull()
+    const last = student({ fromLabel: '10-A', fromClassName: '10', action: 'graduate', toClassName: null, toLabel: null })
+    expect(targetClassName(p, last, 'promote')).toBeNull()
+    expect(targetClassName(p, last, 'detain')).toBe('10')
+    // A detained row put back on the usual path: the class after theirs, from the plan (its own toClassName is 9).
+    expect(targetClassName(p, student({ action: 'detain', toClassName: '9' }), 'promote')).toBe('10')
+    // A class name with a hyphen is taken as the API names it, never cut from the label.
+    expect(targetClassName(p, student({ fromLabel: 'Pre-KG-A', fromClassName: 'Pre-KG' }), 'detain')).toBe('Pre-KG')
     expect(sectionChoices(p, student(), 'promote').map((s) => s.label)).toEqual(['10-A', '10-B'])
     expect(sectionChoices(p, student(), 'detain').map((s) => s.label)).toEqual(['9-B'])
-    expect(sectionChoices(p, student({ fromLabel: '10-A' }), 'promote')).toEqual([])
+    expect(sectionChoices(p, last, 'promote')).toEqual([])
     expect(canDecide(student({ action: 'placed' }))).toBe(false)
     expect(canDecide(student({ action: 'graduate' }))).toBe(true)
   })

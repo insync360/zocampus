@@ -9,6 +9,7 @@ import {
   planFingerprint,
   plusOneYear,
   rolloverOpensOn,
+  turnoverDay,
   type PlanInput,
 } from '../rollover'
 import {
@@ -41,7 +42,12 @@ function input(overrides: Partial<PlanInput> = {}): PlanInput {
   })
   return {
     classes,
-    fromSections: [section('8a', 'c8', 'A'), section('9a', 'c9', 'A'), section('9b', 'c9', 'B'), section('10a', 'c10', 'A')],
+    fromSections: [
+      section('8a', 'c8', 'A'),
+      section('9a', 'c9', 'A'),
+      section('9b', 'c9', 'B'),
+      section('10a', 'c10', 'A'),
+    ],
     toSections: [
       section('n8a', 'c8', 'A'),
       section('n9a', 'c9', 'A'),
@@ -77,7 +83,11 @@ describe('years', () => {
     })
     expect(plusOneYear('2026-06-10')).toBe('2027-06-10')
     expect(plusOneYear('2028-02-29')).toBe('2029-02-28')
-    expect(rolloverOpensOn({ endsOn: '2027-03-31' })).toBe('2027-03-31')
+    expect(rolloverOpensOn({ endsOn: '2027-03-31' })).toBe('2027-04-01')
+    expect(turnoverDay({ startsOn: '2027-04-01' }, '2027-04-20', false)).toBe('2027-04-01')
+    expect(turnoverDay({ startsOn: '2027-04-01' }, '2026-10-02', false)).toBe('2027-04-01')
+    expect(turnoverDay({ startsOn: '2027-04-01' }, '2026-10-02', true)).toBe('2026-10-02')
+    expect(turnoverDay({ startsOn: '2027-04-01' }, '2027-04-20', true)).toBe('2027-04-01')
   })
 })
 
@@ -94,15 +104,51 @@ describe('the promotion mapping', () => {
 
   it('everyone moves to the next class and the same section letter; the last class graduates', () => {
     const plan = buildPlan(input())
-    expect(of(plan, 's1')).toMatchObject({ action: 'promote', fromLabel: '8-A', toLabel: '9-A', toSectionId: 'n9a', exception: false })
+    expect(of(plan, 's1')).toMatchObject({
+      action: 'promote',
+      fromLabel: '8-A',
+      toLabel: '9-A',
+      toSectionId: 'n9a',
+      exception: false,
+    })
     expect(of(plan, 's3')).toMatchObject({ action: 'promote', fromLabel: '9-B', toLabel: '10-B' })
     expect(of(plan, 's5')).toMatchObject({ action: 'promote', toLabel: '10-A' })
     expect(of(plan, 's4')).toMatchObject({ action: 'graduate', toLabel: null, toSectionId: null, rollNo: null })
     expect(plan.totals).toMatchObject({ students: 5, promote: 4, graduate: 1, detain: 0, leave: 0, unplaced: 0 })
     expect(plan.classes).toEqual([
-      { classId: 'c8', className: '8', toClassName: '9', students: 2, promote: 2, detain: 0, graduate: 0, leave: 0, placed: 0 },
-      { classId: 'c9', className: '9', toClassName: '10', students: 2, promote: 2, detain: 0, graduate: 0, leave: 0, placed: 0 },
-      { classId: 'c10', className: '10', toClassName: null, students: 1, promote: 0, detain: 0, graduate: 1, leave: 0, placed: 0 },
+      {
+        classId: 'c8',
+        className: '8',
+        toClassName: '9',
+        students: 2,
+        promote: 2,
+        detain: 0,
+        graduate: 0,
+        leave: 0,
+        placed: 0,
+      },
+      {
+        classId: 'c9',
+        className: '9',
+        toClassName: '10',
+        students: 2,
+        promote: 2,
+        detain: 0,
+        graduate: 0,
+        leave: 0,
+        placed: 0,
+      },
+      {
+        classId: 'c10',
+        className: '10',
+        toClassName: null,
+        students: 1,
+        promote: 0,
+        detain: 0,
+        graduate: 1,
+        leave: 0,
+        placed: 0,
+      },
     ])
   })
 
@@ -138,7 +184,13 @@ describe('the promotion mapping', () => {
 
   it('a student with no section to go to is a problem, never silently dropped or misplaced', () => {
     const plan = buildPlan(input({ toSections: input().toSections.filter((s) => s.id !== 'n10b') }))
-    expect(of(plan, 's3')).toMatchObject({ action: 'promote', toSectionId: null, toLabel: null, problem: 'no_section', rollNo: null })
+    expect(of(plan, 's3')).toMatchObject({
+      action: 'promote',
+      toSectionId: null,
+      toLabel: null,
+      problem: 'no_section',
+      rollNo: null,
+    })
     expect(plan.totals.unplaced).toBe(1)
     // Unless the office chooses one.
     const fixed = buildPlan(
@@ -172,7 +224,8 @@ describe('carry-forward', () => {
   it('every balance that is not zero is carried, to the paisa, whoever it belongs to', () => {
     const plan = buildPlan(input({ balances }))
     expect(plan.carries).toEqual([
-      { studentId: 'gone', fromAccountId: 'a9', amountPaise: 300_000, classId: 'c9', carryOnly: true },
+      // Someone who isn't coming back: under the class they would have gone to (the last class: their own).
+      { studentId: 'gone', fromAccountId: 'a9', amountPaise: 300_000, classId: 'c10', carryOnly: true },
       { studentId: 's1', fromAccountId: 'a1', amountPaise: 2_000_000, classId: 'c9', carryOnly: false },
       { studentId: 's3', fromAccountId: 'a3', amountPaise: -500_000, classId: 'c10', carryOnly: false },
       { studentId: 's4', fromAccountId: 'a4', amountPaise: 1_250_050, classId: 'c10', carryOnly: true },
@@ -185,13 +238,12 @@ describe('carry-forward', () => {
 
   it('a continuing student’s account is opened under the class they go to; a leaver’s under the class they were in', () => {
     const plan = buildPlan(input({ balances, decisions: [{ studentId: 's1', action: 'leave', toSectionId: null }] }))
-    expect(plan.carries.find((c) => c.studentId === 's1')).toMatchObject({ classId: 'c8', carryOnly: true })
+    expect(plan.carries.find((c) => c.studentId === 's1')).toMatchObject({ classId: 'c9', carryOnly: true })
     // Accounts each class's fee structure must cover: continuing students by their new class, leavers with a balance
     // by their old one.
     expect(plan.feeClasses).toEqual([
-      { classId: 'c8', className: '8', accounts: 1 }, // s1, leaving with dues
-      { classId: 'c9', className: '9', accounts: 2 }, // s2 promoted; "gone" with dues
-      { classId: 'c10', className: '10', accounts: 3 }, // s3, s5 promoted; s4 graduating with dues
+      { classId: 'c9', className: '9', accounts: 2 }, // s2 promoted; s1 leaving with dues (they would be in 9)
+      { classId: 'c10', className: '10', accounts: 4 }, // s3, s5 promoted; "gone" and s4 with dues
     ])
   })
 })
@@ -209,12 +261,22 @@ describe('the fingerprint', () => {
   it('changes with a decision, a balance, a roll number, a leave carry or the years', () => {
     const base = planFingerprint(years, buildPlan(input()), leave)
     const changed = [
-      planFingerprint(years, buildPlan(input({ decisions: [{ studentId: 's1', action: 'detain', toSectionId: null }] })), leave),
-      planFingerprint(years, buildPlan(input({ balances: [{ studentId: 's1', accountId: 'a1', classId: 'c8', balancePaise: 1 }] })), leave),
+      planFingerprint(
+        years,
+        buildPlan(input({ decisions: [{ studentId: 's1', action: 'detain', toSectionId: null }] })),
+        leave,
+      ),
+      planFingerprint(
+        years,
+        buildPlan(input({ balances: [{ studentId: 's1', accountId: 'a1', classId: 'c8', balancePaise: 1 }] })),
+        leave,
+      ),
       planFingerprint(years, buildPlan(input({ takenRolls: new Map([['n9a', 1]]) })), leave),
       planFingerprint(years, buildPlan(input()), [{ ...leave[0]!, carryHalfDays: 28 }]),
       planFingerprint(years, buildPlan(input()), []),
       planFingerprint({ from: '2027-28', to: '2028-29' }, buildPlan(input()), leave),
+      planFingerprint(years, buildPlan(input()), leave, ['structure:c9=v2']),
+      planFingerprint(years, buildPlan(input()), leave, ['turn=2027-04-01']),
     ]
     for (const other of changed) expect(other).not.toBe(base)
     expect(new Set(changed).size).toBe(changed.length)
@@ -223,7 +285,9 @@ describe('the fingerprint', () => {
 
 describe('the student lifecycle’s state machine', () => {
   it('a student leaves from active only and comes back to active only', () => {
-    const allowed = STUDENT_STATUSES.flatMap((from) => STUDENT_STATUSES.filter((to) => canTransition(from, to)).map((to) => `${from}>${to}`))
+    const allowed = STUDENT_STATUSES.flatMap((from) =>
+      STUDENT_STATUSES.filter((to) => canTransition(from, to)).map((to) => `${from}>${to}`),
+    )
     expect(allowed).toEqual(['active>withdrawn', 'active>graduated', 'withdrawn>active', 'graduated>active'])
     expect(STATUS_TRANSITIONS.withdrawn).not.toContain('graduated')
     expect(eventKindFor('active', 'withdrawn')).toBe('withdrawn')

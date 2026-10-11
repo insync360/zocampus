@@ -63,8 +63,8 @@ export function rolloverRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/academic-years', permission('signed_in'), async (c) => {
-    const upcoming = canSetUpYears(signedIn(c).activeRole)
-    return c.json(await withSchoolFor(c, (scope) => listYears(scope, { upcoming })))
+    const otherYears = canSetUpYears(signedIn(c).activeRole)
+    return c.json(await withSchoolFor(c, (scope) => listYears(scope, { otherYears })))
   })
 
   r.get('/rollover', permission('rollover.view', SCHOOL_ONLY), async (c) => {
@@ -155,7 +155,16 @@ export function rolloverRoutes() {
             'rollover.decisions_changed',
             { type: 'rollover', id: saved.runId },
             null,
-            { students: saved.changed, detain: count('detain'), leave: count('leave'), promote: count('promote') },
+            {
+              students: saved.changed,
+              detain: count('detain'),
+              leave: count('leave'),
+              promote: count('promote'),
+              // Who, and what was decided for each (the first hundred; the rest are in rollover_decisions).
+              decisions: decisions
+                .slice(0, 100)
+                .map((d) => ({ studentId: d.studentId, action: d.action, toSectionId: d.toSectionId ?? null })),
+            },
           )
         }
         const response = { changed: saved.changed }
