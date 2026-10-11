@@ -12,9 +12,8 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { FieldKey } from '@shared/permissions'
 import { classes, enrolments, guardians, sections, studentGuardians, students } from '../db/core-schema'
-import { signedIn } from '../auth/middleware'
 import { withSchool } from '../db/school-scope'
-import { authorize, hideFields, permission } from '../http/permission'
+import { authorize, hideFields, permission, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -30,10 +29,9 @@ export function peopleRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/sections/:id/students', permission('students.view'), validate('param', byId), async (c) => {
-    const session = signedIn(c)
     const { id } = c.req.valid('param')
     const principal = await authorize(c, 'students.view', { sectionId: id })
-    const body = await withSchool(c.var.deps.db, session.schoolId, async ({ tx }) => {
+    const body = await withSchool(c.var.deps.db, schoolIdOf(c), async ({ tx }) => {
       const [section] = await tx
         .select({
           id: sections.id,

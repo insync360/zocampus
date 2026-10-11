@@ -514,6 +514,13 @@ describe('resetting a sandbox', () => {
       'handover_checklist', // a sandbox never has one
       'privacy_settings', // the grievance officer and the retention periods stay, like the other settings (Prompt 35)
       'retention_rules',
+      // Prompt 33: the support record (who asked to look, what was raised) is kept like the audit log. These tables
+      // name accounts (users, platform_users), never the staff, students or guardians a reset deletes.
+      'support_grants',
+      'support_sessions',
+      'support_tickets',
+      'support_ticket_messages',
+      'platform_notice_schools', // which schools a platform notice is for: the platform's, not the sandbox's
     ]
     const tables = await schoolTables(h.db.pool, h.db.schema)
     expect(tables.filter((t) => !RESET.includes(t) && !KEPT.includes(t))).toEqual([])

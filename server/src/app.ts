@@ -2,6 +2,8 @@
 // build it with a fixed clock and in-memory stores, or against the test database.
 //
 //   /api/health, /api/health/ready, /api/version   health and version (routes/health.ts)
+//   /api/status                                     the public status page's data: incidents and maintenance for every
+//                                                   school, nothing else; rate-limited (routes/status.ts; Prompt 33)
 //   /api/v1/*                                       school API: sign-in (/auth/*, /me), settings/permissions, audit,
 //                                                   notifications and push (Prompt 15), and the modules (circulars
 //                                                   and the calendar: Prompt 22)
@@ -18,7 +20,7 @@ import { AppError } from './lib/errors'
 import { corsForOrigins, handleError, notFound, requestContext, requestLog, securityHeaders } from './http/middleware'
 import { reviewedMiddleware } from './http/route-gates'
 import type { AppDeps, AppEnv } from './http/types'
-import { authenticate, csrfProtection } from './auth/middleware'
+import { authenticate, csrfProtection, supportViewGuard } from './auth/middleware'
 import { authenticatePlatform } from './auth/platform'
 import { attendanceRoutes } from './routes/attendance'
 import { attendanceLeaveRoutes } from './routes/attendance-leave'
@@ -52,6 +54,9 @@ import { privacySchoolRoutes } from './routes/privacy-school'
 import { payrollSetupRoutes } from './routes/payroll-setup'
 import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
+import { statusRoutes } from './routes/status'
+import { noticeRoutes } from './routes/notices'
+import { platformNoticeRoutes } from './routes/platform-notices'
 import { importRoutes } from './routes/imports'
 import { messagingCallbackRoutes } from './routes/messaging-callbacks'
 import { notificationRoutes } from './routes/notifications'
@@ -77,6 +82,10 @@ import { settingsRoutes } from './routes/settings'
 import { createSchoolFactsCache, invalidateOnWrite } from './dashboards/cache'
 import { dashboardRoutes } from './routes/dashboards'
 import { setupRoutes } from './routes/setup'
+import { supportAccessRoutes, supportViewRoutes } from './routes/support-access'
+import { platformSupportRoutes } from './routes/platform-support'
+import { supportTicketRoutes } from './routes/support-tickets'
+import { platformTicketRoutes } from './routes/platform-tickets'
 
 export type App = Hono<AppEnv>
 
@@ -113,6 +122,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   )
 
   app.route('/api', healthRoutes())
+  // Prompt 33: the public status page's data (incidents and planned maintenance for every school). Rate-limited.
+  app.route('/api', statusRoutes())
   // Prompt 21: providers' delivery callbacks. No session, no cookies (so no CSRF check): the signature is the permission.
   app.route('/api/webhooks/messaging', messagingCallbackRoutes())
   // Prompt 19: payment gateways' webhooks. No session, no cookies (so no CSRF check): the signature, checked with the
@@ -135,6 +146,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   const v1 = new Hono<AppEnv>()
   const platform = new Hono<AppEnv>()
   v1.use('*', reviewedMiddleware('authenticate', authenticate()))
+  // Prompt 33: a support view never writes (403 support_read_only), before any route or its middleware runs.
+  v1.use('*', reviewedMiddleware('supportViewGuard', supportViewGuard()))
   // Prompt 7: a suspended school is read-only (423 school_suspended on writes; src/http/read-only.ts).
   v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
@@ -204,6 +217,14 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 35: consent, rights requests, exports and the retention schedule (shared/privacy.ts).
   v1.route('/', privacyRoutes())
   v1.route('/', privacySchoolRoutes())
+  // Prompt 33: support access (the school's side: its admin grants, declines and revokes; a team member's view
+  // starts and ends).
+  v1.route('/auth/support', supportViewRoutes())
+  v1.route('/', supportAccessRoutes())
+  // Prompt 33: tickets to the platform team (Help): staff raise and follow them.
+  v1.route('/', supportTicketRoutes())
+  // Prompt 33: incident and maintenance banners for the signed-in person's school.
+  v1.route('/', noticeRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.
@@ -216,6 +237,12 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   platform.route('/', platformBillingRoutes())
   // Prompt 35: an offboarded school's export, deletion date, dry run and deletion.
   platform.route('/', platformOffboardingRoutes())
+  // Prompt 33: support access requests, break-glass and opening a support view.
+  platform.route('/', platformSupportRoutes())
+  // Prompt 33: the platform team's ticket queue.
+  platform.route('/', platformTicketRoutes())
+  // Prompt 33: incidents and planned maintenance (the owner posts; the status page and the banners read).
+  platform.route('/', platformNoticeRoutes())
   // Development and tests only (the outbox exists only outside production).
   if (deps.auth.outbox) app.route('/api/dev', devRoutes(deps.auth.outbox, deps.files))
   options.mount?.({ app, v1, platform })

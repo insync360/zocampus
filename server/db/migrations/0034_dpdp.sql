@@ -25,6 +25,9 @@
 --     Nothing else changes: a school that is not offboarded can still never lose such a row, and no trigger is dropped,
 --     disabled or made conditional on anything a school user controls. audit_log, platform_audit and the billing
 --     tables keep their unconditional guards: offboarding does not delete them.
+--     0031's support records (requests to look, sessions, tickets and their messages) go with the school through
+--     the same window (their statement-level guard plus a new row-level one), and a support view is shown no
+--     consent answer, privacy request or export.
 --  9. offboarding_dry_run(school, platform user): what a deletion would remove and keep, as counts. Read-only.
 -- 10. offboard_delete_school(school, platform owner, typed subdomain, request id, now): deletes every row the school
 --     has in every table with a school_id (found from the catalogue, so a table added later is covered), except the
@@ -448,6 +451,70 @@ BEGIN
 END
 $$;
 
+-- 0031's support records (who asked to look at the school, the sessions, the school's tickets and their messages) are
+-- the school's too, and go with it. Their delete guard is a statement-level trigger, which can't see whose rows a
+-- statement removes, so it gets the offboarding case in two parts: the statement is let through only inside an
+-- offboarding window, for these four tables only; and a new row-level trigger on each lets a row go only if it
+-- belongs to the school that window is for. Outside the window nothing changes: every DELETE is refused, for everyone.
+CREATE OR REPLACE FUNCTION support_records_are_kept() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_school text := current_setting('app.offboarding_purge', true);
+BEGIN
+  IF TG_OP = 'DELETE'
+     AND TG_TABLE_NAME IN ('support_grants', 'support_sessions', 'support_tickets', 'support_ticket_messages')
+     AND v_school ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     AND offboarding_purge_allowed(v_school::uuid) THEN
+    RETURN NULL;
+  END IF;
+  RAISE EXCEPTION '% is a permanent record: % is not allowed', TG_TABLE_NAME, TG_OP
+    USING ERRCODE = 'restrict_violation';
+END
+$$;
+
+CREATE FUNCTION offboarding_rows_only() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NOT offboarding_purge_allowed(OLD.school_id) THEN
+    RAISE EXCEPTION '% is a permanent record: DELETE is not allowed', TG_TABLE_NAME
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN OLD;
+END
+$$;
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['support_grants', 'support_sessions', 'support_tickets', 'support_ticket_messages'] LOOP
+    EXECUTE format(
+      'CREATE TRIGGER %I BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION offboarding_rows_only()',
+      t || '_offboarding_only', t
+    );
+    EXECUTE format('ALTER TABLE %I ENABLE ALWAYS TRIGGER %I', t, t || '_offboarding_only');
+  END LOOP;
+END
+$$;
+REVOKE ALL ON FUNCTION offboarding_rows_only() FROM PUBLIC;
+
+-- A support view (0031) never reads a consent answer, a privacy request or an export: the same RESTRICTIVE policy
+-- 0031 put on the other private records. (It can't write them either: app_school_writable() is false in a view, and
+-- none of the privacy routes is on the support allowlist.)
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['consent_events', 'data_requests', 'privacy_exports'] LOOP
+    EXECUTE format(
+      'CREATE POLICY %I ON %I AS RESTRICTIVE FOR SELECT TO app_user USING (NOT (SELECT app_support_view()))',
+      t || '_hidden_in_support_view', t
+    );
+  END LOOP;
+END
+$$;
+
 -- ── 9, 10. The dry run and the deletion ─────────────────────────────────────────────────────────────────────────────
 
 -- The tables the platform keeps (shared/privacy.ts OFFBOARDING_KEPT, without the schools row itself).
@@ -606,7 +673,7 @@ BEGIN
   -- again on the next pass, until a pass deletes nothing more.
   SELECT coalesce(array_agg(o.name), '{}'::text[]) INTO v_pending FROM offboarding_tables() o;
   -- The school's core tables must be among them: a deletion that found nothing to empty must fail, never "succeed".
-  IF NOT (ARRAY['students', 'guardians', 'staff', 'ledger_entries', 'sessions'] <@ v_pending) THEN
+  IF NOT (ARRAY['students', 'guardians', 'staff', 'ledger_entries', 'sessions', 'support_tickets'] <@ v_pending) THEN
     RAISE EXCEPTION 'offboard_delete_school: the school tables were not found' USING ERRCODE = 'OF007';
   END IF;
   LOOP
@@ -737,6 +804,7 @@ BEGIN
   FOREACH f IN ARRAY ARRAY[
     'offboarding_purge_allowed(uuid)', 'fee_records_guard_delete()', 'exam_purge_allowed(uuid)',
     'payroll_purge_allowed(uuid)', 'hr_records_guard_delete()', 'offboarding_tables()', 'offboarding_kept_tables()',
+    'support_records_are_kept()', 'offboarding_rows_only()',
     'offboarding_accounts(uuid)', 'offboarding_dry_run(uuid, uuid)',
     'offboard_delete_school(uuid, uuid, text, text, timestamptz)', 'retention_schools()',
     'delete_unlinked_account(uuid)'

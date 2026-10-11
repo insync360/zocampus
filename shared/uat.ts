@@ -66,6 +66,9 @@ export const MESSAGE_PURPOSES = [
   'payslip',
   // Prompt 32: the platform's own email to a school about its invoice (the invoice, or a reminder; migration 0030).
   'platform_invoice',
+  // Prompt 33: support access asked for or opened (to the school's admins), and a ticket answered (to its raiser).
+  'support_access',
+  'support_ticket',
 ] as const
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number]
 

@@ -17,6 +17,7 @@ import { loadOnboardingFixture } from './leak/onboarding-fixture'
 import { loadPaymentsFixture } from './leak/payments-fixture'
 import { loadPayrollFixture } from './leak/payroll-fixture'
 import { loadPrivacyFixture } from './leak/privacy-fixture'
+import { loadSupportFixture, supportFixtureUser } from './leak/support-fixture'
 import { loadThreadsFixture } from './leak/threads-fixture'
 import { loadTimetableFixture } from './leak/timetable-fixture'
 import { createPeopleHarness, type PeopleHarness } from './people-harness'
@@ -151,6 +152,7 @@ export async function loadEverything(
   await loadHrFixture(h.db.pool, schoolId)
   await loadPayrollFixture(h.db.pool, schoolId)
   await loadPrivacyFixture(h.db.pool, schoolId)
+  await loadSupportFixture(h.db.pool, schoolId, await supportFixtureUser(h.db.pool), userId)
   const { rows: students } = await h.db.pool.query<{ id: string }>(
     'SELECT id FROM students WHERE school_id = $1 ORDER BY id LIMIT 1',
     [schoolId],

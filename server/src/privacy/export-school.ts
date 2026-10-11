@@ -7,7 +7,7 @@
 //   - sign-in and transport plumbing that is not the school's data: sessions, one-time codes, idempotency keys, push
 //     subscriptions, spend holds;
 //   - the platform's own records about the school: its invoices and drafts, usage counts, the platform audit, the
-//     offboarding record;
+//     offboarding record, which platform notices name it, and the team's internal notes on its support tickets;
 //   - earlier exports themselves;
 //   - in any table, a column that holds a secret or a hash of one (a gateway's sealed keys, an invite's token hash, a
 //     sealed bank account number): useless outside this system, and dangerous in a file.
@@ -35,7 +35,19 @@ export const SCHOOL_EXPORT_SKIPPED = new Set([
   'platform_audit',
   'school_offboardings',
   'privacy_exports',
+  // Prompt 33: the support view's own sign-in rows (code and token hashes), and which platform notices name the school.
+  'support_sessions',
+  'platform_notice_schools',
 ])
+
+/**
+ * Rows a school's export never carries, whoever builds it: the platform team's internal notes on a ticket. The school's
+ * own connection can't read them at all (a RESTRICTIVE policy, migration 0031); the platform's can, so the filter is
+ * written into the query.
+ */
+export const SCHOOL_EXPORT_ROW_FILTER: Readonly<Record<string, string>> = {
+  support_ticket_messages: 'NOT internal',
+}
 
 /** Columns never written to a file: secrets, and hashes of secrets. */
 export function isSecretColumn(column: string): boolean {
@@ -138,7 +150,8 @@ export async function buildSchoolExport(input: SchoolExportInput): Promise<Recor
       await tx.execute(
         sql.raw(
           `DECLARE school_export NO SCROLL CURSOR FOR SELECT ${list} FROM ${ident(table.table_name)} ` +
-            `WHERE school_id = '${schoolId}'::uuid`,
+            `WHERE school_id = '${schoolId}'::uuid` +
+            (SCHOOL_EXPORT_ROW_FILTER[table.table_name] ? ` AND ${SCHOOL_EXPORT_ROW_FILTER[table.table_name]}` : ''),
         ),
       )
       let chunk: string[] = []

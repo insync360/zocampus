@@ -12,7 +12,7 @@ import { auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { withSchool } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
-import { permission } from '../http/permission'
+import { permission, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { applyPermissionChanges, loadPermissionSettings } from '../permissions/store'
@@ -27,8 +27,7 @@ export function settingsRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/settings/permissions', permission('settings.permissions.view', { scope: 'school-only' }), async (c) => {
-    const session = signedIn(c)
-    return c.json(await withSchool(c.var.deps.db, session.schoolId, (scope) => loadPermissionSettings(scope)))
+    return c.json(await withSchool(c.var.deps.db, schoolIdOf(c), (scope) => loadPermissionSettings(scope)))
   })
 
   r.put(

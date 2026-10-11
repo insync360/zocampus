@@ -75,7 +75,7 @@ const writeRoutes = () => [
 ]
 
 describe('a suspended school is read-only', { timeout: 60_000 }, () => {
-  it('the exemptions are the sign-in and session routes only (a reviewed list)', () => {
+  it('the exemptions are the sign-in, session and support-access-ending routes only (a reviewed list)', () => {
     expect([...SUSPENDED_ALLOWED_WRITES].sort()).toEqual(
       [
         'POST /api/v1/auth/otp/request',
@@ -89,6 +89,11 @@ describe('a suspended school is read-only', { timeout: 60_000 }, () => {
         'POST /api/v1/auth/invites/preview',
         'POST /api/v1/auth/switch-role',
         'POST /api/v1/auth/sign-out',
+        // Prompt 33: a support view starts and ends like a session; ending or declining an access always works.
+        'POST /api/v1/auth/support/enter',
+        'POST /api/v1/auth/support/exit',
+        'POST /api/v1/support/access/revoke',
+        'POST /api/v1/support/access/decline',
       ].sort(),
     )
     for (const route of SUSPENDED_ALLOWED_WRITES) expect(writeRoutes(), route).toContain(route)

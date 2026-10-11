@@ -40,7 +40,7 @@ import { principalOf } from '../auth/principal'
 import { findUserById } from '../auth/users'
 import type { SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
-import { authorize, permission, withSchoolFor } from '../http/permission'
+import { authorize, permission, schoolIdOf, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -511,10 +511,9 @@ async function teacherWeek(
   }
 }
 
+/** The session's school, or a support view's (reads only: a view never reaches a write). */
 function signedInSchool(c: Context<AppEnv>): string {
-  const session = c.var.session
-  if (!session) throw new AppError('unauthorized', 'Sign in to continue.')
-  return session.schoolId
+  return schoolIdOf(c)
 }
 
 async function schoolNameOf({ tx }: SchoolScope): Promise<string> {

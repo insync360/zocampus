@@ -44,7 +44,7 @@ import { findUserById, rolesIn } from '../auth/users'
 import { guardians, schools, staff, studentGuardians, students } from '../db/core-schema'
 import { withSchool } from '../db/school-scope'
 import { idempotent } from '../http/idempotency'
-import { permission } from '../http/permission'
+import { permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -205,6 +205,39 @@ export function meRoutes() {
   const r = new Hono<AppEnv>()
   r.get('/me', permission('signed_in'), async (c) => {
     const { db } = c.var.deps
+    // A support view (Prompt 33): the platform team member looking, never a person of the school. The office's
+    // screens are drawn for it (role admin) with the view-only permissions of a support principal, and `support`
+    // tells the app to show its banner on every page.
+    const view = c.var.support
+    if (view) {
+      const permissions = myPermissions(await principalOf(c))
+      const school = await withSchoolFor(c, async ({ tx }) => {
+        const [row] = await tx.select({ name: schools.name, subdomain: schools.subdomain }).from(schools)
+        return row!
+      })
+      const ends = view.expiresAt.toISOString()
+      const me: MeResponse = {
+        user: { id: view.platformUserId, name: view.name, phone: null, email: null },
+        school,
+        roles: [{ role: 'admin', scope: 'school' }],
+        activeRole: 'admin',
+        staff: null,
+        children: [],
+        permissions,
+        session: { method: 'password', expiresAt: ends, idleExpiresAt: ends },
+        today: c.var.deps.clock.todayIST(),
+        now: c.var.deps.clock.now().toISOString(),
+        support: {
+          grantId: view.grantId,
+          kind: view.kind,
+          name: view.name,
+          reason: view.reason,
+          grantedBy: view.grantedBy,
+          expiresAt: ends,
+        },
+      }
+      return c.json(me)
+    }
     const session = signedIn(c)
     const user = await findUserById(db, session.userId)
     if (!user) throw new AppError('unauthorized', 'Sign in to continue.')
