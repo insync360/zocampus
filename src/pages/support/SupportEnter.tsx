@@ -48,9 +48,10 @@ export default function SupportEnter() {
     }
     void (async () => {
       try {
-        // Whoever was signed in on this browser is set aside first: the view must never start on their screens.
-        useSession.getState().signOut()
         await supportApi.enter(code)
+        // The server refuses to start a view on top of a school sign-in; anything still remembered locally from an
+        // earlier session is dropped before the view's own details are loaded.
+        useSession.getState().signOut()
         const me = await refreshServerSession()
         if (!me?.support) throw new Error('not a support view')
         navigate('/admin', { replace: true })

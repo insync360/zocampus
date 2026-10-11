@@ -51,6 +51,38 @@ describe('maskForSupport', () => {
     })
   })
 
+  it('hides free text and payment details where they are the value, and reads a record under such a key by its own keys', () => {
+    expect(
+      maskForSupport({
+        reason: 'Fever since Monday',
+        note: 'Doctor advised rest',
+        remarks: 'Paid by the uncle',
+        cancelReason: 'Wrong amount',
+        reference: 'UPI 4321987654',
+        bank: 'HDFC Bank, Jayanagar',
+        chequeNo: '004512',
+        notes: ['one', 'two'],
+        reasonCode: 3,
+        reference2: { receiptNo: 'AY26-0001', amountPaise: 5 },
+        referenceRecord: { receiptNo: 'AY26-0001' },
+        status: 'approved',
+      }),
+    ).toEqual({
+      reason: '[hidden]',
+      note: '[hidden]',
+      remarks: '[hidden]',
+      cancelReason: '[hidden]',
+      reference: '[hidden]',
+      bank: '[hidden]',
+      chequeNo: '[hidden]',
+      notes: ['[hidden]', '[hidden]'],
+      reasonCode: 3,
+      reference2: { receiptNo: 'AY26-0001', amountPaise: 5 },
+      referenceRecord: { receiptNo: 'AY26-0001' },
+      status: 'approved',
+    })
+  })
+
   it('reads a key by its words, and leaves counts, flags and ids alone', () => {
     const body = {
       accountantId: 'a1',

@@ -239,9 +239,15 @@ export async function platformSignOut(c: Context<AppEnv>) {
   const session = c.var.platformSession
   if (session) {
     const db = platformDb(c)
-    await withPlatform(db, (tx) =>
-      tx.update(platformSessions).set({ revokedAt: clock.now() }).where(eq(platformSessions.id, session.id)),
-    )
+    await withPlatform(db, async (tx) => {
+      await tx.update(platformSessions).set({ revokedAt: clock.now() }).where(eq(platformSessions.id, session.id))
+      // Prompt 33: a support view was opened from this console; it does not outlive the sign-out. (The grant stays:
+      // signing in again can open a new view while it lasts.)
+      await tx.execute(
+        sql`UPDATE support_sessions SET revoked_at = ${clock.now().toISOString()}::timestamptz
+             WHERE platform_user_id = ${session.platformUserId} AND revoked_at IS NULL`,
+      )
+    })
     await auditPlatform(c, db, { action: 'auth.sign_out', platformUserId: session.platformUserId })
   }
   clearCookie(c, config.auth, 'platform')

@@ -361,8 +361,9 @@ BEGIN
     'staff_documents', 'student_health', 'student_notes', 'thread_messages', 'query_messages',
     'salary_templates', 'salary_template_versions', 'staff_salary_structures', 'staff_bank_accounts', 'staff_loans',
     'payroll_adjustments', 'payroll_runs', 'payslips', 'payslip_lines',
-    -- People's own bell items, the raw rows of import sheets, and the parents of the private conversations above.
-    'notifications', 'import_rows', 'import_records', 'message_threads', 'parent_queries', 'ptm_bookings'
+    -- The raw rows of import sheets, and the parents of the private conversations above. (Bell items stay
+    -- readable: circulars count their staff readers from them, and a view has no route that lists them.)
+    'import_rows', 'import_records', 'message_threads', 'parent_queries', 'ptm_bookings'
   ] LOOP
     EXECUTE format(
       'CREATE POLICY %I ON %I AS RESTRICTIVE FOR SELECT TO app_user USING (NOT (SELECT app_support_view()))',
@@ -383,11 +384,20 @@ CREATE POLICY message_log_not_in_support_view ON message_log AS RESTRICTIVE FOR 
 CREATE POLICY support_grants_not_in_support_view ON support_grants AS RESTRICTIVE FOR UPDATE TO app_user
   USING (NOT (SELECT app_support_view())) WITH CHECK (NOT (SELECT app_support_view()));
 
--- Telling a school about support access is the platform's act, written with the grant in one transaction (so an
--- access without consent can never exist untold), and it must work at a suspended school too, where the school's own
--- connection writes nothing. platform_app may add these two kinds of bell item and no other.
+-- Telling a school about support access, or a person about the answer to their ticket, is the platform's act,
+-- written with the grant or the answer in one transaction (so an access without consent can never exist untold),
+-- and it must work at a suspended school too, where the school's own connection writes nothing. platform_app may add
+-- these four kinds of bell item and no other, only for someone who holds a role at that school, in the neutral
+-- module, linking to the app's own Support and Help pages.
 CREATE POLICY notifications_platform_support_insert ON notifications FOR INSERT TO platform_app
-  WITH CHECK (title_key IN ('notice.supportRequest', 'notice.supportBreakGlass'));
+  WITH CHECK (
+    title_key IN ('notice.supportRequest', 'notice.supportBreakGlass', 'notice.ticketReply', 'notice.ticketResolved')
+    AND module = 'rep'
+    AND (link IN ('/staff', '/admin/settings?section=support')
+         OR link ~ '^/(admin|staff)/help\?ticket=[0-9a-f-]{36}$')
+    AND EXISTS (SELECT 1 FROM user_roles ur
+                 WHERE ur.school_id = notifications.school_id AND ur.user_id = notifications.user_id)
+  );
 GRANT INSERT ON notifications TO platform_app;
 
 -- ── 4. Tickets ──────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -423,6 +423,18 @@ export const NOTICE_BODY_MAX = 1000
 export const STATUS_HISTORY_DAYS = 30
 /** A planned maintenance shows as a banner in the app from this long before it starts. */
 export const MAINTENANCE_BANNER_LEAD_HOURS = 48
+/** Maintenance still marked "in progress" this long after its planned end is taken as over (nobody closed it). */
+export const MAINTENANCE_OVERRUN_HOURS = 6
+
+/** Maintenance left "in progress" long past its planned end: not current, no banner, until someone updates it. */
+export function maintenanceOverran(n: Pick<PublicNotice, 'kind' | 'status' | 'endsAt'>, now: Date): boolean {
+  return (
+    n.kind === 'maintenance' &&
+    n.status === 'in_progress' &&
+    n.endsAt !== null &&
+    now.getTime() > Date.parse(n.endsAt) + MAINTENANCE_OVERRUN_HOURS * 3_600_000
+  )
+}
 
 /** A notice as anyone may see it: no author, no school. */
 export interface PublicNotice {
@@ -472,7 +484,7 @@ export function noticeShowsBanner(
 ): boolean {
   if (NOTICE_FINISHED.includes(n.status)) return false
   if (n.kind === 'incident') return true
-  if (n.status === 'in_progress') return true
+  if (n.status === 'in_progress') return !maintenanceOverran(n, now)
   const at = now.getTime()
   if (n.endsAt && at > Date.parse(n.endsAt)) return false
   return Date.parse(n.startsAt) - at <= MAINTENANCE_BANNER_LEAD_HOURS * 3_600_000

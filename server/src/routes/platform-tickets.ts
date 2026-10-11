@@ -12,14 +12,14 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { TICKET_BODY_MAX, TICKET_PRIORITIES, TICKET_STATUSES, type PlatformTicketList } from '@shared/support'
-import { withPlatform, withSchool, type PlatformDatabase } from '../db/school-scope'
+import { withPlatform, type PlatformDatabase, type PlatformTx } from '../db/school-scope'
 import { pushStaffNotices } from '../hr/notify'
 import { idempotent } from '../http/idempotency'
 import { permission } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
-import { noticeTicket } from '../support/notify'
+import { noticeTicket, type SupportAccessNotice } from '../support/notify'
 import {
   listPlatformTickets,
   platformAttachmentLink,
@@ -65,29 +65,29 @@ const patchBody = z
   })
   .refine((v) => Object.keys(v).length > 0, 'Say what to change.')
 
-/**
- * Tells the ticket's raiser, as the school (the bell item is the school's own row): bell, push, and an email through
- * the message gateway. After the commit; a failure is logged and reported, and never undoes the reply.
- */
-async function tellRaiser(c: Context<AppEnv>, notices: readonly TicketNotice[]): Promise<void> {
-  const { db, clock, jobs, messaging } = c.var.deps
-  for (const n of notices) {
+/** In the answer's transaction: the raiser's bell items (src/support/notify.ts). */
+async function writeNotices(tx: PlatformTx, now: Date, notices: readonly TicketNotice[]): Promise<Told[]> {
+  const told: Told[] = []
+  for (const n of notices)
+    told.push({ schoolId: n.schoolId, notice: await noticeTicket(tx, now, n.schoolId, n.ticket, n.event) })
+  return told
+}
+
+interface Told {
+  schoolId: string
+  notice: SupportAccessNotice
+}
+
+/** After the commit: the pushes and emails of what was just written. Never throws; a failure is logged and reported. */
+async function sendNotices(c: Context<AppEnv>, told: readonly Told[]): Promise<void> {
+  const { db, clock, messaging } = c.var.deps
+  for (const { schoolId, notice } of told) {
+    await pushStaffNotices({ db, clock, gateway: messaging.gateway, log: c.var.log }, schoolId, notice.notificationIds)
+    if (!notice.emails.length) continue
     try {
-      const notice = await withSchool(db, n.schoolId, (scope) =>
-        noticeTicket(scope, { clock, enqueue: jobs.enqueue }, n.ticket, n.event),
-      )
-      if (notice.queued === 'inline') {
-        await pushStaffNotices(
-          { db, clock, gateway: messaging.gateway, log: c.var.log },
-          n.schoolId,
-          notice.notificationIds,
-        )
-      }
-      if (notice.emails.length) {
-        await messaging.gateway.dispatch(notice.emails, { scope: { schools: [n.schoolId] } })
-      }
+      await messaging.gateway.dispatch(notice.emails, { scope: { schools: [schoolId] } })
     } catch (error) {
-      c.var.log.error({ err: error, ticket: n.ticket.number }, 'a ticket’s raiser could not be told')
+      c.var.log.error({ err: error }, 'a ticket email could not be handed to the message gateway')
       c.var.deps.reporter.capture(error, { request_id: c.var.requestId })
     }
   }
@@ -130,14 +130,15 @@ export function platformTicketRoutes() {
     async (c) => {
       const actor = actorOf(c)
       const input = c.req.valid('json')
-      const { ticket, notices } = await withPlatform(platformDb(c), (tx) =>
-        platformReply(tx, actor, c.req.valid('param').id, {
+      const { ticket, told } = await withPlatform(platformDb(c), async (tx) => {
+        const { ticket, notices } = await platformReply(tx, actor, c.req.valid('param').id, {
           body: input.body,
           internal: input.internal === true,
           status: input.status,
-        }),
-      )
-      await tellRaiser(c, notices)
+        })
+        return { ticket, told: await writeNotices(tx, actor.now, notices) }
+      })
+      await sendNotices(c, told)
       c.var.log.info({ ticket: ticket.number, internal: input.internal === true }, 'support ticket answered')
       return c.json(ticket, 201)
     },
@@ -151,10 +152,11 @@ export function platformTicketRoutes() {
     validate('json', patchBody),
     async (c) => {
       const actor = actorOf(c)
-      const { ticket, notices } = await withPlatform(platformDb(c), (tx) =>
-        updatePlatformTicket(tx, actor, c.req.valid('param').id, c.req.valid('json')),
-      )
-      await tellRaiser(c, notices)
+      const { ticket, told } = await withPlatform(platformDb(c), async (tx) => {
+        const { ticket, notices } = await updatePlatformTicket(tx, actor, c.req.valid('param').id, c.req.valid('json'))
+        return { ticket, told: await writeNotices(tx, actor.now, notices) }
+      })
+      await sendNotices(c, told)
       return c.json(ticket, 200)
     },
   )

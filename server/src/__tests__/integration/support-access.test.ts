@@ -889,6 +889,46 @@ describe('time-boxed and revocable', { timeout: 120_000 }, () => {
     expect((await decide('admin', 'revoke', asked.body.id)).body.status).toBe('revoked')
   })
 
+  it('signing out of the console ends the views opened from it; the grant itself stays', async () => {
+    await endAll()
+    const { view, grantId } = await openView(60, pp.owner)
+    expect((await view.get('/api/v1/students')).status).toBe(200)
+    const cookies = new Map(pp.owner.cookies)
+    expect((await pp.owner.post('/api/platform/auth/sign-out')).status).toBe(200)
+    try {
+      expect((await view.get('/api/v1/students')).status).toBe(401)
+    } finally {
+      // Give the owner's browser its session back for the tests that follow (the row is un-revoked directly).
+      await p.h.db.pool.query('UPDATE platform_sessions SET revoked_at = NULL WHERE platform_user_id = $1', [
+        pp.ownerId,
+      ])
+      for (const [k, v] of cookies) pp.owner.cookies.set(k, v)
+    }
+    expect((await pp.owner.get('/api/platform/me')).status).toBe(200)
+    // The grant still stands: a new view can be opened.
+    const link = await enterLink(pp.owner, grantId)
+    expect(link.status).toBe(201)
+    await endAll()
+  })
+
+  it('the audit log in a view: what happened and who, and its own trail, never the before and after of records', async () => {
+    await endAll()
+    const admin = await p.as('admin')
+    // Something with a before and after in the school's log.
+    const changed = await admin.request('PUT', '/api/v1/settings/modules', { modules: { hr: false } }, key())
+    expect(changed.status).toBe(200)
+    await admin.request('PUT', '/api/v1/settings/modules', { modules: { hr: true } }, key())
+    const { view } = await openView(30)
+    const own = await admin.get<AuditPage>('/api/v1/audit?action=settings.modules_changed&limit=1')
+    expect(own.body.entries[0]!.after).not.toBeNull()
+    const seen = await view.get<AuditPage>('/api/v1/audit?action=settings.modules_changed&limit=1')
+    expect(seen.status).toBe(200)
+    expect(seen.body.entries[0]).toMatchObject({ action: 'settings.modules_changed', before: null, after: null })
+    const trail = await view.get<AuditPage>('/api/v1/audit?action=support.view&limit=1')
+    expect(trail.body.entries[0]!.after).toMatchObject({ supportUser: 'Support' })
+    await endAll()
+  })
+
   it('leaving ends that session only; disabling the team member ends everything of theirs', async () => {
     await endAll()
     const { view, grantId } = await openView(60)
@@ -1074,19 +1114,27 @@ describe('break-glass: the owner alone, with a reason, and the school told at on
     }
   })
 
-  it('the platform can write a school only these two kinds of bell item', async () => {
-    const admin = (await p.h.db.pool.query(`SELECT id FROM users WHERE email = 'admin@people.example'`)).rows[0].id
-    const insert = (key: string) =>
+  it('the platform can write a school only the support and ticket bell items, for its own people, to its own pages', async () => {
+    const user = async (email: string) =>
+      (await p.h.db.pool.query(`SELECT id FROM users WHERE email = $1`, [email])).rows[0].id
+    const admin = await user('admin@people.example')
+    const adminB = await user('adminb@people.example')
+    const insert = (key: string, to = admin, link = '/admin/settings?section=support', module = 'rep') =>
       p.h.db.platformPool
         .query(
           `INSERT INTO notifications (id, school_id, user_id, title_key, title_vars, params, link, module, language, created_at)
-           VALUES (gen_random_uuid(), $1, $2, $3, '{}'::jsonb, '{}'::jsonb, '/admin', 'rep', 'en', now())`,
-          [p.h.a.id, admin, key],
+           VALUES (gen_random_uuid(), $1, $2, $3, '{}'::jsonb, '{}'::jsonb, $4, $5, 'en', now())`,
+          [p.h.a.id, to, key, link, module],
         )
         .then(() => 'ok')
         .catch((e: unknown) => pgCode(e))
     expect(await insert('notice.circular')).toBe('42501')
     expect(await insert('notice.feePaid')).toBe('42501')
+    // Not for someone who has no role at that school, not to any other page, not in another module.
+    expect(await insert('notice.supportRequest', adminB)).toBe('42501')
+    expect(await insert('notice.supportRequest', admin, '/admin/fees?tab=counter')).toBe('42501')
+    expect(await insert('notice.supportRequest', admin, '/admin/settings?section=support', 'fin')).toBe('42501')
+    expect(await insert('notice.ticketReply', admin, '/admin/help?ticket=not-a-ticket')).toBe('42501')
     for (const statement of ['UPDATE notifications SET read_at = now()', 'DELETE FROM notifications']) {
       expect(pgCode(await p.h.db.platformPool.query(statement).catch((e: unknown) => e))).toBe('42501')
     }

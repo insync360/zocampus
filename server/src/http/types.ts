@@ -81,6 +81,8 @@ export interface AppVariables {
   scopeRequired?: Action
   /** The action the route checked against a record or took a list scope for. */
   scopeChecked?: Action
+  /** Set by idempotent(): false when the route's response body is never kept for replay. */
+  idempotencyKeepsBody?: boolean
   /** Set by idempotent() for completeIdempotentIn(). */
   idempotencyClaim?: ClaimRef
 }

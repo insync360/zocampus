@@ -206,6 +206,7 @@ export function idempotent({
     }
 
     c.set('idempotencyClaim', claim)
+    c.set('idempotencyKeepsBody', storeBody)
     // complete() and release() below act only on a claim still in progress, so after completeIdempotentIn() committed
     // they do nothing.
     let succeeded = false
@@ -278,7 +279,8 @@ export async function completeIdempotentIn(
   if (!claim) throw new Error('completeIdempotentIn() called on a route without idempotent()')
   await c.var.deps.stores.idempotency.completeIn(tx, claim, {
     status,
-    body: JSON.stringify(body),
+    // A route that keeps no body (idempotent({ storeBody: false })) keeps none here either.
+    body: c.var.idempotencyKeepsBody === false ? '' : JSON.stringify(body),
     contentType: 'application/json',
   })
 }

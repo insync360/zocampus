@@ -80,6 +80,11 @@ async function sendNotice(c: Context<AppEnv>, schoolId: string, notice: SupportA
   }
 }
 
+// What these writes answer with is the platform's own (a request's reason, which schools a notice names): the
+// idempotency table is readable by every connection of the app, so no response body is kept there. A retried write
+// runs once and answers 409 idempotency_already_processed; the console loads the list again.
+const NO_STORED_BODY = { storeBody: false } as const
+
 export function platformSupportRoutes() {
   const r = new Hono<AppEnv>()
 
@@ -92,19 +97,25 @@ export function platformSupportRoutes() {
     return c.json(body)
   })
 
-  r.post('/support/grants', permission('platform'), idempotent(), validate('json', requestBody), async (c) => {
-    const input = c.req.valid('json')
-    const actor = actorOf(c)
-    const { grant, notice } = await withPlatform(platformDb(c), (tx) => requestAccess(tx, actor, input))
-    await sendNotice(c, input.schoolId, notice)
-    c.var.log.info({ school_id: input.schoolId, support_grant_id: grant.id }, 'support access requested')
-    return c.json(grant, 201)
-  })
+  r.post(
+    '/support/grants',
+    permission('platform'),
+    idempotent(NO_STORED_BODY),
+    validate('json', requestBody),
+    async (c) => {
+      const input = c.req.valid('json')
+      const actor = actorOf(c)
+      const { grant, notice } = await withPlatform(platformDb(c), (tx) => requestAccess(tx, actor, input))
+      await sendNotice(c, input.schoolId, notice)
+      c.var.log.info({ school_id: input.schoolId, support_grant_id: grant.id }, 'support access requested')
+      return c.json(grant, 201)
+    },
+  )
 
   r.post(
     '/support/grants/break-glass',
     permission('platform'),
-    idempotent(),
+    idempotent(NO_STORED_BODY),
     validate('json', breakGlassBody),
     async (c) => {
       const input = c.req.valid('json')
@@ -117,7 +128,7 @@ export function platformSupportRoutes() {
     },
   )
 
-  // No idempotent(): a stored response would keep the one-time link (a secret) for a day. Asking twice just makes a
+  // No idempotent(NO_STORED_BODY): a stored response would keep the one-time link (a secret) for a day. Asking twice just makes a
   // new code and cancels the earlier one.
   r.post('/support/grants/:id/enter', permission('platform'), validate('param', byId), async (c) => {
     const actor = actorOf(c)
@@ -131,12 +142,18 @@ export function platformSupportRoutes() {
     return c.json(ticket, 201)
   })
 
-  r.post('/support/grants/:id/end', permission('platform'), idempotent(), validate('param', byId), async (c) => {
-    const actor = actorOf(c)
-    const grant = await withPlatform(platformDb(c), (tx) => endGrant(tx, actor, c.req.valid('param').id))
-    c.var.log.info({ support_grant_id: grant.id, status: grant.status }, 'support access ended by the platform')
-    return c.json(grant, 200)
-  })
+  r.post(
+    '/support/grants/:id/end',
+    permission('platform'),
+    idempotent(NO_STORED_BODY),
+    validate('param', byId),
+    async (c) => {
+      const actor = actorOf(c)
+      const grant = await withPlatform(platformDb(c), (tx) => endGrant(tx, actor, c.req.valid('param').id))
+      c.var.log.info({ support_grant_id: grant.id, status: grant.status }, 'support access ended by the platform')
+      return c.json(grant, 200)
+    },
+  )
 
   return r
 }

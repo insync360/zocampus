@@ -5,6 +5,9 @@
 //   - an identity or bank number (Aadhaar, APAAR, PAN, passport, an account number, IFSC) becomes "[hidden]";
 //   - a phone number keeps its last four digits ("••••2187") and an email its first letter and domain
 //     ("r•••@school.in"), so a support person can still tell which contact a record means without holding it.
+//   - free text people wrote and payment details (a reason, a note, a remark, a comment, a payment reference, a
+//     bank or cheque detail) become "[hidden]": a leave reason may be about someone's health, and a cheque number is
+//     nobody's business but the school's.
 // Names, classes, amounts, dates and statuses pass untouched: they are what a support view is for.
 // By the key's words (camelCase or snake_case), so "accountantId" is not an account and "tokensUsed" is still a token.
 
@@ -24,7 +27,10 @@ const NUMBER_WORD = /^(aadhaar|apaar|pan|passport|ifsc|iban)$/
 const PHONE_WORD = /^(phones?|mobiles?|whatsapp|tel|telephone)$/
 const EMAIL_WORD = /^(e?mails?)$/
 
-type Kind = 'secret' | 'number' | 'phone' | 'email' | null
+/** Free text and payment details: hidden when the value is text, left alone when it is a count, a flag or a record. */
+const TEXT_WORD = /^(reasons?|notes?|remarks?|comments?|references?|bank|cheque|utr|narration)$/
+
+type Kind = 'secret' | 'number' | 'phone' | 'email' | 'text' | null
 
 function kindOf(key: string): Kind {
   const w = words(key)
@@ -34,6 +40,7 @@ function kindOf(key: string): Kind {
   if (account || w.some((x) => NUMBER_WORD.test(x))) return 'number'
   if (w.some((x) => PHONE_WORD.test(x))) return 'phone'
   if (w.some((x) => EMAIL_WORD.test(x))) return 'email'
+  if (w.some((x) => TEXT_WORD.test(x))) return 'text'
   return null
 }
 
@@ -43,6 +50,7 @@ const PHONE_VALUE = /^\+?[\d\s()-]{8,}$/
 /** The value as a support view receives it; a value that isn't what its key suggests (a count, a flag) is kept. */
 function maskScalar(kind: Exclude<Kind, null | 'secret'>, value: string | number): string | number {
   const text = String(value)
+  if (kind === 'text') return typeof value === 'string' ? HIDDEN : value
   if (kind === 'phone') return PHONE_VALUE.test(text) ? `••••${text.replace(/\D/g, '').slice(-4)}` : value
   if (kind === 'email') {
     const at = text.lastIndexOf('@')
@@ -58,7 +66,10 @@ export function maskForSupport(value: unknown, under: Kind = null): unknown {
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
-      const kind = kindOf(key) ?? under
+      // Free text is hidden where it is the value itself (or a list of them): a record under such a key ("reference":
+      // { receiptNo, amount }) is read by its own keys.
+      const inherited = under === 'text' ? null : under
+      const kind = kindOf(key) ?? inherited
       // A secret is not sent at all, whatever shape it has.
       if (kind === 'secret') continue
       out[key] = maskForSupport(v, kind)

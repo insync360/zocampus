@@ -443,8 +443,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'payroll_runs',
       'payslips',
       'payslip_lines',
-      // People's own bell items, raw import rows, and the parents of the private conversations.
-      'notifications',
+      // Raw import rows, and the parents of the private conversations.
       'import_rows',
       'import_records',
       'message_threads',

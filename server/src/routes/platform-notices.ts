@@ -63,6 +63,11 @@ const updateBody = z.strictObject({
   body,
 })
 
+// What these writes answer with is the platform's own (a request's reason, which schools a notice names): the
+// idempotency table is readable by every connection of the app, so no response body is kept there. A retried write
+// runs once and answers 409 idempotency_already_processed; the console loads the list again.
+const NO_STORED_BODY = { storeBody: false } as const
+
 export function platformNoticeRoutes() {
   const r = new Hono<AppEnv>()
 
@@ -72,17 +77,23 @@ export function platformNoticeRoutes() {
     return c.json(list)
   })
 
-  r.post('/support/notices', permission('platform'), idempotent(), validate('json', createBody), async (c) => {
-    const input = c.req.valid('json')
-    const notice = await withPlatform(platformDb(c), (tx) => createNotice(tx, actorOf(c), input))
-    c.var.log.info({ notice_id: notice.id, kind: notice.kind, audience: notice.audience }, 'platform notice posted')
-    return c.json(notice, 201)
-  })
+  r.post(
+    '/support/notices',
+    permission('platform'),
+    idempotent(NO_STORED_BODY),
+    validate('json', createBody),
+    async (c) => {
+      const input = c.req.valid('json')
+      const notice = await withPlatform(platformDb(c), (tx) => createNotice(tx, actorOf(c), input))
+      c.var.log.info({ notice_id: notice.id, kind: notice.kind, audience: notice.audience }, 'platform notice posted')
+      return c.json(notice, 201)
+    },
+  )
 
   r.post(
     '/support/notices/:id/updates',
     permission('platform'),
-    idempotent(),
+    idempotent(NO_STORED_BODY),
     validate('param', byId),
     validate('json', updateBody),
     async (c) => {

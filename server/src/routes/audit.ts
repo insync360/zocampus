@@ -125,6 +125,9 @@ export function auditRoutes() {
     const memberIds = new Set(members)
     const visible = (entityType: string, value: unknown) => {
       if (!value) return null
+      // A support view (Prompt 33) reads what happened, when and by whom, and its own access trail in full; never
+      // the before and after of the school's records (they include what its hidden tables hide).
+      if (principal.support && entityType !== 'support_access') return null
       // A whole entity guarded by a field rule (a payroll run is pay): nothing of its before/after without the flag.
       const guard = auditEntityFieldOf(entityType)
       if (guard && !canSeeField(principal, guard)) return null

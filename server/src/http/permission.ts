@@ -142,6 +142,8 @@ async function supportGate(c: Context<AppEnv>, view: SupportContext, access: Rou
  */
 async function maskSupportResponse(c: Context<AppEnv>): Promise<void> {
   const res = c.res
+  // /me is the view's own description (who is looking, why, until when), built from the grant alone.
+  if (c.req.routePath === '/api/v1/me') return
   if (!res.body || !(res.headers.get('content-type') ?? '').includes('application/json')) return
   let masked: string
   try {

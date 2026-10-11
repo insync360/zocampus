@@ -7,9 +7,11 @@
 //   - anything that writes (no POST, PUT, PATCH or DELETE is ever allowed);
 //   - files and exports: document, attachment and bill download links, report and Tally exports, import sheets;
 //   - the most private records: a student's documents, health record and office notes, staff documents, private
-//     messages between parents and teachers, parents' queries, leave reasons, unpaid leave (pay);
-//   - secrets and anything near them: the payment gateway's settings and online-payment config, push config, users
-//     and invites;
+//     messages between parents and teachers, parents' queries, the leave request lists, unpaid leave (pay). Where a
+//     route on the list carries free text or a payment detail beside what it is for (a leave reason on a register, a
+//     cheque reference on a receipt), the mask every answer passes through hides it (src/support/mask.ts);
+//   - secrets and anything near them: the payment gateway's settings, online-payment config and reconciliation (a
+//     view can't see the gateway account, so that page would say there is none), push config, users and invites;
 //   - pay (Prompt 29): salary structures, payroll runs, payslips, bank accounts (and their audited "reveal"), loans
 //     and the bank transfer sheet. Nothing under /payroll is ever readable, and the database shows a support view no
 //     row of those tables (migration 0031);
@@ -78,7 +80,6 @@ export const SUPPORT_READABLE: ReadonlySet<string> = new Set(
     '/fees/reports/cancelled-receipts',
     '/fees/reports/cheques',
     '/fees/reports/refunds',
-    '/fees/online/reconciliation',
     // Dashboards and reports on screen.
     '/dashboard/school',
     '/dashboard/students',

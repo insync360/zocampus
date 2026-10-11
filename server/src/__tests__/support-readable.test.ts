@@ -40,7 +40,6 @@ const PINNED = [
   '/fees/day-end',
   '/fees/defaulters',
   '/fees/late-fee-rule',
-  '/fees/online/reconciliation',
   '/fees/receipts/:id',
   '/fees/refunds',
   '/fees/reports/cancelled-receipts',

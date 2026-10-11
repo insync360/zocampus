@@ -148,7 +148,9 @@ async function schoolForRequest(
   kind: SupportGrantKind,
 ): Promise<{ id: string; name: string; subdomain: string }> {
   const { rows } = await tx.execute<{ id: string; name: string; subdomain: string; lifecycle_state: string }>(
-    sql`SELECT id, name, subdomain, lifecycle_state FROM schools WHERE id = ${schoolId} FOR UPDATE`,
+    // NO KEY: two requests for one school wait for each other, but the school's own inserts (which only need its
+    // key to exist) don't wait for them.
+    sql`SELECT id, name, subdomain, lifecycle_state FROM schools WHERE id = ${schoolId} FOR NO KEY UPDATE`,
   )
   const school = rows[0]
   if (!school) throw new AppError('not_found', 'No such school.')

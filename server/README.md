@@ -2422,12 +2422,12 @@ A platform team member may look at **one** school, **read-only**, for **at most 
 - **Blind to secrets.** In a support view's transaction these tables show no row at all (RESTRICTIVE SELECT policies):
   `gateway_accounts`, `gateway_events`, `staff_invites`, `push_subscriptions`, `student_documents`,
   `staff_documents`, `student_health`, `student_notes`, `thread_messages`, `query_messages`, `message_threads`,
-  `parent_queries`, `ptm_bookings`, `notifications`, `import_rows`, `import_records` and every pay table
+  `parent_queries`, `ptm_bookings`, `import_rows`, `import_records` and every pay table
   (`salary_templates`, `salary_template_versions`, `staff_salary_structures`, `staff_bank_accounts`, `staff_loans`,
   `payroll_adjustments`, `payroll_runs`, `payslips`, `payslip_lines`). Its field rules hide salaries, guardian phones
   and health notes (`SUPPORT_VIEW_FIELDS`); fee dues stay visible. And every JSON answer to a support view passes
   through `maskForSupport` (`src/support/mask.ts`): values under secret-named keys are removed, identity and bank
-  numbers become `[hidden]`, phones keep four digits and emails their first letter and domain. The mask works by key
+  numbers become `[hidden]`, phones keep four digits and emails their first letter and domain, and free text and payment details beside what a route is for (a leave reason, a note, a remark, a cheque or UPI reference, a bank) become `[hidden]` too. In the audit log a view reads what happened, when and by whom, and its own access trail in full, never the before and after of the school's records. The mask works by key
   name: it is a net, not the fence. The identity tables (`users`, `user_credentials`, `sessions`) and
   `idempotency_keys` have no row-level security for any school connection (as before this prompt); only `src/auth/**`
   reads them, and no allowlisted route does. **A new table that holds secrets or private records must be added to the
@@ -2449,6 +2449,8 @@ A platform team member may look at **one** school, **read-only**, for **at most 
   as platform_app could date a grant in the future; nothing in the API can.
 - A suspended school can still decline, revoke and be viewed (those four writes are on `SUSPENDED_ALLOWED_WRITES`);
   granting is refused like any other write.
+- Signing out of the console ends the support views opened from it (the grant stays: signing in again can open a
+  new one while it lasts). Disabling a team member ends everything of theirs on its next request.
 
 ### Tickets
 
@@ -2457,8 +2459,7 @@ file through the presigned pattern, key `schools/<school>/support/...`); the pla
 (`/api/platform/support/tickets*`). A person sees their own tickets; the admin and the principal see the school's.
 Statuses: open → in progress → waiting for the school → resolved → closed; the school can only close (a reply reopens
 a resolved ticket). Targets (`TICKET_TARGET_HOURS`, hours on the clock; not a contract): urgent 2 h to first response
-and 8 h to resolve, otherwise 8 h and 72 h; the console shows each as running, met or overdue. A public reply tells
-the raiser (bell, push, email through the gateway: the number, never the text). **Internal notes never reach a
+and 8 h to resolve, otherwise 8 h and 72 h; the console shows each as running, met or overdue. A public reply tells the raiser (bell, push, email through the gateway: the number, never the text); the bell item is written by the platform in the reply's own transaction, so it reaches a suspended school too. **Internal notes never reach a
 school**: a RESTRICTIVE policy hides every `internal` row from app_user, and the API filters them too; a school's
 connection can't write one, nor a message posing as the platform, nor raise a ticket already assigned or answered.
 The platform's ticket writes keep no response body for idempotent replay (`idempotent({ storeBody: false })`: the key
@@ -2471,8 +2472,7 @@ table is readable by every connection of the app); a retried write runs once and
 notices for **every** school: an overall line, current incidents and maintenance, upcoming maintenance and 30 days of
 history. Never a school, a count, a person or a version. The platform owner posts incidents and maintenance windows
 (`/api/platform/support/notices*`, audited in `platform_audit`), for every school or for named schools; a notice for
-named schools shows as a banner in those schools only (`GET /api/v1/notices`) and never on the public page. Banners
-show for an open incident, maintenance in progress, and maintenance starting within 48 hours. There is no
+named schools shows as a banner in those schools only (`GET /api/v1/notices`) and never on the public page. Banners show for an open incident, maintenance in progress, and maintenance starting within 48 hours. A window nobody closed stops counting: a scheduled one at its planned end, one left in progress six hours after it. There is no
 write-blocking maintenance mode: Prompt 33 asks for a banner, and suspending writes platform-wide would need its own
 design (money and attendance writes failing safe).
 

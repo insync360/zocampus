@@ -279,6 +279,9 @@ describe('status and banners', () => {
     expect(noticeShowsBanner({ ...window, status: 'cancelled' }, new Date(at(71 * 60)))).toBe(false)
     // Still "scheduled" after its planned end (nobody updated it): no banner for a window that is over.
     expect(noticeShowsBanner({ ...window, status: 'scheduled' }, new Date(at(75 * 60)))).toBe(false)
+    // Left "in progress" six hours past its planned end: taken as over.
+    expect(noticeShowsBanner({ ...window, status: 'in_progress' }, new Date(at(74 * 60 + 359)))).toBe(true)
+    expect(noticeShowsBanner({ ...window, status: 'in_progress' }, new Date(at(74 * 60 + 361)))).toBe(false)
     const incident = { kind: 'incident' as const, startsAt: at(-10), endsAt: null }
     expect(noticeShowsBanner({ ...incident, status: 'investigating' }, NOW)).toBe(true)
     expect(noticeShowsBanner({ ...incident, status: 'resolved' }, NOW)).toBe(false)

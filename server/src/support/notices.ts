@@ -15,6 +15,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import {
   isNoticeStatusOf,
+  maintenanceOverran,
   NOTICE_FINISHED,
   noticeShowsBanner,
   overallStatus,
@@ -128,7 +129,9 @@ export async function publicStatus(db: Database, now: Date): Promise<PublicStatu
     sql`(SELECT max(u.created_at) FROM platform_notice_updates u WHERE u.notice_id = n.id) DESC, n.id DESC`,
     STATUS_HISTORY_MAX,
   )
-  const current = open.filter((n) => n.kind === 'incident' || n.status === 'in_progress')
+  const current = open.filter(
+    (n) => n.kind === 'incident' || (n.status === 'in_progress' && !maintenanceOverran(n, now)),
+  )
   // A window nobody closed is not "upcoming" once its planned end has passed.
   const upcoming = open.filter(
     (n) => n.kind === 'maintenance' && n.status === 'scheduled' && (!n.endsAt || Date.parse(n.endsAt) > now.getTime()),

@@ -33,7 +33,7 @@ export async function schoolLeaders(
 
 /** One enabled member of this school, to tell about their ticket: null if they have no role here any more. */
 export async function memberContact(
-  { tx, schoolId }: SchoolScope,
+  { tx, schoolId }: SchoolScope | { tx: PlatformTx; schoolId: string },
   userId: string,
 ): Promise<{ userId: string; name: string; email: string | null } | null> {
   const { rows } = await tx.execute<{ user_id: string; name: string; email: string | null }>(sql`

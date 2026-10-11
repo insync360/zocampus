@@ -804,6 +804,24 @@ describe('answering', { timeout: 120_000 }, () => {
     expect((await teacher.post(`${TICKETS}/${ticket.id}/messages`, { body: 'Thank you.' }, key())).status).toBe(201)
   })
 
+  it('an answer reaches its raiser at a suspended school too (bell and email)', async () => {
+    const ticket = await raise('teacher')
+    const logBefore = (await messageLog(p.h, p.h.a.id)).filter((m) => m.purpose === 'support_ticket').length
+    await p.h.db.pool.query(`UPDATE schools SET lifecycle_state = 'suspended' WHERE id = $1`, [p.h.a.id])
+    try {
+      const reply = await pp.support.post(
+        `${QUEUE}/${ticket.id}/messages`,
+        { body: 'Your account is suspended because…' },
+        key(),
+      )
+      expect(reply.status).toBe(201)
+      expect(await notices('teacher', ticket.id)).toHaveLength(1)
+      expect((await messageLog(p.h, p.h.a.id)).filter((m) => m.purpose === 'support_ticket').length).toBe(logBefore + 1)
+    } finally {
+      await p.h.db.pool.query(`UPDATE schools SET lifecycle_state = 'live' WHERE id = $1`, [p.h.a.id])
+    }
+  })
+
   it('a school’s connection cannot raise a ticket already assigned, answered or resolved', async () => {
     const admin = (await p.h.db.pool.query(`SELECT id FROM users WHERE email = 'admin@people.example'`)).rows[0].id
     const insert = (extra: string, values: string) =>
