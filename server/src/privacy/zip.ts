@@ -192,6 +192,10 @@ export class PartedZip {
   async discard(): Promise<void> {
     if (this.handle) await this.handle.close().catch(() => undefined)
     this.handle = undefined
-    await Promise.all([...this.parts.map((p) => p.path), this.path].filter(Boolean).map((p) => rm(p, { force: true })))
+    await Promise.all(
+      [...this.parts.map((p) => p.path), this.path]
+        .filter(Boolean)
+        .map((p) => rm(p, { force: true, maxRetries: 5, retryDelay: 100 })),
+    )
   }
 }
