@@ -213,6 +213,9 @@ CREATE TABLE data_requests (
   export_id uuid,
   -- Erasure: the plan as reviewed, who reviewed it, who ran it, and what was deleted and kept.
   erasure_plan jsonb CHECK (jsonb_typeof(erasure_plan) = 'object' AND pg_column_size(erasure_plan) < 65536),
+  -- Set (and committed) before the first file is removed: from then the request can't be withdrawn or rejected,
+  -- only run to its end.
+  erasure_started_at timestamptz,
   reviewed_by uuid,
   reviewed_by_name text CHECK (length(reviewed_by_name) <= 200),
   reviewed_at timestamptz,
@@ -261,9 +264,17 @@ CREATE TABLE retention_rules (
   note text CHECK (length(note) <= 500),
   updated_by uuid NOT NULL,
   updated_by_name text NOT NULL CHECK (btrim(updated_by_name) <> '' AND length(updated_by_name) <= 200),
+  -- A period for 'former_students' erases students' records, so like a single erasure it takes two people: the job
+  -- acts on it only once a second leader has confirmed it. Changing the period clears the confirmation.
+  confirmed_by uuid,
+  confirmed_by_name text CHECK (length(confirmed_by_name) <= 200),
+  confirmed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (school_id, category)
+  PRIMARY KEY (school_id, category),
+  CONSTRAINT retention_rules_confirmed CHECK ((confirmed_by IS NULL) = (confirmed_at IS NULL)
+    AND (confirmed_by IS NULL) = (confirmed_by_name IS NULL) AND (confirmed_by IS NULL OR months IS NOT NULL)),
+  CONSTRAINT retention_rules_two_people CHECK (confirmed_by IS NULL OR confirmed_by <> updated_by)
 );
 CREATE TRIGGER retention_rules_updated_at BEFORE UPDATE ON retention_rules
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();

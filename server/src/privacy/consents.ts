@@ -25,6 +25,7 @@ import {
 import { CURRENT_NOTICE_VERSION, currentNotice } from '@shared/privacy-notice'
 import { effectiveModules, parseModuleSwitches } from '@shared/modules'
 import type { SchoolScope } from '../db/school-scope'
+import { istDateOf } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 
@@ -227,6 +228,19 @@ export async function recordAnswers(
     const previous = newest(
       latest.filter((r) => r.purpose === answer.purpose && r.student_id === (answer.studentId ?? null)),
     )
+    // A form signed BEFORE the answer already on record is older news: it can't undo what the parent said since
+    // (a refusal in the app last week is not overturned by an admission form from June found in a drawer).
+    if (
+      ctx.method === 'paper' &&
+      ctx.form &&
+      previous &&
+      ctx.form.signedOn < istDateOf(new Date(previous.decided_at))
+    ) {
+      throw new AppError(
+        'conflict',
+        `A newer answer is already recorded (${istDateOf(new Date(previous.decided_at))}). A form signed before that day can’t replace it.`,
+      )
+    }
     const decision = decisionFor(answer.granted, previous?.decision ?? null)
     const same =
       previous &&

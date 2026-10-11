@@ -87,6 +87,10 @@ export function ConsentGate() {
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
+  // A save that failed (the school is read-only for now, the network is down) must not lock the parent out of the
+  // app: "no answer" already means no, so the questions can wait until the next visit.
+  const [failed, setFailed] = useState(false)
+  const [later, setLater] = useState(false)
   const [key, setKey] = useState(() => newIdempotencyKey())
   const questions = useMemo(() => (me ? pendingQuestions(me) : []), [me])
   const text = currentNotice().text[noticeLanguage(lang)]
@@ -97,7 +101,7 @@ export function ConsentGate() {
     setTried(false)
   }, [me?.notice.version, questions.length])
 
-  if (!real || !me || !me.pending || questions.length === 0) return null
+  if (!real || !me || !me.pending || questions.length === 0 || later) return null
 
   const save = async () => {
     setTried(true)
@@ -120,6 +124,7 @@ export function ConsentGate() {
       setKey(newIdempotencyKey())
       toast.success(t('gate.saved'))
     } catch (e) {
+      setFailed(true)
       toast.error(e instanceof ApiError && e.status === 409 ? t('gate.changed') : t('gate.failed'))
     } finally {
       setBusy(false)
@@ -138,9 +143,16 @@ export function ConsentGate() {
       title={t('gate.title')}
       description={text.title}
       footer={
-        <Button onClick={save} disabled={busy}>
-          {t('gate.save')}
-        </Button>
+        <>
+          {failed && (
+            <Button variant="outline" onClick={() => setLater(true)}>
+              {t('gate.later')}
+            </Button>
+          )}
+          <Button onClick={save} disabled={busy}>
+            {t('gate.save')}
+          </Button>
+        </>
       }
     >
       <div className="space-y-4">

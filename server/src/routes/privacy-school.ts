@@ -49,7 +49,7 @@ import {
   requestRow,
   type RequestRow,
 } from '../privacy/requests'
-import { retentionSchedule, runRetention, saveRetention } from '../privacy/retention'
+import { retentionSchedule, runRetention, saveRetention, confirmRetention } from '../privacy/retention'
 import { privacySettings, savePrivacySettings } from '../privacy/settings'
 import { UPLOAD_LINK_SECONDS, consentFormKey } from '../storage/files'
 import { exportAfter, queueExport } from './privacy'
@@ -64,6 +64,7 @@ import {
   privacySettingsBody,
   requestListQuery,
   retentionBody,
+  retentionConfirmBody,
   schoolExportBody,
   schoolRaiseRequestBody,
 } from './privacy-schemas'
@@ -78,6 +79,26 @@ async function actorOf(c: Context<AppEnv>): Promise<{ userId: string; name: stri
   const session = signedIn(c)
   const account = await findUserById(c.var.deps.db, session.userId)
   return { userId: session.userId, name: account?.name?.trim() || 'School staff' }
+}
+
+/** Whether a fresh plan affects the same people and keeps the same kinds of record as the reviewed one. */
+function sameErasure(reviewed: ErasurePlan | null, now: ErasurePlan): boolean {
+  if (!reviewed) return false
+  const people = (p: ErasurePlan) =>
+    p.guardians
+      .map((g) => `${g.id}:${g.action}`)
+      .sort()
+      .join(',')
+  const kinds = (list: { key: string }[]) =>
+    list
+      .map((x) => x.key)
+      .sort()
+      .join(',')
+  return (
+    reviewed.student.id === now.student.id &&
+    people(reviewed) === people(now) &&
+    kinds(reviewed.kept) === kinds(now.kept)
+  )
 }
 
 async function erasureRequest(
@@ -477,9 +498,23 @@ export function privacySchoolRoutes() {
           const message = 'Type the student’s admission number exactly to confirm.'
           throw new AppError('validation_failed', message, { details: [{ path: 'confirm', message, code: 'custom' }] })
         }
+        // What runs is what was reviewed: if who or what is affected has changed since (a sibling left, so a guardian
+        // would now go too; a record became permanent), the reviewer looks again first. Once the erasure has started
+        // the plan is settled: only the counts shrink as it carries on.
+        if (row.erasure_started_at === null && !sameErasure(row.erasure_plan, prepared.plan)) {
+          throw new AppError('conflict', 'The records have changed since the review. Review the erasure again.')
+        }
         return { row, prepared }
       }
-      const first = await withSchool(db, schoolId, check)
+      // The mark that the erasure has begun, committed before the first file goes: from here the parent can't
+      // withdraw the request and nobody can reject it, so files are never removed under a request that then closes.
+      const first = await withSchool(db, schoolId, async (scope) => {
+        const checked = await check(scope)
+        await scope.tx.execute(sql`
+          UPDATE data_requests SET erasure_started_at = coalesce(erasure_started_at, ${clock.now().toISOString()}::timestamptz)
+           WHERE id = ${id}::uuid`)
+        return checked
+      })
       // Files first: a record that is gone never leaves a file behind it. If the rows then fail, running again is safe.
       const filesRemoved = await deleteErasureFiles(files, first.prepared.fileKeys)
       const body = await withSchoolFor(c, async (scope) => {
@@ -534,6 +569,34 @@ export function privacySchoolRoutes() {
         )
         await completeIdempotentIn(c, scope.tx, 200, after)
         return after
+      })
+      return c.json(body)
+    },
+  )
+
+  // A period that erases students' records waits for a second leader (not the one who set it) before the job acts.
+  r.post(
+    '/privacy/retention/confirm',
+    permission('privacy.erase', SCHOOL_ONLY),
+    idempotent(),
+    validate('json', retentionConfirmBody),
+    async (c) => {
+      const { category, months } = c.req.valid('json')
+      const actor = await actorOf(c)
+      const { clock } = c.var.deps
+      const body = await withSchoolFor(c, async (scope) => {
+        await confirmRetention(scope, { category, months }, actor, clock.now())
+        await audit(
+          scope,
+          auditContextOf(c),
+          'privacy.retention_confirmed',
+          { type: 'retention_schedule', key: `retention:${category}` },
+          null,
+          { category, months },
+        )
+        const schedule = await retentionSchedule(scope)
+        await completeIdempotentIn(c, scope.tx, 200, schedule)
+        return schedule
       })
       return c.json(body)
     },

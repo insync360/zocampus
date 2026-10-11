@@ -104,6 +104,7 @@ const PRIVACY_ACTION: Record<string, string> = {
   'privacy.erasure_reviewed': 'Erasure reviewed',
   'privacy.student_erased': 'Student record erased',
   'privacy.retention_changed': 'Retention schedule changed',
+  'privacy.retention_confirmed': 'Retention period confirmed by a second approver',
   'privacy.retention_run': 'Retention job ran',
   'privacy.settings_changed': 'Privacy contact changed',
 }

@@ -12,6 +12,7 @@
 import { sql } from 'drizzle-orm'
 import {
   RETENTION_CATEGORIES,
+  RETENTION_TWO_PERSON,
   isAutoCategory,
   retentionCutoff,
   type AutoRetentionCategory,
@@ -34,13 +35,21 @@ type RuleRow = {
   category: AutoRetentionCategory
   months: number | null
   note: string | null
+  updated_by: string
   updated_by_name: string
   updated_at: Date | string
+  confirmed_by_name: string | null
+  confirmed_at: Date | string | null
 }
+
+/** A period that waits for a second leader: the job leaves its category alone. */
+const awaitingSecond = (r: Pick<RuleRow, 'category' | 'months' | 'confirmed_at'>) =>
+  r.months !== null && RETENTION_TWO_PERSON.includes(r.category) && r.confirmed_at === null
 
 async function ruleRows({ tx }: SchoolScope): Promise<RuleRow[]> {
   const { rows } = await tx.execute<RuleRow>(
-    sql`SELECT category, months, note, updated_by_name, updated_at FROM retention_rules`,
+    sql`SELECT category, months, note, updated_by, updated_by_name, updated_at, confirmed_by_name, confirmed_at
+          FROM retention_rules`,
   )
   return rows
 }
@@ -60,6 +69,9 @@ export async function retentionSchedule(scope: SchoolScope): Promise<RetentionSc
       schoolNote: c.auto ? (row?.note ?? null) : null,
       updatedByName: row?.updated_by_name ?? null,
       updatedAt: row ? new Date(row.updated_at).toISOString() : null,
+      awaitingSecond: row ? awaitingSecond(row) : false,
+      confirmedByName: row?.confirmed_by_name ?? null,
+      confirmedAt: row?.confirmed_at ? new Date(row.confirmed_at).toISOString() : null,
     }
   })
   const { rows } = await scope.tx.execute<{ result: RetentionRunResult }>(
@@ -93,10 +105,47 @@ export async function saveRetention(
       VALUES (${scope.schoolId}::uuid, ${rule.category}, ${rule.months}, ${rule.note?.trim() || null},
               ${by.userId}::uuid, ${by.name})
       ON CONFLICT (school_id, category) DO UPDATE
-        SET months = excluded.months, note = excluded.note, updated_by = excluded.updated_by,
-            updated_by_name = excluded.updated_by_name`)
+        SET months = excluded.months, note = excluded.note,
+            -- Who set the PERIOD (a second person confirms it): a change of note alone leaves both as they are.
+            updated_by = CASE WHEN retention_rules.months IS DISTINCT FROM excluded.months
+                              THEN excluded.updated_by ELSE retention_rules.updated_by END,
+            updated_by_name = CASE WHEN retention_rules.months IS DISTINCT FROM excluded.months
+                                   THEN excluded.updated_by_name ELSE retention_rules.updated_by_name END,
+            confirmed_by = CASE WHEN retention_rules.months IS DISTINCT FROM excluded.months
+                                THEN NULL ELSE retention_rules.confirmed_by END,
+            confirmed_by_name = CASE WHEN retention_rules.months IS DISTINCT FROM excluded.months
+                                     THEN NULL ELSE retention_rules.confirmed_by_name END,
+            confirmed_at = CASE WHEN retention_rules.months IS DISTINCT FROM excluded.months
+                                THEN NULL ELSE retention_rules.confirmed_at END`)
   }
   return { before, after: await periods() }
+}
+
+/** The second leader confirms a period that erases students' records. Not the person who set it. */
+export async function confirmRetention(
+  scope: SchoolScope,
+  input: { category: string; months: number },
+  by: { userId: string; name: string },
+  now: Date,
+): Promise<void> {
+  if (!RETENTION_TWO_PERSON.includes(input.category)) {
+    throw new AppError('conflict', 'That period takes effect as soon as it is saved: there is nothing to confirm.')
+  }
+  await scope.tx.execute(sql`SELECT 1 FROM retention_rules WHERE category = ${input.category} FOR UPDATE`)
+  const rule = (await ruleRows(scope)).find((r) => r.category === input.category)
+  if (!rule || rule.months === null) throw new AppError('conflict', 'No period is set for that category.')
+  if (rule.months !== input.months) {
+    throw new AppError('conflict', 'The period has changed since you opened this page. Look at it again.')
+  }
+  if (rule.confirmed_at !== null) throw new AppError('conflict', 'That period is already confirmed.')
+  if (rule.updated_by === by.userId) {
+    throw new AppError('forbidden', 'The person who set the period can’t also confirm it. Ask the other approver.')
+  }
+  await scope.tx.execute(sql`
+    UPDATE retention_rules
+       SET confirmed_by = ${by.userId}::uuid, confirmed_by_name = ${by.name},
+           confirmed_at = ${now.toISOString()}::timestamptz
+     WHERE category = ${input.category}`)
 }
 
 export interface RetentionDeps {
@@ -117,7 +166,7 @@ export async function runRetention(
   schoolId: string,
   options: { dryRun: boolean },
 ): Promise<RetentionRunResult> {
-  const { db, files, clock } = deps
+  const { db, files, clock, log } = deps
   const now = clock.now()
   const today = clock.todayIST()
   const run = <T>(fn: (scope: SchoolScope) => Promise<T>) => withSchool(db, schoolId, fn)
@@ -128,18 +177,23 @@ export async function runRetention(
     const cutoff = retentionCutoff(today, rule.months)
     let items = 0
     let records = 0
-    if (rule.category === 'notifications') {
-      const where = sql`notifications WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date < ${cutoff}::date`
-      const n = await run(async ({ tx }) => {
-        if (options.dryRun)
-          return (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${where}`)).rows[0]!.n
-        return (await tx.execute(sql`DELETE FROM ${where}`)).rowCount ?? 0
-      })
-      items = n
-      records = n
-    } else if (rule.category === 'import_files') {
-      const batches = await run(async ({ tx }) => {
-        const { rows } = await tx.execute<{ id: string; file_key: string; n: number }>(sql`
+    let failed = 0
+    const waiting = awaitingSecond(rule)
+    // Not confirmed by a second leader yet: the job does nothing; the dry run shows what it would do once it is.
+    if (waiting && !options.dryRun) continue
+    try {
+      if (rule.category === 'notifications') {
+        const where = sql`notifications WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date < ${cutoff}::date`
+        const n = await run(async ({ tx }) => {
+          if (options.dryRun)
+            return (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${where}`)).rows[0]!.n
+          return (await tx.execute(sql`DELETE FROM ${where}`)).rowCount ?? 0
+        })
+        items = n
+        records = n
+      } else if (rule.category === 'import_files') {
+        const batches = await run(async ({ tx }) => {
+          const { rows } = await tx.execute<{ id: string; file_key: string; n: number }>(sql`
           SELECT b.id, b.file_key,
                  (SELECT count(*) FROM import_rows w WHERE w.school_id = b.school_id AND w.batch_id = b.id)::int AS n
             FROM import_batches b
@@ -147,51 +201,75 @@ export async function runRetention(
              AND (coalesce(b.undone_at, b.committed_at, b.updated_at) AT TIME ZONE 'Asia/Kolkata')::date < ${cutoff}::date
              AND EXISTS (SELECT 1 FROM import_rows w WHERE w.school_id = b.school_id AND w.batch_id = b.id)
            ORDER BY b.id`)
-        return rows
-      })
-      for (const batch of batches) {
-        items++
-        records += batch.n
-        if (options.dryRun) continue
-        await files.delete(batch.file_key)
-        await run(({ tx }) => tx.execute(sql`DELETE FROM import_rows WHERE batch_id = ${batch.id}::uuid`))
-      }
-    } else {
-      // Students who left before the cutoff: the day their last class ended, else the day the record last changed.
-      const students = await run(async ({ tx }) => {
-        const { rows } = await tx.execute<{ id: string }>(sql`
+          return rows
+        })
+        for (const batch of batches) {
+          items++
+          records += batch.n
+          if (options.dryRun) continue
+          await files.delete(batch.file_key)
+          await run(({ tx }) => tx.execute(sql`DELETE FROM import_rows WHERE batch_id = ${batch.id}::uuid`))
+        }
+      } else {
+        // Students who left before the cutoff: the day their last class ended, else the day the record last changed.
+        const students = await run(async ({ tx }) => {
+          const { rows } = await tx.execute<{ id: string }>(sql`
           SELECT s.id FROM students s
            WHERE s.status <> 'active' AND s.erased_at IS NULL
              AND coalesce((SELECT max(e.ends_on) FROM enrolments e
                             WHERE e.school_id = s.school_id AND e.student_id = s.id),
                           (s.updated_at AT TIME ZONE 'Asia/Kolkata')::date) < ${cutoff}::date
            ORDER BY s.id`)
-        return rows
-      })
-      for (const { id } of students) {
-        const prepared = await run((scope) => prepareErasure(scope, files, id, null))
-        if (prepared.plan.blockers.length) continue
-        items++
-        records += prepared.plan.deletes.reduce((n, d) => n + d.count, 0)
-        if (options.dryRun) continue
-        const filesRemoved = await deleteErasureFiles(files, prepared.fileKeys)
-        await run(async (scope) => {
-          const outcome = await eraseStudentRows(scope, files, id, { request: null, now, filesRemoved })
-          await scope.tx.insert(auditLog).values({
-            id: uuidv7(),
-            schoolId,
-            actorType: 'system',
-            actorId: null,
-            action: 'privacy.student_erased',
-            entityType: 'student',
-            entityId: id,
-            before: null,
-            after: { by: 'retention schedule', months: rule.months, deleted: outcome.deleted, files: outcome.files },
-          })
+          return rows
         })
+        for (const { id } of students) {
+          const prepared = await run((scope) => prepareErasure(scope, files, id, null))
+          if (prepared.plan.blockers.length) continue
+          items++
+          records += prepared.plan.deletes.reduce((n, d) => n + d.count, 0)
+          if (options.dryRun) continue
+          // One student's failure is that student's alone: the rest, the other categories and the expired exports
+          // still run, and the student is tried again tomorrow.
+          try {
+            const filesRemoved = await deleteErasureFiles(files, prepared.fileKeys)
+            await run(async (scope) => {
+              const outcome = await eraseStudentRows(scope, files, id, { request: null, now, filesRemoved })
+              await scope.tx.insert(auditLog).values({
+                id: uuidv7(),
+                schoolId,
+                actorType: 'system',
+                actorId: null,
+                action: 'privacy.student_erased',
+                entityType: 'student',
+                entityId: id,
+                before: null,
+                after: {
+                  by: 'retention schedule',
+                  months: rule.months,
+                  deleted: outcome.deleted,
+                  files: outcome.files,
+                },
+              })
+            })
+          } catch (error) {
+            failed++
+            log.error({ err: error, school_id: schoolId, student_id: id }, 'retention: a student could not be erased')
+          }
+        }
       }
+    } catch (error) {
+      failed++
+      log.error({ err: error, school_id: schoolId, category: rule.category }, 'retention: a category stopped')
     }
-    categories.push({ category: rule.category, months: rule.months, cutoff, items, records })
+    categories.push({
+      category: rule.category,
+      months: rule.months,
+      cutoff,
+      items,
+      records,
+      ...(waiting ? { awaitingSecond: true } : {}),
+      ...(failed ? { failed } : {}),
+    })
   }
 
   const expiredExports = await expireExports(db, files, schoolId, now, options.dryRun)

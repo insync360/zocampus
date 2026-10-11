@@ -38,14 +38,21 @@ Nothing here is automatic. No job deletes a school; a person runs each step.
    changed until deletion starts (each change is audited).
 3. **Dry run.** Lists every table with its row count, the number of files, the sign-in accounts that belong to no
    other school, and what is kept. Nothing changes. Compare it with the export's README: the same tables.
-4. **Delete**, on or after the agreed date. Type the school's subdomain to confirm. In order:
-   1. every file under the school's prefix in the file store is deleted;
-   2. in one database transaction, every row the school has in every table with a `school_id` is deleted, the
+4. **Delete**, on or after the agreed date. Type the school's subdomain to confirm. The deletion then runs in the
+   background (several minutes for a large school); the page shows "running", then the certificate. In order:
+   1. a rehearsal: the whole row deletion is run and rolled back. If any record can't be deleted it stops here, with
+      nothing removed, and says why;
+   2. every file under the school's prefix in the file store is deleted;
+   3. in one database transaction, every row the school has in every table with a `school_id` is deleted, the
       school's own row is cleared of contacts and settings, and accounts that belong to no other school are deleted;
-   3. the certificate is written: what was deleted (rows per table, files, accounts), what was kept and why, who ran
+   4. the certificate is written: what was deleted (rows per table, files, accounts), what was kept and why, who ran
       it and when, and a SHA-256 of the certificate.
-   If it fails partway it can simply be run again: files that are gone stay gone, and the database step is all or
-   nothing. Two people cannot run it at once (an advisory lock per school).
+   From the moment it starts, no new export can be prepared and the date can't be changed. If it stops partway the
+   page says why; run it again: files that are gone stay gone, and the database step is all or nothing. Two people
+   cannot run it at once.
+   **One owner can do every step alone, on one day.** Until the owner decides otherwise (a second owner's
+   confirmation, a minimum wait), the control is this runbook: a second person on the team reads the school's
+   written agreement and the dry run before step 4.
 5. **Send the certificate** to the school (Print this certificate → PDF).
 
 ## What is kept, and why

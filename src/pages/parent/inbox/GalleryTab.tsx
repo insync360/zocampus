@@ -5,7 +5,7 @@ import { useT } from '@/i18n'
 import { useChildConsent } from '@/data/privacy'
 import { formatDate, parseISODate } from '@/lib/format'
 import { galleryAlbums } from '@/mock'
-import { Dialog, EmptyState, toast } from '@/components/app'
+import { Dialog, EmptyState, Skeleton, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 
 /** Photo albums from school events. Photos are placeholders in this UI-only build. */
@@ -32,6 +32,8 @@ export function GalleryTab({ childId, childName }: { childId: string; childName:
     return () => window.removeEventListener('keydown', onKey)
   }, [photo, album])
 
+  // Until the answer is known (still loading, or it could not be read), no photograph is shown.
+  if (photographs === 'unknown') return <Skeleton className="h-48 w-full" />
   if (photographs === 'off') {
     return (
       <EmptyState

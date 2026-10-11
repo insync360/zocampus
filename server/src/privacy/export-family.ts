@@ -337,13 +337,28 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
          ORDER BY s.admission_no, d.doc_type`,
   )
   let copied = 0
+  const missing: string[] = []
   for (const doc of documents) {
     const key = String(doc.file_key)
-    if (Number(doc.size_bytes ?? 0) > MAX_DOCUMENT_BYTES) continue
-    const bytes = await files.getBytes(key, MAX_DOCUMENT_BYTES).catch(() => null)
-    if (!bytes) continue
-    await zip.add(`documents/${String(doc.admission_no)}/${String(doc.document)}-${String(doc.file_name)}`, bytes)
+    const name = `documents/${String(doc.admission_no)}/${String(doc.document)}-${String(doc.file_name)}`
+    const bytes =
+      Number(doc.size_bytes ?? 0) > MAX_DOCUMENT_BYTES
+        ? null
+        : await files.getBytes(key, MAX_DOCUMENT_BYTES).catch(() => null)
+    if (!bytes) {
+      missing.push(name)
+      continue
+    }
+    await zip.add(name, bytes)
     copied++
+  }
+  // A file that is listed but could not be copied in is named, never left out unsaid.
+  if (missing.length) {
+    await zip.add(
+      'documents-not-included.txt',
+      `These files are listed in documents.csv but are not in this archive (too large, or not found in the store).\nAsk the school office for them.\n\n${missing.join('\n')}\n`,
+    )
+    contents['documents-not-included'] = missing.length
   }
   contents.documents = copied
   return contents

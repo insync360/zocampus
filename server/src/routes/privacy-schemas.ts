@@ -100,6 +100,12 @@ export const privacySettingsBody = z.strictObject({
   responseTargetDays: z.number().int().min(RESPONSE_TARGET_RANGE.min).max(RESPONSE_TARGET_RANGE.max),
 })
 
+/** `months` is what the confirmer saw: a period changed in between is not the one being confirmed. */
+export const retentionConfirmBody = z.strictObject({
+  category: z.string().max(40),
+  months: z.number().int().min(RETENTION_MONTHS_RANGE.min).max(RETENTION_MONTHS_RANGE.max),
+})
+
 export const retentionBody = z.strictObject({
   rules: z
     .array(

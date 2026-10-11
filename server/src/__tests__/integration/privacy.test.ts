@@ -340,6 +340,21 @@ describe('consent stops the processing that depends on it, and nothing else', { 
       body(ticket.body.uploadId, { signedOn: '2026-10-09' }),
     )
     expect(future.status).toBe(400)
+    // A form signed before the answer already on record can't replace it (an old form found in a drawer does not
+    // undo what the parent has said since).
+    const [latest] = await p.one<{ day: string }>(
+      `SELECT max((decided_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS day FROM consent_events
+        WHERE school_id = $1 AND guardian_id = $2`,
+      [A(), p.lal.mother.id],
+    )
+    const stale = await p.write<{ error: { message: string } }>(
+      admin,
+      'POST',
+      '/api/v1/privacy/consents/paper',
+      body(ticket.body.uploadId, { signedOn: '2020-06-01' }),
+    )
+    expect(stale.status, `latest answer ${latest!.day}`).toBe(409)
+    expect(stale.body.error.message).toContain('newer answer')
     const notTheirs = await p.write(admin, 'POST', '/api/v1/privacy/consents/paper', {
       ...body(ticket.body.uploadId),
       answers: [{ purpose: 'photographs', studentId: p.kumar.studentId, granted: true }],

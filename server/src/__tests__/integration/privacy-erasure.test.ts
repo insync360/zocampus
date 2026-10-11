@@ -3,7 +3,7 @@
 // what it kept and why, and can never reach another school. The nightly retention job runs the same code.
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { ErasurePlan, PrivacyRequest, RetentionRunResult } from '@shared/privacy'
+import type { ErasurePlan, PrivacyRequest, RetentionRunResult, RetentionSchedule } from '@shared/privacy'
 import { withSchool } from '../../db/school-scope'
 import { uuidv7 } from '../../lib/uuid'
 import { ERASED_GUARDIAN } from '../../privacy/erasure'
@@ -239,6 +239,38 @@ describe('an erasure request', { timeout: 60_000 }, () => {
       confirm: 'WRONG-0001',
     })
     expect(wrong.status).toBe(400)
+    // What runs is what was reviewed: if who is affected has changed since, it goes back to the reviewer.
+    const [stored] = await p.one<{ plan: ErasurePlan }>(
+      'SELECT erasure_plan AS plan FROM data_requests WHERE id = $1',
+      [request.id],
+    )
+    await p.h.db.pool.query(
+      `UPDATE data_requests SET erasure_plan = jsonb_set(erasure_plan, '{guardians}', '[]') WHERE id = $1`,
+      [request.id],
+    )
+    expect(stored!.plan.guardians.length).toBeGreaterThan(0)
+    const changed = await p.write<{ error: { message: string } }>(
+      principal,
+      'POST',
+      `/api/v1/privacy/requests/${request.id}/erasure/run`,
+      { confirm: admissionNo },
+    )
+    expect(changed.status).toBe(409)
+    expect(changed.body.error.message).toContain('Review the erasure again')
+    expect((await p.write(admin, 'POST', `/api/v1/privacy/requests/${request.id}/erasure/review`)).status).toBe(200)
+    // Once the erasure has begun (the mark is committed before the first file goes), the parent can't withdraw the
+    // request and nobody can reject it: files are never removed under a request that then closes.
+    await p.h.db.pool.query(`UPDATE data_requests SET erasure_started_at = now() WHERE id = $1`, [request.id])
+    expect((await p.write(parent, 'POST', `/api/v1/privacy/me/requests/${request.id}/withdraw`)).status).toBe(409)
+    expect(
+      (
+        await p.write(admin, 'PATCH', `/api/v1/privacy/requests/${request.id}`, {
+          status: 'rejected',
+          response: 'No.',
+        })
+      ).status,
+    ).toBe(409)
+    await p.h.db.pool.query(`UPDATE data_requests SET erasure_started_at = NULL WHERE id = $1`, [request.id])
     // Nothing has gone yet.
     expect((await studentRows(target.studentId)).student_health).toBe(1)
   })
@@ -385,8 +417,13 @@ describe('an erasure request', { timeout: 60_000 }, () => {
         ORDER BY occurred_at, id`,
       [A()],
     )
-    expect(audit.map((a) => a.action)).toEqual(['privacy.erasure_reviewed', 'privacy.student_erased'])
-    expect(audit[1]!.after).toMatchObject({ ref: request.ref })
+    // Reviewed twice: the plan changed after the first review (the test above), so it went back to the reviewer.
+    expect(audit.map((a) => a.action)).toEqual([
+      'privacy.erasure_reviewed',
+      'privacy.erasure_reviewed',
+      'privacy.student_erased',
+    ])
+    expect(audit[2]!.after).toMatchObject({ ref: request.ref })
     const [row] = await p.one<Record<string, unknown>>(
       `SELECT status, details, guardian_id, student_id, reviewed_by <> executed_by AS two_people, outcome IS NOT NULL AS has_outcome
          FROM data_requests WHERE id = $1`,
@@ -569,6 +606,47 @@ describe('the retention schedule erases students who left long enough ago', { ti
     expect(row).toMatchObject({ months: 24, items: 1 })
     expect(row.records).toBeGreaterThan(0)
     expect(await p.one('SELECT 1 FROM student_health WHERE student_id = $1', [long])).toHaveLength(1)
+
+    // A period that erases students takes two people, like a single erasure: until a second leader confirms it the
+    // dry run says so and the job leaves the category alone.
+    expect(row.awaitingSecond).toBe(true)
+    await runRetentionJob({ db, files, clock, log })
+    expect(await p.one('SELECT 1 FROM student_health WHERE student_id = $1', [long])).toHaveLength(1)
+    const confirm = (who: Browser, months: number) =>
+      p.write<RetentionSchedule>(who, 'POST', '/api/v1/privacy/retention/confirm', {
+        category: 'former_students',
+        months,
+      })
+    expect((await confirm(admin, 24)).status).toBe(403)
+    const principal = await p.as('principal')
+    expect((await confirm(await p.as('teacher'), 24)).status).toBe(403)
+    expect((await confirm(principal, 12)).status).toBe(409) // not the period on record
+    expect(
+      (await p.write(principal, 'POST', '/api/v1/privacy/retention/confirm', { category: 'notifications', months: 6 }))
+        .status,
+    ).toBe(409)
+    const confirmed = await confirm(principal, 24)
+    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200)
+    expect(confirmed.body.rules.find((r) => r.category === 'former_students')).toMatchObject({
+      awaitingSecond: false,
+      confirmedByName: expect.any(String),
+    })
+    // Changing the period needs a new confirmation; changing it back does too.
+    await p.write(admin, 'PUT', '/api/v1/privacy/retention', { rules: [{ category: 'former_students', months: 36 }] })
+    const again = await p.write<RetentionSchedule>(admin, 'PUT', '/api/v1/privacy/retention', {
+      rules: [{ category: 'former_students', months: 24 }],
+    })
+    expect(again.body.rules.find((r) => r.category === 'former_students')!.awaitingSecond).toBe(true)
+    // The database holds the two-person rule too.
+    const forged = await p.h.db.pool
+      .query(
+        `UPDATE retention_rules SET confirmed_by = updated_by, confirmed_by_name = 'x', confirmed_at = now()
+          WHERE school_id = $1 AND category = 'former_students'`,
+        [A()],
+      )
+      .catch((e: unknown) => e)
+    expect(pgCode(forged)).toBe('23514')
+    expect((await confirm(principal, 24)).status).toBe(200)
 
     const ledger = (await rowsPerTable(p.h, A())).ledger_entries
     await runRetentionJob({ db, files, clock, log })

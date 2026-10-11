@@ -58,11 +58,16 @@ export function applicablePurposes(school: {
 }
 
 /**
- * Whether a student document is a photograph of the child: the office's "Photo" document (the Add document dialog
- * names an image file that way). The one place a photograph of a student is stored on real data in v1.
+ * Whether a student document is a photograph of the child. Documents are named by the office in free text, so this
+ * goes by the name: any name with the word photo, photograph, picture, portrait or selfie in it ("Photo", "Passport
+ * photo", "Student photograph 2026", "ID photo"). A photocopy or a "Photo ID proof" is not a photograph. The one place a photograph of a
+ * student is stored on real data in v1. A photograph filed under another name ("Sports day") is not recognised: a
+ * typed "this is a photograph" flag on the document is the follow-up (server/README.md, Privacy, known gaps).
  */
 export function isPhotographDocument(docType: string): boolean {
-  return /^(passport[\s-]*size[\s-]*)?photo(graph)?s?$/i.test(docType.trim())
+  // "Photo ID proof" is an identity document, not a photograph of the child.
+  if (/photo[\s-]*(id|identity)([^a-z]|$)|proof/i.test(docType)) return false
+  return /(^|[^a-z])(photo(graph)?s?|pictures?|pics?|portraits?|selfies?)([^a-z]|$)/i.test(docType)
 }
 
 /** What the API says instead of the picture. */
@@ -304,7 +309,7 @@ export const ERASURE_KEPT = [
   {
     key: 'fees',
     label: 'Fee records',
-    what: 'The fee account, charges, payments, receipts, concessions and refunds',
+    what: 'The fee account, charges, payments, receipts, concessions and refunds, with the payer’s name as written on each receipt',
     why: 'Financial records are never edited or deleted in School OS (PRD FEE-2, FEE-4).',
   },
   {
@@ -322,7 +327,7 @@ export const ERASURE_KEPT = [
   {
     key: 'audit',
     label: 'Audit log',
-    what: 'The record of who changed what, with personal details masked',
+    what: 'The record of who changed what (names, phones and emails masked), attendance corrections already made, and the lists of who each circular went to: these keep the student’s record number',
     why: 'The audit log can’t be edited or deleted (PRD AUTH-8).',
   },
   {
@@ -483,13 +488,33 @@ export interface RetentionRule {
   schoolNote: string | null
   updatedByName: string | null
   updatedAt: string | null
+  /**
+   * A period that erases students' records takes two people: true while it waits for a second leader. The nightly
+   * job leaves the category alone until then.
+   */
+  awaitingSecond: boolean
+  confirmedByName: string | null
+  confirmedAt: string | null
 }
+
+/** The categories whose period needs a second leader before the job acts on it. */
+export const RETENTION_TWO_PERSON: readonly string[] = ['former_students']
 
 export interface RetentionRunResult {
   dryRun: boolean
   ranAt: string
   /** Per category with a period: what was (or would be) deleted. */
-  categories: { category: AutoRetentionCategory; months: number; cutoff: string; items: number; records: number }[]
+  categories: {
+    category: AutoRetentionCategory
+    months: number
+    cutoff: string
+    items: number
+    records: number
+    /** Dry run only: the period still waits for a second leader, so tonight's job would not act on it. */
+    awaitingSecond?: boolean
+    /** Items the run could not finish (they are tried again the next night). */
+    failed?: number
+  }[]
   /** Export files past their 7 days. */
   expiredExports: number
 }

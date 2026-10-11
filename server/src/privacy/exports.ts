@@ -207,18 +207,26 @@ export async function runExport(
     }
     const ready = clock.now()
     const expires = new Date(ready.getTime() + EXPORT_KEEP_DAYS * 24 * 60 * 60 * 1000)
-    await withSchool(db, schoolId, async ({ tx }) => {
-      await tx.execute(sql`
+    const kept = await withSchool(db, schoolId, async ({ tx }) => {
+      const marked = await tx.execute(sql`
         UPDATE privacy_exports
            SET status = 'ready', parts = ${JSON.stringify(parts)}::jsonb, contents = ${JSON.stringify(contents)}::jsonb,
                ready_at = ${ready.toISOString()}::timestamptz, expires_at = ${expires.toISOString()}::timestamptz
-         WHERE id = ${exportId}::uuid`)
+         WHERE id = ${exportId}::uuid AND status = 'running'`)
+      if ((marked.rowCount ?? 0) === 0) return false
       // A parent's request to see their data is answered by the export itself.
       await tx.execute(sql`
         UPDATE data_requests
            SET status = 'completed', closed_at = ${ready.toISOString()}::timestamptz
          WHERE export_id = ${exportId}::uuid AND kind = 'access' AND status IN ('open', 'in_progress')`)
+      return true
     })
+    // The export's record went while it was being built (the student was erased): nothing points at these files any
+    // more, so nothing would ever expire them. They go now.
+    if (!kept) {
+      for (const key of uploaded) await files.delete(key)
+      return { discarded: 1 }
+    }
     return { parts: parts.length, bytes: parts.reduce((n, p) => n + p.sizeBytes, 0) }
   } catch (error) {
     for (const key of uploaded) await files.delete(key).catch(() => undefined)

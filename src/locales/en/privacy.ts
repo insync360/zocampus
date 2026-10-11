@@ -17,6 +17,7 @@ export default {
   'gate.choose': 'Choose yes or no for each one.',
   'gate.save': 'Save my choices',
   'gate.saved': 'Choices saved',
+  'gate.later': 'Answer later',
   'gate.failed': 'Your choices could not be saved. Try again.',
   'gate.changed': 'The privacy notice has changed. Read it again.',
 

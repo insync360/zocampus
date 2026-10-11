@@ -6,6 +6,7 @@ import {
   requestDueOn,
   requestMoveAllowed,
   type ErasureOutcome,
+  type ErasurePlan,
   type PrivacyRequest,
   type RequestKind,
   type RequestStatus,
@@ -36,6 +37,8 @@ export type RequestRow = {
   reviewed_by: string | null
   reviewed_by_name: string | null
   reviewed_at: Date | string | null
+  erasure_started_at: Date | string | null
+  erasure_plan: ErasurePlan | null
   executed_by_name: string | null
   executed_at: Date | string | null
   outcome: ErasureOutcome | null
@@ -50,7 +53,7 @@ const iso = (v: Date | string | null) => (v === null ? null : (v instanceof Date
 const SELECT = sql`
   SELECT r.id, r.number, r.kind, r.status, r.guardian_id, r.student_id, r.raised_via, r.raised_by, r.raised_by_name,
          r.raised_at, r.due_on::text AS due_on, r.details, r.response, r.handled_by_name, r.closed_at, r.export_id,
-         r.reviewed_by, r.reviewed_by_name, r.reviewed_at, r.executed_by_name, r.executed_at, r.outcome,
+         r.reviewed_by, r.reviewed_by_name, r.reviewed_at, r.erasure_started_at, r.erasure_plan, r.executed_by_name, r.executed_at, r.outcome,
          s.first_name AS student_first, s.last_name AS student_last, s.admission_no, g.name AS guardian_name
     FROM data_requests r
     LEFT JOIN students s ON s.school_id = r.school_id AND s.id = r.student_id
@@ -191,6 +194,9 @@ export async function decideRequest(
         : 'This request can’t move to that status.',
     )
   }
+  if (row.erasure_started_at !== null) {
+    throw new AppError('conflict', 'The erasure has started. It can only be run to its end.')
+  }
   const closing = input.status === 'completed' || input.status === 'rejected'
   if (closing && !input.response?.trim()) {
     const message = 'Write the answer the parent will see.'
@@ -208,8 +214,8 @@ export async function decideRequest(
 /** The parent takes their own open request back. */
 export async function withdrawRequest(scope: SchoolScope, row: RequestRow, now: Date): Promise<void> {
   if (row.closed_at !== null) throw new AppError('conflict', 'This request is already closed.')
-  if (row.reviewed_at !== null && row.kind === 'erasure' && row.executed_at !== null) {
-    throw new AppError('conflict', 'This request is already closed.')
+  if (row.erasure_started_at !== null) {
+    throw new AppError('conflict', 'The school has started the erasure. It can’t be withdrawn now.')
   }
   await scope.tx.execute(sql`
     UPDATE data_requests SET status = 'withdrawn', closed_at = ${now.toISOString()}::timestamptz

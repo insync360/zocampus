@@ -8,7 +8,8 @@ import {
 } from '@shared/privacy'
 import { formatNumber } from '@/lib/format'
 import { privacyApi } from '@/lib/privacyApi'
-import { EmptyState, Skeleton, StatusPill, toast } from '@/components/app'
+import { newIdempotencyKey } from '@/lib/api'
+import { ConfirmDialog, EmptyState, Skeleton, StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel } from '../shared'
@@ -36,7 +37,11 @@ function RunTable({ run }: { run: RetentionRunResult }) {
       <tbody>
         {run.categories.map((c) => (
           <tr key={c.category} className="border-b border-line">
-            <td className="py-1.5 pr-3 text-ink">{CATEGORY_LABEL[c.category] ?? c.category}</td>
+            <td className="py-1.5 pr-3 text-ink">
+              {CATEGORY_LABEL[c.category] ?? c.category}
+              {c.awaitingSecond && <span className="block text-xs text-ink3">Not until a second approver confirms the period</span>}
+              {c.failed ? <span className="block text-xs text-ink3">{c.failed} could not be finished; tried again the next night</span> : null}
+            </td>
             <td className="py-1.5 pr-3 text-ink2">
               {dateOnly(c.cutoff)} ({c.months} months)
             </td>
@@ -68,6 +73,7 @@ export function RetentionPanel() {
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<RetentionRunResult | null>(null)
   const [previewing, setPreviewing] = useState(false)
+  const [confirming, setConfirming] = useState<RetentionRule | null>(null)
 
   useEffect(() => {
     if (!data) return
@@ -158,6 +164,24 @@ export function RetentionPanel() {
                           <span className="text-xs text-ink3">months {rule.counts}</span>
                         </span>
                         {tried && problem(rule) && <span className="text-xs font-medium text-bad">{problem(rule)}</span>}
+                        {rule.awaitingSecond && (
+                          <>
+                            <StatusPill size="sm" variant="warn">
+                              Waiting for a second approver
+                            </StatusPill>
+                            <span className="text-xs text-ink2">
+                              Nothing is deleted until another admin or the principal confirms {rule.months} months.
+                            </span>
+                            <Button size="sm" variant="outline" className="self-start" onClick={() => setConfirming(rule)}>
+                              Confirm this period
+                            </Button>
+                          </>
+                        )}
+                        {rule.confirmedByName && rule.confirmedAt && (
+                          <span className="text-xs text-ink3">
+                            Confirmed by {rule.confirmedByName} on {day(rule.confirmedAt)}
+                          </span>
+                        )}
                         {(months[rule.category] ?? '').trim() === '' && (
                           <StatusPill size="sm" variant="neutral">
                             Kept: no period set
@@ -209,6 +233,27 @@ export function RetentionPanel() {
           <RunTable run={preview} />
         </Panel>
       )}
+
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={`Confirm ${confirming?.months ?? ''} months for “${confirming?.label ?? ''}”?`}
+        description="From tonight, the records of students who left longer ago than this are deleted for good: health record, documents, attendance, messages and the rest. Fee and exam records stay. Run the dry run first to see how many students this covers."
+        confirmLabel="Confirm this period"
+        tone="destructive"
+        onConfirm={async () => {
+          const rule = confirming
+          setConfirming(null)
+          if (!rule || rule.months === null) return
+          try {
+            set(await privacyApi.confirmRetention({ category: rule.category, months: rule.months }, newIdempotencyKey()))
+            setPreview(null)
+            toast.success('Period confirmed')
+          } catch (e) {
+            toast.error(message(e, 'The period could not be confirmed. Try again.'))
+          }
+        }}
+      />
 
       <Panel title="Last nightly run" description={data.lastRun ? `Ran on ${day(data.lastRun.ranAt)}.` : 'The job has not run for this school yet.'}>
         {data.lastRun ? <RunTable run={data.lastRun} /> : <p className="text-sm text-ink2">It runs every night at 2:30 AM.</p>}

@@ -143,7 +143,7 @@ async function guardianFates({ tx }: SchoolScope, studentId: string): Promise<Gu
             name: g.name,
             phone: g.phone,
             action: 'anonymise',
-            why: 'Named as the payer on a fee payment, which is kept. The name, phone and email are replaced.',
+            why: 'Named as the payer on a fee payment, which is kept. On the guardian record the name, phone and email are replaced; the receipts themselves keep the payer’s name as written.',
           }
         : { id: g.id, name: g.name, phone: g.phone, action: 'delete', why: 'Has no other child at the school.' },
   )

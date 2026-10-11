@@ -25,8 +25,15 @@ export async function removeParentAccess(
        AND NOT EXISTS (SELECT 1 FROM guardians g WHERE g.phone = u.phone AND g.erased_at IS NULL)`)
   let accounts = 0
   for (const { id } of rows) {
-    await tx.execute(sql`DELETE FROM notifications WHERE user_id = ${id}::uuid`)
-    await tx.execute(sql`DELETE FROM push_subscriptions WHERE user_id = ${id}::uuid`)
+    // Someone who also works here (a teacher whose child left) keeps their staff sign-in, devices and bell: only
+    // the parent role goes. Their sessions are ended so none carries on as a parent.
+    const { rows: other } = await tx.execute(sql`
+      SELECT 1 FROM user_roles
+       WHERE user_id = ${id}::uuid AND school_id = ${schoolId}::uuid AND role <> 'parent' LIMIT 1`)
+    if (!other.length) {
+      await tx.execute(sql`DELETE FROM notifications WHERE user_id = ${id}::uuid`)
+      await tx.execute(sql`DELETE FROM push_subscriptions WHERE user_id = ${id}::uuid`)
+    }
     await tx.execute(sql`DELETE FROM sessions WHERE user_id = ${id}::uuid AND school_id = ${schoolId}::uuid`)
     await tx.execute(sql`DELETE FROM user_roles WHERE user_id = ${id}::uuid AND role = 'parent'`)
     const removed = await tx.execute<{ removed: boolean }>(sql`SELECT delete_unlinked_account(${id}::uuid) AS removed`)

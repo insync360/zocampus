@@ -81,7 +81,23 @@ describe('consent', () => {
     ]) {
       expect(isPhotographDocument(name), name).toBe(true)
     }
-    for (const name of ['Aadhaar', 'Birth certificate', 'Photo ID proof', 'TC from previous school']) {
+    for (const name of [
+      'Student photo',
+      'Passport photo',
+      'ID photo',
+      'Photo 2026',
+      'Class picture',
+      'student-photograph',
+    ]) {
+      expect(isPhotographDocument(name), name).toBe(true)
+    }
+    for (const name of [
+      'Aadhaar',
+      'Birth certificate',
+      'Photo ID proof',
+      'TC from previous school',
+      'Photocopy of TC',
+    ]) {
       expect(isPhotographDocument(name), name).toBe(false)
     }
   })

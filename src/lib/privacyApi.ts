@@ -63,6 +63,8 @@ export const privacyApi = {
   retention: () => api.get<RetentionSchedule>('/v1/privacy/retention'),
   saveRetention: (rules: { category: string; months: number | null; note?: string | null }[]) =>
     api.put<RetentionSchedule>('/v1/privacy/retention', { rules }),
+  confirmRetention: (body: { category: string; months: number }, idempotencyKey?: string) =>
+    api.post<RetentionSchedule>('/v1/privacy/retention/confirm', body, { idempotencyKey }),
   retentionPreview: () => api.get<RetentionRunResult>('/v1/privacy/retention/preview'),
   exports: () => api.get<{ exports: SchoolExport[] }>('/v1/privacy/exports'),
   startExport: (body: { scope: 'school' } | { scope: 'student'; studentId: string }, idempotencyKey?: string) =>
