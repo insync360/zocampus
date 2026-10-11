@@ -464,6 +464,10 @@ describe('resetting a sandbox', () => {
       'leave_balance_entries',
       'staff_leave_requests',
       'staff_claims',
+      'rollover_fee_carries', // a rolled-over sandbox: carried balances name the ledger and accounts (Prompt 34)
+      'student_certificates', // certificates, the lifecycle's history and a rollover's exceptions name the students
+      'student_lifecycle_events',
+      'rollover_decisions',
       'substitutions', // the timetable names the staff the reset deletes (0012)
       'timetable_slots',
       'subject_teachers',
@@ -481,6 +485,7 @@ describe('resetting a sandbox', () => {
     ]
     const KEPT = [
       'academic_years', // the structure the sandbox trains on
+      'rollover_runs', // a rollover stays with the years it went between (Prompt 34)
       'classes',
       'sections',
       'subjects',

@@ -13,12 +13,7 @@ import pg from 'pg'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ApiStudent, Page } from '@shared/people'
-import type {
-  ApiAcademicYears,
-  ApiRolloverCommit,
-  ApiRolloverPlan,
-  ApiRolloverStatus,
-} from '@shared/rollover'
+import type { ApiAcademicYears, ApiRolloverCommit, ApiRolloverPlan, ApiRolloverStatus } from '@shared/rollover'
 import type { ApiStudentLifecycle } from '@shared/student-lifecycle'
 import { withSchool } from '../../db/school-scope'
 import { generateAccounts, liveAccountId } from '../../fees/accounts'
@@ -192,8 +187,14 @@ describe('before anything is made ready', () => {
       expect((await who.get('/api/v1/rollover/plan')).status, person).toBe(403)
       expect((await who.request('POST', '/api/v1/rollover/prepare', {}, key())).status, person).toBe(403)
       expect(
-        (await who.request('POST', '/api/v1/rollover/commit', { planHash: 'a'.repeat(64), confirm: '2027-28', acknowledged: [] }, key()))
-          .status,
+        (
+          await who.request(
+            'POST',
+            '/api/v1/rollover/commit',
+            { planHash: 'a'.repeat(64), confirm: '2027-28', acknowledged: [] },
+            key(),
+          )
+        ).status,
         person,
       ).toBe(403)
     }
@@ -204,8 +205,14 @@ describe('before anything is made ready', () => {
     expect((await principal.get('/api/v1/rollover')).status).toBe(200)
     expect((await principal.request('POST', '/api/v1/rollover/prepare', {}, key())).status).toBe(403)
     expect(
-      (await principal.request('PUT', '/api/v1/rollover/decisions', { decisions: [{ studentId: classOne[0], action: 'detain' }] }, key()))
-        .status,
+      (
+        await principal.request(
+          'PUT',
+          '/api/v1/rollover/decisions',
+          { decisions: [{ studentId: classOne[0], action: 'detain' }] },
+          key(),
+        )
+      ).status,
     ).toBe(403)
     expect((await principal.request('POST', '/api/v1/rollover/fee-structures/copy', {}, key())).status).toBe(403)
   })
@@ -222,7 +229,10 @@ describe('before anything is made ready', () => {
       await tx.execute(sql`UPDATE academic_years SET is_current = true WHERE label = '2027-28'`)
     })
     await expect(attempt).rejects.toSatisfy((e) => pgCodeOf(e) === 'YA003')
-    const [current] = await q<{ label: string }>(`SELECT label FROM academic_years WHERE school_id = $1 AND is_current`, [p.h.c.id])
+    const [current] = await q<{ label: string }>(
+      `SELECT label FROM academic_years WHERE school_id = $1 AND is_current`,
+      [p.h.c.id],
+    )
     expect(current!.label).toBe('2026-27')
   })
 })
@@ -230,7 +240,12 @@ describe('before anything is made ready', () => {
 describe('making the next year ready', () => {
   it('adds the year, its sections and the rollover; a second run adds nothing', async () => {
     const admin = await p.as('admin')
-    const first = await admin.request<Record<string, unknown> & { status: ApiRolloverStatus }>('POST', '/api/v1/rollover/prepare', {}, key())
+    const first = await admin.request<Record<string, unknown> & { status: ApiRolloverStatus }>(
+      'POST',
+      '/api/v1/rollover/prepare',
+      {},
+      key(),
+    )
     expect(first.status, JSON.stringify(first.body)).toBe(200)
     // 1-A and 2-A again; 1-A's students move to 2-A, which is already there; class 2 is the last class.
     expect(first.body).toMatchObject({ fromYear: '2026-27', toYear: '2027-28', yearCreated: true, sectionsAdded: 2 })
@@ -239,7 +254,9 @@ describe('making the next year ready', () => {
     const second = await admin.request<Record<string, unknown>>('POST', '/api/v1/rollover/prepare', {}, key())
     expect(second.body).toMatchObject({ yearCreated: false, sectionsAdded: 0, timetableLessonsAdded: 0 })
     expect(await snapshot(p.h.a.id, [...REQUEST_TABLES, 'audit_log'])).toEqual(before)
-    expect(await q(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'rollover.prepare'`, [p.h.a.id])).toHaveLength(1)
+    expect(
+      await q(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'rollover.prepare'`, [p.h.a.id]),
+    ).toHaveLength(1)
 
     const years = await admin.get<ApiAcademicYears>('/api/v1/academic-years')
     expect(years.body.years.map((y) => [y.label, y.state])).toEqual([
@@ -292,10 +309,18 @@ describe('the dry run and the pre-flight checks', () => {
       expect.objectContaining({ className: '2', toClassName: null, students: 2, graduate: 2 }),
     ])
     for (const id of classOne) {
-      expect(dry.students.find((s) => s.studentId === id)).toMatchObject({ action: 'promote', fromLabel: '1-A', toLabel: '2-A' })
+      expect(dry.students.find((s) => s.studentId === id)).toMatchObject({
+        action: 'promote',
+        fromLabel: '1-A',
+        toLabel: '2-A',
+      })
     }
     for (const id of classTwo) {
-      expect(dry.students.find((s) => s.studentId === id)).toMatchObject({ action: 'graduate', toLabel: null, rollNo: null })
+      expect(dry.students.find((s) => s.studentId === id)).toMatchObject({
+        action: 'graduate',
+        toLabel: null,
+        rollNo: null,
+      })
     }
     // Roll numbers in the new section go by name.
     const arriving = dry.students.filter((s) => s.action === 'promote').sort((a, b) => a.name.localeCompare(b.name))
@@ -317,7 +342,10 @@ describe('the dry run and the pre-flight checks', () => {
   it('blocks the commit while the year is not over and the new year has no fee structures', async () => {
     const dry = await plan()
     expect(dry.preflight.blockers.map((b) => b.code).sort()).toEqual(['no_fee_structure', 'too_early'])
-    expect(dry.preflight.blockers.find((b) => b.code === 'no_fee_structure')).toMatchObject({ count: 1, items: ['Class 2'] })
+    expect(dry.preflight.blockers.find((b) => b.code === 'no_fee_structure')).toMatchObject({
+      count: 1,
+      items: ['Class 2'],
+    })
     const r = await commit({ planHash: dry.planHash, confirm: '2027-28', acknowledged: [] })
     expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ error: { code: 'rollover_blocked' } })
@@ -365,7 +393,9 @@ describe('the dry run and the pre-flight checks', () => {
     expect(dry.preflight.warnings.map((w) => w.code)).toEqual(['leave_pending'])
     const r = await commit({ planHash: dry.planHash, confirm: '2027-28', acknowledged: [] })
     expect(r.status).toBe(409)
-    expect(r.body).toMatchObject({ error: { code: 'rollover_blocked', details: { unacknowledged: ['leave_pending'] } } })
+    expect(r.body).toMatchObject({
+      error: { code: 'rollover_blocked', details: { unacknowledged: ['leave_pending'] } },
+    })
   })
 })
 
@@ -389,28 +419,51 @@ describe('the exceptions', () => {
     const dry = await plan()
     expect(dry.planHash).not.toBe(before.planHash)
     expect(dry.totals).toMatchObject({ promote: 1, detain: 1, graduate: 1, leave: 1 })
-    expect(dry.students.find((s) => s.studentId === classOne[1])).toMatchObject({ action: 'detain', toLabel: '1-A', exception: true, rollNo: 1 })
+    expect(dry.students.find((s) => s.studentId === classOne[1])).toMatchObject({
+      action: 'detain',
+      toLabel: '1-A',
+      exception: true,
+      rollNo: 1,
+    })
     expect(dry.students.find((s) => s.studentId === classTwo[0])).toMatchObject({ action: 'leave', toLabel: null })
     expect(dry.fees.classes.map((c) => [c.className, c.accounts])).toEqual([
       ['1', 1],
       ['2', 2], // the promoted student, and the graduate with credit to hand back
     ])
     // Back on the usual path, and detained again: saving the same decision twice changes nothing.
-    const undo = await admin.request<{ changed: number }>('PUT', '/api/v1/rollover/decisions', { decisions: [{ studentId: classOne[1], action: 'promote' }] }, key())
+    const undo = await admin.request<{ changed: number }>(
+      'PUT',
+      '/api/v1/rollover/decisions',
+      { decisions: [{ studentId: classOne[1], action: 'promote' }] },
+      key(),
+    )
     expect(undo.body.changed).toBe(1)
     const redo = { decisions: [{ studentId: classOne[1], action: 'detain', note: 'Attendance below the minimum' }] }
-    expect((await admin.request<{ changed: number }>('PUT', '/api/v1/rollover/decisions', redo, key())).body.changed).toBe(1)
-    expect((await admin.request<{ changed: number }>('PUT', '/api/v1/rollover/decisions', redo, key())).body.changed).toBe(0)
+    expect(
+      (await admin.request<{ changed: number }>('PUT', '/api/v1/rollover/decisions', redo, key())).body.changed,
+    ).toBe(1)
+    expect(
+      (await admin.request<{ changed: number }>('PUT', '/api/v1/rollover/decisions', redo, key())).body.changed,
+    ).toBe(0)
     expect((await plan()).planHash).toBe(dry.planHash)
   })
 
   it('refuses a student of another school, a section of this year, and someone with no class', async () => {
     const admin = await p.as('admin')
-    const [{ id: studentB }] = await q<{ id: string }>(`SELECT id FROM students WHERE school_id = $1 LIMIT 1`, [p.h.b.id])
+    const [{ id: studentB }] = await q<{ id: string }>(`SELECT id FROM students WHERE school_id = $1 LIMIT 1`, [
+      p.h.b.id,
+    ])
     const put = (decisions: unknown[]) => admin.request('PUT', '/api/v1/rollover/decisions', { decisions }, key())
     expect((await put([{ studentId: studentB, action: 'detain' }])).status).toBe(400)
     expect((await put([{ studentId: classOne[0], action: 'promote', toSectionId: p.sections.own }])).status).toBe(400)
-    expect((await put([{ studentId: classOne[0], action: 'detain' }, { studentId: classOne[0], action: 'leave' }])).status).toBe(400)
+    expect(
+      (
+        await put([
+          { studentId: classOne[0], action: 'detain' },
+          { studentId: classOne[0], action: 'leave' },
+        ])
+      ).status,
+    ).toBe(400)
   })
 })
 
@@ -422,10 +475,17 @@ describe('the commit', () => {
   /** The old year's records that the commit must leave exactly as they are. */
   async function oldYearRecords() {
     const one = async (text: string) =>
-      (await q<{ sum: string }>(`SELECT md5(coalesce(string_agg(md5(t::text), '' ORDER BY md5(t::text)), '')) AS sum FROM (${text}) t`, [p.h.a.id]))[0]!.sum
+      (
+        await q<{ sum: string }>(
+          `SELECT md5(coalesce(string_agg(md5(t::text), '' ORDER BY md5(t::text)), '')) AS sum FROM (${text}) t`,
+          [p.h.a.id],
+        )
+      )[0]!.sum
     const old = `(SELECT id FROM academic_years WHERE school_id = $1 AND label = '2026-27')`
     return {
-      ledger: await one(`SELECT e.* FROM ledger_entries e JOIN fee_accounts a ON a.id = e.account_id WHERE a.school_id = $1 AND a.academic_year_id = ${old}`),
+      ledger: await one(
+        `SELECT e.* FROM ledger_entries e JOIN fee_accounts a ON a.id = e.account_id WHERE a.school_id = $1 AND a.academic_year_id = ${old}`,
+      ),
       accounts: await one(`SELECT * FROM fee_accounts WHERE school_id = $1 AND academic_year_id = ${old}`),
       structures: await one(`SELECT * FROM fee_structures WHERE school_id = $1 AND academic_year_id = ${old}`),
       sections: await one(`SELECT * FROM sections WHERE school_id = $1 AND academic_year_id = ${old}`),
@@ -443,12 +503,17 @@ describe('the commit', () => {
     oldYear = await oldYearRecords()
     schoolB = await snapshot(p.h.b.id, REQUEST_TABLES)
     const ack = reviewed.preflight.warnings.map((w) => w.code)
-    expect((await commit({ planHash: 'f'.repeat(64), confirm: '2027-28', acknowledged: ack })).body).toMatchObject({ error: { code: 'plan_changed' } })
+    expect((await commit({ planHash: 'f'.repeat(64), confirm: '2027-28', acknowledged: ack })).body).toMatchObject({
+      error: { code: 'plan_changed' },
+    })
     expect((await commit({ planHash: reviewed.planHash, confirm: '2026-27', acknowledged: ack })).status).toBe(400)
 
     // A payment that is being written while the commit starts: its transaction holds the old year's row (the archive
     // guard's lock), so the commit waits for it, then sees it and refuses the plan that didn't have it.
-    const client = new pg.Client({ connectionString: TEST_APP_DATABASE_URL, options: `-c search_path=${p.h.db.schema}` })
+    const client = new pg.Client({
+      connectionString: TEST_APP_DATABASE_URL,
+      options: `-c search_path=${p.h.db.schema}`,
+    })
     await client.connect()
     try {
       await client.query('BEGIN')
@@ -486,7 +551,12 @@ describe('the commit', () => {
     }
     expect((await status()).body.status).toBe('draft')
     // Nothing was written by the refused commits.
-    expect(await q(`SELECT 1 FROM enrolments e JOIN academic_years y ON y.id = e.academic_year_id WHERE e.school_id = $1 AND y.label = '2027-28'`, [p.h.a.id])).toEqual([])
+    expect(
+      await q(
+        `SELECT 1 FROM enrolments e JOIN academic_years y ON y.id = e.academic_year_id WHERE e.school_id = $1 AND y.label = '2027-28'`,
+        [p.h.a.id],
+      ),
+    ).toEqual([])
     reviewed = await plan()
     oldYear = await oldYearRecords()
     expect(reviewed.students.find((s) => s.studentId === classOne[0])!.carryPaise).toBe(rupees(16_000))
@@ -538,14 +608,29 @@ describe('the commit', () => {
     expect(audit).toHaveLength(1)
     expect(audit[0]).toMatchObject({
       before: { currentYear: '2026-27' },
-      after: { currentYear: '2027-28', promoted: 1, detained: 1, graduated: 1, left: 1, carriedOwed: '₹46,000', carriedCredit: '₹5,000' },
+      after: {
+        currentYear: '2027-28',
+        promoted: 1,
+        detained: 1,
+        graduated: 1,
+        left: 1,
+        carriedOwed: '₹46,000',
+        carriedCredit: '₹5,000',
+      },
     })
   })
 
   it('the dry run equals the commit: every student is where the plan said', async () => {
     for (const planned of reviewed.students) {
       const [student] = await q<{ status: string }>(`SELECT status FROM students WHERE id = $1`, [planned.studentId])
-      const places = await q<{ year: string; label: string; status: string; roll_no: number | null; starts_on: string; ends_on: string | null }>(
+      const places = await q<{
+        year: string
+        label: string
+        status: string
+        roll_no: number | null
+        starts_on: string
+        ends_on: string | null
+      }>(
         `SELECT y.label AS year, c.name || '-' || s.name AS label, e.status, e.roll_no, e.starts_on::text, e.ends_on::text
            FROM enrolments e JOIN academic_years y ON y.id = e.academic_year_id
            JOIN sections s ON s.id = e.section_id JOIN classes c ON c.id = s.class_id
@@ -553,7 +638,12 @@ describe('the commit', () => {
         [planned.studentId],
       )
       // The old place is closed on the year's last day, as completed.
-      expect(places[0]).toMatchObject({ year: '2026-27', label: planned.fromLabel, status: 'completed', ends_on: '2027-03-31' })
+      expect(places[0]).toMatchObject({
+        year: '2026-27',
+        label: planned.fromLabel,
+        status: 'completed',
+        ends_on: '2027-03-31',
+      })
       if (planned.action === 'promote' || planned.action === 'detain') {
         expect(student!.status).toBe('active')
         expect(places[1]).toEqual({
@@ -573,18 +663,31 @@ describe('the commit', () => {
       await Promise.all(
         reviewed.students.map(async (s) => [
           s.action,
-          (await (await p.as('admin')).get<ApiStudentLifecycle>(`/api/v1/students/${s.studentId}/lifecycle`)).body.events[0],
+          (await (await p.as('admin')).get<ApiStudentLifecycle>(`/api/v1/students/${s.studentId}/lifecycle`)).body
+            .events[0],
         ]),
       ),
     )
-    expect(kinds.promote).toMatchObject({ kind: 'promoted', fromSection: '1-A', toSection: '2-A', byRollover: true, effectiveOn: '2027-04-01' })
+    expect(kinds.promote).toMatchObject({
+      kind: 'promoted',
+      fromSection: '1-A',
+      toSection: '2-A',
+      byRollover: true,
+      effectiveOn: '2027-04-01',
+    })
     expect(kinds.detain).toMatchObject({ kind: 'detained', fromSection: '1-A', toSection: '1-A', byRollover: true })
     expect(kinds.graduate).toMatchObject({ kind: 'graduated', toStatus: 'graduated', effectiveOn: '2027-03-31' })
     expect(kinds.leave).toMatchObject({ kind: 'withdrawn', reasonCode: 'year_end', toStatus: 'withdrawn' })
   })
 
   it('every balance is carried exactly: old balances equal new opening balances, account by account and in sum', async () => {
-    const carried = await q<{ student_id: string; amount: string; old_balance: string; opening: string; entry_type: string }>(
+    const carried = await q<{
+      student_id: string
+      amount: string
+      old_balance: string
+      opening: string
+      entry_type: string
+    }>(
       `SELECT c.student_id, c.amount_paise AS amount,
               (SELECT sum(amount_paise) FROM ledger_entries WHERE account_id = c.from_account_id) AS old_balance,
               l.amount_paise AS opening, l.entry_type
@@ -613,14 +716,29 @@ describe('the commit', () => {
     expect(await balanceOf(classOne[0]!, '2026-27')).toBe(rupees(16_000))
     expect(await balanceOf(classOne[0]!, '2027-28')).toBe(rupees(46_000))
     const accountant = await p.as('accountant')
-    const account = await accountant.get<{ openingBalancePaise: number; balancePaise: number; annualFeePaise: number; year: { label: string } }>(
-      `/api/v1/fees/accounts/${classOne[0]}`,
-    )
-    expect(account.body).toMatchObject({ year: { label: '2027-28' }, openingBalancePaise: rupees(16_000), annualFeePaise: rupees(30_000), balancePaise: rupees(46_000) })
+    const account = await accountant.get<{
+      openingBalancePaise: number
+      balancePaise: number
+      annualFeePaise: number
+      year: { label: string }
+    }>(`/api/v1/fees/accounts/${classOne[0]}`)
+    expect(account.body).toMatchObject({
+      year: { label: '2027-28' },
+      openingBalancePaise: rupees(16_000),
+      annualFeePaise: rupees(30_000),
+      balancePaise: rupees(46_000),
+    })
     // The leaver settled last year: no account in the new year. The graduate's ₹5,000 credit has one, with nothing else on it.
-    expect(await q(`SELECT 1 FROM fee_accounts a JOIN academic_years y ON y.id = a.academic_year_id AND y.label = '2027-28' WHERE a.student_id = $1`, [classTwo[0]])).toEqual([])
+    expect(
+      await q(
+        `SELECT 1 FROM fee_accounts a JOIN academic_years y ON y.id = a.academic_year_id AND y.label = '2027-28' WHERE a.student_id = $1`,
+        [classTwo[0]],
+      ),
+    ).toEqual([])
     expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(-rupees(5_000))
-    const credit = await accountant.get<{ balancePaise: number; annualFeePaise: number }>(`/api/v1/fees/accounts/${classTwo[1]}`)
+    const credit = await accountant.get<{ balancePaise: number; annualFeePaise: number }>(
+      `/api/v1/fees/accounts/${classTwo[1]}`,
+    )
     expect(credit.body).toMatchObject({ annualFeePaise: 0 })
   })
 
@@ -631,7 +749,16 @@ describe('the commit', () => {
         WHERE e.school_id = $1 AND e.kind = 'carry_forward' ORDER BY t.code, e.half_days`,
       [p.h.a.id],
     )
-    expect(entries.map((e) => `${e.code}:${e.half_days}`)).toEqual(['EL:30', 'EL:30', 'EL:30', 'EL:30', 'SL:14', 'SL:20', 'SL:20', 'SL:20'])
+    expect(entries.map((e) => `${e.code}:${e.half_days}`)).toEqual([
+      'EL:30',
+      'EL:30',
+      'EL:30',
+      'EL:30',
+      'SL:14',
+      'SL:20',
+      'SL:20',
+      'SL:20',
+    ])
     expect(entries.find((e) => e.code === 'SL' && e.half_days === 14)!.staff_id).toBe(p.staffIds.teacher)
   })
 
@@ -649,9 +776,16 @@ describe('the commit', () => {
     const before = await snapshot(p.h.a.id, REQUEST_TABLES)
     const again = await commit({ planHash: reviewed.planHash, confirm: '2027-28', acknowledged: ['leave_pending'] })
     expect(again.status, JSON.stringify(again.body)).toBe(200)
-    expect(again.body).toMatchObject({ committed: false, fromYear: '2026-27', toYear: '2027-28', summary: { promoted: 1, carriedAccounts: 3 } })
+    expect(again.body).toMatchObject({
+      committed: false,
+      fromYear: '2026-27',
+      toYear: '2027-28',
+      summary: { promoted: 1, carriedAccounts: 3 },
+    })
     expect(await snapshot(p.h.a.id, REQUEST_TABLES)).toEqual(before)
-    expect(await q(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'rollover.commit'`, [p.h.a.id])).toHaveLength(1)
+    expect(
+      await q(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'rollover.commit'`, [p.h.a.id]),
+    ).toHaveLength(1)
   })
 })
 
@@ -683,7 +817,12 @@ describe('the archived year', () => {
       )
     }
     // The owner of the tables is refused too, and so is the purge outside a demo, training or draft school.
-    await expect(p.h.db.pool.query(`UPDATE sections SET room = 'Moved' WHERE school_id = $1 AND academic_year_id = (SELECT id FROM academic_years WHERE school_id = $1 AND label = '2026-27')`, [p.h.a.id])).rejects.toMatchObject({ code: 'YA001' })
+    await expect(
+      p.h.db.pool.query(
+        `UPDATE sections SET room = 'Moved' WHERE school_id = $1 AND academic_year_id = (SELECT id FROM academic_years WHERE school_id = $1 AND label = '2026-27')`,
+        [p.h.a.id],
+      ),
+    ).rejects.toMatchObject({ code: 'YA001' })
     const purge = asSchoolA(async ({ tx, schoolId }) => {
       await tx.execute(sql`SELECT set_config('app.year_purge', ${schoolId}, true)`)
       await tx.execute(sql.raw(`UPDATE sections SET room = 'Moved' WHERE academic_year_id = ${old}`))
@@ -763,19 +902,25 @@ describe('the archived year', () => {
     expect(await withSchool(p.h.appDb, p.h.a.id, (scope) => liveAccountId(scope, newAccount))).toBe(newAccount)
     // Leave for the archived year can no longer be decided.
     const principal = await p.as('principal')
-    const [{ id: requestId }] = await q<{ id: string }>(`SELECT id FROM staff_leave_requests WHERE school_id = $1 AND status = 'pending'`, [p.h.a.id])
-    const decided = await principal.request('POST', `/api/v1/hr/leave/requests/${requestId}/decision`, { decision: 'approved' }, key())
+    const [{ id: requestId }] = await q<{ id: string }>(
+      `SELECT id FROM staff_leave_requests WHERE school_id = $1 AND status = 'pending'`,
+      [p.h.a.id],
+    )
+    const decided = await principal.request(
+      'POST',
+      `/api/v1/hr/leave/requests/${requestId}/decision`,
+      { decision: 'approved' },
+      key(),
+    )
     expect(decided.status).toBe(409)
   })
 
   it('a student who left at the year’s end gets a transfer certificate from last year’s class', async () => {
     const admin = await p.as('admin')
-    const r = await admin.request<{ certificateNo: string; data: { lastClass: string; lastYear: string; reason: string; leftOn: string } }>(
-      'POST',
-      `/api/v1/students/${classTwo[0]}/certificates`,
-      { kind: 'transfer' },
-      key(),
-    )
+    const r = await admin.request<{
+      certificateNo: string
+      data: { lastClass: string; lastYear: string; reason: string; leftOn: string }
+    }>('POST', `/api/v1/students/${classTwo[0]}/certificates`, { kind: 'transfer' }, key())
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body).toMatchObject({
       certificateNo: 'TC/2026-27/001',

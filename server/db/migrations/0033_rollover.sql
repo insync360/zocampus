@@ -445,7 +445,8 @@ CREATE TABLE student_certificates (
 CREATE INDEX student_certificates_student_idx ON student_certificates (school_id, student_id, issued_on DESC);
 
 -- Gapless: a certificate carries the number its own transaction just took from the series (the row is locked from
--- the taking to the commit), so a number is never skipped, reused or made up.
+-- the taking to the commit), so a number is never skipped, reused or made up. An AFTER trigger: row-level security
+-- has already refused a row for another school by the time it looks the series up.
 CREATE FUNCTION student_certificates_number() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -458,10 +459,10 @@ BEGIN
     RAISE EXCEPTION 'a certificate takes the next number of its series'
       USING ERRCODE = 'SL003', HINT = 'Take the number from number_series in the same transaction.';
   END IF;
-  RETURN NEW;
+  RETURN NULL;
 END
 $$;
-CREATE TRIGGER student_certificates_number BEFORE INSERT ON student_certificates
+CREATE TRIGGER student_certificates_number AFTER INSERT ON student_certificates
   FOR EACH ROW EXECUTE FUNCTION student_certificates_number();
 ALTER TABLE student_certificates ENABLE ALWAYS TRIGGER student_certificates_number;
 
@@ -549,19 +550,12 @@ BEGIN
     IF NEW.status <> 'draft' THEN
       RAISE EXCEPTION 'a rollover starts as a draft' USING ERRCODE = 'YA002';
     END IF;
-    IF NOT EXISTS (
-      SELECT 1 FROM academic_years f JOIN academic_years t ON t.school_id = f.school_id
-       WHERE f.id = NEW.from_year_id AND t.id = NEW.to_year_id AND f.school_id = NEW.school_id
-         AND t.starts_on = (f.starts_on + interval '1 year')::date AND f.archived_at IS NULL AND t.archived_at IS NULL
-    ) THEN
-      RAISE EXCEPTION 'a rollover goes from a year to the year right after it' USING ERRCODE = 'YA002';
-    END IF;
     RETURN NEW;
   END IF;
   IF OLD.status = 'committed' AND NOT app_year_purge(OLD.school_id) THEN
     RAISE EXCEPTION 'a committed rollover can''t change' USING ERRCODE = 'YA002';
   END IF;
-  IF NEW.from_year_id <> OLD.from_year_id OR NEW.to_year_id <> OLD.to_year_id OR NEW.school_id <> OLD.school_id THEN
+  IF NEW.from_year_id <> OLD.from_year_id OR NEW.to_year_id <> OLD.to_year_id THEN
     RAISE EXCEPTION 'a rollover''s years can''t change' USING ERRCODE = 'YA002';
   END IF;
   RETURN NEW;
@@ -570,6 +564,26 @@ $$;
 CREATE TRIGGER rollover_runs_guard BEFORE INSERT OR UPDATE OR DELETE ON rollover_runs
   FOR EACH ROW EXECUTE FUNCTION rollover_runs_guard();
 ALTER TABLE rollover_runs ENABLE ALWAYS TRIGGER rollover_runs_guard;
+
+-- From a year to the year right after it, neither archived. An AFTER trigger: row-level security has already
+-- refused a row for another school by the time it looks the years up.
+CREATE FUNCTION rollover_runs_years() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM academic_years f JOIN academic_years t ON t.school_id = f.school_id
+     WHERE f.id = NEW.from_year_id AND t.id = NEW.to_year_id AND f.school_id = NEW.school_id
+       AND t.starts_on = (f.starts_on + interval '1 year')::date AND f.archived_at IS NULL AND t.archived_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'a rollover goes from a year to the year right after it' USING ERRCODE = 'YA002';
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE TRIGGER rollover_runs_years AFTER INSERT ON rollover_runs
+  FOR EACH ROW EXECUTE FUNCTION rollover_runs_years();
+ALTER TABLE rollover_runs ENABLE ALWAYS TRIGGER rollover_runs_years;
 CREATE TRIGGER rollover_runs_updated_at BEFORE UPDATE ON rollover_runs
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
@@ -668,14 +682,14 @@ DECLARE
   fn text;
 BEGIN
   FOREACH fn IN ARRAY ARRAY['students_status_needs_event()', 'student_certificates_number()',
-    'app_may_commit_rollover()', 'rollover_runs_guard()', 'rollover_decisions_guard()', 'academic_years_guard()',
-    'lifecycle_records_guard_delete()']
+    'app_may_commit_rollover()', 'rollover_runs_guard()', 'rollover_runs_years()', 'rollover_decisions_guard()',
+    'academic_years_guard()', 'lifecycle_records_guard_delete()']
   LOOP
     EXECUTE format('ALTER FUNCTION %s SET search_path = pg_catalog, %I, pg_temp', fn, current_schema());
   END LOOP;
   FOREACH fn IN ARRAY ARRAY['student_lifecycle_events_stamp()', 'students_status_transition()',
     'students_status_needs_event()', 'student_certificates_number()', 'app_may_commit_rollover()',
-    'rollover_runs_guard()', 'rollover_decisions_guard()', 'academic_years_guard()',
+    'rollover_runs_guard()', 'rollover_runs_years()', 'rollover_decisions_guard()', 'academic_years_guard()',
     'lifecycle_records_append_only()', 'lifecycle_records_guard_delete()']
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);

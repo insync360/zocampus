@@ -15,6 +15,7 @@ import { loadLearningFixture } from './learning-fixture'
 import { loadExamsFixture } from './exams-fixture'
 import { loadHrFixture } from './hr-fixture'
 import { loadPayrollFixture } from './payroll-fixture'
+import { loadLifecycleFixture } from './lifecycle-fixture'
 import { loadAttendanceFixture } from './attendance-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
@@ -62,6 +63,8 @@ beforeAll(async () => {
   await loadHrFixture(db.pool, b.schoolId)
   await loadPayrollFixture(db.pool, a.schoolId)
   await loadPayrollFixture(db.pool, b.schoolId)
+  await loadLifecycleFixture(db.pool, a.schoolId)
+  await loadLifecycleFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 

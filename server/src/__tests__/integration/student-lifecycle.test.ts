@@ -56,7 +56,14 @@ async function newStudent(firstName: string, sectionId = p.sections.own): Promis
 }
 
 const count = async (table: string, where = 'true', params: unknown[] = []) =>
-  Number((await q<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE school_id = $1 AND ${where}`, [p.h.a.id, ...params]))[0]!.n)
+  Number(
+    (
+      await q<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE school_id = $1 AND ${where}`, [
+        p.h.a.id,
+        ...params,
+      ])
+    )[0]!.n,
+  )
 
 beforeAll(async () => {
   p = await createPeopleHarness()
@@ -99,7 +106,12 @@ describe('admission and section change', () => {
     expect(first.status).toBe(200)
     expect(first.body.status).toBe('active')
     expect(first.body.events.map((e) => e.kind)).toEqual(['admitted'])
-    expect(first.body.events[0]).toMatchObject({ fromStatus: null, toStatus: 'active', yearLabel: '2026-27', effectiveOn: TODAY })
+    expect(first.body.events[0]).toMatchObject({
+      fromStatus: null,
+      toStatus: 'active',
+      yearLabel: '2026-27',
+      effectiveOn: TODAY,
+    })
     expect(first.body.enrolments).toHaveLength(1)
 
     const admin = await p.as('admin')
@@ -107,7 +119,12 @@ describe('admission and section change', () => {
     expect(moved.status, JSON.stringify(moved.body)).toBe(200)
     const after = await lifecycle(id)
     expect(after.body.events.map((e) => e.kind)).toEqual(['section_changed', 'admitted'])
-    expect(after.body.events[0]).toMatchObject({ fromSection: '1-A', toSection: '2-A', fromStatus: 'active', toStatus: 'active' })
+    expect(after.body.events[0]).toMatchObject({
+      fromSection: '1-A',
+      toSection: '2-A',
+      fromStatus: 'active',
+      toStatus: 'active',
+    })
     // History kept: the old place is closed as transferred, never deleted or rewritten.
     expect(after.body.enrolments.map((e) => [e.label, e.status])).toEqual([
       ['2-A', 'active'],
@@ -119,7 +136,10 @@ describe('admission and section change', () => {
 describe('withdrawal', () => {
   it('the admin withdraws a student: status, the place closed on the last day, a dated event, the audit; nothing else touched', async () => {
     const id = students.asha!
-    const ledgerBefore = await q(`SELECT e.* FROM ledger_entries e JOIN fee_accounts a ON a.id = e.account_id WHERE a.student_id = $1 ORDER BY e.entry_no`, [id])
+    const ledgerBefore = await q(
+      `SELECT e.* FROM ledger_entries e JOIN fee_accounts a ON a.id = e.account_id WHERE a.student_id = $1 ORDER BY e.entry_no`,
+      [id],
+    )
     const r = await withdraw(id, { reasonCode: 'relocation', note: 'Family moving to Pune', effectiveOn: '2026-09-30' })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.student).toMatchObject({ id, status: 'withdrawn', enrolment: null })
@@ -149,7 +169,10 @@ describe('withdrawal', () => {
     expect(audit[0]!.after).toMatchObject({ status: 'withdrawn', lastDay: '2026-09-30', reason: 'relocation' })
     // The ledger is exactly as it was: a withdrawn student keeps their account and what they owe.
     expect(
-      await q(`SELECT e.* FROM ledger_entries e JOIN fee_accounts a ON a.id = e.account_id WHERE a.student_id = $1 ORDER BY e.entry_no`, [id]),
+      await q(
+        `SELECT e.* FROM ledger_entries e JOIN fee_accounts a ON a.id = e.account_id WHERE a.student_id = $1 ORDER BY e.entry_no`,
+        [id],
+      ),
     ).toEqual(ledgerBefore)
     // No longer on the class's list of active students.
     const admin = await p.as('admin')
@@ -191,9 +214,13 @@ describe('withdrawal', () => {
       expect(r.status, person).toBe(403)
     }
     const parent = await p.asParent()
-    expect((await parent.request('POST', `/api/v1/students/${id}/withdraw`, { reasonCode: 'other' }, key())).status).toBe(403)
+    expect(
+      (await parent.request('POST', `/api/v1/students/${id}/withdraw`, { reasonCode: 'other' }, key())).status,
+    ).toBe(403)
     const adminB = await p.as('adminB')
-    expect((await adminB.request('POST', `/api/v1/students/${id}/withdraw`, { reasonCode: 'other' }, key())).status).toBe(404)
+    expect(
+      (await adminB.request('POST', `/api/v1/students/${id}/withdraw`, { reasonCode: 'other' }, key())).status,
+    ).toBe(404)
     expect((await adminB.get(`/api/v1/students/${id}/lifecycle`)).status).toBe(404)
     expect((await lifecycle(id)).body.status).toBe('active')
   })
@@ -202,7 +229,12 @@ describe('withdrawal', () => {
 describe('transfer certificates', () => {
   it('not for a student still at the school', async () => {
     const admin = await p.as('admin')
-    const r = await admin.request('POST', `/api/v1/students/${students.bharat}/certificates`, { kind: 'transfer' }, key())
+    const r = await admin.request(
+      'POST',
+      `/api/v1/students/${students.bharat}/certificates`,
+      { kind: 'transfer' },
+      key(),
+    )
     expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ error: { details: { reason: 'still_active' } } })
   })
@@ -213,7 +245,9 @@ describe('transfer certificates', () => {
     const r = await admin.request('POST', `/api/v1/students/${students.asha}/certificates`, { kind: 'transfer' }, key())
     expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ error: { details: { reason: 'dues', duesPaise: rupees(30_000) } } })
-    expect(await q(`SELECT next_value FROM number_series WHERE school_id = $1 AND kind = 'tc'`, [p.h.a.id])).toEqual(before)
+    expect(await q(`SELECT next_value FROM number_series WHERE school_id = $1 AND kind = 'tc'`, [p.h.a.id])).toEqual(
+      before,
+    )
     expect(await count('student_certificates')).toBe(0)
   })
 
@@ -272,7 +306,10 @@ describe('transfer certificates', () => {
     const id = await newStudent('Transfer')
     const r = await withdraw(id, { reasonCode: 'transfer', certificate: { kind: 'transfer' } })
     expect(r.status, JSON.stringify(r.body)).toBe(201)
-    expect(r.body.certificate).toMatchObject({ certificateNo: 'TC/2026-27/002', data: { reason: 'Transfer to another school', duesPaise: 0 } })
+    expect(r.body.certificate).toMatchObject({
+      certificateNo: 'TC/2026-27/002',
+      data: { reason: 'Transfer to another school', duesPaise: 0 },
+    })
   })
 
   it('numbers are gapless when several are issued at once', async () => {
@@ -281,16 +318,23 @@ describe('transfer certificates', () => {
     for (const id of ids) expect((await withdraw(id, { reasonCode: 'transfer' })).status).toBe(201)
     const admin = await p.as('admin')
     const replies = await Promise.all(
-      ids.map((id) => admin.request<ApiCertificate>('POST', `/api/v1/students/${id}/certificates`, { kind: 'transfer' }, key())),
+      ids.map((id) =>
+        admin.request<ApiCertificate>('POST', `/api/v1/students/${id}/certificates`, { kind: 'transfer' }, key()),
+      ),
     )
     expect(replies.map((r) => r.status)).toEqual([201, 201, 201, 201, 201])
-    const seqs = (await q<{ seq: string }>(`SELECT seq FROM student_certificates WHERE school_id = $1 ORDER BY seq`, [p.h.a.id])).map((r) => Number(r.seq))
+    const seqs = (
+      await q<{ seq: string }>(`SELECT seq FROM student_certificates WHERE school_id = $1 ORDER BY seq`, [p.h.a.id])
+    ).map((r) => Number(r.seq))
     expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(new Set(replies.map((r) => r.body.certificateNo)).size).toBe(5)
   })
 
   it('the office, the principal and the front office read a certificate; a teacher does not; another school gets 404', async () => {
-    const [{ id }] = await q<{ id: string }>(`SELECT id FROM student_certificates WHERE school_id = $1 ORDER BY seq LIMIT 1`, [p.h.a.id])
+    const [{ id }] = await q<{ id: string }>(
+      `SELECT id FROM student_certificates WHERE school_id = $1 ORDER BY seq LIMIT 1`,
+      [p.h.a.id],
+    )
     for (const person of ['admin', 'principal', 'frontOffice'] as const) {
       const r = await (await p.as(person)).get<ApiCertificate>(`/api/v1/certificates/${id}`)
       expect(r.status, person).toBe(200)
@@ -329,28 +373,56 @@ describe('reinstatement', () => {
     ])
     // The certificate issued for the earlier leaving stays as it was issued.
     expect(history.body.certificates).toHaveLength(1)
-    expect((await q(`SELECT action FROM audit_log WHERE entity_id = $1 AND action = 'student.reinstate'`, [id]))).toHaveLength(1)
+    expect(
+      await q(`SELECT action FROM audit_log WHERE entity_id = $1 AND action = 'student.reinstate'`, [id]),
+    ).toHaveLength(1)
   })
 
   it('refuses a student who is already active, and a section of another school', async () => {
     const admin = await p.as('admin')
-    const active = await admin.request('POST', `/api/v1/students/${students.asha}/reinstate`, { sectionId: p.sections.own, note: 'Again' }, key())
+    const active = await admin.request(
+      'POST',
+      `/api/v1/students/${students.asha}/reinstate`,
+      { sectionId: p.sections.own, note: 'Again' },
+      key(),
+    )
     expect(active.status).toBe(409)
     expect(active.body).toMatchObject({ error: { code: 'transition_refused' } })
     const gone = await newStudent('Gone')
     expect((await withdraw(gone)).status).toBe(201)
-    const [{ id: sectionB }] = await q<{ id: string }>(`SELECT id FROM sections WHERE school_id = $1 LIMIT 1`, [p.h.b.id])
-    const r = await admin.request('POST', `/api/v1/students/${gone}/reinstate`, { sectionId: sectionB, note: 'Wrong school' }, key())
+    const [{ id: sectionB }] = await q<{ id: string }>(`SELECT id FROM sections WHERE school_id = $1 LIMIT 1`, [
+      p.h.b.id,
+    ])
+    const r = await admin.request(
+      'POST',
+      `/api/v1/students/${gone}/reinstate`,
+      { sectionId: sectionB, note: 'Wrong school' },
+      key(),
+    )
     expect(r.status).toBe(400)
     const teacher = await p.as('teacher')
-    expect((await teacher.request('POST', `/api/v1/students/${gone}/reinstate`, { sectionId: p.sections.own, note: 'Not mine' }, key())).status).toBe(403)
+    expect(
+      (
+        await teacher.request(
+          'POST',
+          `/api/v1/students/${gone}/reinstate`,
+          { sectionId: p.sections.own, note: 'Not mine' },
+          key(),
+        )
+      ).status,
+    ).toBe(403)
   })
 
   it('a later leaving gets its own certificate with the next number', async () => {
     const id = students.asha!
     expect((await withdraw(id, { reasonCode: 'transfer' })).status).toBe(201)
     const admin = await p.as('admin')
-    const r = await admin.request<ApiCertificate>('POST', `/api/v1/students/${id}/certificates`, { kind: 'transfer', allowDues: true }, key())
+    const r = await admin.request<ApiCertificate>(
+      'POST',
+      `/api/v1/students/${id}/certificates`,
+      { kind: 'transfer', allowDues: true },
+      key(),
+    )
     expect(r.status).toBe(201)
     expect(r.body.certificateNo).toBe('TC/2026-27/008')
     expect(r.body.data.lastClass).toBe('2-A')
@@ -371,10 +443,16 @@ describe('the student file changes status through the same transitions', () => {
     expect(illegal.body).toMatchObject({ error: { code: 'transition_refused' } })
     // Back to active needs a place in class first, as before.
     expect((await admin.request('PATCH', `/api/v1/students/${id}`, { status: 'active' }, key())).status).toBe(409)
-    expect((await admin.request('PUT', `/api/v1/students/${id}/enrolment`, { sectionId: p.sections.own }, key())).status).toBe(200)
+    expect(
+      (await admin.request('PUT', `/api/v1/students/${id}/enrolment`, { sectionId: p.sections.own }, key())).status,
+    ).toBe(200)
     const back = await admin.request<ApiStudent>('PATCH', `/api/v1/students/${id}`, { status: 'active' }, key())
     expect(back.status, JSON.stringify(back.body)).toBe(200)
-    expect((await lifecycle(id)).body.events[0]).toMatchObject({ kind: 'reinstated', fromStatus: 'withdrawn', toStatus: 'active' })
+    expect((await lifecycle(id)).body.events[0]).toMatchObject({
+      kind: 'reinstated',
+      fromStatus: 'withdrawn',
+      toStatus: 'active',
+    })
     const graduated = await admin.request<ApiStudent>('PATCH', `/api/v1/students/${id}`, { status: 'graduated' }, key())
     expect(graduated.status).toBe(200)
     const [enrolment] = await q<{ status: string }>(
@@ -396,7 +474,10 @@ describe('the database holds the state machine whoever asks', () => {
   })
 
   it('a transition the lifecycle does not have is refused at once', async () => {
-    const [{ id }] = await q<{ id: string }>(`SELECT id FROM students WHERE school_id = $1 AND status = 'withdrawn' LIMIT 1`, [p.h.a.id])
+    const [{ id }] = await q<{ id: string }>(
+      `SELECT id FROM students WHERE school_id = $1 AND status = 'withdrawn' LIMIT 1`,
+      [p.h.a.id],
+    )
     const attempt = asSchoolA(({ tx }) => tx.execute(sql`UPDATE students SET status = 'graduated' WHERE id = ${id}`))
     await expect(attempt).rejects.toSatisfy((e) => pgCodeOf(e) === 'SL001')
   })
@@ -420,8 +501,12 @@ describe('the database holds the state machine whoever asks', () => {
       )
     }
     // Not even the owner of the tables: the triggers are for every role.
-    await expect(p.h.db.pool.query(`UPDATE student_lifecycle_events SET note = 'rewritten'`)).rejects.toMatchObject({ code: '23001' })
-    await expect(p.h.db.pool.query(`DELETE FROM student_certificates WHERE school_id = $1`, [p.h.a.id])).rejects.toMatchObject({ code: '23001' })
+    await expect(p.h.db.pool.query(`UPDATE student_lifecycle_events SET note = 'rewritten'`)).rejects.toMatchObject({
+      code: '23001',
+    })
+    await expect(
+      p.h.db.pool.query(`DELETE FROM student_certificates WHERE school_id = $1`, [p.h.a.id]),
+    ).rejects.toMatchObject({ code: '23001' })
   })
 
   it('a certificate can only carry the number its own transaction took', async () => {

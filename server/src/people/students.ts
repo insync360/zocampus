@@ -138,9 +138,7 @@ export async function listStudents(scope: SchoolScope, options: StudentListOptio
 /** One student (any status), or null. */
 export async function getStudent(scope: SchoolScope, id: string): Promise<ApiStudent | null> {
   const year = await currentYear(scope)
-  const { rows } = await scope.tx.execute<StudentRow>(
-    sql`${SELECT_STUDENT} ${fromStudents(year)} WHERE s.id = ${id}`,
-  )
+  const { rows } = await scope.tx.execute<StudentRow>(sql`${SELECT_STUDENT} ${fromStudents(year)} WHERE s.id = ${id}`)
   const [student] = await toApiStudents(scope, rows)
   return student ?? null
 }

@@ -113,7 +113,8 @@ export async function preflight(
     blockers.push({
       code: 'online_payments_held',
       title: `${plural(held[0].n, 'online payment')} held for checking`,
-      detail: 'The gateway took this money but it is on no account yet. Post it to the account or dismiss it in Fees → Day-end → Online payments first.',
+      detail:
+        'The gateway took this money but it is on no account yet. Post it to the account or dismiss it in Fees → Day-end → Online payments first.',
       count: held[0].n,
       items: [],
     })

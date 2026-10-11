@@ -16,6 +16,7 @@ import { loadFeesFixture } from './fees-fixture'
 import { loadPaymentsFixture } from './payments-fixture'
 import { loadImportFixture } from './import-fixture'
 import { loadLearningFixture } from './learning-fixture'
+import { loadLifecycleFixture } from './lifecycle-fixture'
 import { loadExamsFixture } from './exams-fixture'
 import { loadHrFixture } from './hr-fixture'
 import { loadPayrollFixture } from './payroll-fixture'
@@ -82,7 +83,12 @@ const KNOWN_SCHOOL_TABLES = [
   'past_marks',
   'push_subscriptions',
   'role_permissions',
+  'rollover_decisions',
+  'rollover_fee_carries',
+  'rollover_runs',
   'route_fees',
+  'student_certificates',
+  'student_lifecycle_events',
   'school_setup_steps',
   'section_headcounts',
   'sections',
@@ -193,6 +199,8 @@ beforeAll(async () => {
   await loadHrFixture(db.pool, b.schoolId)
   await loadPayrollFixture(db.pool, a.schoolId)
   await loadPayrollFixture(db.pool, b.schoolId)
+  await loadLifecycleFixture(db.pool, a.schoolId)
+  await loadLifecycleFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 
