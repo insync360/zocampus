@@ -6,6 +6,7 @@ import './index.css'
 import '@/i18n'
 import { registerServiceWorker } from '@/lib/pwa'
 import { rememberSchoolParam } from '@/lib/api'
+import { installSupportViewHandling } from '@/lib/supportView'
 import { isDevMode } from '@/lib/dev'
 import { refreshServerSession, useSession } from '@/store'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -22,11 +23,18 @@ if (import.meta.env.PROD) registerServiceWorker()
 // Sign-in (Prompt 5): locally ?school= picks the school for this tab; then ask the API who is signed in. A demo
 // session from the dev role switcher is left alone in development.
 rememberSchoolParam()
+// Prompt 33: a support view that ended (revoked, out of time) drops its session wherever the refusal arrives.
+installSupportViewHandling()
 // Prompt 9: loaded data belongs to one person in one school; a sign-out or role switch clears it.
 clearCachesOnSessionChange()
 // Prompt 34: the academic year being looked at travels with every request (X-Academic-Year), from the first one.
 installYearHeader()
-if (!(isDevMode() && useSession.getState().source === 'mock')) void refreshServerSession()
+// Not on /support/enter: that page swaps its one-time code for the view first, then asks who is signed in.
+// Not on /status: the public status page asks the API for the status and nothing else.
+const bootPath = window.location.pathname
+if (!(isDevMode() && useSession.getState().source === 'mock') && !bootPath.startsWith('/support/enter') && bootPath !== '/status') {
+  void refreshServerSession()
+}
 // Prompt 13: attendance saved on this phone while offline is sent when the connection returns (and on every open).
 installAttendanceQueue()
 

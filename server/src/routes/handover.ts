@@ -11,7 +11,8 @@ import { auditContextOf } from '../audit/audit'
 import { signedIn } from '../auth/middleware'
 import { withSchool } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
-import { permission } from '../http/permission'
+import { principalOf } from '../auth/principal'
+import { permission, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { schoolHandoverView, signOffHandover } from '../settings/handover'
@@ -22,9 +23,10 @@ export function handoverRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/handover', permission('handover.view', { scope: 'school-only' }), async (c) => {
-    const session = signedIn(c)
     const db = c.var.deps.db
-    return c.json(await withSchool(db, session.schoolId, (scope) => schoolHandoverView(db, scope, session.activeRole)))
+    // The session's role; a support view (Prompt 33) reads it as the office does (it can sign nothing: it never writes).
+    const role = c.var.session?.activeRole ?? (await principalOf(c)).role
+    return c.json(await withSchool(db, schoolIdOf(c), (scope) => schoolHandoverView(db, scope, role)))
   })
 
   r.post(

@@ -15,6 +15,7 @@ import { TopBar } from './TopBar'
 import { SuspendedBanner } from './SuspendedBanner'
 import { TestModeBanner } from './TestModeBanner'
 import { YearBanner } from './YearBanner'
+import { NoticeBanner } from './NoticeBanner'
 import { PushPrompt } from './PushPrompt'
 import { InstallForAlerts } from './InstallForAlerts'
 
@@ -89,6 +90,7 @@ function PortalContent({ role }: { role: AppRole }) {
 export default function AppShell({ portal }: { portal: Portal }) {
   const role = useSession((s) => s.currentRole)
   const source = useSession((s) => s.source)
+  const support = useSession((s) => s.support !== null)
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
@@ -113,7 +115,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-paper2">
+    <div className="flex h-[calc(100vh-var(--support-banner-h,0px))] flex-col bg-paper2">
       <a
         href="#main"
         className="sr-only z-50 rounded-control bg-paper px-3 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -124,8 +126,11 @@ export default function AppShell({ portal }: { portal: Portal }) {
       <YearBanner />
       <SuspendedBanner />
       <TestModeBanner />
-      <PushPrompt />
-      {role === 'parent' && source === 'server' && <InstallForAlerts />}
+      {/* Prompt 33: incidents and planned maintenance for this school, from the platform owner. */}
+      <NoticeBanner />
+      {/* A support view (Prompt 33) is nobody at the school: no push, no install prompt. */}
+      {!support && <PushPrompt />}
+      {!support && role === 'parent' && source === 'server' && <InstallForAlerts />}
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

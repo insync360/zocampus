@@ -16,12 +16,18 @@ import {
   can,
   canSeeField,
   isAction,
+  supportPrincipal,
   type Action,
   type FieldKey,
   type PermissionRecord,
   type Principal,
 } from '@shared/permissions'
-import { principalOf } from '../auth/principal'
+import { SUPPORT_EXIT_PATH } from '../auth/middleware'
+import { principalOf, supportIdentity } from '../auth/principal'
+import { recordSupportRequest } from '../support/audit'
+import type { SupportContext } from '../support/context'
+import { maskForSupport } from '../support/mask'
+import { SUPPORT_PUBLIC, supportReadable } from '../support/readable'
 import { withSchool, type SchoolActor, type SchoolScope } from '../db/school-scope'
 import { AppError, toErrorResponse } from '../lib/errors'
 import type { AppEnv } from './types'
@@ -49,10 +55,22 @@ export function permission(access: RouteAccess, options: PermissionOptions = {})
   }
   const handler: MiddlewareHandler<AppEnv> = async (c, next) => {
     let scoped = false
+    // A support view (Prompt 33) is judged here, on its own terms, before anything else: it is never a school
+    // session, so none of the checks below is asked to tell the two apart.
+    const support = c.var.support
+    if (support) {
+      await supportGate(c, support, access)
+      await next()
+      await maskSupportResponse(c)
+      return
+    }
     if (access === 'platform') {
       if (!c.var.platformUserId) throw new AppError('unauthorized', 'Sign in to the platform console.')
     } else if (access !== 'public') {
-      if (!c.var.session) throw new AppError('unauthorized', 'Sign in to continue.')
+      if (!c.var.session) {
+        if (c.var.supportEnded) throw supportEnded()
+        throw new AppError('unauthorized', 'Sign in to continue.')
+      }
       if (access !== 'signed_in') {
         const principal = await authorize(c, access)
         if (principal.scope !== 'school') {
@@ -79,6 +97,65 @@ export function permission(access: RouteAccess, options: PermissionOptions = {})
     }
   }
   return Object.assign(handler, { [DECLARED]: access }) as Declared
+}
+
+const supportEnded = () =>
+  new AppError('support_ended', 'This support access has ended: it was revoked, or its time ran out.')
+
+/**
+ * The gate for a support view: deny by default.
+ *   - Only reads. (supportViewGuard already refused every write before any route; this refuses them again.)
+ *   - Only a route on the allowlist (src/support/readable.ts), whose own permission is a view action a support view
+ *     holds (can() answers a support principal from SUPPORT_VIEW_ACTIONS alone) or plain sign-in. Routes that are
+ *     public for everyone stay public; nothing under /api/platform is ever a support view's.
+ *   - The request is written to the school's audit log BEFORE the handler runs; if that fails, so does the request.
+ * The one exception is sign-in's own: leaving the view.
+ */
+async function supportGate(c: Context<AppEnv>, view: SupportContext, access: RouteAccess): Promise<void> {
+  const method = c.req.method
+  const route = c.req.routePath
+  if (access === 'platform') throw new AppError('unauthorized', 'Sign in to the platform console.')
+  if (method === 'POST' && c.req.path === SUPPORT_EXIT_PATH) return
+  if (method !== 'GET' && method !== 'HEAD') {
+    await recordSupportRequest(c, view, 'support.write_refused', route)
+    throw new AppError('support_read_only', 'This is a support view: it is read-only, so nothing can be changed.')
+  }
+  // Public routes are public for everyone, but a support view calls only the ones named here: a public GET added
+  // later under /api/v1 is closed to it until it is listed (and nothing public reads school data).
+  if (access === 'public') {
+    if (SUPPORT_PUBLIC.has(`${method} ${route}`)) return
+    await recordSupportRequest(c, view, 'support.view_refused', route)
+    throw new AppError('support_not_allowed', "This page isn't part of the support view.")
+  }
+  const allowed =
+    supportReadable(method, route) && (access === 'signed_in' || can(supportPrincipal(supportIdentity(view)), access))
+  if (!allowed) {
+    await recordSupportRequest(c, view, 'support.view_refused', route)
+    throw new AppError('support_not_allowed', "This page isn't part of the support view.")
+  }
+  await recordSupportRequest(c, view, 'support.view', route)
+}
+
+/**
+ * Whatever a route answered a support view with passes through the mask (src/support/mask.ts): secrets removed,
+ * identity and bank numbers hidden, phones and emails cut down. A JSON answer that can't be read back is not sent.
+ */
+async function maskSupportResponse(c: Context<AppEnv>): Promise<void> {
+  const res = c.res
+  // /me is the view's own description (who is looking, why, until when), built from the grant alone.
+  if (c.req.routePath === '/api/v1/me') return
+  if (!res.body || !(res.headers.get('content-type') ?? '').includes('application/json')) return
+  let masked: string
+  try {
+    masked = JSON.stringify(maskForSupport(JSON.parse(await res.text())))
+  } catch (error) {
+    c.var.log.error({ err: error }, 'a support view response could not be masked: refused')
+    throw new AppError('service_unavailable', 'Support access is unavailable right now. Please try again later.')
+  }
+  const headers = new Headers(res.headers)
+  headers.delete('content-length')
+  c.res = undefined
+  c.res = new Response(masked, { status: res.status, headers })
 }
 
 /** The declaration on a route handler, if it is one (for the route table test). */
@@ -118,6 +195,13 @@ export async function authorizeList(c: Context<AppEnv>, action: Action): Promise
   }
 }
 
+/** The school a request reads: the session's, or a support view's grant's. Never from the request itself. */
+export function schoolIdOf(c: Context<AppEnv>): string {
+  const schoolId = c.var.support?.schoolId ?? c.var.session?.schoolId
+  if (!schoolId) throw new AppError('unauthorized', 'Sign in to continue.')
+  return schoolId
+}
+
 /**
  * withSchool for a request: the session's school, and for a role limited to its own records, a check at the end of
  * the transaction that the route did its scope check. Without it the callback's writes roll back (500), so a write
@@ -128,6 +212,9 @@ export function withSchoolFor<T>(
   fn: (scope: SchoolScope) => Promise<T>,
   actor?: SchoolActor,
 ): Promise<T> {
+  // A support view reads its grant's school, in a transaction the database keeps read-only (withSchool marks it).
+  const support = c.var.support
+  if (support) return withSchool(c.var.deps.db, support.schoolId, fn)
   const session = c.var.session
   if (!session) return Promise.reject(new AppError('unauthorized', 'Sign in to continue.'))
   return withSchool(

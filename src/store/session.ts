@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { MeResponse, SchoolRole } from '@shared/auth'
 import type { MyPermissions } from '@shared/permissions'
+import type { SupportViewInfo } from '@shared/support'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { MODULE_KEYS, type AccentRole, type ModuleKey } from '@/lib/design'
 import { sections, subjects } from '@/mock/data/school'
@@ -142,6 +143,11 @@ interface SessionState {
    * on every load and never persisted, so a stale skew can't outlive the load that measured it.
    */
   serverSkewMs: number
+  /**
+   * Set only in a support view (Prompt 33): a platform team member is looking at this school read-only. The screens
+   * are the office's (role admin); the banner on every page reads this. Never set for a person of the school.
+   */
+  support: SupportViewInfo | null
   currentRole: AppRole | null
   currentUser: CurrentUser | null
   /** Parents: which child the screens show. */
@@ -184,6 +190,7 @@ export const useSession = create<SessionState>()(
       school: null,
       permissions: null,
       serverSkewMs: 0,
+      support: null,
       currentRole: null,
       currentUser: null,
       selectedChildId: null,
@@ -204,6 +211,7 @@ export const useSession = create<SessionState>()(
           school: null,
           permissions: null,
           viewYear: null,
+          support: null,
           currentRole: role,
           currentUser: profile.user,
           selectedChildId: firstChild,
@@ -225,6 +233,7 @@ export const useSession = create<SessionState>()(
           permissions: me.permissions ?? null,
           serverSkewMs: clockSkewFrom(me.now),
           viewYear: sameSession ? get().viewYear : null,
+          support: me.support ?? null,
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
           // Keep the child the parent was looking at across a reload.
@@ -233,7 +242,7 @@ export const useSession = create<SessionState>()(
         })
       },
       signOut: () =>
-        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, currentRole: null, currentUser: null, selectedChildId: null, viewYear: null }),
+        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, support: null, currentRole: null, currentUser: null, selectedChildId: null, viewYear: null }),
       selectChild: (studentId) => set({ selectedChildId: studentId }),
       setModuleActive: (module, active) => set((s) => ({ activeModules: { ...s.activeModules, [module]: active } })),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
@@ -245,12 +254,15 @@ export const useSession = create<SessionState>()(
     {
       name: 'school-os-session',
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ source, serverRole, serverRoles, school, permissions, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear, viewYear }) => ({
+      // `support` is persisted with the rest so a reload inside a support view keeps its banner from the first paint;
+      // /api/v1/me replaces it on every load, and a view that ended signs this session out (serverSession.ts).
+      partialize: ({ source, serverRole, serverRoles, school, permissions, support, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear, viewYear }) => ({
         source,
         serverRole,
         serverRoles,
         school,
         permissions,
+        support,
         currentRole,
         currentUser,
         selectedChildId,

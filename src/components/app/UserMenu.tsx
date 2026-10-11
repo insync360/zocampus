@@ -1,9 +1,10 @@
-import { useNavigate } from 'react-router-dom'
-import { ChevronDown, Download, Languages, LogOut, Repeat } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ChevronDown, Download, Languages, LifeBuoy, LogOut, Repeat } from 'lucide-react'
 import { isDevMode } from '@/lib/dev'
 import { isStandalone, promptInstall, useCanInstall } from '@/lib/pwa'
 import { getChildrenOf, sectionLabel } from '@/mock'
 import type { SchoolRole } from '@shared/auth'
+import { helpPath } from '@shared/support'
 import { authApi } from '@/lib/authApi'
 import { homeForCurrentRole, refreshServerSession, signOutEverywhere, useSession } from '@/store'
 import { isConsoleRole, LANGUAGE_NAME, LANGUAGES, translate, useT, type Lang } from '@/i18n'
@@ -36,6 +37,7 @@ export function UserMenu() {
   const serverRoles = useSession((s) => s.serverRoles)
   const canInstall = useCanInstall()
   const navigate = useNavigate()
+  const location = useLocation()
   if (!user || !role) return null
 
   const console = isConsoleRole(role)
@@ -126,6 +128,13 @@ export function UserMenu() {
             <Repeat />
             {t('switchRole')}
             <span className="ml-auto text-[10px] font-bold tracking-wide text-ink3 uppercase">{t('dev')}</span>
+          </DropdownMenuItem>
+        )}
+        {/* Prompt 33: tickets with the School OS team, for everyone on the staff (parents ask the school). */}
+        {role !== 'parent' && (
+          <DropdownMenuItem onSelect={() => navigate(helpPath(role), { state: { from: location.pathname } })}>
+            <LifeBuoy />
+            {t('help')}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem

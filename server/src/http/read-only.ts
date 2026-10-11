@@ -17,7 +17,8 @@ import type { AppEnv } from './types'
 /**
  * Writes a suspended school still allows: signing in and out, and the steps of signing in (codes, the authenticator,
  * a password reset, an invite's preview, switching role). They change sessions and credentials, not school data, and
- * without them nobody could see the school read-only. suspended.test.ts pins this list.
+ * without them nobody could see the school read-only. Entering and leaving a support view, and ending or declining a
+ * support access, are the same kind (Prompt 33). suspended.test.ts pins this list.
  */
 export const SUSPENDED_ALLOWED_WRITES: ReadonlySet<string> = new Set([
   'POST /api/v1/auth/otp/request',
@@ -31,6 +32,13 @@ export const SUSPENDED_ALLOWED_WRITES: ReadonlySet<string> = new Set([
   'POST /api/v1/auth/invites/preview',
   'POST /api/v1/auth/switch-role',
   'POST /api/v1/auth/sign-out',
+  // Prompt 33: a support view starts and ends like a session (the owner's break-glass may be the only way to see a
+  // suspended school's problem), and the school can always end an access or turn a request down. Granting one is a
+  // decision like any other and stays refused.
+  'POST /api/v1/auth/support/enter',
+  'POST /api/v1/auth/support/exit',
+  'POST /api/v1/support/access/revoke',
+  'POST /api/v1/support/access/decline',
 ])
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])

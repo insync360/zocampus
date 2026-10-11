@@ -16,7 +16,12 @@ import BillingPage from '@/pages/platform/billing/BillingPage'
 import DraftPage from '@/pages/platform/billing/DraftPage'
 import InvoicePage from '@/pages/platform/billing/InvoicePage'
 import { PrintCreditNote, PrintInvoice } from '@/pages/platform/billing/PrintBilling'
-import { ComingSoon } from '@/pages/platform/platformUi'
+// Prompt 33: support access, tickets and status in the console; a support view's way in and out; its banner.
+import HelpPage from '@/pages/help/HelpPage'
+import PlatformSupport from '@/pages/platform/support/PlatformSupport'
+import SupportEnter, { SupportEnded } from '@/pages/support/SupportEnter'
+import StatusPage from '@/pages/status/StatusPage'
+import { SupportViewBanner } from '@/components/shell/SupportViewBanner'
 import { isDevMode } from '@/lib/dev'
 import { homeForCurrentRole, useSession } from '@/store'
 // The styleguide loads only on its own route: its sample stories must never run for a real school's session.
@@ -126,6 +131,8 @@ const SCREENS: Record<string, ReactElement> = {
 const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement }[]>> = {
   staff: [
     { path: 'attendance/mark/:sectionId', element: <MarkAttendance /> },
+    // Prompt 33: Help & support (tickets with the School OS team), reached from the user menu.
+    { path: 'help', element: <HelpPage /> },
     // #region track-staff extra routes
     { path: 'students/:id', element: <TeacherStudents /> },
     // #endregion track-staff extra routes
@@ -146,6 +153,8 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     // #endregion track-ops extra routes
     // Prompt 34: the year rollover wizard, reached from Settings → Data.
     { path: 'rollover', element: <AdminRollover /> },
+    // Prompt 33: Help & support.
+    { path: 'help', element: <HelpPage /> },
   ],
 }
 
@@ -176,6 +185,16 @@ function Entry() {
 
 export default function App() {
   return (
+    <>
+      {/* Prompt 33: on every page of a support view, whatever the route (portals, print pages, anything else). */}
+      <SupportViewBanner />
+      <AppRoutes />
+    </>
+  )
+}
+
+function AppRoutes() {
+  return (
     <Routes>
       <Route path="/" element={<Entry />} />
       <Route path="/switch" element={<RoleSwitcher />} />
@@ -198,10 +217,15 @@ export default function App() {
         <Route path="billing" element={<BillingPage />} />
         <Route path="billing/invoices/:id" element={<InvoicePage />} />
         <Route path="billing/drafts/:schoolId/:month" element={<DraftPage />} />
-        <Route path="support" element={<ComingSoon title="Support" prompt="Prompt 33" />} />
+        <Route path="support" element={<PlatformSupport />} />
         <Route path="audit" element={<PlatformAudit />} />
         <Route path="*" element={<Navigate to="/platform/schools" replace />} />
       </Route>
+      {/* A support view (Prompt 33): the console's one-time link lands here, at the school's address; and where it ends. */}
+      <Route path="/support/enter" element={<SupportEnter />} />
+      <Route path="/support/ended" element={<SupportEnded />} />
+      {/* Prompt 33: the public status page. No sign-in; it reads GET /api/status and nothing else. */}
+      <Route path="/status" element={<StatusPage />} />
       <Route path="/parent" element={<AppShell portal="parent" />}>
         {portalRoutes('parent')}
       </Route>

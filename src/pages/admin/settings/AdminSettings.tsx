@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Database, History, Languages, LayoutGrid, Plug, School, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { Database, History, Languages, LayoutGrid, LifeBuoy, Plug, School, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDataStore, useLiveData } from '@/store'
 import { PageHeader, useTabParam } from '@/components/app'
@@ -11,6 +11,7 @@ import { IntegrationsSection } from './IntegrationsSection'
 import { TemplatesSection } from './TemplatesSection'
 import { AuditSection } from './AuditSection'
 import { DataSection } from './DataSection'
+import { SupportAccessSection } from './SupportAccessSection'
 import type { SectionProps } from './shared'
 
 const SECTIONS: { id: string; label: string; icon: LucideIcon; body: (props: SectionProps) => ReactElement }[] = [
@@ -21,6 +22,8 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon; body: (props: Sec
   { id: 'integrations', label: 'Integrations', icon: Plug, body: IntegrationsSection },
   { id: 'templates', label: 'Templates & languages', icon: Languages, body: TemplatesSection },
   { id: 'audit', label: 'Audit log', icon: History, body: AuditSection },
+  // Prompt 33: who from School OS support may view the school, and when they did.
+  { id: 'support', label: 'Support access', icon: LifeBuoy, body: SupportAccessSection },
   { id: 'data', label: 'Data', icon: Database, body: DataSection },
 ]
 

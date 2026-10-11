@@ -333,7 +333,9 @@ describe('suspended schools are read-only in the database too', { timeout: 30_00
          CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE']) AS w(command)
         WHERE n.nspname = $1 AND c.relkind = 'r' AND c.relrowsecurity
           -- message_log (0011) is a log like audit_log: a suspended school's sign-in codes are still recorded.
-          AND c.relname NOT IN ('audit_log', 'platform_audit', 'message_log')
+          -- support_grants and support_sessions (0031): a suspended school can still end or decline a support access,
+          -- and a support view can still be entered and left there (granting is refused by the API: suspended.test.ts).
+          AND c.relname NOT IN ('audit_log', 'platform_audit', 'message_log', 'support_grants', 'support_sessions')
           -- Column-level grants count too (0005 grants UPDATE (allowed) only on the permission tables).
           AND (has_table_privilege('app_user', c.oid, w.command)
                OR (w.command <> 'DELETE' AND has_any_column_privilege('app_user', c.oid, w.command)))

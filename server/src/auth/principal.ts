@@ -7,13 +7,17 @@ import type { Context } from 'hono'
 import { and, eq, sql } from 'drizzle-orm'
 import { DEFAULT_SCOPE } from '@shared/auth'
 import {
+  can,
   FIXED_ACTIONS,
   isMatrixRole,
   moduleLevelsOf,
+  supportPrincipal,
   type FixedAction,
   type MyPermissions,
   type Principal,
+  type SupportPrincipal,
 } from '@shared/permissions'
+import type { SupportContext } from '../support/context'
 import { academicYears, guardians, sections, staff, studentGuardians, students } from '../db/core-schema'
 import { userRoles } from '../db/auth-schema'
 import { withSchool } from '../db/school-scope'
@@ -26,6 +30,14 @@ import { findUserById } from './users'
 export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
   const cached = c.var.principal
   if (cached) return cached
+  // A support view: nobody at the school. Its principal is built from the grant alone (view-only; can() answers it
+  // from SUPPORT_VIEW_ACTIONS), never from user_roles or the school's permission table.
+  const support = c.var.support
+  if (support) {
+    const viewer = supportPrincipal(supportIdentity(support))
+    c.set('principal', viewer)
+    return viewer
+  }
   const session = c.var.session
   if (!session) throw new AppError('unauthorized', 'Sign in to continue.')
   const { db } = c.var.deps
@@ -88,14 +100,20 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
   return principal
 }
 
+export function supportIdentity(view: SupportContext): SupportPrincipal {
+  return { grantId: view.grantId, platformUserId: view.platformUserId, name: view.name }
+}
+
 /** What /me tells the app about the person's own permissions (for hiding controls). */
 export function myPermissions(p: Principal): MyPermissions {
   return {
     scope: p.scope,
     modules: p.modules,
     fields: p.fields,
+    // A support view holds only what can() gives it: the read-only settings, never a fixed action of the role its
+    // screens are drawn as.
     actions: (Object.keys(FIXED_ACTIONS) as FixedAction[]).filter((a) =>
-      (FIXED_ACTIONS[a] as readonly string[]).includes(p.role),
+      p.support ? can(p, a) : (FIXED_ACTIONS[a] as readonly string[]).includes(p.role),
     ),
   }
 }

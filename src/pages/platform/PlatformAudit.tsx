@@ -16,6 +16,7 @@ const ACTIONS = [
   { value: 'platform.*', label: 'Team accounts and enrolment links' },
   { value: 'usage.*', label: 'Usage and cost' },
   { value: 'billing.*', label: 'Billing and invoices' },
+  { value: 'support.*', label: 'Support access' },
 ]
 
 const ACTION_LABEL: Record<string, string> = {
@@ -42,6 +43,12 @@ const ACTION_LABEL: Record<string, string> = {
   'billing.payment_reversed': 'Payment reversed',
   'billing.invoice_sent': 'Invoice sent',
   'billing.reminder_sent': 'Reminder sent',
+  // Prompt 33: support access. What was viewed is in the school's own audit log.
+  'support.access_requested': 'Support access requested',
+  'support.break_glass': 'Support access opened without consent',
+  'support.request_withdrawn': 'Support request withdrawn',
+  'support.access_ended': 'Support access ended',
+  'support.view_opened': 'Support view opened',
 }
 
 /** "state: draft → setup" for a before/after pair. */

@@ -116,11 +116,19 @@ export interface IdempotentOptions {
   requireUser?: boolean
   /** How long a claim with no response counts as still running before a retry may take it over. */
   inProgressTimeoutMs?: number
+  /**
+   * false: the key still makes the write run once, but its response body is never kept (idempotency_keys is readable
+   * by every connection of the app, so a body that must not be seen outside its realm is not put there: a platform
+   * ticket's internal notes, Prompt 33). A replay then gets 409 idempotency_already_processed and the client reads
+   * the record again.
+   */
+  storeBody?: boolean
 }
 
 export function idempotent({
   requireUser = true,
   inProgressTimeoutMs = IN_PROGRESS_TIMEOUT_MS,
+  storeBody = true,
 }: IdempotentOptions = {}): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const method = c.req.method
@@ -180,6 +188,12 @@ export function idempotent({
           'A request with this Idempotency-Key was already processed. Sign in to see its result.',
         )
       }
+      if (!storeBody) {
+        throw new AppError(
+          'idempotency_already_processed',
+          'A request with this Idempotency-Key was already processed. Load the record again to see its result.',
+        )
+      }
       const { status, body, contentType } = existing.response
       // The stored answer is this same person's (the scope is per person), produced by a run that did its scope
       // check: replaying it shows them nothing new. Without this, the permission gate would refuse every replay for a
@@ -192,6 +206,7 @@ export function idempotent({
     }
 
     c.set('idempotencyClaim', claim)
+    c.set('idempotencyKeepsBody', storeBody)
     // complete() and release() below act only on a claim still in progress, so after completeIdempotentIn() committed
     // they do nothing.
     let succeeded = false
@@ -202,7 +217,7 @@ export function idempotent({
       if (succeeded) {
         try {
           const stored = await storedFrom(c)
-          await stores.idempotency.complete(claim, stored)
+          await stores.idempotency.complete(claim, storeBody ? stored : { ...stored, body: '' })
         } catch (error) {
           // The write went through but its response wasn't stored: the claim stays in_progress, so retries get 409
           // until it is treated as abandoned (IN_PROGRESS_TIMEOUT_MS), after which a retry would run again.
@@ -264,7 +279,8 @@ export async function completeIdempotentIn(
   if (!claim) throw new Error('completeIdempotentIn() called on a route without idempotent()')
   await c.var.deps.stores.idempotency.completeIn(tx, claim, {
     status,
-    body: JSON.stringify(body),
+    // A route that keeps no body (idempotent({ storeBody: false })) keeps none here either.
+    body: c.var.idempotencyKeepsBody === false ? '' : JSON.stringify(body),
     contentType: 'application/json',
   })
 }

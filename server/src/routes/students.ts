@@ -18,12 +18,19 @@ import { can, canSeeField, type Action, type FieldKey, type Principal } from '@s
 import type { ApiStudent } from '@shared/people'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
-import { signedIn } from '../auth/middleware'
 import { findUserById } from '../auth/users'
 import { lifecycleActor, type LifecycleActor } from '../lifecycle/events'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
-import { authorize, authorizeList, hideFields, permission, withSchoolFor, type ListScope } from '../http/permission'
+import {
+  authorize,
+  authorizeList,
+  hideFields,
+  permission,
+  schoolIdOf,
+  withSchoolFor,
+  type ListScope,
+} from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -71,9 +78,12 @@ export async function lifecycleActorFor(c: Context<AppEnv>): Promise<(scope: Sch
   return (scope) => lifecycleActor(scope, ctx.actorId, accountName)
 }
 
-/** A read in the session's school (no write, so no scope-commit check needed beyond the gate's). */
+/**
+ * A read in the session's school (no write, so no scope-commit check needed beyond the gate's), or, for a support
+ * view (Prompt 33), in its grant's school: read-only in the database, and only on routes its allowlist names.
+ */
 export function readSchool<T>(c: Context<AppEnv>, fn: (scope: SchoolScope) => Promise<T>): Promise<T> {
-  return withSchool(c.var.deps.db, signedIn(c).schoolId, fn)
+  return withSchool(c.var.deps.db, schoolIdOf(c), fn)
 }
 
 /** The links' relation for the audit diff, when they agree (one child, or siblings linked the same way). */

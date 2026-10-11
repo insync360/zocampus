@@ -11,6 +11,9 @@ import { clearCookie, readCookie, writeCookie } from './cookies'
 import { newToken, sameHash } from './crypto'
 import { schoolOfRequest, SIGN_IN_STATES, viewerHost } from './school-context'
 import { createSession, findSession, revokeSession, touchSession, type Device, type SessionRow } from './sessions'
+import { supportScope } from '../support/context'
+import { recordSupportRequest } from '../support/audit'
+import { clearSupportCookie, findSupportView, readSupportCookie, supportViewAtOwnSchool } from './support-session'
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const CSRF_COOKIE_MS = 365 * 24 * 3600 * 1000
@@ -39,7 +42,9 @@ export function csrfProtection(): MiddlewareHandler<AppEnv> {
       if (origin && !originMatcher(c.var.deps.config.appOrigins)(origin) && !ownOrigin(c, origin)) {
         throw new AppError('csrf_failed', 'This request came from another site and was refused.')
       }
-      const hasSession = Boolean(readCookie(c, auth, 'session') || readCookie(c, auth, 'platform'))
+      const hasSession = Boolean(
+        readCookie(c, auth, 'session') || readCookie(c, auth, 'platform') || readCookie(c, auth, 'support'),
+      )
       if (hasSession || /\/auth\//.test(c.req.path)) {
         const header = c.req.header('x-csrf-token')
         if (!cookie || !header || !sameHash(cookie, header)) {
@@ -70,6 +75,24 @@ function ownOrigin(c: Context<AppEnv>, origin: string): boolean {
 export function authenticate(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const { db, clock, config } = c.var.deps
+    // A support view (Prompt 33) comes first and stands alone: while its cookie is live, this request is the platform
+    // team member looking at the grant's school, read-only. No school session is bound beside it (c.var.session,
+    // userId and schoolId stay unset), so nothing written for a person of the school can run by mistake; the rest of
+    // the request runs inside supportScope, which pins every school transaction to the grant's school and marks it
+    // read-only (src/support/context.ts). Redeeming a new code starts afresh, whatever cookie is there.
+    const supportCookie = c.req.path === SUPPORT_ENTER_PATH ? undefined : readSupportCookie(c)
+    if (supportCookie) {
+      const view = await findSupportView(c.var.deps, supportCookie, clock.now())
+      if (view && (await supportViewAtOwnSchool(c, view))) {
+        c.set('support', view)
+        c.set('log', c.var.log.child({ school_id: view.schoolId, support_grant_id: view.grantId }))
+        return supportScope.run(view, next)
+      }
+      // Revoked, out of time, ended, or not this school's: the cookie is dropped, and the app is told why its next
+      // call is refused (permission() answers 401 support_ended instead of a bare "sign in").
+      clearSupportCookie(c)
+      c.set('supportEnded', true)
+    }
     const token = readCookie(c, config.auth, 'session')
     if (token) {
       const now = clock.now()
@@ -121,6 +144,30 @@ function bindSession(c: Context<AppEnv>, row: SessionRow) {
   c.set('userId', row.userId)
   c.set('schoolId', row.schoolId)
   c.set('log', c.var.log.child({ school_id: row.schoolId, user_id: row.userId }))
+}
+
+/** POST /api/v1/auth/support/enter: the one route that is never read as an existing support view. */
+export const SUPPORT_ENTER_PATH = '/api/v1/auth/support/enter'
+/** Leaving a support view is the only thing one may POST. */
+export const SUPPORT_EXIT_PATH = '/api/v1/auth/support/exit'
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/**
+ * A support view is read-only, before any route runs: every POST, PUT, PATCH and DELETE is refused with 403
+ * support_read_only (and recorded in the school's audit log), except leaving the view. Installed on every /api/v1
+ * route right after sign-in (app.ts), so no route, and no middleware of a route, sees such a write. The route gate
+ * (permission()) and the database (migration 0031) refuse the same writes again.
+ */
+export function supportViewGuard(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const view = c.var.support
+    if (view && !READS.has(c.req.method) && c.req.path !== SUPPORT_EXIT_PATH) {
+      await recordSupportRequest(c, view, 'support.write_refused')
+      throw new AppError('support_read_only', 'This is a support view: it is read-only, so nothing can be changed.')
+    }
+    await next()
+  }
 }
 
 /** 401 unless a fully signed-in school session is present. */
