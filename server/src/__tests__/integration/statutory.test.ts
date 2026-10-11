@@ -9,7 +9,7 @@
 // T-002 (the other teacher, TGT ₹30,000), N-001 (admin, Support on ₹12,000: full pay ₹19,600, under ESI). The
 // accountant has no staff record. Monday to Saturday, no holidays. The clock starts on Monday 28 September 2026.
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ApiCompliance } from '@shared/dashboards'
 import type { ApiPayrollRow, ApiPayrollRun, ApiPayrollRunDetail, ApiSalarySetup } from '@shared/payroll'
 import {
@@ -29,6 +29,10 @@ import { Browser } from './auth-harness'
 import { createPeopleHarness, PASSWORD, type PeopleHarness, type Person } from './people-harness'
 
 let p: PeopleHarness
+
+// Several of these tests are a whole month's work (sign in again after the clock moves, calculate, lock, download):
+// on a machine running other suites against the same Postgres they pass the default 5 s without being wrong.
+vi.setConfig({ testTimeout: 30_000 })
 
 const rs = (rupees: number) => rupees * 100
 const PAYROLL = '/api/v1/payroll'

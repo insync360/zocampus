@@ -2488,7 +2488,8 @@ identifier formats, every file's layout as pure functions, the ECR format check)
   inside `app.payroll_purge`: `payslip_statutory` first, `staff_tds_entries` and `staff_statutory_ids` after the bank
   accounts; the school's own rules and registrations stay, like its salary templates). `payslip_statutory` goes with
   its payslip (`ON DELETE CASCADE`), so the previous release, which knows nothing of the table, can still recalculate
-  or discard an open run.
+  or discard an open run. The five school tables are hidden from a support view (0031's RESTRICTIVE policy, added
+  here table by table), and nothing under `/payroll` is on the support-readable allowlist.
 - **Seed:** the demo school's TAN and PT registration (made up), its own EPF rule with the pension share, made-up PANs
   and UANs for everyone except Joseph Mathew (no PAN) and Neha Joshi (no UAN), and July and August's statutory records
   (a seed payslip that disagrees with the dated rule stops the seed). September still locks at the same total: the
