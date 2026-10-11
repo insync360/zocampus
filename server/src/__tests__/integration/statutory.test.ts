@@ -923,12 +923,38 @@ describe('later months', () => {
 
   it('what was settled is settled once: November adds nothing more for September, and takes November’s 10%', async () => {
     moveClock('2026-11-28T10:00:00+05:30')
+    // A travel claim of the teacher's, repaid with November's salary: on the payslip, and not salary.
+    const made = await (
+      await as('teacher')
+    ).post<{ id: string }>(
+      '/api/v1/hr/claims',
+      { type: 'travel', amountPaise: rs(480), expenseDate: '2026-11-20', description: 'Auto fare to the olympiad' },
+      key(),
+    )
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    for (const [who, path, body] of [
+      ['principal', 'decision', { decision: 'approved' }],
+      ['accountant', 'payout', { method: 'payroll', payrollMonth: '2026-11' }],
+    ] as const) {
+      const r = await (await as(who)).post(`/api/v1/hr/claims/${made.body.id}/${path}`, body, key())
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+    }
     const november = await calculate('2026-11')
+    expect(rowOf(november, 'teacher')).toMatchObject({ reimbursementsPaise: rs(480), grossPaise: rs(80_080) })
     expect(rowOf(november, 'admin').deductions.map((l) => l.label)).toEqual(['Provident fund', 'ESI'])
     expect(rowOf(november, 'teacher').pfPaise).toBe(rs(1_500))
     expect(rowOf(november, 'admin').pfPaise).toBe(rs(1_200))
-    await lock(november)
+    const locked = await lock(november)
     expect((await month('2026-11')).arrears).toEqual([])
+    // "Amount paid" on the TDS files is salary: the ₹480 reimbursement is left out (₹79,600, not ₹80,080).
+    const tds = await file('accountant', { kind: 'tds', runId: locked.run.id! })
+    expect(tds.text).toContain(',November 2026,30/11/2026,79600.00,2000.00\r\n')
+    const q3 = await file('accountant', { kind: 'form24q', fy: '2026-27', quarter: 3 })
+    expect(q3.text).toContain(',November 2026,30/11/2026,79600.00,2000.00\r\n')
+    const teacher16 = (await get<ApiForm16>('accountant', '/statutory/form16')).body.rows.find(
+      (r) => r.staff.id === p.staffIds.teacher,
+    )!
+    expect(teacher16).toMatchObject({ months: 3, grossPaise: rs(79_600 * 3), tdsPaise: rs(2_500 + 2_000 + 2_000) })
     expect((await get<ApiForm16>('accountant', '/statutory/form16')).body.monthsCovered).toEqual([
       '2026-09',
       '2026-10',
@@ -1009,7 +1035,25 @@ describe('school B', () => {
     ).toBe(200)
     // The school moves to a state with no slabs on School OS: a structure that carries professional tax can't be
     // locked with none taken. The school enters its slabs, or says professional tax does not apply.
+    // Its own Karnataka slabs, entered while it was in Karnataka, are not Goa's: they are not applied either.
+    const own = await put<ApiStatutoryRules>('adminB', '/statutory/rules/pt', {
+      effectiveMonth: '2026-04',
+      rule: {
+        enabled: true,
+        slabs: [
+          { fromPaise: 0, amountPaise: 0 },
+          { fromPaise: rs(25_000), amountPaise: rs(200) },
+        ],
+        dueDay: 20,
+      },
+    })
+    expect(own.status, JSON.stringify(own.body)).toBe(200)
+    expect(own.body.origins.pt).toEqual({ origin: 'school', effectiveMonth: '2026-04' })
     await q(`UPDATE schools SET state = 'Goa' WHERE id = $1`, [p.h.b.id])
+    expect((await get<ApiStatutoryRules>('adminB', '/statutory/rules')).body).toMatchObject({
+      state: 'Goa',
+      inForce: { pt: null },
+    })
     const noSlab = await calculate('2026-09', 'adminB')
     expect(noSlab.rows[0]).toMatchObject({ ptPaise: 0, pfPaise: rs(1_800) })
     expect(noSlab.rows[0]!.exceptions.map((x) => x.code)).toContain('statutory_rule_missing')

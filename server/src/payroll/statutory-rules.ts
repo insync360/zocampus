@@ -91,7 +91,13 @@ export async function ruleVersions(scope: SchoolScope): Promise<{ state: string 
       on: r.at === null ? null : istDateOf(new Date(r.at)),
     }
   })
-  return { state, versions }
+  // Professional tax is the state's: slabs the school entered for another state (its profile's state has changed
+  // since) are not this state's rule. They stay on record and are not applied; a structure that carries professional
+  // tax then has no rule, and the run can't be locked until the school enters this state's slabs.
+  return {
+    state,
+    versions: versions.filter((v) => !(v.kind === 'pt' && v.origin === 'school' && (v.rule as PtRule).state !== state)),
+  }
 }
 
 /** The rules in force in a payroll month, and where each came from. Pure: `versions` is ruleVersions' list. */

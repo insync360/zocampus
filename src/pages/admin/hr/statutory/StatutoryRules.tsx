@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { addMonths, monthLabel } from '@shared/payroll'
 import { PT_REGISTRATION, TAN, type ApiRuleVersion, type ApiStatutoryRules, type ApiStatutorySettings } from '@shared/statutory'
-import { ruleProblem, type EpfRule, type EsiRule, type PtRule, type StatutoryKind, type StatutoryRuleByKind } from '@shared/statutory-rules'
+import { ruleInForce, ruleProblem, type EpfRule, type EsiRule, type PtRule, type StatutoryKind, type StatutoryRuleByKind } from '@shared/statutory-rules'
 import { useCan } from '@/lib/permissions'
 import { actionErrorMessage } from '@/data/people/actions'
 import { formatPay } from '@/data/payroll/read'
@@ -77,7 +77,11 @@ export function StatutoryRules() {
           {(['epf', 'esi', 'pt'] as const).map((kind) => {
             const rule = data.inForce[kind]
             const origin = data.origins[kind]
-            const later = data.versions.filter((v) => v.kind === kind && v.effectiveMonth > data.month)
+            // What is on record beyond the rule in force: later versions, and any School OS default dated after the
+            // school's own rule (it is not applied while the school has its own, and must stay in view).
+            const later = data.versions.filter(
+              (v) => v.kind === kind && (v.effectiveMonth > data.month || (origin?.origin === 'school' && v.origin === 'platform' && v.effectiveMonth > origin.effectiveMonth)),
+            )
             const source = data.versions.find((v) => v.kind === kind && origin && v.origin === origin.origin && v.effectiveMonth === origin.effectiveMonth)
             return (
               <section key={kind} aria-labelledby={`rule-${kind}`} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4">
@@ -113,7 +117,7 @@ export function StatutoryRules() {
                     {v.origin === 'school'
                       ? `entered by ${v.byName ?? 'the school'}`
                       : data.versions.some((x) => x.kind === kind && x.origin === 'school')
-                        ? 'a newer School OS default: not applied, because the school has its own rule; save it here to take it up'
+                        ? 'a newer School OS default: NOT applied, because the school has its own rule. Check it with your accountant and save a rule from that month to take it up'
                         : 'School OS default'}
                     ): {describe(kind, v.rule).join(' ')}
                   </p>
@@ -193,12 +197,18 @@ const money = (v: string) => v.replace(/[^0-9.]/g, '').slice(0, 12)
 
 function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStatutoryRules; onClose: () => void }) {
   const { changeRule } = useStatutoryActions()
-  const first = data.earliestEffectiveMonth && data.earliestEffectiveMonth > data.month ? data.earliestEffectiveMonth : data.month
+  // The first month a change can reach: the month after the latest locked run (the month payroll is being worked on).
+  const first = data.earliestEffectiveMonth ?? data.month
   const months = Array.from({ length: 13 }, (_, i) => addMonths(data.earliestEffectiveMonth ?? addMonths(data.month, -6), i)).filter((mo) => mo >= (data.earliestEffectiveMonth ?? '0000-00'))
   const [effectiveMonth, setEffectiveMonth] = useState(months.includes(first) ? first : months[0]!)
-  // The form starts from the latest version on record at the chosen month, so a change is a change to what applies.
-  const latest = (versions: readonly ApiRuleVersion[]) => versions.filter((v) => v.kind === kind && v.effectiveMonth <= effectiveMonth).at(-1)?.rule ?? data.inForce[kind]
-  const start = latest(data.versions)
+  // The form starts from the rule IN FORCE at the chosen month (the school's own when it has one, as payroll reads
+  // it), so a change is a change to what applies, never a School OS default quietly put in its place.
+  const inForceAt = (versions: readonly ApiRuleVersion[]) =>
+    ruleInForce(
+      versions.filter((v) => v.kind === kind),
+      effectiveMonth,
+    )?.rule ?? data.inForce[kind]
+  const start = inForceAt(data.versions)
   const epf = start as EpfRule | null
   const esi = start as EsiRule | null
   const pt = start as PtRule | null
@@ -215,8 +225,15 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
       ? [...(pt?.slabs ?? [{ fromPaise: 0, amountPaise: 0 }])]
           .sort((a, b) => a.fromPaise - b.fromPaise)
           .map((s) => {
-            const [mm, paise] = Object.entries(s.monthAmounts ?? {})[0] ?? ['', undefined]
-            return { from: String(s.fromPaise / 100), amount: String(s.amountPaise / 100), month: mm, monthAmount: paise === undefined ? '' : String(paise / 100) }
+            // One month's amount is edited here; any others the slab has are carried through untouched.
+            const [[mm, paise] = ['', undefined], ...rest] = Object.entries(s.monthAmounts ?? {}).sort(([a], [b]) => a.localeCompare(b))
+            return {
+              from: String(s.fromPaise / 100),
+              amount: String(s.amountPaise / 100),
+              month: mm,
+              monthAmount: paise === undefined ? '' : String(paise / 100),
+              others: Object.fromEntries(rest) as Record<string, number>,
+            }
           })
       : [],
   )
@@ -248,7 +265,9 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
             slabs: slabs.map((s) => ({
               fromPaise: toPaise(s.from),
               amountPaise: toPaise(s.amount),
-              ...(s.month && s.monthAmount !== '' ? { monthAmounts: { [s.month]: toPaise(s.monthAmount) } } : {}),
+              ...(Object.keys(s.others).length || (s.month && s.monthAmount !== '')
+                ? { monthAmounts: { ...s.others, ...(s.month && s.monthAmount !== '' ? { [s.month]: toPaise(s.monthAmount) } : {}) } }
+                : {}),
             })),
             dueDay,
           }
@@ -397,10 +416,19 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
                     </Label>
                     <Input id={`slab-month-amount-${i}`} value={s.monthAmount} inputMode="decimal" disabled={!enabled || !s.month} onChange={(e) => setSlabs((list) => list.map((x, j) => (j === i ? { ...x, monthAmount: money(e.target.value) } : x)))} />
                   </div>
+                  {Object.keys(s.others).length > 0 && (
+                    <p className="col-span-2 text-xs text-ink3">
+                      Also kept as they are:{' '}
+                      {Object.entries(s.others)
+                        .map(([mm, paise]) => `${rupees(paise)} in ${monthName(mm)}`)
+                        .join(', ')}
+                      .
+                    </p>
+                  )}
                 </div>
               </div>
             ))}
-            <Button variant="outline" size="sm" className="self-start" disabled={!enabled || slabs.length >= 12} onClick={() => setSlabs((list) => [...list, { from: '', amount: '', month: '', monthAmount: '' }])}>
+            <Button variant="outline" size="sm" className="self-start" disabled={!enabled || slabs.length >= 12} onClick={() => setSlabs((list) => [...list, { from: '', amount: '', month: '', monthAmount: '', others: {} }])}>
               <Plus />
               Add slab
             </Button>

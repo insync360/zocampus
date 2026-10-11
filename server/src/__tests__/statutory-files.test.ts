@@ -190,7 +190,9 @@ describe('EPF ECR text file', () => {
     expect(validateEcrArrear(arrear.replace('#~#60#~#', '#~#62#~#'), EPF)).toContain(
       'Line 1: the EE share is more than the rate of the wages.',
     )
-    expect(validateEcrArrear(arrear.replace('#~#18#~#42', '#~#18#~#43'), EPF)).toContain(
+    // The pension share may carry one rupee an earlier return of the month left behind; two is wrong.
+    expect(validateEcrArrear(arrear.replace('#~#18#~#42', '#~#17#~#43'), EPF)).toEqual([])
+    expect(validateEcrArrear(arrear.replace('#~#18#~#42', '#~#16#~#44'), EPF)).toContain(
       'Line 1: the EPS share is more than the rate of the wages.',
     )
     expect(validateEcrArrear(arrear.replace('#~#18#~#42', '#~#20#~#42'), EPF)).toContain(

@@ -304,7 +304,7 @@ export function payrollStatutoryRoutes() {
           scope,
           auditContextOf(c),
           'payroll.statutory.export',
-          { type: 'payroll_export', id: input.runId ?? input.staffId ?? null, key: `${plan.kind}.${plan.period}` },
+          { type: 'payroll_export', id: input.runId ?? null, key: `${plan.kind}.${plan.period}` },
           null,
           {
             file: plan.fileName,

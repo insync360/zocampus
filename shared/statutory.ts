@@ -555,7 +555,11 @@ export function validateEcrArrear(text: string, rule: EpfRule): string[] {
     }
     if (eps! > epf! || edli! > epf!) problems.push(`${at}: EPS or EDLI wages are above the EPF wages.`)
     if (ee! > most(epf!, rule.employeeBp)) problems.push(`${at}: the EE share is more than the rate of the wages.`)
-    if (pension! > most(eps!, rule.epsBp!)) problems.push(`${at}: the EPS share is more than the rate of the wages.`)
+    // The pension part of the employer's share may carry a rupee that an earlier return of the same month left behind
+    // (the share goes up as a whole): one rupee over is allowed, and the employer's two shares together bound it.
+    if (pension! > most(eps!, rule.epsBp!) + 1) {
+      problems.push(`${at}: the EPS share is more than the rate of the wages.`)
+    }
     if (er! + pension! > most(epf!, rule.employerBp)) {
       problems.push(`${at}: the employer's shares are more than the rate of the wages.`)
     }

@@ -2413,7 +2413,8 @@ identifier formats, every file's layout as pure functions, the ECR format check)
   - **Professional tax, Karnataka**: the prompt gives no figure; the slab is the mock's and Prompt 29's (₹200 a month
     from ₹25,000 of gross pay), due on the 20th (the mock). **It has no different amount for any month** (a slab can
     carry one, and HR → Statutory edits it): Karnataka's current schedule must be checked before a school files. Any
-    other state has no slab until the school enters its own. A structure that carries provident fund or professional
+    other state has no slab until the school enters its own, and slabs a school entered for one state are not applied
+    once its profile says another. A structure that carries provident fund or professional
     tax in a month with no rule for it is flagged `statutory_rule_missing` and **the run can't be locked** until the
     school enters the rule or switches that deduction off: nothing is left out of pay silently.
   - **TDS** is not a rule: it is what was entered for the person for the month (`staff_tds_entries`; zero is an entry),
@@ -2447,8 +2448,8 @@ identifier formats, every file's layout as pure functions, the ECR format check)
   lines "Provident fund for September 2026". Contributions for a month never go down: pay recovered for it leaves
   them as locked (the run says so), and what was settled is not settled again. The employer's EPF share goes up as a
   whole, the pension part first, so its two parts never add more than the share rose by. Someone who has left, whose
-  returned pay is less than the contributions it would carry, is paid the return with none taken (the payslip says so,
-  for the office to settle). A month locked before this migration has no statutory record and settles none.
+  returned pay is less than the employee's contributions it would carry, is paid the return with none taken (the
+  payslip says so, with the employee's and the employer's amounts for the office to settle). A month locked before this migration has no statutory record and settles none.
 - **Identifiers** (`staff_statutory_ids`) are kept like salary account numbers: PAN, UAN and ESI IP number are checked
   for format, sealed by the application (`encryptSecret`, bound to the school, the person and the field), with the last
   four characters in clear and a keyed hash within the school behind a unique index (the same number can't be put on

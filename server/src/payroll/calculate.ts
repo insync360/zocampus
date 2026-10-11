@@ -374,15 +374,24 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       statutory: { month, rules: statutoryNow.rules, arrears: withArrears ? arrears : [] },
     })
     let slip = computePayslip(input(trueUps))
-    // Someone who has left, whose returned pay is less than the contributions it would now carry (a small return that
-    // crosses a professional tax slab, say): the pay is still returned, and the contributions are left for the office
-    // to settle outside payroll, said on the payslip. Otherwise the return itself would wait for ever.
-    let arrearsLeftOut = false
+    // Someone who has left, whose returned pay is LESS than the employee's contributions it would now carry (a small
+    // return that crosses a professional tax slab, say): the pay is still returned, and the contributions, the
+    // employer's too, are left for the office to settle outside payroll, said with their amounts on the payslip.
+    // Otherwise the return itself would wait for ever. Only then: a return that covers its own contributions keeps
+    // them, whatever else is being recovered from the person.
+    let arrearsLeftOut: { employeePaise: number; employerPaise: number } | null = null
     if (!onStaff && slip.netPaise < 0 && slip.statutory?.arrears.length) {
+      const taken = slip.statutory.arrears.map((a) => a.amounts)
+      const employeePaise = taken.reduce((sum, a) => sum + a.pfEmployeePaise + a.esiEmployeePaise + a.ptPaise, 0)
+      const employerPaise = taken.reduce(
+        (sum, a) => sum + a.epsEmployerPaise + a.epfEmployerPaise + a.esiEmployerPaise,
+        0,
+      )
+      const returnedPaise = trueUps.filter((t) => t.amountPaise > 0).reduce((sum, t) => sum + t.amountPaise, 0)
       const without = computePayslip(input(trueUps, false))
-      if (without.netPaise >= 0) {
+      if (employeePaise > returnedPaise && without.netPaise >= 0) {
         slip = without
-        arrearsLeftOut = true
+        arrearsLeftOut = { employeePaise, employerPaise }
       }
     }
     if (!onStaff) {
@@ -415,8 +424,18 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
     if (arrearsLeftOut) {
       exceptions.push({
         code: 'statutory',
+        detail: `Pay is returned for an earlier month to someone who has left, and is less than the provident fund, ESI and professional tax it would carry: none was taken. Settle outside payroll: ${money(arrearsLeftOut.employeePaise)} from the employee and ${money(arrearsLeftOut.employerPaise)} from the employer.`,
+      })
+    }
+    // A template's own ESI component while ESI is switched off for the school: nothing is taken, and the run says so.
+    if (
+      components.some((c) => c.type === 'deduction' && c.pay === 'fixed' && c.code === 'esi') &&
+      !statutoryNow.rules.esi?.enabled
+    ) {
+      exceptions.push({
+        code: 'statutory',
         detail:
-          'Pay is returned for an earlier month to someone who has left, and is less than the provident fund, ESI and professional tax it would carry: none was taken. Settle those contributions outside payroll.',
+          'This salary structure has an ESI component, and ESI is switched off for the school: none was taken. Switch ESI on under HR → Statutory if the school is covered.',
       })
     }
     // A structure that carries a statutory deduction no rule can work out: the run can't be locked until the school
