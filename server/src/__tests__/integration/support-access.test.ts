@@ -926,6 +926,10 @@ describe('never mistaken for a school session', { timeout: 120_000 }, () => {
     // The support cookie is not a platform session.
     expect((await view.get('/api/platform/me')).status).toBe(401)
     expect((await view.get('/api/platform/schools')).status).toBe(401)
+    // Nor anything of billing (Prompt 32), read or write.
+    expect((await view.get('/api/platform/billing/invoices')).status).toBe(401)
+    expect((await view.post('/api/platform/billing/invoices', {}, key())).status).toBe(401)
+    expect((await view.request('PUT', '/api/platform/billing/settings', {}, key())).status).toBe(401)
     // A school session in the same browser is set aside while the view lasts (the view wins, read-only), and is the
     // person's own again once the view is left.
     const admin = await p.as('admin')
