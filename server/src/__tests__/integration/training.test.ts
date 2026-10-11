@@ -327,6 +327,10 @@ describe('resetting a sandbox', () => {
       staff_loans: 1,
       staff_salary_structures: 1,
       staff_bank_accounts: 1,
+      // Prompt 30: the payslip's statutory record, the person's TDS entry and identifiers.
+      payslip_statutory: 1,
+      staff_tds_entries: 1,
+      staff_statutory_ids: 1,
     })
     expect(r.body.deleted).toMatchObject({ data_requests: 1, privacy_exports: 1, retention_runs: 1 })
     expect(r.body.deleted.consent_events).toBeGreaterThan(0)
@@ -336,6 +340,13 @@ describe('resetting a sandbox', () => {
     expect((await one('SELECT count(*)::int AS n FROM privacy_settings WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(
       1,
     )
+    // The school's own statutory rule and registrations stay with the structure, like the salary templates.
+    expect((await one('SELECT count(*)::int AS n FROM statutory_rules WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(
+      1,
+    )
+    expect(
+      (await one('SELECT count(*)::int AS n FROM school_statutory_settings WHERE school_id = $1', [SANDBOX_ID]))[0].n,
+    ).toBe(1)
     // The salary templates stay with the structure, like the leave types.
     expect(
       (await one('SELECT count(*)::int AS n FROM salary_template_versions WHERE school_id = $1', [SANDBOX_ID]))[0].n,
@@ -465,6 +476,7 @@ describe('resetting a sandbox', () => {
       'section_headcounts', // head counts, leave and staff days go with the sections' people and staff (0015)
       'student_leave_requests',
       'staff_attendance',
+      'payslip_statutory', // each payslip's statutory record names the payslip and the person (0032)
       'payslip_lines', // payroll names the claims and the staff the reset deletes (0029): lines first
       'payslips',
       'payroll_adjustments',
@@ -472,6 +484,8 @@ describe('resetting a sandbox', () => {
       'staff_loans',
       'staff_salary_structures',
       'staff_bank_accounts',
+      'staff_tds_entries', // TDS entries and statutory identifiers name the staff the reset deletes (0032)
+      'staff_statutory_ids',
       'staff_leave_days', // staff leave and claims name the staff the reset deletes (0027): days and ledger first
       'leave_balance_entries',
       'staff_leave_requests',
@@ -505,6 +519,8 @@ describe('resetting a sandbox', () => {
       'holidays',
       'salary_templates', // the school's salary templates stay with the structure, like its leave types (Prompt 29)
       'salary_template_versions',
+      'statutory_rules', // the school's own statutory rules and registrations stay too (Prompt 30)
+      'school_statutory_settings',
       'leave_types', // the school's leave types stay with the structure, like its holidays (Prompt 28)
       'message_templates',
       'calendar_events', // the school calendar stays with the structure, like its holidays (Prompt 22)

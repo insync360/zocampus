@@ -1,0 +1,13 @@
+﻿Professional tax statement,Aarambh Public School
+Month,September 2026
+State,Karnataka
+Registration,PTR-DEMO-0001
+
+Sl no,Employee ID,Name,Gross pay,Professional tax,For month
+1,APS-E-001,Priya Sharma,79600.00,200.00,
+2,APS-E-002,Kiran Kumar,800.00,200.00,August 2026
+Total of 2 rows,,,,400.00,
+
+By slab (this month’s pay),Gross pay (from),Tax a person,Persons,Tax
+,0.00,0.00,4,0.00
+,25000.00,200.00,1,200.00

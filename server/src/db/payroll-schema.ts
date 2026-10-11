@@ -2,7 +2,21 @@
 // person's structure, salary bank accounts, loans, adjustments, payroll runs, payslips and their lines. The migration is
 // the source of truth (constraints, RLS, grants, the state machine and freeze triggers); these must match its columns.
 // School tables: only reachable through withSchool.
-import { bigint, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import {
+  bigint,
+  boolean,
+  date,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core'
+import type { RuleOrigins } from '@shared/statutory'
+import type { StatutoryRules } from '@shared/statutory-rules'
 import {
   PAYROLL_RUN_STATUSES,
   type ApiNotOnPayroll,
@@ -10,6 +24,12 @@ import {
   type PayrollException,
   type SalaryComponent,
 } from '@shared/payroll'
+
+/** What a run keeps of the statutory rules it was calculated with (payroll_runs.statutory). */
+export interface RunStatutory {
+  rules: StatutoryRules
+  origins: RuleOrigins
+}
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 const paise = (name: string) => bigint(name, { mode: 'number' })
@@ -124,6 +144,8 @@ export const payrollRuns = pgTable('payroll_runs', {
   publishedByName: text('published_by_name'),
   publishedAt: timestamptz('published_at'),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  // Migration 0032: the statutory rules the run was calculated with (null: a history run, or one from before it).
+  statutory: jsonb('statutory').$type<RunStatutory | null>(),
 })
 
 export const payrollAdjustments = pgTable('payroll_adjustments', {
@@ -198,6 +220,97 @@ export const payslipLines = pgTable('payslip_lines', {
   halfDays: smallint('half_days'),
 })
 
+// Migration 0032 (Prompt 30): what each payslip's month comes to under the statutory rules. Written with the payslips,
+// frozen with them.
+export const payslipStatutory = pgTable('payslip_statutory', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  payslipId: uuid('payslip_id').notNull(),
+  runId: uuid('run_id').notNull(),
+  staffId: uuid('staff_id').notNull(),
+  forMonth: text('for_month').notNull(),
+  own: boolean('own').notNull(),
+  pfApplies: boolean('pf_applies').notNull(),
+  esiApplies: boolean('esi_applies').notNull(),
+  ptApplies: boolean('pt_applies').notNull(),
+  grossWagesPaise: paise('gross_wages_paise').notNull(),
+  pfWagesPaise: paise('pf_wages_paise').notNull(),
+  epsWagesPaise: paise('eps_wages_paise').notNull(),
+  edliWagesPaise: paise('edli_wages_paise').notNull(),
+  pfEmployeePaise: paise('pf_employee_paise').notNull(),
+  epsEmployerPaise: paise('eps_employer_paise').notNull(),
+  epfEmployerPaise: paise('epf_employer_paise').notNull(),
+  esiWagesPaise: paise('esi_wages_paise').notNull(),
+  esiEmployeePaise: paise('esi_employee_paise').notNull(),
+  esiEmployerPaise: paise('esi_employer_paise').notNull(),
+  ptPaise: paise('pt_paise').notNull(),
+  tdsPaise: paise('tds_paise').notNull().default(0),
+  ncpDays: smallint('ncp_days').notNull().default(0),
+  pfFull: jsonb('pf_full').$type<number[]>().notNull().default([]),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+/** A school's own dated statutory rule (migration 0032). */
+export const statutoryRules = pgTable('statutory_rules', {
+  id: uuid('id').primaryKey(),
+  schoolId: uuid('school_id').notNull(),
+  kind: text('kind', { enum: ['epf', 'esi', 'pt'] }).notNull(),
+  effectiveMonth: text('effective_month').notNull(),
+  rule: jsonb('rule').$type<Record<string, unknown>>().notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by'),
+  createdByName: text('created_by_name').notNull(),
+  createdAt: timestamptz('created_at').notNull(),
+})
+
+export const schoolStatutorySettings = pgTable('school_statutory_settings', {
+  schoolId: uuid('school_id').primaryKey(),
+  tan: text('tan'),
+  ptRegistration: text('pt_registration'),
+  updatedBy: uuid('updated_by'),
+  updatedByName: text('updated_by_name'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+})
+
+/** A person's sealed PAN, UAN and ESI insured-person number (only src/payroll/identifiers.ts writes or opens them). */
+export const staffStatutoryIds = pgTable(
+  'staff_statutory_ids',
+  {
+    schoolId: uuid('school_id').notNull(),
+    staffId: uuid('staff_id').notNull(),
+    panSealed: text('pan_sealed'),
+    panLast4: text('pan_last4'),
+    panFingerprint: text('pan_fingerprint'),
+    uanSealed: text('uan_sealed'),
+    uanLast4: text('uan_last4'),
+    uanFingerprint: text('uan_fingerprint'),
+    esiIpSealed: text('esi_ip_sealed'),
+    esiIpLast4: text('esi_ip_last4'),
+    esiIpFingerprint: text('esi_ip_fingerprint'),
+    updatedBy: uuid('updated_by'),
+    updatedByName: text('updated_by_name'),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.schoolId, t.staffId] })],
+)
+
+export const staffTdsEntries = pgTable(
+  'staff_tds_entries',
+  {
+    schoolId: uuid('school_id').notNull(),
+    staffId: uuid('staff_id').notNull(),
+    month: text('month').notNull(),
+    amountPaise: paise('amount_paise').notNull(),
+    note: text('note'),
+    updatedBy: uuid('updated_by'),
+    updatedByName: text('updated_by_name').notNull(),
+    updatedAt: timestamptz('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.schoolId, t.staffId, t.month] })],
+)
+
 export const payrollSchema = {
   salaryTemplates,
   salaryTemplateVersions,
@@ -208,4 +321,9 @@ export const payrollSchema = {
   payrollAdjustments,
   payslips,
   payslipLines,
+  payslipStatutory,
+  statutoryRules,
+  schoolStatutorySettings,
+  staffStatutoryIds,
+  staffTdsEntries,
 }

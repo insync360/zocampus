@@ -51,6 +51,7 @@ import { hrLeaveRoutes } from './routes/hr-leave'
 import { payrollRoutes } from './routes/payroll'
 import { privacyRoutes } from './routes/privacy'
 import { privacySchoolRoutes } from './routes/privacy-school'
+import { payrollStatutoryRoutes } from './routes/payroll-statutory'
 import { payrollSetupRoutes } from './routes/payroll-setup'
 import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
@@ -217,6 +218,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 35: consent, rights requests, exports and the retention schedule (shared/privacy.ts).
   v1.route('/', privacyRoutes())
   v1.route('/', privacySchoolRoutes())
+  v1.route('/', payrollStatutoryRoutes())
   // Prompt 33: support access (the school's side: its admin grants, declines and revokes; a team member's view
   // starts and ends).
   v1.route('/auth/support', supportViewRoutes())

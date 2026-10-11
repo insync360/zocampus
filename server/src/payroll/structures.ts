@@ -23,6 +23,7 @@ import {
   type SalaryComponent,
   type TemplateChangeBody,
 } from '@shared/payroll'
+import type { StatutoryRules } from '@shared/statutory-rules'
 import type { SchoolScope } from '../db/school-scope'
 import { currentHrStaff, hrStaffById, toHrStaff, type HrActor } from '../hr/common'
 import type { Clock } from '../lib/clock'
@@ -30,6 +31,7 @@ import { istDateOf } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
 import { lockSeries } from '../people/common'
+import { rulesFor, ruleVersions } from './statutory-rules'
 
 /** Every payroll write of a school runs one at a time: a run, its lock, and anything a run reads to be calculated. */
 export async function lockPayroll(scope: SchoolScope): Promise<void> {
@@ -239,13 +241,15 @@ function resolved(
   templates: readonly TemplateRow[],
   versions: readonly VersionRow[],
   month: string,
+  rules: StatutoryRules,
 ): ApiResolvedStructure {
   return {
     effectiveMonth: row.effectiveMonth,
     templateKey: templates.find((t) => t.id === row.templateId)?.key ?? null,
     basicPayPaise: row.basicPayPaise,
     tdsMonthlyPaise: row.tdsMonthlyPaise,
-    ...resolveStructure(row.basicPayPaise, row.tdsMonthlyPaise, componentsOf(row, versions, month)),
+    // PF, ESI and professional tax as a payslip of that month would take them: by the rules in force in it.
+    ...resolveStructure(row.basicPayPaise, row.tdsMonthlyPaise, componentsOf(row, versions, month), { month, rules }),
   }
 }
 
@@ -256,6 +260,8 @@ export async function salarySetup(scope: SchoolScope, today: string): Promise<Ap
   const rows = await structureRows(scope)
   const staff = await currentHrStaff(scope)
   const locked = await lastLockedMonth(scope)
+  const statutory = await ruleVersions(scope)
+  const rulesOf = (m: string) => rulesFor(statutory.versions, m).rules
   const apiTemplates: ApiSalaryTemplate[] = templates.map((t) => {
     const id = t.id ?? t.key
     const now = versionFor(versions, id, month)
@@ -282,8 +288,10 @@ export async function salarySetup(scope: SchoolScope, today: string): Promise<Ap
     const { current, upcoming } = structureFor(rows, s.id, month)
     return {
       staff: toHrStaff(s),
-      current: current ? resolved(current, templates, versions, month) : null,
-      upcoming: upcoming ? resolved(upcoming, templates, versions, upcoming.effectiveMonth) : null,
+      current: current ? resolved(current, templates, versions, month, rulesOf(month)) : null,
+      upcoming: upcoming
+        ? resolved(upcoming, templates, versions, upcoming.effectiveMonth, rulesOf(upcoming.effectiveMonth))
+        : null,
     }
   })
   return {
@@ -291,11 +299,12 @@ export async function salarySetup(scope: SchoolScope, today: string): Promise<Ap
     earliestEffectiveMonth: locked ? addMonths(locked, 1) : null,
     templates: apiTemplates,
     staff: structures,
+    statutoryRules: rulesOf(month),
   }
 }
 
 /** A change may take effect from a month after the latest locked run, and at most two years ahead. */
-async function checkEffectiveMonth(scope: SchoolScope, effectiveMonth: string, today: string): Promise<void> {
+export async function checkEffectiveMonth(scope: SchoolScope, effectiveMonth: string, today: string): Promise<void> {
   const locked = await lastLockedMonth(scope)
   if (locked && effectiveMonth <= locked) {
     throw refusal(

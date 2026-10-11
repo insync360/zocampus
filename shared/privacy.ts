@@ -415,7 +415,8 @@ export const RETENTION_CATEGORIES = [
   {
     key: 'payroll',
     label: 'Payroll and payslips',
-    where: 'Payroll runs, payslips, salary structures, loans, leave ledger, claims',
+    where:
+      'Payroll runs, payslips and their statutory record (PF, ESI, PT, TDS), salary structures, loans, leave ledger, claims, staff PAN, UAN and ESI numbers, the school’s TAN and registrations',
     auto: false,
     counts: '',
     basis:

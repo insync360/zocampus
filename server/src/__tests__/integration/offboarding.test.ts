@@ -212,6 +212,10 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
     expect(link.status, JSON.stringify(link.body)).toBe(200)
     const zip = readZip(Buffer.from(await (await h.app.request(link.body.url)).arrayBuffer()))
     expect(readCsv(zip.get('data/students.csv')!)).toHaveLength(4)
+    // Prompt 30's statutory identifiers: the last four digits, never the sealed number or its keyed hash.
+    const idColumns = zip.get('data/staff_statutory_ids.csv')!.toString().split(/\n/)[0]!
+    expect(idColumns).toContain('pan_last4')
+    expect(idColumns).not.toMatch(/sealed|fingerprint/)
     expect(ledgerRows).toBeGreaterThan(0)
     expect(readCsv(zip.get('data/ledger_entries.csv')!).length).toBe(ledgerRows)
     expect([...zip.keys()]).toEqual(
@@ -359,6 +363,15 @@ describe('the deletion', { timeout: 120_000 }, () => {
     }
     expect(certificate.counts.tables.ledger_entries).toBeGreaterThan(0)
     expect(certificate.counts.tables.payslips).toBeGreaterThan(0)
+    // Statutory and tax records (Prompt 30) are kept for as long as the school is here, and go with it.
+    for (const table of [
+      'staff_statutory_ids',
+      'staff_tds_entries',
+      'payslip_statutory',
+      'school_statutory_settings',
+    ]) {
+      expect(certificate.counts.tables[table], table).toBeGreaterThan(0)
+    }
     expect(certificate.counts.tables.report_cards).toBeGreaterThan(0)
     expect(certificate.counts.kept.audit_log).toBe(beforeA.audit_log)
     expect(certificate.kept.map((k) => k.table)).toEqual(OFFBOARDING_KEPT.map((k) => k.table))

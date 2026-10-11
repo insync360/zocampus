@@ -213,7 +213,11 @@ function TemplateCard({ template: t, staffCount, onEdit }: { template: SalaryTem
   )
 }
 
+/** Prompt 30: in a real session these deductions are worked out by the dated rules under HR → Statutory. */
+const BY_RULE = new Set(['pf', 'esi', 'pt'])
+
 function ComponentList({ title, items }: { title: string; items: SalaryComponent[] }) {
+  const apiSession = useDataSource() === 'api'
   return (
     <div>
       <p className="text-[11px] font-bold tracking-wide text-ink3 uppercase">{title}</p>
@@ -224,7 +228,7 @@ function ComponentList({ title, items }: { title: string; items: SalaryComponent
               {c.name}
               {c.kind !== 'fixed' && <span className="ml-1.5 text-[11px] text-ink3">{c.kind === 'variable' ? 'per day' : 'claim'}</span>}
             </span>
-            <span className="text-right text-xs text-ink2">{componentValue(c)}</span>
+            <span className="text-right text-xs text-ink2">{apiSession && c.deduction && BY_RULE.has(c.id) ? 'By the statutory rules' : componentValue(c)}</span>
           </li>
         ))}
       </ul>
@@ -317,6 +321,12 @@ function ComponentEditor({ templateId, open, onOpenChange }: { templateId?: Sala
       }
     >
       <div className="flex flex-col gap-4">
+        {apiSession && (
+          <p className="text-sm text-ink2">
+            Provident fund and professional tax are worked out by the dated rules under Statutory, and ESI covers whoever those rules cover. Keeping a row here means this structure carries that
+            deduction; its amount is not read.
+          </p>
+        )}
         <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_auto] items-center gap-2 text-xs font-semibold text-ink3">
           <span>Component</span>
           <span>Type</span>
