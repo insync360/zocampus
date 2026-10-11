@@ -125,4 +125,11 @@ export const retentionRuns = pgTable('retention_runs', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 
-export const privacySchema = { consentEvents, privacySettings, privacyExports, dataRequests, retentionRules, retentionRuns }
+export const privacySchema = {
+  consentEvents,
+  privacySettings,
+  privacyExports,
+  dataRequests,
+  retentionRules,
+  retentionRuns,
+}

@@ -136,7 +136,9 @@ export async function buildSchoolExport(input: SchoolExportInput): Promise<Recor
   const schoolColumns = ['name', 'subdomain', 'board', 'address', 'city', 'state', 'gstin', 'settings']
   await zip.add(
     'data/school.csv',
-    BOM + csvRow(schoolColumns) + school.map((r) => csvRow(schoolColumns.map((c) => (r[c] as string | null) ?? null))).join(''),
+    BOM +
+      csvRow(schoolColumns) +
+      school.map((r) => csvRow(schoolColumns.map((c) => (r[c] as string | null) ?? null))).join(''),
   )
   contents.school = school.length
 
@@ -159,7 +161,10 @@ export async function buildSchoolExport(input: SchoolExportInput): Promise<Recor
       const flush = async (last: boolean) => {
         if (!chunk.length && !(last && part === 0)) return
         part++
-        const name = last && part === 1 ? `data/${table.table_name}.csv` : `data/${table.table_name}-${String(part).padStart(4, '0')}.csv`
+        const name =
+          last && part === 1
+            ? `data/${table.table_name}.csv`
+            : `data/${table.table_name}-${String(part).padStart(4, '0')}.csv`
         await zip.add(name, header + chunk.join(''))
         chunk = []
       }

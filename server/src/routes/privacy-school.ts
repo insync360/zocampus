@@ -80,7 +80,11 @@ async function actorOf(c: Context<AppEnv>): Promise<{ userId: string; name: stri
   return { userId: session.userId, name: account?.name?.trim() || 'School staff' }
 }
 
-async function erasureRequest(scope: SchoolScope, id: string, lock: boolean): Promise<RequestRow & { student_id: string }> {
+async function erasureRequest(
+  scope: SchoolScope,
+  id: string,
+  lock: boolean,
+): Promise<RequestRow & { student_id: string }> {
   const row = await requestRow(scope, id, { lock })
   if (!row) throw notFound()
   if (row.kind !== 'erasure') throw new AppError('conflict', 'This is not an erasure request.')
@@ -93,14 +97,25 @@ export function privacySchoolRoutes() {
 
   // ── Consents ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  r.get('/privacy/consents', permission('privacy.manage', SCHOOL_ONLY), validate('query', consentListQuery), async (c) => {
-    const q = c.req.valid('query')
-    return c.json(
-      await readSchool(c, (scope) =>
-        consentOverview(scope, { q: q.q, filter: q.filter ?? 'all', page: q.page ?? 1, pageSize: q.pageSize ?? 25 }),
-      ),
-    )
-  })
+  r.get(
+    '/privacy/consents',
+    permission('privacy.manage', SCHOOL_ONLY),
+    validate('query', consentListQuery),
+    async (c) => {
+      const q = c.req.valid('query')
+      return c.json(
+        await readSchool(c, (scope) =>
+          consentOverview(scope, {
+            q: q.q,
+            filter: q.filter ?? 'all',
+            includeLeft: q.includeLeft === 'true',
+            page: q.page ?? 1,
+            pageSize: q.pageSize ?? 25,
+          }),
+        ),
+      )
+    },
+  )
 
   r.post(
     '/privacy/paper-forms',
@@ -158,13 +173,20 @@ export function privacySchoolRoutes() {
             signedOn: input.signedOn,
           },
         })
-        await audit(scope, auditContextOf(c), 'consent.paper_recorded', { type: 'guardian', id: input.guardianId }, null, {
-          method: 'paper',
-          signedOn: input.signedOn,
-          noticeVersion: CURRENT_NOTICE_VERSION,
-          form: input.form.fileName,
-          answers: recorded.map((a) => ({ purpose: a.purpose, studentId: a.studentId, decision: a.decision })),
-        })
+        await audit(
+          scope,
+          auditContextOf(c),
+          'consent.paper_recorded',
+          { type: 'guardian', id: input.guardianId },
+          null,
+          {
+            method: 'paper',
+            signedOn: input.signedOn,
+            noticeVersion: CURRENT_NOTICE_VERSION,
+            form: input.form.fileName,
+            answers: recorded.map((a) => ({ purpose: a.purpose, studentId: a.studentId, decision: a.decision })),
+          },
+        )
         const result = { recorded: recorded.length }
         await completeIdempotentIn(c, scope.tx, 201, result)
         return result
@@ -175,11 +197,16 @@ export function privacySchoolRoutes() {
 
   // ── Requests ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  r.get('/privacy/requests', permission('privacy.manage', SCHOOL_ONLY), validate('query', requestListQuery), async (c) => {
-    const { status } = c.req.valid('query')
-    const today = c.var.deps.clock.todayIST()
-    return c.json({ requests: await readSchool(c, (scope) => listRequests(scope, { status }, today)) })
-  })
+  r.get(
+    '/privacy/requests',
+    permission('privacy.manage', SCHOOL_ONLY),
+    validate('query', requestListQuery),
+    async (c) => {
+      const { status } = c.req.valid('query')
+      const today = c.var.deps.clock.todayIST()
+      return c.json({ requests: await readSchool(c, (scope) => listRequests(scope, { status }, today)) })
+    },
+  )
 
   r.post(
     '/privacy/requests',
@@ -199,12 +226,17 @@ export function privacySchoolRoutes() {
       const { request, queued, exportId } = await withSchoolFor(c, async (scope) => {
         const guardians = await guardianPerson(scope, input.guardianId)
         if (!guardians.length) throw new AppError('not_found', 'No such guardian.')
-        const links = await childrenOfGuardians(scope, guardians.map((g) => g.id))
+        const links = await childrenOfGuardians(
+          scope,
+          guardians.map((g) => g.id),
+        )
         const link = input.studentId ? links.find((l) => l.studentId === input.studentId) : undefined
         // A request is by a guardian about their own child: the office can't log one across families.
         if (input.studentId && !link) {
           const message = 'That student is not this guardian’s child.'
-          throw new AppError('validation_failed', message, { details: [{ path: 'studentId', message, code: 'custom' }] })
+          throw new AppError('validation_failed', message, {
+            details: [{ path: 'studentId', message, code: 'custom' }],
+          })
         }
         const settings = await privacySettings(scope)
         const raised = await raiseRequest(scope, {
@@ -260,7 +292,12 @@ export function privacySchoolRoutes() {
       const body = await withSchoolFor(c, async (scope) => {
         const row = await requestRow(scope, id, { lock: true })
         if (!row) throw notFound()
-        await decideRequest(scope, row, { status: input.status, response: input.response ?? null, by: actor, now: clock.now() })
+        await decideRequest(scope, row, {
+          status: input.status,
+          response: input.response ?? null,
+          by: actor,
+          now: clock.now(),
+        })
         // The answer is the school's words to the parent: its length is audited, not its text.
         await audit(
           scope,
@@ -291,19 +328,32 @@ export function privacySchoolRoutes() {
         const row = await requestRow(scope, id, { lock: true })
         if (!row) throw notFound()
         if (row.kind !== 'access') throw new AppError('conflict', 'Only a request to see data has an export.')
-        if (row.closed_at !== null && row.status !== 'completed') throw new AppError('conflict', 'This request is closed.')
+        if (row.closed_at !== null && row.status !== 'completed')
+          throw new AppError('conflict', 'This request is closed.')
         if (!row.guardian_id) throw new AppError('conflict', 'The guardian who asked is no longer on record.')
         const current = row.export_id ? await exportById(scope, row.export_id) : null
         if (current && (current.status === 'queued' || current.status === 'running')) {
           throw new AppError('conflict', 'The export is already being prepared.')
         }
-        const exportId = await createExport(scope, { scope: 'family', guardianId: row.guardian_id, by: actor, now: clock.now() })
+        const exportId = await createExport(scope, {
+          scope: 'family',
+          guardianId: row.guardian_id,
+          by: actor,
+          now: clock.now(),
+        })
         // A completed request keeps its status; only the export it points at is new.
         await scope.tx.execute(sql`UPDATE data_requests SET export_id = ${exportId}::uuid WHERE id = ${id}::uuid`)
-        await audit(scope, auditContextOf(c), 'privacy.export_requested', { type: 'privacy_export', id: exportId }, null, {
-          scope: 'family',
-          ref: `DR-${row.number}`,
-        })
+        await audit(
+          scope,
+          auditContextOf(c),
+          'privacy.export_requested',
+          { type: 'privacy_export', id: exportId },
+          null,
+          {
+            scope: 'family',
+            ref: `DR-${row.number}`,
+          },
+        )
         const queued = await queueExport(c, scope, exportId)
         const request = await oneRequest(scope, id, clock.todayIST())
         await completeIdempotentIn(c, scope.tx, 201, request)
@@ -327,14 +377,22 @@ export function privacySchoolRoutes() {
         const row = await requestRow(scope, id)
         if (!row) throw notFound()
         const exported = row.export_id ? await exportById(scope, row.export_id) : null
-        if (!exported || exported.scope !== 'family') throw new AppError('not_found', 'There is no export for this request.')
+        if (!exported || exported.scope !== 'family')
+          throw new AppError('not_found', 'There is no export for this request.')
         const link = await exportLink(scope, files, exported, part, clock.now())
         if (!link) throw new AppError('conflict', 'The export is not ready, or it has expired. Prepare it again.')
-        await audit(scope, auditContextOf(c), 'privacy.export_link', { type: 'privacy_export', id: exported.id }, null, {
-          ref: `DR-${row.number}`,
-          file: link.name,
-          by: 'school',
-        })
+        await audit(
+          scope,
+          auditContextOf(c),
+          'privacy.export_link',
+          { type: 'privacy_export', id: exported.id },
+          null,
+          {
+            ref: `DR-${row.number}`,
+            file: link.name,
+            by: 'school',
+          },
+        )
         return { url: link.url, expiresAt: link.expiresAt }
       })
       return c.json(body)
@@ -343,15 +401,20 @@ export function privacySchoolRoutes() {
 
   // ── Erasure: review, then run, by two people ──────────────────────────────────────────────────────────────────────
 
-  r.get('/privacy/requests/:id/erasure', permission('privacy.manage', SCHOOL_ONLY), validate('param', byId), async (c) => {
-    const { id } = c.req.valid('param')
-    const { files } = c.var.deps
-    const plan: ErasurePlan = await readSchool(c, async (scope) => {
-      const row = await erasureRequest(scope, id, false)
-      return (await prepareErasure(scope, files, row.student_id, id)).plan
-    })
-    return c.json(plan)
-  })
+  r.get(
+    '/privacy/requests/:id/erasure',
+    permission('privacy.manage', SCHOOL_ONLY),
+    validate('param', byId),
+    async (c) => {
+      const { id } = c.req.valid('param')
+      const { files } = c.var.deps
+      const plan: ErasurePlan = await readSchool(c, async (scope) => {
+        const row = await erasureRequest(scope, id, false)
+        return (await prepareErasure(scope, files, row.student_id, id)).plan
+      })
+      return c.json(plan)
+    },
+  )
 
   r.post(
     '/privacy/requests/:id/erasure/review',
@@ -403,7 +466,10 @@ export function privacySchoolRoutes() {
         const row = await erasureRequest(scope, id, true)
         if (!row.reviewed_by) throw new AppError('conflict', 'This request has not been reviewed yet.')
         if (row.reviewed_by === actor.userId) {
-          throw new AppError('forbidden', 'The person who reviewed an erasure can’t also run it. Ask the other approver.')
+          throw new AppError(
+            'forbidden',
+            'The person who reviewed an erasure can’t also run it. Ask the other approver.',
+          )
         }
         const prepared = await prepareErasure(scope, files, row.student_id, id)
         if (prepared.plan.blockers.length) throw new AppError('conflict', prepared.plan.blockers[0]!)
@@ -544,10 +610,17 @@ export function privacySchoolRoutes() {
              AND student_id IS NOT DISTINCT FROM ${studentId}::uuid`)
         if (busy.length) throw new AppError('conflict', 'That export is already being prepared.')
         const exportId = await createExport(scope, { scope: input.scope, studentId, by: actor, now: clock.now() })
-        await audit(scope, auditContextOf(c), 'privacy.export_requested', { type: 'privacy_export', id: exportId }, null, {
-          scope: input.scope,
-          studentId,
-        })
+        await audit(
+          scope,
+          auditContextOf(c),
+          'privacy.export_requested',
+          { type: 'privacy_export', id: exportId },
+          null,
+          {
+            scope: input.scope,
+            studentId,
+          },
+        )
         const queued = await queueExport(c, scope, exportId)
         const body = { id: exportId }
         await completeIdempotentIn(c, scope.tx, 201, body)
@@ -571,7 +644,10 @@ export function privacySchoolRoutes() {
       const body = await withSchoolFor(c, async (scope) => {
         const exported = await exportById(scope, id)
         if (!exported || exported.scope === 'family') throw new AppError('not_found', 'No such export.')
-        if (exported.scope === 'school' && !(canSeeField(principal, 'salaries') && canSeeField(principal, 'fee_dues'))) {
+        if (
+          exported.scope === 'school' &&
+          !(canSeeField(principal, 'salaries') && canSeeField(principal, 'fee_dues'))
+        ) {
           throw new AppError('forbidden', 'A whole-school export includes pay and fee records.')
         }
         const link = await exportLink(scope, files, exported, part, clock.now())

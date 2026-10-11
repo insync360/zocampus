@@ -177,7 +177,11 @@ export async function downloadLink(
   if (!row?.file_key) throw new AppError('not_found', 'That document has no file yet.')
   // Prompt 35 (CMP-1): a photograph of a student is shown to nobody unless a guardian has agreed to photographs and
   // none has said no. The document stays on file (the list still shows it); only the picture is withheld.
-  if (owner.keyPart === 'students' && isPhotographDocument(row.doc_type) && !(await photographsAllowed(scope, ownerId))) {
+  if (
+    owner.keyPart === 'students' &&
+    isPhotographDocument(row.doc_type) &&
+    !(await photographsAllowed(scope, ownerId))
+  ) {
     throw new AppError('forbidden', PHOTOGRAPH_WITHHELD)
   }
   const link = await files.presignGet({

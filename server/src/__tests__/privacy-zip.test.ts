@@ -28,7 +28,10 @@ describe('the export archive', () => {
   it('writes entries any unzip tool reads back, byte for byte', async () => {
     const zip = new PartedZip({ dir, baseName: 'my-data-2026-10-02', now: NOW })
     await zip.add('README.txt', 'hello\n')
-    await zip.add('data/students.csv', csvFile(['name', 'phone'], [{ name: 'Asha, "the" first', phone: '+919845022187' }]))
+    await zip.add(
+      'data/students.csv',
+      csvFile(['name', 'phone'], [{ name: 'Asha, "the" first', phone: '+919845022187' }]),
+    )
     const binary = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 251))
     await zip.add('documents/A-1/Birth certificate-scan.pdf', binary)
     const parts = await zip.finish()
@@ -36,11 +39,7 @@ describe('the export archive', () => {
     const bytes = await readFile(parts[0]!.path)
     expect(bytes.length).toBe(parts[0]!.sizeBytes)
     const entries = readZip(bytes)
-    expect([...entries.keys()]).toEqual([
-      'README.txt',
-      'data/students.csv',
-      'documents/A-1/Birth-certificate-scan.pdf',
-    ])
+    expect([...entries.keys()]).toEqual(['README.txt', 'data/students.csv', 'documents/A-1/Birth-certificate-scan.pdf'])
     expect(entries.get('README.txt')!.toString()).toBe('hello\n')
     expect(entries.get('documents/A-1/Birth-certificate-scan.pdf')!.equals(binary)).toBe(true)
     // A phone number starts with +, which a spreadsheet would read as a formula: it is kept as text.
@@ -113,7 +112,11 @@ describe('the file store, for the server’s own files', () => {
     expect(key).toBe(`schools/${SCHOOL}/exports/019d4657-1111-7acc-99ce-775e68e7f901/my-data.zip`)
     await store.putFile({ key, path: source, sizeBytes: 6, contentType: 'application/zip' })
     await store.ensureFile(`schools/${SCHOOL}/students/s1/d1/u1/photo.png`, 'image/png', Buffer.from('p'))
-    await store.ensureFile('schools/019d4657-0000-7b39-9443-0db76c064e96/students/s9/d9/u9/other.png', 'image/png', Buffer.from('q'))
+    await store.ensureFile(
+      'schools/019d4657-0000-7b39-9443-0db76c064e96/students/s9/d9/u9/other.png',
+      'image/png',
+      Buffer.from('q'),
+    )
     expect(await store.head(key)).toEqual({ sizeBytes: 6, contentType: 'application/zip' })
     const listed: string[] = []
     for await (const object of store.list(schoolPrefix(SCHOOL))) listed.push(object.key)
@@ -128,8 +131,14 @@ describe('the file store, for the server’s own files', () => {
     expect(isSafePrefix('schools/')).toBe(false) // every school's files at once: never
     expect(isSafePrefix('')).toBe(false)
     expect(isSafePrefix('schools/../')).toBe(false)
-    await expect((async () => { for await (const _ of store.list('../')) void _ })()).rejects.toThrow(/unsafe prefix/)
-    expect(consentFormKey(SCHOOL, 'u1', 'Consent form (signed).pdf')).toBe(`schools/${SCHOOL}/consents/u1/Consent-form-signed-.pdf`)
+    await expect(
+      (async () => {
+        for await (const _ of store.list('../')) void _
+      })(),
+    ).rejects.toThrow(/unsafe prefix/)
+    expect(consentFormKey(SCHOOL, 'u1', 'Consent form (signed).pdf')).toBe(
+      `schools/${SCHOOL}/consents/u1/Consent-form-signed-.pdf`,
+    )
   })
 
   it('s3: signs a streamed PUT, a DELETE and a paged list (no request leaves the test)', async () => {

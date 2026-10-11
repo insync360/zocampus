@@ -147,7 +147,8 @@ export async function offboardingView(tx: PlatformTx, schoolId: string, now: Dat
   const blockers = await blockersOf(tx, school)
   const today = istDateOf(now)
   const started = row?.export_started_at ? new Date(row.export_started_at) : null
-  const running = row?.status === 'export_running' && started !== null && now.getTime() - started.getTime() < EXPORT_STALE_MS
+  const running =
+    row?.status === 'export_running' && started !== null && now.getTime() - started.getTime() < EXPORT_STALE_MS
   const exportStatus: OffboardingView['export']['status'] = running
     ? 'running'
     : row?.export_ready_at
@@ -179,7 +180,10 @@ export async function offboardingView(tx: PlatformTx, schoolId: string, now: Dat
         exportStatus === 'failed'
           ? (row?.export_problem ?? 'The export stopped before it finished. Prepare it again.')
           : null,
-      parts: exportStatus === 'ready' ? (row?.export_parts ?? []).map((p) => ({ name: p.name, sizeBytes: p.sizeBytes })) : [],
+      parts:
+        exportStatus === 'ready'
+          ? (row?.export_parts ?? []).map((p) => ({ name: p.name, sizeBytes: p.sizeBytes }))
+          : [],
       contents: exportStatus === 'ready' ? (row?.export_contents ?? null) : null,
     },
     deleteOn: row?.delete_on ?? null,
@@ -203,7 +207,11 @@ async function requireReady(tx: PlatformTx, schoolId: string): Promise<{ school:
 }
 
 /** Step 1: marks an export as started and returns its run id (the caller then runs it in the background). */
-export async function startOffboardingExport(tx: PlatformTx, schoolId: string, ctx: OffboardingContext): Promise<string> {
+export async function startOffboardingExport(
+  tx: PlatformTx,
+  schoolId: string,
+  ctx: OffboardingContext,
+): Promise<string> {
   await requireOwner(tx, ctx.platformUserId, 'export a school’s data')
   const { row } = await requireReady(tx, schoolId)
   const started = row?.export_started_at ? new Date(row.export_started_at) : null
@@ -437,7 +445,8 @@ export async function deleteSchoolData(
       if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can delete a school’s data.')
       if (code === 'OF001') throw new AppError('conflict', 'The school is not offboarded.')
       if (code === 'OF002') throw new AppError('conflict', 'The demo school is permanent.')
-      if (code === 'OF003') throw new AppError('conflict', 'The export, the agreed date or the date itself is not there yet.')
+      if (code === 'OF003')
+        throw new AppError('conflict', 'The export, the agreed date or the date itself is not there yet.')
       if (code === 'OF004') throw new AppError('conflict', 'The school’s data has already been deleted.')
       if (code === 'OF005') throw invalid('confirm', "Type the school's subdomain to confirm.")
       if (code === 'OF006') throw new AppError('conflict', 'The school’s files are not deleted yet. Try again.')

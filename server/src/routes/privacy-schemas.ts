@@ -69,6 +69,8 @@ export const requestListQuery = z.strictObject({ status: z.enum(['open', 'closed
 export const consentListQuery = z.strictObject({
   q: z.string().trim().max(100).optional(),
   filter: z.enum(['all', 'waiting', 'refused']).optional(),
+  // 'true': students who have left too (to log a request about one, or export their file).
+  includeLeft: z.enum(['true']).optional(),
   page: z.coerce.number().int().min(1).max(10_000).optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 })
@@ -81,7 +83,13 @@ export const privacySettingsBody = z.strictObject({
   officer: z
     .strictObject({
       name: z.string().trim().min(1, 'Enter the officer’s name.').max(120),
-      email: z.string().trim().toLowerCase().max(254).regex(/^[^@\s]+@[^@\s]+$/, 'Not an email address.').nullable(),
+      email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(254)
+        .regex(/^[^@\s]+@[^@\s]+$/, 'Not an email address.')
+        .nullable(),
       phone: phone.nullable(),
     })
     .refine((o) => o.email !== null || o.phone !== null, {

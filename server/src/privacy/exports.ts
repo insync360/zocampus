@@ -93,9 +93,7 @@ export async function listSchoolExports({ tx }: SchoolScope): Promise<SchoolExpo
   return rows.map((r) => ({
     ...exportSummary(r),
     scope: r.scope,
-    student: r.student_id
-      ? { id: r.student_id, name: [r.first_name, r.last_name].filter(Boolean).join(' ') }
-      : null,
+    student: r.student_id ? { id: r.student_id, name: [r.first_name, r.last_name].filter(Boolean).join(' ') } : null,
     requestedByName: r.requested_by_name,
   }))
 }
@@ -162,7 +160,11 @@ const baseNameOf = (scope: ExportScope, at: Date) =>
  * data a table at a time, upload the parts, then mark it ready. A failure is recorded on the row (in words a person
  * can act on), its files are removed, and the error is rethrown so the queue retries.
  */
-export async function runExport(deps: ExportJobDeps, schoolId: string, exportId: string): Promise<Record<string, unknown>> {
+export async function runExport(
+  deps: ExportJobDeps,
+  schoolId: string,
+  exportId: string,
+): Promise<Record<string, unknown>> {
   const { db, files, clock, log } = deps
   const now = clock.now()
   const claimed = await withSchool(db, schoolId, async (scope) => {

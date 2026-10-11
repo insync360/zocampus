@@ -11,6 +11,7 @@ import { IntegrationsSection } from './IntegrationsSection'
 import { TemplatesSection } from './TemplatesSection'
 import { AuditSection } from './AuditSection'
 import { DataSection } from './DataSection'
+import { PrivacySection } from './privacy/PrivacySection'
 import { SupportAccessSection } from './SupportAccessSection'
 import type { SectionProps } from './shared'
 
@@ -25,6 +26,8 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon; body: (props: Sec
   // Prompt 33: who from School OS support may view the school, and when they did.
   { id: 'support', label: 'Support access', icon: LifeBuoy, body: SupportAccessSection },
   { id: 'data', label: 'Data', icon: Database, body: DataSection },
+  // Prompt 35: consent, requests, the retention schedule, exports and the grievance officer, on real data.
+  { id: 'privacy', label: 'Privacy', icon: ShieldCheck, body: PrivacySection },
 ]
 
 /** /admin/settings: sub-navigation on the left, one section at a time (?section=). */

@@ -3,7 +3,12 @@
 // exactly what the platform says it keeps, must never touch another school, and must be impossible any other way.
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { OFFBOARDING_KEPT, type DeletionCertificate, type OffboardingCounts, type OffboardingView } from '@shared/privacy'
+import {
+  OFFBOARDING_KEPT,
+  type DeletionCertificate,
+  type OffboardingCounts,
+  type OffboardingView,
+} from '@shared/privacy'
 import { withPlatform, withSchool } from '../../db/school-scope'
 import { offboardingIdle } from '../../platform/offboarding'
 import { schoolPrefix } from '../../storage/files'
@@ -40,7 +45,10 @@ const purgeLedger = async (schoolId: string) => {
   const client = await h.db.pool.connect()
   try {
     await client.query('BEGIN')
-    await client.query(`SELECT set_config('app.offboarding_purge', $1, true), set_config('app.ledger_purge', $1, true)`, [schoolId])
+    await client.query(
+      `SELECT set_config('app.offboarding_purge', $1, true), set_config('app.ledger_purge', $1, true)`,
+      [schoolId],
+    )
     return await client.query('DELETE FROM ledger_entries WHERE school_id = $1', [schoolId]).catch((e: unknown) => e)
   } finally {
     await client.query('ROLLBACK')
@@ -67,7 +75,9 @@ beforeAll(async () => {
   parentUserId = (await one<{ id: string }>('SELECT id FROM users WHERE phone = $1', [h.phoneA]))[0]!.id
   // A parent of both A and C: signed in at C, and holding the parent role at A too.
   expect((await parentSignIn(h.c.subdomain, h.sharedPhone)).status).toBe(200)
-  ledgerRows = (await one<{ n: number }>('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [A()]))[0]!.n
+  ledgerRows = (
+    await one<{ n: number }>('SELECT count(*)::int AS n FROM ledger_entries WHERE school_id = $1', [A()])
+  )[0]!.n
   sharedUserId = (await one<{ id: string }>('SELECT id FROM users WHERE phone = $1', [h.sharedPhone]))[0]!.id
   await h.db.pool.query(
     `INSERT INTO user_roles (id, school_id, user_id, role, scope)
@@ -102,7 +112,10 @@ describe('before a school is offboarded', { timeout: 60_000 }, () => {
     expect(view.body.blockers[0]).toMatch(/Offboard the school first/)
     expect(view.body.kept.map((k) => k.table)).toEqual(OFFBOARDING_KEPT.map((k) => k.table))
     expect((await people.owner.post(`${base()}/export`, {}, idem())).status).toBe(409)
-    expect((await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-02', note: 'Agreed.' }, idem())).status).toBe(409)
+    expect(
+      (await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-02', note: 'Agreed.' }, idem()))
+        .status,
+    ).toBe(409)
     expect((await people.owner.post(`${base()}/delete`, { confirm: h.a.subdomain }, idem())).status).toBe(409)
     const dry = await people.owner.post<OffboardingCounts>(`${base()}/dry-run`, {})
     expect(dry.status, JSON.stringify(dry.body)).toBe(200)
@@ -126,7 +139,9 @@ describe('before a school is offboarded', { timeout: 60_000 }, () => {
     expect(pgCode(read)).toBe('42501')
     // As the platform, the function still refuses a school that is not offboarded.
     const live = await withPlatform(h.platformDb, (tx) =>
-      tx.execute(sql`SELECT offboard_delete_school(${A()}::uuid, ${people.ownerId}::uuid, ${h.a.subdomain}, 'r', now())`),
+      tx.execute(
+        sql`SELECT offboard_delete_school(${A()}::uuid, ${people.ownerId}::uuid, ${h.a.subdomain}, 'r', now())`,
+      ),
     ).catch((e: unknown) => e)
     expect(pgCode(live)).toBe('OF001')
   })
@@ -146,7 +161,9 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
     // Offboarded, and still nothing is deletable: no export, no agreed date.
     expect(pgCode(await purgeLedger(A()))).toBe('23001')
     const early = await withPlatform(h.platformDb, (tx) =>
-      tx.execute(sql`SELECT offboard_delete_school(${A()}::uuid, ${people.ownerId}::uuid, ${h.a.subdomain}, 'r', now())`),
+      tx.execute(
+        sql`SELECT offboard_delete_school(${A()}::uuid, ${people.ownerId}::uuid, ${h.a.subdomain}, 'r', now())`,
+      ),
     ).catch((e: unknown) => e)
     expect(pgCode(early)).toBe('OF003')
   })
@@ -154,7 +171,9 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
   it('support can look but not act', async () => {
     expect((await people.support.get(base())).status).toBe(200)
     expect((await people.support.post(`${base()}/export`, {}, idem())).status).toBe(403)
-    expect((await people.support.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-02', note: 'x' }, idem())).status).toBe(403)
+    expect(
+      (await people.support.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-02', note: 'x' }, idem())).status,
+    ).toBe(403)
     expect((await people.support.post(`${base()}/delete`, { confirm: h.a.subdomain }, idem())).status).toBe(403)
     expect((await people.support.post(`${base()}/export-link`, {})).status).toBe(403)
     // A school session is not a platform session.
@@ -164,7 +183,10 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
 
   it('the export holds the school’s rows and files, and is handed over by a short link that is audited', async () => {
     // No date before there is an export to give the school.
-    expect((await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-02', note: 'Agreed.' }, idem())).status).toBe(409)
+    expect(
+      (await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-02', note: 'Agreed.' }, idem()))
+        .status,
+    ).toBe(409)
     const started = await people.owner.post<OffboardingView>(`${base()}/export`, {}, idem())
     expect(started.status, JSON.stringify(started.body)).toBe(202)
     await offboardingIdle()
@@ -178,7 +200,9 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
     expect(readCsv(zip.get('data/students.csv')!)).toHaveLength(4)
     expect(ledgerRows).toBeGreaterThan(0)
     expect(readCsv(zip.get('data/ledger_entries.csv')!).length).toBe(ledgerRows)
-    expect([...zip.keys()]).toEqual(expect.arrayContaining(['files/students/s1/d1/u1/birth.pdf', 'files/circulars/u2/notice.pdf']))
+    expect([...zip.keys()]).toEqual(
+      expect.arrayContaining(['files/students/s1/d1/u1/birth.pdf', 'files/circulars/u2/notice.pdf']),
+    )
     const all = [...zip.values()].map((v) => v.toString('utf8')).join('\n')
     expect(all).not.toContain(h.b.id)
     // The platform's own records about the school are not the school's data.
@@ -193,8 +217,13 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
   })
 
   it('the deletion date is the one agreed with the school: recorded with a note, never in the past', async () => {
-    expect((await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-01', note: 'Agreed.' }, idem())).status).toBe(400)
-    expect((await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2099-01-01', note: '  ' }, idem())).status).toBe(400)
+    expect(
+      (await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-01', note: 'Agreed.' }, idem()))
+        .status,
+    ).toBe(400)
+    expect(
+      (await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2099-01-01', note: '  ' }, idem())).status,
+    ).toBe(400)
     const set = await people.owner.request<OffboardingView>(
       'PUT',
       `${base()}/schedule`,
@@ -299,7 +328,9 @@ describe('the deletion', { timeout: 120_000 }, () => {
     expect(await one('SELECT 1 FROM user_credentials WHERE user_id = $1', [adminUserId])).toEqual([])
     // A parent who is also at school C keeps the account, and the role there.
     expect(await one('SELECT 1 FROM users WHERE id = $1', [sharedUserId])).toHaveLength(1)
-    expect(await one('SELECT 1 FROM user_roles WHERE user_id = $1 AND school_id = $2', [sharedUserId, h.c.id])).toHaveLength(1)
+    expect(
+      await one('SELECT 1 FROM user_roles WHERE user_id = $1 AND school_id = $2', [sharedUserId, h.c.id]),
+    ).toHaveLength(1)
     expect(certificate.counts.accounts).toBeGreaterThanOrEqual(2)
     // The schools row stays for the tax invoices that name it; its contacts and settings are cleared.
     const [school] = await one<Record<string, unknown>>(
@@ -367,7 +398,9 @@ describe('what can never be offboarded this way', { timeout: 60_000 }, () => {
     expect((await people.owner.post(`/api/platform/schools/${h.c.id}/offboarding/export`, {}, idem())).status).toBe(409)
     expect((await people.owner.post(`/api/platform/schools/${h.c.id}/offboarding/dry-run`, {})).status).toBe(409)
     const refused = await withPlatform(h.platformDb, (tx) =>
-      tx.execute(sql`SELECT offboard_delete_school(${h.c.id}::uuid, ${people.ownerId}::uuid, ${h.c.subdomain}, 'r', now())`),
+      tx.execute(
+        sql`SELECT offboard_delete_school(${h.c.id}::uuid, ${people.ownerId}::uuid, ${h.c.subdomain}, 'r', now())`,
+      ),
     ).catch((e: unknown) => e)
     expect(pgCode(refused)).toBe('OF002')
     await h.db.pool.query(`UPDATE schools SET is_demo = false WHERE id = $1`, [h.c.id])
@@ -376,7 +409,9 @@ describe('what can never be offboarded this way', { timeout: 60_000 }, () => {
   it('a school by anyone but an enabled owner', async () => {
     const [support] = await one<{ id: string }>(`SELECT id FROM platform_users WHERE role = 'support'`)
     const refused = await withPlatform(h.platformDb, (tx) =>
-      tx.execute(sql`SELECT offboard_delete_school(${h.b.id}::uuid, ${support!.id}::uuid, ${h.b.subdomain}, 'r', now())`),
+      tx.execute(
+        sql`SELECT offboard_delete_school(${h.b.id}::uuid, ${support!.id}::uuid, ${h.b.subdomain}, 'r', now())`,
+      ),
     ).catch((e: unknown) => e)
     expect(pgCode(refused)).toBe('42501')
   })

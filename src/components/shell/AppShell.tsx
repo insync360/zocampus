@@ -17,6 +17,7 @@ import { TestModeBanner } from './TestModeBanner'
 import { NoticeBanner } from './NoticeBanner'
 import { PushPrompt } from './PushPrompt'
 import { InstallForAlerts } from './InstallForAlerts'
+import { ConsentGate } from '@/components/parent/ConsentGate'
 
 /** Pages already opened this session: the loading skeleton only shows the first time. */
 const loadedPaths = new Set<string>()
@@ -129,6 +130,8 @@ export default function AppShell({ portal }: { portal: Portal }) {
       {/* A support view (Prompt 33) is nobody at the school: no push, no install prompt. */}
       {!support && <PushPrompt />}
       {!support && role === 'parent' && source === 'server' && <InstallForAlerts />}
+      {/* Prompt 35: a parent answers the consent questions before anything else (it renders nothing for anyone else). */}
+      <ConsentGate />
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

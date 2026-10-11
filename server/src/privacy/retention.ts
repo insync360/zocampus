@@ -131,7 +131,8 @@ export async function runRetention(
     if (rule.category === 'notifications') {
       const where = sql`notifications WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date < ${cutoff}::date`
       const n = await run(async ({ tx }) => {
-        if (options.dryRun) return (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${where}`)).rows[0]!.n
+        if (options.dryRun)
+          return (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${where}`)).rows[0]!.n
         return (await tx.execute(sql`DELETE FROM ${where}`)).rowCount ?? 0
       })
       items = n

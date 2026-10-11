@@ -422,8 +422,7 @@ export const RETENTION_CATEGORIES = [
     where: 'Marks on submitted papers, the moderation trail, published report cards',
     auto: false,
     counts: '',
-    basis:
-      'Kept. Published results are frozen (PRD ACA-4). The legal period is for the school’s lawyer to confirm.',
+    basis: 'Kept. Published results are frozen (PRD ACA-4). The legal period is for the school’s lawyer to confirm.',
   },
   {
     key: 'audit',

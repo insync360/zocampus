@@ -291,10 +291,7 @@ export async function photographsAllowed(scope: SchoolScope, studentId: string):
  * paid channel (no answer, declined or withdrawn), as "<channel>:<phone>". A phone that is no guardian's (a staff
  * member, a number typed into a circular) is not held back here: the consent asked for is the guardian's.
  */
-export async function paidChannelsWithoutConsent(
-  { tx }: SchoolScope,
-  phones: readonly string[],
-): Promise<Set<string>> {
+export async function paidChannelsWithoutConsent({ tx }: SchoolScope, phones: readonly string[]): Promise<Set<string>> {
   if (!phones.length) return new Set()
   const { rows } = await tx.execute<{ phone: string; purpose: string | null; decision: ConsentDecision | null }>(sql`
     WITH people AS (
@@ -320,7 +317,7 @@ export async function paidChannelsWithoutConsent(
 
 export async function consentOverview(
   scope: SchoolScope,
-  input: { q?: string; filter?: 'all' | 'waiting' | 'refused'; page: number; pageSize: number },
+  input: { q?: string; filter?: 'all' | 'waiting' | 'refused'; includeLeft?: boolean; page: number; pageSize: number },
 ): Promise<ConsentOverview> {
   const { tx } = scope
   const purposes = await schoolPurposes(scope)
@@ -334,7 +331,7 @@ export async function consentOverview(
         FROM consent_events e WHERE e.school_id = s.school_id AND e.student_id = s.id
        ORDER BY e.guardian_id, e.purpose, e.seq DESC
     ) l WHERE l.decision <> 'granted')`
-  const where = sql`s.status = 'active' AND s.erased_at IS NULL
+  const where = sql`${input.includeLeft ? sql`TRUE` : sql`s.status = 'active'`} AND s.erased_at IS NULL
     ${q ? sql`AND (s.first_name || ' ' || coalesce(s.last_name, '') ILIKE ${q} OR s.admission_no ILIKE ${q})` : sql``}
     ${input.filter === 'waiting' ? sql`AND NOT ${answered}` : sql``}
     ${input.filter === 'refused' ? sql`AND ${refused}` : sql``}`

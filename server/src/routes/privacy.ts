@@ -86,7 +86,11 @@ async function myPrivacy(scope: SchoolScope, phone: string): Promise<MyPrivacy> 
 }
 
 /** Queues the export's job in the transaction; 'inline' when the queue isn't running (it then runs after the commit). */
-export async function queueExport(c: Context<AppEnv>, scope: SchoolScope, exportId: string): Promise<'queued' | 'inline'> {
+export async function queueExport(
+  c: Context<AppEnv>,
+  scope: SchoolScope,
+  exportId: string,
+): Promise<'queued' | 'inline'> {
   try {
     await c.var.deps.jobs.enqueue(scope, 'privacy-export', { exportId })
     return 'queued'
@@ -193,12 +197,16 @@ export function privacyRoutes() {
         })
       }
       if ((input.kind === 'correction' || input.kind === 'grievance') && !input.details) {
-        const message = input.kind === 'correction' ? 'Say what is wrong and what it should be.' : 'Describe the complaint.'
+        const message =
+          input.kind === 'correction' ? 'Say what is wrong and what it should be.' : 'Describe the complaint.'
         throw new AppError('validation_failed', message, { details: [{ path: 'details', message, code: 'custom' }] })
       }
       const { request, queued, exportId } = await withSchoolFor(c, async (scope) => {
         const guardians = await myGuardians(scope, me.phone)
-        const links = await childrenOfGuardians(scope, guardians.map((g) => g.id))
+        const links = await childrenOfGuardians(
+          scope,
+          guardians.map((g) => g.id),
+        )
         // Their own child only: anyone else's is refused whether or not the id exists.
         const link = input.studentId ? links.find((l) => l.studentId === input.studentId) : undefined
         if (input.studentId && !link) throw new AppError('forbidden', "You don't have permission to do that.")
@@ -295,11 +303,18 @@ export function privacyRoutes() {
         }
         const link = await exportLink(scope, files, exported, part, clock.now())
         if (!link) throw new AppError('conflict', 'The export is not ready, or it has expired. Raise a new request.')
-        await audit(scope, auditContextOf(c), 'privacy.export_link', { type: 'privacy_export', id: exported.id }, null, {
-          ref: `DR-${row.number}`,
-          file: link.name,
-          by: 'guardian',
-        })
+        await audit(
+          scope,
+          auditContextOf(c),
+          'privacy.export_link',
+          { type: 'privacy_export', id: exported.id },
+          null,
+          {
+            ref: `DR-${row.number}`,
+            file: link.name,
+            by: 'guardian',
+          },
+        )
         // No idempotency key on this route: a link is for now, nothing of it is stored, and a retry gets a fresh one
         // (and its own audit entry).
         return { url: link.url, expiresAt: link.expiresAt }

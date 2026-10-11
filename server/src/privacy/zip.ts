@@ -143,7 +143,15 @@ export class PartedZip {
     if (!this.handle) await this.openPart()
     const crc = crc32(raw)
     // Flag bit 11: the name is UTF-8 (it is ASCII after safeEntryName, but say so).
-    const common = [u16(0x0800), u16(8), u16(this.stamp.time), u16(this.stamp.date), u32(crc), u32(body.length), u32(raw.length)]
+    const common = [
+      u16(0x0800),
+      u16(8),
+      u16(this.stamp.time),
+      u16(this.stamp.date),
+      u32(crc),
+      u32(body.length),
+      u32(raw.length),
+    ]
     const local = Buffer.concat([u32(0x04034b50), u16(20), ...common, u16(nameBytes.length), u16(0), nameBytes])
     this.centrals.push(
       Buffer.concat([

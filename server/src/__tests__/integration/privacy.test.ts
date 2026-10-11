@@ -35,9 +35,11 @@ const paid = (channel: 'sms' | 'whatsapp', phone: string, purpose = 'circular') 
 })
 
 const statuses = async () =>
-  (await p.one<{ status: string }>('SELECT status FROM message_log WHERE school_id = $1 ORDER BY created_at, id', [A()])).map(
-    (r) => r.status,
-  )
+  (
+    await p.one<{ status: string }>('SELECT status FROM message_log WHERE school_id = $1 ORDER BY created_at, id', [
+      A(),
+    ])
+  ).map((r) => r.status)
 
 beforeAll(async () => {
   p = await createPrivacyHarness()
@@ -47,7 +49,10 @@ beforeAll(async () => {
     [A()],
   )
   // The Kumar father starts with nothing answered (the seed gave every synthetic guardian a yes): a first sign-in.
-  await p.h.db.pool.query('DELETE FROM consent_events WHERE school_id = $1 AND guardian_id = $2', [A(), p.kumar.father.id])
+  await p.h.db.pool.query('DELETE FROM consent_events WHERE school_id = $1 AND guardian_id = $2', [
+    A(),
+    p.kumar.father.id,
+  ])
 }, 120_000)
 
 afterAll(async () => {
@@ -106,7 +111,12 @@ describe('consent: asked at the first sign-in, recorded, and changed', { timeout
       ['whatsapp', 'declined', null],
     ])
     for (const row of rows) {
-      expect(row).toMatchObject({ method: 'app', notice_version: CURRENT_NOTICE_VERSION, language: 'en', form_key: null })
+      expect(row).toMatchObject({
+        method: 'app',
+        notice_version: CURRENT_NOTICE_VERSION,
+        language: 'en',
+        form_key: null,
+      })
       expect(row.ip_hash).toMatch(/^[0-9a-f]{64}$/)
     }
     const [entry] = await p.one<{ action: string; after: { answers: unknown[] } }>(
@@ -115,9 +125,16 @@ describe('consent: asked at the first sign-in, recorded, and changed', { timeout
     )
     expect(entry!.after.answers).toHaveLength(3)
     // Answering the same again writes nothing new.
-    const again = await p.write(parent, 'PUT', '/api/v1/privacy/me/consents', answers([{ purpose: 'sms', granted: true }]))
+    const again = await p.write(
+      parent,
+      'PUT',
+      '/api/v1/privacy/me/consents',
+      answers([{ purpose: 'sms', granted: true }]),
+    )
     expect(again.status).toBe(200)
-    expect(await p.one('SELECT 1 FROM consent_events WHERE school_id = $1 AND guardian_id = $2', [A(), p.kumar.father.id])).toHaveLength(3)
+    expect(
+      await p.one('SELECT 1 FROM consent_events WHERE school_id = $1 AND guardian_id = $2', [A(), p.kumar.father.id]),
+    ).toHaveLength(3)
   })
 
   it('refuses an old notice, a purpose the school does not ask about, and anyone else’s child', async () => {
@@ -163,7 +180,10 @@ describe('consent stops the processing that depends on it, and nothing else', { 
     await p.h.db.pool.query('DELETE FROM message_log WHERE school_id = $1', [A()])
     const scope = { scope: { schools: [A()] as [string] } }
     // SMS: agreed. WhatsApp: declined.
-    const sent = await gateway().dispatch([paid('sms', p.kumar.father.phone), paid('whatsapp', p.kumar.father.phone)], scope)
+    const sent = await gateway().dispatch(
+      [paid('sms', p.kumar.father.phone), paid('whatsapp', p.kumar.father.phone)],
+      scope,
+    )
     expect(sent.byStatus).toMatchObject({ delivered: 1, suppressed_consent: 1 })
     expect(sent.billedPaise).toBe(0) // the log transport is free; the held message reserved nothing
     expect((await statuses()).sort()).toEqual(['delivered', 'suppressed_consent'])
@@ -184,18 +204,28 @@ describe('consent stops the processing that depends on it, and nothing else', { 
   it('withdrawing stops the channel from the next message on, and agreeing again starts it', async () => {
     const parent = await p.asParent()
     const scope = { scope: { schools: [A()] as [string] } }
-    const off = await p.write<MyPrivacy>(parent, 'PUT', '/api/v1/privacy/me/consents', answers([{ purpose: 'sms', granted: false }]))
+    const off = await p.write<MyPrivacy>(
+      parent,
+      'PUT',
+      '/api/v1/privacy/me/consents',
+      answers([{ purpose: 'sms', granted: false }]),
+    )
     expect(off.body.mine.sms?.decision).toBe('withdrawn')
     expect((await gateway().dispatch([paid('sms', p.kumar.father.phone)], scope)).byStatus.suppressed_consent).toBe(1)
     // A guardian who never answered is not sent paid messages either: no answer is not a yes.
-    await p.h.db.pool.query('DELETE FROM consent_events WHERE school_id = $1 AND guardian_id = $2 AND student_id IS NULL', [
-      A(),
-      p.lal.mother.id,
-    ])
+    await p.h.db.pool.query(
+      'DELETE FROM consent_events WHERE school_id = $1 AND guardian_id = $2 AND student_id IS NULL',
+      [A(), p.lal.mother.id],
+    )
     expect((await gateway().dispatch([paid('sms', p.lal.mother.phone)], scope)).byStatus.suppressed_consent).toBe(1)
     // The other family's father, who agreed (the seed), still gets his.
     expect((await gateway().dispatch([paid('sms', p.lal.father.phone)], scope)).delivered).toBe(1)
-    const on = await p.write<MyPrivacy>(parent, 'PUT', '/api/v1/privacy/me/consents', answers([{ purpose: 'sms', granted: true }]))
+    const on = await p.write<MyPrivacy>(
+      parent,
+      'PUT',
+      '/api/v1/privacy/me/consents',
+      answers([{ purpose: 'sms', granted: true }]),
+    )
     expect(on.body.mine.sms?.decision).toBe('granted')
     expect((await gateway().dispatch([paid('sms', p.kumar.father.phone)], scope)).delivered).toBe(1)
   })
@@ -204,25 +234,30 @@ describe('consent stops the processing that depends on it, and nothing else', { 
     const admin = await p.as('admin')
     const upload = async (docType: string, bytes: Uint8Array) => {
       const file = { docType, fileName: `${docType}.png`, contentType: 'image/png', sizeBytes: bytes.byteLength }
-      const ticket = await p.write<{ document: { id: string }; upload: { url: string; headers: Record<string, string>; uploadId: string } }>(
-        admin,
-        'POST',
-        `/api/v1/students/${p.kumar.studentId}/documents`,
-        file,
-      )
+      const ticket = await p.write<{
+        document: { id: string }
+        upload: { url: string; headers: Record<string, string>; uploadId: string }
+      }>(admin, 'POST', `/api/v1/students/${p.kumar.studentId}/documents`, file)
       expect(ticket.status, JSON.stringify(ticket.body)).toBe(201)
       expect(await p.put(ticket.body.upload.url, ticket.body.upload.headers, bytes)).toBe(200)
-      const done = await p.write(admin, 'POST', `/api/v1/students/${p.kumar.studentId}/documents/${ticket.body.document.id}/complete`, {
-        ...file,
-        uploadId: ticket.body.upload.uploadId,
-      })
+      const done = await p.write(
+        admin,
+        'POST',
+        `/api/v1/students/${p.kumar.studentId}/documents/${ticket.body.document.id}/complete`,
+        {
+          ...file,
+          uploadId: ticket.body.upload.uploadId,
+        },
+      )
       expect(done.status, JSON.stringify(done.body)).toBe(200)
       return ticket.body.document.id
     }
     const photo = await upload('Photo', new Uint8Array([1, 2, 3, 4]))
     const certificate = await upload('Birth certificate', new Uint8Array([5, 6, 7]))
     const link = (who: Awaited<ReturnType<typeof p.as>>, doc: string) =>
-      who.get<{ url?: string; error?: { message: string } }>(`/api/v1/students/${p.kumar.studentId}/documents/${doc}/download`)
+      who.get<{ url?: string; error?: { message: string } }>(
+        `/api/v1/students/${p.kumar.studentId}/documents/${doc}/download`,
+      )
     const parent = await p.asParent()
     // The father agreed, the mother agreed (the seed): shown.
     expect((await link(admin, photo)).status).toBe(200)
@@ -261,7 +296,9 @@ describe('consent stops the processing that depends on it, and nothing else', { 
     expect(father.consents.photographs?.decision).toBe('withdrawn')
     expect(father.consents.sms?.decision).toBe('granted')
     expect(father.consents.whatsapp?.decision).toBe('declined')
-    expect(row.guardians.find((g) => g.guardianId === p.kumar.mother.id)!.consents.photographs?.decision).toBe('granted')
+    expect(row.guardians.find((g) => g.guardianId === p.kumar.mother.id)!.consents.photographs?.decision).toBe(
+      'granted',
+    )
     expect(r.body.summary.students).toBe(4)
     expect(r.body.summary.withdrawn).toBeGreaterThanOrEqual(1)
     const refused = await admin.get<ConsentOverview>('/api/v1/privacy/consents?filter=refused')
@@ -296,14 +333,24 @@ describe('consent stops the processing that depends on it, and nothing else', { 
     )
     expect(ticket.status).toBe(201)
     expect(await p.put(ticket.body.url, ticket.body.headers, new Uint8Array([9, 9, 9, 9, 9]))).toBe(200)
-    const future = await p.write(admin, 'POST', '/api/v1/privacy/consents/paper', body(ticket.body.uploadId, { signedOn: '2026-10-09' }))
+    const future = await p.write(
+      admin,
+      'POST',
+      '/api/v1/privacy/consents/paper',
+      body(ticket.body.uploadId, { signedOn: '2026-10-09' }),
+    )
     expect(future.status).toBe(400)
     const notTheirs = await p.write(admin, 'POST', '/api/v1/privacy/consents/paper', {
       ...body(ticket.body.uploadId),
       answers: [{ purpose: 'photographs', studentId: p.kumar.studentId, granted: true }],
     })
     expect(notTheirs.status).toBe(403)
-    const ok = await p.write<{ recorded: number }>(admin, 'POST', '/api/v1/privacy/consents/paper', body(ticket.body.uploadId))
+    const ok = await p.write<{ recorded: number }>(
+      admin,
+      'POST',
+      '/api/v1/privacy/consents/paper',
+      body(ticket.body.uploadId),
+    )
     expect(ok.status, JSON.stringify(ok.body)).toBe(201)
     expect(ok.body.recorded).toBe(2)
     const rows = await p.one<Record<string, unknown>>(
@@ -313,15 +360,24 @@ describe('consent stops the processing that depends on it, and nothing else', { 
     )
     expect(rows).toMatchObject([
       // She had agreed before (the seed): a no on paper is a withdrawal.
-      { purpose: 'photographs', decision: 'withdrawn', signed_on: '2026-10-01', form_name: 'Consent form.pdf', ip_hash: null },
+      {
+        purpose: 'photographs',
+        decision: 'withdrawn',
+        signed_on: '2026-10-01',
+        form_name: 'Consent form.pdf',
+        ip_hash: null,
+      },
       { purpose: 'sms', decision: 'granted', signed_on: '2026-10-01', ip_hash: null },
     ])
     expect(String(rows[0]!.recorded_by_name)).toContain('admin')
-    expect((await p.write(await p.as('teacher'), 'POST', '/api/v1/privacy/consents/paper', body(ticket.body.uploadId))).status).toBe(403)
+    expect(
+      (await p.write(await p.as('teacher'), 'POST', '/api/v1/privacy/consents/paper', body(ticket.body.uploadId)))
+        .status,
+    ).toBe(403)
     // An answer is evidence: no role, not even the table's owner, can change one.
-    await expect(p.h.db.pool.query(`UPDATE consent_events SET decision = 'granted' WHERE school_id = $1`, [A()])).rejects.toThrow(
-      /append-only/,
-    )
+    await expect(
+      p.h.db.pool.query(`UPDATE consent_events SET decision = 'granted' WHERE school_id = $1`, [A()]),
+    ).rejects.toThrow(/append-only/)
   })
 })
 
@@ -330,7 +386,10 @@ describe('requests: raised by a parent or logged by the school, tracked, and aud
 
   it('a parent raises a correction; the school sees it in its queue with its due date', async () => {
     const parent = await p.asParent()
-    const empty = await p.write(parent, 'POST', '/api/v1/privacy/me/requests', { kind: 'correction', studentId: p.kumar.studentId })
+    const empty = await p.write(parent, 'POST', '/api/v1/privacy/me/requests', {
+      kind: 'correction',
+      studentId: p.kumar.studentId,
+    })
     expect(empty.status).toBe(400)
     const text = 'The date of birth is wrong: it should be 12 January 2019. SECRET-WORDS-OF-THE-PARENT'
     const raised = await p.write<PrivacyRequest>(parent, 'POST', '/api/v1/privacy/me/requests', {
@@ -358,7 +417,9 @@ describe('requests: raised by a parent or logged by the school, tracked, and aud
       details: 'again',
     })
     expect(twice.status).toBe(409)
-    const queue = await (await p.as('admin')).get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/requests?status=open')
+    const queue = await (
+      await p.as('admin')
+    ).get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/requests?status=open')
     expect(queue.body.requests.map((r) => r.ref)).toEqual(['DR-1'])
     expect(queue.body.requests[0]!.guardian).toEqual({ id: p.kumar.father.id, name: p.kumar.father.name })
     // The parent's own words are in the request, never in the audit log.
@@ -384,18 +445,25 @@ describe('requests: raised by a parent or logged by the school, tracked, and aud
     for (const person of ['teacher', 'accountant', 'counsellor', 'frontOffice'] as const) {
       const who = await p.as(person)
       expect((await who.get('/api/v1/privacy/requests')).status, person).toBe(403)
-      expect((await p.write(who, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })).status, person).toBe(403)
+      expect(
+        (await p.write(who, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })).status,
+        person,
+      ).toBe(403)
     }
     // Another school's admin: its own queue is empty, and school A's request does not exist there.
     const adminB = await p.as('adminB')
     expect((await adminB.get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/requests')).body.requests).toEqual([])
-    expect((await p.write(adminB, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })).status).toBe(404)
+    expect(
+      (await p.write(adminB, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })).status,
+    ).toBe(404)
     expect((await adminB.get(`/api/v1/privacy/requests/${correction.id}/erasure`)).status).toBe(404)
   })
 
   it('the admin handles the correction: in progress, then completed with the answer the parent reads', async () => {
     const admin = await p.as('admin')
-    const started = await p.write<PrivacyRequest>(admin, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })
+    const started = await p.write<PrivacyRequest>(admin, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, {
+      status: 'in_progress',
+    })
     expect(started.body.status).toBe('in_progress')
     const noAnswer = await p.write(admin, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'completed' })
     expect(noAnswer.status).toBe(400)
@@ -404,10 +472,15 @@ describe('requests: raised by a parent or logged by the school, tracked, and aud
       response: 'Corrected: the date of birth now reads 12 January 2019.',
     })
     expect(done.status, JSON.stringify(done.body)).toBe(200)
-    expect(done.body).toMatchObject({ status: 'completed', response: 'Corrected: the date of birth now reads 12 January 2019.' })
+    expect(done.body).toMatchObject({
+      status: 'completed',
+      response: 'Corrected: the date of birth now reads 12 January 2019.',
+    })
     expect(done.body.closedAt).not.toBeNull()
     // A closed request does not move again.
-    expect((await p.write(admin, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })).status).toBe(409)
+    expect(
+      (await p.write(admin, 'PATCH', `/api/v1/privacy/requests/${correction.id}`, { status: 'in_progress' })).status,
+    ).toBe(409)
     const mine = await (await p.asParent()).get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/me/requests')
     expect(mine.body.requests[0]).toMatchObject({ ref: 'DR-1', status: 'completed', handledByName: null })
     expect(mine.body.requests[0]!.response).toContain('12 January 2019')
@@ -441,8 +514,14 @@ describe('requests: raised by a parent or logged by the school, tracked, and aud
     expect(logged.body).toMatchObject({ ref: 'DR-2', raisedVia: 'school', status: 'open' })
     // The guardian sees it in the app, and may take it back.
     const other = await p.parent(p.lal.father.phone)
-    expect((await other.get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/me/requests')).body.requests.map((r) => r.ref)).toEqual(['DR-2'])
-    const withdrawn = await p.write<PrivacyRequest>(other, 'POST', `/api/v1/privacy/me/requests/${logged.body.id}/withdraw`)
+    expect(
+      (await other.get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/me/requests')).body.requests.map((r) => r.ref),
+    ).toEqual(['DR-2'])
+    const withdrawn = await p.write<PrivacyRequest>(
+      other,
+      'POST',
+      `/api/v1/privacy/me/requests/${logged.body.id}/withdraw`,
+    )
     expect(withdrawn.body.status).toBe('withdrawn')
   })
 })
@@ -451,7 +530,9 @@ describe('the family export: everything about the family, and nothing about anyo
   let request: PrivacyRequest
 
   beforeAll(async () => {
-    const [staff] = await p.one<{ id: string }>(`SELECT id FROM staff WHERE school_id = $1 AND employee_id = 'T-001'`, [A()])
+    const [staff] = await p.one<{ id: string }>(`SELECT id FROM staff WHERE school_id = $1 AND employee_id = 'T-001'`, [
+      A(),
+    ])
     // Things an export must carry (the family's own) and things it must not (internal, or someone else's).
     await p.h.db.pool.query(
       `INSERT INTO student_notes (id, school_id, student_id, note_date, kind, category, body, by_name)
@@ -497,16 +578,19 @@ describe('the family export: everything about the family, and nothing about anyo
     const raised = await p.write<PrivacyRequest>(parent, 'POST', '/api/v1/privacy/me/requests', { kind: 'access' })
     expect(raised.status, JSON.stringify(raised.body)).toBe(201)
     // The queue isn't running in tests, so the export ran inline: by now it is ready and the request is answered.
-    const [mine] = (await parent.get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/me/requests')).body.requests.filter(
-      (r) => r.kind === 'access',
-    )
+    const [mine] = (
+      await parent.get<{ requests: PrivacyRequest[] }>('/api/v1/privacy/me/requests')
+    ).body.requests.filter((r) => r.kind === 'access')
     request = mine!
     expect(request.status).toBe('completed')
     expect(request.export).toMatchObject({ status: 'ready', problem: null })
     expect(request.export!.parts).toHaveLength(1)
     expect(request.export!.parts[0]!.name).toMatch(/^my-data-\d{4}-\d{2}-\d{2}\.zip$/)
     // The link is to the file store, lasts five minutes, and each one is audited.
-    const link = await parent.post<{ url: string; expiresAt: string }>(`/api/v1/privacy/me/requests/${request.id}/export-link`, {})
+    const link = await parent.post<{ url: string; expiresAt: string }>(
+      `/api/v1/privacy/me/requests/${request.id}/export-link`,
+      {},
+    )
     expect(link.status, JSON.stringify(link.body)).toBe(200)
     expect(link.body.url).toMatch(/^\/api\/dev\/files\//)
     expect(new Date(link.body.expiresAt).getTime() - p.h.runtime.clock.now().getTime()).toBe(5 * 60_000)
@@ -547,15 +631,18 @@ describe('the family export: everything about the family, and nothing about anyo
     ]) {
       expect(text, forbidden).not.toContain(forbidden)
     }
-    const staff = await p.one<{ phone: string | null; email: string | null }>('SELECT phone, email FROM staff WHERE school_id = $1', [A()])
+    const staff = await p.one<{ phone: string | null; email: string | null }>(
+      'SELECT phone, email FROM staff WHERE school_id = $1',
+      [A()],
+    )
     for (const s of staff) {
       if (s.phone) expect(text).not.toContain(s.phone)
       if (s.email) expect(text).not.toContain(s.email)
     }
-    const others = await p.one<{ phone: string }>(
-      'SELECT phone FROM guardians WHERE school_id = $1 AND id <> $2',
-      [A(), p.kumar.father.id],
-    )
+    const others = await p.one<{ phone: string }>('SELECT phone FROM guardians WHERE school_id = $1 AND id <> $2', [
+      A(),
+      p.kumar.father.id,
+    ])
     for (const g of others) expect(text, g.phone).not.toContain(g.phone)
     // No storage paths, token hashes or ids of the store leak into the listing.
     expect(text).not.toContain('schools/')
@@ -564,8 +651,12 @@ describe('the family export: everything about the family, and nothing about anyo
   it('nobody else gets a link to it; the school’s leaders can (audited); and it expires', async () => {
     const other = await p.parent(p.lal.father.phone)
     expect((await other.post(`/api/v1/privacy/me/requests/${request.id}/export-link`, {})).status).toBe(404)
-    expect((await (await p.as('teacher')).post(`/api/v1/privacy/requests/${request.id}/export-link`, {})).status).toBe(403)
-    expect((await (await p.as('adminB')).post(`/api/v1/privacy/requests/${request.id}/export-link`, {})).status).toBe(404)
+    expect((await (await p.as('teacher')).post(`/api/v1/privacy/requests/${request.id}/export-link`, {})).status).toBe(
+      403,
+    )
+    expect((await (await p.as('adminB')).post(`/api/v1/privacy/requests/${request.id}/export-link`, {})).status).toBe(
+      404,
+    )
     const admin = await p.as('admin')
     expect((await admin.post(`/api/v1/privacy/requests/${request.id}/export-link`, {})).status).toBe(200)
     const audit = await p.one<{ after: { by: string } }>(
@@ -583,9 +674,10 @@ describe('the family export: everything about the family, and nothing about anyo
     const { db, files, clock } = p.h.runtime.deps
     const run = await runRetentionJob({ db, files, clock, log: p.h.runtime.deps.log })
     expect(run.records).toBeGreaterThanOrEqual(1)
-    const [row] = await p.one<{ status: string; parts: unknown[] }>('SELECT status, parts FROM privacy_exports WHERE id = $1', [
-      request.export!.id,
-    ])
+    const [row] = await p.one<{ status: string; parts: unknown[] }>(
+      'SELECT status, parts FROM privacy_exports WHERE id = $1',
+      [request.export!.id],
+    )
     expect(row).toEqual({ status: 'expired', parts: [] })
     const listed: string[] = []
     for await (const object of files.list(`schools/${A()}/exports/${request.export!.id}/`)) listed.push(object.key)
@@ -614,7 +706,14 @@ describe('the school’s settings, its own export and the retention schedule', {
         officer: { name: 'Meera Nair', email: 'grievance@school.example', phone: '+919876500000' },
       })
     }
-    expect((await p.write(await p.as('teacher'), 'PUT', '/api/v1/privacy/settings', { officer: null, responseTargetDays: 30 })).status).toBe(403)
+    expect(
+      (
+        await p.write(await p.as('teacher'), 'PUT', '/api/v1/privacy/settings', {
+          officer: null,
+          responseTargetDays: 30,
+        })
+      ).status,
+    ).toBe(403)
     // The audit masks the officer's contact details, as it does everyone's.
     const [entry] = await p.one<{ after: { officer: { email: string; phone: string } } }>(
       `SELECT after FROM audit_log WHERE school_id = $1 AND action = 'privacy.settings_changed'`,
@@ -639,7 +738,9 @@ describe('the school’s settings, its own export and the retention schedule', {
       'notifications',
       'import_files',
     ])
-    const locked = await p.write(admin, 'PUT', '/api/v1/privacy/retention', { rules: [{ category: 'fees', months: 12 }] })
+    const locked = await p.write(admin, 'PUT', '/api/v1/privacy/retention', {
+      rules: [{ category: 'fees', months: 12 }],
+    })
     expect(locked.status).toBe(400)
     const saved = await p.write<RetentionSchedule>(admin, 'PUT', '/api/v1/privacy/retention', {
       rules: [{ category: 'notifications', months: 6, note: 'Agreed by the management committee.' }],
@@ -650,11 +751,20 @@ describe('the school’s settings, its own export and the retention schedule', {
       schoolNote: 'Agreed by the management committee.',
     })
     expect((await (await p.as('teacher')).get('/api/v1/privacy/retention')).status).toBe(403)
-    expect((await p.write(await p.as('accountant'), 'PUT', '/api/v1/privacy/retention', { rules: [{ category: 'notifications', months: 1 }] })).status).toBe(403)
+    expect(
+      (
+        await p.write(await p.as('accountant'), 'PUT', '/api/v1/privacy/retention', {
+          rules: [{ category: 'notifications', months: 1 }],
+        })
+      ).status,
+    ).toBe(403)
   })
 
   it('a dry run counts what the job would delete and changes nothing; the job then deletes exactly that', async () => {
-    const [user] = await p.one<{ user_id: string }>(`SELECT user_id FROM user_roles WHERE school_id = $1 AND role = 'admin' LIMIT 1`, [A()])
+    const [user] = await p.one<{ user_id: string }>(
+      `SELECT user_id FROM user_roles WHERE school_id = $1 AND role = 'admin' LIMIT 1`,
+      [A()],
+    )
     const notice = (createdAt: string, dedupe: string) =>
       p.h.db.pool.query(
         `INSERT INTO notifications (id, school_id, user_id, title_key, link, module, dedupe_key, created_at)
@@ -666,7 +776,9 @@ describe('the school’s settings, its own export and the retention schedule', {
     await notice('2026-04-02T10:00:00+05:30', 'on-the-cutoff') // not before the cutoff: kept
     await notice('2026-09-30T10:00:00+05:30', 'recent')
     // The same rows in school B, which set no period: never touched.
-    const [userB] = await p.one<{ user_id: string }>(`SELECT user_id FROM user_roles WHERE school_id = $1 LIMIT 1`, [p.h.b.id])
+    const [userB] = await p.one<{ user_id: string }>(`SELECT user_id FROM user_roles WHERE school_id = $1 LIMIT 1`, [
+      p.h.b.id,
+    ])
     await p.h.db.pool.query(
       `INSERT INTO notifications (id, school_id, user_id, title_key, link, module, created_at)
        VALUES ($1, $2, $3, 'notice.absent', '/staff', 'att', '2020-01-01T10:00:00+05:30')`,
@@ -729,11 +841,21 @@ describe('the school’s settings, its own export and the retention schedule', {
   it('the whole school’s export opens, holds every table and file, and leaves secrets out', async () => {
     const admin = await p.as('admin')
     // A whole-school export includes pay: someone who may not see salaries can't take it.
-    await p.h.db.pool.query(`UPDATE field_permissions SET allowed = false WHERE school_id = $1 AND field = 'salaries' AND role = 'admin'`, [A()])
+    await p.h.db.pool.query(
+      `UPDATE field_permissions SET allowed = false WHERE school_id = $1 AND field = 'salaries' AND role = 'admin'`,
+      [A()],
+    )
     expect((await p.write(admin, 'POST', '/api/v1/privacy/exports', { scope: 'school' })).status).toBe(403)
-    await p.h.db.pool.query(`UPDATE field_permissions SET allowed = true WHERE school_id = $1 AND field = 'salaries' AND role = 'admin'`, [A()])
-    expect((await p.write(await p.as('teacher'), 'POST', '/api/v1/privacy/exports', { scope: 'school' })).status).toBe(403)
-    expect((await p.write(await p.as('accountant'), 'POST', '/api/v1/privacy/exports', { scope: 'school' })).status).toBe(403)
+    await p.h.db.pool.query(
+      `UPDATE field_permissions SET allowed = true WHERE school_id = $1 AND field = 'salaries' AND role = 'admin'`,
+      [A()],
+    )
+    expect((await p.write(await p.as('teacher'), 'POST', '/api/v1/privacy/exports', { scope: 'school' })).status).toBe(
+      403,
+    )
+    expect(
+      (await p.write(await p.as('accountant'), 'POST', '/api/v1/privacy/exports', { scope: 'school' })).status,
+    ).toBe(403)
 
     const started = await p.write<{ id: string }>(admin, 'POST', '/api/v1/privacy/exports', { scope: 'school' })
     expect(started.status, JSON.stringify(started.body)).toBe(201)
@@ -748,7 +870,15 @@ describe('the school’s settings, its own export and the retention schedule', {
     const students = readCsv(zip.get('data/students.csv')!)
     expect(students).toHaveLength(4)
     expect(students.map((s) => s.school_id)).toEqual(Array(4).fill(A()))
-    for (const table of ['guardians', 'staff', 'enrolments', 'consent_events', 'data_requests', 'audit_log', 'user_roles']) {
+    for (const table of [
+      'guardians',
+      'staff',
+      'enrolments',
+      'consent_events',
+      'data_requests',
+      'audit_log',
+      'user_roles',
+    ]) {
       expect(zip.has(`data/${table}.csv`), table).toBe(true)
     }
     expect(exported.contents).toMatchObject({ students: 4, guardians: 8, school: 1 })
@@ -795,6 +925,8 @@ describe('the school’s settings, its own export and the retention schedule', {
     // Guardians by name only: no phone belongs in a file that may be handed to one of them.
     expect(text).not.toContain(p.lal.father.phone)
     expect(text).not.toContain(p.lal.mother.phone)
-    expect((await p.write(admin, 'POST', '/api/v1/privacy/exports', { scope: 'student', studentId: uuidv7() })).status).toBe(404)
+    expect(
+      (await p.write(admin, 'POST', '/api/v1/privacy/exports', { scope: 'student', studentId: uuidv7() })).status,
+    ).toBe(404)
   })
 })

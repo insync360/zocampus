@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { formatInstant } from './platformUi'
 
 const ACTIONS = [
-  { value: 'school.*', label: 'Lifecycle changes' },
+  { value: 'school.*', label: 'Lifecycle and offboarding' },
   { value: 'auth.*', label: 'Sign-ins and sign-outs' },
   { value: 'auth.sign_in_failed', label: 'Failed sign-ins' },
   { value: 'platform.*', label: 'Team accounts and enrolment links' },
@@ -21,6 +21,12 @@ const ACTIONS = [
 
 const ACTION_LABEL: Record<string, string> = {
   'school.lifecycle_changed': 'Lifecycle changed',
+  // Prompt 35: offboarding.
+  'school.export_started': 'Offboarding export started',
+  'school.export_link': 'Offboarding export download link issued',
+  'school.deletion_scheduled': 'Deletion date recorded',
+  'school.deletion_started': 'Deletion started',
+  'school.data_deleted': 'School data deleted',
   'auth.sign_in': 'Signed in',
   'auth.sign_out': 'Signed out',
   'auth.sign_in_failed': 'Sign-in failed',

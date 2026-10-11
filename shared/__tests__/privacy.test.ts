@@ -21,13 +21,24 @@ import {
   requestMoveAllowed,
   retentionCutoff,
 } from '../privacy'
-import { CURRENT_NOTICE_VERSION, PRIVACY_NOTICES, currentNotice, noticeByVersion, noticeLanguage } from '../privacy-notice'
+import {
+  CURRENT_NOTICE_VERSION,
+  PRIVACY_NOTICES,
+  currentNotice,
+  noticeByVersion,
+  noticeLanguage,
+} from '../privacy-notice'
 
 describe('consent', () => {
   it('asks only about what the school can do: photographs always, a channel it has, location with transport', () => {
     expect(applicablePurposes({ messagingChannels: [], operationsOn: false })).toEqual(['photographs'])
-    expect(applicablePurposes({ messagingChannels: ['whatsapp'], operationsOn: false })).toEqual(['photographs', 'whatsapp'])
-    expect(applicablePurposes({ messagingChannels: ['sms', 'whatsapp'], operationsOn: true })).toEqual([...CONSENT_PURPOSES])
+    expect(applicablePurposes({ messagingChannels: ['whatsapp'], operationsOn: false })).toEqual([
+      'photographs',
+      'whatsapp',
+    ])
+    expect(applicablePurposes({ messagingChannels: ['sms', 'whatsapp'], operationsOn: true })).toEqual([
+      ...CONSENT_PURPOSES,
+    ])
   })
 
   it('a use about a child needs one guardian’s yes and nobody’s no', () => {
@@ -60,7 +71,14 @@ describe('consent', () => {
   })
 
   it('knows the office’s photograph document, and nothing else, as a photograph', () => {
-    for (const name of ['Photo', 'photo', ' Photograph ', 'Photos', 'Passport size photo', 'passport-size photograph']) {
+    for (const name of [
+      'Photo',
+      'photo',
+      ' Photograph ',
+      'Photos',
+      'Passport size photo',
+      'passport-size photograph',
+    ]) {
       expect(isPhotographDocument(name), name).toBe(true)
     }
     for (const name of ['Aadhaar', 'Birth certificate', 'Photo ID proof', 'TC from previous school']) {

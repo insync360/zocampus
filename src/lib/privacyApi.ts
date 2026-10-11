@@ -38,7 +38,9 @@ export const privacyApi = {
   withdraw: (id: string) => api.post<PrivacyRequest>(`/v1/privacy/me/requests/${id}/withdraw`, {}),
   myExportLink: (id: string, part = 0) => api.post<SignedLink>(`/v1/privacy/me/requests/${id}/export-link`, { part }),
   // The school's leaders.
-  consents: (query: { q?: string; filter?: 'all' | 'waiting' | 'refused'; page?: number; pageSize?: number } = {}) =>
+  consents: (
+    query: { q?: string; filter?: 'all' | 'waiting' | 'refused'; includeLeft?: 'true'; page?: number; pageSize?: number } = {},
+  ) =>
     api.get<ConsentOverview>('/v1/privacy/consents', { query: { ...query } }),
   paperForm: (body: { fileName: string; contentType: string; sizeBytes: number }) =>
     api.post<{ uploadId: string; url: string; headers: Record<string, string> }>('/v1/privacy/paper-forms', body),

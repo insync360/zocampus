@@ -57,7 +57,10 @@ const SELECT = sql`
     LEFT JOIN guardians g ON g.school_id = r.school_id AND g.id = r.guardian_id`
 
 async function toRequests(scope: SchoolScope, rows: readonly RequestRow[], today: string): Promise<PrivacyRequest[]> {
-  const exports = await exportsById(scope, rows.flatMap((r) => (r.export_id ? [r.export_id] : [])))
+  const exports = await exportsById(
+    scope,
+    rows.flatMap((r) => (r.export_id ? [r.export_id] : [])),
+  )
   return rows.map((r) => ({
     id: r.id,
     ref: `DR-${r.number}`,
@@ -102,7 +105,11 @@ export interface RequestFilter {
 }
 
 /** Requests, open ones first and the most urgent of those on top. */
-export async function listRequests(scope: SchoolScope, filter: RequestFilter, today: string): Promise<PrivacyRequest[]> {
+export async function listRequests(
+  scope: SchoolScope,
+  filter: RequestFilter,
+  today: string,
+): Promise<PrivacyRequest[]> {
   const { rows } = await scope.tx.execute<RequestRow>(sql`
     ${SELECT}
      WHERE TRUE

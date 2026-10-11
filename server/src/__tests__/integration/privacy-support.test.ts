@@ -87,12 +87,18 @@ describe('a support view and the privacy module', { timeout: 60_000 }, () => {
       expect(reply.status, path).toBe(403)
       expect(reply.body.url).toBeUndefined()
     }
-    const downloads = await p.one<{ downloads: number }>('SELECT downloads FROM privacy_exports WHERE school_id = $1', [p.h.a.id])
+    const downloads = await p.one<{ downloads: number }>('SELECT downloads FROM privacy_exports WHERE school_id = $1', [
+      p.h.a.id,
+    ])
     expect(downloads.every((d) => d.downloads === 0)).toBe(true)
-    const links = await p.one(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'privacy.export_link'`, [p.h.a.id])
+    const links = await p.one(`SELECT 1 FROM audit_log WHERE school_id = $1 AND action = 'privacy.export_link'`, [
+      p.h.a.id,
+    ])
     expect(links).toEqual([])
     // The people the export belongs to still can.
-    expect((await (await p.asParent()).post(`/api/v1/privacy/me/requests/${request.id}/export-link`, {})).status).toBe(200)
+    expect((await (await p.asParent()).post(`/api/v1/privacy/me/requests/${request.id}/export-link`, {})).status).toBe(
+      200,
+    )
   })
 
   it('in the database, a support view is shown no consent answer, request or export, and can write none', async () => {

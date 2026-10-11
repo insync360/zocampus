@@ -82,7 +82,12 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
   // Who it is about, read once: the asking person's guardian rows and the students covered.
   const subject = await run(async (scope) => {
     const mine = input.guardianId ? await guardianPerson(scope, input.guardianId) : []
-    const links = input.guardianId ? await childrenOfGuardians(scope, mine.map((g) => g.id)) : []
+    const links = input.guardianId
+      ? await childrenOfGuardians(
+          scope,
+          mine.map((g) => g.id),
+        )
+      : []
     const studentIds = input.studentId
       ? input.guardianId
         ? links.filter((l) => l.studentId === input.studentId).map((l) => l.studentId)
@@ -139,7 +144,15 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
   )
   await file(
     'health.csv',
-    ['student_id', 'blood_group', 'allergies', 'measurements', 'emergency_name', 'emergency_relation', 'emergency_phone'],
+    [
+      'student_id',
+      'blood_group',
+      'allergies',
+      'measurements',
+      'emergency_name',
+      'emergency_relation',
+      'emergency_phone',
+    ],
     sql`SELECT student_id, blood_group, allergies, measurements, emergency_name, emergency_relation, emergency_phone
           FROM student_health WHERE student_id = ANY(${students}::uuid[]) ORDER BY student_id`,
   )

@@ -330,8 +330,12 @@ describe('resetting a sandbox', () => {
     })
     expect(r.body.deleted).toMatchObject({ data_requests: 1, privacy_exports: 1, retention_runs: 1 })
     expect(r.body.deleted.consent_events).toBeGreaterThan(0)
-    expect((await one('SELECT count(*)::int AS n FROM retention_rules WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(1)
-    expect((await one('SELECT count(*)::int AS n FROM privacy_settings WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(1)
+    expect((await one('SELECT count(*)::int AS n FROM retention_rules WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(
+      1,
+    )
+    expect((await one('SELECT count(*)::int AS n FROM privacy_settings WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(
+      1,
+    )
     // The salary templates stay with the structure, like the leave types.
     expect(
       (await one('SELECT count(*)::int AS n FROM salary_template_versions WHERE school_id = $1', [SANDBOX_ID]))[0].n,

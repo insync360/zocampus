@@ -199,7 +199,7 @@ export class S3FileStore implements FileStore {
     const init: RequestInit & { duplex: 'half' } = {
       method: 'PUT',
       headers,
-      body: Readable.toWeb(createReadStream(input.path)) as unknown as NonNullable<RequestInit["body"]>,
+      body: Readable.toWeb(createReadStream(input.path)) as unknown as NonNullable<RequestInit['body']>,
       duplex: 'half',
       signal: AbortSignal.timeout(30 * 60_000),
     }

@@ -70,7 +70,10 @@ export async function loadPrivacy(
     }
   }
   for (let i = 0; i < rows.length; i += CHUNK) {
-    await tx.insert(consentEvents).values(rows.slice(i, i + CHUNK)).onConflictDoNothing()
+    await tx
+      .insert(consentEvents)
+      .values(rows.slice(i, i + CHUNK))
+      .onConflictDoNothing()
   }
   // Nothing else to load: requests, exports and retention periods are made by people.
 }

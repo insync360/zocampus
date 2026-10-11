@@ -12,9 +12,7 @@ type Row = {
 }
 
 const view = (row: Row | undefined): PrivacySettings => ({
-  officer: row?.officer_name
-    ? { name: row.officer_name, email: row.officer_email, phone: row.officer_phone }
-    : null,
+  officer: row?.officer_name ? { name: row.officer_name, email: row.officer_email, phone: row.officer_phone } : null,
   responseTargetDays: row?.response_target_days ?? DEFAULT_RESPONSE_TARGET_DAYS,
 })
 
