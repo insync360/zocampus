@@ -23,8 +23,6 @@ import { createPeopleHarness, type PeopleHarness } from './people-harness'
 import { TEST_APP_DATABASE_URL } from './test-db'
 
 let p: PeopleHarness
-/** School A's students by first name: Asha and Bharat in one class, Chitra and Dev in the other. */
-let students: Record<string, { id: string; className: string }>
 let classOne: string[]
 let classTwo: string[]
 
@@ -133,7 +131,6 @@ beforeAll(async () => {
       WHERE s.school_id = $1 ORDER BY s.admission_no`,
     [p.h.a.id],
   )
-  students = Object.fromEntries(rows.map((r) => [r.first_name.toLowerCase(), { id: r.id, className: r.class_name }]))
   classOne = rows.filter((r) => r.class_name === '1').map((r) => r.id)
   classTwo = rows.filter((r) => r.class_name === '2').map((r) => r.id)
   expect([classOne.length, classTwo.length]).toEqual([2, 2])
@@ -952,5 +949,22 @@ describe('two commits at once', () => {
       [p.h.b.id],
     )
     expect(counts[0]).toEqual({ runs: '1', enrolments: '2', carries: '4', audits: '1' })
+  })
+})
+
+describe('looking at an archived year', () => {
+  it('still lets a person sign out, and nothing else is written', async () => {
+    const admin = await p.as('admin')
+    const refused = await admin.request(
+      'POST',
+      '/api/v1/rollover/prepare',
+      {},
+      { headers: { 'idempotency-key': p.key(), 'x-academic-year': '2026-27' } },
+    )
+    expect(refused.status).toBe(409)
+    expect(refused.body).toMatchObject({ error: { code: 'year_archived' } })
+    const out = await admin.request('POST', '/api/v1/auth/sign-out', {}, year('2026-27'))
+    expect(out.status).toBeLessThan(300)
+    p.signInAgain()
   })
 })

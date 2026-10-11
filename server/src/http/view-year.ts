@@ -25,7 +25,7 @@ const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**
  * Writes still allowed while looking at an archived year: they change the person's own session, bell and devices, or
- * only read (a file to download, a figure worked out). Tested against the route table (rollover.test.ts).
+ * only read (a file to download, a figure worked out). rollover.test.ts checks a refused write and the sign-out.
  */
 export const YEAR_VIEW_ALLOWED_WRITES: readonly RegExp[] = [
   /^\/api\/v1\/auth\//,
