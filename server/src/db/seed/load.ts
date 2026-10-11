@@ -1316,4 +1316,9 @@ export const RESET_KEEPS: Record<string, string> = {
   field_permissions: 'the permission table: as role_permissions',
   handover_checklist: 'the platform team’s go-live checklist (Prompt 11): written only by set_handover_item',
   number_series: 'the gapless receipt, TC and invoice counters: never deleted, so a number is never issued twice',
+  support_grants: 'the record of who asked to view the school and what became of it (Prompt 33): never deleted',
+  support_sessions: 'the support views opened under those grants: never deleted',
+  support_tickets: 'tickets raised with the platform team: a permanent record (they name accounts, not staff rows)',
+  support_ticket_messages: 'the tickets’ conversations: append-only',
+  platform_notice_schools: 'which schools a platform notice is for: the platform’s rows, not the school’s to delete',
 }

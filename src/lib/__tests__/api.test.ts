@@ -1,6 +1,6 @@
 // The app's API client, with fetch mocked (runs under Vitest's node environment; no DOM needed).
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient, readCsrfCookie } from '../api'
+import { ApiError, createApiClient, readCsrfCookie, setApiErrorListener } from '../api'
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
@@ -190,5 +190,28 @@ describe('CSRF and the local school', () => {
     expect(readCsrfCookie('__Host-sos_csrf=xyz')).toBe('xyz')
     expect(readCsrfCookie('sos_session=nope')).toBeNull()
     expect(readCsrfCookie(undefined)).toBeNull()
+  })
+})
+
+describe('the app-wide error listener (Prompt 33: a support view that ended)', () => {
+  it('hears every refusal with its typed code, still throws it to the caller, and survives its own failure', async () => {
+    const heard: string[] = []
+    setApiErrorListener((error) => {
+      heard.push(error.code)
+      throw new Error('a broken listener')
+    })
+    try {
+      const ended = setup(json(401, { error: { code: 'support_ended', message: 'This support access has ended.' } }))
+      await expect(ended.api.get('/v1/students')).rejects.toMatchObject({ code: 'support_ended', status: 401 })
+      const refused = setup(json(403, { error: { code: 'support_read_only', message: 'Read-only.' } }))
+      await expect(refused.api.post('/v1/students', {})).rejects.toBeInstanceOf(ApiError)
+      const file = setup(json(403, { error: { code: 'support_read_only', message: 'Read-only.' } }))
+      await expect(file.api.postForFile('/v1/fees/exports', {})).rejects.toMatchObject({ code: 'support_read_only' })
+      const fine = setup(json(200, { ok: true }))
+      await fine.api.get('/v1/me')
+      expect(heard).toEqual(['support_ended', 'support_read_only', 'support_read_only'])
+    } finally {
+      setApiErrorListener(null)
+    }
   })
 })

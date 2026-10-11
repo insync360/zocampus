@@ -24,6 +24,53 @@ const AUTH_ACTION: Record<string, string> = {
   'auth.invite_accepted': 'Invite accepted',
 }
 
+/** Prompt 33: what a support view did, and how its access came about, in the school's words. */
+const SUPPORT_ACTION: Record<string, string> = {
+  'support.access_requested': 'Access requested',
+  'support.access_granted': 'Access granted',
+  'support.access_declined': 'Access declined',
+  'support.access_revoked': 'Access revoked',
+  'support.break_glass': 'Access opened without consent',
+  'support.request_withdrawn': 'Request withdrawn',
+  'support.access_ended': 'Access ended by support',
+  'support.view_started': 'Support view started',
+  'support.view_left': 'Support view left',
+  'support.view': 'Viewed',
+  'support.view_refused': 'View refused',
+  'support.write_refused': 'Change refused',
+}
+
+const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+
+/** A support entry: who (marked as School OS support), what, which page, and with whose leave. */
+function supportRow(e: AuditEntryDto, base: { id: string; at: string; user: string }): AuditEntry {
+  const detail = e.after ?? {}
+  const platform = e.actor.type === 'platform'
+  const name = e.actor.name ?? text(detail.supportUser)
+  const user = platform ? (name ? `School OS support (${name})` : 'School OS support') : base.user
+  const leave = detail.breakGlass === true ? 'without consent' : text(detail.onBehalfOf) ? `on behalf of ${text(detail.onBehalfOf)}` : undefined
+  const viewed = e.action === 'support.view' || e.action === 'support.view_refused' || e.action === 'support.write_refused'
+  const after = viewed
+    ? leave
+    : [
+        // A school person's own act names the team member it was about.
+        !platform && text(detail.supportUser) ? `for ${text(detail.supportUser)}` : undefined,
+        typeof detail.minutes === 'number' ? `${detail.minutes} minutes` : undefined,
+        leave,
+        text(detail.reason) ? `reason: ${text(detail.reason)}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(' · ') || undefined
+  return {
+    ...base,
+    user,
+    area: 'Support access',
+    action: SUPPORT_ACTION[e.action] ?? e.action,
+    entity: viewed ? (text(detail.request) ?? 'A page') : 'Support access',
+    after,
+  }
+}
+
 const isMatrixRole = (r: string): r is MatrixRole => (MATRIX_ROLES as readonly string[]).includes(r)
 const roleLabel = (r: string) => (isMatrixRole(r) ? PERMISSION_ROLE_LABEL[r] : r.replace(/_/g, ' '))
 const levels = (v: unknown) => {
@@ -73,6 +120,7 @@ export function toAuditRow(e: AuditEntryDto): AuditEntry {
       after: switched && typeof detail.to === 'string' ? roleLabel(detail.to) : undefined,
     }
   }
+  if (e.action.startsWith('support.')) return supportRow(e, base)
   if (e.action === 'seed.load') return { ...base, area: 'Data', action: 'Demo data loaded', entity: 'School' }
   const area = e.action.split('.')[0] ?? e.action
   return { ...base, area: area[0]!.toUpperCase() + area.slice(1), action: e.action, entity: e.entityKey ?? e.entityType, before: short(e.before), after: short(e.after) }

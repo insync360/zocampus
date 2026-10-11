@@ -60,6 +60,11 @@ const PURPOSE: Partial<Record<NotificationKey, MessagePurpose>> = {
   'notice.claimPaid': 'staff_claim',
   // Prompt 29: a month's payslip is ready, for the person it is for.
   'notice.payslip': 'payslip',
+  // Prompt 33: support access asked for or opened, to the school's admins; a ticket answered, to its raiser.
+  'notice.supportRequest': 'support_access',
+  'notice.supportBreakGlass': 'support_access',
+  'notice.ticketReply': 'support_ticket',
+  'notice.ticketResolved': 'support_ticket',
 }
 
 export type PushOutcome = {

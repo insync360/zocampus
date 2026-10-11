@@ -37,8 +37,13 @@ export const queryClient = new QueryClient({
 })
 
 /** Who the cached data belongs to. */
-export function sessionIdentity(s: Pick<ReturnType<typeof useSession.getState>, 'source' | 'currentUser' | 'serverRole' | 'school'>): string {
-  return [s.source ?? '', s.currentUser?.id ?? '', s.serverRole ?? '', s.school?.subdomain ?? ''].join('|')
+export function sessionIdentity(
+  s: Pick<ReturnType<typeof useSession.getState>, 'source' | 'currentUser' | 'serverRole' | 'school'> & {
+    support?: { grantId: string } | null
+  },
+): string {
+  // A support view (Prompt 33) is its own identity: what it loaded never outlives it, nor does a person's data enter it.
+  return [s.source ?? '', s.currentUser?.id ?? '', s.serverRole ?? '', s.school?.subdomain ?? '', s.support?.grantId ?? ''].join('|')
 }
 
 let installed = false

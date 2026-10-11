@@ -1,5 +1,6 @@
 // Sign-in types and rules shared by the app and the API (Prompt 5).
 import type { MyPermissions } from './permissions'
+import type { SupportViewInfo } from './support'
 
 /** Roles a person can hold in a school. One person can hold several (user_roles). */
 export const SCHOOL_ROLES = [
@@ -82,6 +83,11 @@ export interface MeResponse {
   today?: string
   /** The server's clock (ISO instant) when it answered: a real school's day follows it (absent from an older server). */
   now?: string
+  /**
+   * Present only in a support view (Prompt 33): a platform team member is looking at this school, read-only. `user`
+   * is then that team member, not anyone at the school.
+   */
+  support?: SupportViewInfo
 }
 
 /** Results of the sign-in steps. */

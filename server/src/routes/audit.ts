@@ -11,7 +11,6 @@ import { and, desc, eq, inArray, like, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AuditEntryDto, AuditPage } from '@shared/permissions'
-import { signedIn } from '../auth/middleware'
 import { userNames } from '../auth/users'
 import { userRoles } from '../db/auth-schema'
 import { auditLog } from '../db/core-schema'
@@ -19,7 +18,7 @@ import { withSchool } from '../db/school-scope'
 import { auditEntityFieldOf, auditFieldOf } from '../audit/audit'
 import { canSeeField } from '@shared/permissions'
 import { principalOf } from '../auth/principal'
-import { hideFields, permission } from '../http/permission'
+import { hideFields, permission, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { decodeCursor, encodeCursor } from '../http/cursor'
@@ -48,7 +47,8 @@ const exactTime = sql<string>`to_char(${auditLog.occurredAt} AT TIME ZONE 'UTC',
 export function auditRoutes() {
   const r = new Hono<AppEnv>()
   r.get('/audit', permission('audit.view', { scope: 'school-only' }), validate('query', query), async (c) => {
-    const session = signedIn(c)
+    // The session's school, or a support view's (which reads the log read-only, like everything else).
+    const schoolId = schoolIdOf(c)
     const q = c.req.valid('query')
     const where: SQL[] = []
     if (q.actor) where.push(eq(auditLog.actorId, q.actor))
@@ -69,7 +69,7 @@ export function auditRoutes() {
       // A row comparison, served by audit_log_school_time_id_idx (school_id, occurred_at DESC, id DESC).
       where.push(sql`(${auditLog.occurredAt}, ${auditLog.id}) < (${time}::timestamptz, ${id}::uuid)`)
     }
-    const { rows, members } = await withSchool(c.var.deps.db, session.schoolId, async ({ tx }) => {
+    const { rows, members, team } = await withSchool(c.var.deps.db, schoolId, async ({ tx }) => {
       const found = await tx
         .select({
           id: auditLog.id,
@@ -98,7 +98,25 @@ export function auditRoutes() {
             .from(userRoles)
             .where(inArray(userRoles.userId, actorIds))
         : []
-      return { rows: found, members: held.map((r) => r.userId) }
+      // Prompt 33: a platform team member who looked at the school (or asked to) is named, from the school's own
+      // record of the request (support_grants keeps the name as it was; the school can't read the platform's people).
+      const platformIds = [
+        ...new Set(
+          found.slice(0, q.limit).flatMap((e) => (e.actorType === 'platform' && e.actorId ? [e.actorId] : [])),
+        ),
+      ]
+      const asked = platformIds.length
+        ? await tx.execute<{ id: string; name: string }>(
+            sql`SELECT DISTINCT ON (requested_by) requested_by AS id, requested_by_name AS name
+                  FROM support_grants WHERE requested_by = ANY(${sql.param(platformIds)}::uuid[])
+                 ORDER BY requested_by, requested_at DESC`,
+          )
+        : { rows: [] }
+      return {
+        rows: found,
+        members: held.map((r) => r.userId),
+        team: new Map(asked.rows.map((r) => [r.id, r.name])),
+      }
     })
     const page = rows.slice(0, q.limit)
     const names = await userNames(c.var.deps.db, members)
@@ -107,6 +125,9 @@ export function auditRoutes() {
     const memberIds = new Set(members)
     const visible = (entityType: string, value: unknown) => {
       if (!value) return null
+      // A support view (Prompt 33) reads what happened, when and by whom, and its own access trail in full; never
+      // the before and after of the school's records (they include what its hidden tables hide).
+      if (principal.support && entityType !== 'support_access') return null
       // A whole entity guarded by a field rule (a payroll run is pay): nothing of its before/after without the flag.
       const guard = auditEntityFieldOf(entityType)
       if (guard && !canSeeField(principal, guard)) return null
@@ -119,7 +140,12 @@ export function auditRoutes() {
         type: e.actorType,
         // Someone who isn't a member here is shown as nobody in particular (no id, no name).
         id: e.actorType === 'user' && e.actorId && !memberIds.has(e.actorId) ? null : e.actorId,
-        name: e.actorType === 'user' && e.actorId ? (names.get(e.actorId) ?? null) : null,
+        name:
+          e.actorType === 'user' && e.actorId
+            ? (names.get(e.actorId) ?? null)
+            : e.actorType === 'platform' && e.actorId
+              ? (team.get(e.actorId) ?? null)
+              : null,
       },
       action: e.action,
       entityType: e.entityType,

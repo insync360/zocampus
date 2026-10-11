@@ -11,9 +11,15 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { AppEnv } from '../http/types'
 import type { AuthConfig } from './config'
 
-export type CookieKind = 'session' | 'platform' | 'csrf'
+// 'support' is a support view's own cookie (Prompt 33): never the school session's, never the console's.
+export type CookieKind = 'session' | 'platform' | 'support' | 'csrf'
 
-const BASE: Record<CookieKind, string> = { session: 'sos_session', platform: 'sos_platform', csrf: 'sos_csrf' }
+const BASE: Record<CookieKind, string> = {
+  session: 'sos_session',
+  platform: 'sos_platform',
+  support: 'sos_support',
+  csrf: 'sos_csrf',
+}
 
 export function cookieName(auth: Pick<AuthConfig, 'secureCookies'>, kind: CookieKind): string {
   return auth.secureCookies ? `__Host-${BASE[kind]}` : BASE[kind]
