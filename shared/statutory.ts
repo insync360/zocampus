@@ -620,7 +620,7 @@ export function ptFooter(
   return (
     csvRow([`Total of ${totals.rows} ${totals.rows === 1 ? 'row' : 'rows'}`, '', '', '', rupees(totals.ptPaise), '']) +
     csvRow([]) +
-    csvRow(['By slab (this month’s pay)', 'Gross pay from', 'Tax a person', 'Persons', 'Tax']) +
+    csvRow(['By slab (this month’s pay)', 'Gross pay (from)', 'Tax a person', 'Persons', 'Tax']) +
     slabs.map((s) => csvRow(['', rupees(s.fromPaise), rupees(s.amountPaise), s.members, rupees(s.totalPaise)])).join('')
   )
 }

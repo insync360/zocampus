@@ -218,7 +218,7 @@ CREATE TABLE payslip_statutory (
   pf_full jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(pf_full) = 'array'),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
-  -- One row per payslip per month it is for. Also the index for the payslip foreign key.
+  -- One row per payslip per month it is for.
   CONSTRAINT payslip_statutory_one_per_month UNIQUE (school_id, payslip_id, for_month),
   FOREIGN KEY (school_id, payslip_id, run_id) REFERENCES payslips (school_id, id, run_id),
   FOREIGN KEY (school_id, staff_id) REFERENCES staff (school_id, id),
@@ -228,6 +228,8 @@ CREATE TABLE payslip_statutory (
 -- A run's rows (the files read a locked run's, a page at a time). Also what a month has been contributed for so far.
 CREATE INDEX payslip_statutory_run_idx ON payslip_statutory (school_id, run_id, for_month);
 CREATE INDEX payslip_statutory_staff_idx ON payslip_statutory (school_id, staff_id, for_month);
+-- The index for the payslip foreign key (school, payslip, run).
+CREATE INDEX payslip_statutory_payslip_idx ON payslip_statutory (school_id, payslip_id, run_id);
 -- Exactly one own row per payslip.
 CREATE UNIQUE INDEX payslip_statutory_one_own ON payslip_statutory (school_id, payslip_id) WHERE own;
 
