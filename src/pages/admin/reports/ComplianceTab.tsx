@@ -209,7 +209,9 @@ function FilingDialog({ filing, onClose }: { filing?: (typeof FILINGS)[number]; 
       </ul>
       {fromApi && (
         <p className="mt-3 rounded-control bg-paper2 px-3 py-2 text-xs text-ink2">
-          These checks are worked out from your school's records on School OS. The filing file itself isn't generated here yet: use the checks to prepare it, and the report exports for the lists.
+          {filing?.id === 'payroll-filings'
+            ? "These checks are worked out from the latest locked payroll month on School OS. The files themselves (EPF ECR, ESI, professional tax, TDS, Form 24Q and Form 16 data) are downloaded under HR and payroll → Statutory, by a role that may export payroll."
+            : "These checks are worked out from your school's records on School OS. The filing file itself isn't generated here yet: use the checks to prepare it, and the report exports for the lists."}
         </p>
       )}
       {progress != null && (

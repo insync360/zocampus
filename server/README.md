@@ -2477,7 +2477,10 @@ identifier formats, every file's layout as pure functions, the ECR format check)
   - `pt`: each person's pay and tax, then the count and tax by slab. `tds`, `form24q`, `form16`: each person's pay and
     tax for a month, a quarter or a financial year; a person with no PAN stays in the file, marked. "Amount paid" is
     the payslip's earnings without expense reimbursements (pay recovered is a deduction and is not netted off); Form
-    16's provident fund and professional tax are everything the payslips took, arrears lines included.
+    16's provident fund and professional tax are everything the payslips took, arrears lines included. Form 16 data is in
+    employee-id order and ends with a totals row; one person's file carries their employee id in its name. The
+    month's figures also say how many members the ECR and ESI files carry (`inFile`), so the screen states it beside
+    the download when someone is left out.
   - `register`: the payroll register with the statutory wages and the employer's contributions. `tally`: one Journal
     voucher for the month that balances, the employer's contributions as their own expense (`src/payroll/tally.ts`).
     EPF administration and EDLI charges are not in it (they are not worked out).

@@ -123,6 +123,7 @@ export async function statutoryMonth(scope: SchoolScope, month: string): Promise
       employerEpfPaise: 0,
       employerPaise: 0,
       dueOn: dueDate(month, rules.epf?.dueDay ?? null),
+      inFile: { members: 0, employeePaise: 0 },
     },
     esi: {
       members: 0,
@@ -130,6 +131,7 @@ export async function statutoryMonth(scope: SchoolScope, month: string): Promise
       employeePaise: 0,
       employerPaise: 0,
       dueOn: dueDate(month, rules.esi?.dueDay ?? null),
+      inFile: { members: 0, employeePaise: 0 },
     },
     pt: {
       members: 0,
@@ -166,8 +168,20 @@ export async function statutoryMonth(scope: SchoolScope, month: string): Promise
            count(DISTINCT s.payslip_id) FILTER (WHERE s.pt_paise > 0)::int AS pt_members,
            coalesce(sum(s.pt_paise), 0) AS pt,
            count(*) FILTER (WHERE s.tds_paise > 0)::int AS tds_members,
-           coalesce(sum(s.tds_paise), 0) AS tds
-      FROM payslip_statutory s WHERE s.run_id = ${run.id}`)
+           coalesce(sum(s.tds_paise), 0) AS tds,
+           -- What the month's ECR and ESI files carry as identifiers stand now (the files' own conditions).
+           count(*) FILTER (WHERE s.own AND s.pf_applies AND i.uan_sealed IS NOT NULL AND ${NAME_USABLE})::int
+             AS ecr_members,
+           coalesce(sum(s.pf_employee_paise)
+                      FILTER (WHERE s.own AND s.pf_applies AND i.uan_sealed IS NOT NULL AND ${NAME_USABLE}), 0)
+             AS ecr_employee,
+           count(*) FILTER (WHERE s.own AND s.esi_applies AND i.esi_ip_sealed IS NOT NULL)::int AS esi_file_members,
+           coalesce(sum(s.esi_employee_paise)
+                      FILTER (WHERE s.own AND s.esi_applies AND i.esi_ip_sealed IS NOT NULL), 0) AS esi_file_employee
+      FROM payslip_statutory s
+      JOIN payslips p ON p.school_id = s.school_id AND p.id = s.payslip_id
+      LEFT JOIN staff_statutory_ids i ON i.school_id = s.school_id AND i.staff_id = s.staff_id
+     WHERE s.run_id = ${run.id}`)
   const t = totals[0]!
   const n = (key: string) => Number(t[key])
   base.epf = {
@@ -178,6 +192,7 @@ export async function statutoryMonth(scope: SchoolScope, month: string): Promise
     employerEpsPaise: n('eps_employer'),
     employerEpfPaise: n('epf_employer'),
     employerPaise: n('eps_employer') + n('epf_employer'),
+    inFile: { members: n('ecr_members'), employeePaise: n('ecr_employee') },
   }
   base.esi = {
     ...base.esi,
@@ -185,6 +200,7 @@ export async function statutoryMonth(scope: SchoolScope, month: string): Promise
     wagesPaise: n('esi_wages'),
     employeePaise: n('esi_employee'),
     employerPaise: n('esi_employer'),
+    inFile: { members: n('esi_file_members'), employeePaise: n('esi_file_employee') },
   }
   base.pt = { ...base.pt, members: n('pt_members'), amountPaise: n('pt') }
   base.tds = { members: n('tds_members'), amountPaise: n('tds') }

@@ -106,7 +106,9 @@ describe('statutory API calls', () => {
     expect(calls.at(-1)).toEqual({ method: 'FILE', path: '/v1/payroll/exports/statutory', body: { kind: 'epf_ecr', runId: 'run-1' } })
     await actions.download({ kind: 'tally', runId: 'run-1' }, '2026-09')
     await actions.download({ kind: 'form16', fy: '2026-27' }, null)
-    expect(saved).toEqual(['epf-ecr-aarambh-2026-09.txt', 'tally-payroll-aarambh-2026-09.xml', 'form-16-data-aarambh-2026-27.csv'])
+    // One person's Form 16 data is named with their employee id, not like the all-staff file.
+    await actions.download({ kind: 'form16', fy: '2026-27', staffId: 'staff-1' }, null, 'APS-T-014')
+    expect(saved).toEqual(['epf-ecr-aarambh-2026-09.txt', 'tally-payroll-aarambh-2026-09.xml', 'form-16-data-aarambh-2026-27.csv', 'form-16-data-aarambh-2026-27-APS-T-014.csv'])
   })
 })
 

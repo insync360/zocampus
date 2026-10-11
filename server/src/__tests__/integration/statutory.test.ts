@@ -165,6 +165,14 @@ const IDS = {
 
 let september: ApiPayrollRunDetail
 let septemberFigures: ApiStatutoryMonth
+/**
+ * September as locked, once the principal's UAN is on file: every figure is the locked one; only what the ECR file
+ * carries follows the identifiers as they stand (all four members now).
+ */
+const septemberLater = (): ApiStatutoryMonth => ({
+  ...septemberFigures,
+  epf: { ...septemberFigures.epf, inFile: { members: 4, employeePaise: septemberFigures.epf.employeePaise } },
+})
 
 beforeAll(async () => {
   p = await createPeopleHarness()
@@ -576,6 +584,11 @@ describe('the files of a locked month', () => {
     expect(ecr.headers.get('x-export-rows')).toBe('3')
     expect(ecr.headers.get('x-export-exceptions')).toBe('1')
     expect(ecr.headers.get('cache-control')).toBe('no-store')
+    // The month's figures say what the file carries: 3 of the 4 members, and their share (the one with no UAN is
+    // in the month's total and not in the file), so the screen can say it beside the download.
+    expect(septemberFigures.epf.members).toBe(4)
+    expect(septemberFigures.epf.inFile).toEqual({ members: 3, employeePaise: rs(1_800 * 2 + 1_392) })
+    expect(septemberFigures.esi.inFile).toEqual({ members: 1, employeePaise: rs(143) })
     expect(validateEcr(ecr.text, septemberFigures.rules.epf!)).toEqual([])
     const lines = ecr.text.trimEnd().split('\r\n')
     expect(lines).toHaveLength(3)
@@ -684,6 +697,16 @@ describe('the files of a locked month', () => {
     expect(form16.text).toContain(
       `1,${IDS.teacher.pan},T-001,${list.body.rows.find((r) => r.staff.employeeId === 'T-001')!.staff.name},September 2026,September 2026,1,79600.00,1800.00,200.00,0.00,79600.00,0.00,0.00,0.00,2500.00,0.00,0.00,2500.00\r\n`,
     )
+    // The file ends with its totals row, and is named for the year.
+    expect(form16.text).toContain(
+      'Total of 1 person,,,,,,,79600.00,1800.00,200.00,0.00,79600.00,0.00,0.00,0.00,2500.00,0.00,0.00,2500.00\r\n',
+    )
+    expect(form16.headers.get('content-disposition')).toMatch(/form-16-data-[a-z0-9-]+-2026-27\.csv"$/)
+    // One person's file carries their employee id in its name (never the PAN), so it can't be taken for everyone's.
+    const mine = await file('accountant', { kind: 'form16', fy: '2026-27', staffId: p.staffIds.teacher })
+    expect(mine.status, mine.text).toBe(200)
+    expect(mine.headers.get('content-disposition')).toMatch(/form-16-data-[a-z0-9-]+-2026-27-T-001\.csv"$/)
+    expect(mine.headers.get('content-disposition')).not.toContain(IDS.teacher.pan)
     const one = await file('accountant', { kind: 'form16', fy: '2026-27', staffId: p.staffIds.principal })
     expect(one.reason).toBe('nothing_to_file')
     const q2 = await file('accountant', { kind: 'form24q', fy: '2026-27', quarter: 2 })
@@ -813,7 +836,7 @@ describe('a locked month never changes', () => {
                '{"enabled": true, "employeeBp": 100, "employerBp": 400, "wageCeilingPaise": 2500000,
                  "rounding": "up_rupee", "dueDay": 15}'::jsonb, 'Test: a later platform default')`,
     )
-    expect(await month('2026-09')).toEqual({ ...septemberFigures, exceptions: [] })
+    expect(await month('2026-09')).toEqual({ ...septemberLater(), exceptions: [] })
     const again = await get<ApiPayrollRunDetail>('accountant', `/runs/${september.run.id}`)
     expect(again.body.rows).toEqual(september.rows)
     const ecr = await file('accountant', { kind: 'epf_ecr', runId: september.run.id! })
@@ -893,7 +916,7 @@ describe('later months', () => {
     ])
     expect(m.exceptions.find((x) => x.code === 'arrears')?.detail).toMatch(/September 2026/)
     // September's own record has not moved (the list of months with files has one more).
-    expect(await month('2026-09')).toEqual({ ...septemberFigures, exceptions: [], months: ['2026-10', '2026-09'] })
+    expect(await month('2026-09')).toEqual({ ...septemberLater(), exceptions: [], months: ['2026-10', '2026-09'] })
   })
 
   it('October’s ECR holds October only; September’s arrears are their own file, checked by September’s rule', async () => {

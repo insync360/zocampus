@@ -45,8 +45,11 @@ export interface StatutoryActions {
   /** One value in full (the server audits the read). Never cached. */
   revealIdentifier: (staffId: string, field: IdentifierField) => Promise<string>
   saveTds: (staffId: string, body: TdsEntryBody) => Promise<void>
-  /** Downloads a file of a locked run; returns the file's name. `month`: the run's month, for the name. */
-  download: (body: StatutoryExportBody, month: string | null) => Promise<string>
+  /**
+   * Downloads a file of a locked run; returns the file's name. `month`: the run's month, for the name; `employeeId`:
+   * whose, for one person's Form 16 data.
+   */
+  download: (body: StatutoryExportBody, month: string | null, employeeId?: string) => Promise<string>
 }
 
 export function statutoryActions(api: StatutoryApi, client: QueryClient, save: (blob: Blob, name: string) => void = saveBlob): StatutoryActions {
@@ -74,9 +77,9 @@ export function statutoryActions(api: StatutoryApi, client: QueryClient, save: (
       await api.saveTds(staffId, body, newIdempotencyKey())
       await refreshPayroll()
     },
-    async download(body, month) {
+    async download(body, month, employeeId) {
       const blob = await api.file(body)
-      const name = statutoryFileName(useSession.getState().school?.subdomain ?? 'school', body, month)
+      const name = statutoryFileName(useSession.getState().school?.subdomain ?? 'school', body, month, employeeId)
       save(blob, name)
       return name
     },

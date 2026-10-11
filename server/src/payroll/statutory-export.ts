@@ -20,6 +20,7 @@ import {
   esiHeader,
   esiRow,
   financialYearMonths,
+  form16Footer,
   form16Header,
   form16Row,
   ptFooter,
@@ -653,7 +654,17 @@ async function planForm16(
                WHERE s.own AND r.status IN ('locked', 'published') AND r.month = ANY(${sql.param(months)}::text[])
                  AND (${staffId}::uuid IS NULL OR s.staff_id = ${staffId}::uuid)
                GROUP BY s.staff_id HAVING sum(s.tds_paise) > 0) x`)
-    return { months, counts: rows[0]!, school: await schoolOf(scope), settings: await statutorySettings(scope) }
+    // One person's file is named with their employee id (never their PAN).
+    const { rows: one } = staffId
+      ? await scope.tx.execute<{ employee_id: string }>(sql`SELECT employee_id FROM staff WHERE id = ${staffId}`)
+      : { rows: [] }
+    return {
+      months,
+      counts: rows[0]!,
+      school: await schoolOf(scope),
+      settings: await statutorySettings(scope),
+      employeeId: one[0]?.employee_id ?? null,
+    }
   })
   capped(plan.counts.rows)
   if (plan.counts.rows === 0) {
@@ -671,8 +682,20 @@ async function planForm16(
   async function* file(): AsyncGenerator<string> {
     yield form16Header({ name: plan.school.name, fy: body.fy!, tan: plan.settings.tan, monthsCovered: plan.months })
     let n = 0
-    const pages = paged<{ staffId: string; text: (n: number) => string }>(run, async (scope, after) => {
+    const totals = {
+      rows: 0,
+      grossPaise: 0,
+      pfEmployeePaise: 0,
+      ptPaise: 0,
+      quarterGrossPaise: [0, 0, 0, 0],
+      quarterTdsPaise: [0, 0, 0, 0],
+      tdsPaise: 0,
+    }
+    type Form16Page = { staffId: string; employeeId: string; row: Parameters<typeof form16Row>[0] }
+    // In employee-id order (the order of the TDS and register files), a page at a time.
+    const pages = paged<Form16Page>(run, async (scope, after) => {
       const { rows } = await scope.tx.execute<Record<string, string | number | null>>(sql`
+        SELECT * FROM (
         SELECT s.staff_id, max(p.employee_id) AS employee_id,
                (array_agg(p.staff_name ORDER BY r.month DESC))[1] AS staff_name,
                min(r.month) AS first_month, max(r.month) AS last_month, count(*)::int AS months,
@@ -689,9 +712,10 @@ async function planForm16(
           LEFT JOIN staff_statutory_ids i ON i.school_id = s.school_id AND i.staff_id = s.staff_id
          WHERE s.own AND r.status IN ('locked', 'published') AND r.month = ANY(${sql.param(plan.months)}::text[])
            AND (${staffId}::uuid IS NULL OR s.staff_id = ${staffId}::uuid)
-           AND s.staff_id > ${after?.staffId ?? '00000000-0000-0000-0000-000000000000'}::uuid
          GROUP BY s.staff_id HAVING sum(s.tds_paise) > 0
-         ORDER BY s.staff_id LIMIT ${PAGE}`)
+        ) g
+         WHERE (g.employee_id, g.staff_id::text) > (${after?.employeeId ?? ''}, ${after?.staffId ?? ''})
+         ORDER BY g.employee_id, g.staff_id::text LIMIT ${PAGE}`)
       return rows.map((r) => {
         const row = {
           pan: r.pan_sealed
@@ -709,15 +733,27 @@ async function planForm16(
           quarterTdsPaise: [num(r.t1), num(r.t2), num(r.t3), num(r.t4)] as [number, number, number, number],
           tdsPaise: num(r.tds),
         }
-        return { staffId: String(r.staff_id), text: (i: number) => form16Row(row, i) }
+        return { staffId: String(r.staff_id), employeeId: row.employeeId, row }
       })
     })
-    for await (const page of pages) yield page.map((r) => r.text(++n)).join('')
+    for await (const page of pages) {
+      yield page.map((r) => form16Row(r.row, ++n)).join('')
+      for (const { row } of page) {
+        totals.rows++
+        totals.grossPaise += row.grossPaise
+        totals.pfEmployeePaise += row.pfEmployeePaise
+        totals.ptPaise += row.ptPaise
+        totals.tdsPaise += row.tdsPaise
+        row.quarterGrossPaise.forEach((v, q) => (totals.quarterGrossPaise[q]! += v))
+        row.quarterTdsPaise.forEach((v, q) => (totals.quarterTdsPaise[q]! += v))
+      }
+    }
+    yield form16Footer(totals)
   }
 
   return {
     kind: 'form16',
-    fileName: statutoryFileName(plan.school.slug, body, null),
+    fileName: statutoryFileName(plan.school.slug, body, null, plan.employeeId),
     contentType: CSV,
     period: body.fy!,
     rows: plan.counts.rows,

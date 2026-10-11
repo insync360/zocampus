@@ -17,6 +17,7 @@ import {
   esiRow,
   financialYearMonths,
   financialYearOf,
+  form16Footer,
   form16Header,
   form16Row,
   isFinancialYear,
@@ -351,8 +352,40 @@ describe('TDS files', () => {
           tdsPaise: rs(6_000),
         },
         1,
-      )
+      ) +
+      // Someone with no PAN stays in the file, marked.
+      form16Row(
+        {
+          pan: '',
+          employeeId: 'APS-E-007',
+          name: 'Joseph Mathew',
+          from: '2026-07',
+          to: '2026-09',
+          months: 3,
+          grossPaise: rs(216_300),
+          pfEmployeePaise: rs(5_400),
+          ptPaise: rs(600),
+          quarterGrossPaise: [0, rs(216_300), 0, 0],
+          quarterTdsPaise: [0, rs(3_600), 0, 0],
+          tdsPaise: rs(3_600),
+        },
+        2,
+      ) +
+      // It ends with a totals row, like the TDS and register files.
+      form16Footer({
+        rows: 2,
+        grossPaise: rs(455_100),
+        pfEmployeePaise: rs(10_800),
+        ptPaise: rs(1_200),
+        quarterGrossPaise: [0, rs(455_100), 0, 0],
+        quarterTdsPaise: [0, rs(9_600), 0, 0],
+        tdsPaise: rs(9_600),
+      })
     golden('form-16-data.csv', text)
+    expect(text).toContain(
+      'Total of 2 people,,,,,,,455100.00,10800.00,1200.00,0.00,455100.00,0.00,0.00,0.00,9600.00,0.00,0.00,9600.00\r\n',
+    )
+    expect(text).toContain('2,PAN not on file,APS-E-007,Joseph Mathew,')
   })
 
   it('financial years and quarters run April to March', () => {
@@ -507,5 +540,12 @@ describe('file names', () => {
       'form-24q-data-aarambh-2026-27-q2.csv',
     )
     expect(statutoryFileName('aarambh', { kind: 'tally' }, '2026-09')).toBe('tally-payroll-aarambh-2026-09.xml')
+    // One person's Form 16 data carries their employee id (never a PAN): it isn't named like the all-staff file.
+    expect(statutoryFileName('aarambh', { kind: 'form16', fy: '2026-27' }, null)).toBe(
+      'form-16-data-aarambh-2026-27.csv',
+    )
+    expect(statutoryFileName('aarambh', { kind: 'form16', fy: '2026-27' }, null, 'APS/T 014')).toBe(
+      'form-16-data-aarambh-2026-27-APS-T-014.csv',
+    )
   })
 })

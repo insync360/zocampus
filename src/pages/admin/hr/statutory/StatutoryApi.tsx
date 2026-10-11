@@ -52,12 +52,13 @@ export function StatutoryApi() {
   const [busy, setBusy] = useState<string | null>(null)
   const m = query.data
 
-  async function get(body: StatutoryExportBody, label: string, key: string, forMonth: string | null) {
+  /** `note`: what the file leaves out (said on the card too), repeated in the toast. */
+  async function get(body: StatutoryExportBody, label: string, key: string, forMonth: string | null, extra: { employeeId?: string; note?: string } = {}) {
     if (busy) return
     setBusy(key)
     try {
-      const name = await download(body, forMonth)
-      toast.success(`${label} downloaded`, { description: name })
+      const name = await download(body, forMonth, extra.employeeId)
+      toast.success(`${label} downloaded`, { description: extra.note ? `${name} · ${extra.note}` : name })
     } catch (error) {
       toast.error(`${label} not downloaded`, { description: actionErrorMessage(error) })
     } finally {
@@ -76,7 +77,19 @@ export function StatutoryApi() {
     )
   }
 
-  const runFile = (kind: StatutoryExportKind) => (m?.run ? () => void get({ kind, runId: m.run!.id }, STATUTORY_FILE_LABEL[kind], kind, m.month) : undefined)
+  // What a file leaves out, as identifiers stand now: said beside its button and in its toast, never silently.
+  const leftOut: Partial<Record<StatutoryExportKind, string>> = {}
+  if (m && m.epf.inFile.members < m.epf.members) {
+    const missing = m.epf.members - m.epf.inFile.members
+    leftOut.epf_ecr = `The ECR file has ${m.epf.inFile.members} of ${people(m.epf.members, 'member')} (${rupees(m.epf.inFile.employeePaise)} employee share): ${missing} ${missing === 1 ? 'has' : 'have'} no UAN on file`
+  }
+  if (m && m.esi.inFile.members < m.esi.members) {
+    const missing = m.esi.members - m.esi.inFile.members
+    leftOut.esi = `The file's rows have ${m.esi.inFile.members} of ${people(m.esi.members, 'member')} (${rupees(m.esi.inFile.employeePaise)} employee share): ${missing} with no ESI IP number ${missing === 1 ? 'is' : 'are'} listed after the total`
+  }
+  const noPan = m ? m.exceptions.filter((x) => x.code === 'pan_missing').length : 0
+  if (noPan) leftOut.tds = `${people(noPan, 'person', 'people')} with no PAN ${noPan === 1 ? 'is' : 'are'} in the file, marked "PAN not on file"`
+  const runFile = (kind: StatutoryExportKind) => (m?.run ? () => void get({ kind, runId: m.run!.id }, STATUTORY_FILE_LABEL[kind], kind, m.month, { note: leftOut[kind] }) : undefined)
   const cards = m
     ? [
         {
@@ -164,10 +177,13 @@ export function StatutoryApi() {
                       (blocked ? (
                         <p className="mt-3 text-xs text-ink2">{blocked}</p>
                       ) : (
-                        <Button variant="outline" size="sm" className="mt-3 self-start" disabled={busy !== null} onClick={runFile(c.kind)}>
-                          <Download />
-                          {c.action}
-                        </Button>
+                        <>
+                          {leftOut[c.kind] && <p className="mt-3 text-xs font-medium text-ink">{leftOut[c.kind]}.</p>}
+                          <Button variant="outline" size="sm" className="mt-3 self-start" disabled={busy !== null} onClick={runFile(c.kind)}>
+                            <Download />
+                            {c.action}
+                          </Button>
+                        </>
                       ))}
                   </section>
                 )
@@ -229,7 +245,11 @@ export function StatutoryApi() {
         )}
       </section>
 
-      <Form16Section canExport={canExport} busy={busy !== null} onDownload={(body, label) => void get(body, label, `form16-${body.staffId ?? 'all'}-${body.kind}-${body.quarter ?? ''}`, null)} />
+      <Form16Section
+        canExport={canExport}
+        busy={busy !== null}
+        onDownload={(body, label, employeeId) => void get(body, label, `form16-${body.staffId ?? 'all'}-${body.kind}-${body.quarter ?? ''}`, null, { employeeId })}
+      />
       {canManage && <StatutoryTds />}
       {canManage && <StatutoryIdentifiers />}
       <StatutoryRules />
@@ -237,7 +257,7 @@ export function StatutoryApi() {
   )
 }
 
-function Form16Section({ canExport, busy, onDownload }: { canExport: boolean; busy: boolean; onDownload: (body: StatutoryExportBody, label: string) => void }) {
+function Form16Section({ canExport, busy, onDownload }: { canExport: boolean; busy: boolean; onDownload: (body: StatutoryExportBody, label: string, employeeId?: string) => void }) {
   const [filters, setFilters] = useState<FilterValues>({})
   const fy = typeof filters.fy === 'string' && filters.fy ? filters.fy : undefined
   const query = useForm16(fy)
@@ -280,7 +300,7 @@ function Form16Section({ canExport, busy, onDownload }: { canExport: boolean; bu
       hideable: false,
       cell: (f) =>
         canExport && data && f.tdsPaise > 0 ? (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDownload({ kind: 'form16', fy: data.fy, staffId: f.staff.id }, `Form 16 data for ${f.staff.name}`)}>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDownload({ kind: 'form16', fy: data.fy, staffId: f.staff.id }, `Form 16 data for ${f.staff.name}`, f.staff.employeeId)}>
             <Download />
             Download
           </Button>

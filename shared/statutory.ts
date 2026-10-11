@@ -213,8 +213,21 @@ export interface ApiStatutoryMonth {
     employerEpfPaise: number
     employerPaise: number
     dueOn: string | null
+    /**
+     * What the ECR file of this month carries as identifiers stand now: a member with no UAN (or a name the file
+     * can't carry) is in the figures above and NOT in the file. The screen says so beside the download.
+     */
+    inFile: { members: number; employeePaise: number }
   }
-  esi: { members: number; wagesPaise: number; employeePaise: number; employerPaise: number; dueOn: string | null }
+  esi: {
+    members: number
+    wagesPaise: number
+    employeePaise: number
+    employerPaise: number
+    dueOn: string | null
+    /** The insured persons among the ESI file's rows: someone with no IP number is listed after its total instead. */
+    inFile: { members: number; employeePaise: number }
+  }
   pt: {
     members: number
     amountPaise: number
@@ -330,7 +343,10 @@ export function statutoryFileName(
   slug: string,
   body: Pick<StatutoryExportBody, 'kind' | 'forMonth' | 'fy' | 'quarter'>,
   month: string | null,
+  /** form16 for one person: their employee id (never their PAN), so the file isn't named like the all-staff one. */
+  employeeId?: string | null,
 ): string {
+  const person = employeeId ? `-${employeeId.replace(/[^A-Za-z0-9-]+/g, '-')}` : ''
   switch (body.kind) {
     case 'epf_ecr':
       return body.forMonth
@@ -345,7 +361,7 @@ export function statutoryFileName(
     case 'form24q':
       return `form-24q-data-${slug}-${body.fy}-q${body.quarter}.csv`
     case 'form16':
-      return `form-16-data-${slug}-${body.fy}.csv`
+      return `form-16-data-${slug}-${body.fy}${person}.csv`
     case 'register':
       return `payroll-register-${slug}-${month}.csv`
     case 'tally':
@@ -825,6 +841,31 @@ export const form16Row = (r: Form16Row, n: number) =>
     ...r.quarterGrossPaise.map(rupees),
     ...r.quarterTdsPaise.map(rupees),
     rupees(r.tdsPaise),
+  ])
+
+export const form16Footer = (totals: {
+  rows: number
+  grossPaise: number
+  pfEmployeePaise: number
+  ptPaise: number
+  quarterGrossPaise: readonly number[]
+  quarterTdsPaise: readonly number[]
+  tdsPaise: number
+}) =>
+  csvRow([
+    `Total of ${totals.rows} ${totals.rows === 1 ? 'person' : 'people'}`,
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    rupees(totals.grossPaise),
+    rupees(totals.pfEmployeePaise),
+    rupees(totals.ptPaise),
+    ...totals.quarterGrossPaise.map(rupees),
+    ...totals.quarterTdsPaise.map(rupees),
+    rupees(totals.tdsPaise),
   ])
 
 // ── The register with statutory columns ─────────────────────────────────────────────────────────────────────────────
