@@ -1077,5 +1077,56 @@ describe('payroll with the sealing key (Prompt 29)', () => {
     ).rows
     expect(sums).toEqual({ rows: 36, net: '209382600', lines: '209382600', priya: '7560000' })
     expect(locked.detail.rows.reduce((sum, r) => sum + r.netPaise, 0)).toBe(209_382_600)
+
+    // Statutory (Prompt 30). The dated rules leave the total where Prompt 29 locked it: every seeded basic pay is at
+    // or above the EPF wage ceiling in a full month and PF wages are basic pay, so the rule's 12% of the pay of the
+    // month is what the template's 12% up to ₹1,800 was; the Karnataka slab is the template's threshold; nobody's
+    // full pay is within the ESI ceiling. The month's statutory figures are its register's columns.
+    const { statutoryMonth, form16List } = await import('../../payroll/statutory')
+    const { planStatutoryFile } = await import('../../payroll/statutory-export')
+    const { validateEcr } = await import('@shared/statutory')
+    const figures = await withSchool(app(), schoolId, (scope) => statutoryMonth(scope, '2026-09'))
+    const column = (pick: (r: (typeof locked.detail.rows)[number]) => number) =>
+      locked.detail.rows.reduce((sum, r) => sum + pick(r), 0)
+    expect(figures.state).toBe('final')
+    expect(figures.months).toEqual(['2026-09', '2026-08', '2026-07'])
+    expect(figures.epf.members).toBe(36)
+    expect(figures.epf.employeePaise).toBe(column((r) => r.pfPaise))
+    expect(figures.epf.employerPaise).toBe(figures.epf.employeePaise)
+    expect(figures.esi).toMatchObject({ members: 0, employeePaise: 0 })
+    expect(column((r) => r.esiPaise)).toBe(0)
+    expect(figures.pt.amountPaise).toBe(column((r) => r.ptPaise))
+    expect(figures.tds.amountPaise).toBe(column((r) => r.tdsPaise))
+    expect(figures.tds).toEqual({ members: 20, amountPaise: 2_570_000 })
+    // The school's own EPF rule (the pension share) is the one the month was locked with.
+    expect(figures.origins.epf).toEqual({ origin: 'school', effectiveMonth: '2026-04' })
+    expect(figures.rules.epf?.epsBp).toBe(833)
+    // The two people the demo leaves without an identifier are exceptions, by name: never dropped.
+    expect(figures.exceptions.map((x) => [x.code, x.staff?.name]).sort()).toEqual([
+      ['pan_missing', 'Joseph Mathew'],
+      ['uan_missing', 'Neha Joshi'],
+    ])
+    // The September ECR passes the format check under the month's own rule; 35 of 36 members are in it.
+    const inSchool = <T>(fn: Parameters<typeof withSchool<T>>[2]) => withSchool(app(), schoolId, fn)
+    const plan = await planStatutoryFile(inSchool, secrets, { kind: 'epf_ecr', runId: locked.detail.run.id! })
+    let ecr = ''
+    for await (const chunk of plan.body) ecr += chunk
+    expect(plan).toMatchObject({ rows: 35, exceptions: 1, contains: 'full UAN' })
+    expect(ecr.trimEnd().split('\r\n')).toHaveLength(35)
+    expect(validateEcr(ecr, figures.rules.epf!)).toEqual([])
+    // July and August (history) carry their statutory records too, as the mock paid them: ₹1,800 and ₹200 each.
+    const [history] = (
+      await db.pool.query(
+        `SELECT count(*)::int AS rows, sum(s.pf_employee_paise)::text AS pf, sum(s.eps_employer_paise)::text AS eps,
+                sum(s.epf_employer_paise)::text AS epf, sum(s.pt_paise)::text AS pt, sum(s.tds_paise)::text AS tds
+           FROM payslip_statutory s JOIN payroll_runs r ON r.id = s.run_id
+          WHERE s.school_id = $1 AND r.origin = 'history'`,
+        [schoolId],
+      )
+    ).rows
+    expect(history).toEqual({ rows: 72, pf: '12960000', eps: '9000000', epf: '3960000', pt: '1440000', tds: '5140000' })
+    const form16 = await withSchool(app(), schoolId, (scope) => form16List(scope, undefined, '2026-09-10'))
+    expect(form16).toMatchObject({ fy: '2026-27', monthsCovered: ['2026-07', '2026-08', '2026-09'] })
+    expect(form16.rows.filter((r) => r.status === 'pan_missing').map((r) => r.staff.name)).toEqual(['Joseph Mathew'])
   })
 })
