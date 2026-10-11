@@ -123,7 +123,8 @@ export async function loadSalarySetup(api: PayrollApi = payrollApi): Promise<boo
       setup.staff.map((s) => s.staff),
     )
     cache().ingestSetup(
-      { month: setup.month, earliestEffectiveMonth: setup.earliestEffectiveMonth },
+      // Prompt 30: the statutory rules in force this month, so a structure's preview takes PF, ESI and PT as a payslip would.
+      { month: setup.month, earliestEffectiveMonth: setup.earliestEffectiveMonth, statutoryRules: setup.statutoryRules },
       setup.templates.map(templateFrom),
       Object.fromEntries(setup.staff.map((s, i) => [ids[i]!, structureFrom(s)])),
     )

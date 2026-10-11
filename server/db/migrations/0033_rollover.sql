@@ -824,9 +824,9 @@ GRANT SELECT ON student_lifecycle_events, student_certificates, rollover_runs, r
   TO platform_app;
 
 -- ── 8. The training sandbox's reset deletes the lifecycle's records too ──────────────────────────────────────────────
--- 0029's function (the latest), word for word, plus the lines marked 0033: the year purge around the deletes, the
+-- 0032's function (the latest), word for word, plus the lines marked 0033: the year purge around the deletes, the
 -- carried balances before the ledger, and certificates, lifecycle events and rollover decisions before the students.
--- The app.ledger_purge, app.exam_purge and app.payroll_purge sections are untouched. CREATE OR REPLACE keeps the owner
+-- The app.ledger_purge, app.exam_purge and app.payroll_purge sections (0032's statutory deletes included) are untouched. CREATE OR REPLACE keeps the owner
 -- and the grants; the search_path setting is set again below (a replaced function loses its SET clauses).
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
@@ -1039,6 +1039,9 @@ BEGIN
   -- structure and bank account. Locked runs and their payslips are permanent records: deleted under their own
   -- documented bypass (this is a training sandbox, whose payroll is not real pay). Salary templates stay (structure).
   PERFORM set_config('app.payroll_purge', p_school_id::text, true);
+  -- 0032: the statutory record of each payslip (it names the payslip and the person), before the payslips.
+  DELETE FROM payslip_statutory WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('payslip_statutory', n);
   DELETE FROM payslip_lines WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('payslip_lines', n);
   DELETE FROM payslips WHERE school_id = p_school_id;
@@ -1053,6 +1056,12 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_salary_structures', n);
   DELETE FROM staff_bank_accounts WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_bank_accounts', n);
+  -- 0032: each person's TDS entries and statutory identifiers name the staff deleted below. The school's own
+  -- statutory rules and registrations stay, like its salary templates (structure).
+  DELETE FROM staff_tds_entries WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_tds_entries', n);
+  DELETE FROM staff_statutory_ids WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_statutory_ids', n);
   PERFORM set_config('app.payroll_purge', '', true);
   -- 0027: staff leave and claims name the staff deleted below: the leave days and the balance ledger first (they
   -- name the requests), then the requests, then the claims. Outside the fee ledger's purge above: these tables have

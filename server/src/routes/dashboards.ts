@@ -224,6 +224,7 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
         academics: can(principal, 'academics.view'),
         finance: can(principal, 'finance.view'),
         hr: can(principal, 'hr.view'),
+        pay: can(principal, 'payroll.view') && principal.scope === 'school' && canSeeField(principal, 'salaries'),
       }),
     )
     return c.json(body)

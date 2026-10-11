@@ -21,11 +21,23 @@
 //     recorded or corrected, a holiday declared) is settled in the next run as one line per month: what the month's
 //     fixed earnings should have been, less what they were (lopTrueUpPaise).
 //
-// Statutory deductions (EPF, ESI, professional tax by slab, TDS by month) are Prompt 30's. Until then PF and PT are
-// structure components (a percentage with a cap, an amount with a threshold) and TDS is the monthly amount entered on
-// the person's structure; STATUTORY_CODES names the lines Prompt 30 takes over.
+// Statutory deductions (Prompt 30; shared/statutory-rules.ts): when a payslip is worked out with the month's dated
+// rules (PayslipInput.statutory; the API always passes them), the lines `pf`, `esi` and `pt` are the rules' amounts,
+// not the template's: a template's `pf` or `pt` component only says that the structure carries provident fund or
+// professional tax (its percentage, cap and threshold are no longer read), ESI covers everyone the rule covers, and
+// TDS is the amount entered for the person for the month. Without rules (the mock, a unit test of the generic
+// components) a deduction component is still worked out as written: a percentage with a cap, an amount with a
+// threshold.
 import { addDaysIso, isWorkingDay, type ApiHrStaff, type LeaveCalendar } from './hr'
 import type { StaffDayStatus } from './attendance-office'
+import {
+  computeStatutory,
+  esiCovered,
+  isZeroStatutory,
+  zeroStatutory,
+  type StatutoryAmounts,
+  type StatutoryRules,
+} from './statutory-rules'
 
 // ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -86,8 +98,12 @@ export interface SalaryComponent {
 
 /** Codes a template may not use: basic comes from the person's structure, the rest are a run's own lines. */
 export const RESERVED_CODES = ['basic', 'tds', 'claim', 'adjustment', 'loan', 'lop_trueup'] as const
-/** The deduction lines Prompt 30's statutory rules take over (EPF, ESI, professional tax, TDS). */
+/** The deduction lines the statutory rules decide (EPF, ESI, professional tax) or the office enters by hand (TDS). */
 export const STATUTORY_CODES = ['pf', 'esi', 'pt', 'tds'] as const
+/** The three worked out by dated rules (shared/statutory-rules.ts). */
+export const RULE_CODES = ['pf', 'esi', 'pt'] as const
+const isRuleCode = (code: string) => (RULE_CODES as readonly string[]).includes(code)
+export const ESI_LINE_LABEL = 'ESI'
 
 export interface SalaryTemplateDefault {
   key: string
@@ -273,17 +289,78 @@ export function fullEarnings(
   ].filter((line) => line.fullPaise > 0)
 }
 
-/** What a structure's fixed deductions take, given the basic and the regular gross actually paid this month. */
+/**
+ * A person's month under the statutory rules, from the structure's earning lines as paid (shared/statutory-rules.ts
+ * says what each rule means). Provident fund and professional tax apply to a structure whose template carries a `pf`
+ * or `pt` deduction component; ESI to everyone the rule covers.
+ */
+export interface PayslipStatutory {
+  pfApplies: boolean
+  esiApplies: boolean
+  ptApplies: boolean
+  /** The full-month amounts of the PF wage components (what a later run settles this month's PF wages from). */
+  pfFull: number[]
+  /** This month's own amounts. */
+  own: StatutoryAmounts
+  /** Earlier locked months this payslip returns pay for: what each now owes beyond what was contributed for it. */
+  arrears: { forMonth: string; amounts: StatutoryAmounts }[]
+}
+
+export function statutoryOf(
+  rules: StatutoryRules,
+  month: string,
+  components: readonly SalaryComponent[],
+  earnings: readonly { code: string; amountPaise: number; fullPaise: number }[],
+): Omit<PayslipStatutory, 'arrears'> {
+  const carries = (code: string) =>
+    components.some((c) => c.type === 'deduction' && c.pay === 'fixed' && c.code === code)
+  const wageCodes = rules.epf?.wageCodes ?? []
+  const pfLines = earnings.filter((e) => wageCodes.includes(e.code))
+  const grossPaise = earnings.reduce((sum, e) => sum + e.amountPaise, 0)
+  const basis = {
+    pfApplies: Boolean(rules.epf?.enabled) && carries('pf'),
+    ptApplies: Boolean(rules.pt?.enabled) && carries('pt'),
+    esiApplies: esiCovered(
+      rules.esi,
+      earnings.reduce((sum, e) => sum + e.fullPaise, 0),
+    ),
+  }
+  return {
+    ...basis,
+    pfFull: basis.pfApplies ? pfLines.map((e) => e.fullPaise) : [],
+    own: computeStatutory(rules, month, {
+      ...basis,
+      pfWagesPaise: pfLines.reduce((sum, e) => sum + e.amountPaise, 0),
+      grossPaise,
+    }),
+  }
+}
+
+/**
+ * What a structure's fixed deductions take, given the basic and the regular gross actually paid this month. With
+ * `statutory` (the month's amounts under the dated rules) the `pf`, `esi` and `pt` lines are those amounts; without it
+ * every component is worked out as it is written.
+ */
 export function structureDeductions(
   paidBasicPaise: number,
   regularGrossPaise: number,
   components: readonly SalaryComponent[],
   tdsMonthlyPaise: number,
+  statutory?: StatutoryAmounts,
 ): { code: string; label: string; amountPaise: number }[] {
   if (regularGrossPaise <= 0) return []
   const lines = components
     .filter((c) => c.type === 'deduction' && c.pay === 'fixed')
+    // Under the rules, a template's own "esi" component is not a second deduction: the rule's line is added below.
+    .filter((c) => !(statutory && c.code === 'esi'))
     .map((c) => {
+      if (statutory && isRuleCode(c.code)) {
+        return {
+          code: c.code,
+          label: c.name,
+          amountPaise: c.code === 'pf' ? statutory.pfEmployeePaise : statutory.ptPaise,
+        }
+      }
       if (c.minGrossPaise !== undefined && c.minGrossPaise !== null && regularGrossPaise < c.minGrossPaise) {
         return { code: c.code, label: c.name, amountPaise: 0 }
       }
@@ -291,6 +368,9 @@ export function structureDeductions(
       const capped = c.capPaise !== undefined && c.capPaise !== null ? Math.min(raw, c.capPaise) : raw
       return { code: c.code, label: c.name, amountPaise: capped }
     })
+  if (statutory && statutory.esiEmployeePaise > 0) {
+    lines.push({ code: 'esi', label: ESI_LINE_LABEL, amountPaise: statutory.esiEmployeePaise })
+  }
   if (tdsMonthlyPaise > 0) lines.push({ code: 'tds', label: 'TDS', amountPaise: tdsMonthlyPaise })
   return lines.filter((line) => line.amountPaise > 0)
 }
@@ -330,6 +410,16 @@ export interface PayslipInput {
   loans: readonly { id: string; label: string; instalmentPaise: number; outstandingPaise: number }[]
   /** Earlier locked months whose loss of pay has changed: + is pay returned, − pay recovered. */
   trueUps: readonly { forMonth: string; halfDays: number; amountPaise: number }[]
+  /**
+   * The statutory rules in force in this payroll month, and (for each earlier locked month in `trueUps` whose pay is
+   * returned) what that month now owes by ITS OWN rule beyond what was contributed for it. Left out: the template's
+   * deduction components are worked out as written (see the header).
+   */
+  statutory?: {
+    month: string
+    rules: StatutoryRules
+    arrears: readonly { forMonth: string; amounts: StatutoryAmounts }[]
+  }
 }
 
 export interface ComputedPayslip {
@@ -343,6 +433,8 @@ export interface ComputedPayslip {
   grossPaise: number
   deductionsPaise: number
   netPaise: number
+  /** The month under the statutory rules, when it was worked out with them: what the lines above were taken from. */
+  statutory?: PayslipStatutory
 }
 
 const sumOf = (lines: readonly PayLine[], kind: PayLineKind) =>
@@ -361,10 +453,22 @@ export function computePayslip(input: PayslipInput): ComputedPayslip {
   const paidUnits = employedUnits - lopHalfDays
   const lines: PayLine[] = []
 
-  for (const e of fullEarnings(input.basicPaise, input.components)) {
-    const amountPaise = prorate(e.fullPaise, paidUnits, totalUnits)
-    if (amountPaise > 0)
-      lines.push({ kind: 'earning', code: e.code, label: e.label, amountPaise, fullPaise: e.fullPaise })
+  // The structure's earnings as paid this month (a line that pays nothing is not written, but still counts as wages
+  // of nothing for the statutory rules below).
+  const structure = fullEarnings(input.basicPaise, input.components).map((e) => ({
+    ...e,
+    amountPaise: prorate(e.fullPaise, paidUnits, totalUnits),
+  }))
+  for (const e of structure) {
+    if (e.amountPaise > 0) {
+      lines.push({
+        kind: 'earning',
+        code: e.code,
+        label: e.label,
+        amountPaise: e.amountPaise,
+        fullPaise: e.fullPaise,
+      })
+    }
   }
   const regularGrossPaise = sumOf(lines, 'earning')
   const paidBasicPaise = lines.find((l) => l.code === 'basic')?.amountPaise ?? 0
@@ -394,8 +498,37 @@ export function computePayslip(input: PayslipInput): ComputedPayslip {
     })
   }
 
-  for (const d of structureDeductions(paidBasicPaise, regularGrossPaise, input.components, input.tdsMonthlyPaise)) {
+  let statutory: PayslipStatutory | undefined
+  if (input.statutory) {
+    const own = statutoryOf(input.statutory.rules, input.statutory.month, input.components, structure)
+    // Only for a month whose pay this payslip actually returns (a recovery, or one left waiting, adds nothing).
+    const returned = new Set(input.trueUps.filter((t) => t.amountPaise > 0).map((t) => t.forMonth))
+    statutory = {
+      ...own,
+      arrears: input.statutory.arrears
+        .filter((a) => returned.has(a.forMonth) && !isZeroStatutory(a.amounts))
+        .map((a) => ({ forMonth: a.forMonth, amounts: a.amounts })),
+    }
+  }
+  for (const d of structureDeductions(
+    paidBasicPaise,
+    regularGrossPaise,
+    input.components,
+    input.tdsMonthlyPaise,
+    statutory ? (regularGrossPaise > 0 ? statutory.own : zeroStatutory()) : undefined,
+  )) {
     lines.push({ kind: 'deduction', code: d.code, label: d.label, amountPaise: d.amountPaise })
+  }
+  for (const a of statutory?.arrears ?? []) {
+    for (const [code, label, amountPaise] of [
+      ['pf', 'Provident fund', a.amounts.pfEmployeePaise],
+      ['esi', ESI_LINE_LABEL, a.amounts.esiEmployeePaise],
+      ['pt', 'Professional tax', a.amounts.ptPaise],
+    ] as const) {
+      if (amountPaise > 0) {
+        lines.push({ kind: 'deduction', code, label: `${label} for ${monthLabel(a.forMonth)}`, amountPaise })
+      }
+    }
   }
   for (const a of input.adjustments.filter((x) => x.kind === 'deduction')) {
     lines.push({
@@ -435,6 +568,7 @@ export function computePayslip(input: PayslipInput): ComputedPayslip {
     grossPaise,
     deductionsPaise,
     netPaise: grossPaise - deductionsPaise,
+    ...(statutory ? { statutory } : {}),
   }
 }
 
@@ -628,6 +762,8 @@ export const PAYROLL_EXCEPTION_CODES = [
   'adjustment',
   'lop_trueup',
   'negative_net',
+  'statutory',
+  'statutory_rule_missing',
 ] as const
 export type PayrollExceptionCode = (typeof PAYROLL_EXCEPTION_CODES)[number]
 
@@ -645,10 +781,12 @@ export const PAYROLL_EXCEPTION_LABEL: Record<PayrollExceptionCode, string> = {
   adjustment: 'Adjustment',
   lop_trueup: 'Earlier month adjusted',
   negative_net: 'Deductions exceed pay',
+  statutory: 'Statutory deductions',
+  statutory_rule_missing: 'Statutory rule missing',
 }
 
 /** A run with one of these on any payslip cannot be locked. */
-export const BLOCKING_EXCEPTIONS: readonly PayrollExceptionCode[] = ['negative_net']
+export const BLOCKING_EXCEPTIONS: readonly PayrollExceptionCode[] = ['negative_net', 'statutory_rule_missing']
 
 export interface ApiPayrollRun {
   /** Null for a preview that isn't stored. */
@@ -871,6 +1009,8 @@ export interface ApiSalarySetup {
   earliestEffectiveMonth: string | null
   templates: ApiSalaryTemplate[]
   staff: ApiStaffStructure[]
+  /** The statutory rules in force in `month`: what a structure's PF, ESI and professional tax are previewed with. */
+  statutoryRules?: StatutoryRules
 }
 
 /** PUT /payroll/templates/:key */
@@ -890,19 +1030,32 @@ export interface AssignStructureBody {
   tdsMonthlyPaise?: number
 }
 
-/** A structure's full-month lines and totals (no loss of pay), for a preview before it is saved. */
+/**
+ * A structure's full-month lines and totals (no loss of pay), for a preview before it is saved. With `statutory` (the
+ * rules in force in a month) PF, ESI and professional tax are the rules' amounts, as a payslip's are.
+ */
 export function resolveStructure(
   basicPayPaise: number,
   tdsMonthlyPaise: number,
   components: readonly SalaryComponent[],
+  statutory?: { month: string; rules: StatutoryRules },
 ): Pick<ApiResolvedStructure, 'earnings' | 'deductions' | 'grossPaise' | 'deductionsPaise' | 'netPaise'> {
-  const earnings = fullEarnings(basicPayPaise, components).map((e) => ({
+  const full = fullEarnings(basicPayPaise, components)
+  const earnings = full.map((e) => ({
     code: e.code,
     name: e.label,
     amountPaise: e.fullPaise,
   }))
   const grossPaise = earnings.reduce((sum, e) => sum + e.amountPaise, 0)
-  const deductions = structureDeductions(basicPayPaise, grossPaise, components, tdsMonthlyPaise).map((d) => ({
+  const amounts = statutory
+    ? statutoryOf(
+        statutory.rules,
+        statutory.month,
+        components,
+        full.map((e) => ({ code: e.code, amountPaise: e.fullPaise, fullPaise: e.fullPaise })),
+      ).own
+    : undefined
+  const deductions = structureDeductions(basicPayPaise, grossPaise, components, tdsMonthlyPaise, amounts).map((d) => ({
     code: d.code,
     name: d.label,
     amountPaise: d.amountPaise,

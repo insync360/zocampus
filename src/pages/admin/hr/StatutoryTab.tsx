@@ -3,11 +3,11 @@ import { Download } from 'lucide-react'
 import { formatDate, formatDayMonth, formatINR, formatMonthYear, parseISODate } from '@/lib/format'
 import { ESI_WAGE_LIMIT, FORM16, getStaff, getStatutory, payrollOpenMonth, PT_MONTHLY, type Form16Record } from '@/mock'
 import { useLiveData } from '@/store'
-import { useIsRealSchool } from '@/lib/schoolStatus'
-import { usePayrollMonthStatus } from '@/data/payroll/loaders'
+import { useDataSource } from '@/data/source'
 import { DataTable, EmptyState, FilterBar, StatusPill, toast, type Column, type FilterValues } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { FORM16_STATUS } from './meta'
+import { StatutoryApi } from './statutory/StatutoryApi'
 
 /** Statutory: this month's EPF, ESI, Professional Tax and TDS (from the payroll run), with challan data, and Form 16. */
 /** Financial years with Form 16 records, newest first ("2025-26", "2024-25"). */
@@ -18,15 +18,19 @@ const dueNextMonth = (openMonth: string, day: number) => {
   return `Due by ${formatDayMonth(new Date(y, m, day))}`
 }
 
+/**
+ * Prompt 30: a signed-in (API) session, the demo school's included, reads the statutory figures, files, identifiers
+ * and rules from the server (./statutory/StatutoryApi). Only the dev switcher's mock session, which has no server,
+ * shows the mock below: a real school never sees the demo's Form 16 list or a made-up challan.
+ */
 export function StatutoryTab() {
+  return useDataSource() === 'api' ? <StatutoryApi /> : <StatutoryMock />
+}
+
+function StatutoryMock() {
   useLiveData()
   const [filters, setFilters] = useState<FilterValues>({ fy: FORM16_YEARS[0] })
-  // The statutory side of payroll is Prompt 30's. Until then the figures here are read off the payroll month's
-  // register (the demo school's from the API in a signed-in session), and a real school is told it isn't there yet:
-  // it never sees the demo's Form 16 list or a made-up challan.
-  const realSchool = useIsRealSchool()
   const OPEN_MONTH = payrollOpenMonth()
-  usePayrollMonthStatus(OPEN_MONTH, !realSchool)
   const st = getStatutory(OPEN_MONTH)
   const month = formatMonthYear(OPEN_MONTH)
   const rows = FORM16.filter((f) => (!filters.fy || f.fy === filters.fy) && (!filters.status || f.status === filters.status))
@@ -95,10 +99,6 @@ export function StatutoryTab() {
         ) : null,
     },
   ]
-
-  if (realSchool) {
-    return <EmptyState module="hr" title="Not available yet" description="EPF, ESI, professional tax and TDS figures, their files and Form 16 arrive with the statutory side of payroll." />
-  }
 
   return (
     <div className="flex flex-col gap-6">

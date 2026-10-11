@@ -1,0 +1,7 @@
+﻿Payroll register,Aarambh Public School
+Month,September 2026
+
+Sl no,Employee ID,Name,Designation,Days paid,Loss of pay days,Basic,Allowances,Reimbursements,Gross,PF,ESI,Professional tax,TDS,Other deductions,Total deductions,Net pay,PF wages,Employer EPS,Employer EPF,ESI wages,Employer ESI
+1,APS-E-001,Priya Sharma,Maths teacher,30,0,52000.00,27600.00,0.00,79600.00,1800.00,0.00,200.00,2000.00,0.00,4000.00,75600.00,15000.00,1250.00,550.00,0.00,0.00
+2,APS-E-031,Lakshmi Devi,,28.5,1.5,11400.00,7220.00,0.00,18620.00,1368.00,140.00,0.00,0.00,0.00,1508.00,17112.00,11400.00,950.00,418.00,18620.00,606.00
+Total of 2 staff,,,,,,63400.00,34820.00,0.00,98220.00,3168.00,140.00,200.00,2000.00,0.00,5508.00,92712.00,26400.00,2200.00,968.00,18620.00,606.00

@@ -159,6 +159,12 @@ const KNOWN_SCHOOL_TABLES = [
   'payroll_runs',
   'payslips',
   'payslip_lines',
+  // Prompt 30: statutory rules, registrations, identifiers, TDS entries and each payslip's statutory record.
+  'statutory_rules',
+  'school_statutory_settings',
+  'staff_statutory_ids',
+  'staff_tds_entries',
+  'payslip_statutory',
   // Prompt 33: support access, tickets and the schools a notice is for.
   'support_grants',
   'support_sessions',
@@ -451,6 +457,12 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'payroll_runs',
       'payslips',
       'payslip_lines',
+      // Statutory pay and identifiers (Prompt 30): rules, registrations, PAN / UAN / ESI numbers, TDS, the records.
+      'statutory_rules',
+      'school_statutory_settings',
+      'staff_statutory_ids',
+      'staff_tds_entries',
+      'payslip_statutory',
       // Raw import rows, and the parents of the private conversations.
       'import_rows',
       'import_records',

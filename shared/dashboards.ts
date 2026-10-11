@@ -482,7 +482,8 @@ export type ComplianceFiling = (typeof COMPLIANCE_FILINGS)[number]
 export type ComplianceStatus = 'complete' | 'attention' | 'missing'
 
 /** Where a check's "Fix" button goes; the app maps it to its own route and label. */
-export type ComplianceFix = 'data-gaps' | 'data-gaps-top-class' | 'attendance-unmarked' | 'fee-structure' | 'students'
+export type ComplianceFix =
+  'data-gaps' | 'data-gaps-top-class' | 'attendance-unmarked' | 'fee-structure' | 'students' | 'payroll' | 'statutory'
 
 /**
  * One readiness check, worked out from the school's own records. The console is English, so the wording is the

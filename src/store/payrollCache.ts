@@ -7,6 +7,7 @@
 // ids is the HR cache's (src/store/hrCache.ts), which the payroll loaders also fill.
 import { create } from 'zustand'
 import type { ApiResolvedStructure, LopDay, PayLine, PayrollException, PayrollRunStatus, SalaryComponent as ApiSalaryComponent } from '@shared/payroll'
+import type { StatutoryRules } from '@shared/statutory-rules'
 import type { PayrollRow, PayrollRun, PayslipView, SalaryTemplate } from '@/mock/types'
 
 /** A run in the app's shape (open / processed), plus what the API adds. Amounts in rupees. */
@@ -103,7 +104,7 @@ export interface PayrollCacheState {
   /** Month → who the run does not pay (loaded with the month's rows). */
   notOnPayroll: Record<string, CachedNotOnPayroll[]>
   /** Null until GET /payroll/structures answers (or is refused: then `setupRefused`). */
-  setup: { month: string; earliestEffectiveMonth: string | null } | null
+  setup: { month: string; earliestEffectiveMonth: string | null; statutoryRules?: StatutoryRules } | null
   /** The structures were refused (403): nothing of them is kept or drawn. */
   setupRefused: boolean
   templates: CachedTemplate[] | null
@@ -124,7 +125,11 @@ export interface PayrollCacheState {
   setRefused: () => void
   /** A 403 on the structures: templates and everyone's structure go. */
   refuseSetup: () => void
-  ingestSetup: (setup: { month: string; earliestEffectiveMonth: string | null }, templates: CachedTemplate[], structures: Record<string, CachedStructure>) => void
+  ingestSetup: (
+    setup: { month: string; earliestEffectiveMonth: string | null; statutoryRules?: StatutoryRules },
+    templates: CachedTemplate[],
+    structures: Record<string, CachedStructure>,
+  ) => void
   ingestStructure: (staffId: string, structure: CachedStructure, earliestEffectiveMonth: string | null) => void
   ingestBank: (accounts: Record<string, CachedBank> | null) => void
   ingestBankAccount: (staffId: string, account: CachedBank) => void
@@ -145,7 +150,7 @@ const empty = () => ({
   nextMonth: null as string | null,
   rows: {} as Record<string, CachedPayrollRow[]>,
   notOnPayroll: {} as Record<string, CachedNotOnPayroll[]>,
-  setup: null as { month: string; earliestEffectiveMonth: string | null } | null,
+  setup: null as { month: string; earliestEffectiveMonth: string | null; statutoryRules?: StatutoryRules } | null,
   setupRefused: false,
   templates: null as CachedTemplate[] | null,
   structures: {} as Record<string, CachedStructure>,

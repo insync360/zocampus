@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BANK_ACCOUNT_NUMBER, IFSC, maskAccount, PAYROLL_EXCEPTION_LABEL, type LopDay, type PayLine } from '@shared/payroll'
+import { BANK_ACCOUNT_NUMBER, BLOCKING_EXCEPTIONS, IFSC, maskAccount, PAYROLL_EXCEPTION_LABEL, type LopDay, type PayLine } from '@shared/payroll'
 import { formatDate, parseISODate } from '@/lib/format'
 import { useLiveData } from '@/store'
 import { StatusPill, toast } from '@/components/app'
@@ -56,8 +56,10 @@ export function ApiPayslipPanel({ row, canManage }: { row: CachedPayrollRow; can
           <ul className="mt-2 flex flex-col gap-2">
             {row.exceptionDetails.map((x, i) => (
               <li key={`${x.code}-${i}`} className="flex flex-col items-start gap-1 text-sm text-ink2">
-                <StatusPill variant={x.code === 'negative_net' ? 'bad' : 'warn'} size="sm">
+                {/* What stops the lock is said in words as well as red. */}
+                <StatusPill variant={BLOCKING_EXCEPTIONS.includes(x.code) ? 'bad' : 'warn'} size="sm">
                   {PAYROLL_EXCEPTION_LABEL[x.code] ?? x.code}
+                  {BLOCKING_EXCEPTIONS.includes(x.code) ? ' · blocks the lock' : ''}
                 </StatusPill>
                 <span>{x.detail}</span>
               </li>

@@ -1,5 +1,7 @@
 // Rows in the payroll tables (migration 0029: salary_templates, salary_template_versions, staff_salary_structures,
-// staff_bank_accounts, staff_loans, payroll_adjustments, payroll_runs, payslips, payslip_lines) for a leak-suite school.
+// staff_bank_accounts, staff_loans, payroll_adjustments, payroll_runs, payslips, payslip_lines; migration 0032:
+// statutory_rules, school_statutory_settings, staff_statutory_ids, staff_tds_entries, payslip_statutory) for a
+// leak-suite school.
 // The API writes them as app_user inside withSchool; the fixture writes them as the superuser, like ground truth, since
 // the leak checks only need rows for both schools to try to reach. The run stays calculated (an open run): the freeze
 // of a locked run is payroll.test.ts's subject, not the leak suite's.
@@ -72,5 +74,31 @@ export async function loadPayrollFixture(admin: pg.Pool, schoolId: string): Prom
     `INSERT INTO payslip_lines (id, school_id, payslip_id, run_id, kind, code, label, amount_paise, sort, loan_id)
      VALUES ($1, $2, $3, $4, 'deduction', 'loan', 'Leak advance', 200000, 1, $5)`,
     [uuidv7(), schoolId, payslipId, runId, loanId],
+  )
+  // Migration 0032 (Prompt 30).
+  await admin.query(
+    `INSERT INTO statutory_rules (id, school_id, kind, effective_month, rule, created_by_name, created_at)
+     VALUES ($1, $2, 'esi', '2026-10', '{"enabled": false, "employeeBp": 75, "employerBp": 325,
+             "wageCeilingPaise": 2100000, "rounding": "up_rupee", "dueDay": null}'::jsonb, 'Leak Fixture', now())`,
+    [uuidv7(), schoolId],
+  )
+  await admin.query(`INSERT INTO school_statutory_settings (school_id, tan) VALUES ($1, 'LEAK12345K')`, [schoolId])
+  await admin.query(
+    `INSERT INTO staff_statutory_ids (school_id, staff_id, pan_sealed, pan_last4, pan_fingerprint)
+     VALUES ($1, $2, 'v1:leak:only-this-school-may-read-it', '234K', repeat('1', 64))`,
+    [schoolId, staffId],
+  )
+  await admin.query(
+    `INSERT INTO staff_tds_entries (school_id, staff_id, month, amount_paise, updated_by_name, updated_at)
+     VALUES ($1, $2, '2026-10', 150000, 'Leak Fixture', now())`,
+    [schoolId, staffId],
+  )
+  await admin.query(
+    `INSERT INTO payslip_statutory (id, school_id, payslip_id, run_id, staff_id, for_month, own, pf_applies, esi_applies,
+                                    pt_applies, gross_wages_paise, pf_wages_paise, eps_wages_paise, edli_wages_paise,
+                                    pf_employee_paise, eps_employer_paise, epf_employer_paise, esi_wages_paise,
+                                    esi_employee_paise, esi_employer_paise, pt_paise)
+     VALUES ($1, $2, $3, $4, $5, '2026-10', true, false, false, false, 3000000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)`,
+    [uuidv7(), schoolId, payslipId, runId, staffId],
   )
 }
