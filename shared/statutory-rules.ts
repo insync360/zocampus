@@ -166,23 +166,22 @@ export interface RuleVersion<R> {
 }
 
 /**
- * The rule in force in a payroll month: the version with the latest effective month at or before it. When the
- * platform's and the school's take effect in the same month, the school's is the one in force. Null: none yet.
+ * The rule in force in a payroll month. A school that has a rule of its own at or before the month is on ITS latest
+ * one: what a school entered (its own slabs, a scheme switched off, a share its accountant gave it) is never
+ * overridden by a platform default dated later, which the school sees and takes up by saving it. A school with none
+ * of its own is on the platform's latest default at or before the month. Null: no rule yet.
  */
 export function ruleInForce<R>(versions: readonly RuleVersion<R>[], month: string): RuleVersion<R> | null {
   if (!MONTH.test(month)) throw new RangeError('ruleInForce: a payroll month is YYYY-MM')
-  let found: RuleVersion<R> | null = null
-  for (const v of versions) {
-    if (v.effectiveMonth > month) continue
-    if (
-      !found ||
-      v.effectiveMonth > found.effectiveMonth ||
-      (v.effectiveMonth === found.effectiveMonth && v.origin === 'school' && found.origin !== 'school')
-    ) {
-      found = v
+  const latest = (origin: RuleOrigin) => {
+    let found: RuleVersion<R> | null = null
+    for (const v of versions) {
+      if (v.origin !== origin || v.effectiveMonth > month) continue
+      if (!found || v.effectiveMonth > found.effectiveMonth) found = v
     }
+    return found
   }
-  return found
+  return latest('school') ?? latest('platform')
 }
 
 // ── Rounding ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -320,6 +319,14 @@ export function computeStatutory(rules: StatutoryRules, month: string, basis: St
 export function statutoryDelta(target: StatutoryAmounts, contributed: StatutoryAmounts): StatutoryAmounts {
   const delta = zeroStatutory()
   for (const f of STATUTORY_FIELDS) delta[f] = Math.max(0, target[f] - contributed[f])
+  // The employer's EPF share is one amount split in two: it goes up as a whole, the pension part first, so the two
+  // parts added for a month never come to more than the share itself went up by (each part rounds on its own).
+  const employer = Math.max(
+    0,
+    target.epsEmployerPaise + target.epfEmployerPaise - contributed.epsEmployerPaise - contributed.epfEmployerPaise,
+  )
+  delta.epsEmployerPaise = Math.min(delta.epsEmployerPaise, employer)
+  delta.epfEmployerPaise = employer - delta.epsEmployerPaise
   return delta
 }
 

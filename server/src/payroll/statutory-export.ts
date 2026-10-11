@@ -14,6 +14,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { monthEnd, monthLabel, monthStart, rowColumns, type PayLine } from '@shared/payroll'
 import {
   addRegisterRow,
+  ecrArrearLine,
   ecrLine,
   esiFooter,
   esiHeader,
@@ -34,6 +35,7 @@ import {
   tdsHeader,
   tdsRow,
   validateEcr,
+  validateEcrArrear,
   zeroRegisterTotals,
   type EsiOutside,
   type StatutoryExportBody,
@@ -231,9 +233,8 @@ async function planEcr(run: Transaction, secrets: AuthSecrets, body: StatutoryEx
          WHERE s.run_id = ${plan.run.id} AND s.pf_applies AND ${plan.which} AND i.uan_sealed IS NOT NULL
            AND ${NAME_USABLE} AND p.employee_id > ${after?.employeeId ?? ''}
          ORDER BY p.employee_id LIMIT ${PAGE}`)
-      return rows.map((r) => ({
-        employeeId: r.employee_id,
-        line: ecrLine({
+      return rows.map((r) => {
+        const row = {
           uan: openIdentifier(secrets, scope.schoolId, r.staff_id, 'uan', r.uan_sealed),
           name: r.staff_name,
           grossWagesPaise: num(r.gross_wages_paise),
@@ -244,13 +245,15 @@ async function planEcr(run: Transaction, secrets: AuthSecrets, body: StatutoryEx
           epsContributionPaise: num(r.eps_employer_paise),
           differencePaise: num(r.epf_employer_paise),
           ncpDays: Number(r.ncp_days),
-        }),
-      }))
+        }
+        // Arrears are EPFO's arrear file (eight fields), not a second monthly return for the earlier month.
+        return { employeeId: r.employee_id, line: forMonth === null ? ecrLine(row) : ecrArrearLine(row) }
+      })
     })
     for await (const page of pages) {
       const text = page.map((r) => r.line).join('')
       // A page that isn't a well-formed ECR under the month's own rule is never sent: the download fails instead.
-      const problems = validateEcr(text, rule!, { arrears: forMonth !== null })
+      const problems = forMonth === null ? validateEcr(text, rule!) : validateEcrArrear(text, rule!)
       if (problems.length) throw new Error(`ECR page failed its format check: ${problems.length} problem(s)`)
       yield text
     }
@@ -469,8 +472,8 @@ function tdsPages(run: Transaction, secrets: AuthSecrets, months: readonly strin
     run,
     async (scope, after) => {
       const { rows } = await scope.tx.execute<TdsDbRow>(sql`
-        SELECT r.month, p.employee_id, p.staff_id, p.staff_name, r.pay_date::text AS pay_date, p.gross_paise,
-               s.tds_paise, i.pan_sealed
+        SELECT r.month, p.employee_id, p.staff_id, p.staff_name, r.pay_date::text AS pay_date,
+               ${SALARY_PAID} AS gross_paise, s.tds_paise, i.pan_sealed
           FROM payslip_statutory s
           JOIN payslips p ON p.school_id = s.school_id AND p.id = s.payslip_id
           JOIN payroll_runs r ON r.school_id = s.school_id AND r.id = s.run_id
@@ -500,6 +503,23 @@ function tdsPages(run: Transaction, secrets: AuthSecrets, months: readonly strin
     },
   )
 }
+
+/**
+ * "Amount paid" on the TDS files: a payslip's earnings without its expense reimbursements (a claim repaid is not
+ * salary; the Tally journal posts it apart too). Pay recovered for an earlier month is a deduction on the payslip and
+ * is not netted off here.
+ */
+const SALARY_PAID = sql`(p.gross_paise - coalesce((SELECT sum(c.amount_paise) FROM payslip_lines c
+                          WHERE c.school_id = p.school_id AND c.payslip_id = p.id AND c.kind = 'earning'
+                            AND c.code = 'claim'), 0))`
+
+/**
+ * A payslip's whole statutory record: its own month's row and any row for an earlier month it returned pay for
+ * (Form 16's provident fund and professional tax are everything the payslip took, arrears included).
+ */
+const PAYSLIP_TAKEN = sql`LEFT JOIN LATERAL (
+    SELECT sum(x.pf_employee_paise) AS pf, sum(x.pt_paise) AS pt
+      FROM payslip_statutory x WHERE x.school_id = p.school_id AND x.payslip_id = p.id) taken ON true`
 
 const TDS_COUNTS = (months: readonly string[]): SQL => sql`
   SELECT count(*)::int AS rows, count(*) FILTER (WHERE i.pan_sealed IS NULL)::int AS no_pan,
@@ -656,15 +676,16 @@ async function planForm16(
         SELECT s.staff_id, max(p.employee_id) AS employee_id,
                (array_agg(p.staff_name ORDER BY r.month DESC))[1] AS staff_name,
                min(r.month) AS first_month, max(r.month) AS last_month, count(*)::int AS months,
-               sum(p.gross_paise) AS gross, sum(s.pf_employee_paise) AS pf, sum(s.pt_paise) AS pt, sum(s.tds_paise) AS tds,
-               ${qSum(sql`p.gross_paise`, 0)} AS g1, ${qSum(sql`p.gross_paise`, 1)} AS g2,
-               ${qSum(sql`p.gross_paise`, 2)} AS g3, ${qSum(sql`p.gross_paise`, 3)} AS g4,
+               sum(${SALARY_PAID}) AS gross, sum(taken.pf) AS pf, sum(taken.pt) AS pt, sum(s.tds_paise) AS tds,
+               ${qSum(SALARY_PAID, 0)} AS g1, ${qSum(SALARY_PAID, 1)} AS g2,
+               ${qSum(SALARY_PAID, 2)} AS g3, ${qSum(SALARY_PAID, 3)} AS g4,
                ${qSum(sql`s.tds_paise`, 0)} AS t1, ${qSum(sql`s.tds_paise`, 1)} AS t2,
                ${qSum(sql`s.tds_paise`, 2)} AS t3, ${qSum(sql`s.tds_paise`, 3)} AS t4,
                max(i.pan_sealed) AS pan_sealed
           FROM payslip_statutory s
           JOIN payslips p ON p.school_id = s.school_id AND p.id = s.payslip_id
           JOIN payroll_runs r ON r.school_id = s.school_id AND r.id = s.run_id
+          ${PAYSLIP_TAKEN}
           LEFT JOIN staff_statutory_ids i ON i.school_id = s.school_id AND i.staff_id = s.staff_id
          WHERE s.own AND r.status IN ('locked', 'published') AND r.month = ANY(${sql.param(plan.months)}::text[])
            AND (${staffId}::uuid IS NULL OR s.staff_id = ${staffId}::uuid)

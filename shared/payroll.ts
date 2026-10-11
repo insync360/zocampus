@@ -763,6 +763,7 @@ export const PAYROLL_EXCEPTION_CODES = [
   'lop_trueup',
   'negative_net',
   'statutory',
+  'statutory_rule_missing',
 ] as const
 export type PayrollExceptionCode = (typeof PAYROLL_EXCEPTION_CODES)[number]
 
@@ -781,10 +782,11 @@ export const PAYROLL_EXCEPTION_LABEL: Record<PayrollExceptionCode, string> = {
   lop_trueup: 'Earlier month adjusted',
   negative_net: 'Deductions exceed pay',
   statutory: 'Statutory deductions',
+  statutory_rule_missing: 'Statutory rule missing',
 }
 
 /** A run with one of these on any payslip cannot be locked. */
-export const BLOCKING_EXCEPTIONS: readonly PayrollExceptionCode[] = ['negative_net']
+export const BLOCKING_EXCEPTIONS: readonly PayrollExceptionCode[] = ['negative_net', 'statutory_rule_missing']
 
 export interface ApiPayrollRun {
   /** Null for a preview that isn't stored. */

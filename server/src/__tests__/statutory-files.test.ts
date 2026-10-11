@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   addRegisterRow,
+  ecrArrearLine,
   ecrLine,
   ecrName,
   esiFooter,
@@ -32,6 +33,7 @@ import {
   tdsHeader,
   tdsRow,
   validateEcr,
+  validateEcrArrear,
   wholeRupees,
   zeroRegisterTotals,
   type EcrRow,
@@ -131,7 +133,7 @@ describe('EPF ECR text file', () => {
 
   it('the check catches each way a file can be wrong', () => {
     const line = (over: Partial<EcrRow>) => ecrLine(member(over))
-    const problems = (t: string, arrears = false) => validateEcr(t, EPF, { arrears })
+    const problems = (t: string) => validateEcr(t, EPF)
     expect(problems('')).toEqual(['The file is empty.'])
     expect(problems(line({}).trimEnd())).toContain('The last line does not end with a line break.')
     expect(problems(`UAN#~#NAME\r\n${line({})}`)[0]).toMatch(/Line 1: 2 fields, not 11/)
@@ -169,10 +171,9 @@ describe('EPF ECR text file', () => {
     )
   })
 
-  it('an arrears file states additions: a contribution may be at most the rate of the wages added', () => {
-    const arrear = ecrLine(
+  it('arrears are their own file: eight fields (wages added, EE share, ER share, pension share), never the monthly layout', () => {
+    const arrear = ecrArrearLine(
       member({
-        grossWagesPaise: rs(800),
         epfWagesPaise: rs(500),
         epsWagesPaise: rs(500),
         edliWagesPaise: rs(500),
@@ -181,10 +182,29 @@ describe('EPF ECR text file', () => {
         differencePaise: rs(18),
       }),
     )
-    expect(validateEcr(arrear, EPF, { arrears: true })).toEqual([])
-    expect(validateEcr(arrear.replace('#~#60#~#', '#~#62#~#'), EPF, { arrears: true })).toContain(
-      'Line 1: the EPF contribution is more than the rate of the wages.',
+    golden('epf-arrear-ecr.txt', arrear)
+    // UAN, name, arrear EPF / EPS / EDLI wages, EE share, ER share (provident fund), pension share.
+    expect(arrear).toBe('100123456789#~#Priya Sharma#~#500#~#500#~#500#~#60#~#18#~#42\r\n')
+    expect(validateEcrArrear(arrear, EPF)).toEqual([])
+    // Each share is at most the rate of the wages added; a monthly line is not an arrear line, and the other way round.
+    expect(validateEcrArrear(arrear.replace('#~#60#~#', '#~#62#~#'), EPF)).toContain(
+      'Line 1: the EE share is more than the rate of the wages.',
     )
+    expect(validateEcrArrear(arrear.replace('#~#18#~#42', '#~#18#~#43'), EPF)).toContain(
+      'Line 1: the EPS share is more than the rate of the wages.',
+    )
+    expect(validateEcrArrear(arrear.replace('#~#18#~#42', '#~#20#~#42'), EPF)).toContain(
+      "Line 1: the employer's shares are more than the rate of the wages.",
+    )
+    expect(
+      validateEcrArrear(arrear.replace('#~#500#~#500#~#500#~#60#~#18#~#42', '#~#0#~#0#~#0#~#0#~#0#~#0'), EPF),
+    ).toContain('Line 1: the line adds nothing.')
+    expect(validateEcrArrear(ecrLine(member()), EPF)[0]).toMatch(/Line 1: 11 fields, not 8/)
+    expect(validateEcr(arrear, EPF)[0]).toMatch(/Line 1: 8 fields, not 11/)
+  })
+
+  it('a name keeps its letters when an accent is dropped', () => {
+    expect(ecrName('Renée D’Souza')).toBe('Renee D Souza')
   })
 })
 
@@ -479,7 +499,7 @@ describe('file names', () => {
   it('say what the file is, whose and for when', () => {
     expect(statutoryFileName('aarambh', { kind: 'epf_ecr' }, '2026-09')).toBe('epf-ecr-aarambh-2026-09.txt')
     expect(statutoryFileName('aarambh', { kind: 'epf_ecr', forMonth: '2026-08' }, '2026-09')).toBe(
-      'epf-ecr-arrears-aarambh-2026-08-paid-2026-09.txt',
+      'epf-arrear-ecr-aarambh-2026-08-paid-2026-09.txt',
     )
     expect(statutoryFileName('aarambh', { kind: 'form24q', fy: '2026-27', quarter: 2 }, null)).toBe(
       'form-24q-data-aarambh-2026-27-q2.csv',

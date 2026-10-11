@@ -18,6 +18,8 @@ const rupees = (paise: number) => formatPay(paise / 100)
 const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`
 const ROUNDING = { nearest_rupee: 'to the nearest rupee', up_rupee: 'up to the next rupee' } as const
 const KIND_NAME: Record<StatutoryKind, string> = { epf: 'EPF', esi: 'ESI', pt: 'Professional Tax' }
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const monthName = (mm: string) => MONTH_NAMES[Number(mm) - 1] ?? mm
 
 /** A rule in plain words. */
 function describe(kind: StatutoryKind, rule: StatutoryRuleByKind[StatutoryKind]): string[] {
@@ -38,7 +40,12 @@ function describe(kind: StatutoryKind, rule: StatutoryRuleByKind[StatutoryKind])
   return [
     `${r.state}: ${[...r.slabs]
       .sort((a, b) => a.fromPaise - b.fromPaise)
-      .map((s) => `from ${rupees(s.fromPaise)} a month, ${s.amountPaise ? rupees(s.amountPaise) : 'nothing'}`)
+      .map(
+        (s) =>
+          `from ${rupees(s.fromPaise)} a month, ${s.amountPaise ? rupees(s.amountPaise) : 'nothing'}${Object.entries(s.monthAmounts ?? {})
+            .map(([mm, paise]) => ` (${rupees(paise)} in ${monthName(mm)})`)
+            .join('')}`,
+      )
       .join('; ')}.`,
   ]
 }
@@ -102,7 +109,13 @@ export function StatutoryRules() {
                 {source?.note && <p className="text-xs text-ink3">{source.note}</p>}
                 {later.map((v) => (
                   <p key={`${v.origin}-${v.effectiveMonth}`} className="text-xs text-ink2">
-                    <span className="font-semibold">From {monthLabel(v.effectiveMonth)}</span> ({v.origin === 'school' ? `entered by ${v.byName ?? 'the school'}` : 'School OS default'}): {describe(kind, v.rule).join(' ')}
+                    <span className="font-semibold">From {monthLabel(v.effectiveMonth)}</span> (
+                    {v.origin === 'school'
+                      ? `entered by ${v.byName ?? 'the school'}`
+                      : data.versions.some((x) => x.kind === kind && x.origin === 'school')
+                        ? 'a newer School OS default: not applied, because the school has its own rule; save it here to take it up'
+                        : 'School OS default'}
+                    ): {describe(kind, v.rule).join(' ')}
                   </p>
                 ))}
                 {canManage && (
@@ -196,7 +209,17 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
   const [ceiling, setCeiling] = useState(kind === 'pt' ? '' : String(((kind === 'epf' ? epf?.wageCeilingPaise : esi?.wageCeilingPaise) ?? 0) / 100))
   const [wageCodes, setWageCodes] = useState(kind === 'epf' ? (epf?.wageCodes ?? ['basic']).join(', ') : '')
   const [rounding, setRounding] = useState<EpfRule['rounding']>(kind === 'pt' ? 'nearest_rupee' : ((kind === 'epf' ? epf?.rounding : esi?.rounding) ?? 'nearest_rupee'))
-  const [slabs, setSlabs] = useState(kind === 'pt' ? [...(pt?.slabs ?? [{ fromPaise: 0, amountPaise: 0 }])].sort((a, b) => a.fromPaise - b.fromPaise).map((s) => ({ from: String(s.fromPaise / 100), amount: String(s.amountPaise / 100) })) : [])
+  // A slab may take a different amount in one named month (the form edits one such month a slab).
+  const [slabs, setSlabs] = useState(
+    kind === 'pt'
+      ? [...(pt?.slabs ?? [{ fromPaise: 0, amountPaise: 0 }])]
+          .sort((a, b) => a.fromPaise - b.fromPaise)
+          .map((s) => {
+            const [mm, paise] = Object.entries(s.monthAmounts ?? {})[0] ?? ['', undefined]
+            return { from: String(s.fromPaise / 100), amount: String(s.amountPaise / 100), month: mm, monthAmount: paise === undefined ? '' : String(paise / 100) }
+          })
+      : [],
+  )
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
@@ -222,12 +245,11 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
         : {
             enabled,
             state: data.state ?? '',
-            // A slab's own monthly amounts (if the rule had any) are kept for the slab that starts at the same pay.
-            slabs: slabs.map((s) => {
-              const fromPaise = toPaise(s.from)
-              const kept = pt?.slabs.find((x) => x.fromPaise === fromPaise)?.monthAmounts
-              return { fromPaise, amountPaise: toPaise(s.amount), ...(kept ? { monthAmounts: kept } : {}) }
-            }),
+            slabs: slabs.map((s) => ({
+              fromPaise: toPaise(s.from),
+              amountPaise: toPaise(s.amount),
+              ...(s.month && s.monthAmount !== '' ? { monthAmounts: { [s.month]: toPaise(s.monthAmount) } } : {}),
+            })),
             dueDay,
           }
   const problem = kind === 'pt' && !data.state ? 'Set the school’s state on its profile first: professional tax is a state’s.' : ruleProblem(kind, rule as never)
@@ -350,9 +372,35 @@ function RulePanel({ kind, data, onClose }: { kind: StatutoryKind; data: ApiStat
                 <Button variant="ghost" size="icon" aria-label={`Remove slab ${i + 1}`} disabled={!enabled || slabs.length === 1} onClick={() => setSlabs((list) => list.filter((_, j) => j !== i))}>
                   <Trash2 />
                 </Button>
+                <div className="col-span-3 grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor={`slab-month-${i}`} className="text-ink2">
+                      A different amount in
+                    </Label>
+                    <Select value={s.month || 'none'} disabled={!enabled} onValueChange={(v) => setSlabs((list) => list.map((x, j) => (j === i ? { ...x, month: v === 'none' ? '' : v } : x)))}>
+                      <SelectTrigger id={`slab-month-${i}`} className="w-full bg-paper">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No month</SelectItem>
+                        {MONTH_NAMES.map((name, m) => (
+                          <SelectItem key={name} value={String(m + 1).padStart(2, '0')}>
+                            {name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor={`slab-month-amount-${i}`} className="text-ink2">
+                      Tax that month (₹)
+                    </Label>
+                    <Input id={`slab-month-amount-${i}`} value={s.monthAmount} inputMode="decimal" disabled={!enabled || !s.month} onChange={(e) => setSlabs((list) => list.map((x, j) => (j === i ? { ...x, monthAmount: money(e.target.value) } : x)))} />
+                  </div>
+                </div>
               </div>
             ))}
-            <Button variant="outline" size="sm" className="self-start" disabled={!enabled || slabs.length >= 12} onClick={() => setSlabs((list) => [...list, { from: '', amount: '' }])}>
+            <Button variant="outline" size="sm" className="self-start" disabled={!enabled || slabs.length >= 12} onClick={() => setSlabs((list) => [...list, { from: '', amount: '', month: '', monthAmount: '' }])}>
               <Plus />
               Add slab
             </Button>

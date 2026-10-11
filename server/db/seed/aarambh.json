@@ -64985,6 +64985,19 @@
     "ptRegistration": "PTR-DEMO-0001",
     "rules": [
       {
+        "kind": "esi",
+        "effectiveMonth": "2026-04",
+        "rule": {
+          "enabled": true,
+          "employeeBp": 75,
+          "employerBp": 325,
+          "wageCeilingPaise": 2100000,
+          "rounding": "up_rupee",
+          "dueDay": 15
+        },
+        "note": "Demo school: ESI switched on, at the figures Prompt 30 names."
+      },
+      {
         "kind": "epf",
         "effectiveMonth": "2026-04",
         "rule": {

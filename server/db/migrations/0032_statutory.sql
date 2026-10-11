@@ -82,9 +82,9 @@ INSERT INTO platform_statutory_rules (id, kind, state, effective_month, rule, so
      "wageCodes": ["basic"], "rounding": "nearest_rupee", "dueDay": 15}'::jsonb,
    'Prompt 30: "EPF (12% of wages capped at ₹15,000)". Not from the prompt: the employer''s share (equal to the employee''s, as the mock''s Statutory tab shows it), PF wages = basic pay and rounding to the nearest rupee (as Prompt 29 and the mock worked PF out), and the due day (the mock''s "Due by 15"). The pension (EPS) share of the employer''s contribution is named nowhere: it is not set, and the ECR file can''t be made until the school enters it. Administration and EDLI charges are not worked out.'),
   ('019d4657-3000-7000-8000-000000000002', 'esi', NULL, '2026-04',
-   '{"enabled": true, "employeeBp": 75, "employerBp": 325, "wageCeilingPaise": 2100000, "rounding": "up_rupee",
+   '{"enabled": false, "employeeBp": 75, "employerBp": 325, "wageCeilingPaise": 2100000, "rounding": "up_rupee",
      "dueDay": 15}'::jsonb,
-   'Prompt 30: "ESI (0.75% and 3.25% for wages up to ₹21,000)". Not from the prompt: rounding up to the next rupee (as the mock worked the employee''s share out; applied to the employer''s share too) and the due day (the mock''s "Due by 15"). Contribution periods (cover that continues to the end of a half-year after pay crosses the ceiling) are not worked out.'),
+   'Prompt 30: "ESI (0.75% and 3.25% for wages up to ₹21,000)". SWITCHED OFF until the school says it is covered: whether a school is under ESI depends on its state and its registration, and nothing may be taken from pay on a guess; the school switches it on under HR → Statutory. Not from the prompt: rounding up to the next rupee (as the mock worked the employee''s share out; applied to the employer''s share too, person by person) and the due day (the mock''s "Due by 15"). Contribution periods (cover that continues to the end of a half-year after pay crosses the ceiling) are not worked out.'),
   ('019d4657-3000-7000-8000-000000000003', 'pt', 'Karnataka', '2026-04',
    '{"enabled": true, "state": "Karnataka", "slabs": [{"fromPaise": 0, "amountPaise": 0},
      {"fromPaise": 2500000, "amountPaise": 20000}], "dueDay": 20}'::jsonb,
@@ -220,7 +220,10 @@ CREATE TABLE payslip_statutory (
   UNIQUE (school_id, id),
   -- One row per payslip per month it is for.
   CONSTRAINT payslip_statutory_one_per_month UNIQUE (school_id, payslip_id, for_month),
-  FOREIGN KEY (school_id, payslip_id, run_id) REFERENCES payslips (school_id, id, run_id),
+  -- ON DELETE CASCADE: the previous release recalculates and discards an OPEN run by deleting its payslips, knowing
+  -- nothing of this table; the rows go with them. A locked run's payslips can't be deleted at all (0029's guard), and
+  -- the cascaded delete of a row meets this table's own guard too.
+  FOREIGN KEY (school_id, payslip_id, run_id) REFERENCES payslips (school_id, id, run_id) ON DELETE CASCADE,
   FOREIGN KEY (school_id, staff_id) REFERENCES staff (school_id, id),
   CHECK (own OR (tds_paise = 0 AND ncp_days = 0)),
   CHECK (pf_wages_paise >= eps_wages_paise AND pf_wages_paise >= edli_wages_paise)

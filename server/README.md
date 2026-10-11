@@ -2395,19 +2395,27 @@ identifier formats, every file's layout as pure functions, the ECR format check)
 
 - **No figure is in the code.** A rate, wage ceiling or slab is a field of a rule, and a rule is a row in force from a
   payroll month: `platform_statutory_rules` (the platform's defaults for every school, or every school of a state;
-  written by migrations, append-only for every writer) and `statutory_rules` (a school's own). The rule in force in a
-  month is the version with the latest effective month at or before it; the school's wins a tie. Migration 0032 seeds
-  the defaults from April 2026, and each row's `source` says where every figure came from:
+  written by migrations, append-only for every writer) and `statutory_rules` (a school's own). A school with a rule
+  of its own at or before a month is on its latest one; a school with none is on the platform's latest default. A
+  platform default dated later never overrides what a school entered (a scheme it switched off stays off): the school
+  sees the newer default and takes it up by saving it. Migration 0032 seeds the defaults from April 2026, and each
+  row's `source` says where every figure came from:
   - **EPF**: employee 12% of PF wages capped at ₹15,000 (Prompt 30). Not from the prompt: the employer's share (equal,
     as the mock shows it), PF wages = basic pay and rounding to the nearest rupee (as Prompt 29 and the mock worked PF
     out), due on the 15th (the mock). **The pension (EPS) share of the employer's contribution is not set**: nothing
     names a figure, so a school enters it, and until it does the whole employer share is shown as provident fund and
     the ECR can't be made (409 `eps_share_missing`). The demo school's seed enters 8.33% so the ECR can be shown.
-  - **ESI**: 0.75% and 3.25% for wages up to ₹21,000 (Prompt 30). Not from the prompt: rounding up to the next rupee
-    (the mock's, for both shares), due on the 15th (the mock).
+  - **ESI**: 0.75% and 3.25% for wages up to ₹21,000 (Prompt 30), **switched off until the school switches it on**:
+    whether a school is under ESI depends on its state and registration, and nothing is taken from pay on a guess (the
+    demo school's seed switches it on). Not from the prompt: rounding up to the next rupee (the mock's, for both
+    shares, person by person: a challan worked out on total wages can differ by a few rupees), due on the 15th (the
+    mock).
   - **Professional tax, Karnataka**: the prompt gives no figure; the slab is the mock's and Prompt 29's (₹200 a month
-    from ₹25,000 of gross pay), due on the 20th (the mock). Any other state has no slab until the school enters its
-    own; a run then says so on every payslip that carries professional tax, and takes none.
+    from ₹25,000 of gross pay), due on the 20th (the mock). **It has no different amount for any month** (a slab can
+    carry one, and HR → Statutory edits it): Karnataka's current schedule must be checked before a school files. Any
+    other state has no slab until the school enters its own. A structure that carries provident fund or professional
+    tax in a month with no rule for it is flagged `statutory_rule_missing` and **the run can't be locked** until the
+    school enters the rule or switches that deduction off: nothing is left out of pay silently.
   - **TDS** is not a rule: it is what was entered for the person for the month (`staff_tds_entries`; zero is an entry),
     and otherwise the standing monthly amount on their structure. The automated engine is v1.1.
     Administration and EDLI charges, ESI contribution periods, higher voluntary contributions, the age and joining-date
@@ -2437,12 +2445,17 @@ identifier formats, every file's layout as pure functions, the ECR format check)
   month was locked with**, not the paying month's: the month's amounts are worked out again at its new pay, and the
   later payslip takes only what that is beyond everything contributed for the month so far (`statutoryDelta`), as
   lines "Provident fund for September 2026". Contributions for a month never go down: pay recovered for it leaves
-  them as locked (the run says so), and what was settled is not settled again. A month locked before this migration
-  has no statutory record and settles none.
+  them as locked (the run says so), and what was settled is not settled again. The employer's EPF share goes up as a
+  whole, the pension part first, so its two parts never add more than the share rose by. Someone who has left, whose
+  returned pay is less than the contributions it would carry, is paid the return with none taken (the payslip says so,
+  for the office to settle). A month locked before this migration has no statutory record and settles none.
 - **Identifiers** (`staff_statutory_ids`) are kept like salary account numbers: PAN, UAN and ESI IP number are checked
   for format, sealed by the application (`encryptSecret`, bound to the school, the person and the field), with the last
   four characters in clear and a keyed hash within the school behind a unique index (the same number can't be put on
-  two people). No list, figure or audit entry carries a value; the one reveal and every file are audited.
+  two people; like a bank account's, the hash is under the current key, so the check is only as old as the last key
+  rotation). No list, figure or audit entry carries a value; the one reveal and every file are audited, and the audit
+  entries are payroll entities (`payroll_staff_ids`, `payroll_tds_entry`), shown in the audit log only to a role with
+  the salaries rule.
 - **The files** are made from `payslip_statutory` of a LOCKED run and nothing else (409 `not_locked`; a run from before
   the records were kept: 409 `not_recorded`), on Prompt 20's export pattern: POST, planned first (capped at 5,000 rows,
   never cut short), audited before a byte leaves (what, which period, how many rows and exceptions, what identifiers
@@ -2453,19 +2466,28 @@ identifier formats, every file's layout as pure functions, the ECR format check)
     (UAN, name, gross wages, EPF, EPS and EDLI wages, EPF contribution, EPS contribution, the difference, NCP days,
     refund of advances). Every page is checked by `validateEcr` against the structure and the month's own rule before
     it is sent. A member with no UAN can't be in it: counted (`x-export-exceptions`), named in the month's exceptions,
-    never dropped silently. With `forMonth`, the arrears a run paid for an earlier month, as their own file.
+    never dropped silently. With `forMonth`, the arrears a run paid for an earlier month as EPFO's ARREAR file, a
+    different layout of eight fields (UAN, name, arrear EPF, EPS and EDLI wages, EE share, ER share, pension share;
+    `validateEcrArrear`), never a second monthly return. NCP days are whole days of loss of pay (a half day worked is
+    a day wages were earned on).
   - `esi`: the six columns of ESIC's monthly-contribution sheet as CSV, then each person's two contributions; who has
-    no IP number, and arrears, are listed after the total. A month with no paid day leaves ESIC's reason code empty.
+    no IP number, and arrears, are listed after the total. Days paid count a half day as a day. A month with no paid
+    day leaves ESIC's reason code empty.
   - `pt`: each person's pay and tax, then the count and tax by slab. `tds`, `form24q`, `form16`: each person's pay and
-    tax for a month, a quarter or a financial year; a person with no PAN stays in the file, marked.
+    tax for a month, a quarter or a financial year; a person with no PAN stays in the file, marked. "Amount paid" is
+    the payslip's earnings without expense reimbursements (pay recovered is a deduction and is not netted off); Form
+    16's provident fund and professional tax are everything the payslips took, arrears lines included.
   - `register`: the payroll register with the statutory wages and the employer's contributions. `tally`: one Journal
     voucher for the month that balances, the employer's contributions as their own expense (`src/payroll/tally.ts`).
+    EPF administration and EDLI charges are not in it (they are not worked out).
 - **Compliance** (`GET /compliance`, the "Statutory payroll filings" checks) now reads the latest locked month: its
   totals, and who is missing a UAN, an ESI IP number or a PAN.
 - **Migration 0032** (`0032_statutory.sql`): the six tables (forced RLS on the five school tables, leak-suite fixture
   rows), the guards above, `payroll_runs.statutory`, and `reset_training_sandbox` (0029's text plus three deletes
   inside `app.payroll_purge`: `payslip_statutory` first, `staff_tds_entries` and `staff_statutory_ids` after the bank
-  accounts; the school's own rules and registrations stay, like its salary templates).
+  accounts; the school's own rules and registrations stay, like its salary templates). `payslip_statutory` goes with
+  its payslip (`ON DELETE CASCADE`), so the previous release, which knows nothing of the table, can still recalculate
+  or discard an open run.
 - **Seed:** the demo school's TAN and PT registration (made up), its own EPF rule with the pension share, made-up PANs
   and UANs for everyone except Joseph Mathew (no PAN) and Neha Joshi (no UAN), and July and August's statutory records
   (a seed payslip that disagrees with the dated rule stops the seed). September still locks at the same total: the

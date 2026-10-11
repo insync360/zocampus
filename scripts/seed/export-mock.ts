@@ -856,6 +856,21 @@ export function buildAarambh() {
       tan: 'BLRA12345B',
       ptRegistration: 'PTR-DEMO-0001',
       rules: [
+        // ESI is off by default (a school says when it is covered). The demo switches it on, as the mock applies it:
+        // nobody at Aarambh is paid ₹21,000 or less, so nothing is deducted and the Statutory tab says so.
+        {
+          kind: 'esi' as const,
+          effectiveMonth: PAYROLL_YEAR_START,
+          rule: {
+            enabled: true,
+            employeeBp: 75,
+            employerBp: 325,
+            wageCeilingPaise: 2_100_000,
+            rounding: 'up_rupee',
+            dueDay: 15,
+          },
+          note: 'Demo school: ESI switched on, at the figures Prompt 30 names.',
+        },
         {
           kind: 'epf' as const,
           effectiveMonth: PAYROLL_YEAR_START,

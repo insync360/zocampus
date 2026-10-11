@@ -355,7 +355,7 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
         instalmentPaise: Number(l.instalment_paise),
         outstandingPaise: Math.max(0, Number(l.principal_paise) - Number(l.recovered)),
       }))
-    const input = (ups: typeof trueUps): PayslipInput => ({
+    const input = (ups: typeof trueUps, withArrears = true): PayslipInput => ({
       monthDays,
       notEmployedHalfDays: lop.notEmployedHalfDays,
       lopHalfDays: lop.lopHalfDays,
@@ -371,9 +371,20 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
         .map((a) => ({ id: a.id, kind: a.kind, label: a.label, amountPaise: Number(a.amount_paise) })),
       loans: personLoans,
       trueUps: ups,
-      statutory: { month, rules: statutoryNow.rules, arrears },
+      statutory: { month, rules: statutoryNow.rules, arrears: withArrears ? arrears : [] },
     })
     let slip = computePayslip(input(trueUps))
+    // Someone who has left, whose returned pay is less than the contributions it would now carry (a small return that
+    // crosses a professional tax slab, say): the pay is still returned, and the contributions are left for the office
+    // to settle outside payroll, said on the payslip. Otherwise the return itself would wait for ever.
+    let arrearsLeftOut = false
+    if (!onStaff && slip.netPaise < 0 && slip.statutory?.arrears.length) {
+      const without = computePayslip(input(trueUps, false))
+      if (without.netPaise >= 0) {
+        slip = without
+        arrearsLeftOut = true
+      }
+    }
     if (!onStaff) {
       // Gone before this month. Everything owed either way is netted, never part of it: a payslip when the net is
       // nothing or more (it records every line, so each is settled once), and otherwise no payslip and the whole
@@ -401,19 +412,29 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       })
     }
     if (!bank) exceptions.push({ code: 'bank_missing', detail: 'No bank account on file: pay by cheque or cash.' })
-    // A structure that carries a statutory deduction no rule can work out: nothing is taken, and the run says so.
-    const carries = (code: string) => components.some((c) => c.type === 'deduction' && c.code === code)
-    if (carries('pf') && !statutoryNow.rules.epf) {
+    if (arrearsLeftOut) {
       exceptions.push({
         code: 'statutory',
+        detail:
+          'Pay is returned for an earlier month to someone who has left, and is less than the provident fund, ESI and professional tax it would carry: none was taken. Settle those contributions outside payroll.',
+      })
+    }
+    // A structure that carries a statutory deduction no rule can work out: the run can't be locked until the school
+    // enters the rule, or says (by a rule that is switched off) that the deduction does not apply to it. Nothing is
+    // ever left out of pay silently.
+    const carries = (code: string) =>
+      components.some((c) => c.type === 'deduction' && c.pay === 'fixed' && c.code === code)
+    if (carries('pf') && !statutoryNow.rules.epf) {
+      exceptions.push({
+        code: 'statutory_rule_missing',
         detail: `No EPF rule is in force for ${monthLabel(month)}: no provident fund was taken. Set it under HR → Statutory.`,
       })
     }
     if (carries('pt') && !statutoryNow.rules.pt) {
       exceptions.push({
-        code: 'statutory',
+        code: 'statutory_rule_missing',
         detail: statutoryNow.state
-          ? `No professional tax slab is in force for ${statutoryNow.state} in ${monthLabel(month)}: none was taken. Enter the state's slabs under HR → Statutory.`
+          ? `No professional tax slab is in force for ${statutoryNow.state} in ${monthLabel(month)}: none was taken. Enter the state's slabs under HR → Statutory, or switch professional tax off there.`
           : 'The school’s state isn’t set, so no professional tax slab applies: none was taken. Set the state on the school profile.',
       })
     }

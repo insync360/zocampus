@@ -438,9 +438,12 @@ export async function lockRun(
   }
   const blocked = computed.rows.filter((r) => r.exceptions.some((x) => BLOCKING_EXCEPTIONS.includes(x.code)))
   if (blocked.length) {
+    const ruleMissing = blocked.some((r) => r.exceptions.some((x) => x.code === 'statutory_rule_missing'))
     throw refusal(
       'blocked',
-      `${blocked[0]!.staff.name}'s deductions exceed their pay. Change them, then calculate again.`,
+      ruleMissing
+        ? 'A statutory rule is missing for this month (see the flagged payslips). Enter it under HR → Statutory, or switch that deduction off there, then calculate again.'
+        : `${blocked[0]!.staff.name}'s deductions exceed their pay. Change them, then calculate again.`,
       {
         staff: blocked.map((r) => r.staff.name),
       },

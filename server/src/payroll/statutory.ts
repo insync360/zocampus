@@ -369,7 +369,12 @@ export async function form16List(scope: SchoolScope, fy: string | undefined, tod
            (array_agg(p.staff_name ORDER BY p.month DESC))[1] AS staff_name,
            (array_agg(p.designation ORDER BY p.month DESC))[1] AS designation,
            (array_agg(p.department ORDER BY p.month DESC))[1] AS department,
-           count(*)::int AS months, sum(p.gross_paise) AS gross, sum(s.tds_paise) AS tds, max(i.pan_last4) AS pan_last4
+           count(*)::int AS months,
+           -- Salary paid: earnings without expense reimbursements (as the TDS files state it).
+           sum(p.gross_paise - coalesce((SELECT sum(c.amount_paise) FROM payslip_lines c
+                                          WHERE c.school_id = p.school_id AND c.payslip_id = p.id
+                                            AND c.kind = 'earning' AND c.code = 'claim'), 0)) AS gross,
+           sum(s.tds_paise) AS tds, max(i.pan_last4) AS pan_last4
       FROM payslip_statutory s
       JOIN payslips p ON p.school_id = s.school_id AND p.id = s.payslip_id
       JOIN payroll_runs r ON r.school_id = s.school_id AND r.id = s.run_id

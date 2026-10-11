@@ -241,12 +241,29 @@ describe('dated rules', () => {
     expect(ruleInForce(versions, '2027-03')!.rule.employeeBp).toBe(1000)
   })
 
-  it('the school’s own wins a tie, and a later platform default takes over from its month', () => {
-    const versions = [v('platform', '2026-04', 1200), v('school', '2026-04', 1100), v('platform', '2027-04', 900)]
-    expect(ruleInForce(versions, '2026-09')).toMatchObject({ origin: 'school', effectiveMonth: '2026-04' })
-    expect(ruleInForce(versions, '2027-04')).toMatchObject({ origin: 'platform', effectiveMonth: '2027-04' })
-    expect(ruleInForce([...versions].reverse(), '2026-09')!.origin).toBe('school')
+  it('a school’s own rule stays in force: a platform default dated later never overrides what the school entered', () => {
+    const versions = [v('platform', '2026-04', 1200), v('school', '2026-06', 1100), v('platform', '2027-04', 900)]
+    // Before the school's own rule: the platform's default.
+    expect(ruleInForce(versions, '2026-05')).toMatchObject({ origin: 'platform', effectiveMonth: '2026-04' })
+    expect(ruleInForce(versions, '2026-09')).toMatchObject({ origin: 'school', effectiveMonth: '2026-06' })
+    // A later platform default (a new ceiling, say) does not switch back on what the school switched off or changed.
+    expect(ruleInForce(versions, '2027-04')).toMatchObject({ origin: 'school', effectiveMonth: '2026-06' })
+    expect(ruleInForce([...versions].reverse(), '2027-04')!.origin).toBe('school')
+    // The school's own later version is the one in force from its month.
+    expect(ruleInForce([...versions, v('school', '2027-05', 1000)], '2027-06')!.rule.employeeBp).toBe(1000)
+    // A school with none of its own follows the platform's latest.
+    expect(ruleInForce([versions[0]!, versions[2]!], '2027-04')!.rule.employeeBp).toBe(900)
     expect(() => ruleInForce(versions, '2026-9')).toThrow(RangeError)
+  })
+
+  it('a school that switched ESI off stays off when the platform publishes a new default', () => {
+    const off: RuleVersion<EsiRule> = { origin: 'school', effectiveMonth: '2026-06', rule: { ...ESI, enabled: false } }
+    const versions: RuleVersion<EsiRule>[] = [
+      { origin: 'platform', effectiveMonth: '2026-04', rule: ESI },
+      off,
+      { origin: 'platform', effectiveMonth: '2027-04', rule: { ...ESI, wageCeilingPaise: rs(25_000) } },
+    ]
+    expect(esiCovered(ruleInForce(versions, '2027-06')!.rule, rs(18_000))).toBe(false)
   })
 
   it('a mid-year change: each month is worked out by the rule in force in it', () => {
@@ -324,6 +341,25 @@ describe('what a later payslip adds for a locked month', () => {
       grossPaise: rs(25_600),
     })
     expect(statutoryDelta(more, capped)).toMatchObject({ pfEmployeePaise: 0, pfWagesPaise: 0, ptPaise: rs(200) })
+  })
+
+  it('the employer’s share goes up as a whole: its two parts never add more than the share itself rose by', () => {
+    // PF wages ₹13,005 → ₹13,008. Employer 12%: ₹1,561 → ₹1,561 (1,560.60 and 1,560.96). Pension 8.33%: ₹1,083 →
+    // ₹1,084 (1,083.32 and 1,083.57). Part by part the pension would add ₹1 and the rest lose ₹1 (clipped to nothing):
+    // ₹1 more than the share. As a whole, nothing is added.
+    const at = (wages: number) =>
+      computeStatutory(RULES, '2026-09', { ...all, esiApplies: false, pfWagesPaise: rs(wages), grossPaise: rs(wages) })
+    const before = at(13_005)
+    const after = at(13_008)
+    expect(after.epsEmployerPaise - before.epsEmployerPaise).toBe(rs(1))
+    expect(after.epfEmployerPaise - before.epfEmployerPaise).toBe(-rs(1))
+    const delta = statutoryDelta(after, before)
+    expect(delta.epsEmployerPaise + delta.epfEmployerPaise).toBe(0)
+    // And when the share does rise, the parts add up to exactly the rise.
+    const big = statutoryDelta(at(14_000), at(13_005))
+    expect(big.epsEmployerPaise + big.epfEmployerPaise).toBe(
+      contribution(rs(14_000), EPF.employerBp, EPF.rounding) - contribution(rs(13_005), EPF.employerBp, EPF.rounding),
+    )
   })
 })
 

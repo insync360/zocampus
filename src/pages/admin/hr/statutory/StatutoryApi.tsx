@@ -95,7 +95,7 @@ export function StatutoryApi() {
             ? `Employee ${rupees(m.esi.employeePaise)} + employer ${rupees(m.esi.employerPaise)} · ${people(m.esi.members, 'member')}`
             : m.rules.esi?.enabled
               ? `Nobody's monthly pay is ${rupees(m.rules.esi.wageCeilingPaise)} or less, so no ESI is due`
-              : 'ESI does not apply by the rules in force',
+              : 'ESI is switched off for this school. If the school is covered, switch it on under Rules below',
           due: due(m.esi.dueOn),
           action: 'Download ESI contribution file',
         },

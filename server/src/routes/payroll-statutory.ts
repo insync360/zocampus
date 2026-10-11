@@ -190,7 +190,8 @@ export function payrollStatutoryRoutes() {
           scope,
           ctx,
           'staff_statutory_ids.update',
-          { type: 'staff_statutory_ids', id: staffId },
+          // A payroll entity: GET /audit shows its before and after only to a role with the salaries rule.
+          { type: 'payroll_staff_ids', id: staffId },
           identifiersForAudit(before),
           // The values are never recorded; a value replaced by one with the same ending still shows (this mark).
           { ...identifiersForAudit(after), set: changed.map((f) => IDENTIFIER_LABEL[f]), at: after.updatedOn },
@@ -217,7 +218,7 @@ export function payrollStatutoryRoutes() {
       const body = await withSchoolFor(c, async (scope) => {
         const found = await revealIdentifier(scope, c.var.deps.auth.secrets, staffId, field)
         // In the same transaction as the read: if the entry can't be written, the value isn't returned.
-        await audit(scope, ctx, 'staff_statutory_ids.reveal', { type: 'staff_statutory_ids', id: staffId }, null, {
+        await audit(scope, ctx, 'staff_statutory_ids.reveal', { type: 'payroll_staff_ids', id: staffId }, null, {
           staff: found.ids.staff.name,
           shown: `full ${IDENTIFIER_LABEL[field]}`,
         })
@@ -258,7 +259,7 @@ export function payrollStatutoryRoutes() {
           scope,
           ctx,
           'staff_tds.enter',
-          { type: 'staff_tds_entry', id: staffId, key: input.month },
+          { type: 'payroll_tds_entry', id: staffId, key: input.month },
           result.beforePaise === null ? null : { tdsRupees: result.beforePaise / 100 },
           {
             staff: result.staffName,
@@ -303,10 +304,12 @@ export function payrollStatutoryRoutes() {
           scope,
           auditContextOf(c),
           'payroll.statutory.export',
-          { type: 'payroll_export', id: input.runId ?? null, key: `${plan.kind}.${plan.period}` },
+          { type: 'payroll_export', id: input.runId ?? input.staffId ?? null, key: `${plan.kind}.${plan.period}` },
           null,
           {
             file: plan.fileName,
+            // One person's file: whose identifiers left.
+            ...(input.staffId ? { staffId: input.staffId } : {}),
             kind: plan.kind,
             period: plan.period,
             rows: plan.rows,

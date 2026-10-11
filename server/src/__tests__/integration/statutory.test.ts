@@ -14,6 +14,7 @@ import type { ApiCompliance } from '@shared/dashboards'
 import type { ApiPayrollRow, ApiPayrollRun, ApiPayrollRunDetail, ApiSalarySetup } from '@shared/payroll'
 import {
   validateEcr,
+  validateEcrArrear,
   type ApiForm16,
   type ApiStaffIdentifiers,
   type ApiStatutoryMonth,
@@ -194,7 +195,13 @@ describe('the dated rules', () => {
       rounding: 'nearest_rupee',
       dueDay: 15,
     })
-    expect(r.body.inForce.esi).toMatchObject({ employeeBp: 75, employerBp: 325, wageCeilingPaise: rs(21_000) })
+    // ESI carries Prompt 30's figures and is switched OFF until the school says it is covered.
+    expect(r.body.inForce.esi).toMatchObject({
+      enabled: false,
+      employeeBp: 75,
+      employerBp: 325,
+      wageCeilingPaise: rs(21_000),
+    })
     expect(r.body.inForce.pt).toMatchObject({
       state: 'Karnataka',
       slabs: [
@@ -209,6 +216,27 @@ describe('the dated rules', () => {
     })
     // Every platform figure says where it came from.
     expect(r.body.versions.every((v) => v.origin === 'platform' && (v.note ?? '').includes('Prompt 30'))).toBe(true)
+  })
+
+  it('nothing is taken for ESI until the school switches it on: nobody is deducted on a guess', async () => {
+    const before = (await get<ApiSalarySetup>('accountant', '/structures')).body
+    const admin = before.staff.find((s) => s.staff.id === p.staffIds.admin)!.current!
+    // Full pay ₹19,600 is under the ceiling, and still no ESI line.
+    expect(admin.deductions.map((d) => d.code)).toEqual(['pf'])
+    const on = await put<ApiStatutoryRules>('accountant', '/statutory/rules/esi', {
+      effectiveMonth: '2026-04',
+      rule: {
+        enabled: true,
+        employeeBp: 75,
+        employerBp: 325,
+        wageCeilingPaise: rs(21_000),
+        rounding: 'up_rupee',
+        dueDay: 15,
+      },
+      note: 'Registered with ESIC',
+    })
+    expect(on.status, JSON.stringify(on.body)).toBe(200)
+    expect(on.body.origins.esi).toEqual({ origin: 'school', effectiveMonth: '2026-04' })
   })
 
   it('the structure preview takes PF, ESI and PT from the rules: ₹75,600 for Priya’s structure; ESI for the one under the ceiling', async () => {
@@ -244,9 +272,10 @@ describe('the dated rules', () => {
     expect(saved.status, JSON.stringify(saved.body)).toBe(200)
     expect(saved.body.inForce.epf?.epsBp).toBe(833)
     expect(saved.body.origins.epf).toEqual({ origin: 'school', effectiveMonth: '2026-04' })
+    // The ESI rule above, and this one.
     const audit = await audits('statutory_rule.change')
-    expect(audit).toHaveLength(1)
-    expect(audit[0]!.after).toMatchObject({ kind: 'epf', effectiveMonth: '2026-04', rule: { epsBp: 833 } })
+    expect(audit).toHaveLength(2)
+    expect(audit[1]!.after).toMatchObject({ kind: 'epf', effectiveMonth: '2026-04', rule: { epsBp: 833 } })
   })
 
   it('a professional tax rule is saved under the school’s own state, whatever is sent', async () => {
@@ -828,6 +857,11 @@ describe('later months', () => {
   it('pay returned for September carries September’s contributions by September’s own rule, not October’s', async () => {
     // The absence of the 21st was a device fault: the day comes back in October's run.
     await q(`DELETE FROM staff_attendance WHERE school_id = $1 AND attendance_date = '2026-09-21'`, [p.h.a.id])
+    // (A little TDS for N-001 this month, so the year's Form 16 data has a row for them below.)
+    expect(
+      (await put('accountant', `/statutory/tds/${p.staffIds.admin}`, { month: '2026-10', amountPaise: rs(100) }))
+        .status,
+    ).toBe(200)
     october = await calculate('2026-10')
     const admin = rowOf(october, 'admin')
     expect(admin.earnings.find((l) => l.code === 'lop_trueup')).toMatchObject({
@@ -871,19 +905,15 @@ describe('later months', () => {
     ).toEqual(['12000', '12000', '12000', '1320', '1000', '320'])
     const arrears = await file('accountant', { kind: 'epf_ecr', runId: october.run.id!, forMonth: '2026-09' })
     expect(arrears.status, arrears.text).toBe(200)
-    expect(arrears.headers.get('content-disposition')).toContain('epf-ecr-arrears-')
-    expect(arrears.text.trimEnd().split('#~#').slice(2)).toEqual([
-      '653',
-      '400',
-      '400',
-      '400',
-      '48',
-      '34',
-      '14',
-      '0',
-      '0',
-    ])
-    expect(validateEcr(arrears.text, EPF_833, { arrears: true })).toEqual([])
+    expect(arrears.headers.get('content-disposition')).toContain('epf-arrear-ecr-')
+    // The arrear layout: wages added (EPF, EPS, EDLI), EE share, ER share, pension share.
+    expect(arrears.text.trimEnd().split('#~#').slice(2)).toEqual(['400', '400', '400', '48', '14', '34'])
+    // Form 16's provident fund is everything the payslips took, the arrears line included, and its salary paid
+    // leaves out nothing but reimbursements: September ₹1,392 + October ₹1,320 + ₹48 for September.
+    const form16 = await file('accountant', { kind: 'form16', fy: '2026-27', staffId: p.staffIds.admin })
+    expect(form16.status, form16.text).toBe(200)
+    expect(form16.text).toContain(',September 2026,October 2026,2,39200.00,2760.00,0.00,')
+    expect(validateEcrArrear(arrears.text, EPF_833)).toEqual([])
     const esi = await file('accountant', { kind: 'esi', runId: october.run.id! })
     expect(esi.text).toContain('Arrears for September 2026,653,,,4.00,21.00\r\n')
     expect((await file('accountant', { kind: 'epf_ecr', runId: october.run.id!, forMonth: '2026-10' })).status).toBe(
@@ -977,7 +1007,19 @@ describe('school B', () => {
         })
       ).status,
     ).toBe(200)
+    // The school moves to a state with no slabs on School OS: a structure that carries professional tax can't be
+    // locked with none taken. The school enters its slabs, or says professional tax does not apply.
+    await q(`UPDATE schools SET state = 'Goa' WHERE id = $1`, [p.h.b.id])
+    const noSlab = await calculate('2026-09', 'adminB')
+    expect(noSlab.rows[0]).toMatchObject({ ptPaise: 0, pfPaise: rs(1_800) })
+    expect(noSlab.rows[0]!.exceptions.map((x) => x.code)).toContain('statutory_rule_missing')
+    const refused = await post<Refusal>('adminB', `/runs/${noSlab.run.id}/lock`, lockBody(noSlab))
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.details?.reason).toBe('blocked')
+    expect(refused.body.error.message).toMatch(/statutory rule is missing/)
+    await q(`UPDATE schools SET state = 'Karnataka' WHERE id = $1`, [p.h.b.id])
     const run = await lock(await calculate('2026-09', 'adminB'), 'adminB')
+    expect(run.rows[0]!.ptPaise).toBe(rs(200))
     const m = await month('2026-09', 'adminB')
     expect(m.state).toBe('final')
     // The whole employer share is shown as provident fund: no split was entered.

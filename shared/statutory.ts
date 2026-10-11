@@ -11,6 +11,7 @@
 //
 // Layouts (none could be checked against the portal it is for: say so wherever the file is offered):
 //   EPF ECR      EPFO's ECR text file: one member per line, eleven fields separated by "#~#", whole rupees, no header.
+//                Pay returned for an earlier month is EPFO's ARREAR file: its own layout of eight fields.
 //   ESI          ESIC's monthly-contribution sheet columns, as CSV, with each person's two contributions added.
 //   PT           A statement of the month: each person's pay and tax, and the count and tax per slab.
 //   TDS          Each person's pay and tax for a month (challan data), a quarter (Form 24Q's deductee rows) or a
@@ -333,7 +334,7 @@ export function statutoryFileName(
   switch (body.kind) {
     case 'epf_ecr':
       return body.forMonth
-        ? `epf-ecr-arrears-${slug}-${body.forMonth}-paid-${month}.txt`
+        ? `epf-arrear-ecr-${slug}-${body.forMonth}-paid-${month}.txt`
         : `epf-ecr-${slug}-${month}.txt`
     case 'esi':
       return `esi-contributions-${slug}-${month}.csv`
@@ -397,13 +398,17 @@ export interface EcrRow {
 
 /** A member's name as the file can carry it: letters, spaces and full stops, single-spaced. Empty: it can't be used. */
 export function ecrName(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[^A-Za-z. ]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, ECR_NAME_MAX)
-    .trim()
+  return (
+    name
+      .normalize('NFKD')
+      // An accent goes and its letter stays ("Renée" is "Renee", not "Rene e").
+      .replace(/\p{M}+/gu, '')
+      .replace(/[^A-Za-z. ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, ECR_NAME_MAX)
+      .trim()
+  )
 }
 
 /** One member's line. Gross wages are rounded to the rupee (the file carries none smaller); the rest are whole already. */
@@ -434,10 +439,8 @@ export function ecrLine(r: EcrRow): string {
  *   - EPS and EDLI wages are at most the wage ceiling and at most the EPF wages;
  *   - the EPF contribution is the rule's employee rate of the EPF wages, the EPS contribution the rule's pension rate
  *     of the EPS wages, and the difference the rest of the employer's share, each rounded as the rule says.
- * `arrears`: a file of pay returned for an earlier month, where a member's wages are an addition to what was filed
- * before: a contribution is then only checked not to exceed the rate of the wages, rounded up.
  */
-export function validateEcr(text: string, rule: EpfRule, options: { arrears?: boolean } = {}): string[] {
+export function validateEcr(text: string, rule: EpfRule): string[] {
   const problems: string[] = []
   if (rule.epsBp === null) return ['The rule has no pension (EPS) share: an ECR can’t be checked without it.']
   if (text === '') return ['The file is empty.']
@@ -465,27 +468,96 @@ export function validateEcr(text: string, rule: EpfRule, options: { arrears?: bo
     if (eps! > ceiling) problems.push(`${at}: EPS wages are above the wage ceiling.`)
     if (edli! > ceiling) problems.push(`${at}: EDLI wages are above the wage ceiling.`)
     if (eps! > epf! || edli! > epf!) problems.push(`${at}: EPS or EDLI wages are above the EPF wages.`)
-    if (!options.arrears && epf! > gross!) problems.push(`${at}: EPF wages are above the gross wages.`)
+    if (epf! > gross!) problems.push(`${at}: EPF wages are above the gross wages.`)
     if (ncp! > 31) problems.push(`${at}: NCP days are above 31.`)
     const due = (wages: number, bp: number) => contribution(wages * 100, bp, rule.rounding) / 100
     const employer = due(epf!, rule.employerBp)
     const pensionDue = Math.min(employer, due(eps!, rule.epsBp!))
-    if (options.arrears) {
-      const most = (wages: number, bp: number) => contribution(wages * 100, bp, 'up_rupee') / 100
-      if (ee! > most(epf!, rule.employeeBp))
-        problems.push(`${at}: the EPF contribution is more than the rate of the wages.`)
-      if (pension! > most(eps!, rule.epsBp!))
-        problems.push(`${at}: the EPS contribution is more than the rate of the wages.`)
-      if (pension! + difference! > most(epf!, rule.employerBp)) {
-        problems.push(`${at}: the employer's share is more than the rate of the wages.`)
-      }
-    } else {
-      if (ee !== due(epf!, rule.employeeBp))
-        problems.push(`${at}: the EPF contribution is not the rate of the EPF wages.`)
-      if (pension !== pensionDue) problems.push(`${at}: the EPS contribution is not the rate of the EPS wages.`)
-      if (difference !== employer - pensionDue) {
-        problems.push(`${at}: the difference is not the employer's share less the EPS contribution.`)
-      }
+    if (ee !== due(epf!, rule.employeeBp)) {
+      problems.push(`${at}: the EPF contribution is not the rate of the EPF wages.`)
+    }
+    if (pension !== pensionDue) problems.push(`${at}: the EPS contribution is not the rate of the EPS wages.`)
+    if (difference !== employer - pensionDue) {
+      problems.push(`${at}: the difference is not the employer's share less the EPS contribution.`)
+    }
+  })
+  return problems
+}
+
+/**
+ * The ARREAR ECR's eight fields. Pay returned for an earlier month is not filed in that month's layout again: EPFO
+ * takes arrears as a file of their own, a member a line, with the wages added and the three shares.
+ */
+export const ECR_ARREAR_FIELDS = [
+  'UAN',
+  'Member name',
+  'Arrear EPF wages',
+  'Arrear EPS wages',
+  'Arrear EDLI wages',
+  'Arrear EPF EE share',
+  'Arrear EPF ER share',
+  'Arrear EPS share',
+] as const
+
+/**
+ * One member's line of an arrear ECR: the wages added for the earlier month, the employee's share, the employer's
+ * provident fund share, and the employer's pension share.
+ */
+export function ecrArrearLine(r: Omit<EcrRow, 'grossWagesPaise' | 'ncpDays'>): string {
+  return (
+    [
+      r.uan,
+      ecrName(r.name),
+      wholeRupees(r.epfWagesPaise),
+      wholeRupees(r.epsWagesPaise),
+      wholeRupees(r.edliWagesPaise),
+      wholeRupees(r.epfContributionPaise),
+      wholeRupees(r.differencePaise),
+      wholeRupees(r.epsContributionPaise),
+    ].join(ECR_SEPARATOR) + '\r\n'
+  )
+}
+
+/**
+ * Checks an arrear ECR against its structure and the rule of the month the arrears are for: eight fields a line, the
+ * UAN and name as in the monthly file, whole rupees, and (because a line states an ADDITION to what was filed for the
+ * month) each share at most the rule's rate of the wages added, rounded up. A line that adds nothing is an error.
+ */
+export function validateEcrArrear(text: string, rule: EpfRule): string[] {
+  const problems: string[] = []
+  if (rule.epsBp === null) return ['The rule has no pension (EPS) share: an ECR can’t be checked without it.']
+  if (text === '') return ['The file is empty.']
+  if (!text.endsWith('\n')) problems.push('The last line does not end with a line break.')
+  const lines = text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n')
+  const seen = new Set<string>()
+  const most = (wages: number, bp: number) => contribution(wages * 100, bp, 'up_rupee') / 100
+  lines.forEach((line, i) => {
+    const at = `Line ${i + 1}`
+    if (line.trim() === '') return problems.push(`${at}: blank.`)
+    const f = line.split(ECR_SEPARATOR)
+    if (f.length !== ECR_ARREAR_FIELDS.length) {
+      return problems.push(`${at}: ${f.length} fields, not ${ECR_ARREAR_FIELDS.length}.`)
+    }
+    const [uan, name] = f as [string, string]
+    if (!UAN.test(uan)) problems.push(`${at}: the UAN is not twelve digits.`)
+    else if (seen.has(uan)) problems.push(`${at}: the UAN appears more than once.`)
+    seen.add(uan)
+    if (!/^[A-Za-z. ]{1,85}$/.test(name) || name !== name.trim()) problems.push(`${at}: the member name is not usable.`)
+    const numbers = f.slice(2)
+    if (numbers.some((v) => !/^(0|[1-9][0-9]*)$/.test(v))) {
+      return problems.push(`${at}: an amount is not a whole number.`)
+    }
+    const [epf, eps, edli, ee, er, pension] = numbers.map(Number) as number[]
+    const ceiling = rule.wageCeilingPaise / 100
+    if (epf! + eps! + edli! + ee! + er! + pension! === 0) problems.push(`${at}: the line adds nothing.`)
+    if (epf! > ceiling || eps! > ceiling || edli! > ceiling) {
+      problems.push(`${at}: arrear wages are above the wage ceiling.`)
+    }
+    if (eps! > epf! || edli! > epf!) problems.push(`${at}: EPS or EDLI wages are above the EPF wages.`)
+    if (ee! > most(epf!, rule.employeeBp)) problems.push(`${at}: the EE share is more than the rate of the wages.`)
+    if (pension! > most(eps!, rule.epsBp!)) problems.push(`${at}: the EPS share is more than the rate of the wages.`)
+    if (er! + pension! > most(epf!, rule.employerBp)) {
+      problems.push(`${at}: the employer's shares are more than the rate of the wages.`)
     }
   })
   return problems
