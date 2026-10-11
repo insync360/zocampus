@@ -509,7 +509,14 @@ export function retentionCutoff(today: string, months: number): string {
 
 // ── Offboarding (the platform console) ──────────────────────────────────────────────────────────────────────────────
 
-export const OFFBOARDING_STATUSES = ['started', 'export_running', 'export_ready', 'scheduled', 'deleted'] as const
+export const OFFBOARDING_STATUSES = [
+  'started',
+  'export_running',
+  'export_ready',
+  'scheduled',
+  'deleting',
+  'deleted',
+] as const
 export type OffboardingStatus = (typeof OFFBOARDING_STATUSES)[number]
 
 /**
@@ -597,6 +604,11 @@ export interface OffboardingView {
   /** Deletion may run now: the export is ready, a date is agreed and has come. */
   canDelete: boolean
   whyNotDelete: string[]
+  /**
+   * The deletion itself, which runs after the request that started it has answered: running, stopped with a reason
+   * (run it again: it carries on from what is left), or done (the certificate is there).
+   */
+  deletion: { status: 'none' | 'running' | 'failed' | 'done'; startedAt: string | null; problem: string | null }
   certificate: DeletionCertificate | null
   kept: readonly { table: string; label: string; why: string }[]
   today: string

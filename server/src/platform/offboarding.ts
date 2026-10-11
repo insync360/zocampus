@@ -41,6 +41,8 @@ import { requireOwner } from './onboarding'
 
 /** A running export older than this is taken to have stopped (a restart): it may be started again. */
 const EXPORT_STALE_MS = 60 * 60_000
+/** The same for a deletion that never reported back. */
+const DELETE_STALE_MS = 2 * 60 * 60_000
 
 /** What the certificate says about copies outside the live system. The periods are in the offboarding runbook. */
 export const BACKUPS_STATEMENT =
@@ -71,6 +73,8 @@ type Row = {
   dry_run: (OffboardingCounts & { at: string }) | null
   files_deleted_at: Date | string | null
   files_deleted: number | null
+  delete_started_at: Date | string | null
+  delete_problem: string | null
   deleted_at: Date | string | null
   certificate: Omit<DeletionCertificate, 'kept' | 'backups'> | null
 }
@@ -113,7 +117,8 @@ async function schoolOf(tx: PlatformTx, schoolId: string, lock = false): Promise
 async function rowOf(tx: PlatformTx, schoolId: string, lock = false): Promise<Row | null> {
   const { rows } = await tx.execute<Row>(sql`
     SELECT status, export_run, export_started_at, export_ready_at, export_problem, export_parts, export_contents,
-           delete_on::text AS delete_on, agreed_note, dry_run, files_deleted_at, files_deleted, deleted_at, certificate
+           delete_on::text AS delete_on, agreed_note, dry_run, files_deleted_at, files_deleted, delete_started_at,
+           delete_problem, deleted_at, certificate
       FROM school_offboardings WHERE school_id = ${schoolId}::uuid ${lock ? sql`FOR UPDATE` : sql``}`)
   return rows[0] ?? null
 }
@@ -131,6 +136,23 @@ async function blockersOf(tx: PlatformTx, school: SchoolRow): Promise<string[]> 
   return blockers
 }
 
+/** An export is being prepared right now (one that began long ago is taken to have stopped). */
+function exportRunning(row: Row | null, now: Date): boolean {
+  const started = row?.export_started_at ? new Date(row.export_started_at) : null
+  return row?.status === 'export_running' && started !== null && now.getTime() - started.getTime() < EXPORT_STALE_MS
+}
+
+/** A deletion is at work right now: begun, not stopped with a reason, and not so long ago that it must have died. */
+function deletionRunning(row: Row | null, now: Date): boolean {
+  const started = row?.delete_started_at ? new Date(row.delete_started_at) : null
+  return (
+    row?.status === 'deleting' &&
+    row.delete_problem === null &&
+    started !== null &&
+    now.getTime() - started.getTime() < DELETE_STALE_MS
+  )
+}
+
 function certificateOf(row: Row): DeletionCertificate | null {
   const cert = row.certificate
   if (!cert) return null
@@ -146,9 +168,8 @@ export async function offboardingView(tx: PlatformTx, schoolId: string, now: Dat
   const row = await rowOf(tx, schoolId)
   const blockers = await blockersOf(tx, school)
   const today = istDateOf(now)
-  const started = row?.export_started_at ? new Date(row.export_started_at) : null
-  const running =
-    row?.status === 'export_running' && started !== null && now.getTime() - started.getTime() < EXPORT_STALE_MS
+  const running = exportRunning(row, now)
+  const deleting = deletionRunning(row, now)
   const exportStatus: OffboardingView['export']['status'] = running
     ? 'running'
     : row?.export_ready_at
@@ -161,6 +182,7 @@ export async function offboardingView(tx: PlatformTx, schoolId: string, now: Dat
   if (!row?.delete_on) why.push('Record the deletion date agreed with the school.')
   else if (row.delete_on > today) why.push(`The agreed date is ${row.delete_on}. Deletion can run from that day.`)
   if (row?.deleted_at) why.push('The school’s data has been deleted.')
+  if (deleting) why.push('The deletion is running.')
   return {
     school: {
       id: school.id,
@@ -191,6 +213,14 @@ export async function offboardingView(tx: PlatformTx, schoolId: string, now: Dat
     dryRun: row?.dry_run ?? null,
     canDelete: why.length === 0,
     whyNotDelete: why,
+    deletion: {
+      status: row?.deleted_at ? 'done' : deleting ? 'running' : row?.status === 'deleting' ? 'failed' : 'none',
+      startedAt: iso(row?.delete_started_at ?? null),
+      problem:
+        row?.status === 'deleting' && !deleting
+          ? (row.delete_problem ?? 'The deletion stopped before it finished. Run it again.')
+          : null,
+    },
     certificate: row ? certificateOf(row) : null,
     kept: OFFBOARDING_KEPT,
     today,
@@ -214,11 +244,10 @@ export async function startOffboardingExport(
 ): Promise<string> {
   await requireOwner(tx, ctx.platformUserId, 'export a school’s data')
   const { row } = await requireReady(tx, schoolId)
-  const started = row?.export_started_at ? new Date(row.export_started_at) : null
-  if (row?.status === 'export_running' && started && ctx.now.getTime() - started.getTime() < EXPORT_STALE_MS) {
-    throw new AppError('conflict', 'The export is already being prepared.')
+  if (exportRunning(row, ctx.now)) throw new AppError('conflict', 'The export is already being prepared.')
+  if (row?.status === 'deleting' || row?.files_deleted_at) {
+    throw new AppError('conflict', 'The deletion has started: there is nothing left to export.')
   }
-  if (row?.files_deleted_at) throw new AppError('conflict', 'The school’s files are already deleted.')
   const run = uuidv7(ctx.now.getTime())
   await tx.execute(sql`
     INSERT INTO school_offboardings (school_id, status, started_by, started_at, export_run, export_started_at)
@@ -289,7 +318,8 @@ export async function runOffboardingExport(deps: OffboardingDeps, schoolId: stri
                export_ready_at = ${clock.now().toISOString()}::timestamptz,
                export_parts = ${JSON.stringify(parts)}::jsonb, export_contents = ${JSON.stringify(contents)}::jsonb,
                export_problem = NULL
-         WHERE school_id = ${schoolId}::uuid AND export_run = ${run}::uuid AND deleted_at IS NULL`)
+         WHERE school_id = ${schoolId}::uuid AND export_run = ${run}::uuid AND deleted_at IS NULL
+           AND status = 'export_running'`)
       return (result.rowCount ?? 0) === 0
     })
     // A newer run took over while this one worked: its files are not the export on record.
@@ -302,7 +332,8 @@ export async function runOffboardingExport(deps: OffboardingDeps, schoolId: stri
            SET status = CASE WHEN export_ready_at IS NULL THEN 'started' WHEN delete_on IS NULL THEN 'export_ready'
                              ELSE 'scheduled' END,
                export_problem = 'The export could not be prepared. Try again.'
-         WHERE school_id = ${schoolId}::uuid AND export_run = ${run}::uuid AND deleted_at IS NULL`),
+         WHERE school_id = ${schoolId}::uuid AND export_run = ${run}::uuid AND deleted_at IS NULL
+           AND status = 'export_running'`),
     ).catch(() => undefined)
     throw error
   } finally {
@@ -321,7 +352,8 @@ export async function offboardingExportLink(
 ): Promise<{ url: string; expiresAt: string }> {
   await requireOwner(tx, ctx.platformUserId, 'download a school’s data')
   const row = await rowOf(tx, schoolId)
-  const file = row?.export_ready_at && !row.files_deleted_at ? row.export_parts[part] : undefined
+  const file =
+    row?.export_ready_at && !row.files_deleted_at && row.status !== 'deleting' ? row.export_parts[part] : undefined
   if (!row || !file) throw new AppError('not_found', 'There is no export file to download.')
   const link = await files.presignGet({
     key: file.key,
@@ -343,7 +375,9 @@ export async function scheduleDeletion(
   await requireOwner(tx, ctx.platformUserId, 'schedule a school’s deletion')
   const { row } = await requireReady(tx, schoolId)
   if (!row?.export_ready_at) throw new AppError('conflict', 'Prepare the export first, and give it to the school.')
-  if (row.files_deleted_at) throw new AppError('conflict', 'The deletion has already started.')
+  if (row.status === 'deleting' || row.files_deleted_at) {
+    throw new AppError('conflict', 'The deletion has already started.')
+  }
   if (input.deleteOn < istDateOf(ctx.now)) throw invalid('deleteOn', 'The date can’t be in the past.')
   if (!input.note.trim()) throw invalid('note', 'Record how the school agreed to this date (who, when, how).')
   await tx.execute(sql`
@@ -388,75 +422,141 @@ export async function offboardingDryRun(
   })
 }
 
+const DELETE_PROBLEMS: Record<string, string> = {
+  '42501': 'Only a platform owner can delete a school’s data.',
+  OF001: 'The school is not offboarded.',
+  OF002: 'The demo school is permanent.',
+  OF003: 'The export, the agreed date or the date itself is not there yet.',
+  OF004: 'The school’s data has already been deleted.',
+  OF005: 'The subdomain typed to confirm is wrong.',
+  OF006: 'The school’s files are not deleted yet. Run the deletion again.',
+  OF007: 'Some records could not be deleted, so no record was removed. Tell engineering before running it again.',
+}
+
+class Rehearsed extends Error {}
+
+/** Calls the database function that deletes the school's rows (it re-checks everything itself). */
+async function deleteRows(tx: PlatformTx, schoolId: string, confirm: string, ctx: OffboardingContext): Promise<void> {
+  await tx.execute(sql`
+    UPDATE school_offboardings SET files_deleted_at = coalesce(files_deleted_at, ${ctx.now.toISOString()}::timestamptz)
+     WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL`)
+  // A big school's delete outlasts the pool's 30 s statement limit; this transaction alone may take longer.
+  await tx.execute(sql`SET LOCAL statement_timeout = '30min'`)
+  await tx.execute(sql`
+    SELECT offboard_delete_school(${schoolId}::uuid, ${ctx.platformUserId}::uuid, ${confirm},
+                                  ${ctx.requestId}, ${ctx.now.toISOString()}::timestamptz)`)
+}
+
 /**
- * Step 4: deletes the school's files, then its rows, and returns the certificate. Checks everything before touching
- * anything; the database function checks it all again (the owner, the state, the export, the date by its own clock,
- * the typed subdomain, the files) and is the only thing that can remove a school's permanent records.
+ * Step 4, the part inside the request: every check, then the mark that the deletion has begun. From here no export
+ * can start and the date can't move; the work itself (runSchoolDeletion) follows in the background, because removing
+ * a school's files and rows outlasts any request.
  */
-export async function deleteSchoolData(
+export async function startSchoolDeletion(
+  tx: PlatformTx,
+  schoolId: string,
+  input: { confirm: string },
+  ctx: OffboardingContext,
+): Promise<void> {
+  const today = istDateOf(ctx.now)
+  await requireOwner(tx, ctx.platformUserId, 'delete a school’s data')
+  const { school, row } = await requireReady(tx, schoolId)
+  if (!row?.export_ready_at) throw new AppError('conflict', 'Prepare the export first, and give it to the school.')
+  if (!row.delete_on) throw new AppError('conflict', 'Record the deletion date agreed with the school first.')
+  if (row.delete_on > today) {
+    throw new AppError('conflict', `The agreed date is ${row.delete_on}. Deletion can run from that day.`)
+  }
+  if (exportRunning(row, ctx.now)) throw new AppError('conflict', 'An export is being prepared. Wait for it.')
+  if (deletionRunning(row, ctx.now)) throw new AppError('conflict', 'The deletion is already running.')
+  if (input.confirm.trim().toLowerCase() !== school.subdomain) {
+    throw invalid('confirm', "Type the school's subdomain to confirm.")
+  }
+  await tx.execute(sql`
+    UPDATE school_offboardings
+       SET status = 'deleting', delete_started_at = ${ctx.now.toISOString()}::timestamptz, delete_problem = NULL
+     WHERE school_id = ${schoolId}::uuid`)
+  await audit(tx, ctx, schoolId, 'school.deletion_started', { deleteOn: row.delete_on })
+}
+
+/** Runs the deletion in this process, after the request that started it has answered. Never rejects. */
+export function runSchoolDeletionInBackground(
+  deps: OffboardingDeps,
+  schoolId: string,
+  input: { confirm: string },
+  ctx: OffboardingContext,
+): void {
+  const work = runSchoolDeletion(deps, schoolId, input, ctx).then(
+    (certificate) => deps.log.info({ school_id: schoolId, certificate: certificate.number }, 'school data deleted'),
+    (error: unknown) => deps.log.error({ err: error, school_id: schoolId }, 'offboarding deletion failed'),
+  )
+  inFlight.add(work)
+  void work.finally(() => inFlight.delete(work))
+}
+
+/**
+ * The deletion: a rehearsal, the school's files, then its rows, and the certificate. The database function checks
+ * everything again (the owner, the state, the export, the date by its own clock, the typed subdomain, the files) and
+ * is the only thing that can remove a school's permanent records. A failure is recorded on the row and the whole
+ * thing can be run again: files that are gone stay gone, and the rows go all together or not at all.
+ */
+export async function runSchoolDeletion(
   deps: OffboardingDeps,
   schoolId: string,
   input: { confirm: string },
   ctx: OffboardingContext,
 ): Promise<DeletionCertificate> {
   const { platformDb, files } = deps
-  const today = istDateOf(ctx.now)
-  // A: every check, and the mark that the deletion has begun (so no new export starts under it).
-  await withPlatform(platformDb, async (tx) => {
-    await requireOwner(tx, ctx.platformUserId, 'delete a school’s data')
-    const { school, row } = await requireReady(tx, schoolId)
-    if (!row?.export_ready_at) throw new AppError('conflict', 'Prepare the export first, and give it to the school.')
-    if (!row.delete_on) throw new AppError('conflict', 'Record the deletion date agreed with the school first.')
-    if (row.delete_on > today) {
-      throw new AppError('conflict', `The agreed date is ${row.delete_on}. Deletion can run from that day.`)
-    }
-    if (row.status === 'export_running') throw new AppError('conflict', 'An export is being prepared. Wait for it.')
-    if (input.confirm.trim().toLowerCase() !== school.subdomain) {
-      throw invalid('confirm', "Type the school's subdomain to confirm.")
-    }
-    await audit(tx, ctx, schoolId, 'school.deletion_started', { deleteOn: row.delete_on })
-  })
-  // B: the files, everything under the school's folder (the export too: the school has its copy). Listed and removed
-  // until nothing is left, so a run that stopped half-way carries on from what remains.
-  let removed = 0
-  for (let pass = 0; pass < 5; pass++) {
-    const keys: string[] = []
-    for await (const object of files.list(schoolPrefix(schoolId))) keys.push(object.key)
-    if (!keys.length) break
-    for (const key of keys) if (await files.delete(key)) removed++
-  }
-  if ((await countFiles(files, schoolId)) > 0) {
-    throw new AppError('conflict', 'Some of the school’s files could not be deleted. Try again.')
-  }
-  return withPlatform(platformDb, async (tx) => {
-    await tx.execute(sql`
-      UPDATE school_offboardings
-         SET files_deleted_at = coalesce(files_deleted_at, ${ctx.now.toISOString()}::timestamptz),
-             files_deleted = coalesce(files_deleted, 0) + ${removed}, export_parts = '[]'::jsonb
-       WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL`)
-    // C: the rows. A big school's delete outlasts the pool's 30 s statement limit; this transaction alone may take longer.
-    await tx.execute(sql`SET LOCAL statement_timeout = '30min'`)
+  try {
+    // A: the rehearsal. The row deletion runs in full and is rolled back, so a record that can't be deleted (or any
+    // check the database makes) stops the deletion BEFORE a single file is removed.
+    await withPlatform(platformDb, async (tx) => {
+      await deleteRows(tx, schoolId, input.confirm, ctx)
+      throw new Rehearsed()
+    }).catch((error: unknown) => {
+      if (!(error instanceof Rehearsed)) throw error
+    })
+    // B: the files, everything under the school's folder (the export too: the school has its copy). Listed and
+    // removed until nothing is left, so a run that stopped half-way carries on from what remains. The count is saved
+    // on its own, so the certificate's number survives a failure in the last step.
+    let removed = 0
     try {
-      await tx.execute(sql`
-        SELECT offboard_delete_school(${schoolId}::uuid, ${ctx.platformUserId}::uuid, ${input.confirm},
-                                      ${ctx.requestId}, ${ctx.now.toISOString()}::timestamptz)`)
-    } catch (error) {
-      const code = pgCodeOf(error)
-      if (code === '42501') throw new AppError('forbidden', 'Only a platform owner can delete a school’s data.')
-      if (code === 'OF001') throw new AppError('conflict', 'The school is not offboarded.')
-      if (code === 'OF002') throw new AppError('conflict', 'The demo school is permanent.')
-      if (code === 'OF003')
-        throw new AppError('conflict', 'The export, the agreed date or the date itself is not there yet.')
-      if (code === 'OF004') throw new AppError('conflict', 'The school’s data has already been deleted.')
-      if (code === 'OF005') throw invalid('confirm', "Type the school's subdomain to confirm.")
-      if (code === 'OF006') throw new AppError('conflict', 'The school’s files are not deleted yet. Try again.')
-      if (code === 'OF007') throw new AppError('conflict', 'Some records could not be deleted. Nothing was removed.')
-      if (code === '23503') throw new AppError('not_found', 'There is no such school.')
-      throw error
+      for (let pass = 0; pass < 5; pass++) {
+        const keys: string[] = []
+        for await (const object of files.list(schoolPrefix(schoolId))) keys.push(object.key)
+        if (!keys.length) break
+        for (const key of keys) if (await files.delete(key)) removed++
+      }
+    } finally {
+      if (removed) {
+        await withPlatform(platformDb, (tx) =>
+          tx.execute(sql`
+            UPDATE school_offboardings SET files_deleted = coalesce(files_deleted, 0) + ${removed}, export_parts = '[]'::jsonb
+             WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL`),
+        )
+      }
     }
-    const row = await rowOf(tx, schoolId)
-    const certificate = row ? certificateOf(row) : null
-    if (!certificate) throw new Error('offboarding: the deletion wrote no certificate')
-    return certificate
-  })
+    // C: the rows, in the same transaction that looks once more for files (an upload that slipped in).
+    return await withPlatform(platformDb, async (tx) => {
+      await tx.execute(sql`SELECT id FROM schools WHERE id = ${schoolId}::uuid FOR UPDATE`)
+      if ((await countFiles(files, schoolId)) > 0) {
+        throw new AppError('conflict', 'Some of the school’s files could not be deleted. Run the deletion again.')
+      }
+      await deleteRows(tx, schoolId, input.confirm, ctx)
+      const row = await rowOf(tx, schoolId)
+      const certificate = row ? certificateOf(row) : null
+      if (!certificate) throw new Error('offboarding: the deletion wrote no certificate')
+      return certificate
+    })
+  } catch (error) {
+    const code = pgCodeOf(error)
+    const problem =
+      (code && DELETE_PROBLEMS[code]) ||
+      (error instanceof AppError ? error.message : 'The deletion stopped before it finished. Run it again.')
+    await withPlatform(platformDb, (tx) =>
+      tx.execute(sql`
+        UPDATE school_offboardings SET delete_problem = ${problem.slice(0, 500)}
+         WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL`),
+    ).catch(() => undefined)
+    throw error
+  }
 }

@@ -17,7 +17,8 @@ import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
 import {
-  deleteSchoolData,
+  runSchoolDeletionInBackground,
+  startSchoolDeletion,
   offboardingDryRun,
   offboardingExportLink,
   offboardingView,
@@ -123,7 +124,7 @@ export function platformOffboardingRoutes() {
   r.post(
     '/schools/:id/offboarding/delete',
     permission('platform'),
-    idempotent({ inProgressTimeoutMs: 30 * 60_000 }),
+    idempotent(),
     validate('param', byId),
     validate('json', deleteBody),
     async (c) => {
@@ -131,14 +132,13 @@ export function platformOffboardingRoutes() {
       const input = c.req.valid('json')
       const ctx = contextOf(c)
       const { files, clock } = c.var.deps
-      const certificate = await deleteSchoolData(
-        { platformDb: platformDb(c), files, clock, log: c.var.log },
-        id,
-        input,
-        ctx,
-      )
-      c.var.log.info({ school_id: id, certificate: certificate.number }, 'school data deleted')
-      return c.json(certificate, 200)
+      const view = await withPlatform(platformDb(c), async (tx) => {
+        await startSchoolDeletion(tx, id, input, ctx)
+        return offboardingView(tx, id, ctx.now)
+      })
+      // The work outlasts a request: it runs on, and the console reads its progress from the view.
+      runSchoolDeletionInBackground({ platformDb: platformDb(c), files, clock, log: c.var.log }, id, input, ctx)
+      return c.json(view, 202)
     },
   )
 

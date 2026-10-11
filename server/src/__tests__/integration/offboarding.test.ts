@@ -301,9 +301,41 @@ describe('the deletion', { timeout: 120_000 }, () => {
     const wrong = await people.owner.post(`${base()}/delete`, { confirm: 'not-the-school' }, idem())
     expect(wrong.status).toBe(400)
     expect(await rowsPerTable(h, A())).toEqual(beforeA)
-    const done = await people.owner.post<DeletionCertificate>(`${base()}/delete`, { confirm: h.a.subdomain }, idem())
-    expect(done.status, JSON.stringify(done.body)).toBe(200)
-    certificate = done.body
+    // A deletion that stops part-way (the file store refuses a delete) says so, removes no record, and blocks a new
+    // export and a new date; running it again carries on.
+    const store = h.runtime.deps.files as LocalFileStore
+    const realDelete = store.delete.bind(store)
+    let refused = 0
+    store.delete = async (key: string) => {
+      if (refused++ === 1) throw new Error('the file store is down')
+      return realDelete(key)
+    }
+    const stopped = await people.owner.post<OffboardingView>(`${base()}/delete`, { confirm: h.a.subdomain }, idem())
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(202)
+    expect(stopped.body.deletion.status).toBe('running')
+    await offboardingIdle()
+    store.delete = realDelete
+    const failed = await people.owner.get<OffboardingView>(base())
+    expect(failed.body).toMatchObject({ status: 'deleting', certificate: null })
+    expect(failed.body.deletion).toMatchObject({ status: 'failed', problem: expect.stringContaining('Run it again') })
+    const mid = await rowsPerTable(h, A())
+    for (const [table, n] of Object.entries(beforeA)) {
+      if (!KEPT.includes(table as never)) expect(mid[table], table).toBe(n)
+    }
+    expect((await people.owner.post(`${base()}/export`, {}, idem())).status).toBe(409)
+    expect(
+      (await people.owner.request('PUT', `${base()}/schedule`, { deleteOn: '2026-10-09', note: 'Later.' }, idem()))
+        .status,
+    ).toBe(409)
+    expect((await people.owner.post(`${base()}/export-link`, { part: 0 })).status).toBe(404)
+
+    const started = await people.owner.post<OffboardingView>(`${base()}/delete`, { confirm: h.a.subdomain }, idem())
+    expect(started.status, JSON.stringify(started.body)).toBe(202)
+    await offboardingIdle()
+    const done = await people.owner.get<OffboardingView>(base())
+    expect(done.body.deletion).toMatchObject({ status: 'done', problem: null })
+    expect(done.body.status).toBe('deleted')
+    certificate = done.body.certificate!
     expect(certificate.number).toMatch(/^DEL-20261002-[0-9A-F]{8}$/)
     expect(certificate).toMatchObject({
       school: { id: A(), name: h.a.name, subdomain: h.a.subdomain },

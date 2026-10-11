@@ -137,8 +137,8 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
   }, [schoolId])
   useEffect(load, [load])
 
-  // While the export is being prepared, look again every few seconds.
-  const running = view?.export.status === 'running'
+  // While the export is being prepared or the deletion runs, look again every few seconds.
+  const running = view?.export.status === 'running' || view?.deletion.status === 'running'
   useEffect(() => {
     if (!running) return
     const timer = window.setInterval(load, 4_000)
@@ -228,7 +228,7 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
                   ))}
                 </div>
               )}
-              {canEdit && !deleted && (
+              {canEdit && !deleted && view.status !== 'deleting' && (
                 <Button disabled={busy || blocked || view.export.status === 'running'} onClick={() => void act(() => offboardingApi.startExport(schoolId), 'Export started')}>
                   <FileArchive />
                   {view.export.status === 'ready' ? 'Prepare the export again' : 'Prepare the export'}
@@ -244,7 +244,7 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
                 with the certificate.
               </p>
               <StepState done={Boolean(view.deleteOn)} text={view.deleteOn ? `Agreed: ${formatDay(view.deleteOn)}. ${view.agreedNote ?? ''}` : 'No date recorded yet.'} />
-              {canEdit && !deleted && (
+              {canEdit && !deleted && view.status !== 'deleting' && (
                 <div className="grid gap-3 lg:grid-cols-[200px_1fr]">
                   <div className="space-y-1.5">
                     <Label htmlFor="offboard-date">Delete on</Label>
@@ -323,7 +323,23 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
                     Removes the school’s files, then every row it has, and writes a certificate of deletion. It can’t be undone, and
                     it can’t run before the agreed date.
                   </p>
-                  {view.whyNotDelete.length > 0 && (
+                  {view.deletion.status === 'running' && (
+                    <StepState done={false} text="The deletion is running. This can take several minutes; you can leave this page." />
+                  )}
+                  {view.deletion.status === 'failed' && (
+                    <div className="rounded-control border border-line bg-paper2 p-3 text-sm text-ink">
+                      <p className="flex items-center gap-1.5 font-bold">
+                        <CircleAlert className="size-4 text-bad" aria-hidden />
+                        The deletion stopped
+                      </p>
+                      <p className="mt-1 text-ink2">{view.deletion.problem}</p>
+                      <p className="mt-1 text-ink2">
+                        Files already removed stay removed; records are removed all together or not at all. Run it again to
+                        carry on.
+                      </p>
+                    </div>
+                  )}
+                  {view.whyNotDelete.length > 0 && view.deletion.status !== 'running' && (
                     <ul className="list-disc space-y-1 pl-5 text-sm text-ink2">
                       {view.whyNotDelete.map((why) => (
                         <li key={why}>{why}</li>
@@ -360,13 +376,13 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
               onClick={async () => {
                 setBusy(true)
                 try {
-                  await offboardingApi.deleteData(schoolId, typed.trim(), deleteKey)
-                  toast.success('School’s data deleted')
+                  setView(await offboardingApi.deleteData(schoolId, typed.trim(), deleteKey))
+                  toast.success('Deletion started', { description: 'This page shows the certificate when it is done.' })
                   setConfirming(false)
+                  setTyped('')
                   setDeleteKey(newIdempotencyKey())
-                  load()
                 } catch (e) {
-                  toast.error(message(e, 'The deletion did not finish. Nothing is half-recorded: you can run it again.'))
+                  toast.error(message(e, 'The deletion could not be started. Nothing was deleted.'))
                 } finally {
                   setBusy(false)
                 }

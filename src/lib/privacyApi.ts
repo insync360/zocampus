@@ -4,7 +4,6 @@
 import type {
   ConsentAnswers,
   ConsentOverview,
-  DeletionCertificate,
   ErasurePlan,
   GrievanceOfficer,
   MyPrivacy,
@@ -82,5 +81,5 @@ export const offboardingApi = {
   dryRun: (schoolId: string) =>
     api.post<OffboardingCounts & { at: string }>(`/platform/schools/${schoolId}/offboarding/dry-run`, {}),
   deleteData: (schoolId: string, confirm: string, idempotencyKey?: string) =>
-    api.post<DeletionCertificate>(`/platform/schools/${schoolId}/offboarding/delete`, { confirm }, { idempotencyKey }),
+    api.post<OffboardingView>(`/platform/schools/${schoolId}/offboarding/delete`, { confirm }, { idempotencyKey }),
 }

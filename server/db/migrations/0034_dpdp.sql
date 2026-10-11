@@ -290,7 +290,7 @@ GRANT SELECT ON retention_runs TO platform_app;
 CREATE TABLE school_offboardings (
   school_id uuid PRIMARY KEY REFERENCES schools (id),
   status text NOT NULL DEFAULT 'started'
-    CHECK (status IN ('started', 'export_running', 'export_ready', 'scheduled', 'deleted')),
+    CHECK (status IN ('started', 'export_running', 'export_ready', 'scheduled', 'deleting', 'deleted')),
   started_by uuid NOT NULL REFERENCES platform_users (id),
   started_at timestamptz NOT NULL,
   -- The export: the run in progress (a newer run supersedes an older one), its files and what they hold.
@@ -311,6 +311,10 @@ CREATE TABLE school_offboardings (
   -- The school's files (schools/<school>/ in the file store) go first; the rows only afterwards.
   files_deleted_at timestamptz,
   files_deleted integer CHECK (files_deleted >= 0),
+  -- The deletion runs after the request that started it has answered: when it began, and why it stopped if it did
+  -- (status stays 'deleting': no new export and no new date under a deletion; it is simply run again).
+  delete_started_at timestamptz,
+  delete_problem text CHECK (length(delete_problem) <= 500),
   -- Written only by offboard_delete_school.
   deleted_at timestamptz,
   deleted_by uuid REFERENCES platform_users (id),
@@ -367,7 +371,8 @@ CREATE POLICY school_offboardings_migrator_all ON school_offboardings FOR ALL TO
 -- only by offboard_delete_school, so the API's role can't mark a school deleted or write a certificate.
 GRANT SELECT, INSERT ON school_offboardings TO platform_app;
 GRANT UPDATE (status, export_run, export_started_at, export_ready_at, export_problem, export_parts, export_contents,
-              delete_on, agreed_note, scheduled_by, scheduled_at, dry_run, dry_run_at, files_deleted_at, files_deleted)
+              delete_on, agreed_note, scheduled_by, scheduled_at, dry_run, dry_run_at, files_deleted_at, files_deleted,
+              delete_started_at, delete_problem)
   ON school_offboardings TO platform_app;
 
 -- ── 8. The offboarding purge ────────────────────────────────────────────────────────────────────────────────────────
