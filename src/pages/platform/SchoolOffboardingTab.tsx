@@ -207,7 +207,7 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
                         : 'Not exported yet.'
                 }
               />
-              {view.export.status === 'ready' && (
+              {view.export.status === 'ready' && view.status !== 'deleting' && (
                 <div className="flex flex-col items-start gap-2">
                   {view.export.parts.map((part, index) => (
                     <Button
@@ -334,8 +334,9 @@ export function SchoolOffboardingTab({ schoolId, canEdit }: { schoolId: string; 
                       </p>
                       <p className="mt-1 text-ink2">{view.deletion.problem}</p>
                       <p className="mt-1 text-ink2">
-                        Files already removed stay removed; records are removed all together or not at all. Run it again to
-                        carry on.
+                        {view.status === 'deleting'
+                          ? 'Files already removed stay removed; records are removed all together or not at all. Run it again to carry on.'
+                          : 'Nothing was removed. The export is still there to download.'}
                       </p>
                     </div>
                   )}

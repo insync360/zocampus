@@ -216,6 +216,10 @@ export async function runRetention(
           const { rows } = await tx.execute<{ id: string }>(sql`
           SELECT s.id FROM students s
            WHERE s.status <> 'active' AND s.erased_at IS NULL
+             -- A student with an erasure request still open is the office's to finish, not the job's.
+             AND NOT EXISTS (SELECT 1 FROM data_requests r
+                              WHERE r.school_id = s.school_id AND r.student_id = s.id AND r.kind = 'erasure'
+                                AND r.closed_at IS NULL)
              AND coalesce((SELECT max(e.ends_on) FROM enrolments e
                             WHERE e.school_id = s.school_id AND e.student_id = s.id),
                           (s.updated_at AT TIME ZONE 'Asia/Kolkata')::date) < ${cutoff}::date
@@ -223,14 +227,17 @@ export async function runRetention(
           return rows
         })
         for (const { id } of students) {
-          const prepared = await run((scope) => prepareErasure(scope, files, id, null))
-          if (prepared.plan.blockers.length) continue
-          items++
-          records += prepared.plan.deletes.reduce((n, d) => n + d.count, 0)
-          if (options.dryRun) continue
           // One student's failure is that student's alone: the rest, the other categories and the expired exports
-          // still run, and the student is tried again tomorrow.
+          // still run, and the student is tried again tomorrow. Counted only once it has really gone.
           try {
+            const prepared = await run((scope) => prepareErasure(scope, files, id, null))
+            if (prepared.plan.blockers.length) continue
+            const count = prepared.plan.deletes.reduce((n, d) => n + d.count, 0)
+            if (options.dryRun) {
+              items++
+              records += count
+              continue
+            }
             const filesRemoved = await deleteErasureFiles(files, prepared.fileKeys)
             await run(async (scope) => {
               const outcome = await eraseStudentRows(scope, files, id, { request: null, now, filesRemoved })
@@ -251,6 +258,8 @@ export async function runRetention(
                 },
               })
             })
+            items++
+            records += count
           } catch (error) {
             failed++
             log.error({ err: error, school_id: schoolId, student_id: id }, 'retention: a student could not be erased')

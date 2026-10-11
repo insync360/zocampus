@@ -170,7 +170,8 @@ export function RetentionPanel() {
                               Waiting for a second approver
                             </StatusPill>
                             <span className="text-xs text-ink2">
-                              Nothing is deleted until another admin or the principal confirms {rule.months} months.
+                              Nothing is deleted until another admin or the principal confirms {rule.months} months. The person who
+                              set the period can’t confirm it.
                             </span>
                             <Button size="sm" variant="outline" className="self-start" onClick={() => setConfirming(rule)}>
                               Confirm this period

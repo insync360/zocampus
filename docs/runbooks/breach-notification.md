@@ -71,7 +71,7 @@ Fill in before go-live:
 
 | Notice                                                 | Owed by                 | To whom                         | Time limit, counted from when | Form and required contents |
 | ------------------------------------------------------ | ----------------------- | ------------------------------- | ----------------------------- | -------------------------- |
-| To the regulator (Data Protection Board of India)      | LAWYER                  | LAWYER                          | LAWYER                        | LAWYER                     |
+| To the regulator (LAWYER: which body, and how)         | LAWYER                  | LAWYER                          | LAWYER                        | LAWYER                     |
 | To each person affected (for a child, to whom?)        | LAWYER                  | LAWYER                          | LAWYER                        | LAWYER                     |
 | From us to the school                                  | Us (contract)           | The school's grievance officer  | LAWYER / the school contract  | Template below             |
 | CERT-In or any other body, if it applies               | LAWYER                  | LAWYER                          | LAWYER                        | LAWYER                     |

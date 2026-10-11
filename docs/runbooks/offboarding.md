@@ -47,9 +47,13 @@ Nothing here is automatic. No job deletes a school; a person runs each step.
       school's own row is cleared of contacts and settings, and accounts that belong to no other school are deleted;
    4. the certificate is written: what was deleted (rows per table, files, accounts), what was kept and why, who ran
       it and when, and a SHA-256 of the certificate.
-   From the moment it starts, no new export can be prepared and the date can't be changed. If it stops partway the
-   page says why; run it again: files that are gone stay gone, and the database step is all or nothing. Two people
-   cannot run it at once.
+   While it runs, no new export can be prepared and the date can't be changed. If it stops, the page says why:
+   - stopped **before anything was removed** (the rehearsal refused, or the file store would not delete): the school
+     is back at "scheduled", the export is still there to download, the date can still be changed;
+   - stopped **after files had gone**: it stays "deleting"; run it again: files that are gone stay gone, and the
+     database step is all or nothing.
+   Two people cannot run it at once. If the server restarts while it runs, the page says "running" for up to 45
+   minutes, then "stopped": run it again.
    **One owner can do every step alone, on one day.** Until the owner decides otherwise (a second owner's
    confirmation, a minimum wait), the control is this runbook: a second person on the team reads the school's
    written agreement and the dry run before step 4.
@@ -93,7 +97,7 @@ this is the right handling).
   (`infra/modules/compute/main.tf`) the role has only `s3:GetObject` and `s3:PutObject` on `schools/*`. Deleting a
   school's files (and an erased student's, and expired exports) needs `s3:DeleteObject` on `schools/*` and
   `s3:ListBucket` limited to the `schools/` prefix. This change is **not** in the Terraform yet: it widens what a
-  compromised server could do, so it is the owner's decision. Until it is applied, step 4 fails at its first step
-  with nothing deleted (files go first), and so do individual erasure and the retention job when they have files
-  to remove.
+  compromised server could do, so it is the owner's decision. Until it is applied, step 4 stops after its rehearsal
+  with nothing deleted and the school back at "scheduled"; individual erasure and the retention job stop the same
+  way when they have files to remove (an erasure request is left as it was: not started).
 - Try the whole runbook on staging with a throwaway school first.

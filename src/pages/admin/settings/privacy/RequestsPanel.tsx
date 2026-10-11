@@ -224,6 +224,22 @@ function RequestDetail({ request, onChanged }: { request: PrivacyRequest; onChan
                   Mark as reviewed
                 </Button>
               )}
+              {request.erasure?.startedAt && (
+                <p className="text-ink">
+                  The erasure began on {day(request.erasure.startedAt)} and did not finish. It can’t be declined or withdrawn
+                  now: run step 2 again to finish it.
+                </p>
+              )}
+              {request.erasure?.reviewedAt && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || plan.blockers.length > 0}
+                  onClick={() => void act(() => privacyApi.reviewErasure(request.id), 'Erasure reviewed')}
+                >
+                  Review again (if the list above has changed)
+                </Button>
+              )}
               {request.erasure?.reviewedAt && (
                 <>
                   <Field
@@ -288,9 +304,11 @@ function RequestDetail({ request, onChanged }: { request: PrivacyRequest; onChan
                 Complete request
               </Button>
             )}
-            <Button variant="outline" disabled={busy} onClick={() => close('rejected')}>
-              Decline request
-            </Button>
+            {!request.erasure?.startedAt && (
+              <Button variant="outline" disabled={busy} onClick={() => close('rejected')}>
+                Decline request
+              </Button>
+            )}
           </div>
         </div>
       )}

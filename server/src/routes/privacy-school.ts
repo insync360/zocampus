@@ -499,9 +499,9 @@ export function privacySchoolRoutes() {
           throw new AppError('validation_failed', message, { details: [{ path: 'confirm', message, code: 'custom' }] })
         }
         // What runs is what was reviewed: if who or what is affected has changed since (a sibling left, so a guardian
-        // would now go too; a record became permanent), the reviewer looks again first. Once the erasure has started
-        // the plan is settled: only the counts shrink as it carries on.
-        if (row.erasure_started_at === null && !sameErasure(row.erasure_plan, prepared.plan)) {
+        // would now go too; a record became permanent), the reviewer looks again first. That holds for a run that is
+        // carried on after it stopped, too.
+        if (!sameErasure(row.erasure_plan, prepared.plan)) {
           throw new AppError('conflict', 'The records have changed since the review. Review the erasure again.')
         }
         return { row, prepared }
@@ -516,7 +516,19 @@ export function privacySchoolRoutes() {
         return checked
       })
       // Files first: a record that is gone never leaves a file behind it. If the rows then fail, running again is safe.
-      const filesRemoved = await deleteErasureFiles(files, first.prepared.fileKeys)
+      const filesRemoved = await deleteErasureFiles(files, first.prepared.fileKeys).catch(async (error: unknown) => {
+        // The file store refused. If every file is still there, nothing has begun after all: the mark comes off, so
+        // the request can be withdrawn, rejected or run again like any other.
+        const present = await Promise.all(first.prepared.fileKeys.map((key) => files.head(key).catch(() => null)))
+        if (present.every(Boolean)) {
+          await withSchool(db, schoolId, ({ tx }) =>
+            tx.execute(
+              sql`UPDATE data_requests SET erasure_started_at = NULL WHERE id = ${id}::uuid AND closed_at IS NULL`,
+            ),
+          ).catch(() => undefined)
+        }
+        throw error
+      })
       const body = await withSchoolFor(c, async (scope) => {
         const { row } = await check(scope)
         const now = clock.now()

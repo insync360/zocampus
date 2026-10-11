@@ -2653,11 +2653,11 @@ the staff member and the uploaded form. The latest row by `seq` is the answer.
   - _Photographs._ A student document that is a photograph (the only real photograph the product stores) can't be
     opened while photograph consent is missing: the download link is refused for everyone (`people/documents.ts`);
     the document still shows in the list. Documents are named by the office in free text, so a photograph is
-    recognised by its name (`isPhotographDocument`: photo, photograph, picture, portrait); one filed under another
-    name is not caught (known gap). The parent gallery has no real photos yet (placeholders); the app hides it for
+    recognised by its name (`isPhotographDocument`: photo, photograph, picture, portrait; not a photo copy or a
+    photo ID); one filed under another name is not caught (known gap). The parent gallery has no real photos yet (placeholders); the app hides it for
     a child without that parent's consent, and while the answer is not known, so the rule is in place when it does.
   - _A paper form can't undo a newer answer:_ a form signed before the day of the answer already on record for that
-    person, purpose and child is refused.
+    person, purpose and child is refused (compared with the earlier form's signing day, or the in-app answer's day).
   - _The first sign-in questions can wait:_ if saving fails (the school is read-only, the network is down) the
     parent may choose "Answer later" and use the app; no answer still means no.
   - _Location._ Recorded only. Nothing in v1 processes a child's location (transport tracking is v1.1).
@@ -2711,6 +2711,8 @@ what was deleted and what was kept with the reason.
   then fail, running it again carries on.
 - An export still being built for the student when the erasure runs removes its own files when it finishes.
 - A member of staff who is also the parent keeps their staff sign-in, devices and bell: only the parent role goes.
+- If the file store refuses and every file is still there, the started mark comes off again. The nightly retention
+  job leaves a student with an open erasure request to the office.
 
 - **Deleted:** health record, documents and their files, office notes and remarks, attendance marks, leave requests,
   homework ticks, messages and queries, PTM bookings, report-card remarks, last year's imported marks, marks still
@@ -2731,8 +2733,8 @@ what was deleted and what was kept with the reason.
 The schedule is data: `retention_rules` per school, read with the fixed categories in `shared/privacy.ts`
 (`GET/PUT /api/v1/privacy/retention`). **The default for every category is keep.** The school may set a period in
 months for three categories only, the ones the product can delete; the rest say why they are kept. The nightly job
-(`privacy-retention`, 2:30 AM IST) deletes what is older, records a `retention_runs` row and one audit entry per
-school, and removes export files past seven days. `GET /api/v1/privacy/retention/preview` is the dry run: the same
+(`privacy-retention`, 2:30 AM IST) deletes what is older, records a `retention_runs` row (and an audit entry
+when it removed something) per school, and removes export files past seven days. `GET /api/v1/privacy/retention/preview` is the dry run: the same
 counting, nothing deleted. The job never sets a purge flag, so it cannot touch fees, payroll, results or audit.
 
 **A period for "students who have left" takes two people**, like a single erasure: the leader who sets it and a
@@ -2750,7 +2752,9 @@ The deletion runs after the request has answered (it outlasts any request); the 
 (`deletion.status`: running, failed with the reason, done). In order: a **rehearsal** (the row deletion runs in full
 and is rolled back, so a record that can't be deleted stops everything before a single file goes), the files, then
 the rows and the certificate. From the moment it starts (`status = 'deleting'`) no export can start and the date
-can't move. A stopped deletion is run again and carries on.
+can't move. A deletion that stopped before anything went
+puts the school back at `scheduled` (export still downloadable); one that stopped after files went stays `deleting`
+and is run again. The certificate's time is when the records went.
 
 The deletion is the one place that deletes protected records, and only through one window:
 `offboarding_purge_allowed(school)` is true only when the transaction-local flag `app.offboarding_purge` names the
@@ -2769,7 +2773,7 @@ each is either empty for the school or on the kept list, and a second school is 
 | -------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `offboarding_dry_run(school, platform_user)`       | Counts rows in tables the platform role cannot read (e.g. gateway payloads)    | EXECUTE for `platform_app` only; checks the caller is an enabled platform user (support may count; only an owner deletes); returns counts, never rows; fixed `search_path`                                                |
 | `offboard_delete_school(school, platform_user, …)` | Deletes from every school table, including ones the platform role cannot write | EXECUTE for `platform_app` only; re-checks owner, Offboarded, not demo, export ready, files deleted, date arrived (OF001–OF007); sets the flag for that one school; identifiers come from the catalogue, never from input |
-| `retention_schools()`                              | The nightly job must list schools that have a rule, across schools             | Returns ids only, of schools in setup, UAT, handover or live; the job then works each school inside its own scope                                                                                                         |
+| `retention_schools()`                              | The nightly job must list the working schools, across schools                  | Returns ids only, of schools in setup, UAT, handover or live; the job then works each school inside its own scope                                                                                                         |
 | `delete_unlinked_account(user)`                    | `users` is global; the school role may not delete from it                      | Deletes the account only if it has no role, guardian or staff link in **any** school, checked inside the function                                                                                                         |
 
 ### Personal data: what is held, where, for how long, and what erasure does
@@ -2832,7 +2836,8 @@ whether to self-host the fonts.
   circular recipient lists keep the erased student's record number. The erasure's "kept" list says so.
 - The retention dry run plans each former student one by one: slow for a school with thousands of leavers.
 - Exports deflate each file in memory in the API or worker process (files over 64 MB are listed, not copied); the
-  offboarding export runs in the API process and is lost on a restart (it can be started again after an hour).
+  offboarding export runs in the API process and is lost on a restart (it can be started again after an hour; a deletion after 45 minutes without a sign of life).
+  A normal shutdown waits for both.
 - The sign-in lookup does not skip anonymised guardian shells (they share one unroutable number and have no
   children, so nothing can be reached through them).
 - The deletion certificate does not count accounts kept because another school still uses them.

@@ -112,6 +112,8 @@ type LatestRow = {
   notice_version: string
   /** The order answers were recorded in (an identity column): the latest answer is the highest. */
   seq: string | number
+  /** A paper answer: the day the form was signed. */
+  signed_on: string | null
 }
 
 const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString()
@@ -128,7 +130,8 @@ async function latestAnswers({ tx }: SchoolScope, guardianIds: readonly string[]
   if (!guardianIds.length) return []
   const { rows } = await tx.execute<LatestRow>(sql`
     SELECT DISTINCT ON (guardian_id, student_id, purpose)
-           guardian_id, student_id, purpose, decision, decided_at, method, notice_version, seq
+           guardian_id, student_id, purpose, decision, decided_at, method, notice_version, seq,
+           signed_on::text AS signed_on
       FROM consent_events
      WHERE guardian_id = ANY(${sql.param([...guardianIds])}::uuid[])
      ORDER BY guardian_id, student_id, purpose, seq DESC`)
@@ -230,15 +233,17 @@ export async function recordAnswers(
     )
     // A form signed BEFORE the answer already on record is older news: it can't undo what the parent said since
     // (a refusal in the app last week is not overturned by an admission form from June found in a drawer).
-    if (
-      ctx.method === 'paper' &&
-      ctx.form &&
-      previous &&
-      ctx.form.signedOn < istDateOf(new Date(previous.decided_at))
-    ) {
+    // The day the answer on record was GIVEN: a paper answer's own signing day (not the day the office keyed it in,
+    // so a mis-keyed form can be entered again), an in-app answer's day.
+    const givenOn = previous
+      ? previous.method === 'paper' && previous.signed_on
+        ? previous.signed_on
+        : istDateOf(new Date(previous.decided_at))
+      : null
+    if (ctx.method === 'paper' && ctx.form && givenOn && ctx.form.signedOn < givenOn) {
       throw new AppError(
         'conflict',
-        `A newer answer is already recorded (${istDateOf(new Date(previous.decided_at))}). A form signed before that day can’t replace it.`,
+        `A newer answer about ${currentNotice().text.en.purposes[answer.purpose].label.toLowerCase()} is already recorded (given on ${givenOn}). A form signed before that day can’t replace it: leave that answer off this form.`,
       )
     }
     const decision = decisionFor(answer.granted, previous?.decision ?? null)

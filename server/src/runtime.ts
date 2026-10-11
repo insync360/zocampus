@@ -1,5 +1,6 @@
 // Wires the real dependencies together: pool, Drizzle, stores, jobs, migrations list, error reporter. Used by
 // index.ts and by the integration tests (with a throwaway schema), so both run the same wiring.
+import { offboardingIdle } from './platform/offboarding'
 import { deleteExpiredAuth } from './auth/cleanup'
 import { createAuthDeps } from './auth/deps'
 import { createMessaging } from './messaging'
@@ -253,6 +254,8 @@ export function createRuntime({
     jobs,
     async close() {
       await jobs.stop()
+      // An offboarding export or deletion running in this process finishes before the pools close.
+      await offboardingIdle()
       await Promise.all([pool.end(), healthPool.end(), platformPool?.end(), deps.files.close?.()])
     },
   }

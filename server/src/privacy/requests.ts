@@ -92,6 +92,7 @@ async function toRequests(scope: SchoolScope, rows: readonly RequestRow[], today
         ? {
             reviewedByName: r.reviewed_by_name,
             reviewedAt: iso(r.reviewed_at),
+            startedAt: iso(r.erasure_started_at),
             executedByName: r.executed_by_name,
             executedAt: iso(r.executed_at),
             outcome: r.outcome,

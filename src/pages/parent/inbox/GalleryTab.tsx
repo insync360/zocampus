@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Image, Images } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '@/i18n'
-import { useChildConsent } from '@/data/privacy'
+import { useChildConsent, useMyPrivacy } from '@/data/privacy'
 import { formatDate, parseISODate } from '@/lib/format'
 import { galleryAlbums } from '@/mock'
 import { Dialog, EmptyState, Skeleton, toast } from '@/components/app'
@@ -17,6 +17,7 @@ export function GalleryTab({ childId, childName }: { childId: string; childName:
   // Prompt 35 (CMP-1): photographs of a child are shown only with a parent's consent. Withdrawing it in "My data"
   // turns the gallery off for that child at once.
   const photographs = useChildConsent(childId, 'photographs')
+  const privacy = useMyPrivacy()
   const [albumId, setAlbumId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<number | null>(null)
   const album = galleryAlbums.find((a) => a.id === albumId)
@@ -33,7 +34,19 @@ export function GalleryTab({ childId, childName }: { childId: string; childName:
   }, [photo, album])
 
   // Until the answer is known (still loading, or it could not be read), no photograph is shown.
-  if (photographs === 'unknown') return <Skeleton className="h-48 w-full" />
+  if (photographs === 'unknown') {
+    return privacy.isError ? (
+      <EmptyState
+        module="com"
+        icon={Images}
+        title={p('gallery.unknown.title')}
+        description={p('gallery.unknown.description')}
+        action={{ label: p('gallery.unknown.action'), onClick: () => void privacy.refetch() }}
+      />
+    ) : (
+      <Skeleton className="h-48 w-full" />
+    )
+  }
   if (photographs === 'off') {
     return (
       <EmptyState

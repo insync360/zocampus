@@ -309,6 +309,26 @@ describe('the deletion', { timeout: 120_000 }, () => {
     // export and a new date; running it again carries on.
     const store = h.runtime.deps.files as LocalFileStore
     const realDelete = store.delete.bind(store)
+    // First, a deletion that stops before anything has gone (the file store won't delete at all): the school is back
+    // at 'scheduled' with the reason shown, its export still downloadable and its date still changeable.
+    store.delete = async () => {
+      throw new Error('the file store refuses')
+    }
+    expect((await people.owner.post(`${base()}/delete`, { confirm: h.a.subdomain }, idem())).status).toBe(202)
+    await offboardingIdle()
+    store.delete = realDelete
+    const untouched = await people.owner.get<OffboardingView>(base())
+    expect(untouched.body).toMatchObject({ status: 'scheduled', canDelete: true, certificate: null })
+    expect(untouched.body.deletion).toMatchObject({
+      status: 'failed',
+      problem: expect.stringContaining('Run it again'),
+    })
+    expect(untouched.body.export.status).toBe('ready')
+    expect((await people.owner.post(`${base()}/export-link`, { part: 0 })).status).toBe(200)
+    expect(await rowsPerTable(h, A())).toMatchObject({
+      students: beforeA.students,
+      ledger_entries: beforeA.ledger_entries,
+    })
     let refused = 0
     store.delete = async (key: string) => {
       if (refused++ === 1) throw new Error('the file store is down')

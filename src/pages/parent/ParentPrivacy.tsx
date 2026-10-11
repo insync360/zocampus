@@ -144,7 +144,7 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
           </ul>
         </div>
       )}
-      {!requestClosed(request.status) && request.kind !== 'access' && (
+      {!requestClosed(request.status) && request.kind !== 'access' && !request.erasure?.startedAt && (
         <Button
           className="mt-3"
           variant="outline"

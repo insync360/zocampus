@@ -41,8 +41,12 @@ import { requireOwner } from './onboarding'
 
 /** A running export older than this is taken to have stopped (a restart): it may be started again. */
 const EXPORT_STALE_MS = 60 * 60_000
-/** The same for a deletion that never reported back. */
-const DELETE_STALE_MS = 2 * 60 * 60_000
+/**
+ * The same for a deletion that has shown no sign of life: it writes the time (delete_started_at) at each phase and
+ * every few hundred files, and no single phase may outlast the database's 30-minute limit on it.
+ */
+const DELETE_STALE_MS = 45 * 60_000
+const HEARTBEAT_EVERY_FILES = 200
 
 /** What the certificate says about copies outside the live system. The periods are in the offboarding runbook. */
 export const BACKUPS_STATEMENT =
@@ -214,10 +218,16 @@ export async function offboardingView(tx: PlatformTx, schoolId: string, now: Dat
     canDelete: why.length === 0,
     whyNotDelete: why,
     deletion: {
-      status: row?.deleted_at ? 'done' : deleting ? 'running' : row?.status === 'deleting' ? 'failed' : 'none',
+      status: row?.deleted_at
+        ? 'done'
+        : deleting
+          ? 'running'
+          : row?.status === 'deleting' || row?.delete_problem
+            ? 'failed'
+            : 'none',
       startedAt: iso(row?.delete_started_at ?? null),
       problem:
-        row?.status === 'deleting' && !deleting
+        row && !row.deleted_at && !deleting && (row.status === 'deleting' || row.delete_problem)
           ? (row.delete_problem ?? 'The deletion stopped before it finished. Run it again.')
           : null,
     },
@@ -270,7 +280,7 @@ export interface OffboardingDeps {
 
 const inFlight = new Set<Promise<unknown>>()
 
-/** Resolves once every export started so far has finished (tests and graceful shutdown wait here). */
+/** Resolves once every export and deletion started so far has finished (tests, and the server's shutdown). */
 export async function offboardingIdle(): Promise<void> {
   while (inFlight.size) await Promise.all(inFlight)
 }
@@ -436,15 +446,21 @@ const DELETE_PROBLEMS: Record<string, string> = {
 class Rehearsed extends Error {}
 
 /** Calls the database function that deletes the school's rows (it re-checks everything itself). */
-async function deleteRows(tx: PlatformTx, schoolId: string, confirm: string, ctx: OffboardingContext): Promise<void> {
+async function deleteRows(
+  tx: PlatformTx,
+  schoolId: string,
+  confirm: string,
+  ctx: OffboardingContext,
+  at: Date,
+): Promise<void> {
   await tx.execute(sql`
-    UPDATE school_offboardings SET files_deleted_at = coalesce(files_deleted_at, ${ctx.now.toISOString()}::timestamptz)
+    UPDATE school_offboardings SET files_deleted_at = coalesce(files_deleted_at, ${at.toISOString()}::timestamptz)
      WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL`)
   // A big school's delete outlasts the pool's 30 s statement limit; this transaction alone may take longer.
   await tx.execute(sql`SET LOCAL statement_timeout = '30min'`)
   await tx.execute(sql`
     SELECT offboard_delete_school(${schoolId}::uuid, ${ctx.platformUserId}::uuid, ${confirm},
-                                  ${ctx.requestId}, ${ctx.now.toISOString()}::timestamptz)`)
+                                  ${ctx.requestId}, ${at.toISOString()}::timestamptz)`)
 }
 
 /**
@@ -505,12 +521,21 @@ export async function runSchoolDeletion(
   input: { confirm: string },
   ctx: OffboardingContext,
 ): Promise<DeletionCertificate> {
-  const { platformDb, files } = deps
+  const { platformDb, files, clock } = deps
+  // A sign of life on the row, so the console can tell a deletion at work from one a restart killed.
+  const alive = () =>
+    withPlatform(platformDb, (tx) =>
+      tx.execute(sql`
+        UPDATE school_offboardings SET delete_started_at = ${clock.now().toISOString()}::timestamptz
+         WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL AND status = 'deleting'`),
+    ).catch(() => undefined)
+  let removed = 0
   try {
+    await alive()
     // A: the rehearsal. The row deletion runs in full and is rolled back, so a record that can't be deleted (or any
     // check the database makes) stops the deletion BEFORE a single file is removed.
     await withPlatform(platformDb, async (tx) => {
-      await deleteRows(tx, schoolId, input.confirm, ctx)
+      await deleteRows(tx, schoolId, input.confirm, ctx, clock.now())
       throw new Rehearsed()
     }).catch((error: unknown) => {
       if (!(error instanceof Rehearsed)) throw error
@@ -518,13 +543,16 @@ export async function runSchoolDeletion(
     // B: the files, everything under the school's folder (the export too: the school has its copy). Listed and
     // removed until nothing is left, so a run that stopped half-way carries on from what remains. The count is saved
     // on its own, so the certificate's number survives a failure in the last step.
-    let removed = 0
+    await alive()
     try {
       for (let pass = 0; pass < 5; pass++) {
         const keys: string[] = []
         for await (const object of files.list(schoolPrefix(schoolId))) keys.push(object.key)
         if (!keys.length) break
-        for (const key of keys) if (await files.delete(key)) removed++
+        for (const key of keys) {
+          if (await files.delete(key)) removed++
+          if (removed % HEARTBEAT_EVERY_FILES === 0) await alive()
+        }
       }
     } finally {
       if (removed) {
@@ -536,12 +564,14 @@ export async function runSchoolDeletion(
       }
     }
     // C: the rows, in the same transaction that looks once more for files (an upload that slipped in).
+    await alive()
     return await withPlatform(platformDb, async (tx) => {
       await tx.execute(sql`SELECT id FROM schools WHERE id = ${schoolId}::uuid FOR UPDATE`)
       if ((await countFiles(files, schoolId)) > 0) {
         throw new AppError('conflict', 'Some of the school’s files could not be deleted. Run the deletion again.')
       }
-      await deleteRows(tx, schoolId, input.confirm, ctx)
+      // The certificate's time is when the records went, not when the owner pressed the button.
+      await deleteRows(tx, schoolId, input.confirm, ctx, clock.now())
       const row = await rowOf(tx, schoolId)
       const certificate = row ? certificateOf(row) : null
       if (!certificate) throw new Error('offboarding: the deletion wrote no certificate')
@@ -552,9 +582,15 @@ export async function runSchoolDeletion(
     const problem =
       (code && DELETE_PROBLEMS[code]) ||
       (error instanceof AppError ? error.message : 'The deletion stopped before it finished. Run it again.')
+    // Nothing has gone (the rehearsal refused, or the file store would not delete): the school is back where it was,
+    // 'scheduled', with its export still there to download and its date still changeable. Once a file has gone it
+    // stays 'deleting': the only way on is to run it again.
     await withPlatform(platformDb, (tx) =>
       tx.execute(sql`
-        UPDATE school_offboardings SET delete_problem = ${problem.slice(0, 500)}
+        UPDATE school_offboardings
+           SET delete_problem = ${problem.slice(0, 500)},
+               status = CASE WHEN ${removed} = 0 AND coalesce(files_deleted, 0) = 0 AND files_deleted_at IS NULL
+                             THEN 'scheduled' ELSE status END
          WHERE school_id = ${schoolId}::uuid AND deleted_at IS NULL`),
     ).catch(() => undefined)
     throw error

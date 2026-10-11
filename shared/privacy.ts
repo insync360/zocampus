@@ -66,7 +66,8 @@ export function applicablePurposes(school: {
  */
 export function isPhotographDocument(docType: string): boolean {
   // "Photo ID proof" is an identity document, not a photograph of the child.
-  if (/photo[\s-]*(id|identity)([^a-z]|$)|proof/i.test(docType)) return false
+  // Nor is a photo copy / photostat of a certificate.
+  if (/photo[\s-]*(id|identity)([^a-z]|$)|photo[\s-]*(copy|copies|stat)/i.test(docType)) return false
   return /(^|[^a-z])(photo(graph)?s?|pictures?|pics?|portraits?|selfies?)([^a-z]|$)/i.test(docType)
 }
 
@@ -352,6 +353,8 @@ export interface ErasurePlan {
 }
 
 export interface ErasureProgress {
+  /** Set once the run has begun: from then it can't be withdrawn or rejected, only run to its end. */
+  startedAt: string | null
   reviewedByName: string | null
   reviewedAt: string | null
   executedByName: string | null
