@@ -83,7 +83,7 @@ beforeAll(async () => {
   )
   await p.h.db.pool.query(
     `INSERT INTO student_notes (id, school_id, student_id, note_date, kind, category, body, by_name)
-     VALUES ($1, $2, $3, '2026-09-20', 'note', 'Behaviour', 'An office note', 'Office')`,
+     VALUES ($1, $2, $3, '2026-09-20', 'remark', 'Behaviour', 'An office note', 'Office')`,
     [uuidv7(), A(), target.studentId],
   )
   const admin = await p.as('admin')
@@ -140,14 +140,14 @@ describe('an erasure request', { timeout: 60_000 }, () => {
     expect(plan.body.blockers).toHaveLength(1)
     expect(plan.body.blockers[0]).toMatch(/still enrolled/)
     const keys = plan.body.deletes.map((d) => d.key)
-    for (const key of ['student_health', 'student_notes', 'student_documents', 'attendance_marks', 'consent_events', 'files']) {
+    for (const key of ['student_health', 'student_notes', 'student_documents', 'message_threads', 'consent_events', 'files']) {
       expect(keys, key).toContain(key)
     }
     // Never a fee, receipt or result among the deletes.
     for (const key of keys) expect(key).not.toMatch(/^(fee|ledger|gateway|concession|report_cards|mark_moderations|audit)/)
     expect(plan.body.kept.map((k) => k.key)).toEqual(['fees', 'results', 'identity', 'audit', 'request'])
     for (const kept of plan.body.kept) {
-      expect(kept.count, kept.key).toBeGreaterThan(0)
+      if (kept.key !== 'audit') expect(kept.count, kept.key).toBeGreaterThan(0)
       expect(kept.why.length, kept.key).toBeGreaterThan(10)
     }
     expect(plan.body.guardians).toHaveLength(2)
@@ -210,8 +210,27 @@ describe('an erasure request', { timeout: 60_000 }, () => {
     beforeB = await rowsPerTable(p.h, p.h.b.id)
     const filesB = await filesOf(p.h.b.id)
     const before = await studentRows(target.studentId)
-    for (const [table, n] of Object.entries(before)) {
-      if (table !== 'student_routes') expect(n, `the fixture has no ${table} row for the student`).toBeGreaterThan(0)
+    // The fixtures gave the student a row in each of these (attendance, leave and a bus route hang on other students).
+    for (const table of [
+      'student_health',
+      'student_notes',
+      'student_documents',
+      'homework_reads',
+      'homework_done',
+      'message_threads',
+      'parent_queries',
+      'ptm_bookings',
+      'report_card_notes',
+      'past_marks',
+      'consent_events',
+      'student_guardians',
+      'fee_accounts',
+      'marks',
+      'mark_moderations',
+      'report_cards',
+      'enrolments',
+    ] as const) {
+      expect(before[table], `the fixture has no ${table} row for the student`).toBeGreaterThan(0)
     }
     expect((await filesOf(A())).some((k) => k.includes(`/students/${target.studentId}/`))).toBe(true)
 
@@ -286,7 +305,9 @@ describe('an erasure request', { timeout: 60_000 }, () => {
     expect(outcome.files).toBeGreaterThanOrEqual(2)
 
     // What the requester is told: what was deleted, what was kept and why.
-    expect(outcome.deleted).toMatchObject({ student_health: 1, student_notes: 1, student_documents: 1, guardians: 1, guardians_anonymised: 1 })
+    expect(outcome.deleted).toMatchObject({ student_health: 1, guardians: 1, guardians_anonymised: 1 })
+    expect(outcome.deleted.student_documents).toBe(before.student_documents)
+    expect(outcome.deleted.student_notes).toBe(before.student_notes)
     expect(outcome.kept.map((k) => k.key)).toEqual(['fees', 'results', 'identity', 'audit', 'request'])
     expect(outcome.kept.find((k) => k.key === 'fees')!.why).toMatch(/Financial records are never edited or deleted/)
     expect(outcome.consents.length).toBeGreaterThan(0)
@@ -326,8 +347,7 @@ describe('an erasure request', { timeout: 60_000 }, () => {
     expect(await p.one('SELECT 1 FROM data_requests WHERE school_id = $1 AND id <> $2 AND kind = $3', [A(), request.id, 'access'])).toEqual([])
     // The parent's account was tied to nothing else: it is gone, and the session with it.
     expect(await p.one('SELECT 1 FROM users WHERE phone = $1', [other.phone])).toEqual([])
-    const parent = await p.parent(other.phone).catch(() => null)
-    expect(parent).toBeNull()
+    expect((await (await p.parent(other.phone)).get('/api/v1/privacy/me')).status).toBe(401)
     // Running it again is refused (the request is closed), as is a second erasure of the same student.
     const principal = await p.as('principal')
     expect((await p.write(principal, 'POST', `/api/v1/privacy/requests/${request.id}/erasure/run`, { confirm: admissionNo })).status).toBe(409)
@@ -339,9 +359,10 @@ describe('an erasure request', { timeout: 60_000 }, () => {
         await tx.execute(sql`SELECT set_config(${flag}, ${A()}, true)`)
         return tx.execute(sql`DELETE FROM ledger_entries`)
       }).catch((e: unknown) => e)
-      // restrict_violation: the ledger's delete guard (a live school is not the demo, a sandbox or a draft, and it
-      // is not being offboarded).
-      expect(pgCode(refused), flag).toBe('23001')
+      // app.ledger_purge: restrict_violation from the ledger's delete guard (a live school is not the demo, a sandbox
+      // or a draft). app.offboarding_purge: the guard then looks for the school's offboarding record, which the
+      // app's role may not even read (insufficient_privilege). Either way, nothing is deleted.
+      expect(pgCode(refused), flag).toBe(flag === 'app.ledger_purge' ? '23001' : '42501')
     }
     const refused = await withSchool(p.h.appDb, A(), ({ tx }) => tx.execute(sql`DELETE FROM audit_log`)).catch(
       (e: unknown) => e,
@@ -398,7 +419,7 @@ describe('a student nothing kept refers to', { timeout: 60_000 }, () => {
     expect(logged.status, JSON.stringify(logged.body)).toBe(201)
     const plan = await admin.get<ErasurePlan>(`/api/v1/privacy/requests/${logged.body.id}/erasure`)
     expect(plan.body.blockers).toEqual([])
-    expect(plan.body.kept.map((k) => k.key)).toEqual(['audit', 'request'].filter((k) => plan.body.kept.some((x) => x.key === k)))
+    expect(plan.body.kept.map((k) => k.key)).toEqual(['audit', 'request'])
     expect(plan.body.deletes.map((d) => d.key)).toContain('students')
     expect((await p.write(admin, 'POST', `/api/v1/privacy/requests/${logged.body.id}/erasure/review`)).status).toBe(200)
     const run = await p.write<PrivacyRequest>(await p.as('principal'), 'POST', `/api/v1/privacy/requests/${logged.body.id}/erasure/run`, {
@@ -429,23 +450,16 @@ describe('the retention schedule erases students who left long enough ago', { ti
       )
       await p.h.db.pool.query(
         `INSERT INTO enrolments (id, school_id, student_id, academic_year_id, section_id, roll_no, status, starts_on, ends_on)
-         VALUES ($1, $2, $3, $4, $5, 91, 'completed', '2026-04-01', $6)`,
-        [uuidv7(), A(), id, enrolment!.academic_year_id, enrolment!.section_id, endsOn],
-      ).catch(() =>
-        p.h.db.pool.query(
-          `INSERT INTO enrolments (id, school_id, student_id, academic_year_id, section_id, roll_no, status, starts_on, ends_on)
-           VALUES ($1, $2, $3, $4, $5, 91, 'withdrawn', '2026-04-01', $6)`,
-          [uuidv7(), A(), id, enrolment!.academic_year_id, enrolment!.section_id, endsOn],
-        ),
+         VALUES ($1, $2, $3, $4, $5, $7, 'completed', '2022-06-01', $6)`,
+        [uuidv7(), A(), id, enrolment!.academic_year_id, enrolment!.section_id, endsOn, admission.endsWith('1') ? 91 : 92],
       )
       await p.h.db.pool.query(`INSERT INTO student_health (school_id, student_id, blood_group) VALUES ($1, $2, 'O+')`, [A(), id])
       return id
     }
     const { db, files, clock, log } = p.h.runtime.deps
     // Without a period, the job erases nobody, however long ago they left.
-    clock.advance(3 * 365 * 24 * 3600_000)
-    const long = await former('AUTH-A-0901', '2026-04-30')
-    const recent = await former('AUTH-A-0902', '2029-09-15')
+    const long = await former('AUTH-A-0901', '2023-04-30')
+    const recent = await former('AUTH-A-0902', '2026-09-15')
     await runRetentionJob({ db, files, clock, log })
     expect(await p.one('SELECT 1 FROM student_health WHERE student_id = ANY($1::uuid[])', [[long, recent]])).toHaveLength(2)
 
@@ -471,6 +485,5 @@ describe('the retention schedule erases students who left long enough ago', { ti
       [A()],
     )
     expect(audit).toEqual([{ actor_type: 'system', entity_id: long }])
-    clock.advance(-3 * 365 * 24 * 3600_000)
   })
 })

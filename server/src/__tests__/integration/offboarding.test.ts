@@ -140,7 +140,9 @@ describe('offboarding: export, the agreed date, the dry run', { timeout: 120_000
       idem(),
     )
     expect(moved.status, JSON.stringify(moved.body)).toBe(200)
-    expect((await parentSignIn(h.a.subdomain, h.phoneA)).status).not.toBe(200)
+    const closed = new Browser(h.app, h.a.subdomain)
+    await closed.open()
+    expect((await closed.post('/api/v1/auth/otp/request', { phone: h.phoneA })).status).toBe(403)
     // Offboarded, and still nothing is deletable: no export, no agreed date.
     expect(pgCode(await purgeLedger(A()))).toBe('23001')
     const early = await withPlatform(h.platformDb, (tx) =>

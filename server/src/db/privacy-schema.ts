@@ -2,7 +2,7 @@
 // settings, data exports, rights requests and the retention schedule. The migration is the source of truth
 // (constraints, RLS, grants, the append-only trigger on consent_events); these must match its columns. School tables:
 // only reachable through withSchool. school_offboardings is the platform's and is read with SQL (src/platform).
-import { date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { bigint, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import {
   CONSENT_DECISIONS,
   CONSENT_METHODS,
@@ -38,6 +38,7 @@ export const consentEvents = pgTable('consent_events', {
   formSize: integer('form_size'),
   signedOn: date('signed_on'),
   decidedAt: timestamptz('decided_at').notNull(),
+  seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 })
 

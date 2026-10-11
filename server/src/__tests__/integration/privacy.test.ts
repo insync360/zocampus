@@ -151,7 +151,9 @@ describe('consent: asked at the first sign-in, recorded, and changed', { timeout
     const adminB = await p.as('adminB')
     const overview = await adminB.get<ConsentOverview>('/api/v1/privacy/consents')
     expect(overview.status).toBe(200)
-    expect(overview.body.rows.map((r) => r.name)).not.toContain(p.kumar.studentName)
+    // (The synthetic schools share their students' names, so the check is on ids.)
+    expect(overview.body.rows.map((r) => r.studentId)).not.toContain(p.kumar.studentId)
+    expect(overview.body.rows).toHaveLength(4)
     expect(JSON.stringify(overview.body)).not.toContain(p.kumar.father.id)
   })
 })
@@ -164,7 +166,7 @@ describe('consent stops the processing that depends on it, and nothing else', { 
     const sent = await gateway().dispatch([paid('sms', p.kumar.father.phone), paid('whatsapp', p.kumar.father.phone)], scope)
     expect(sent.byStatus).toMatchObject({ delivered: 1, suppressed_consent: 1 })
     expect(sent.billedPaise).toBe(0) // the log transport is free; the held message reserved nothing
-    expect(await statuses()).toEqual(['delivered', 'suppressed_consent'])
+    expect((await statuses()).sort()).toEqual(['delivered', 'suppressed_consent'])
     // A sign-in code on WhatsApp is needed to sign in at all: never held.
     const code = await gateway().dispatch(
       [{ ...paid('whatsapp', p.kumar.father.phone, 'sign_in_code'), code: '123456' }],
@@ -453,25 +455,31 @@ describe('the family export: everything about the family, and nothing about anyo
     // Things an export must carry (the family's own) and things it must not (internal, or someone else's).
     await p.h.db.pool.query(
       `INSERT INTO student_notes (id, school_id, student_id, note_date, kind, category, body, by_name)
-       VALUES ($1, $2, $3, '2026-09-20', 'note', 'Behaviour', 'INTERNAL-OFFICE-NOTE about the family', 'Office')`,
+       VALUES ($1, $2, $3, '2026-09-20', 'incident', 'Behaviour', 'INTERNAL-OFFICE-NOTE about the family', 'Office')`,
       [uuidv7(), A(), p.kumar.studentId],
+    )
+    // One conversation per child and teacher, which both parents write in.
+    const thread = uuidv7()
+    await p.h.db.pool.query(
+      `INSERT INTO message_threads (id, school_id, student_id, staff_id, guardian_id, last_message_at, last_from)
+       VALUES ($1, $2, $3, $4, $5, now(), 'parent')`,
+      [thread, A(), p.kumar.studentId, staff!.id, p.kumar.father.id],
     )
     for (const [guardian, body] of [
       [p.kumar.father, 'FATHER-OWN-MESSAGE to the teacher'],
       [p.kumar.mother, 'MOTHER-OWN-MESSAGE to the teacher'],
     ] as const) {
-      const thread = uuidv7()
-      await p.h.db.pool.query(
-        `INSERT INTO message_threads (id, school_id, student_id, staff_id, guardian_id, last_message_at, last_from)
-         VALUES ($1, $2, $3, $4, $5, now(), 'parent')`,
-        [thread, A(), p.kumar.studentId, staff!.id, guardian.id],
-      )
       await p.h.db.pool.query(
         `INSERT INTO thread_messages (id, school_id, thread_id, sender, guardian_id, body, sent_at)
          VALUES ($1, $2, $3, 'parent', $4, $5, now())`,
         [uuidv7(), A(), thread, guardian.id, body],
       )
     }
+    await p.h.db.pool.query(
+      `INSERT INTO thread_messages (id, school_id, thread_id, sender, staff_id, body, sent_at)
+       VALUES ($1, $2, $3, 'staff', $4, 'TEACHER-REPLY to the family', now())`,
+      [uuidv7(), A(), thread, staff!.id],
+    )
     await p.h.db.pool.query(
       `INSERT INTO student_health (school_id, student_id, blood_group, allergies) VALUES ($1, $2, 'B+', 'KUMAR-ALLERGY')
        ON CONFLICT (school_id, student_id) DO UPDATE SET allergies = excluded.allergies`,
@@ -515,6 +523,7 @@ describe('the family export: everything about the family, and nothing about anyo
     })
     expect(text).toContain('KUMAR-ALLERGY')
     expect(text).toContain('FATHER-OWN-MESSAGE')
+    expect(text).toContain('TEACHER-REPLY')
     expect(readCsv(zip.get('consents.csv')!).length).toBeGreaterThan(0)
     expect(readCsv(zip.get('privacy-requests.csv')!).map((r) => r.request_no)).toContain('DR-1')
     expect([...zip.keys()]).toEqual(expect.arrayContaining([`documents/${p.kumar.admissionNo}/Photo-Photo.png`]))
@@ -666,6 +675,7 @@ describe('the school’s settings, its own export and the retention schedule', {
     const count = async (school: string) =>
       (await p.one<{ n: number }>('SELECT count(*)::int AS n FROM notifications WHERE school_id = $1', [school]))[0]!.n
     const before = await count(A())
+    const runsBefore = (await p.one('SELECT 1 FROM retention_runs WHERE school_id = $1', [A()])).length
 
     const admin = await p.as('admin')
     const preview = await admin.get<RetentionRunResult>('/api/v1/privacy/retention/preview')
@@ -675,7 +685,8 @@ describe('the school’s settings, its own export and the retention schedule', {
       { category: 'notifications', months: 6, cutoff: '2026-04-02', items: 2, records: 2 },
     ])
     expect(await count(A())).toBe(before)
-    expect(await p.one('SELECT 1 FROM retention_runs WHERE school_id = $1', [A()])).toHaveLength(0)
+    // A dry run records nothing (the one run on record is the earlier test's).
+    expect(await p.one('SELECT 1 FROM retention_runs WHERE school_id = $1', [A()])).toHaveLength(runsBefore)
 
     const { db, files, clock, log } = p.h.runtime.deps
     const run = await runRetentionJob({ db, files, clock, log })
@@ -687,7 +698,11 @@ describe('the school’s settings, its own export and the retention schedule', {
       [A()],
     )
     expect(kept.map((k) => k.dedupe_key)).toEqual(['on-the-cutoff', 'recent'])
-    const [stored] = await p.one<{ result: RetentionRunResult }>('SELECT result FROM retention_runs WHERE school_id = $1', [A()])
+    const [stored] = await p.one<{ result: RetentionRunResult }>(
+      // (Not "the latest": an earlier test ran the job with the clock a week ahead.)
+      `SELECT result FROM retention_runs WHERE school_id = $1 AND result -> 'categories' <> '[]'::jsonb`,
+      [A()],
+    )
     expect(stored!.result.categories).toEqual([
       { category: 'notifications', months: 6, cutoff: '2026-04-02', items: 2, records: 2 },
     ])

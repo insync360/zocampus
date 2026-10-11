@@ -5,7 +5,8 @@
 // is someone else's.
 //   - Only the students given (a guardian's own children; the route checked that) and only the guardian rows of the
 //     person who asked. Another guardian of the same child appears by name and relation only: their phone and email
-//     are theirs. Messages, queries and PTM bookings are the asking guardian's own, never the other parent's.
+//     are theirs. Queries and PTM bookings are the asking guardian's own; of a child's conversation with a teacher,
+//     the teacher's messages and the asking guardian's own, never what the other parent wrote.
 //   - No other student, no class list, no rank against classmates beyond what the published report card already says.
 //   - Staff appear only as the school shows them to parents (a teacher's name on a message or a leave decision): no
 //     phone, email, pay or staff record.
@@ -245,7 +246,8 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
           JOIN route_fees rf ON rf.school_id = sr.school_id AND rf.id = sr.route_fee_id
          WHERE sr.student_id = ANY(${students}::uuid[]) ORDER BY sr.student_id, y.label`,
   )
-  // The asking guardian's own conversations with the school.
+  // The asking guardian's own conversations with the school. A child has one conversation with each teacher, which
+  // both parents can write in: the teacher's messages are the family's, the other parent's own messages are theirs.
   await file(
     'messages.csv',
     ['student_id', 'teacher', 'sent_at', 'from', 'message'],
@@ -253,7 +255,8 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
           FROM thread_messages m
           JOIN message_threads t ON t.school_id = m.school_id AND t.id = m.thread_id
           JOIN staff st ON st.school_id = t.school_id AND st.id = t.staff_id
-         WHERE t.student_id = ANY(${students}::uuid[]) AND t.guardian_id = ANY(${guardians}::uuid[])
+         WHERE t.student_id = ANY(${students}::uuid[])
+           AND (m.sender = 'staff' OR m.guardian_id = ANY(${guardians}::uuid[]))
          ORDER BY t.student_id, m.sent_at, m.id`,
   )
   await file(
@@ -296,7 +299,7 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
           FROM consent_events
          WHERE guardian_id = ANY(${guardians}::uuid[])
             OR (student_id = ANY(${students}::uuid[]) AND ${subject.guardianIds.length === 0})
-         ORDER BY decided_at, id`,
+         ORDER BY seq`,
   )
   await file(
     'privacy-requests.csv',

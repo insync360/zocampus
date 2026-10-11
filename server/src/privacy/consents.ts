@@ -109,6 +109,8 @@ type LatestRow = {
   decided_at: Date | string
   method: ConsentMethod
   notice_version: string
+  /** The order answers were recorded in (an identity column): the latest answer is the highest. */
+  seq: string | number
 }
 
 const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString()
@@ -125,15 +127,15 @@ async function latestAnswers({ tx }: SchoolScope, guardianIds: readonly string[]
   if (!guardianIds.length) return []
   const { rows } = await tx.execute<LatestRow>(sql`
     SELECT DISTINCT ON (guardian_id, student_id, purpose)
-           guardian_id, student_id, purpose, decision, decided_at, method, notice_version
+           guardian_id, student_id, purpose, decision, decided_at, method, notice_version, seq
       FROM consent_events
      WHERE guardian_id = ANY(${sql.param([...guardianIds])}::uuid[])
-     ORDER BY guardian_id, student_id, purpose, decided_at DESC, id DESC`)
+     ORDER BY guardian_id, student_id, purpose, seq DESC`)
   return rows
 }
 
 const newest = (rows: readonly LatestRow[]): LatestRow | undefined =>
-  [...rows].sort((a, b) => iso(b.decided_at).localeCompare(iso(a.decided_at)))[0]
+  [...rows].sort((a, b) => Number(b.seq) - Number(a.seq))[0]
 
 /** What the person behind these guardian rows has said: their own channels, and per child. */
 export async function consentsOfPerson(
@@ -274,7 +276,7 @@ export async function childPurposeAllowed(
       FROM consent_events e
       JOIN guardians g ON g.school_id = e.school_id AND g.id = e.guardian_id
      WHERE e.student_id = ANY(${sql.param([...studentIds])}::uuid[]) AND e.purpose = ${purpose}
-     ORDER BY e.student_id, g.phone, e.decided_at DESC, e.id DESC`)
+     ORDER BY e.student_id, g.phone, e.seq DESC`)
   const byStudent = new Map<string, ConsentDecision[]>()
   for (const r of rows) byStudent.set(r.student_id, [...(byStudent.get(r.student_id) ?? []), r.decision])
   return new Set(studentIds.filter((id) => childConsentAllows(byStudent.get(id) ?? [])))
@@ -303,7 +305,7 @@ export async function paidChannelsWithoutConsent(
         JOIN consent_events e ON e.school_id = g.school_id AND e.guardian_id = g.id
        WHERE g.phone = ANY(${sql.param([...phones])}::text[]) AND e.student_id IS NULL
          AND e.purpose = ANY(${sql.param([...GUARDIAN_PURPOSES])}::text[])
-       ORDER BY g.phone, e.purpose, e.decided_at DESC, e.id DESC
+       ORDER BY g.phone, e.purpose, e.seq DESC
     )
     SELECT p.phone, l.purpose, l.decision FROM people p LEFT JOIN latest l ON l.phone = p.phone`)
   const granted = new Set(rows.filter((r) => r.decision === 'granted').map((r) => `${r.purpose}:${r.phone}`))
@@ -330,7 +332,7 @@ export async function consentOverview(
     SELECT 1 FROM (
       SELECT DISTINCT ON (e.guardian_id, e.purpose) e.decision
         FROM consent_events e WHERE e.school_id = s.school_id AND e.student_id = s.id
-       ORDER BY e.guardian_id, e.purpose, e.decided_at DESC, e.id DESC
+       ORDER BY e.guardian_id, e.purpose, e.seq DESC
     ) l WHERE l.decision <> 'granted')`
   const where = sql`s.status = 'active' AND s.erased_at IS NULL
     ${q ? sql`AND (s.first_name || ' ' || coalesce(s.last_name, '') ILIKE ${q} OR s.admission_no ILIKE ${q})` : sql``}
@@ -344,7 +346,7 @@ export async function consentOverview(
   const { rows: withdrawn } = await tx.execute<{ n: number }>(sql`
     SELECT count(*)::int AS n FROM (
       SELECT DISTINCT ON (guardian_id, student_id, purpose) decision FROM consent_events
-       ORDER BY guardian_id, student_id, purpose, decided_at DESC, id DESC
+       ORDER BY guardian_id, student_id, purpose, seq DESC
     ) l WHERE l.decision = 'withdrawn'`)
   const { rows: students } = await tx.execute<{
     id: string
@@ -380,12 +382,12 @@ export async function consentOverview(
   const { rows: channels } = guardianIds.length
     ? await tx.execute<LatestRow & { for_guardian: string }>(sql`
         SELECT DISTINCT ON (me.id, e.purpose) me.id AS for_guardian, e.guardian_id, e.student_id, e.purpose,
-               e.decision, e.decided_at, e.method, e.notice_version
+               e.decision, e.decided_at, e.method, e.notice_version, e.seq
           FROM guardians me
           JOIN guardians same ON same.school_id = me.school_id AND same.phone = me.phone
           JOIN consent_events e ON e.school_id = same.school_id AND e.guardian_id = same.id AND e.student_id IS NULL
          WHERE me.id = ANY(${sql.param(guardianIds)}::uuid[])
-         ORDER BY me.id, e.purpose, e.decided_at DESC, e.id DESC`)
+         ORDER BY me.id, e.purpose, e.seq DESC`)
     : { rows: [] }
   const allowed = new Map<ConsentPurpose, Set<string>>()
   for (const purpose of CHILD_PURPOSES) {
@@ -457,7 +459,7 @@ export async function consentHistory(
       FROM consent_events
      WHERE student_id = ANY(${sql.param([...filter.studentIds])}::uuid[])
         OR (student_id IS NULL AND guardian_id = ANY(${sql.param([...filter.guardianIds])}::uuid[]))
-     ORDER BY decided_at, id`)
+     ORDER BY seq`)
   return rows.map((r) => ({
     purpose: r.purpose,
     studentId: r.student_id,

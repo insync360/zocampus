@@ -40,6 +40,9 @@ SET LOCAL ROLE migrator;
 
 ALTER TABLE students ADD COLUMN erased_at timestamptz;
 ALTER TABLE guardians ADD COLUMN erased_at timestamptz;
+-- An erasure that removes a guardian clears the pointer a leave request for another child may still hold to them
+-- (the request keeps the name it was applied under).
+GRANT UPDATE (applied_by_guardian_id) ON student_leave_requests TO app_user;
 
 -- ── 2. Consent ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -68,6 +71,9 @@ CREATE TABLE consent_events (
   form_size integer CHECK (form_size BETWEEN 1 AND 10485760),
   signed_on date,
   decided_at timestamptz NOT NULL,
+  -- The order answers were recorded in. "The consent" is the row with the highest seq for a guardian, purpose and
+  -- child: two answers in the same millisecond still have an order, and a clock set back can't reorder them.
+  seq bigint GENERATED ALWAYS AS IDENTITY,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (school_id, id),
   FOREIGN KEY (school_id, guardian_id) REFERENCES guardians (school_id, id),
@@ -83,8 +89,8 @@ CREATE TABLE consent_events (
   CONSTRAINT consent_events_app CHECK (method = 'app' OR ip_hash IS NULL)
 );
 -- A guardian's latest answer per purpose (and child), and a child's answers across guardians.
-CREATE INDEX consent_events_guardian_idx ON consent_events (school_id, guardian_id, purpose, decided_at DESC, id DESC);
-CREATE INDEX consent_events_student_idx ON consent_events (school_id, student_id, purpose, decided_at DESC, id DESC);
+CREATE INDEX consent_events_guardian_idx ON consent_events (school_id, guardian_id, purpose, seq DESC);
+CREATE INDEX consent_events_student_idx ON consent_events (school_id, student_id, purpose, seq DESC);
 
 -- Evidence: an answer is never changed, only followed by a newer one.
 CREATE FUNCTION consent_events_append_only() RETURNS trigger
@@ -444,6 +450,11 @@ $$;
 
 -- ── 9, 10. The dry run and the deletion ─────────────────────────────────────────────────────────────────────────────
 
+-- The tables the platform keeps (shared/privacy.ts OFFBOARDING_KEPT, without the schools row itself).
+CREATE FUNCTION offboarding_kept_tables() RETURNS text[]
+LANGUAGE sql IMMUTABLE
+AS $$ SELECT ARRAY['audit_log', 'platform_audit', 'billing_invoices', 'usage_daily', 'school_offboardings'] $$;
+
 -- The tables a deletion empties for the school: every table of this schema with a school_id column, except the ones
 -- the platform keeps (shared/privacy.ts OFFBOARDING_KEPT).
 CREATE FUNCTION offboarding_tables() RETURNS TABLE (name text)
@@ -452,16 +463,14 @@ AS $$
   SELECT c.relname::text
     FROM pg_attribute a
     JOIN pg_class c ON c.oid = a.attrelid
-   WHERE c.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())
+   -- The schema this function's own tables live in (its search_path puts pg_catalog first, so current_schema()
+   -- would not name it).
+   WHERE c.relnamespace = (SELECT s.relnamespace FROM pg_class s WHERE s.oid = 'schools'::regclass)
      AND c.relkind IN ('r', 'p')
      AND a.attname = 'school_id' AND a.attnum > 0 AND NOT a.attisdropped
-     AND c.relname NOT IN ('audit_log', 'platform_audit', 'billing_invoices', 'usage_daily', 'school_offboardings')
+     AND c.relname <> ALL (offboarding_kept_tables())
    ORDER BY c.relname
 $$;
-
-CREATE FUNCTION offboarding_kept_tables() RETURNS text[]
-LANGUAGE sql IMMUTABLE
-AS $$ SELECT ARRAY['audit_log', 'platform_audit', 'billing_invoices', 'usage_daily', 'school_offboardings'] $$;
 
 -- The sign-in accounts tied to a school that hold no role anywhere else.
 CREATE FUNCTION offboarding_accounts(p_school_id uuid) RETURNS TABLE (id uuid)
@@ -596,6 +605,10 @@ BEGIN
   -- Every table, children before parents without a hand-kept order: a table whose rows are still referenced is tried
   -- again on the next pass, until a pass deletes nothing more.
   SELECT coalesce(array_agg(o.name), '{}'::text[]) INTO v_pending FROM offboarding_tables() o;
+  -- The school's core tables must be among them: a deletion that found nothing to empty must fail, never "succeed".
+  IF NOT (ARRAY['students', 'guardians', 'staff', 'ledger_entries', 'sessions'] <@ v_pending) THEN
+    RAISE EXCEPTION 'offboard_delete_school: the school tables were not found' USING ERRCODE = 'OF007';
+  END IF;
   LOOP
     v_progress := false;
     v_next := '{}'::text[];

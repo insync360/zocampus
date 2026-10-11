@@ -266,8 +266,9 @@ export async function prepareErasure(
     request: requestId ? 1 : 0,
   }
   const nothingRefers = counts.fees + counts.routes + counts.results === 0
+  // The audit log is kept whether or not an entry names the student (its count is of the entries that do).
   const kept: ErasurePlan['kept'] = ERASURE_KEPT.filter(
-    (k) => keptCount[k.key]! > 0 && !(k.key === 'identity' && nothingRefers),
+    (k) => (k.key === 'audit' || keptCount[k.key]! > 0) && !(k.key === 'identity' && nothingRefers),
   ).map((k) => ({ key: k.key, label: k.label, what: k.what, why: k.why, count: keptCount[k.key]! }))
   if (nothingRefers) {
     deletes.push({ key: 'students', label: 'The student record and class history', count: 1 + counts.enrolments })

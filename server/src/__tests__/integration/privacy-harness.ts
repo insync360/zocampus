@@ -9,6 +9,7 @@ import { loadExamsFixture } from './leak/exams-fixture'
 import { loadFeesFixture } from './leak/fees-fixture'
 import { loadHrFixture } from './leak/hr-fixture'
 import { loadImportFixture } from './leak/import-fixture'
+import { pgCode } from './leak/leak-checks'
 import { loadLearningFixture } from './leak/learning-fixture'
 import { loadMessagingFixture } from './leak/messaging-fixture'
 import { loadNotificationsFixture } from './leak/notifications-fixture'
@@ -130,7 +131,17 @@ export async function loadEverything(
   await loadOnboardingFixture(h.db.pool, schoolId)
   await loadNotificationsFixture(h.db.pool, schoolId, userId)
   await loadTimetableFixture(h.appDb, schoolId)
-  await loadFeesFixture(h.appDb, schoolId)
+  // The fees fixture takes the counter day's advisory lock shared and then exclusive in one transaction. Advisory
+  // locks are per database, and every harness school has the same id in its own schema, so two test files loading it
+  // at the same moment can deadlock: Postgres rolls one back whole, and it is simply loaded again.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await loadFeesFixture(h.appDb, schoolId)
+      break
+    } catch (error) {
+      if (pgCode(error) !== '40P01' || attempt >= 5) throw error
+    }
+  }
   await loadPaymentsFixture(h.appDb, schoolId)
   await loadMessagingFixture(h.db.pool, schoolId)
   await loadCircularsFixture(h.db.pool, schoolId)
