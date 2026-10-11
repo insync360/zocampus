@@ -74,6 +74,8 @@ export const schools = pgTable('schools', {
     sql`CASE WHEN NOT is_training AND lifecycle_state IN ('live', 'suspended') THEN payment_mode ELSE 'test' END`,
   ),
   billingStartsOn: date('billing_starts_on'),
+  // Prompt 32 (0030): where the school's invoices and reminders are sent. The platform's to set.
+  billingEmail: text('billing_email'),
   handoverSignedAt: timestamptz('handover_signed_at'),
   handoverSignedBy: uuid('handover_signed_by'),
   ...audit,

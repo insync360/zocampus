@@ -44,6 +44,9 @@ export const JOB_SCHEDULES = {
   gatewayReconcile: { name: 'gateway-reconcile', cron: '15 1 * * *' },
   // Daily at 23:55 IST: each school's usage for the day, for the platform console (Prompt 31, src/platform/usage.ts).
   usageDaily: { name: 'usage-daily', cron: '55 23 * * *' },
+  // Daily at 06:30 IST: invoice drafts for the closed months still to be invoiced, for the owner's review (Prompt 32,
+  // src/platform/billing-drafts.ts). It only prepares drafts: issuing is the owner's action.
+  billingDrafts: { name: 'billing-drafts', cron: '30 6 * * *' },
 } as const satisfies Record<string, JobSchedule>
 
 export interface JobDeps {
@@ -57,6 +60,8 @@ export interface JobDeps {
   gatewayReconcile?: () => Promise<Record<string, number>>
   /** Records every school's usage for the day, as the platform (src/platform/usage.ts). */
   usageDaily?: () => Promise<Record<string, number>>
+  /** Prepares invoice drafts for closed months, as the platform (src/platform/billing-drafts.ts). */
+  billingDrafts?: () => Promise<Record<string, number>>
 }
 
 /** The recurring jobs this build runs. */
@@ -67,12 +72,14 @@ export function recurringJobs({
   lateFees,
   gatewayReconcile,
   usageDaily,
+  billingDrafts,
 }: JobDeps): RecurringJob[] {
   return [
     ...(authCleanup ? [{ ...JOB_SCHEDULES.authCleanup, run: async () => authCleanup(clock.now()) }] : []),
     ...(lateFees ? [{ ...JOB_SCHEDULES.lateFees, run: lateFees }] : []),
     ...(gatewayReconcile ? [{ ...JOB_SCHEDULES.gatewayReconcile, run: gatewayReconcile }] : []),
     ...(usageDaily ? [{ ...JOB_SCHEDULES.usageDaily, run: usageDaily }] : []),
+    ...(billingDrafts ? [{ ...JOB_SCHEDULES.billingDrafts, run: billingDrafts }] : []),
     {
       ...JOB_SCHEDULES.idempotencyCleanup,
       run: async () => ({ deleted: await stores.idempotency.deleteExpired(clock.now()) }),

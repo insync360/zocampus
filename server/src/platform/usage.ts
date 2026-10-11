@@ -14,6 +14,7 @@
 // For Prompt 32 (invoices): bill a month from usageReport(tx, month, now) once report.status is 'closed'. Each row's
 // subscriptionPaise and its channels' billedPaise are then frozen (the triggers in 0028 refuse every later write).
 import { sql } from 'drizzle-orm'
+import { recognisedInMonth } from '@shared/billing'
 import { isLifecycleState, type LifecycleState } from '@shared/lifecycle'
 import {
   buildUsageMonth,
@@ -349,6 +350,58 @@ async function costLines(tx: PlatformTx, month: string, closed: boolean): Promis
   })
 }
 
+type InvoicedRevenue = NonNullable<UsageSchoolInput['invoiced']>
+
+/**
+ * Prompt 32: what issued invoices charged each school for the month, before GST and net of credit notes. A
+ * subscription line counts for the days of its cover that fall in the month (an annual line is spread over its
+ * term); the messaging lines are those of the month's own invoices. Schools with no invoice touching the month are
+ * absent.
+ */
+async function invoicedRevenue(tx: PlatformTx, month: string): Promise<Map<string, InvoicedRevenue>> {
+  const first = monthFirstDay(month)
+  const last = monthLastDay(month)
+  const { rows } = await tx.execute<{
+    school_id: string
+    invoice_no: string
+    own_month: boolean
+    kind: string
+    cover_from: string | null
+    cover_to: string | null
+    net: string | number
+  }>(sql`
+    SELECT i.school_id, i.invoice_no, (i.period_month = ${first}::date) AS own_month, l.kind,
+           l.cover_from::text AS cover_from, l.cover_to::text AS cover_to,
+           l.taxable_paise - coalesce((SELECT sum(cl.taxable_paise) FROM billing_credit_note_lines cl
+                                        WHERE cl.invoice_line_id = l.id), 0) AS net
+      FROM billing_invoice_lines l JOIN billing_invoices i ON i.id = l.invoice_id
+     WHERE i.period_month = ${first}::date
+        OR (l.kind = 'subscription' AND l.cover_from <= ${last}::date AND l.cover_to >= ${first}::date)
+     ORDER BY i.financial_year, i.seq, l.line_no`)
+  const out = new Map<string, InvoicedRevenue>()
+  for (const r of rows) {
+    const entry = out.get(r.school_id) ?? { subscriptionPaise: null, messagingPaise: null, invoiceNos: [] }
+    out.set(r.school_id, entry)
+    // The month's own invoice settles both parts, even one with no line of a kind (nothing was charged for it).
+    if (r.own_month) {
+      entry.subscriptionPaise ??= 0
+      entry.messagingPaise ??= 0
+    }
+    if (r.kind === 'subscription' && r.cover_from && r.cover_to) {
+      if (r.cover_from > last || r.cover_to < first) continue
+      entry.subscriptionPaise =
+        (entry.subscriptionPaise ?? 0) +
+        recognisedInMonth({ netTaxablePaise: Number(r.net), coverFrom: r.cover_from, coverTo: r.cover_to }, month)
+    } else if (r.kind === 'messaging' && r.own_month) {
+      entry.messagingPaise = (entry.messagingPaise ?? 0) + Number(r.net)
+    } else {
+      continue
+    }
+    if (!entry.invoiceNos.includes(r.invoice_no)) entry.invoiceNos.push(r.invoice_no)
+  }
+  return out
+}
+
 /**
  * The month's schools, as buildUsageMonth takes them: every school with recorded usage, and, while the month is open,
  * any with message_log rows not recorded yet. A closed month lists only what it was closed with, so a late
@@ -405,7 +458,9 @@ async function schoolInputs(tx: PlatformTx, month: string, closed: boolean) {
       LEFT JOIN l ON l.school_id = s.id
      WHERE u.school_id IS NOT NULL OR (NOT ${closed}::boolean AND l.school_id IS NOT NULL)
      ORDER BY s.name, s.id`)
+  const invoiced = await invoicedRevenue(tx, month)
   const inputs = rows.map((r): UsageSchoolInput => ({
+    invoiced: invoiced.get(r.id) ?? null,
     schoolId: r.id,
     name: r.name,
     subdomain: r.subdomain,

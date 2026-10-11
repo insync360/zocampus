@@ -6,6 +6,7 @@ import {
   formatBytes,
   formatPaise,
   MARGIN_BAND_LABEL,
+  REVENUE_SOURCE_LABEL,
   USAGE_CHANNEL_LABEL,
   USAGE_CHANNELS,
   type UsageSchoolDetail,
@@ -51,6 +52,7 @@ export function UsageSchoolPanel({ row, month, onClose }: { row: UsageSchoolRow;
             [
               ['Billing', BILLING_STATUS_LABEL[row.billing]],
               ['Revenue', formatPaise(row.revenuePaise)],
+              ['Revenue is', `${REVENUE_SOURCE_LABEL[row.revenueSource]}${row.invoiceNos.length ? ` (${row.invoiceNos.join(', ')})` : ''}${row.revenueSource !== 'estimate' && row.revenueSource !== 'none' ? `; the estimate was ${formatPaise(row.estimatedRevenuePaise)}` : ''}`],
               ['Subscription', formatPaise(row.subscriptionPaise)],
               ['Billed messaging', `${formatPaise(row.messagingBilledPaise)}${row.billing !== 'billed' && row.messagingBilledPaise > 0 ? ' (not invoiced)' : ''}`],
               ['Messaging cost', formatPaise(row.messagingCostPaise)],
