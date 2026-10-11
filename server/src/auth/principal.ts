@@ -51,7 +51,7 @@ export async function principalOf(c: Context<AppEnv>): Promise<Principal> {
                 academicYears,
                 and(eq(academicYears.schoolId, sections.schoolId), eq(academicYears.id, sections.academicYearId)),
               )
-              .where(and(eq(sections.classTeacherId, staffId), eq(academicYears.isCurrent, true)))
+              .where(and(eq(sections.classTeacherId, staffId), sql`${academicYears.id} = (SELECT app_year_id())`))
           ).map((r) => r.id)
         : []
     const childIds =

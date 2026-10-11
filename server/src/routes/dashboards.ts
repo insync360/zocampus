@@ -38,6 +38,7 @@ import { planReportExport, type Transaction } from '../dashboards/exports'
 import { computeSchoolFacts, scopedStudentFigures, type SchoolFacts } from '../dashboards/facts'
 import { schoolDay } from '../learning/common'
 import { belowThresholdReport, dataGapsReport } from '../dashboards/reports'
+import { viewYearLabel } from '../db/view-year'
 import { withSchool } from '../db/school-scope'
 import { authorizeList, hideFields, permission, withSchoolFor } from '../http/permission'
 import type { AppEnv } from '../http/types'
@@ -80,7 +81,10 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
   const factsOf = (c: Context<AppEnv>): Promise<SchoolFacts> => {
     const { db, clock } = c.var.deps
     const schoolId = signedIn(c).schoolId
-    return cache.get(schoolId, clock, () => withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock)))
+    const compute = () => withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock))
+    // The kept figures are the current year's: someone looking at another year (Prompt 34) gets that year's, worked
+    // out for them and never kept.
+    return viewYearLabel() ? compute() : cache.get(schoolId, clock, compute)
   }
 
   r.get('/dashboard/school', permission('dashboard.view', SCHOOL_ONLY), async (c) => {

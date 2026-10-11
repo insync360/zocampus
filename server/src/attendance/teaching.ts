@@ -21,7 +21,7 @@ export async function takesPeriod(
      WHERE section_id = ${sectionId} AND on_date = ${date}::date AND period = ${period} AND substitute_id = ${staffId}
     UNION ALL
     SELECT 'lesson' AS how FROM timetable_slots t
-      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE t.section_id = ${sectionId} AND t.teacher_id = ${staffId} AND t.period = ${period}
        AND t.day = extract(isodow FROM ${date}::date)
        AND NOT EXISTS (
@@ -43,7 +43,7 @@ export async function isDemoSchool({ tx, schoolId }: SchoolScope): Promise<boole
 export async function taughtSectionIds({ tx }: SchoolScope, staffId: string): Promise<string[]> {
   const { rows } = await tx.execute<{ section_id: string }>(sql`
     SELECT DISTINCT t.section_id FROM timetable_slots t
-      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE t.teacher_id = ${staffId}`)
   return rows.map((r) => r.section_id)
 }

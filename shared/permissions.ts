@@ -155,6 +155,18 @@ export const FIXED_ACTIONS = {
   'payroll.lock': ['admin', 'accountant'],
   'payroll.export': ['admin', 'accountant'],
   'payroll.payslips.own': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  // The student lifecycle and the year rollover (Prompt 34, CORE-5, CORE-6). The office (the admin) withdraws and
+  // reinstates students and issues transfer certificates from the school's gapless series; the principal and the
+  // front office read a certificate. The rollover is the admin's: making the next year ready, deciding who is detained
+  // or leaves, and the commit itself (which the database checks again against the transaction's actor); the principal
+  // reads the plan. Each also needs the school's Students level below, so switching Students off for the admin
+  // switches these off too.
+  'students.lifecycle.manage': ['admin'],
+  'students.certificates.view': ['admin', 'principal', 'front_office'],
+  'students.certificates.issue': ['admin'],
+  'rollover.view': ['admin', 'principal'],
+  'rollover.manage': ['admin'],
+  'rollover.commit': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -202,6 +214,12 @@ const FIXED_ACTION_NEEDS: Partial<Record<FixedAction, ModuleAction | Partial<Rec
   'payroll.manage': 'hr.edit',
   'payroll.lock': 'hr.edit',
   'payroll.export': 'hr.edit',
+  'students.lifecycle.manage': 'students.edit',
+  'students.certificates.view': 'students.view',
+  'students.certificates.issue': 'students.edit',
+  'rollover.view': 'students.view',
+  'rollover.manage': 'students.edit',
+  'rollover.commit': 'students.edit',
 }
 
 export type ModuleAction = `${ModuleName}.${PermissionLevel}`

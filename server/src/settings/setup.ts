@@ -217,6 +217,15 @@ export async function updateSchoolProfile(
     if (!before.academicYears.includes(update.academicYear)) {
       throw invalid('academicYear', 'Choose one of the school’s academic years.')
     }
+    // Never back to a year that was rolled over, and never past a year whose students are still in class: that move
+    // is the year rollover's (Prompt 34; the database refuses both too, migration 0033).
+    const [target] = await tx
+      .select({ archivedAt: academicYears.archivedAt })
+      .from(academicYears)
+      .where(eq(academicYears.label, update.academicYear))
+    if (target?.archivedAt) {
+      throw new AppError('conflict', `${update.academicYear} is archived. An archived year can't be the current year.`)
+    }
     // One current year at a time (a partial unique index): clear, then set.
     await tx.update(academicYears).set({ isCurrent: false }).where(eq(academicYears.isCurrent, true))
     await tx.update(academicYears).set({ isCurrent: true }).where(eq(academicYears.label, update.academicYear))

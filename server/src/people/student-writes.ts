@@ -1,6 +1,9 @@
 // Writes to students, guardians and enrolments (Prompt 9). Each runs inside the route's withSchoolFor transaction,
 // with its audit entry, so the change and the entry commit or roll back together. Phones arrive already in E.164
 // (the routes' zod schemas convert them).
+//
+// Since Prompt 34 an admission, a change of section and a change of status each write their dated event in the
+// student's lifecycle history (src/lifecycle), and a change of status goes through the lifecycle's own transitions.
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { nextInSeries, type GuardianRelation, type StudentGender, type StudentStatus } from '@shared/people'
 import { enrolments, guardians, studentGuardians, students } from '../db/core-schema'
@@ -10,6 +13,8 @@ import type { Clock } from '../lib/clock'
 import { uuidv7 } from '../lib/uuid'
 import { currentYear, lockSeries, mapConstraintErrors } from './common'
 import { sectionThisYear } from './students'
+import { recordEvent, type LifecycleActor } from '../lifecycle/events'
+import { changeStatus } from '../lifecycle/transitions'
 
 const DUPLICATE = {
   admission_no: 'A student with that admission number is already on file.',
@@ -66,7 +71,12 @@ async function nextRollNo(scope: SchoolScope, academicYearId: string, sectionId:
 }
 
 /** Creates the student, their guardians and links, and an active enrolment. Returns the new id. */
-export async function createStudent(scope: SchoolScope, clock: Clock, input: NewStudentInput): Promise<string> {
+export async function createStudent(
+  scope: SchoolScope,
+  clock: Clock,
+  input: NewStudentInput,
+  actor: LifecycleActor,
+): Promise<string> {
   const section = await sectionThisYear(scope, input.sectionId)
   if (!section) throw new AppError('bad_request', 'Choose a section of this academic year.')
   const year = (await currentYear(scope))!
@@ -76,6 +86,7 @@ export async function createStudent(scope: SchoolScope, clock: Clock, input: New
   const today = clock.todayIST()
   const startsOn = today < year.startsOn ? year.startsOn : today
   const id = uuidv7(clock.now().getTime())
+  const enrolmentId = uuidv7(clock.now().getTime())
   const { schoolId, tx } = scope
   await mapConstraintErrors(async () => {
     await tx.insert(students).values({
@@ -109,7 +120,7 @@ export async function createStudent(scope: SchoolScope, clock: Clock, input: New
       })),
     )
     await tx.insert(enrolments).values({
-      id: uuidv7(clock.now().getTime()),
+      id: enrolmentId,
       schoolId,
       studentId: id,
       academicYearId: section.academicYearId,
@@ -119,6 +130,20 @@ export async function createStudent(scope: SchoolScope, clock: Clock, input: New
       startsOn,
     })
   }, DUPLICATE)
+  await recordEvent(
+    scope,
+    clock,
+    {
+      studentId: id,
+      kind: 'admitted',
+      effectiveOn: startsOn,
+      fromStatus: null,
+      toStatus: 'active',
+      yearId: section.academicYearId,
+      toEnrolmentId: enrolmentId,
+    },
+    actor,
+  )
   return id
 }
 
@@ -148,12 +173,19 @@ export async function studentSnapshot(scope: SchoolScope, id: string): Promise<R
 }
 
 /**
- * Applies the changes. A student who stops being active has this year's enrolment closed; becoming active again, or a
- * roll number, needs an active enrolment this year (409 otherwise: PUT /students/:id/enrolment places them).
+ * Applies the changes. A change of status is a lifecycle transition (src/lifecycle/transitions.ts): a student who
+ * stops being active has their places in class closed and the event recorded; becoming active again, or a roll number,
+ * needs an active enrolment this year (409 otherwise: PUT /students/:id/enrolment places them).
  */
-export async function updateStudent(scope: SchoolScope, clock: Clock, id: string, changes: StudentChanges) {
+export async function updateStudent(
+  scope: SchoolScope,
+  clock: Clock,
+  id: string,
+  changes: StudentChanges,
+  actor: LifecycleActor,
+) {
   const { tx } = scope
-  const { rollNo, ...fields } = changes
+  const { rollNo, status, ...fields } = changes
   const year = await currentYear(scope)
   const active = and(
     eq(enrolments.studentId, id),
@@ -161,7 +193,7 @@ export async function updateStudent(scope: SchoolScope, clock: Clock, id: string
     eq(enrolments.status, 'active'),
   )
   // An active student always has a section this year, and a roll number needs one: place them first.
-  if (fields.status === 'active' || rollNo !== undefined) {
+  if (rollNo !== undefined) {
     const [placed] = year ? await tx.select({ id: enrolments.id }).from(enrolments).where(active) : []
     if (!placed) {
       throw new AppError(
@@ -174,16 +206,8 @@ export async function updateStudent(scope: SchoolScope, clock: Clock, id: string
     if (Object.keys(fields).length) await tx.update(students).set(fields).where(eq(students.id, id))
     if (!year) return
     if (rollNo !== undefined) await tx.update(enrolments).set({ rollNo }).where(active)
-    if (fields.status && fields.status !== 'active') {
-      await tx
-        .update(enrolments)
-        .set({
-          status: fields.status === 'graduated' ? 'completed' : 'withdrawn',
-          endsOn: endDate(clock, year.startsOn),
-        })
-        .where(active)
-    }
   }, DUPLICATE)
+  if (status !== undefined) await changeStatus(scope, clock, id, status, actor)
 }
 
 /** Today, but never before the enrolment's year began (ends_on >= starts_on). */
@@ -198,6 +222,7 @@ export async function changeEnrolment(
   clock: Clock,
   studentId: string,
   input: { sectionId: string; rollNo?: number },
+  actor: LifecycleActor,
 ): Promise<{
   before: { sectionId: string | null; rollNo: number | null }
   after: { sectionId: string; rollNo: number }
@@ -224,6 +249,7 @@ export async function changeEnrolment(
   }
   const today = endDate(clock, year.startsOn)
   const rollNo = input.rollNo ?? (await nextRollNo(scope, year.id, section.id))
+  const newId = uuidv7(clock.now().getTime())
   await mapConstraintErrors(async () => {
     if (old) {
       // Closed today; a same-day correction keeps the row's own start (ends_on >= starts_on).
@@ -231,7 +257,7 @@ export async function changeEnrolment(
       await tx.update(enrolments).set({ status: 'transferred', endsOn }).where(eq(enrolments.id, old.id))
     }
     await tx.insert(enrolments).values({
-      id: uuidv7(clock.now().getTime()),
+      id: newId,
       schoolId,
       studentId,
       academicYearId: year.id,
@@ -241,6 +267,25 @@ export async function changeEnrolment(
       startsOn: today,
     })
   }, DUPLICATE)
+  // Only a student who is at the school has a history to add to (placing someone who left is a reinstatement's job).
+  const [student] = await tx.select({ status: students.status }).from(students).where(eq(students.id, studentId))
+  if (student?.status === 'active') {
+    await recordEvent(
+      scope,
+      clock,
+      {
+        studentId,
+        kind: 'section_changed',
+        effectiveOn: today,
+        fromStatus: 'active',
+        toStatus: 'active',
+        yearId: year.id,
+        fromEnrolmentId: old?.id ?? null,
+        toEnrolmentId: newId,
+      },
+      actor,
+    )
+  }
   return { before, after: { sectionId: section.id, rollNo } }
 }
 

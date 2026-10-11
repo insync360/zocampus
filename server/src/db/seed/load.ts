@@ -72,6 +72,13 @@ import {
 } from '../payroll-schema'
 import { leaveBalanceEntries, leaveTypes, staffClaims, staffLeaveDays, staffLeaveRequests } from '../hr-schema'
 import {
+  rolloverDecisions,
+  rolloverFeeCarries,
+  rolloverRuns,
+  studentCertificates,
+  studentLifecycleEvents,
+} from '../lifecycle-schema'
+import {
   examPapers,
   exams,
   markModerations,
@@ -169,6 +176,16 @@ export async function loadSchool(
 
   const loaded = await withSchool(app, schoolId, async ({ tx }) => {
     const deleted = reset ? await deleteSchoolRows(tx, schoolId) : undefined
+    // A school that was rolled over (Prompt 34) is no longer the school this file describes: its seeded year is
+    // archived and read-only, so a plain re-seed can't put its rows back. Only a reset restores the seeded year.
+    const { rows: archived } = await tx.execute<{ label: string }>(
+      sql`SELECT label FROM academic_years WHERE archived_at IS NOT NULL ORDER BY starts_on DESC LIMIT 1`,
+    )
+    if (archived[0]) {
+      throw new Error(
+        `${data.school.name} has been rolled over (${archived[0].label} is archived): seed it with --reset to restore the seeded year`,
+      )
+    }
     const current = data.academicYears.find((y) => y.current) ?? data.academicYears[0]!
     const currentYearId = id('year', current.label)
     const sectionId = (key: string) => id('section', `${current.label}:${key}`)
@@ -1135,7 +1152,17 @@ const PAYROLL_TABLES = [
 /** The exam tables deleted under app.exam_purge (migration 0026), children first. */
 const EXAM_TABLES = [reportCards, reportCardNotes, markModerations, examMarks, examPapers, exams] as const
 
+/**
+ * The student lifecycle's and the rollover's records (Prompt 34, migration 0033), children first: a carried balance
+ * names its ledger entry and accounts, a certificate its event, an event its enrolments and its rollover. Deleted, like
+ * every row of an archived year, under app.year_purge (deleteSchoolRows sets it for the whole reset).
+ */
+const LIFECYCLE_TABLES = [rolloverFeeCarries, studentCertificates, studentLifecycleEvents, rolloverDecisions] as const
+
 const RESET_ORDER = [
+  // Prompt 34 first of all: the carried balances name the ledger entries and accounts deleted next, and the
+  // lifecycle's history names the students and enrolments.
+  ...LIFECYCLE_TABLES,
   // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
   // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
   // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it
@@ -1259,6 +1286,8 @@ const RESET_ORDER = [
   t.bellPeriods,
   t.subjects,
   t.classes,
+  // A rollover names the two years it went between (Prompt 34).
+  rolloverRuns,
   t.academicYears,
 ] as const
 
@@ -1270,6 +1299,10 @@ export function resetSchool(app: Database, schoolId: string): Promise<Record<str
 
 async function deleteSchoolRows(tx: SchoolTx, schoolId: string): Promise<Record<string, number>> {
   const deleted: Record<string, number> = {}
+  // A school that was rolled over has an archived year, whose rows are read-only, and the lifecycle's history and
+  // certificates are permanent records (migration 0033): this transaction may delete this school's only while the
+  // purge is asked for, and only if its records aren't real (the demo school, a training sandbox, a draft school).
+  await tx.execute(sql`SELECT set_config('app.year_purge', ${schoolId}, true)`)
   for (const table of RESET_ORDER) {
     // The fee ledger is append-only; its trigger lets this transaction delete this school's rows only while the
     // purge is asked for, and only if the school's fee data isn't real money (demo, training, draft). Any other school
@@ -1288,6 +1321,7 @@ async function deleteSchoolRows(tx: SchoolTx, schoolId: string): Promise<Record<
       await tx.execute(sql`SELECT set_config('app.exam_purge', '', true)`)
     deleted[tableName(table)] = result.rowCount ?? 0
   }
+  await tx.execute(sql`SELECT set_config('app.year_purge', '', true)`)
   return deleted
 }
 

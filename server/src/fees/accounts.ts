@@ -248,6 +248,22 @@ export async function lockAccounts({ tx, schoolId }: SchoolScope, accountIds: re
       FROM unnest(${sql.param(ids)}::uuid[]) AS a(id) ORDER BY a.id`)
 }
 
+/**
+ * The account money for `accountId` goes to now (Prompt 34): the account itself, or, once its year has been rolled
+ * over and archived (its ledger closed, its balance carried forward), the same student's account in the current year.
+ * An archived account whose student has none this year stays as it is (the ledger then refuses the entry).
+ */
+export async function liveAccountId({ tx }: SchoolScope, accountId: string): Promise<string> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    SELECT n.id
+      FROM fee_accounts o
+      JOIN academic_years oy ON oy.school_id = o.school_id AND oy.id = o.academic_year_id AND oy.archived_at IS NOT NULL
+      JOIN academic_years ny ON ny.school_id = o.school_id AND ny.is_current
+      JOIN fee_accounts n ON n.school_id = o.school_id AND n.student_id = o.student_id AND n.academic_year_id = ny.id
+     WHERE o.id = ${accountId}`)
+  return rows[0]?.id ?? accountId
+}
+
 /** Charges, concessions and every other entry of an account, oldest first, as the money rules read them. */
 export async function accountLedger({ tx }: SchoolScope, accountId: string) {
   return (

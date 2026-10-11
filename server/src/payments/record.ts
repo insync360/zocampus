@@ -36,7 +36,7 @@ import {
 } from '../db/payments-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { closingOn, lockCounterDay, postPayment } from '../fees/counter'
-import { lockAccounts } from '../fees/accounts'
+import { liveAccountId, lockAccounts } from '../fees/accounts'
 import type { FeeActor } from '../fees/setup'
 import { istDateOf } from '../lib/clock'
 import { uuidv7 } from '../lib/uuid'
@@ -213,8 +213,12 @@ export async function recordCaptured(
   const { tx, schoolId } = scope
   const { now, source } = opts
   if (payment.status !== 'captured' || !payment.orderId) return { outcome: 'ignored' }
-  const order = await orderOfProviderId(scope, account.id, payment.orderId)
-  if (!order) return { outcome: 'ignored' }
+  const found = await orderOfProviderId(scope, account.id, payment.orderId)
+  if (!found) return { outcome: 'ignored' }
+  // Prompt 34: an order made before the year rollover names an account of the archived year, whose ledger is closed
+  // and whose balance was carried forward. The money goes where the balance now is: the same student's account this
+  // year. (The order row itself is not changed.)
+  const order = { ...found, accountId: await liveAccountId(scope, found.accountId) }
 
   // The counter's lock order: the day, then the account.
   const day = await bookingDay(scope, now)

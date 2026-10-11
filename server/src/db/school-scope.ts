@@ -12,6 +12,7 @@ import type { Pool } from 'pg'
 import { createDatabase, type Database, type Transaction } from './pool'
 import type { SchoolRole } from '@shared/auth'
 import { isUuid } from '../lib/uuid'
+import { viewYearLabel } from './view-year'
 
 declare const schoolTxBrand: unique symbol
 declare const platformTxBrand: unique symbol
@@ -67,10 +68,12 @@ export function withSchool<T>(
     return Promise.reject(new SchoolScopeError('withSchool needs the actor as a user id (a UUID)'))
   }
   return db.transaction(async (tx) => {
-    // Always all three, transaction-locally: an actor never carries over from an earlier transaction.
+    // Always all four, transaction-locally: an actor, or another year than the current one (the request's
+    // X-Academic-Year; src/db/view-year.ts), never carries over from an earlier transaction.
     await tx.execute(
       sql`SELECT set_config('app.school_id', ${schoolId}, true), set_config('app.actor_id', ${actor?.userId ?? ''}, true),
-                 set_config('app.actor_role', ${actor?.role ?? ''}, true)`,
+                 set_config('app.actor_role', ${actor?.role ?? ''}, true),
+                 set_config('app.view_year', ${viewYearLabel()}, true)`,
     )
     return fn({ schoolId, tx: tx as SchoolTx })
   })

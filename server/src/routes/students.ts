@@ -19,6 +19,8 @@ import type { ApiStudent } from '@shared/people'
 import { audit, auditContextOf } from '../audit/audit'
 import { principalOf } from '../auth/principal'
 import { signedIn } from '../auth/middleware'
+import { findUserById } from '../auth/users'
+import { lifecycleActor, type LifecycleActor } from '../lifecycle/events'
 import { withSchool, type SchoolScope } from '../db/school-scope'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { authorize, authorizeList, hideFields, permission, withSchoolFor, type ListScope } from '../http/permission'
@@ -60,6 +62,13 @@ export async function checkStudent(
   const principal = await authorize(c, action, { studentId: id, sectionId: ref?.sectionId ?? null })
   if (!ref) throw new AppError('not_found', 'No such student.')
   return principal
+}
+
+/** The person writing, as the lifecycle's history names them (their account's name read before the transaction opens). */
+export async function lifecycleActorFor(c: Context<AppEnv>): Promise<(scope: SchoolScope) => Promise<LifecycleActor>> {
+  const ctx = auditContextOf(c)
+  const accountName = (await findUserById(c.var.deps.db, ctx.actorId))?.name ?? null
+  return (scope) => lifecycleActor(scope, ctx.actorId, accountName)
 }
 
 /** A read in the session's school (no write, so no scope-commit check needed beyond the gate's). */
@@ -118,9 +127,10 @@ export function studentRoutes() {
   r.post('/students', permission('students.edit'), idempotent(), validate('json', newStudentBody), async (c) => {
     const input = c.req.valid('json')
     const { clock } = c.var.deps
+    const actorOf = await lifecycleActorFor(c)
     const body = await withSchoolFor(c, async (scope) => {
       const principal = await authorize(c, 'students.edit', { sectionId: input.sectionId })
-      const id = await createStudent(scope, clock, input)
+      const id = await createStudent(scope, clock, input, await actorOf(scope))
       const student = await loadStudent(scope, id)
       await audit(scope, auditContextOf(c), 'student.create', { type: 'student', id }, null, {
         admissionNo: student.admissionNo,
@@ -151,10 +161,11 @@ export function studentRoutes() {
       const { id } = c.req.valid('param')
       const changes = c.req.valid('json')
       const { clock } = c.var.deps
+      const actorOf = await lifecycleActorFor(c)
       const body = await withSchoolFor(c, async (scope) => {
         const principal = await checkStudent(c, scope, 'students.edit', id)
         const before = await studentSnapshot(scope, id)
-        await updateStudent(scope, clock, id, changes)
+        await updateStudent(scope, clock, id, changes, await actorOf(scope))
         const after = await studentSnapshot(scope, id)
         await audit(scope, auditContextOf(c), 'student.update', { type: 'student', id }, before, after)
         const shown = show(principal, await loadStudent(scope, id))
@@ -175,11 +186,12 @@ export function studentRoutes() {
       const { id } = c.req.valid('param')
       const input = c.req.valid('json')
       const { clock } = c.var.deps
+      const actorOf = await lifecycleActorFor(c)
       const body = await withSchoolFor(c, async (scope) => {
         const principal = await checkStudent(c, scope, 'students.edit', id)
         // The new section must be in scope too.
         await authorize(c, 'students.edit', { studentId: id, sectionId: input.sectionId })
-        const change = await changeEnrolment(scope, clock, id, input)
+        const change = await changeEnrolment(scope, clock, id, input, await actorOf(scope))
         await audit(
           scope,
           auditContextOf(c),
