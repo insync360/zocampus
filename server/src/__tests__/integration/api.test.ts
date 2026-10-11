@@ -351,6 +351,7 @@ describe('jobs', () => {
       ['gateway-reconcile', '15 1 * * *', 'Asia/Kolkata'],
       ['idempotency-cleanup', '0 * * * *', 'Asia/Kolkata'],
       ['late-fees', '30 0 * * *', 'Asia/Kolkata'],
+      ['privacy-retention', '30 2 * * *', 'Asia/Kolkata'],
       ['rate-limit-cleanup', '30 * * * *', 'Asia/Kolkata'],
       ['usage-daily', '55 23 * * *', 'Asia/Kolkata'],
     ])

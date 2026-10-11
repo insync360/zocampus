@@ -32,6 +32,8 @@ import { pushHomework, pushNudges } from './learning/notify'
 import { pushResults } from './exams/publish'
 import { runUsageJob } from './platform/usage'
 import { runBillingDraftsJob } from './platform/billing-drafts'
+import { runExport } from './privacy/exports'
+import { runRetentionJob } from './privacy/retention'
 
 export interface RuntimeOptions {
   config: Config
@@ -141,9 +143,16 @@ export function createRuntime({
       usageDaily: () => runUsageJob({ platformDb, clock, log }),
       // Invoice drafts (Prompt 32): daily, for the closed months still to be invoiced. Drafts only: an owner issues.
       billingDrafts: () => runBillingDraftsJob({ platformDb, clock, log }),
+      // Retention (Prompt 35): nightly, every school that takes writes. Only what a school set a period for.
+      privacyRetention: () => runRetentionJob({ db, files, clock, log }),
     }),
     // Data imports (Prompt 10): a large file's inspect, dry run or commit (src/imports/steps.ts).
     workers: [
+      // Data exports (Prompt 35): a family's, a student's or the whole school's zip files.
+      {
+        queue: 'privacy-export',
+        handle: async ({ schoolId, exportId }) => runExport({ db, files, clock, log }, schoolId, exportId as string),
+      },
       {
         queue: 'import-batch',
         handle: async ({ schoolId, batchId }) => {

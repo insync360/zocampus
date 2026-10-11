@@ -16,6 +16,7 @@ import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { loadFeesFixture } from './leak/fees-fixture'
 import { loadHrFixture } from './leak/hr-fixture'
 import { loadPayrollFixture } from './leak/payroll-fixture'
+import { loadPrivacyFixture } from './leak/privacy-fixture'
 
 const TEST_RECIPIENT_KEY = messagingKeys('test-recipient-key-at-least-32-bytes-long').recipient
 
@@ -287,6 +288,9 @@ describe('resetting a sandbox', () => {
     // Payroll (Prompt 29): a structure, a bank account, a loan, an adjustment and a LOCKED run with its payslip. A
     // locked run is a permanent record; a sandbox's goes under its one documented bypass (app.payroll_purge).
     await loadPayrollFixture(h.db.pool, SANDBOX_ID)
+    // Privacy (Prompt 35): a consent answer, an export and a request name the students and guardians the reset
+    // deletes; the school's privacy settings and retention periods stay.
+    await loadPrivacyFixture(h.db.pool, SANDBOX_ID)
     await h.db.pool.query(
       `UPDATE payroll_runs SET status = 'calculated', as_of = '2026-10-31', calc_digest = repeat('a', 64), headcount = 1,
               working_weekdays = '{1,2,3,4,5,6}',
@@ -324,6 +328,10 @@ describe('resetting a sandbox', () => {
       staff_salary_structures: 1,
       staff_bank_accounts: 1,
     })
+    expect(r.body.deleted).toMatchObject({ data_requests: 1, privacy_exports: 1, retention_runs: 1 })
+    expect(r.body.deleted.consent_events).toBeGreaterThan(0)
+    expect((await one('SELECT count(*)::int AS n FROM retention_rules WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(1)
+    expect((await one('SELECT count(*)::int AS n FROM privacy_settings WHERE school_id = $1', [SANDBOX_ID]))[0].n).toBe(1)
     // The salary templates stay with the structure, like the leave types.
     expect(
       (await one('SELECT count(*)::int AS n FROM salary_template_versions WHERE school_id = $1', [SANDBOX_ID]))[0].n,
@@ -478,6 +486,10 @@ describe('resetting a sandbox', () => {
       'staff_invites',
       'staff_documents',
       'staff',
+      'data_requests', // privacy (0034): they name the students and guardians deleted
+      'privacy_exports',
+      'consent_events',
+      'retention_runs',
     ]
     const KEPT = [
       'academic_years', // the structure the sandbox trains on
@@ -500,6 +512,8 @@ describe('resetting a sandbox', () => {
       'message_log',
       'messaging_spend_holds', // transient cap reservations that expire on their own (Prompt 21)
       'handover_checklist', // a sandbox never has one
+      'privacy_settings', // the grievance officer and the retention periods stay, like the other settings (Prompt 35)
+      'retention_rules',
     ]
     const tables = await schoolTables(h.db.pool, h.db.schema)
     expect(tables.filter((t) => !RESET.includes(t) && !KEPT.includes(t))).toEqual([])

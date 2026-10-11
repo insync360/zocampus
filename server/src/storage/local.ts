@@ -4,18 +4,22 @@
 // operation on one key, so it behaves like an S3 presigned URL: a tampered, expired or reused-for-another-method token
 // is refused. The signing key is random per process (a restart invalidates outstanding links, as expiry would).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Clock } from '../lib/clock'
 import {
   FileTooLargeError,
   isSafeKey,
+  isSafePrefix,
   safeFileName,
   type FileStore,
   type PresignedDownload,
   type PresignedUpload,
   type StoredFile,
+  type StoredObject,
 } from './files'
+
+const META = '.meta.json'
 
 /** What a signed token allows. */
 export interface LocalGrant {
@@ -161,6 +165,42 @@ export class LocalFileStore implements FileStore {
     } catch {
       return null
     }
+  }
+
+  async putFile(input: { key: string; path: string; sizeBytes: number; contentType: string }): Promise<void> {
+    const path = this.pathOf(input.key)
+    await mkdir(dirname(path), { recursive: true })
+    await copyFile(input.path, path)
+    await writeFile(`${path}${META}`, JSON.stringify({ contentType: input.contentType }))
+  }
+
+  async delete(key: string): Promise<boolean> {
+    const path = this.pathOf(key)
+    const there = (await this.head(key)) !== null
+    await rm(path, { force: true })
+    await rm(`${path}${META}`, { force: true })
+    return there
+  }
+
+  async *list(prefix: string): AsyncIterable<StoredObject> {
+    if (!isSafePrefix(prefix)) throw new Error('LocalFileStore: unsafe prefix')
+    const base = prefix.slice(0, -1)
+    const walk = async function* (dir: string, key: string): AsyncIterable<StoredObject> {
+      let entries
+      try {
+        entries = await readdir(dir, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        if (entry.isDirectory()) yield* walk(join(dir, entry.name), `${key}/${entry.name}`)
+        else if (entry.isFile() && !entry.name.endsWith(META)) {
+          const info = await stat(join(dir, entry.name)).catch(() => null)
+          if (info) yield { key: `${key}/${entry.name}`, sizeBytes: info.size }
+        }
+      }
+    }
+    yield* walk(this.pathOf(base), base)
   }
 
   async close(): Promise<void> {

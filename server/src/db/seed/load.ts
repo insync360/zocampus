@@ -58,6 +58,15 @@ import {
 import { loadExams } from './exams'
 import { loadHr } from './hr'
 import { loadPayroll } from './payroll'
+import { loadPrivacy } from './privacy'
+import {
+  consentEvents,
+  dataRequests,
+  privacyExports,
+  privacySettings,
+  retentionRules,
+  retentionRuns,
+} from '../privacy-schema'
 import type { AuthSecrets } from '../../auth/crypto'
 import {
   payrollAdjustments,
@@ -924,6 +933,9 @@ export async function loadSchool(
     // Payroll (Prompt 29): templates, structures, bank accounts, loans and the months paid before School OS.
     await loadPayroll({ tx, schoolId }, data, { id, secrets })
 
+    // Privacy (Prompt 35): the grievance officer and the seed guardians' consent answers, where missing.
+    await loadPrivacy({ tx, schoolId }, data, { id, yearStartsOn: current.startsOn })
+
     // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
     // replies and bookings), like the circulars above.
     {
@@ -1136,6 +1148,14 @@ const PAYROLL_TABLES = [
 const EXAM_TABLES = [reportCards, reportCardNotes, markModerations, examMarks, examPapers, exams] as const
 
 const RESET_ORDER = [
+  // Privacy (Prompt 35) first of all: requests name their export, and all three name students and guardians. The
+  // school's privacy settings and retention periods go too, so a reset puts the seed's back.
+  dataRequests,
+  privacyExports,
+  consentEvents,
+  retentionRuns,
+  retentionRules,
+  privacySettings,
   // Fees (Prompt 16): the ledger first (it refers to accounts, instalments, rules and import batches), deleted
   // wholesale under the ledger's one documented bypass (migration 0017: app.ledger_purge for this school, which must be
   // the demo school, a training sandbox or a draft school; deleteSchoolRows sets it just for this table), then what it

@@ -8,6 +8,8 @@
 //   3. completeUpload (with the upload id): the store must have the file at that key, with the size and type asked
 //      for; then the row points at it. Files of uploads never completed stay unreferenced in the bucket (a lifecycle
 //      rule on the bucket can expire them; infrastructure follow-up).
+import { PHOTOGRAPH_WITHHELD, isPhotographDocument } from '@shared/privacy'
+import { photographsAllowed } from '../privacy/consents'
 import { sql } from 'drizzle-orm'
 import type { ApiDocument, DocumentCompleteBody, DocumentUploadBody, DocumentUploadTicket } from '@shared/people'
 import type { SchoolScope } from '../db/school-scope'
@@ -173,6 +175,11 @@ export async function downloadLink(
 ): Promise<{ url: string; expiresAt: string }> {
   const row = await findDocument(scope, owner, ownerId, documentId)
   if (!row?.file_key) throw new AppError('not_found', 'That document has no file yet.')
+  // Prompt 35 (CMP-1): a photograph of a student is shown to nobody unless a guardian has agreed to photographs and
+  // none has said no. The document stays on file (the list still shows it); only the picture is withheld.
+  if (owner.keyPart === 'students' && isPhotographDocument(row.doc_type) && !(await photographsAllowed(scope, ownerId))) {
+    throw new AppError('forbidden', PHOTOGRAPH_WITHHELD)
+  }
   const link = await files.presignGet({
     key: row.file_key,
     fileName: row.file_name,

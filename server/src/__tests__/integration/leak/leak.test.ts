@@ -19,6 +19,7 @@ import { loadLearningFixture } from './learning-fixture'
 import { loadExamsFixture } from './exams-fixture'
 import { loadHrFixture } from './hr-fixture'
 import { loadPayrollFixture } from './payroll-fixture'
+import { loadPrivacyFixture } from './privacy-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
@@ -152,6 +153,13 @@ const KNOWN_SCHOOL_TABLES = [
   'payroll_runs',
   'payslips',
   'payslip_lines',
+  // Prompt 35: privacy.
+  'consent_events',
+  'privacy_settings',
+  'privacy_exports',
+  'data_requests',
+  'retention_rules',
+  'retention_runs',
 ]
 
 let db: TestDatabase
@@ -193,6 +201,8 @@ beforeAll(async () => {
   await loadHrFixture(db.pool, b.schoolId)
   await loadPayrollFixture(db.pool, a.schoolId)
   await loadPayrollFixture(db.pool, b.schoolId)
+  await loadPrivacyFixture(db.pool, a.schoolId)
+  await loadPrivacyFixture(db.pool, b.schoolId)
   ctx = { admin: db.pool, app: db.appPool, schema: db.schema, schoolA: a.schoolId, schoolB: b.schoolId }
 }, 60_000)
 
@@ -219,6 +229,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'usage_daily',
       'billing_invoice_drafts',
       'billing_invoices',
+      'school_offboardings',
     ])
   })
 

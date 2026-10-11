@@ -65,7 +65,16 @@ export function readAarambh(): SeedData {
   seedDataSchema.parse(raw)
   const data = raw
   // Live since the start of the 2026-27 academic year (the mock school's year).
-  return { ...data, school: { ...data.school, isDemo: true, goLiveOn: '2026-04-01' } }
+  return {
+    ...data,
+    school: { ...data.school, isDemo: true, goLiveOn: '2026-04-01' },
+    // Prompt 35: every seeded guardian has agreed to the optional uses, except the Sharma family (the demo's parent
+    // sign-in), who are asked at their first sign-in. The grievance officer is a made-up contact.
+    privacy: {
+      consent: { mode: 'granted', unanswered: ['gdn-suresh', 'gdn-kavita'] },
+      officer: { name: 'Meera Nair (Principal)', email: 'privacy@aarambh.edu.in' },
+    },
+  }
 }
 
 export class SeedRefusedError extends Error {
