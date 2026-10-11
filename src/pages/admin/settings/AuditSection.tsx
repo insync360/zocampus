@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ArrowRight, FileSpreadsheet } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
@@ -34,9 +35,11 @@ function useAuditLog(): Loaded & { retry: () => void } {
 export function AuditSection() {
   const loaded = useAuditLog()
   const log = loaded.status === 'ready' ? loaded.log : []
-  const [values, setValues] = useState<FilterValues>({})
+  // ?area= opens the log on one area (Settings → Support access links here with "Support access").
+  const [params] = useSearchParams()
+  const [values, setValues] = useState<FilterValues>(() => ({ area: params.get('area') ?? undefined }))
   const users = [...new Set(log.map((e) => e.user))].sort()
-  const areas = [...new Set(log.map((e) => e.area))].sort()
+  const areas = [...new Set([...log.map((e) => e.area), ...(typeof values.area === 'string' ? [values.area] : [])])].sort()
   const FILTERS: FilterDef[] = [
     { type: 'search', id: 'q', placeholder: 'Search action, item or person' },
     { type: 'select', id: 'user', label: 'User', options: users.map((u) => ({ value: u, label: u })) },

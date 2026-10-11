@@ -51,9 +51,13 @@ describe('demoPlatformOwnerAllowed: the demo platform owner is local only', () =
     const load = source.indexOf('await loadSchool(')
     expect(guard).toBeGreaterThan(0)
     expect(guard).toBeLessThan(load)
-    // One call site, inside `if (demoOwner && platformPassword)`.
-    expect(source.match(/seedPlatformUser\(/g)).toHaveLength(1)
-    expect(source.slice(source.indexOf('if (demoOwner && platformPassword)'))).toContain('seedPlatformUser(')
+    // Two call sites (the owner, and Prompt 33's local support user), both inside `if (demoOwner && platformPassword)`;
+    // the support user is behind the local-machine guard as well.
+    expect(source.match(/seedPlatformUser\(/g)).toHaveLength(2)
+    const guarded = source.slice(source.indexOf('if (demoOwner && platformPassword)'))
+    expect(guarded.match(/seedPlatformUser\(/g)).toHaveLength(2)
+    const support = guarded.indexOf("role: 'support'")
+    expect(support).toBeGreaterThan(guarded.indexOf('if (usageDemoAllowed({'))
   })
 })
 

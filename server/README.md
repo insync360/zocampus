@@ -2496,6 +2496,124 @@ identifier formats, every file's layout as pure functions, the ECR format check)
 - **In the app** (`src/data/statutory/*`, `src/pages/admin/hr/statutory/*`): HR → Statutory in a signed-in session
   reads all of this from the API (the mock stays for the dev switcher only), and Payroll run's "Export to Tally" is live.
 
+## Support access, tickets, status and maintenance (Prompt 33; PRD BILL-5, BILL-6)
+
+Migration `0031_support.sql`; rules and contracts in `shared/support.ts`; code in `src/support/`, `src/auth/support-session.ts`
+and the routes named below. No new dependency, no outside service, no new SECURITY DEFINER function.
+
+### Support access ("view as school")
+
+A platform team member may look at **one** school, **read-only**, for **at most 60 minutes**, for a stated reason.
+
+| Step                                                   | Who                                | Route                                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Ask (reason, 15/30/60 minutes)                         | owner or support                   | `POST /api/platform/support/grants`                                                                                         |
+| Grant (15/30/60 minutes from now), decline             | the school's **admin**             | `POST /api/v1/support/access/grant` · `/decline` (`{ id }` in the body)                                                     |
+| Open the view: a one-time link to the school's address | the person who asked               | `POST /api/platform/support/grants/:id/enter` → `{ url }`, then the app posts the code to `POST /api/v1/auth/support/enter` |
+| Leave the view                                         | the viewer                         | `POST /api/v1/auth/support/exit`                                                                                            |
+| End it at once                                         | the school's admin                 | `POST /api/v1/support/access/revoke`                                                                                        |
+| Withdraw a request, end an access early                | the person who asked, or the owner | `POST /api/platform/support/grants/:id/end`                                                                                 |
+| **Break-glass**: open access without consent           | the platform **owner only**        | `POST /api/platform/support/grants/break-glass` (`confirm` = the school's subdomain, reason of 30+ characters)              |
+| Lists                                                  | each side                          | `GET /api/platform/support/grants` · `GET /api/v1/support/access`                                                           |
+
+- **Consent by default.** A request gives nothing until the admin grants it; one nobody answers lapses after 24 hours.
+  Break-glass is for when the admin can't sign in or be reached. The school's admins and principal are told **in the
+  same transaction** as the grant (their bell items are written by the platform, the only two kinds it may write:
+  `notifications_platform_support_insert`), then by push and by email through the message gateway, so an access
+  without consent can't exist untold; with no enabled admin or principal to tell it is refused (409). Every entry
+  of that access in the audit log says `breakGlass: true`. A request for consent is refused the same way at a school
+  with no admin, and at a suspended school (its admin can't grant; only break-glass opens it).
+- **Never on top of a school sign-in.** `POST /api/v1/auth/support/enter` answers 409 when the browser holds a school
+  session (the code is not used up): a link that reaches the school's own admin can't put a view in their browser.
+- **A support view is its own kind of sign-in.** Table `support_sessions`, cookie `sos_support` (`__Host-` in
+  production), never the `sessions` table or the school cookie. `authenticate()` sets `c.var.support` and **never**
+  `c.var.session`, `userId` or `schoolId`, so code written for a person of the school can't run for it by accident
+  (`signedIn(c)` answers 401). While the cookie is live it wins over a school session in the same browser.
+- **Checked on every request**, on the injected clock: the session and its grant are read again; the view stands only
+  while the grant is granted, not revoked, not ended and before `expires_at`, the school still lets people in, and the
+  team member is still enabled (and still the owner, for break-glass). Revoking therefore cuts the view off on its next
+  request, with `401 support_ended`.
+- **One school.** The cookie is `<school id>.<token>`: the id only says where to look. The session is searched for
+  inside that school (row-level security), and the school a view reads is the one in the grant's row. A view is
+  honoured only at that school's address. `withSchool` refuses any other school while a support view is running
+  (`src/support/context.ts`, an `AsyncLocalStorage` that `authenticate()` opens around the request).
+- **Read-only, four times over.** (1) `supportViewGuard` refuses every POST, PUT, PATCH and DELETE under `/api/v1`
+  before any route (`403 support_read_only`), except leaving the view. (2) `permission()` lets a support view through
+  only for a GET on the allowlist (`src/support/readable.ts`; anything else is `403 support_not_allowed`), whose own
+  permission is plain sign-in or a view action in `SUPPORT_VIEW_ACTIONS`. (3) `can()` answers a support principal from
+  that list alone, whatever its role says. (4) The database: `withSchool` sets `app.support_grant` for the
+  transaction, and `app_school_writable()` (0006) is then false, so the RESTRICTIVE write policies on every school
+  table refuse; `audit_log`, `message_log` and `support_grants` get the same refusal by their own policies.
+- **Blind to secrets.** In a support view's transaction these tables show no row at all (RESTRICTIVE SELECT policies):
+  `gateway_accounts`, `gateway_events`, `staff_invites`, `push_subscriptions`, `student_documents`,
+  `staff_documents`, `student_health`, `student_notes`, `thread_messages`, `query_messages`, `message_threads`,
+  `parent_queries`, `ptm_bookings`, `import_rows`, `import_records` and every pay table
+  (`salary_templates`, `salary_template_versions`, `staff_salary_structures`, `staff_bank_accounts`, `staff_loans`,
+  `payroll_adjustments`, `payroll_runs`, `payslips`, `payslip_lines`). Its field rules hide salaries, guardian phones
+  and health notes (`SUPPORT_VIEW_FIELDS`); fee dues stay visible. And every JSON answer to a support view passes
+  through `maskForSupport` (`src/support/mask.ts`): values under secret-named keys are removed, identity and bank
+  numbers become `[hidden]`, phones keep four digits and emails their first letter and domain, and free text and payment details beside what a route is for (a leave reason, a note, a remark, a cheque or UPI reference, a bank) become `[hidden]` too. In the audit log a view reads what happened, when and by whom, and its own access trail in full, never the before and after of the school's records. The mask works by key
+  name: it is a net, not the fence. The identity tables (`users`, `user_credentials`, `sessions`) and
+  `idempotency_keys` have no row-level security for any school connection (as before this prompt); only `src/auth/**`
+  reads them, and no allowlisted route does. **A new table that holds secrets or private records must be added to the
+  hidden list in a new migration**, and a new route is closed to support until it is added to the allowlist on purpose
+  (`support-readable.test.ts` pins it; the only public route a view may call is `GET /api/v1/auth/school`).
+- **Audited in the school's own log, before the data is read.** One `audit_log` entry per request (`support.view`,
+  `support.view_refused`, `support.write_refused`: who, on whose behalf, the route and the path, never the query
+  string), written as the platform through `platform_app`; if it can't be written the request answers 503. The
+  grant's life is there too: `support.access_requested`, `support.access_granted` / `_declined` / `_revoked` (the
+  admin's own entries), `support.break_glass`, `support.view_started` (written before the cookie is handed over: a
+  view that can't be recorded doesn't start), `support.view_left`, `support.access_ended`,
+  `support.request_withdrawn`. The platform's steps are also in `platform_audit`.
+- **What the database enforces whatever the API does** (`support_grants`, `support_sessions`): app_user can't insert a
+  grant, platform_app can't decide, lengthen or revoke one (column grants); a grant lasts at most 60 minutes from its
+  decision (a CHECK); a decision, a revocation and an end are made once (a trigger); break-glass only in the name of
+  an enabled owner (a trigger); a session row only for a granted, unrevoked, unended grant of that same team member;
+  no DELETE or TRUNCATE for anyone. What it does **not** check is the wall clock: every time in these rows is the
+  API's injected clock (as for sessions), so "now" is the API's to say. A connection that could write arbitrary SQL
+  as platform_app could date a grant in the future; nothing in the API can.
+- A suspended school can still decline, revoke and be viewed (those four writes are on `SUSPENDED_ALLOWED_WRITES`);
+  granting is refused like any other write.
+- Signing out of the console ends the support views opened from it (the grant stays: signing in again can open a
+  new one while it lasts). Disabling a team member ends everything of theirs on its next request.
+
+### Tickets
+
+Staff raise a ticket from Help (`POST /api/v1/support/tickets`, with the page and browser attached and an optional
+file through the presigned pattern, key `schools/<school>/support/...`); the platform team answers from the console
+(`/api/platform/support/tickets*`). A person sees their own tickets; the admin and the principal see the school's.
+Statuses: open → in progress → waiting for the school → resolved → closed; the school can only close (a reply reopens
+a resolved ticket). Targets (`TICKET_TARGET_HOURS`, hours on the clock; not a contract): urgent 2 h to first response
+and 8 h to resolve, otherwise 8 h and 72 h; the console shows each as running, met or overdue. A public reply tells the raiser (bell, push, email through the gateway: the number, never the text); the bell item is written by the platform in the reply's own transaction, so it reaches a suspended school too. **Internal notes never reach a
+school**: a RESTRICTIVE policy hides every `internal` row from app_user, and the API filters them too; a school's
+connection can't write one, nor a message posing as the platform, nor raise a ticket already assigned or answered.
+The platform's ticket writes keep no response body for idempotent replay (`idempotent({ storeBody: false })`: the key
+table is readable by every connection of the app); a retried write runs once and answers 409
+`idempotency_already_processed`. Upload links (30 an hour), replies (60) and new tickets (20) are limited per person.
+
+### Status page and maintenance
+
+`GET /api/status` is public (no sign-in; 60 requests a minute per address; cacheable for 30 seconds). It returns only
+notices for **every** school: an overall line, current incidents and maintenance, upcoming maintenance and 30 days of
+history. Never a school, a count, a person or a version. The platform owner posts incidents and maintenance windows
+(`/api/platform/support/notices*`, audited in `platform_audit`), for every school or for named schools; a notice for
+named schools shows as a banner in those schools only (`GET /api/v1/notices`) and never on the public page. Banners show for an open incident, maintenance in progress, and maintenance starting within 48 hours. A window nobody closed stops counting: a scheduled one at its planned end, one left in progress six hours after it. There is no
+write-blocking maintenance mode: Prompt 33 asks for a banner, and suspending writes platform-wide would need its own
+design (money and attendance writes failing safe).
+
+The prompt names a free-tier status-page provider; none is used (no vendor is signed up without the owner's
+decision). The page is ours, at `/status`, and the app links to `VITE_STATUS_PAGE_URL` when it is set, so an outside
+page can replace it later without a code change.
+
+### Local sign-ins
+
+`npm run db:seed` creates a support user beside the owner (development only): `DEMO_SUPPORT_EMAIL`,
+`DEMO_SUPPORT_PASSWORD` and `DEMO_SUPPORT_TOTP_SECRET` in `.env`. Missing values are generated and written into the
+git-ignored `.env` (never printed). It also seeds two tickets for the demo school and one past maintenance window.
+Locally every school shares one host, and cookies are per host: to try a support view next to a school session, open
+the school admin at `http://localhost:<port>` and the platform console at `http://127.0.0.1:<port>` (list both in
+`APP_ORIGINS`).
+
 ## Messages, queries and PTM booking (Prompt 23; PRD COM-6, COM-7)
 
 Contract: `shared/threads.ts` (messaging hours, query numbers and the 24 h / 48 h pills, PTM slots). Code:

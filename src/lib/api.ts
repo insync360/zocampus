@@ -33,6 +33,10 @@ export type ApiErrorCode =
   | 'idempotency_key_invalid'
   | 'unauthorized'
   | 'forbidden'
+  // A support view (Prompt 33): it never writes, reads only its allowlist, and ends when revoked or out of time.
+  | 'support_read_only'
+  | 'support_not_allowed'
+  | 'support_ended'
   | 'not_found'
   | 'method_not_allowed'
   | 'conflict'
@@ -92,6 +96,25 @@ export class ApiError extends Error {
     this.idempotencyKey = init.idempotencyKey ?? null
     this.retryAfterSeconds = init.retryAfterSeconds ?? null
   }
+}
+
+/**
+ * One listener for every refusal the client throws (set once, in main.tsx): the place for reactions that belong to the
+ * whole app rather than to the screen that made the call, such as a support view that has ended.
+ */
+let errorListener: ((error: ApiError) => void) | null = null
+
+export function setApiErrorListener(listener: ((error: ApiError) => void) | null): void {
+  errorListener = listener
+}
+
+function report(error: ApiError): ApiError {
+  try {
+    errorListener?.(error)
+  } catch {
+    // A listener must never turn one failure into another.
+  }
+  return error
 }
 
 export type Query = Record<string, string | number | boolean | null | undefined>
@@ -241,7 +264,7 @@ export function createApiClient({
       })
     }
 
-    if (!response.ok) throw await toApiError(response, headers['idempotency-key'] ?? null)
+    if (!response.ok) throw report(await toApiError(response, headers['idempotency-key'] ?? null))
     const text = await response.text()
     if (!text) return undefined as T
     try {
@@ -281,7 +304,7 @@ export function createApiClient({
     } catch {
       throw new ApiError({ code: 'network_error', status: 0, message: 'Could not reach School OS. Check the connection.' })
     }
-    if (!response.ok) throw await toApiError(response, null)
+    if (!response.ok) throw report(await toApiError(response, null))
     return response.blob()
   }
 

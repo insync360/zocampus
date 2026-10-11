@@ -90,12 +90,17 @@ export default {
   // Prompt 29: the same words as the push (PUSH_TEXT); the bell writes {monthName} in the reader's language from the
   // month the notice carries ("2026-09" → "September 2026"). Never an amount.
   'notice.payslip': 'Your payslip for {monthName} is ready',
+  'notice.supportRequest': '{name} from School OS support asks to view your school',
+  'notice.supportBreakGlass': '{name} from School OS support opened read-only access to your school without waiting for approval',
+  'notice.ticketReply': 'School OS support replied to ticket {number}',
+  'notice.ticketResolved': 'Ticket {number} was marked resolved',
 
   language: 'Language',
   languageSet: 'Language changed to {language}',
   consoleEnglish: 'The console stays in English for now. Your choice applies to the parent and staff portals.',
   switchRole: 'Switch role',
   dev: 'Dev',
+  help: 'Help & support',
   signOut: 'Sign out',
   signedOut: 'Signed out',
   parentOf: 'Parent of {children}',
@@ -140,4 +145,12 @@ export default {
   'testMode.title.training': 'Test mode: this is a training sandbox',
   'testMode.body': 'Messages go only to the test list, and payments are test payments. Nothing here reaches parents or moves real money.',
   'testMode.openHandover': 'Open the handover',
+  // Prompt 33: incident and maintenance banners (the notice's title and its updates are data, shown as written).
+  'banner.maintenance.scheduled': 'Planned maintenance: {title}. {day}, {start} to {end}. School OS may be unavailable for a short time.',
+  'banner.maintenance.inProgress': 'Maintenance in progress: {title}. Some things may be slow or unavailable until about {end}.',
+  'banner.incident': 'We’re looking into a problem: {title}.',
+  'banner.statusPage': 'Status page',
+  'banner.dismiss': 'Hide this notice',
+  'banner.more': '+{count} more',
+  'banner.allTitle': 'Notices from School OS',
 } satisfies Dict

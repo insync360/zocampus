@@ -29,6 +29,7 @@
 --    and one per earlier locked month it returns pay for. Written with the payslips, frozen with them (the same
 --    guard): the statutory files are made from these rows of LOCKED runs and from nothing else.
 -- 8. reset_training_sandbox: the latest function, plus this migration's rows that name the staff it deletes.
+-- 9. Every school table here is hidden from a support view (0031), like the payroll tables.
 --
 -- Conventions of 0002: owned by migrator, school_id first, composite foreign keys with an index each, forced RLS
 -- through enable_school_isolation (with 0006's read-only policies for suspended schools), explicit grants.
@@ -386,6 +387,23 @@ SELECT enable_school_isolation('school_statutory_settings');
 SELECT enable_school_isolation('staff_statutory_ids');
 SELECT enable_school_isolation('staff_tds_entries');
 SELECT enable_school_isolation('payslip_statutory', ARRAY['select', 'insert', 'delete']);
+
+-- A support view (0031) never reads a row of these: they are pay and identifiers, like the payroll tables 0031 hides
+-- (its RESTRICTIVE policy, table by table: "any future table with secrets must be added to the hidden list"). Writes
+-- are already refused in a support view by 0031's app_school_writable() for every school table.
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['statutory_rules', 'school_statutory_settings', 'staff_statutory_ids', 'staff_tds_entries',
+                           'payslip_statutory'] LOOP
+    EXECUTE format(
+      'CREATE POLICY %I ON %I AS RESTRICTIVE FOR SELECT TO app_user USING (NOT (SELECT app_support_view()))',
+      t || '_hidden_in_support_view', t
+    );
+  END LOOP;
+END
+$$;
 
 -- DELETE: a rule or a TDS entry not yet in a locked month, an open run's statutory rows (discard, recalculate), and
 -- the seed's --reset (through the guards above).

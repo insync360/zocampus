@@ -39,7 +39,7 @@ import { computeSchoolFacts, scopedStudentFigures, type SchoolFacts } from '../d
 import { schoolDay } from '../learning/common'
 import { belowThresholdReport, dataGapsReport } from '../dashboards/reports'
 import { withSchool } from '../db/school-scope'
-import { authorizeList, hideFields, permission, withSchoolFor } from '../http/permission'
+import { authorizeList, hideFields, permission, withSchoolFor, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -79,7 +79,10 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
   /** The school's figures: the kept ones while fresh, else worked out now (one computation per school at a time). */
   const factsOf = (c: Context<AppEnv>): Promise<SchoolFacts> => {
     const { db, clock } = c.var.deps
-    const schoolId = signedIn(c).schoolId
+    const schoolId = schoolIdOf(c)
+    // A support view (Prompt 33) works its own figures out and keeps nothing: its transactions see less than the
+    // school's (the private tables show it no rows), and what it computed must never be served to the school.
+    if (c.var.support) return withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock))
     return cache.get(schoolId, clock, () => withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock)))
   }
 

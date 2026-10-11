@@ -34,6 +34,10 @@ import type { ModuleKey } from './modules'
  * number and amount.
  * notice.payslip (Prompt 29, HR-6): a month's payslip is ready, for the person it is for. It carries the month, never
  * an amount.
+ * notice.supportRequest and notice.supportBreakGlass (Prompt 33, BILL-5): a platform team member asks to view the
+ * school (for its admins), or the platform owner opened access without consent (for its admins and principal).
+ * notice.ticketReply and notice.ticketResolved (BILL-6): the platform team answered or resolved a ticket, for the
+ * person who raised it. They carry the ticket's number, never its text.
  */
 export const NOTIFICATION_KEYS = [
   'notice.absent',
@@ -56,6 +60,10 @@ export const NOTIFICATION_KEYS = [
   'notice.claimRejected',
   'notice.claimPaid',
   'notice.payslip',
+  'notice.supportRequest',
+  'notice.supportBreakGlass',
+  'notice.ticketReply',
+  'notice.ticketResolved',
 ] as const
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number]
 
@@ -301,6 +309,39 @@ export const PUSH_TEXT: Record<NotificationKey, Record<PushLanguage, { title: st
     en: { title: 'Payslip ready', body: 'Your payslip for {monthName} is ready' },
     hi: { title: 'वेतन पर्ची तैयार', body: '{monthName} की आपकी वेतन पर्ची तैयार है' },
     kn: { title: 'ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ', body: '{monthName} ತಿಂಗಳ ನಿಮ್ಮ ವೇತನ ಚೀಟಿ ಸಿದ್ಧವಾಗಿದೆ' },
+  },
+  // Prompt 33: support access (for the school's admins: who asks, never why) and tickets (for whoever raised it).
+  'notice.supportRequest': {
+    en: { title: 'Support access request', body: '{name} from School OS support asks to view your school' },
+    hi: {
+      title: 'सहायता पहुँच का अनुरोध',
+      body: 'School OS सहायता टीम के {name} आपके विद्यालय का डेटा देखने की अनुमति चाहते हैं',
+    },
+    kn: { title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ವಿನಂತಿ', body: 'School OS ಬೆಂಬಲ ತಂಡವು ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿ ನೋಡಲು ಅನುಮತಿ ಕೇಳಿದೆ: {name}' },
+  },
+  'notice.supportBreakGlass': {
+    en: {
+      title: 'Support access started',
+      body: '{name} from School OS support opened read-only access to your school without waiting for approval',
+    },
+    hi: {
+      title: 'सहायता पहुँच शुरू',
+      body: 'School OS सहायता टीम के {name} ने स्वीकृति की प्रतीक्षा किए बिना आपके विद्यालय का डेटा केवल देखने के लिए खोला है',
+    },
+    kn: {
+      title: 'ಬೆಂಬಲ ಪ್ರವೇಶ ಆರಂಭವಾಗಿದೆ',
+      body: 'School OS ಬೆಂಬಲ ತಂಡವು ಅನುಮೋದನೆಗೆ ಕಾಯದೆ ನಿಮ್ಮ ಶಾಲೆಯ ಮಾಹಿತಿಯನ್ನು ಓದಲು ಮಾತ್ರ ತೆರೆದಿದೆ: {name}',
+    },
+  },
+  'notice.ticketReply': {
+    en: { title: 'Support replied', body: 'School OS support replied to ticket {number}' },
+    hi: { title: 'सहायता टीम का उत्तर', body: 'School OS सहायता टीम ने टिकट {number} का उत्तर दिया' },
+    kn: { title: 'ಬೆಂಬಲ ತಂಡದ ಉತ್ತರ', body: 'School OS ಬೆಂಬಲ ತಂಡವು ಟಿಕೆಟ್ {number} ಗೆ ಉತ್ತರಿಸಿದೆ' },
+  },
+  'notice.ticketResolved': {
+    en: { title: 'Ticket resolved', body: 'Ticket {number} was marked resolved' },
+    hi: { title: 'टिकट हल हुआ', body: 'टिकट {number} हल के रूप में चिह्नित किया गया' },
+    kn: { title: 'ಟಿಕೆಟ್ ಪರಿಹಾರವಾಗಿದೆ', body: 'ಟಿಕೆಟ್ {number} ಪರಿಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ' },
   },
   // A new message: who wrote (a teacher's or a parent's name), never the message (personal data stays in the app).
   'notice.message': {

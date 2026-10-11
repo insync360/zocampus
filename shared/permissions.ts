@@ -155,6 +155,15 @@ export const FIXED_ACTIONS = {
   'payroll.lock': ['admin', 'accountant'],
   'payroll.export': ['admin', 'accountant'],
   'payroll.payslips.own': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  // Help and support (Prompt 33, BILL-5, BILL-6). Anyone on the staff raises a ticket with the platform team and
+  // follows their own (parents ask the school, through queries); the admin and the principal see every ticket the
+  // school raised. Support access ("view as school") is the school's to give, by its admin alone (as the handover
+  // sign-off is): the admin sees every request and every access there has been, grants or declines a request, and
+  // revokes an access at any moment. (The principal is told when access is opened without consent.)
+  'support.tickets.raise': ['teacher', 'principal', 'staff', 'admin', 'accountant', 'front_office', 'counsellor'],
+  'support.tickets.view_all': ['admin', 'principal'],
+  'support.access.view': ['admin'],
+  'support.access.decide': ['admin'],
 } as const satisfies Record<string, readonly SchoolRole[]>
 export type FixedAction = keyof typeof FIXED_ACTIONS
 
@@ -317,6 +326,68 @@ export interface Principal {
   modules: ModuleLevels
   /** The role's field flags. */
   fields: Partial<Record<FieldKey, boolean>>
+  /**
+   * Set only for a support view (Prompt 33): a platform team member looking at the school read-only. Such a
+   * principal is nobody at the school: can() answers it from SUPPORT_VIEW_ACTIONS alone, whatever its role, modules
+   * and scope say (they are filled in only so screens built for the office can draw).
+   */
+  support?: SupportPrincipal
+}
+
+/** Who is looking, in a support view. */
+export interface SupportPrincipal {
+  grantId: string
+  platformUserId: string
+  name: string
+}
+
+/**
+ * Everything a support view may do: look. Module views of the v1 modules and the read-only settings, never an edit,
+ * an approval, a send, a payment, an export, a student's documents or notes, anything about pay (salaries, payslips,
+ * bank accounts), or the payment gateway's settings. The
+ * server's route allowlist (server/src/support/readable.ts) is narrower still; this is the second lock.
+ */
+export const SUPPORT_VIEW_ACTIONS: ReadonlySet<Action> = new Set<Action>([
+  'students.view',
+  'attendance.view',
+  'academics.view',
+  'finance.view',
+  'hr.view',
+  'communication.view',
+  'reports.view',
+  'dashboard.view',
+  'settings.school.view',
+  'settings.permissions.view',
+  'audit.view',
+  'handover.view',
+])
+
+/** The field rules of a support view: fee dues (most questions are about fees); never pay, phones or health notes. */
+export const SUPPORT_VIEW_FIELDS: Record<FieldKey, boolean> = {
+  salaries: false,
+  fee_dues: true,
+  guardian_phones: false,
+  health_notes: false,
+}
+
+/** The principal of a support view: the office's whole-school view, with View on the v1 modules and nothing else. */
+export function supportPrincipal(support: SupportPrincipal): Principal {
+  const modules: ModuleLevels = {}
+  for (const action of SUPPORT_VIEW_ACTIONS) {
+    const parsed = parseAction(action)
+    if (parsed) modules[parsed.module] = ['view']
+  }
+  return {
+    userId: support.platformUserId,
+    role: 'admin',
+    scope: 'school',
+    staffId: null,
+    sectionIds: [],
+    childIds: [],
+    modules,
+    fields: { ...SUPPORT_VIEW_FIELDS },
+    support,
+  }
 }
 
 export type RecordState = 'open' | 'locked' | 'moderated' | 'closed'
@@ -364,6 +435,8 @@ export function principalFor(
 }
 
 export function can(principal: Principal, action: Action, record?: PermissionRecord): boolean {
+  // A support view is checked first and on its own list: nothing below (roles, the school's table, scope) applies.
+  if (principal.support) return SUPPORT_VIEW_ACTIONS.has(action)
   if (Object.hasOwn(FIXED_ACTIONS, action)) {
     if (!(FIXED_ACTIONS[action as FixedAction] as readonly SchoolRole[]).includes(principal.role)) return false
     // The student-file actions also need the school's Students view for a role in its table, so switching Students
