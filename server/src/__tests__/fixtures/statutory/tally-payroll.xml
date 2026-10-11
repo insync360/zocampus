@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ENVELOPE>
+ <HEADER>
+  <TALLYREQUEST>Import Data</TALLYREQUEST>
+ </HEADER>
+ <BODY>
+  <IMPORTDATA>
+   <REQUESTDESC>
+    <REPORTNAME>Vouchers</REPORTNAME>
+    <STATICVARIABLES>
+     <SVCURRENTCOMPANY>Aarambh Public School &amp; &lt;Trust&gt;</SVCURRENTCOMPANY>
+    </STATICVARIABLES>
+   </REQUESTDESC>
+   <REQUESTDATA>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Salaries and Wages" ACTION="Create">
+      <NAME.LIST><NAME>Salaries and Wages</NAME></NAME.LIST>
+      <PARENT>Indirect Expenses</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Staff Reimbursements" ACTION="Create">
+      <NAME.LIST><NAME>Staff Reimbursements</NAME></NAME.LIST>
+      <PARENT>Indirect Expenses</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Employer PF Contribution" ACTION="Create">
+      <NAME.LIST><NAME>Employer PF Contribution</NAME></NAME.LIST>
+      <PARENT>Indirect Expenses</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Employer ESI Contribution" ACTION="Create">
+      <NAME.LIST><NAME>Employer ESI Contribution</NAME></NAME.LIST>
+      <PARENT>Indirect Expenses</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="PF Payable" ACTION="Create">
+      <NAME.LIST><NAME>PF Payable</NAME></NAME.LIST>
+      <PARENT>Current Liabilities</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="ESI Payable" ACTION="Create">
+      <NAME.LIST><NAME>ESI Payable</NAME></NAME.LIST>
+      <PARENT>Current Liabilities</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Professional Tax Payable" ACTION="Create">
+      <NAME.LIST><NAME>Professional Tax Payable</NAME></NAME.LIST>
+      <PARENT>Duties &amp; Taxes</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="TDS Payable on Salaries" ACTION="Create">
+      <NAME.LIST><NAME>TDS Payable on Salaries</NAME></NAME.LIST>
+      <PARENT>Duties &amp; Taxes</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Salary Advances and Recoveries" ACTION="Create">
+      <NAME.LIST><NAME>Salary Advances and Recoveries</NAME></NAME.LIST>
+      <PARENT>Loans &amp; Advances (Asset)</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <LEDGER NAME="Salaries Payable" ACTION="Create">
+      <NAME.LIST><NAME>Salaries Payable</NAME></NAME.LIST>
+      <PARENT>Current Liabilities</PARENT>
+     </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE xmlns:UDF="TallyUDF">
+     <VOUCHER REMOTEID="zocampus-payroll-019d4657-0000-7000-8000-00000000abcd" VCHTYPE="Journal" ACTION="Create">
+      <DATE>20260930</DATE>
+      <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>
+      <VOUCHERNUMBER>PAY-2026-09</VOUCHERNUMBER>
+      <NARRATION>Payroll for September 2026: 36 staff, salary day 2026-09-30</NARRATION>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Salaries and Wages</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+       <AMOUNT>-2150000.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Staff Reimbursements</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+       <AMOUNT>-4500.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Employer PF Contribution</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+       <AMOUNT>-64800.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Employer ESI Contribution</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+       <AMOUNT>-637.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>PF Payable</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <AMOUNT>129600.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>ESI Payable</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <AMOUNT>784.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Professional Tax Payable</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <AMOUNT>7200.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>TDS Payable on Salaries</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <AMOUNT>25700.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Salary Advances and Recoveries</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <AMOUNT>2000.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+      <ALLLEDGERENTRIES.LIST>
+       <LEDGERNAME>Salaries Payable</LEDGERNAME>
+       <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+       <AMOUNT>2054653.00</AMOUNT>
+      </ALLLEDGERENTRIES.LIST>
+     </VOUCHER>
+    </TALLYMESSAGE>
+   </REQUESTDATA>
+  </IMPORTDATA>
+ </BODY>
+</ENVELOPE>

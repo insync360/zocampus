@@ -691,6 +691,49 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // Prompt 30: made-up identifiers (sealed by the loader, like the bank accounts), the school's registrations and
+  // its own dated statutory rules.
+  staffStatutoryIds: z
+    .array(
+      z.object({
+        staffKey: key,
+        pan: z
+          .string()
+          .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/)
+          .optional(),
+        uan: z
+          .string()
+          .regex(/^[0-9]{12}$/)
+          .optional(),
+        esiIp: z
+          .string()
+          .regex(/^[0-9]{10}$/)
+          .optional(),
+      }),
+    )
+    .default([]),
+  statutory: z
+    .object({
+      tan: z
+        .string()
+        .regex(/^[A-Z]{4}[0-9]{5}[A-Z]$/)
+        .optional(),
+      ptRegistration: z
+        .string()
+        .regex(/^[A-Z0-9/-]{5,25}$/)
+        .optional(),
+      rules: z
+        .array(
+          z.object({
+            kind: z.enum(['epf', 'esi', 'pt']),
+            effectiveMonth: payrollMonth,
+            rule: z.record(z.string(), z.unknown()),
+            note: z.string().min(1).max(300).optional(),
+          }),
+        )
+        .default([]),
+    })
+    .optional(),
   payrollHistory: z
     .array(
       z.object({

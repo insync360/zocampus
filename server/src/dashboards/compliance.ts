@@ -1,6 +1,8 @@
 // Compliance checklists on real data (Prompt 27; PRD CMP-5): each filing's readiness checks, worked out from the
-// school's own records. A check about something School OS doesn't hold yet (RTE seats, payroll, audited accounts)
-// says so and asks the office to check its own records: it never passes on a number nobody recorded.
+// school's own records. A check about something School OS doesn't hold yet (RTE seats, audited accounts) says so and
+// asks the office to check its own records: it never passes on a number nobody recorded. The statutory payroll
+// filings (Prompt 30) are read from the latest LOCKED payroll month's statutory records: its EPF, ESI, professional
+// tax and TDS, and who is missing the identifier a file needs.
 //
 // A fixed number of statements whatever the school's size (the day's registers and staff come from the dashboards'
 // facts). A check whose module the role may not see says "Not shown for your role" instead of its figures.
@@ -14,6 +16,8 @@ import type {
 } from '@shared/dashboards'
 import type { SchoolScope } from '../db/school-scope'
 import { paiseToDecimal } from '@shared/fee-reports'
+import { monthLabel } from '@shared/payroll'
+import { statutoryMonth, statutoryMonths } from '../payroll/statutory'
 import type { SchoolFacts } from './facts'
 
 /** Which modules the caller may read (the school's permission table). */
@@ -23,6 +27,8 @@ export interface ComplianceSees {
   academics: boolean
   finance: boolean
   hr: boolean
+  /** Payroll figures: the role reads payroll and the school's salaries rule lets it see pay. */
+  pay: boolean
 }
 
 /** The class the board registration list is made for. */
@@ -244,12 +250,75 @@ export async function complianceChecks(
   )
 
   // ── Statutory payroll filings ──
-  notHeld(
-    'payroll-filings',
-    'payroll',
-    'Payroll month',
-    'Statutory deductions aren’t on School OS yet: EPF, ESI, Professional Tax and TDS figures arrive with the statutory exports.',
-  )
+  if (!sees.pay) hidden('payroll-filings', 'payroll', 'Payroll month')
+  else {
+    const months = await statutoryMonths(scope)
+    if (!months.length) {
+      add(
+        'payroll-filings',
+        'payroll',
+        'Payroll month',
+        'attention',
+        'No payroll month is locked on School OS yet, so there is nothing to file from here.',
+        'payroll',
+      )
+    } else {
+      const m = await statutoryMonth(scope, months[0]!)
+      const label = monthLabel(m.month)
+      const missing = (code: string) => m.exceptions.filter((x) => x.code === code).length
+      add('payroll-filings', 'payroll', 'Payroll month', 'complete', `${label} is the latest locked payroll month.`)
+      const uan = missing('uan_missing')
+      add(
+        'payroll-filings',
+        'epf',
+        'EPF return (ECR)',
+        m.epf.members === 0 ? 'complete' : m.blocked.epf_ecr || uan ? 'missing' : 'complete',
+        m.epf.members === 0
+          ? `Nobody is under provident fund in ${label}.`
+          : m.blocked.epf_ecr
+            ? m.blocked.epf_ecr
+            : uan
+              ? `UAN missing for ${n(uan, 'member')} of ${m.epf.members}: they are not in the ECR file.`
+              : `${rupees(m.epf.employeePaise + m.epf.employerPaise)} for ${n(m.epf.members, 'member')}, employee and employer share.`,
+        m.epf.members > 0 && (m.blocked.epf_ecr || uan) ? 'statutory' : undefined,
+      )
+      const ip = missing('esi_ip_missing')
+      add(
+        'payroll-filings',
+        'esi',
+        'ESI',
+        ip ? 'missing' : 'complete',
+        m.esi.members === 0
+          ? `Nobody is under ESI in ${label}.`
+          : ip
+            ? `ESI IP number missing for ${n(ip, 'person', 'people')} of ${m.esi.members}.`
+            : `${rupees(m.esi.employeePaise + m.esi.employerPaise)} for ${n(m.esi.members, 'member')}, employee and employer share.`,
+        ip ? 'statutory' : undefined,
+      )
+      add(
+        'payroll-filings',
+        'pt',
+        'Professional Tax',
+        'complete',
+        m.pt.amountPaise === 0
+          ? `No professional tax was deducted in ${label}.`
+          : `${rupees(m.pt.amountPaise)} for ${n(m.pt.members, 'person', 'people')}.`,
+      )
+      const pan = missing('pan_missing')
+      add(
+        'payroll-filings',
+        'tds',
+        'TDS (Form 24Q)',
+        pan ? 'missing' : 'complete',
+        m.tds.amountPaise === 0
+          ? `No TDS was deducted in ${label}.`
+          : pan
+            ? `${rupees(m.tds.amountPaise)} for ${n(m.tds.members, 'person', 'people')}; PAN missing for ${pan}.`
+            : `${rupees(m.tds.amountPaise)} for ${n(m.tds.members, 'person', 'people')}.`,
+        pan ? 'statutory' : undefined,
+      )
+    }
+  }
 
   // ── State fee-regulation return ──
   if (sees.finance) {

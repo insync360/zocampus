@@ -152,6 +152,12 @@ const KNOWN_SCHOOL_TABLES = [
   'payroll_runs',
   'payslips',
   'payslip_lines',
+  // Prompt 30: statutory rules, registrations, identifiers, TDS entries and each payslip's statutory record.
+  'statutory_rules',
+  'school_statutory_settings',
+  'staff_statutory_ids',
+  'staff_tds_entries',
+  'payslip_statutory',
 ]
 
 let db: TestDatabase

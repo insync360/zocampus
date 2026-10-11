@@ -47,6 +47,7 @@ import { hrClaimRoutes } from './routes/hr-claims'
 import { hrHolidayRoutes } from './routes/hr-holidays'
 import { hrLeaveRoutes } from './routes/hr-leave'
 import { payrollRoutes } from './routes/payroll'
+import { payrollStatutoryRoutes } from './routes/payroll-statutory'
 import { payrollSetupRoutes } from './routes/payroll-setup'
 import { simGatewayRoutes } from './routes/sim-gateway'
 import { healthRoutes } from './routes/health'
@@ -197,6 +198,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 29: salary structures, payroll runs, payslips and the bank transfer sheet (shared/payroll.ts).
   v1.route('/', payrollSetupRoutes())
   v1.route('/', payrollRoutes())
+  v1.route('/', payrollStatutoryRoutes())
   platform.route('/', platformAuthRoutes())
   platform.route('/', platformRoutes())
   // Prompt 8: onboarding and per-school settings.

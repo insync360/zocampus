@@ -64800,6 +64800,207 @@
       "createdByKey": "stf-shalini"
     }
   ],
+  "staffStatutoryIds": [
+    {
+      "staffKey": "stf-meera",
+      "pan": "AAAPZ1000A",
+      "uan": "101000000000"
+    },
+    {
+      "staffKey": "stf-priya",
+      "pan": "AAAPZ1037B",
+      "uan": "101000007919"
+    },
+    {
+      "staffKey": "stf-venkatesh",
+      "pan": "AAAPZ1074C",
+      "uan": "101000015838"
+    },
+    {
+      "staffKey": "stf-deepa",
+      "pan": "AAAPZ1111D",
+      "uan": "101000023757"
+    },
+    {
+      "staffKey": "stf-mohan",
+      "pan": "AAAPZ1148E",
+      "uan": "101000031676"
+    },
+    {
+      "staffKey": "stf-ravi",
+      "pan": "AAAPZ1185F",
+      "uan": "101000039595"
+    },
+    {
+      "staffKey": "stf-farah",
+      "pan": "AAAPZ1222G",
+      "uan": "101000047514"
+    },
+    {
+      "staffKey": "stf-joseph",
+      "uan": "101000055433"
+    },
+    {
+      "staffKey": "stf-meenakshi",
+      "pan": "AAAPZ1296J",
+      "uan": "101000063352"
+    },
+    {
+      "staffKey": "stf-anitha",
+      "pan": "AAAPZ1333K",
+      "uan": "101000071271"
+    },
+    {
+      "staffKey": "stf-rebecca",
+      "pan": "AAAPZ1370A",
+      "uan": "101000079190"
+    },
+    {
+      "staffKey": "stf-sanjay",
+      "pan": "AAAPZ1407B",
+      "uan": "101000087109"
+    },
+    {
+      "staffKey": "stf-neha",
+      "pan": "AAAPZ1444C"
+    },
+    {
+      "staffKey": "stf-rajesh",
+      "pan": "AAAPZ1481D",
+      "uan": "101000102947"
+    },
+    {
+      "staffKey": "stf-kavitha",
+      "pan": "AAAPZ1518E",
+      "uan": "101000110866"
+    },
+    {
+      "staffKey": "stf-abdul",
+      "pan": "AAAPZ1555F",
+      "uan": "101000118785"
+    },
+    {
+      "staffKey": "stf-sunita",
+      "pan": "AAAPZ1592G",
+      "uan": "101000126704"
+    },
+    {
+      "staffKey": "stf-pooja",
+      "pan": "AAAPZ1629H",
+      "uan": "101000134623"
+    },
+    {
+      "staffKey": "stf-manjunath",
+      "pan": "AAAPZ1666J",
+      "uan": "101000142542"
+    },
+    {
+      "staffKey": "stf-shwetha",
+      "pan": "AAAPZ1703K",
+      "uan": "101000150461"
+    },
+    {
+      "staffKey": "stf-geetha",
+      "pan": "AAAPZ1740A",
+      "uan": "101000158380"
+    },
+    {
+      "staffKey": "stf-arjun",
+      "pan": "AAAPZ1777B",
+      "uan": "101000166299"
+    },
+    {
+      "staffKey": "stf-harpreet",
+      "pan": "AAAPZ1814C",
+      "uan": "101000174218"
+    },
+    {
+      "staffKey": "stf-nandini",
+      "pan": "AAAPZ1851D",
+      "uan": "101000182137"
+    },
+    {
+      "staffKey": "stf-prakash",
+      "pan": "AAAPZ1888E",
+      "uan": "101000190056"
+    },
+    {
+      "staffKey": "stf-lakshmi",
+      "pan": "AAAPZ1925F",
+      "uan": "101000197975"
+    },
+    {
+      "staffKey": "stf-ramesh",
+      "pan": "AAAPZ1962G",
+      "uan": "101000205894"
+    },
+    {
+      "staffKey": "stf-shalini",
+      "pan": "AAAPZ1999H",
+      "uan": "101000213813"
+    },
+    {
+      "staffKey": "stf-kiran",
+      "pan": "AAAPZ2036J",
+      "uan": "101000221732"
+    },
+    {
+      "staffKey": "stf-divya",
+      "pan": "AAAPZ2073K",
+      "uan": "101000229651"
+    },
+    {
+      "staffKey": "stf-mahesh",
+      "pan": "AAAPZ2110A",
+      "uan": "101000237570"
+    },
+    {
+      "staffKey": "stf-imran",
+      "pan": "AAAPZ2147B",
+      "uan": "101000245489"
+    },
+    {
+      "staffKey": "stf-mary",
+      "pan": "AAAPZ2184C",
+      "uan": "101000253408"
+    },
+    {
+      "staffKey": "stf-rohit",
+      "pan": "AAAPZ2221D",
+      "uan": "101000261327"
+    },
+    {
+      "staffKey": "stf-nagaraj",
+      "pan": "AAAPZ2258E",
+      "uan": "101000269246"
+    },
+    {
+      "staffKey": "stf-basavaraj",
+      "pan": "AAAPZ2295F",
+      "uan": "101000277165"
+    }
+  ],
+  "statutory": {
+    "tan": "BLRA12345B",
+    "ptRegistration": "PTR-DEMO-0001",
+    "rules": [
+      {
+        "kind": "epf",
+        "effectiveMonth": "2026-04",
+        "rule": {
+          "enabled": true,
+          "employeeBp": 1200,
+          "employerBp": 1200,
+          "epsBp": 833,
+          "wageCeilingPaise": 1500000,
+          "wageCodes": ["basic"],
+          "rounding": "nearest_rupee",
+          "dueDay": 15
+        },
+        "note": "Demo school only: the pension share (8.33%) is entered here so the ECR can be shown. Prompt 30 names no figure for it; a real school enters its own."
+      }
+    ]
+  },
   "payrollHistory": [
     {
       "month": "2026-07",

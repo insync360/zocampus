@@ -54,6 +54,8 @@ const FIX: Record<ComplianceFix, { label: string; to: string }> = {
   'attendance-unmarked': { label: 'Fix', to: '/admin/attendance?filter=unmarked' },
   'fee-structure': { label: 'Open fee structure', to: '/admin/fees?tab=structure' },
   students: { label: 'Open students', to: '/admin/students' },
+  payroll: { label: 'Open payroll', to: '/admin/hr?tab=payroll' },
+  statutory: { label: 'Fix', to: '/admin/hr?tab=statutory' },
 }
 
 /**

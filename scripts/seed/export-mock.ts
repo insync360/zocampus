@@ -840,6 +840,39 @@ export function buildAarambh() {
         createdByKey: ACCOUNTANT_KEY,
       })),
     ),
+    // Statutory (Prompt 30). MADE-UP identifiers, never a real person's: a PAN and a UAN for everyone except the two
+    // the demo leaves out on purpose (Neha Joshi has no UAN yet; Joseph Mathew's PAN is the one the mock's Form 16
+    // list is waiting on), so the files show their exceptions. Nobody is under ESI, so nobody has an IP number.
+    staffStatutoryIds: staff.map((s, i) => ({
+      staffKey: s.id,
+      ...(s.id === 'stf-joseph'
+        ? {}
+        : { pan: `AAAPZ${String(1000 + ((i * 37) % 9000)).padStart(4, '0')}${'ABCDEFGHJK'[i % 10]}` }),
+      ...(s.name === 'Neha Joshi' ? {} : { uan: `10${String(1000000000 + i * 7919).slice(0, 10)}` }),
+    })),
+    // The school's registrations (made up), and its own EPF rule: the platform's default leaves the pension (EPS)
+    // share unset (the prompt names no figure), so the demo school enters one for the ECR to be shown.
+    statutory: {
+      tan: 'BLRA12345B',
+      ptRegistration: 'PTR-DEMO-0001',
+      rules: [
+        {
+          kind: 'epf' as const,
+          effectiveMonth: PAYROLL_YEAR_START,
+          rule: {
+            enabled: true,
+            employeeBp: 1200,
+            employerBp: 1200,
+            epsBp: 833,
+            wageCeilingPaise: 1_500_000,
+            wageCodes: ['basic'],
+            rounding: 'nearest_rupee',
+            dueDay: 15,
+          },
+          note: 'Demo school only: the pension share (8.33%) is entered here so the ECR can be shown. Prompt 30 names no figure for it; a real school enters its own.',
+        },
+      ],
+    },
     payrollHistory: PAYROLL_RUNS.filter((r) => r.status === 'processed').map((r) => ({
       month: r.month,
       lockedOn: r.lockedOn!,

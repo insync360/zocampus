@@ -4,6 +4,12 @@
 // READS; the pure rules are shared/payroll.ts. calculateRun writes the result, lockRun works it out again and refuses
 // to lock anything that no longer matches (src/payroll/runs.ts).
 //
+// Statutory deductions (Prompt 30): the month is worked out with the dated rules in force in it
+// (src/payroll/statutory-rules.ts), and TDS is what was entered for the person for the month (src/payroll/tds.ts).
+// When this run returns pay for an earlier locked month, that month's contributions are worked out again BY THE
+// RULES THAT MONTH WAS LOCKED WITH (kept on its run), and this payslip carries only what the month now owes beyond
+// what was contributed for it. Contributions for a month never go down: pay recovered for it leaves them as locked.
+//
 // Repositories take a SchoolScope (withSchool); the routes decide who may call them.
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -22,6 +28,7 @@ import {
   monthLop,
   monthOf,
   monthStart,
+  prorate,
   TRUEUP_LOOKBACK_MONTHS,
   type ApiNotOnPayroll,
   type ComputedPayslip,
@@ -29,6 +36,14 @@ import {
   type PayrollException,
   type PayslipInput,
 } from '@shared/payroll'
+import {
+  computeStatutory,
+  statutoryDelta,
+  STATUTORY_FIELDS,
+  zeroStatutory,
+  type StatutoryAmounts,
+} from '@shared/statutory-rules'
+import type { RunStatutory } from '../db/payroll-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { claimsForPayroll } from '../hr/claims'
 import {
@@ -40,7 +55,9 @@ import {
   type HrStaffRow,
 } from '../hr/common'
 import { bankSnapshots } from './bank'
+import { rulesInForce } from './statutory-rules'
 import { componentsOf, structureFor, structureRows, templatesOf } from './structures'
+import { tdsEntriesOf } from './tds'
 
 export interface BankSnapshot {
   bankName: string
@@ -61,6 +78,21 @@ export interface ComputedRow {
   fullEarnings: number[]
   exceptions: PayrollException[]
   bank: BankSnapshot | null
+  /**
+   * The earlier locked months this payslip adds contributions for (slip.statutory.arrears), with what each row
+   * records beside the amounts: whether the month carried PF, ESI and professional tax, and the pay returned for it.
+   */
+  arrears: StatutoryArrear[]
+}
+
+export interface StatutoryArrear {
+  forMonth: string
+  pfApplies: boolean
+  esiApplies: boolean
+  ptApplies: boolean
+  /** The pay this run returns for the month. */
+  returnedPaise: number
+  amounts: StatutoryAmounts
 }
 
 export interface ComputedRun {
@@ -78,6 +110,8 @@ export interface ComputedRun {
   netPaise: number
   /** sha256 of everything a payslip pays, takes or is paid to: what locking compares. */
   digest: string
+  /** The statutory rules the month was worked out with, and where each came from: kept on the run. */
+  statutory: RunStatutory
 }
 
 const money = (paise: number) => formatINR(paise / 100)
@@ -135,14 +169,57 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
   for (let m = earliest; m <= month; m = addMonths(m, 1)) calendars.set(m, await calendarOfMonth(scope, m))
   // A locked month is settled on the working week it was calculated on: changing the school's working days later
   // never rewrites what a locked month lost. (Its holidays are today's: one declared afterwards does give the day back.)
-  const { rows: lockedWeeks } = await tx.execute<{ month: string; working_weekdays: number[] | null }>(sql`
-    SELECT month, working_weekdays FROM payroll_runs
+  const { rows: lockedWeeks } = await tx.execute<{
+    month: string
+    working_weekdays: number[] | null
+    statutory: RunStatutory | null
+  }>(sql`
+    SELECT month, working_weekdays, statutory FROM payroll_runs
      WHERE status IN ('locked', 'published') AND month >= ${earliest} AND month < ${month}`)
+  // The rules each locked month was calculated with: what a later run settles its contributions by.
+  const lockedRules = new Map<string, RunStatutory>()
   for (const w of lockedWeeks) {
     if (w.working_weekdays) {
       calendars.set(w.month, { ...calendars.get(w.month)!, workingDays: w.working_weekdays.map(Number) })
     }
+    if (w.statutory) lockedRules.set(w.month, w.statutory)
   }
+  const statutoryNow = await rulesInForce(scope, month)
+  const tdsEntered = await tdsEntriesOf(scope, month)
+  // Each locked month's own statutory record per person (what it carried, and its PF wage components' full-month
+  // amounts), and everything contributed for the month so far: its own row and any later locked run's.
+  const { rows: ownRows } = await tx.execute<{
+    staff_id: string
+    for_month: string
+    pf_applies: boolean
+    esi_applies: boolean
+    pt_applies: boolean
+    pf_full: (string | number)[]
+  }>(sql`
+    SELECT s.staff_id, s.for_month, s.pf_applies, s.esi_applies, s.pt_applies, s.pf_full
+      FROM payslip_statutory s JOIN payroll_runs r ON r.school_id = s.school_id AND r.id = s.run_id
+     WHERE s.own AND r.origin = 'run' AND r.status IN ('locked', 'published')
+       AND s.for_month >= ${earliest} AND s.for_month < ${month}`)
+  const ownOf = new Map(ownRows.map((r) => [`${r.staff_id}|${r.for_month}`, r]))
+  const { rows: contributedRows } = await tx.execute<
+    Record<string, string | number> & { staff_id: string; for_month: string }
+  >(sql`
+    SELECT s.staff_id, s.for_month,
+           sum(s.pf_wages_paise) AS "pfWagesPaise", sum(s.eps_wages_paise) AS "epsWagesPaise",
+           sum(s.edli_wages_paise) AS "edliWagesPaise", sum(s.pf_employee_paise) AS "pfEmployeePaise",
+           sum(s.eps_employer_paise) AS "epsEmployerPaise", sum(s.epf_employer_paise) AS "epfEmployerPaise",
+           sum(s.esi_wages_paise) AS "esiWagesPaise", sum(s.esi_employee_paise) AS "esiEmployeePaise",
+           sum(s.esi_employer_paise) AS "esiEmployerPaise", sum(s.pt_paise) AS "ptPaise"
+      FROM payslip_statutory s JOIN payroll_runs r ON r.school_id = s.school_id AND r.id = s.run_id
+     WHERE r.status IN ('locked', 'published') AND s.for_month >= ${earliest} AND s.for_month < ${month}
+     GROUP BY s.staff_id, s.for_month`)
+  const contributedOf = new Map(
+    contributedRows.map((r) => {
+      const amounts = zeroStatutory()
+      for (const f of STATUTORY_FIELDS) amounts[f] = Number(r[f])
+      return [`${r.staff_id}|${r.for_month}`, amounts] as const
+    }),
+  )
 
   // Approved leave days and recorded attendance, from the earliest month a settlement may look at to this month's end.
   const { rows: leave } = await tx.execute<{ staff_id: string; date: string; half_days: number; paid: boolean }>(sql`
@@ -226,6 +303,9 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       continue
     }
     const lop = lopOf(person, month)
+    const components = componentsOf(structure, versions, month)
+    const arrears: StatutoryArrear[] = []
+    const recoveredFor: string[] = []
     let trueUps: PayslipInput['trueUps'][number][] = []
     for (const e of earlier.filter((x) => x.staff_id === person.id)) {
       // Unpaid half days of that month: days lost, and days not on the staff (a joining date or last working day
@@ -237,7 +317,34 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       const full = e.full.map((v) => ({ fullPaise: Number(v) }))
       const amountPaise = lopTrueUpPaise(full, Number(e.month_days), 0, accounted, now)
       // A change in days that changes no rupee (pay already at zero) is still recorded with the next change.
-      if (amountPaise !== 0) trueUps.push({ forMonth: e.month, halfDays: now - accounted, amountPaise })
+      if (amountPaise === 0) continue
+      trueUps.push({ forMonth: e.month, halfDays: now - accounted, amountPaise })
+      // The month's contributions, by the rules it was locked with: what it now owes beyond what was contributed for
+      // it. A month locked before statutory records were kept has none to settle.
+      const lockedWith = lockedRules.get(e.month)
+      const own = ownOf.get(`${person.id}|${e.month}`)
+      if (!lockedWith || !own) continue
+      if (amountPaise < 0) {
+        recoveredFor.push(e.month)
+        continue
+      }
+      const units = Number(e.month_days) * 2
+      const paid = units - Math.min(units, Math.max(0, now))
+      const target = computeStatutory(lockedWith.rules, e.month, {
+        pfApplies: own.pf_applies,
+        esiApplies: own.esi_applies,
+        ptApplies: own.pt_applies,
+        pfWagesPaise: own.pf_full.reduce<number>((sum, v) => sum + prorate(Number(v), paid, units), 0),
+        grossPaise: full.reduce((sum, v) => sum + prorate(v.fullPaise, paid, units), 0),
+      })
+      arrears.push({
+        forMonth: e.month,
+        pfApplies: own.pf_applies,
+        esiApplies: own.esi_applies,
+        ptApplies: own.pt_applies,
+        returnedPaise: amountPaise,
+        amounts: statutoryDelta(target, contributedOf.get(`${person.id}|${e.month}`) ?? zeroStatutory()),
+      })
     }
     // Someone who has left repays no instalment from a settlement: what a loan still owes is the office's to recover.
     const personLoans = loans
@@ -253,8 +360,9 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       notEmployedHalfDays: lop.notEmployedHalfDays,
       lopHalfDays: lop.lopHalfDays,
       basicPaise: structure.basicPayPaise,
-      components: componentsOf(structure, versions, month),
-      tdsMonthlyPaise: structure.tdsMonthlyPaise,
+      components,
+      // What was entered for the person for this month, else the standing amount on their structure.
+      tdsMonthlyPaise: tdsEntered.get(person.id) ?? structure.tdsMonthlyPaise,
       claims: claims
         .filter((c) => c.staff.id === person.id)
         .map((c) => ({ id: c.id, number: c.number, amountPaise: c.amountPaise })),
@@ -263,6 +371,7 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
         .map((a) => ({ id: a.id, kind: a.kind, label: a.label, amountPaise: Number(a.amount_paise) })),
       loans: personLoans,
       trueUps: ups,
+      statutory: { month, rules: statutoryNow.rules, arrears },
     })
     let slip = computePayslip(input(trueUps))
     if (!onStaff) {
@@ -292,6 +401,30 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       })
     }
     if (!bank) exceptions.push({ code: 'bank_missing', detail: 'No bank account on file: pay by cheque or cash.' })
+    // A structure that carries a statutory deduction no rule can work out: nothing is taken, and the run says so.
+    const carries = (code: string) => components.some((c) => c.type === 'deduction' && c.code === code)
+    if (carries('pf') && !statutoryNow.rules.epf) {
+      exceptions.push({
+        code: 'statutory',
+        detail: `No EPF rule is in force for ${monthLabel(month)}: no provident fund was taken. Set it under HR → Statutory.`,
+      })
+    }
+    if (carries('pt') && !statutoryNow.rules.pt) {
+      exceptions.push({
+        code: 'statutory',
+        detail: statutoryNow.state
+          ? `No professional tax slab is in force for ${statutoryNow.state} in ${monthLabel(month)}: none was taken. Enter the state's slabs under HR → Statutory.`
+          : 'The school’s state isn’t set, so no professional tax slab applies: none was taken. Set the state on the school profile.',
+      })
+    }
+    for (const forMonth of recoveredFor) {
+      if (slip.lines.some((l) => l.code === 'lop_trueup' && l.forMonth === forMonth)) {
+        exceptions.push({
+          code: 'statutory',
+          detail: `Pay is recovered for ${monthLabel(forMonth)}: the provident fund, ESI and professional tax already taken for it stay as they were locked.`,
+        })
+      }
+    }
     if (lop.openDays.length) {
       exceptions.push({
         code: 'attendance_open',
@@ -334,11 +467,11 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
       templateName: templates.find((t) => t.id === structure.templateId)?.name ?? null,
       lop,
       slip,
-      fullEarnings: fullEarnings(structure.basicPayPaise, componentsOf(structure, versions, month)).map(
-        (e) => e.fullPaise,
-      ),
+      fullEarnings: fullEarnings(structure.basicPayPaise, components).map((e) => e.fullPaise),
       exceptions,
       bank,
+      // Only the months the payslip really adds contributions for (computePayslip leaves out a month left waiting).
+      arrears: arrears.filter((a) => slip.statutory?.arrears.some((x) => x.forMonth === a.forMonth)),
     })
   }
 
@@ -355,7 +488,8 @@ export async function computeRun(scope: SchoolScope, month: string, asOf: string
     grossPaise: total((r) => r.slip.grossPaise),
     deductionsPaise: total((r) => r.slip.deductionsPaise),
     netPaise: total((r) => r.slip.netPaise),
-    digest: digestOf(month, rows, notOnPayroll),
+    digest: digestOf(month, rows, notOnPayroll, { rules: statutoryNow.rules, origins: statutoryNow.origins }),
+    statutory: { rules: statutoryNow.rules, origins: statutoryNow.origins },
   }
 }
 
@@ -367,6 +501,7 @@ export function digestOf(
   month: string,
   rows: readonly ComputedRow[],
   notOnPayroll: readonly ApiNotOnPayroll[],
+  statutory: RunStatutory,
 ): string {
   const canonical = rows
     .map((r) => ({
@@ -390,11 +525,42 @@ export function digestOf(
         line.forMonth ?? null,
         line.halfDays ?? null,
       ]),
+      // The month under the statutory rules, the employer's contributions included (they are on no line).
+      t: r.slip.statutory
+        ? [
+            [r.slip.statutory.pfApplies, r.slip.statutory.esiApplies, r.slip.statutory.ptApplies],
+            r.slip.statutory.pfFull,
+            STATUTORY_FIELDS.map((f) => r.slip.statutory!.own[f]),
+            r.arrears.map((a) => [
+              a.forMonth,
+              a.pfApplies,
+              a.esiApplies,
+              a.ptApplies,
+              a.returnedPaise,
+              STATUTORY_FIELDS.map((f) => a.amounts[f]),
+            ]),
+          ]
+        : null,
     }))
     .sort((a, b) => a.s.localeCompare(b.s))
   // Who the run does not pay is part of what the approver was shown.
   const left = notOnPayroll.map((n) => [n.staff.id, n.reason, n.amountPaise ?? null]).sort()
+  // And the rules themselves: a rule saved between calculating and locking makes the run stale even when, this month,
+  // it happens to change nobody's figure.
   return createHash('sha256')
-    .update(JSON.stringify([month, canonical, left]))
+    .update(JSON.stringify([month, canonical, left, canonicalJson(statutory.rules)]))
     .digest('hex')
+}
+
+/** JSON with every object's keys in order, so the same rule gives the same text however it was read or written. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(value)
 }

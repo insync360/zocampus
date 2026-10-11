@@ -16,3 +16,6 @@
 *.pdf binary
 *.zip binary
 *.tgz binary
+
+# Golden files of the statutory exports: compared byte for byte (CRLF line ends and a byte-order mark are part of the layout).
+server/src/__tests__/fixtures/statutory/* -text

@@ -1439,7 +1439,13 @@ describe('who a run does not pay, and what it still settles', () => {
       amountPaise: rs(1_504),
       forMonth: '2026-12',
     })
-    expect(settled.netPaise).toBe(rs(44_600 + 1_504))
+    // Prompt 30: the day returned is December's pay, so it carries December's provident fund by December's own rule
+    // (12% of the ₹968 of basic returned is ₹116.16, to the rupee ₹116), which the locked month never took.
+    expect(settled.deductions.find((l) => l.label === 'Provident fund for December 2026')).toMatchObject({
+      code: 'pf',
+      amountPaise: rs(116),
+    })
+    expect(settled.netPaise).toBe(rs(44_600 + 1_504 - 116))
   })
 
   it('a leaver who is owed pay gets a payslip for it', async () => {
