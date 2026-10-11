@@ -40,6 +40,8 @@ export const YEAR_VIEW_ALLOWED_WRITES: readonly RegExp[] = [
   /^\/api\/v1\/push(\/|$)/,
   /^\/api\/v1\/(fees|reports)\/exports$/,
   /^\/api\/v1\/circulars\/estimate$/,
+  /^\/api\/v1\/fees\/reminders\/estimate$/,
+  /^\/api\/v1\/exam-papers\/[^/]+\/import-preview$/,
 ]
 
 /**
@@ -48,7 +50,10 @@ export const YEAR_VIEW_ALLOWED_WRITES: readonly RegExp[] = [
  * so a forgotten year select can't put a receipt or a register into next year.
  */
 export const UPCOMING_YEAR_WRITES: readonly RegExp[] = [
-  /^\/api\/v1\/students(\/|$)/,
+  // A new admission, a student's details, and their place in a class of that year. Never a withdrawal, a
+  // reinstatement or a certificate: those are about the year the student is in now.
+  /^\/api\/v1\/students$/,
+  /^\/api\/v1\/students\/[^/]+(\/enrolment)?$/,
   /^\/api\/v1\/guardians\//,
   /^\/api\/v1\/timetable(\/|$)/,
   /^\/api\/v1\/fees\/(structures|route-fees|concession-rules|late-fee-rule)(\/|$)/,
@@ -92,7 +97,7 @@ export function viewYear(): MiddlewareHandler<AppEnv> {
       if (!UPCOMING_YEAR_WRITES.some((allowed) => allowed.test(path))) {
         throw new AppError(
           'conflict',
-          `${label} hasn't started yet: only its setup (sections, students' places, the timetable, fee structures and rules, holidays) can be changed. Switch to the current year for everything else.`,
+          `${label} hasn't started yet: only its setup (new admissions and students' places, the timetable, fee structures and rules, holidays) can be changed. Switch to the current year for everything else.`,
           { details: { reason: 'year_not_started' } },
         )
       }

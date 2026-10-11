@@ -813,7 +813,10 @@ zustand cache of their own: the API's answers stay in the query cache as they ca
   stored choice that isn't in the list falls back to the current year; a 403 or 404 on any load while another year is
   in view asks for the list again (`installYearHeader`), so a stale choice can't leave every screen in error.
 - **A year that has not started takes only its setup**: any other write answers `409 conflict` with
-  `details.reason === 'year_not_started'` and a sentence, shown by the same error toasts.
+  `details.reason === 'year_not_started'` and a sentence, shown by the same error toasts. The student profile doesn't offer
+  Withdraw, Reinstate or Issue certificate while such a year is in view. A student's events arrive newest recorded
+  first: `certificateForLeaving` takes the first leaving in that order and nothing re-sorts them; `currentEnrolment`
+  takes the active place that has begun by the school's day (not next year's).
 - **An enrolment's `endsOn` is exclusive** (the first day off the register): the profile prints the day before
   (`lastDayOf`), and "Present" for an open place. A certificate of the present leaving is the one whose `eventId` is
   the latest leaving event's (`certificateForLeaving`). The wizard takes classes from the plan rows' `fromClassName`

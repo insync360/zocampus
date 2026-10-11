@@ -422,6 +422,44 @@ describe('how a history reads', () => {
     expect(certificateForLeaving(undefined)).toBeNull()
   })
 
+  it("takes the place that has begun, not next year's, as the student's class today", () => {
+    const place = (yearLabel: string, startsOn: string, id: number) => ({ id: U(id), yearLabel, className: '10', sectionName: 'A', label: '10-A', rollNo: 1, status: 'active' as const, startsOn, endsOn: null })
+    // Newest year first: already placed in 2027-28, still in class in 2026-27.
+    const placed = history({ enrolments: [place('2027-28', '2027-04-01', 301), place('2026-27', '2026-04-01', 302)] })
+    expect(currentEnrolment(placed, '2026-10-11')?.yearLabel).toBe('2026-27')
+    expect(currentEnrolment(placed, '2027-04-01')?.yearLabel).toBe('2027-28')
+    // Only a place that hasn't begun: nothing to check a last day against.
+    expect(currentEnrolment(history({ enrolments: [place('2027-28', '2027-04-01', 301)] }), '2026-10-11')).toBeNull()
+  })
+
+  it('takes the leaving recorded last as the present one, whatever its date', () => {
+    const ev = (kind: 'withdrawn' | 'reinstated', effectiveOn: string, at: string, id: number, byRollover = false) => ({
+      id: U(id),
+      kind,
+      effectiveOn,
+      fromStatus: null,
+      toStatus: 'withdrawn' as const,
+      yearLabel: '2026-27',
+      fromSection: null,
+      toSection: null,
+      reasonCode: null,
+      note: null,
+      byRollover,
+      byName: 'Ramesh Pai',
+      at,
+    })
+    const certA = { id: U(801), kind: 'transfer' as const, certificateNo: 'TC/2026-27/001', issuedOn: '2027-04-03', issuedByName: 'Ramesh Pai', eventId: U(401), leftOn: '2027-04-03' }
+    // Withdrawn 3 Apr (certificate A), reinstated 6 Apr, then the rollover's "leave", recorded later but dated 31 Mar.
+    const events = [ev('withdrawn', '2027-03-31', '2027-04-07T04:00:00Z', 403, true), ev('reinstated', '2027-04-06', '2027-04-06T05:00:00Z', 402), ev('withdrawn', '2027-04-03', '2027-04-03T05:00:00Z', 401)]
+    const now = history({ status: 'withdrawn', events, certificates: [certA] })
+    // By date the 3 April leaving would look latest; the list's order is what counts.
+    expect([...events].sort((a, b) => b.effectiveOn.localeCompare(a.effectiveOn))[0]!.id).toBe(U(402))
+    // Certificate A isn't the present leaving's, so "Issue transfer certificate" is offered.
+    expect(certificateForLeaving(now)).toBeNull()
+    const certB = { ...certA, id: U(802), certificateNo: 'TC/2026-27/002', eventId: U(403), leftOn: '2027-03-31' }
+    expect(certificateForLeaving({ ...now, certificates: [certB, certA] })?.certificateNo).toBe('TC/2026-27/002')
+  })
+
   it('words the money, the fees line and the attendance of a certificate', () => {
     expect(moneyOfPaise(2_000_000)).toBe('₹20,000')
     expect(moneyOfPaise(64_050)).toBe('₹640.50')
@@ -429,8 +467,8 @@ describe('how a history reads', () => {
     expect(duesLine({ duesPaise: 2_000_000 })).toBe('₹20,000 due')
     expect(attendanceLine(DATA)).toBe('91 of 98 days marked (92.9%)')
     expect(attendanceLine({ attendance: null })).toBeNull()
-    expect(currentEnrolment(history())?.startsOn).toBe('2026-04-01')
-    expect(currentEnrolment(history({ enrolments: [] }))).toBeNull()
+    expect(currentEnrolment(history(), '2026-10-11')?.startsOn).toBe('2026-04-01')
+    expect(currentEnrolment(history({ enrolments: [] }), '2026-10-11')).toBeNull()
     // endsOn is the first day off the register: the last day is the day before.
     expect(lastDayOf('2026-10-10')).toBe('2026-10-09')
     expect(lastDayOf('2027-04-01')).toBe('2027-03-31')

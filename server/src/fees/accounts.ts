@@ -119,6 +119,24 @@ export async function generateAccounts(
     })),
   )
 
+  // An account that holds only a balance (Prompt 34: opened by the year rollover for someone who wasn't coming back,
+  // or for a late payment or a bounced cheque of last year) is a placeholder: no charge was ever raised on it. Once
+  // its student has a class here it is billed exactly like a new account, in place: its structure, route and sibling
+  // rule are set to what a new account would get (the database allows that only while it has no charges), and its
+  // charges and concessions are raised. Without this a reinstated student would never be billed.
+  const { rows: bareRows } = await tx.execute<{ id: string; student_id: string }>(sql`
+    SELECT a.id, a.student_id FROM fee_accounts a
+     WHERE a.academic_year_id = ${input.year.id}
+       AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.account_id = a.id
+                          AND l.entry_type IN ('charge', 'concession', 'late_fee'))`)
+  const bareOf = new Map(bareRows.map((a) => [a.student_id, a.id]))
+  const rebased: {
+    id: string
+    structureId: string
+    routeFeeId: string | null
+    transportPaise: number | null
+    siblingRuleId: string | null
+  }[] = []
   const targets = enrolled.filter((s) => !input.classId || s.classId === input.classId)
   const missing = new Set<string>()
   const accounts: (typeof feeAccounts.$inferInsert)[] = []
@@ -126,7 +144,8 @@ export async function generateAccounts(
   let siblingDiscounts = 0
   let alreadyThere = 0
   for (const s of targets) {
-    if (existing.has(s.studentId)) {
+    const bareId = bareOf.get(s.studentId)
+    if (existing.has(s.studentId) && !bareId) {
       alreadyThere++
       continue
     }
@@ -156,6 +175,21 @@ export async function generateAccounts(
       }
     }
     concessions.push(...(input.approved?.get(s.studentId) ?? []))
+    if (bareId) {
+      rebased.push({
+        id: bareId,
+        structureId: structure.id,
+        routeFeeId: route?.id ?? null,
+        transportPaise: route?.amountPaise ?? null,
+        siblingRuleId: concessions.some((c) => c.ruleId === sibling?.id) ? sibling!.id : null,
+      })
+      entries.push(
+        ...accountEntries(schoolId, bareId, structure, heads, concessions, input, (kind, key) =>
+          newId(kind, `${key}:billed`),
+        ),
+      )
+      continue
+    }
     const accountId = newId('account', `${s.studentId}:${input.year.label}`)
     accounts.push({
       id: accountId,
@@ -171,45 +205,29 @@ export async function generateAccounts(
     })
     entries.push(...accountEntries(schoolId, accountId, structure, heads, concessions, input, newId))
   }
-  // An account that holds only a balance brought forward (Prompt 34: opened by the year rollover for someone who
-  // wasn't coming back, or for a late payment) gets its year's charges once its student has a class here again:
-  // without this a reinstated student would never be billed. Only when the account is under their class's structure
-  // (an account's structure can't change); under another class's it is reported, for the office to settle by hand.
-  const { rows: bare } = await tx.execute<{
-    id: string
-    student_id: string
-    structure_id: string
-    class_id: string
-  }>(sql`
-    SELECT a.id, a.student_id, a.structure_id, f.class_id
-      FROM fee_accounts a JOIN fee_structures f ON f.school_id = a.school_id AND f.id = a.structure_id
-     WHERE a.academic_year_id = ${input.year.id}
-       AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.school_id = a.school_id AND l.account_id = a.id
-                          AND l.entry_type IN ('charge', 'concession'))`)
-  const targetOf = new Map(targets.map((s) => [s.studentId, s]))
-  const billable = bare.filter((a) => targetOf.get(a.student_id)?.classId === a.class_id)
-  const unbilled = bare.filter((a) => targetOf.has(a.student_id) && targetOf.get(a.student_id)!.classId !== a.class_id)
-  if (billable.length) {
+  if (rebased.length) {
+    // Under each account's own lock, like every writer to an account's ledger.
     await lockAccounts(
       scope,
-      billable.map((a) => a.id),
+      rebased.map((a) => a.id),
     )
-    for (const a of billable) {
-      const structure = await structureById(scope, a.structure_id, a.class_id, input.year.id)
-      entries.push(
-        ...accountEntries(schoolId, a.id, structure, accountHeads(structure.heads, null), [], input, (kind, key) =>
-          newId(kind, `${key}:billed`),
-        ),
-      )
+    for (const a of rebased) {
+      await tx
+        .update(feeAccounts)
+        .set({
+          structureId: a.structureId,
+          routeFeeId: a.routeFeeId,
+          transportPaise: a.transportPaise,
+          siblingRuleId: a.siblingRuleId,
+        })
+        .where(eq(feeAccounts.id, a.id))
     }
   }
   for (let i = 0; i < accounts.length; i += CHUNK) await tx.insert(feeAccounts).values(accounts.slice(i, i + CHUNK))
   for (let i = 0; i < entries.length; i += CHUNK) await tx.insert(ledgerEntries).values(entries.slice(i, i + CHUNK))
-  for (const a of unbilled)
-    missing.add(`${targetOf.get(a.student_id)!.className} (a balance-only account of another class)`)
   return {
-    created: accounts.length + billable.length,
-    existing: alreadyThere - billable.length,
+    created: accounts.length + rebased.length,
+    existing: alreadyThere,
     siblingDiscounts,
     missingStructure: [...missing].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })),
     accountIds: accounts.map((a) => a.id),
@@ -285,9 +303,9 @@ export async function lockAccounts({ tx, schoolId }: SchoolScope, accountIds: re
 /**
  * The account money for `accountId` goes to now (Prompt 34): the account itself, or, once its year has been rolled
  * over and archived (its ledger closed, its balance carried forward), the same student's account in the current year.
- * A student whose balance was nil at the rollover has none there: one is opened that holds no charges (under the
- * structure of the class they would be in now, else the class the old account was for), so the entry has a ledger to
- * go to. Throws 409 when that class has no fee structure this year.
+ * A student whose balance was nil at the rollover has none there: one is opened that holds no charges (a placeholder:
+ * generateAccounts bills it in place once the student has a class), so the entry has a ledger to go to. Throws 409
+ * only when the year has no fee structure at all.
  */
 export async function liveAccountId(scope: SchoolScope, accountId: string, actor: FeeActor): Promise<string> {
   const { tx, schoolId } = scope
@@ -318,12 +336,15 @@ export async function liveAccountId(scope: SchoolScope, accountId: string, actor
   const { rows: placed } = await tx.execute<{ class_id: string }>(sql`
     SELECT s.class_id FROM enrolments e JOIN sections s ON s.school_id = e.school_id AND s.id = e.section_id
      WHERE e.student_id = ${old.student_id} AND e.academic_year_id = ${old.year_id} AND e.status = 'active'`)
+  // A placeholder until the student is billed (generateAccounts then sets the structure of the class they are in):
+  // the class they are in now, else the old account's, else any class of the year.
   const structures = await latestStructures(scope, old.year_id)
-  const structure = structures.get(placed[0]?.class_id ?? '') ?? structures.get(old.class_id)
+  const structure =
+    structures.get(placed[0]?.class_id ?? '') ?? structures.get(old.class_id) ?? [...structures.values()][0]
   if (!structure) {
     throw new AppError(
       'conflict',
-      `The student has no fee account in ${old.year_label} and their class has no fee structure there to open one under.`,
+      `The student has no fee account in ${old.year_label} and the year has no fee structure yet to open one under.`,
     )
   }
   const id = uuidv7()

@@ -14,7 +14,7 @@ import { uuidv7 } from '../lib/uuid'
 import { currentYear, lockSeries, mapConstraintErrors } from './common'
 import { sectionThisYear } from './students'
 import { recordEvent, type LifecycleActor } from '../lifecycle/events'
-import { changeStatus } from '../lifecycle/transitions'
+import { changeStatus, endClosedPlacesBy } from '../lifecycle/transitions'
 
 const DUPLICATE = {
   admission_no: 'A student with that admission number is already on file.',
@@ -250,6 +250,8 @@ export async function changeEnrolment(
   const today = endDate(clock, year.startsOn)
   const rollNo = input.rollNo ?? (await nextRollNo(scope, year.id, section.id))
   const newId = uuidv7(clock.now().getTime())
+  // A place closed earlier today by a withdrawal ends tomorrow: it stops here, where the new one begins.
+  await endClosedPlacesBy(scope, studentId, today)
   await mapConstraintErrors(async () => {
     if (old) {
       // Closed today; a same-day correction keeps the row's own start (ends_on >= starts_on).

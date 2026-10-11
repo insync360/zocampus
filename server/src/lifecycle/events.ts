@@ -110,7 +110,7 @@ export async function readLifecycle(
       FROM student_lifecycle_events e
       LEFT JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id
      WHERE e.student_id = ${studentId}
-     ORDER BY e.effective_on DESC, e.event_no DESC`)
+     ORDER BY e.event_no DESC`)
   const { rows: enrolments } = await tx.execute<{
     id: string
     year_label: string

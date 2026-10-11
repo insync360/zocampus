@@ -27,7 +27,7 @@ import { uuidv7 } from '../lib/uuid'
 import { lockSeries } from '../people/common'
 import { insertRows, lockRollover, realCurrentYear, yearAfter, type YearRow } from './common'
 import { loadPlan, type LoadedPlan } from './plan'
-import { preflight } from './preflight'
+import { preflight, reviewedHash } from './preflight'
 import { runOf, type RolloverActor } from './prepare'
 
 export interface CommitInput {
@@ -112,17 +112,19 @@ export async function commitRollover(
   }
 
   // 3. The plan as the records stand now, against the one that was reviewed.
+  // (The hash covers the checks too: a warning ticked for 2 leave requests is not a tick for 7.)
   const loaded = await loadPlan(scope, clock, from, to, run.id)
-  if (loaded.planHash !== input.planHash) {
+  const checks = await preflight(scope, clock, from, to, loaded)
+  const planHash = reviewedHash(loaded.planHash, checks)
+  if (planHash !== input.planHash) {
     throw new AppError(
       'plan_changed',
       'The school’s records changed after this plan was drawn up. Review the plan again before committing.',
-      { details: { planHash: loaded.planHash } },
+      { details: { planHash } },
     )
   }
 
   // 4. The checks, under the locks.
-  const checks = await preflight(scope, clock, from, to, loaded)
   if (checks.blockers.length) {
     throw blocked(`The rollover can’t go ahead yet: ${checks.blockers[0]!.title}.`, checks)
   }
@@ -136,7 +138,7 @@ export async function commitRollover(
 
   await tx.execute(sql`
     UPDATE rollover_runs
-       SET status = 'committed', plan_hash = ${loaded.planHash}, summary = ${JSON.stringify(summary)}::jsonb,
+       SET status = 'committed', plan_hash = ${planHash}, summary = ${JSON.stringify(summary)}::jsonb,
            acknowledged = ${sql.param(checks.warnings.map((w) => w.code))}::text[], committed_by = ${actor.userId}::uuid,
            committed_by_name = ${actor.name}, committed_at = ${clock.now().toISOString()}::timestamptz
      WHERE id = ${run.id}`)
@@ -205,6 +207,15 @@ async function applyPlan(
      WHERE s.school_id = e.school_id AND s.id = e.student_id AND s.status <> 'active'
        AND e.academic_year_id = ${from.id} AND e.status = 'active'`)
 
+  // A student admitted after the turnover day (a rollover run some days into the new year) was never in a class
+  // before the day they joined: their new place starts then, not on the year's first day.
+  const { rows: lateJoiners } = closing.length
+    ? await tx.execute<{ student_id: string; starts_on: string }>(sql`
+        SELECT student_id, starts_on::text AS starts_on FROM enrolments
+         WHERE id = ANY(${sql.param(closing)}::uuid[]) AND starts_on > ${turnOn}::date`)
+    : { rows: [] }
+  const joinedOn = new Map(lateJoiners.map((r) => [r.student_id, r.starts_on]))
+
   await insertRows(
     scope,
     'enrolments',
@@ -226,7 +237,7 @@ async function applyPlan(
       section_id: s.toSectionId,
       roll_no: s.rollNo,
       status: 'active',
-      starts_on: turnOn,
+      starts_on: joinedOn.get(s.studentId) ?? turnOn,
     })),
   )
 

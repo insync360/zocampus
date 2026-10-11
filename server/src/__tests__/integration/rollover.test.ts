@@ -320,6 +320,15 @@ describe('making the next year ready', () => {
     )
     expect(collectAhead.status).toBe(409)
     expect(collectAhead.body).toMatchObject({ error: { details: { reason: 'year_not_started' } } })
+    // Nor a withdrawal: a student leaves the year the school is in, never the one being set up.
+    const leaveAhead = await admin.request(
+      'POST',
+      `/api/v1/students/${classOne[0]}/withdraw`,
+      { reasonCode: 'other' },
+      { headers: { 'idempotency-key': p.key(), 'x-academic-year': '2027-28' } },
+    )
+    expect(leaveAhead.status).toBe(409)
+    expect(leaveAhead.body).toMatchObject({ error: { details: { reason: 'year_not_started' } } })
     // Not one of the school's years: a 404, never a fall-back to the current year.
     expect((await admin.get('/api/v1/students', year('2031-32'))).status).toBe(404)
     expect((await admin.get('/api/v1/students', year('next'))).status).toBe(400)
@@ -541,6 +550,21 @@ describe('the commit', () => {
       error: { code: 'plan_changed' },
     })
     expect((await commit({ planHash: reviewed.planHash, confirm: '2026-27', acknowledged: ack })).status).toBe(400)
+
+    // Another leave request arrives after the review: the warning that was ticked was for one request, not two.
+    const other = await p.as('otherTeacher')
+    const asked = await other.request(
+      'POST',
+      '/api/v1/hr/leave/requests',
+      { typeCode: 'CL', from: '2027-03-30', to: '2027-03-30', reason: 'Bank work' },
+      key(),
+    )
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+    expect((await commit({ planHash: reviewed.planHash, confirm: '2027-28', acknowledged: ack })).body).toMatchObject({
+      error: { code: 'plan_changed' },
+    })
+    reviewed = await plan()
+    expect(reviewed.preflight.warnings.find((w) => w.code === 'leave_pending')!.count).toBe(2)
 
     // The accountant raises next year's Class 2 fee after the plan was reviewed: the commit would bill amounts nobody
     // saw, so it refuses.
@@ -1060,18 +1084,19 @@ describe('the archived year', () => {
     expect(await balanceOf(classOne[1]!, '2027-28')).toBe(before + rupees(10_000))
   })
 
-  it('a graduate with a balance-only account who comes back is billed this year’s fees', async () => {
+  it('a graduate with a balance-only account who comes back is billed the fees of the class they join', async () => {
     const admin = await p.as('admin')
     const [{ id: section }] = await q<{ id: string }>(
       `SELECT s.id FROM sections s JOIN classes c ON c.id = s.class_id JOIN academic_years y ON y.id = s.academic_year_id
-        WHERE s.school_id = $1 AND y.label = '2027-28' AND c.name = '2'`,
+        WHERE s.school_id = $1 AND y.label = '2027-28' AND c.name = '1'`,
       [p.h.a.id],
     )
+    // The account was opened under Class 2 (where they left from); they come back into Class 1.
     expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(-rupees(5_000))
     const back = await admin.request(
       'POST',
       `/api/v1/students/${classTwo[1]}/reinstate`,
-      { sectionId: section, note: 'Repeating Class 2' },
+      { sectionId: section, note: 'Joining Class 1 again' },
       key(),
     )
     expect(back.status, JSON.stringify(back.body)).toBe(201)
@@ -1084,11 +1109,24 @@ describe('the archived year', () => {
     )
     expect(made.status, JSON.stringify(made.body)).toBe(200)
     expect(made.body).toMatchObject({ created: 1 })
-    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(rupees(33_000) - rupees(5_000))
+    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(rupees(30_000) - rupees(5_000))
+    const [billedUnder] = await q<{ name: string }>(
+      `SELECT c.name FROM fee_accounts a JOIN fee_structures f ON f.id = a.structure_id JOIN classes c ON c.id = f.class_id
+         JOIN academic_years y ON y.id = a.academic_year_id AND y.label = '2027-28' WHERE a.student_id = $1`,
+      [classTwo[1]],
+    )
+    expect(billedUnder!.name).toBe('1')
+    // An account that has been billed never changes again, whoever asks.
+    await expect(
+      p.h.db.pool.query(
+        `UPDATE fee_accounts SET sibling_rule_id = NULL WHERE student_id = $1 AND academic_year_id = (SELECT id FROM academic_years WHERE school_id = $2 AND is_current)`,
+        [classTwo[1], p.h.a.id],
+      ),
+    ).rejects.toMatchObject({ code: '23001' })
     // Once only.
     const twice = await accountant.request<{ created: number }>('POST', '/api/v1/fees/accounts/generate', {}, key())
     expect(twice.body.created).toBe(0)
-    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(rupees(33_000) - rupees(5_000))
+    expect(await balanceOf(classTwo[1]!, '2027-28')).toBe(rupees(30_000) - rupees(5_000))
   })
 
   it('a student who left at the year’s end gets a transfer certificate from last year’s class', async () => {
@@ -1145,5 +1183,21 @@ describe('looking at an archived year', () => {
     const out = await admin.request('POST', '/api/v1/auth/sign-out', {}, year('2026-27'))
     expect(out.status).toBeLessThan(300)
     p.signInAgain()
+  })
+})
+
+describe('the history the rollover wrote', () => {
+  it('is all its own: the database had no status change to record an event for', async () => {
+    const fallback = await q<{ n: string }>(
+      `SELECT count(*) AS n FROM student_lifecycle_events WHERE note LIKE 'Recorded by the database%'`,
+    )
+    expect(fallback[0]!.n).toBe('0')
+    // Nobody is in two classes on one day, in either school.
+    const overlaps = await q<{ n: string }>(
+      `SELECT count(*) AS n FROM enrolments a JOIN enrolments b
+         ON b.school_id = a.school_id AND b.student_id = a.student_id AND b.id > a.id
+        AND a.starts_on < coalesce(b.ends_on, 'infinity') AND b.starts_on < coalesce(a.ends_on, 'infinity')`,
+    )
+    expect(overlaps[0]!.n).toBe('0')
   })
 })

@@ -381,6 +381,33 @@ describe('reinstatement', () => {
     ).toHaveLength(1)
   })
 
+  it('withdrawn and reinstated on the same day: never on two registers at once', async () => {
+    const id = await newStudent('Mistake')
+    expect((await withdraw(id)).status).toBe(201)
+    const admin = await p.as('admin')
+    const back = await admin.request(
+      'POST',
+      `/api/v1/students/${id}/reinstate`,
+      { sectionId: p.sections.other, note: 'Withdrawn by mistake' },
+      key(),
+    )
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    const places = await q<{ status: string; starts_on: string; ends_on: string | null }>(
+      `SELECT status, starts_on::text, ends_on::text FROM enrolments WHERE student_id = $1 ORDER BY created_at, id`,
+      [id],
+    )
+    // The closed place stops where the new one begins.
+    expect(places).toEqual([
+      { status: 'withdrawn', starts_on: TODAY, ends_on: TODAY },
+      { status: 'active', starts_on: TODAY, ends_on: null },
+    ])
+    const onRegister = await q<{ n: string }>(
+      `SELECT count(*) AS n FROM enrolments WHERE student_id = $1 AND starts_on <= $2 AND (ends_on IS NULL OR ends_on > $2)`,
+      [id, TODAY],
+    )
+    expect(onRegister[0]!.n).toBe('1')
+  })
+
   it('refuses a student who is already active, and a section of another school', async () => {
     const admin = await p.as('admin')
     const active = await admin.request(

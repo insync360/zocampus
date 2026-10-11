@@ -241,7 +241,7 @@ function CommitDialog({ open, onOpenChange, plan, acknowledged, onCommitted, onP
       const said = commitRefusal(error)
       if (said?.kind === 'plan_changed') {
         onOpenChange(false)
-        toast.error('Rollover not committed', { description: 'Records changed since you loaded the plan. It has been loaded again: review it, then commit.' })
+        toast.error('Rollover not committed', { description: "The school's records or the checks changed since you loaded the plan. It has been loaded again: read the checks and review it, then commit." })
         onPlanChanged()
       } else if (said) {
         setRefusal(said)

@@ -391,6 +391,13 @@ export async function cancelReceipt(
   // the receipt reads as cancelled from its cancellation row, as always.
   const liveId = await liveAccountId(scope, accountId, input.actor)
   if (liveId !== accountId) {
+    // Only what can still bounce: any other receipt of a closed year stands as the year was closed with it.
+    if (before.mode !== 'cheque' && before.mode !== 'dd') {
+      throw new AppError(
+        'year_archived',
+        `Receipt ${before.receiptNo} belongs to a year that is archived. Only a bounced cheque or DD can still be cancelled.`,
+      )
+    }
     await lockAccounts(scope, [liveId])
     const owedAgain = entries.reduce((sum, e) => sum - e.amountPaise, 0)
     await tx.insert(ledgerEntries).values({

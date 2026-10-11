@@ -275,6 +275,13 @@ BEGIN
   CREATE TRIGGER syllabus_chapters_year_archived BEFORE INSERT OR UPDATE OR DELETE ON syllabus_chapters
     FOR EACH ROW EXECUTE FUNCTION year_guard_plan();
   ALTER TABLE syllabus_chapters ENABLE ALWAYS TRIGGER syllabus_chapters_year_archived;
+  -- A report card's remarks belong to an exam; an attendance correction to a register.
+  CREATE TRIGGER report_card_notes_year_archived BEFORE INSERT OR UPDATE OR DELETE ON report_card_notes
+    FOR EACH ROW EXECUTE FUNCTION year_guard_exam();
+  ALTER TABLE report_card_notes ENABLE ALWAYS TRIGGER report_card_notes_year_archived;
+  CREATE TRIGGER attendance_corrections_year_archived BEFORE INSERT OR UPDATE OR DELETE ON attendance_corrections
+    FOR EACH ROW EXECUTE FUNCTION year_guard_register();
+  ALTER TABLE attendance_corrections ENABLE ALWAYS TRIGGER attendance_corrections_year_archived;
 END
 $$;
 GRANT EXECUTE ON FUNCTION app_year_id() TO app_user;
@@ -758,6 +765,42 @@ ALTER TABLE fee_payments
   DROP CONSTRAINT fee_payments_gateway_payment_fk,
   ADD CONSTRAINT fee_payments_gateway_payment_fk FOREIGN KEY (school_id, gateway_payment_id)
     REFERENCES gateway_payments (school_id, id);
+
+-- An account that holds no charges (opened by the rollover for someone who wasn't coming back, or for a late payment)
+-- is a placeholder: when its student has a class again, Fees bills it in place, as a new account would be, which
+-- means setting the structure, route and sibling rule it is billed under. Nothing else about an account ever
+-- changes, and an account that has charges never changes at all (its ledger's keys to its structure refuse it too).
+CREATE FUNCTION fee_accounts_rebase_guard() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.id <> OLD.id OR NEW.school_id <> OLD.school_id OR NEW.student_id <> OLD.student_id
+     OR NEW.academic_year_id <> OLD.academic_year_id OR NEW.created_at <> OLD.created_at
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by OR NEW.created_by_name <> OLD.created_by_name THEN
+    RAISE EXCEPTION 'fee_accounts: only the structure, route and sibling rule of an account can be set'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM ledger_entries l
+     WHERE l.school_id = OLD.school_id AND l.account_id = OLD.id AND l.entry_type IN ('charge', 'concession', 'late_fee')
+  ) THEN
+    RAISE EXCEPTION 'fee_accounts: an account that has been billed never changes'
+      USING ERRCODE = 'restrict_violation', HINT = 'Only an account that holds no charges can be billed in place.';
+  END IF;
+  RETURN NEW;
+END
+$$;
+DO $$
+BEGIN
+  EXECUTE format('ALTER FUNCTION fee_accounts_rebase_guard() SET search_path = pg_catalog, %I, pg_temp', current_schema());
+END
+$$;
+REVOKE ALL ON FUNCTION fee_accounts_rebase_guard() FROM PUBLIC;
+CREATE TRIGGER fee_accounts_rebase_guard BEFORE UPDATE ON fee_accounts
+  FOR EACH ROW EXECUTE FUNCTION fee_accounts_rebase_guard();
+ALTER TABLE fee_accounts ENABLE ALWAYS TRIGGER fee_accounts_rebase_guard;
+-- (0017's enable_school_isolation already gave fee_accounts its UPDATE policies; only the grant was missing.)
+GRANT UPDATE (structure_id, route_fee_id, transport_paise, sibling_rule_id) ON fee_accounts TO app_user;
 
 -- ── 7. Isolation and grants ─────────────────────────────────────────────────────────────────────────────────────────
 

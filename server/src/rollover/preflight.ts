@@ -2,6 +2,7 @@
 // plan can't be carried out as it stands, or money could go astray. A WARNING is unfinished work the old year would be
 // archived with exactly as it is: nothing breaks, but it can never be finished afterwards, so the person committing
 // has to tick each one. The dry run shows both; the commit runs them again under its locks.
+import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { MAX_AMOUNT_PAISE } from '@shared/fee-ledger'
 import { ORDER_OPEN_MINUTES } from '@shared/fee-online'
@@ -18,6 +19,17 @@ import { isPracticeSchool, type YearRow } from './common'
 import type { LoadedPlan } from './plan'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * The hash the person reviews and the commit is given back: the plan's, with the checks as they stood (each code and
+ * its count). So a warning ticked for 2 waiting requests is no tick for 7: the commit answers plan_changed.
+ */
+export function reviewedHash(planHash: string, checks: ApiRolloverPreflight): string {
+  const lines = [...checks.blockers, ...checks.warnings].map((c) => `${c.code}=${c.count}`).sort()
+  return createHash('sha256')
+    .update(`${planHash}|${lines.join(',')}`)
+    .digest('hex')
+}
 
 export async function preflight(
   scope: SchoolScope,

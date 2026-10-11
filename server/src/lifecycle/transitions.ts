@@ -13,7 +13,7 @@ import type { SchoolScope } from '../db/school-scope'
 import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
-import { currentYear, lockSeries, mapConstraintErrors } from '../people/common'
+import { lockSeries, mapConstraintErrors, type CurrentYear } from '../people/common'
 import { recordEvent, type LifecycleActor } from './events'
 
 interface OpenEnrolment extends Record<string, unknown> {
@@ -43,6 +43,31 @@ async function openEnrolments({ tx }: SchoolScope, studentId: string): Promise<O
 }
 
 const refused = (message: string) => new AppError('transition_refused', message)
+
+/**
+ * The school's current year itself (academic_years.is_current), whatever year the request is looking at: a student
+ * leaves, and comes back into, the year the school is in. (A withdrawal sent while setting up next year must close
+ * this year's place and certify this year's class.)
+ */
+async function schoolYear({ tx }: SchoolScope): Promise<CurrentYear | null> {
+  const { rows } = await tx.execute<{ id: string; label: string; starts_on: string; ends_on: string }>(sql`
+    SELECT id, label, starts_on::text AS starts_on, ends_on::text AS ends_on FROM academic_years
+     WHERE is_current ORDER BY starts_on DESC LIMIT 1`)
+  const r = rows[0]
+  return r ? { id: r.id, label: r.label, startsOn: r.starts_on, endsOn: r.ends_on, archived: false } : null
+}
+
+/**
+ * A place closed a moment ago may end after `day` (a withdrawal's place ends the day after the last day): when the
+ * student gets a new place from `day`, the closed ones stop there, so nobody is on two registers on one day.
+ */
+export async function endClosedPlacesBy({ tx }: SchoolScope, studentId: string, day: string): Promise<void> {
+  await tx.execute(sql`
+    UPDATE enrolments e SET ends_on = GREATEST(e.starts_on, ${day}::date)
+      FROM academic_years y
+     WHERE y.school_id = e.school_id AND y.id = e.academic_year_id AND y.archived_at IS NULL
+       AND e.student_id = ${studentId} AND e.status <> 'active' AND e.ends_on > ${day}::date`)
+}
 
 /** The day after an ISO date. */
 export function nextDay(date: string): string {
@@ -81,7 +106,7 @@ export async function leaveSchool(
   }
   const today = clock.todayIST()
   const effectiveOn = input.effectiveOn ?? today
-  const year = await currentYear(scope)
+  const year = await schoolYear(scope)
   const open = await openEnrolments(scope, studentId)
   const place = open.find((e) => e.academic_year_id === year?.id) ?? open[0] ?? null
   const problem = withdrawalDateProblem(effectiveOn, today, place && place.starts_on <= today ? place.starts_on : null)
@@ -132,7 +157,7 @@ export async function reinstateStudent(
   const status = await lockStudent(scope, studentId)
   if (!status) throw new AppError('not_found', 'No such student.')
   if (status === 'active') throw refused('This student is already active.')
-  const year = await currentYear(scope)
+  const year = await schoolYear(scope)
   const { rows: sections } = year
     ? await scope.tx.execute<{ id: string }>(
         sql`SELECT id FROM sections WHERE id = ${input.sectionId} AND academic_year_id = ${year.id}`,
@@ -144,6 +169,7 @@ export async function reinstateStudent(
   const { rows: already } = await scope.tx.execute<{ id: string }>(sql`
     SELECT id FROM enrolments WHERE student_id = ${studentId} AND academic_year_id = ${year.id} AND status = 'active'`)
   let enrolmentId = already[0]?.id
+  await endClosedPlacesBy(scope, studentId, startsOn)
   if (!enrolmentId) {
     const { rows: next } = await scope.tx.execute<{ n: number }>(sql`
       SELECT coalesce(max(roll_no), 0)::int + 1 AS n FROM enrolments
@@ -206,7 +232,7 @@ export async function changeStatus(
   }
   await lockSeries(scope, 'people.students')
   await lockStudent(scope, studentId)
-  const year = await currentYear(scope)
+  const year = await schoolYear(scope)
   const { rows: placed } = year
     ? await scope.tx.execute<{ id: string; starts_on: string }>(sql`
         SELECT id, starts_on::text AS starts_on FROM enrolments

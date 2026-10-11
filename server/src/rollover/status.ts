@@ -15,7 +15,7 @@ import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { isPracticeSchool, lockRollover, realCurrentYear, toApiYear, yearAfter } from './common'
 import { loadPlan } from './plan'
-import { preflight } from './preflight'
+import { preflight, reviewedHash } from './preflight'
 import { runOf, schoolClasses, type RolloverActor } from './prepare'
 
 export async function rolloverStatus(scope: SchoolScope, clock: Clock): Promise<ApiRolloverStatus> {
@@ -96,7 +96,7 @@ export async function rolloverPlan(scope: SchoolScope, clock: Clock): Promise<Ap
   return {
     fromYear: from.label,
     toYear: to.label,
-    planHash: loaded.planHash,
+    planHash: reviewedHash(loaded.planHash, checks),
     classes: plan.classes,
     students: plan.students.map(({ enrolmentId: _e, fromClassId, toClassId, ...s }) => ({
       ...s,

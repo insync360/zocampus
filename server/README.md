@@ -2579,7 +2579,8 @@ graduated → active (a reinstatement); a trigger refuses any other (`SL001`). E
 `graduated`) from the SAME transaction: a deferred constraint trigger checks at commit and, for a writer that brought
 none, records the event itself (dated today, by "School OS"), so no code path can change a status without its
 history, and the previous release keeps working while 0033 is already applied (its `PATCH` set the status alone). The history is append-only for every role (ordered by
-`event_no`, an identity). `POST /students`, `PUT /students/:id/enrolment` and `PATCH /students/:id` write their events
+`event_no`, an identity: the order events were recorded in, which is also how "the latest leaving" is found). The
+lifecycle always works in the school's real current year, whatever year the request is looking at. `POST /students`, `PUT /students/:id/enrolment` and `PATCH /students/:id` write their events
 too, and a `PATCH` of `status` goes through the same transitions (`changeStatus`). Students who had already left when
 0033 was applied get the event their status implies. Imports write no events (an import's undo deletes what it made).
 
@@ -2589,7 +2590,9 @@ too, and a `PATCH` of `status` goes through the same transitions (`changeStatus`
   is rewritten: the ledger, report cards, attendance and the closed enrolment stay as they are. What follows without
   anything being written: registers list only students with an active place, so no attendance is taken; late fees are
   charged only to students still at the school; a parent's sign-in reaches only active children.
-- **Reinstatement** is a new place in a section of the year being worked in; the old one is never reopened.
+- **Reinstatement** is a new place in a section of the current year; the old one is never reopened. A place closed
+  earlier the same day (a withdrawal by mistake) stops where the new one begins, so nobody is on two registers on
+  one day.
 - **Transfer certificates** (`student_certificates`) certify a leaving (the latest `withdrawn` or `graduated` event;
   one each: asking again returns the same certificate and takes no number). The number comes from the school's
   gapless `tc` series (`number_series`, 0008; format `schools.number_formats.tc`, `TC/2026-27/001`) taken last, under
@@ -2605,8 +2608,9 @@ the `viewYear` middleware; jobs and the seed have none and always work in the cu
 the app reads another year with the same endpoints. **Only the office and the principal** (admin, principal,
 accountant) look at another year: anyone else gets 403 and is listed only the current year, because their scope is
 their classes or children of now (a teacher asking for last year would otherwise read the class she had then). A year
-made ready but not started is read, and its **setup** written (`UPCOMING_YEAR_WRITES`: students and their places, the
-timetable, fee structures, route fees and rules, holidays, the calendar); any other write there (the counter, online
+made ready but not started is read, and its **setup** written (`UPCOMING_YEAR_WRITES`: a new admission, a student's details and their place in a class, guardians, the
+timetable, fee structures, route fees and rules, holidays, the calendar; never a withdrawal, a reinstatement or a
+certificate); any other write there (the counter, online
 payments, registers, marks, leave, payroll, imports) is `409` with `reason: 'year_not_started'`, so a forgotten year
 select can't put a receipt into next year. An **archived** year is read-only: the middleware answers
 `409 year_archived` to every write except signing in and out, the bell and exports. A label the school
@@ -2643,7 +2647,9 @@ bypass, like the ledger's: `app.year_purge` for a demo school, a training sandbo
    account's balance (the sum of its ledger: dues, or credit) that isn't zero is carried; leave balances by each
    type's cap (`carryForwardHalfDays`). The dry run returns it with a SHA-256 of everything the commit would write or depends on: every student's move and
    roll number, every carried amount, the leave carried, the dates, the fee structure version each class's accounts
-   are opened from (so the amounts charged), the sibling rule, the route fees and the riders.
+   are opened from (so the amounts charged), the sibling rule, the route fees and the riders, and the checks as they
+   stood (each code with its count: a warning ticked for 2 waiting requests is no tick for 7). Not covered: the
+   guardian links and dates of birth the sibling discount is worked out from.
 3. **Pre-flight.** Blockers stop the commit: `too_early` (it opens the day after the year ends, since the last day
    is still a school day; a demo or training school any day), `no_section`, `no_fee_structure`, `balance_too_large`, `online_payments_open` (an order of the last 30
    minutes not yet settled), `online_payments_held` (money held for the office to check), `counter_open` (today's
@@ -2663,9 +2669,10 @@ bypass, like the ledger's: `app.year_purge` for a demo school, a training sandbo
      year's first (a demo or training school rolling over early: today), so nobody is in two classes or in none
      (status and `ends_on` are all that changes on an old place); leavers `withdrawn`, the last class `graduated`; an event for every student; bus riders onto the same
      route; a fee account for everyone with a class in the new year (`generateAccounts`, as Fees does) and an account
-     that holds only the balance for someone who isn't coming back but owes or is owed (under the class they would
-     have gone to: if they are reinstated there, "Generate fee accounts" raises that account's charges; under another
-     class it reports them for the office); each balance as one
+     that holds only the balance for someone who isn't coming back but owes or is owed (a placeholder with no charges: if the student is reinstated, "Generate fee accounts" bills it in
+     place exactly as a new account, setting the structure of the class they join, their route and the sibling rule;
+     `fee_accounts` takes that one update only while the account has no charges, a trigger and its ledger's keys
+     refuse any other); each balance as one
      `opening_balance` ledger entry on the new account, tied to the account it came from in `rollover_fee_carries`
      (a composite key to the entry and its amount). **The old year's accounts and ledger are not written to at all**:
      the sum of the old year's balances equals the sum of the new year's opening balances; leave carried as
@@ -2700,8 +2707,13 @@ commit 2.7 s, in one transaction of about 20 statements (rows go in by `jsonb_to
 homework, exam and circular rosters are built from active enrolments and come back empty there (fee accounts and
 ledgers, fee structures, the timetable, exams, report cards by exam and the lifecycle history are read by year or by
 record and work). A receipt of an archived year can't be refunded (its ledger is closed: decide refunds before the
-rollover). A cheque or DD of an archived year that bounces IS cancelled as usual: the amount is owed again as a
-brought-forward entry on the student's account in the current year, and the old ledger is not written to. A leave request for the old year's last days can't be applied for after the rollover. There is
+rollover). A cheque or DD of an archived year that bounces IS cancelled as usual (only a cheque or DD): the amount is owed again
+as a brought-forward entry on the student's account in the current year, tied to the receipt by its description and
+the cancellation row; the old ledger is not written to, so the archived account still reads the cheque as paid and
+the new year's opening balances then exceed `rollover_fee_carries` by that amount. A rejection of a concession or
+refund request of an archived year can still be recorded (nothing is posted); `student_leave_requests` and homework
+ticks are by date or by family, not by year, and are not guarded. A demo or training school that rolls over before
+the new year starts leaves students the office had already placed in the new year without a class until it starts. A leave request for the old year's last days can't be applied for after the rollover. There is
 no undo and no certificate cancellation. The demo school's fixed day (10 September 2026) stays in 2026-27 after a demo
 rollover, so its leave screens then name an archived year until the demo is reset.
 

@@ -62,9 +62,13 @@ export const ENROLMENT_STATUS_LABEL: Record<ApiEnrolmentHistory['status'], strin
   completed: 'Year completed',
 }
 
-/** The student's place in a class right now (its first day checks a withdrawal's last day), or null. */
-export function currentEnrolment(lifecycle: Pick<ApiStudentLifecycle, 'enrolments'> | null | undefined): ApiEnrolmentHistory | null {
-  return lifecycle?.enrolments.find((e) => e.status === 'active') ?? null
+/**
+ * The student's place in a class right now (its first day checks a withdrawal's last day), or null. Enrolments come
+ * newest year first, and a student already placed in next year has an active place there that hasn't begun: only a
+ * place that has started by `today` (the school's day) counts.
+ */
+export function currentEnrolment(lifecycle: Pick<ApiStudentLifecycle, 'enrolments'> | null | undefined, today: string): ApiEnrolmentHistory | null {
+  return lifecycle?.enrolments.find((e) => e.status === 'active' && e.startsOn <= today) ?? null
 }
 
 /**
@@ -74,7 +78,8 @@ export function currentEnrolment(lifecycle: Pick<ApiStudentLifecycle, 'enrolment
  */
 export function certificateForLeaving(lifecycle: Pick<ApiStudentLifecycle, 'status' | 'events' | 'certificates'> | null | undefined) {
   if (!lifecycle || lifecycle.status === 'active') return null
-  // Events are newest first: the first leaving is the present one.
+  // Events come newest RECORDED first (the server's order, not by effective date): the first leaving in the list is
+  // the present one, which is the server's own rule. Never re-sort them by date before this.
   const leaving = lifecycle.events.find((e) => e.kind === 'withdrawn' || e.kind === 'graduated')
   if (!leaving) return null
   return lifecycle.certificates.find((c) => c.kind === 'transfer' && c.eventId === leaving.id) ?? null
