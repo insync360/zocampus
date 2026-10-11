@@ -655,7 +655,8 @@ describe('closing a month', () => {
     expect(pgCode(await asAdmin(`DELETE FROM usage_daily WHERE day = '2026-09-10'`))).toBe('UM001')
     expect(pgCode(await asAdmin(`DELETE FROM usage_months`))).toBe('23001')
     expect(pgCode(await asAdmin(`UPDATE usage_months SET month = '2026-01-01'`))).toBe('23001')
-    expect(pgCode(await asAdmin(`TRUNCATE usage_months`))).toBe('23001')
+    // Prompt 32: invoices reference the closed month, so Postgres refuses this TRUNCATE before the trigger can.
+    expect(['23001', '0A000']).toContain(pgCode(await asAdmin(`TRUNCATE usage_months`)))
     expect(pgCode(await asAdmin(`TRUNCATE usage_daily`))).toBe('23001')
     // October is still open.
     expect((await refresh(p.owner, '2026-10')).status).toBe(200)

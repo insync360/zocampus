@@ -347,6 +347,7 @@ describe('jobs', () => {
     const schedules = await boss.getSchedules()
     expect(schedules.map((s) => [s.name, s.cron, s.timezone]).sort()).toEqual([
       ['auth-cleanup', '45 * * * *', 'Asia/Kolkata'],
+      ['billing-drafts', '30 6 * * *', 'Asia/Kolkata'],
       ['gateway-reconcile', '15 1 * * *', 'Asia/Kolkata'],
       ['idempotency-cleanup', '0 * * * *', 'Asia/Kolkata'],
       ['late-fees', '30 0 * * *', 'Asia/Kolkata'],

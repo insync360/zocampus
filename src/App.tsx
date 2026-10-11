@@ -11,7 +11,11 @@ import SchoolsList from '@/pages/platform/SchoolsList'
 import SchoolDetail from '@/pages/platform/SchoolDetail'
 import PlatformAudit from '@/pages/platform/PlatformAudit'
 import UsageCost from '@/pages/platform/UsageCost'
-import { ComingSoon } from '@/pages/platform/platformUi'
+// Prompt 32: billing and GST invoices.
+import BillingPage from '@/pages/platform/billing/BillingPage'
+import DraftPage from '@/pages/platform/billing/DraftPage'
+import InvoicePage from '@/pages/platform/billing/InvoicePage'
+import { PrintCreditNote, PrintInvoice } from '@/pages/platform/billing/PrintBilling'
 // Prompt 33: support access, tickets and status in the console; a support view's way in and out; its banner.
 import HelpPage from '@/pages/help/HelpPage'
 import PlatformSupport from '@/pages/platform/support/PlatformSupport'
@@ -196,13 +200,18 @@ function AppRoutes() {
       <Route path="/platform/sign-in" element={<PlatformSignIn />} />
       {/* A one-time enrolment link (scripts/ops/create-platform-owner.sh): password, then an authenticator. */}
       <Route path="/platform/enrol" element={<PlatformEnrol />} />
+      {/* Prompt 32: the print views of a tax invoice and a credit note (no console shell; a platform session only). */}
+      <Route path="/platform/print/invoice/:id" element={<PrintInvoice />} />
+      <Route path="/platform/print/credit-note/:id" element={<PrintCreditNote />} />
       {/* The platform console (Prompt 7): a platform session only; anyone else gets its 404. */}
       <Route path="/platform" element={<PlatformShell />}>
         <Route index element={<Navigate to="/platform/schools" replace />} />
         <Route path="schools" element={<SchoolsList />} />
         <Route path="schools/:id" element={<SchoolDetail />} />
         <Route path="usage" element={<UsageCost />} />
-        <Route path="billing" element={<ComingSoon title="Billing" prompt="Prompt 32" />} />
+        <Route path="billing" element={<BillingPage />} />
+        <Route path="billing/invoices/:id" element={<InvoicePage />} />
+        <Route path="billing/drafts/:schoolId/:month" element={<DraftPage />} />
         <Route path="support" element={<PlatformSupport />} />
         <Route path="audit" element={<PlatformAudit />} />
         <Route path="*" element={<Navigate to="/platform/schools" replace />} />

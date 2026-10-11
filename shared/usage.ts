@@ -11,8 +11,13 @@
 //   students, storage, active users, price       the school's facts as recorded on the latest day of the month that has
 //                                                them (the daily job records them; they can't be rebuilt for a past day).
 //   subscription                                 the school's monthly price, if its billing had started on that day
-//                                                (never the demo school or a training sandbox). Not prorated: invoices
-//                                                (Prompt 32) are the record of what was charged.
+//                                                (never the demo school or a training sandbox). Not prorated: an
+//                                                ESTIMATE, until the month is invoiced.
+//   revenue from invoices (Prompt 32)            once a school has an issued invoice for the month (or an annual
+//                                                invoice whose term covers it), its revenue is what the invoices
+//                                                charged, before GST and after credit notes: the subscription lines'
+//                                                share of the month (by days, shared/billing.ts recognisedInMonth) and
+//                                                the month's messaging lines. Each row says which it shows.
 //   infrastructure                               the month's entered costs (AWS bill, other running costs), shared
 //                                                across the listed schools in proportion to their students
 //                                                (allocateByWeight: the shares always add up to the total).
@@ -258,6 +263,22 @@ export interface UsageSchoolInput {
   facts: UsageFacts | null
   /** The same month counted and summed straight from message_log, now. */
   messageLog: { messages: number; costPaise: number; billedPaise: number }
+  /**
+   * Prompt 32: what issued invoices charged the school for this month, before GST and net of credit notes.
+   * subscriptionPaise: the subscription lines' share of the month (null: no invoice covers it). messagingPaise: the
+   * messaging lines of the month's own invoices (null: the month has no invoice). Absent or null: nothing is invoiced.
+   */
+  invoiced?: { subscriptionPaise: number | null; messagingPaise: number | null; invoiceNos: string[] } | null
+}
+
+/** Where a row's revenue comes from: issued invoices, the estimate (price + billed messaging), or both in part. */
+export type RevenueSource = 'invoiced' | 'part_invoiced' | 'estimate' | 'none'
+
+export const REVENUE_SOURCE_LABEL: Record<RevenueSource, string> = {
+  invoiced: 'From invoices',
+  part_invoiced: 'Part invoiced, part estimate',
+  estimate: 'Estimate: not invoiced yet',
+  none: 'No revenue',
 }
 
 export interface UsageSchoolRow extends UsageSchoolInput {
@@ -270,6 +291,12 @@ export interface UsageSchoolRow extends UsageSchoolInput {
   messagingRevenuePaise: number
   /** subscription + messaging revenue. */
   revenuePaise: number
+  /** Whether the revenue is what invoices charged or still the estimate. */
+  revenueSource: RevenueSource
+  /** The estimate (the full monthly price plus billed messaging, for a school being billed), whatever is shown. */
+  estimatedRevenuePaise: number
+  /** The invoices the revenue comes from. */
+  invoiceNos: string[]
   /** This school's share of the month's infrastructure cost. */
   infraSharePaise: number
   /** messaging cost + infrastructure share. */
@@ -334,9 +361,28 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
     const billing = billingOf(s)
     const messagingCostPaise = USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].costPaise, 0)
     const messagingBilledPaise = USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].billedPaise, 0)
-    const subscriptionPaise = billing === 'billed' ? (s.facts?.monthlyPricePaise ?? 0) : 0
-    const messagingRevenuePaise = billing === 'billed' ? messagingBilledPaise : 0
+    // The estimate: the full monthly price and the billed messaging, for a school being billed.
+    const estimatedSubscription = billing === 'billed' ? (s.facts?.monthlyPricePaise ?? 0) : 0
+    const estimatedMessaging = billing === 'billed' ? messagingBilledPaise : 0
+    // What invoices charged takes its place, part by part, once they exist.
+    const invoiced = s.invoiced ?? null
+    const invoicedSubscription = invoiced?.subscriptionPaise ?? null
+    const invoicedMessaging = invoiced?.messagingPaise ?? null
+    const subscriptionPaise = invoicedSubscription ?? estimatedSubscription
+    const messagingRevenuePaise = invoicedMessaging ?? estimatedMessaging
     const revenuePaise = subscriptionPaise + messagingRevenuePaise
+    // A part left to the estimate only matters when the estimate has something in it.
+    const estimateLeft =
+      (invoicedSubscription === null && estimatedSubscription > 0) ||
+      (invoicedMessaging === null && estimatedMessaging > 0)
+    const revenueSource: RevenueSource =
+      invoicedSubscription !== null || invoicedMessaging !== null
+        ? estimateLeft
+          ? 'part_invoiced'
+          : 'invoiced'
+        : billing === 'billed'
+          ? 'estimate'
+          : 'none'
     const messages = USAGE_CHANNELS.reduce((sum, c) => sum + s.channels[c].messages, 0)
     const infraSharePaise = shares[i] ?? 0
     const costPaise = messagingCostPaise + infraSharePaise
@@ -350,6 +396,9 @@ export function buildUsageMonth(inputs: readonly UsageSchoolInput[], infraTotalP
       subscriptionPaise,
       messagingRevenuePaise,
       revenuePaise,
+      revenueSource,
+      estimatedRevenuePaise: estimatedSubscription + estimatedMessaging,
+      invoiceNos: invoiced?.invoiceNos ?? [],
       infraSharePaise,
       costPaise,
       marginPaise,

@@ -45,6 +45,15 @@ export const NOT_SCHOOL_TABLES: Record<string, string> = {
     'students, people seen and stored bytes; no personal data. school_id says which school a row is about. app_user ' +
     'has no grant and no policy on it, so no school session reads or writes a row; only platform_app does ' +
     '(leak.test.ts, usage.test.ts)',
+  billing_invoice_drafts:
+    "the platform's own draft of a school's invoice for a month (0030), prepared for the owner's review. school_id " +
+    'says which school it is for. app_user has no grant and no policy on it; only platform_app reads or writes it ' +
+    '(leak.test.ts, billing.test.ts)',
+  billing_invoices:
+    "the platform's own issued GST invoices to schools (0030): the school's name, address and GSTIN as invoiced, the " +
+    'lines and the tax; no personal data. school_id says which school was invoiced. app_user has no grant and no ' +
+    'policy on it or on any other billing_* table, so no school session reads or writes a row; only platform_app ' +
+    'does (leak.test.ts, billing.test.ts)',
 }
 
 export async function schoolTables(admin: pg.Pool, schema: string): Promise<string[]> {

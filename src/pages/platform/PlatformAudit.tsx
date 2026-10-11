@@ -15,6 +15,7 @@ const ACTIONS = [
   { value: 'auth.sign_in_failed', label: 'Failed sign-ins' },
   { value: 'platform.*', label: 'Team accounts and enrolment links' },
   { value: 'usage.*', label: 'Usage and cost' },
+  { value: 'billing.*', label: 'Billing and invoices' },
   { value: 'support.*', label: 'Support access' },
 ]
 
@@ -34,6 +35,14 @@ const ACTION_LABEL: Record<string, string> = {
   'platform.enrolment_revoked': 'Enrolment link revoked (ops)',
   'usage.cost_changed': 'Platform cost entered',
   'usage.month_closed': 'Usage month closed',
+  'billing.settings_changed': 'Supplier details changed',
+  'billing.school_plan_changed': 'School plan changed',
+  'billing.invoice_issued': 'Invoice issued',
+  'billing.credit_note_issued': 'Credit note issued',
+  'billing.payment_recorded': 'Payment recorded',
+  'billing.payment_reversed': 'Payment reversed',
+  'billing.invoice_sent': 'Invoice sent',
+  'billing.reminder_sent': 'Reminder sent',
   // Prompt 33: support access. What was viewed is in the school's own audit log.
   'support.access_requested': 'Support access requested',
   'support.break_glass': 'Support access opened without consent',
