@@ -2483,7 +2483,8 @@ current year (`academic_years.is_current`), or the year named by the transaction
 `withSchool` sets from the request's `X-Academic-Year` header (`src/db/view-year.ts`, an `AsyncLocalStorage` entered by
 the `viewYear` middleware; jobs and the seed have none and always work in the current year). So the year select in
 the app reads another year with the same endpoints. A year made ready but not started is read **and written** (next
-year's fee structures, timetable, sections, early admissions); an **archived** year is read-only: the middleware
+year's fee structures, timetable, sections, early admissions) by the office and the principal only (403 for
+anyone else, who isn't shown it either); an **archived** year is read-only: the middleware
 answers `409 year_archived` to every write except signing in and out, the bell and exports. A label the school
 doesn't have is 404. The dashboards' per-school cache is bypassed for another year. In an archived year the Students
 API (`/students`, `/students/:id`) shows each student with the place they held when the year ended (the rollover

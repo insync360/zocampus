@@ -283,6 +283,15 @@ describe('making the next year ready', () => {
     expect(ahead.body.items.map((s) => s.enrolment)).toEqual([null, null, null, null])
     const here = await admin.get<Page<ApiStudent>>('/api/v1/students')
     expect(here.body.items.every((s) => s.enrolment !== null)).toBe(true)
+    // A year that hasn't started is the office's to set up: a teacher and a parent neither see it listed nor reach it.
+    const teacher = await p.as('teacher')
+    expect((await teacher.get<ApiAcademicYears>('/api/v1/academic-years')).body.years.map((y) => y.label)).toEqual([
+      '2026-27',
+    ])
+    expect((await teacher.get('/api/v1/students', year('2027-28'))).status).toBe(403)
+    const parent = await p.asParent()
+    expect((await parent.get('/api/v1/students', year('2027-28'))).status).toBe(403)
+    expect((await (await p.as('principal')).get('/api/v1/sections', year('2027-28'))).status).toBe(200)
     // Not one of the school's years: a 404, never a fall-back to the current year.
     expect((await admin.get('/api/v1/students', year('2031-32'))).status).toBe(404)
     expect((await admin.get('/api/v1/students', year('next'))).status).toBe(400)

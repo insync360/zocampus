@@ -23,6 +23,7 @@ import { signedIn } from '../auth/middleware'
 import { findUserById } from '../auth/users'
 import { completeIdempotentIn, idempotent } from '../http/idempotency'
 import { hideFields, permission, withSchoolFor } from '../http/permission'
+import { canSetUpYears } from '../http/view-year'
 import type { AppEnv } from '../http/types'
 import { validate } from '../http/validate'
 import { AppError } from '../lib/errors'
@@ -62,7 +63,8 @@ export function rolloverRoutes() {
   const r = new Hono<AppEnv>()
 
   r.get('/academic-years', permission('signed_in'), async (c) => {
-    return c.json(await withSchoolFor(c, (scope) => listYears(scope)))
+    const upcoming = canSetUpYears(signedIn(c).activeRole)
+    return c.json(await withSchoolFor(c, (scope) => listYears(scope, { upcoming })))
   })
 
   r.get('/rollover', permission('rollover.view', SCHOOL_ONLY), async (c) => {

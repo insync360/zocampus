@@ -5,7 +5,8 @@
 //
 //   - the school's current year, or no header: nothing changes;
 //   - a year made ready for the rollover (not started yet): read and written like the current one, so the office can
-//     set next year's fee structure, timetable and sections before the rollover;
+//     set next year's fee structure, timetable and sections before the rollover. Only the office and the principal
+//     (403 for anyone else, and GET /academic-years doesn't list it for them);
 //   - an archived or older year: READ-ONLY. A write (POST, PUT, PATCH, DELETE) answers 409 year_archived before the
 //     route runs, except the few that change nothing of the year (YEAR_VIEW_ALLOWED_WRITES). The database refuses
 //     writes to an archived year's rows whoever asks (migration 0033's guards), which also covers a request that
@@ -22,6 +23,10 @@ import { AppError } from '../lib/errors'
 import type { AppEnv } from './types'
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** Who may look at and set up a year that hasn't started: the office and the principal. */
+export const canSetUpYears = (role: string): boolean =>
+  role === 'admin' || role === 'principal' || role === 'accountant'
 
 /**
  * Writes still allowed while looking at an archived year: they change the person's own session, bell and devices, or
@@ -52,6 +57,11 @@ export function viewYear(): MiddlewareHandler<AppEnv> {
     })
     if (!year) throw new AppError('not_found', `This school has no academic year ${label}.`)
     if (year.is_current) return next()
+    // A year that hasn't started is the office's to set up: nobody else works in it (a teacher marking a register or
+    // a parent paying there would be writing into a year nobody is in yet).
+    if (year.upcoming && !canSetUpYears(c.var.session!.activeRole)) {
+      throw new AppError('forbidden', `${label} hasn't started yet.`)
+    }
     const path = c.req.path
     if (!year.upcoming && WRITES.has(c.req.method) && !YEAR_VIEW_ALLOWED_WRITES.some((allowed) => allowed.test(path))) {
       throw new AppError(
