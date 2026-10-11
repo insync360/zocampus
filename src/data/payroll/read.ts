@@ -106,7 +106,10 @@ export function cachedSalaryPreview(templateId: string, basic: number, staffId?:
   if (!template) return undefined
   const basicPayPaise = Math.round(basic * 100)
   const tds = staffId ? (cache().structures[staffId]?.current?.tdsMonthlyPaise ?? 0) : 0
-  return salaryFrom({ basicPayPaise, ...resolveStructure(basicPayPaise, tds, template.apiComponents) })
+  // PF, ESI and professional tax by the dated rules the server sent with the setup (Prompt 30), as a payslip takes them.
+  const setup = cache().setup
+  const statutory = setup?.statutoryRules ? { month: setup.month, rules: setup.statutoryRules } : undefined
+  return salaryFrom({ basicPayPaise, ...resolveStructure(basicPayPaise, tds, template.apiComponents, statutory) })
 }
 
 export const cachedBank = (staffId: string): CachedBank | undefined => cache().bank?.[staffId]

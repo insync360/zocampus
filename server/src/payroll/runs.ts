@@ -32,7 +32,7 @@ import {
   type LockRunBody,
 } from '@shared/payroll'
 import { addDaysIso, type ApiClaim } from '@shared/hr'
-import { payrollRuns, payslipLines, payslips } from '../db/payroll-schema'
+import { payrollRuns, payslipLines, payslips, payslipStatutory } from '../db/payroll-schema'
 import type { SchoolScope } from '../db/school-scope'
 import { settlePayrollClaims } from '../hr/claims'
 import { toHrStaff, type HrActor } from '../hr/common'
@@ -222,12 +222,14 @@ const CHUNK = 200
 /** Replaces a run's payslips with a computed month. The run must be open (the triggers refuse anything else). */
 async function writePayslips(scope: SchoolScope, clock: Clock, runId: string, computed: ComputedRun) {
   const { tx, schoolId } = scope
+  await tx.execute(sql`DELETE FROM payslip_statutory WHERE run_id = ${runId}`)
   await tx.execute(sql`DELETE FROM payslip_lines WHERE run_id = ${runId}`)
   await tx.execute(sql`DELETE FROM payslips WHERE run_id = ${runId}`)
   const now = clock.now().getTime()
   const ids = new Map<string, string>()
   const slipRows: (typeof payslips.$inferInsert)[] = []
   const lineRows: (typeof payslipLines.$inferInsert)[] = []
+  const statutoryRows: (typeof payslipStatutory.$inferInsert)[] = []
   for (const r of computed.rows) {
     const id = uuidv7(now)
     ids.set(r.staff.id, id)
@@ -280,9 +282,48 @@ async function writePayslips(scope: SchoolScope, clock: Clock, runId: string, co
         halfDays: line.halfDays ?? null,
       }),
     )
+    // The month under the statutory rules (migration 0032): the payslip's own month, then each earlier locked month
+    // it adds contributions for. The employee's side is what the lines above take; the lock checks it to the paisa.
+    const st = r.slip.statutory
+    if (st) {
+      const base = { schoolId, payslipId: id, runId, staffId: r.staff.id }
+      statutoryRows.push({
+        ...base,
+        id: uuidv7(now),
+        forMonth: computed.month,
+        own: true,
+        pfApplies: st.pfApplies,
+        esiApplies: st.esiApplies,
+        ptApplies: st.ptApplies,
+        grossWagesPaise: r.slip.regularGrossPaise,
+        ...st.own,
+        tdsPaise: r.slip.lines
+          .filter((l) => l.kind === 'deduction' && l.code === 'tds')
+          .reduce((sum, l) => sum + l.amountPaise, 0),
+        // Whole days of loss of pay: a half day worked is a day wages were earned on.
+        ncpDays: Math.floor(r.slip.lopHalfDays / 2),
+        pfFull: st.pfFull,
+      })
+      for (const a of r.arrears) {
+        statutoryRows.push({
+          ...base,
+          id: uuidv7(now),
+          forMonth: a.forMonth,
+          own: false,
+          pfApplies: a.pfApplies,
+          esiApplies: a.esiApplies,
+          ptApplies: a.ptApplies,
+          grossWagesPaise: a.returnedPaise,
+          ...a.amounts,
+        })
+      }
+    }
   }
   for (let i = 0; i < slipRows.length; i += CHUNK) await tx.insert(payslips).values(slipRows.slice(i, i + CHUNK))
   for (let i = 0; i < lineRows.length; i += CHUNK) await tx.insert(payslipLines).values(lineRows.slice(i, i + CHUNK))
+  for (let i = 0; i < statutoryRows.length; i += CHUNK) {
+    await tx.insert(payslipStatutory).values(statutoryRows.slice(i, i + CHUNK))
+  }
   return ids
 }
 
@@ -319,6 +360,7 @@ export async function calculateRun(
            not_on_payroll = ${JSON.stringify(computed.notOnPayroll)}::jsonb, as_of = ${today}::date,
            calc_digest = ${computed.digest}, headcount = ${computed.headcount}, gross_paise = ${computed.grossPaise},
            deductions_paise = ${computed.deductionsPaise}, net_paise = ${computed.netPaise},
+           statutory = ${JSON.stringify(computed.statutory)}::jsonb,
            calculated_by = ${actor.userId}::uuid, calculated_by_name = ${actor.name},
            calculated_at = ${clock.now().toISOString()}::timestamptz
      WHERE id = ${runId}`)
@@ -338,6 +380,7 @@ export async function discardRun(scope: SchoolScope, runId: string): Promise<Api
   const run = await runById(scope, runId, true)
   if (!run) throw new AppError('not_found', 'No such payroll run.')
   openOrRefuse(run)
+  await scope.tx.execute(sql`DELETE FROM payslip_statutory WHERE run_id = ${runId}`)
   await scope.tx.execute(sql`DELETE FROM payslip_lines WHERE run_id = ${runId}`)
   await scope.tx.execute(sql`DELETE FROM payslips WHERE run_id = ${runId}`)
   await scope.tx.execute(sql`DELETE FROM payroll_runs WHERE id = ${runId}`)
@@ -389,15 +432,18 @@ export async function lockRun(
   if (computed.digest !== run.calc_digest) {
     throw refusal(
       'stale',
-      'Something has changed since the run was calculated (leave, attendance, a claim, a structure or a bank account). Calculate it again, check it, then lock.',
+      'Something has changed since the run was calculated (leave, attendance, a claim, a structure, a bank account, a TDS entry or a statutory rule). Calculate it again, check it, then lock.',
       { netPaise: computed.netPaise, headcount: computed.headcount },
     )
   }
   const blocked = computed.rows.filter((r) => r.exceptions.some((x) => BLOCKING_EXCEPTIONS.includes(x.code)))
   if (blocked.length) {
+    const ruleMissing = blocked.some((r) => r.exceptions.some((x) => x.code === 'statutory_rule_missing'))
     throw refusal(
       'blocked',
-      `${blocked[0]!.staff.name}'s deductions exceed their pay. Change them, then calculate again.`,
+      ruleMissing
+        ? 'A statutory rule is missing for this month (see the flagged payslips). Enter it under HR → Statutory, or switch that deduction off there, then calculate again.'
+        : `${blocked[0]!.staff.name}'s deductions exceed their pay. Change them, then calculate again.`,
       {
         staff: blocked.map((r) => r.staff.name),
       },

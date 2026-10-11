@@ -13,6 +13,7 @@ import { newIdempotencyKey } from '@/lib/api'
 import { actionErrorMessage } from '@/data/people/actions'
 import { usePayrollActions } from '@/data/payroll/actions'
 import { usePayrollMonthStatus } from '@/data/payroll/loaders'
+import { useStatutoryActions } from '@/data/statutory/hooks'
 import { asCachedRow, cachedNotOnPayroll, cachedPayrollRun, formatPay, payrollRefused, payrollRowsLoaded } from '@/data/payroll/read'
 import type { CachedNotOnPayroll } from '@/store/payrollCache'
 import { ApiPayslipPanel } from './PayrollRowPanel'
@@ -29,6 +30,7 @@ export function PayrollTab() {
   const user = useSession((s) => s.currentUser)
   const apiSession = useDataSource() === 'api'
   const { previewPayroll, lockPayroll, markPayslipsGenerated, discardPayroll, downloadBankSheet } = usePayrollActions()
+  const { download: downloadStatutory } = useStatutoryActions()
   // A real session: the admin and the accountant run, lock and export payroll; the principal reads it (the API
   // refuses the rest).
   const mayManage = useCan('payroll.manage')
@@ -185,6 +187,14 @@ export function PayrollTab() {
     }
   }
 
+  /** The month's payroll journal for Tally, from the locked run (the server audits the download). */
+  async function tallyExport(runId: string) {
+    let file = ''
+    if (await attempt(async () => void (file = await downloadStatutory({ kind: 'tally', runId }, month)), 'Tally export not downloaded')) {
+      toast.success('Exported to Tally', { description: `${file} · salary journal · ${label}` })
+    }
+  }
+
   async function discard() {
     if (await attempt(() => discardPayroll(month, keyFor(`discard:${month}`)), `${label} run not discarded`)) {
       done(`discard:${month}`, `lock:${month}`)
@@ -303,8 +313,16 @@ export function PayrollTab() {
                   Bank transfer sheet (Excel)
                 </Button>
               )}
-              {/* The Tally journal arrives with the statutory exports (Prompt 30): a real session never fakes a file. */}
-              {!apiSession && (
+              {/* Prompt 30: a real session downloads the month's journal (Tally XML) from the locked run; the mock toasts. */}
+              {apiSession ? (
+                canExport &&
+                apiRun?.apiId && (
+                  <Button variant="outline" disabled={busy} onClick={() => void tallyExport(apiRun.apiId!)}>
+                    <FileDown />
+                    Export to Tally
+                  </Button>
+                )
+              ) : (
                 <Button variant="outline" onClick={() => toast.success('Exported to Tally', { description: `Salary journal · ${label}` })}>
                   <FileDown />
                   Export to Tally

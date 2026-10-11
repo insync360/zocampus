@@ -1,0 +1,9 @@
+﻿TDS on salaries (challan data),Aarambh Public School
+Period,September 2026
+TAN,BLRA12345B
+Section,192 (salaries)
+
+Sl no,PAN,Employee ID,Name,Month,Date of payment,Amount paid,Tax deducted
+1,AAAPZ1234A,APS-E-001,Priya Sharma,September 2026,30/09/2026,79600.00,2000.00
+2,PAN not on file,APS-E-007,Joseph Mathew,September 2026,30/09/2026,72100.00,1200.00
+Total of 2 rows,,,,,,151700.00,3200.00

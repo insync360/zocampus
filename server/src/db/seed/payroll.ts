@@ -8,18 +8,32 @@
 import { createHash } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
-import { DEFAULT_SALARY_TEMPLATES, DEFAULT_TEMPLATE_MONTH, daysInMonth } from '@shared/payroll'
+import {
+  DEFAULT_SALARY_TEMPLATES,
+  DEFAULT_TEMPLATE_MONTH,
+  daysInMonth,
+  statutoryOf,
+  type SalaryComponent,
+} from '@shared/payroll'
+import { IDENTIFIER_FIELDS } from '@shared/statutory'
+import { ruleProblem, type StatutoryKind, type StatutoryRuleByKind } from '@shared/statutory-rules'
 import type { AuthSecrets } from '../../auth/crypto'
 import { accountFingerprint, sealAccount } from '../../payroll/bank'
+import { identifierFingerprint, sealIdentifier } from '../../payroll/identifiers'
+import { rulesFor, ruleVersions } from '../../payroll/statutory-rules'
 import {
   payrollRuns,
   payslipLines,
   payslips,
+  payslipStatutory,
   salaryTemplates,
   salaryTemplateVersions,
+  schoolStatutorySettings,
   staffBankAccounts,
   staffLoans,
   staffSalaryStructures,
+  staffStatutoryIds,
+  statutoryRules,
 } from '../payroll-schema'
 import type { SchoolScope } from '../school-scope'
 import type { seedDataSchema } from './data'
@@ -31,7 +45,16 @@ const paise = (rupees: number) => Math.round(rupees * 100)
 
 export async function loadPayroll(
   { tx, schoolId }: SchoolScope,
-  data: Pick<Seed, 'salaryStructures' | 'staffBankAccounts' | 'staffLoans' | 'payrollHistory' | 'staff'>,
+  data: Pick<
+    Seed,
+    | 'salaryStructures'
+    | 'staffBankAccounts'
+    | 'staffLoans'
+    | 'payrollHistory'
+    | 'staff'
+    | 'staffStatutoryIds'
+    | 'statutory'
+  >,
   ctx: { id: (kind: string, key: string) => string; secrets?: AuthSecrets },
 ): Promise<void> {
   const { id } = ctx
@@ -118,6 +141,65 @@ export async function loadPayroll(
       .onConflictDoNothing()
   }
 
+  // Prompt 30: the school's registrations and its own dated statutory rules (a rule in force in a locked month can't
+  // be written again, like a structure), and each person's identifiers, sealed here as the API seals them.
+  if (data.statutory) {
+    if (data.statutory.tan || data.statutory.ptRegistration) {
+      await tx
+        .insert(schoolStatutorySettings)
+        .values({
+          schoolId,
+          tan: data.statutory.tan ?? null,
+          ptRegistration: data.statutory.ptRegistration ?? null,
+          updatedByName: 'School OS',
+        })
+        .onConflictDoNothing()
+    }
+    for (const r of data.statutory.rules) {
+      const problem = ruleProblem(r.kind, r.rule as unknown as StatutoryRuleByKind[StatutoryKind])
+      if (problem) throw new Error(`Seed statutory rule ${r.kind} from ${r.effectiveMonth}: ${problem}`)
+      if (locked && r.effectiveMonth <= locked) continue
+      await tx
+        .insert(statutoryRules)
+        .values({
+          id: id('statutory-rule', `${r.kind}:${r.effectiveMonth}`),
+          schoolId,
+          kind: r.kind,
+          effectiveMonth: r.effectiveMonth,
+          rule: r.rule,
+          note: r.note ?? null,
+          createdByName: 'School OS',
+          createdAt: at(`${r.effectiveMonth}-01`, '00:00'),
+        })
+        .onConflictDoNothing()
+    }
+  }
+  if (ctx.secrets && data.staffStatutoryIds.length) {
+    const secrets = ctx.secrets
+    await tx
+      .insert(staffStatutoryIds)
+      .values(
+        data.staffStatutoryIds.map((s) => {
+          const staffId = id('staff', s.staffKey)
+          const sealed = Object.fromEntries(
+            IDENTIFIER_FIELDS.flatMap((field) => {
+              const value = s[field]
+              const column = field === 'esiIp' ? 'esiIp' : field
+              return value
+                ? [
+                    [`${column}Sealed`, sealIdentifier(secrets, schoolId, staffId, field, value)],
+                    [`${column}Last4`, value.slice(-4)],
+                    [`${column}Fingerprint`, identifierFingerprint(secrets, schoolId, field, value)],
+                  ]
+                : []
+            }),
+          )
+          return { schoolId, staffId, updatedByName: 'School OS', ...sealed }
+        }),
+      )
+      .onConflictDoNothing()
+  }
+
   if (data.staffLoans.length) {
     await tx
       .insert(staffLoans)
@@ -144,6 +226,9 @@ export async function loadPayroll(
     sql`SELECT max(month) AS month FROM payroll_runs`,
   )
   const latest = latestRows[0]?.month ?? null
+  // The rules each history month is recorded under: the dated rules in force in it (the platform's, and the school's
+  // own loaded above).
+  const { versions: ruleRows } = await ruleVersions({ tx, schoolId })
   for (const h of [...data.payrollHistory].sort((a, b) => a.month.localeCompare(b.month))) {
     if (latest && h.month <= latest) continue
     const runId = id('payroll-run', h.month)
@@ -161,6 +246,8 @@ export async function loadPayroll(
     })
     const slipRows: (typeof payslips.$inferInsert)[] = []
     const lineRows: (typeof payslipLines.$inferInsert)[] = []
+    const statutoryRows: (typeof payslipStatutory.$inferInsert)[] = []
+    const statutory = rulesFor(ruleRows, h.month)
     for (const p of h.payslips) {
       const person = staffByKey.get(p.staffKey)
       if (!person) throw new Error(`Seed payslip ${h.month} names staff ${p.staffKey}, which the seed does not have`)
@@ -189,6 +276,48 @@ export async function loadPayroll(
         deductionsPaise: deductions,
         netPaise: gross - deductions,
       })
+      // The month under the statutory rules (migration 0032). A history payslip is recorded AS PAID: the rules work
+      // out the wages and the employer's side, and what they say the employee paid must be what the payslip took. A
+      // seed payslip that disagrees with the dated rule is a mistake in the seed, not something to load quietly.
+      const taken = (code: string) =>
+        p.deductions.filter((l) => l.code === code).reduce((s, l) => s + paise(l.amount), 0)
+      const markers: SalaryComponent[] = ['pf', 'pt']
+        .filter((code) => taken(code) > 0)
+        .map((code) => ({ code, name: code, type: 'deduction', pay: 'fixed', calc: 'amount', value: 0 }))
+      const st = statutoryOf(
+        statutory.rules,
+        h.month,
+        markers,
+        p.earnings.map((l) => ({ code: l.code, amountPaise: paise(l.amount), fullPaise: paise(l.amount) })),
+      )
+      for (const [code, byRule] of [
+        ['pf', st.own.pfEmployeePaise],
+        ['esi', st.own.esiEmployeePaise],
+        ['pt', st.own.ptPaise],
+      ] as const) {
+        if (taken(code) !== byRule) {
+          throw new Error(
+            `Seed payslip ${h.month} for ${p.staffKey}: ${code} is ${taken(code) / 100}, the dated rule gives ${byRule / 100}`,
+          )
+        }
+      }
+      statutoryRows.push({
+        id: id('payslip-statutory', `${h.month}:${p.staffKey}`),
+        schoolId,
+        payslipId: slipId,
+        runId,
+        staffId: id('staff', p.staffKey),
+        forMonth: h.month,
+        own: true,
+        pfApplies: st.pfApplies,
+        esiApplies: st.esiApplies,
+        ptApplies: st.ptApplies,
+        grossWagesPaise: gross,
+        ...st.own,
+        tdsPaise: taken('tds'),
+        ncpDays: 0,
+        pfFull: st.pfFull,
+      })
       const lines = [
         ...p.earnings.map((l) => ({ ...l, kind: 'earning' as const })),
         ...p.deductions.map((l) => ({ ...l, kind: 'deduction' as const })),
@@ -210,6 +339,9 @@ export async function loadPayroll(
     }
     for (let i = 0; i < slipRows.length; i += 200) await tx.insert(payslips).values(slipRows.slice(i, i + 200))
     for (let i = 0; i < lineRows.length; i += 500) await tx.insert(payslipLines).values(lineRows.slice(i, i + 500))
+    for (let i = 0; i < statutoryRows.length; i += 200) {
+      await tx.insert(payslipStatutory).values(statutoryRows.slice(i, i + 200))
+    }
     const total = (pick: (s: (typeof slipRows)[number]) => number) => slipRows.reduce((sum, s) => sum + pick(s), 0)
     // Through the state machine, like any run: calculated, locked (the database checks the sums), published.
     await tx
@@ -224,6 +356,8 @@ export async function loadPayroll(
         netPaise: total((s) => s.netPaise),
         calculatedByName: by,
         calculatedAt: at(h.lockedOn, '10:00'),
+        // The rules the month is recorded under stay with it, like a run calculated here.
+        statutory,
       })
       .where(eq(payrollRuns.id, runId))
     await tx

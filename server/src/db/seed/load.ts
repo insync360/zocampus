@@ -64,8 +64,13 @@ import {
   payrollRuns,
   payslipLines,
   payslips,
+  payslipStatutory,
   salaryTemplates,
   salaryTemplateVersions,
+  schoolStatutorySettings,
+  staffStatutoryIds,
+  staffTdsEntries,
+  statutoryRules,
   staffBankAccounts,
   staffLoans,
   staffSalaryStructures,
@@ -1121,6 +1126,8 @@ const FEE_TABLES = [
  * adjustments and loans; adjustments the run that applied them; structures and versions their template.
  */
 const PAYROLL_TABLES = [
+  // Migration 0032: each payslip's statutory record first (it names the payslip).
+  payslipStatutory,
   payslipLines,
   payslips,
   payrollAdjustments,
@@ -1128,6 +1135,11 @@ const PAYROLL_TABLES = [
   staffLoans,
   staffSalaryStructures,
   staffBankAccounts,
+  // Migration 0032: TDS entries and identifiers (they name the staff), the school's own rules and registrations.
+  staffTdsEntries,
+  staffStatutoryIds,
+  statutoryRules,
+  schoolStatutorySettings,
   salaryTemplateVersions,
   salaryTemplates,
 ] as const

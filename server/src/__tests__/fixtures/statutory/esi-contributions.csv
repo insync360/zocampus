@@ -1,0 +1,7 @@
+﻿IP Number,IP Name,No of Days for which wages paid/payable during the month,Total Monthly Wages,Reason Code for Zero workings days,Last Working Day,Employee contribution,Employer contribution
+5112345678,Lakshmi Devi,30,19600,0,,147.00,637.00
+5112345679,'=cmd|Raju,15,9800,0,18/09/2026,74.00,319.00
+5112345680,Anil Rao,0,0,,,0.00,0.00
+Total of 3 insured persons,,,29400,,,221.00,956.00
+Not in this file,Sunita Bai (APS-E-041),No ESI IP number on file,18000,,,135.00,585.00
+Not in this file,Lakshmi Devi (APS-E-012),Arrears for August 2026,653,,,5.00,22.00
