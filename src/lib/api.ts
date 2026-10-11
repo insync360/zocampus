@@ -7,6 +7,8 @@
 // - Failures throw ApiError with the server's typed `code`, the HTTP status and the request id (quote it to support).
 // - Writes also carry X-CSRF-Token, copied from the readable CSRF cookie the API sets (double submit; Prompt 5).
 // - Locally, the school picked with ?school=<subdomain> travels as X-School (production uses the subdomain).
+// - While the top bar's year select is on another year than the current one, every call carries X-Academic-Year
+//   (Prompt 34): the API then answers for that year, read-only when it is archived (409 year_archived on a write).
 //
 //   const student = await api.get<Student>(`/v1/students/${id}`)
 //   const key = newIdempotencyKey()
@@ -52,6 +54,12 @@ export type ApiErrorCode =
   | 'marks_changed'
   | 'marks_invalid'
   | 'school_suspended'
+  // Prompt 34: the year being looked at is archived (read-only); the rollover's own refusals; a student's status
+  // can't move that way.
+  | 'year_archived'
+  | 'rollover_blocked'
+  | 'plan_changed'
+  | 'transition_refused'
   | 'payload_too_large'
   | 'unsupported_media_type'
   | 'idempotency_key_reused'
@@ -94,6 +102,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A write worth sending again with the same Idempotency-Key: no answer arrived (offline, a timeout), the server
+ * failed, or it is still working on the first send. Any other answer is final: a new attempt needs a new key.
+ */
+export function isRetryableWrite(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  return error.status === 0 || error.status >= 500 || error.code === 'idempotency_in_progress'
+}
+
 export type Query = Record<string, string | number | boolean | null | undefined>
 
 export interface RequestOptions {
@@ -102,6 +119,12 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** Writes only: reuse a key to retry the same write. A new one is made per call otherwise. */
   idempotencyKey?: string
+  /**
+   * Never send X-Academic-Year with this call, whatever year is selected: for calls that are about the school and not
+   * one of its years (who is signed in, the list of years, the rollover), and for a write saved earlier that belongs
+   * to the current year (the offline attendance queue).
+   */
+  currentYear?: boolean
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -114,6 +137,8 @@ export interface ApiClientOptions {
   csrfToken?: () => string | null
   /** The school a local session is for (X-School); by default the one remembered from ?school=. */
   school?: () => string | null
+  /** The academic year being looked at when it isn't the current one (X-Academic-Year); by default selectedYear(). */
+  year?: () => string | null
 }
 
 const CSRF_COOKIES = ['__Host-sos_csrf', 'sos_csrf']
@@ -145,6 +170,23 @@ export function rememberedSchool(): string | null {
   } catch {
     return null
   }
+}
+
+/** The header that asks for another academic year's records (shared/rollover.ts YEAR_HEADER), lowercase. */
+const YEAR_HEADER_NAME = 'x-academic-year'
+
+let yearInView: string | null = null
+
+/**
+ * The academic year every request asks for from now on ("2026-27"), or null for the school's current year (no header).
+ * Set by the top bar's year select through src/data/years (Prompt 34); an archived year is read-only on the server.
+ */
+export function setSelectedYear(label: string | null): void {
+  yearInView = label && /^\d{4}-\d{2}$/.test(label) ? label : null
+}
+
+export function selectedYear(): string | null {
+  return yearInView
 }
 
 export function newIdempotencyKey(): string {
@@ -198,7 +240,18 @@ export function createApiClient({
   newKey = newIdempotencyKey,
   csrfToken = () => readCsrfCookie(),
   school = rememberedSchool,
+  year = selectedYear,
 }: ApiClientOptions = {}) {
+  /** X-Academic-Year while another year than the current one is selected (unless the call opts out). */
+  function addYear(headers: Record<string, string>, options: RequestOptions): void {
+    if (options.currentYear) {
+      delete headers[YEAR_HEADER_NAME]
+      return
+    }
+    const label = year()
+    if (label && !headers[YEAR_HEADER_NAME]) headers[YEAR_HEADER_NAME] = label
+  }
+
   async function request<T>(method: Method, path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
     // Lowercase names, so a caller's "Idempotency-Key" replaces ours instead of being sent alongside it.
     const headers: Record<string, string> = { accept: 'application/json' }
@@ -211,6 +264,7 @@ export function createApiClient({
     }
     const schoolName = school()
     if (schoolName && !headers['x-school']) headers['x-school'] = schoolName
+    addYear(headers, options)
 
     let response: Response
     try {
@@ -269,6 +323,7 @@ export function createApiClient({
     if (csrf && !headers['x-csrf-token']) headers['x-csrf-token'] = csrf
     const schoolName = school()
     if (schoolName && !headers['x-school']) headers['x-school'] = schoolName
+    addYear(headers, options)
     let response: Response
     try {
       response = await (fetchImpl ?? globalThis.fetch)(buildUrl(baseUrl, path, options.query), {

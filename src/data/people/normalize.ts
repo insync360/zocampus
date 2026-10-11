@@ -84,6 +84,7 @@ export function studentBundle(list: ApiStudent[], bridge: Bridge): StudentBundle
       guardianIds,
       apaarId: s.apaarId ?? '',
       lastNoteOn: s.lastNoteOn ?? undefined,
+      status: s.status,
     })
   }
   return { students, guardians: [...guardians.values()], sections: [...sections.values()], ids }

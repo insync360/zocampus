@@ -14,6 +14,7 @@ import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { SuspendedBanner } from './SuspendedBanner'
 import { TestModeBanner } from './TestModeBanner'
+import { YearBanner } from './YearBanner'
 import { PushPrompt } from './PushPrompt'
 import { InstallForAlerts } from './InstallForAlerts'
 
@@ -120,6 +121,7 @@ export default function AppShell({ portal }: { portal: Portal }) {
         {t('skipToContent')}
       </a>
       <TopBar role={role} />
+      <YearBanner />
       <SuspendedBanner />
       <TestModeBanner />
       <PushPrompt />

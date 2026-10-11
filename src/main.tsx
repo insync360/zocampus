@@ -11,6 +11,7 @@ import { refreshServerSession, useSession } from '@/store'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { clearCachesOnSessionChange, queryClient } from '@/data/queryClient'
 import { installAttendanceQueue } from '@/data/attendance/offline'
+import { installYearHeader } from '@/data/years/select'
 import App from './App'
 import { ErrorBoundary, Toaster } from '@/components/app'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -23,6 +24,8 @@ if (import.meta.env.PROD) registerServiceWorker()
 rememberSchoolParam()
 // Prompt 9: loaded data belongs to one person in one school; a sign-out or role switch clears it.
 clearCachesOnSessionChange()
+// Prompt 34: the academic year being looked at travels with every request (X-Academic-Year), from the first one.
+installYearHeader()
 if (!(isDevMode() && useSession.getState().source === 'mock')) void refreshServerSession()
 // Prompt 13: attendance saved on this phone while offline is sent when the connection returns (and on every open).
 installAttendanceQueue()

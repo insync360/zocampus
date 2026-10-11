@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Award, MessageSquare, Pencil } from 'lucide-react'
+import { ArrowLeft, Award, MessageSquare, Pencil, Printer, Undo2, UserMinus } from 'lucide-react'
 import { fullName, getStudent, getStudentTimeline, isNewStudent, routes, sectionLabel, TODAY_ISO, type Gender, type Student } from '@/mock'
 import { useLiveData } from '@/store'
 import { LoadGate } from '@/data/LoadGate'
@@ -9,11 +9,17 @@ import { combineLoaders } from '@/data/loader'
 import { useChildAttendanceLoader } from '@/data/attendance/office-loaders'
 import { useStudentResultsLoader } from '@/data/exams/results-loaders'
 import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
+import { useStudentLifecycle } from '@/data/lifecycle/loaders'
+import { certificateForLeaving, currentEnrolment, STATUS_LABEL, STATUS_VARIANT } from '@/data/lifecycle/read'
 import { Avatar, EmptyState, PageHeader, SidePanel, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { MessagePanel } from './MessagePanel'
+import { LifecycleCertificatesTab, LifecycleHistory } from './LifecycleHistory'
+import { certificatePrintUrl, IssueCertificateDialog, ReinstatePanel, WithdrawPanel } from './LifecyclePanels'
 import { AcademicsTab, AttendanceTab, GuardiansTab, OverviewTab } from './ProfileTabsA'
 import { CertificatesTab, DocumentsTab, FeesTab, HealthTab, RemarksTab } from './ProfileTabsB'
 import { Field, FEE_STATUS } from './studentsUi'
@@ -54,6 +60,16 @@ function StudentProfileScreen({ id }: { id: string }) {
   const [messageOpen, setMessageOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const student = getStudent(id)
+  // Prompt 34 (API sessions): the student's status, history and transfer certificate. Not a gate: the pill, the
+  // actions and the History section fill in when the history arrives. A dev-switcher session has none of it.
+  const fromApi = useDataSource() === 'api'
+  const lifecycle = useStudentLifecycle(id, Boolean(student))
+  const canManage = useCan('students.lifecycle.manage')
+  const canIssue = useCan('students.certificates.issue')
+  const canViewCertificates = useCan('students.certificates.view')
+  const [withdrawOpen, setWithdrawOpen] = useState(false)
+  const [reinstateOpen, setReinstateOpen] = useState(false)
+  const [issueOpen, setIssueOpen] = useState(false)
 
   if (!student) {
     return (
@@ -70,9 +86,14 @@ function StudentProfileScreen({ id }: { id: string }) {
   }
 
   const fee = FEE_STATUS[student.feeStatus]
+  // The history's status once it has answered (it is the freshest), else the one the student's record carries.
+  const status = fromApi ? (lifecycle.data?.status ?? student.status) : undefined
+  const left = status === 'withdrawn' || status === 'graduated'
+  const certificate = fromApi && canViewCertificates ? certificateForLeaving(lifecycle.data) : null
   const facts: [string, string][] = [
-    ['Class', sectionLabel(student.sectionId)],
-    ['Roll', String(student.rollNo)],
+    // A student who has left has no class this year.
+    ['Class', student.sectionId ? sectionLabel(student.sectionId) : '—'],
+    ['Roll', student.rollNo > 0 || !fromApi ? String(student.rollNo) : '—'],
     ['Admission no', student.admissionNo],
     ['House', student.house],
     ['APAAR ID', apaar(student.apaarId)],
@@ -91,6 +112,7 @@ function StudentProfileScreen({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-ink">{fullName(student)}</h1>
             {isNewStudent(student.id) && <StatusPill variant="good">New</StatusPill>}
+            {status && <StatusPill variant={STATUS_VARIANT[status]}>{STATUS_LABEL[status]}</StatusPill>}
             {student.feeKnown !== false && <StatusPill variant={fee.variant}>Fees {fee.label.toLowerCase()}</StatusPill>}
           </div>
           <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
@@ -107,10 +129,36 @@ function StudentProfileScreen({ id }: { id: string }) {
             <MessageSquare />
             Message parent
           </Button>
-          <Button variant="outline" className="bg-paper" onClick={() => setTab('certificates')}>
-            <Award />
-            Generate certificate
-          </Button>
+          {!fromApi && (
+            <Button variant="outline" className="bg-paper" onClick={() => setTab('certificates')}>
+              <Award />
+              Generate certificate
+            </Button>
+          )}
+          {fromApi && status === 'active' && canManage && (
+            <Button variant="outline" className="bg-paper" onClick={() => setWithdrawOpen(true)}>
+              <UserMinus />
+              Withdraw student
+            </Button>
+          )}
+          {fromApi && left && certificate && (
+            <Button variant="outline" className="bg-paper" onClick={() => navigate(certificatePrintUrl(certificate.id))}>
+              <Printer />
+              Print transfer certificate ({certificate.certificateNo})
+            </Button>
+          )}
+          {fromApi && left && !certificate && canIssue && lifecycle.data && (
+            <Button variant="outline" className="bg-paper" onClick={() => setIssueOpen(true)}>
+              <Award />
+              Issue transfer certificate
+            </Button>
+          )}
+          {fromApi && left && canManage && (
+            <Button variant="outline" className="bg-paper" onClick={() => setReinstateOpen(true)}>
+              <Undo2 />
+              Reinstate student
+            </Button>
+          )}
           <Button onClick={() => setEditOpen(true)}>
             <Pencil />
             Edit
@@ -128,6 +176,7 @@ function StudentProfileScreen({ id }: { id: string }) {
         </TabsList>
         <TabsContent value="overview">
           <OverviewTab student={student} onOpenTab={setTab} />
+          {fromApi && <LifecycleHistory view={lifecycle} />}
         </TabsContent>
         <TabsContent value="guardians">
           <GuardiansTab student={student} />
@@ -151,12 +200,31 @@ function StudentProfileScreen({ id }: { id: string }) {
           <RemarksTab student={student} />
         </TabsContent>
         <TabsContent value="certificates">
-          <CertificatesTab student={student} />
+          {fromApi ? (
+            <LifecycleCertificatesTab
+              view={lifecycle}
+              status={status ?? 'active'}
+              canView={canViewCertificates}
+              canIssue={canIssue}
+              canManage={canManage}
+              onIssue={() => setIssueOpen(true)}
+              onWithdraw={() => setWithdrawOpen(true)}
+            />
+          ) : (
+            <CertificatesTab student={student} />
+          )}
         </TabsContent>
       </Tabs>
 
       <MessagePanel open={messageOpen} onOpenChange={setMessageOpen} students={[student]} />
       <EditStudentPanel open={editOpen} onOpenChange={setEditOpen} student={student} />
+      {fromApi && (
+        <>
+          <WithdrawPanel open={withdrawOpen} onOpenChange={setWithdrawOpen} student={student} enrolledOn={currentEnrolment(lifecycle.data)?.startsOn ?? null} canIssue={canIssue} />
+          <ReinstatePanel open={reinstateOpen} onOpenChange={setReinstateOpen} student={student} />
+          <IssueCertificateDialog open={issueOpen} onOpenChange={setIssueOpen} student={student} />
+        </>
+      )}
     </>
   )
 }
@@ -182,7 +250,8 @@ function EditStudentPanel({ open, onOpenChange, student }: { open: boolean; onOp
   const errors = {
     firstName: form.firstName.trim() ? '' : 'Enter the first name.',
     lastName: form.lastName.trim() ? '' : 'Enter the last name.',
-    rollNo: form.rollNo > 0 ? '' : 'Enter a roll number.',
+    // A student who has left has no class, and so no roll number, this year.
+    rollNo: form.rollNo > 0 || !student.sectionId ? '' : 'Enter a roll number.',
     apaarId: !form.apaarId || form.apaarId.replace(/\D/g, '').length === 12 ? '' : 'APAAR ID has 12 digits.',
     stopName: form.routeId && !form.stopName ? 'Choose the pickup stop.' : '',
   }

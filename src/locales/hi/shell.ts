@@ -37,6 +37,17 @@ const hi: Translation<typeof en> = {
   viewingYear: '{year} देख रहे हैं',
   demoYearOnly: 'डेमो डेटा केवल {year} का है।',
 
+  'year.current': 'चालू वर्ष',
+  'year.archived': 'संग्रहित',
+  'year.upcoming': 'शुरू नहीं हुआ',
+  'year.past': 'पिछला वर्ष',
+  'yearBanner.archived': 'आप {year} देख रहे हैं। यह संग्रहित है: इसमें कुछ भी बदला नहीं जा सकता।',
+  'yearBanner.past': 'आप {year} देख रहे हैं। यह पिछला वर्ष है: इसमें कुछ भी बदला नहीं जा सकता।',
+  'yearBanner.upcoming': 'आप {year} की तैयारी कर रहे हैं। यह वर्ष अभी शुरू नहीं हुआ है।',
+  'yearBanner.other': 'आप {year} देख रहे हैं।',
+  'yearBanner.back': '{year} पर वापस जाएँ',
+  'yearBanner.backToCurrent': 'चालू वर्ष पर वापस जाएँ',
+
   searchLabel: 'खोजें',
   searchParent: 'रसीदें और शिक्षक खोजें',
   searchStaff: 'छात्र, स्टाफ़, रसीदें खोजें',

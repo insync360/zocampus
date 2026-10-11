@@ -1,6 +1,6 @@
 // The app's API client, with fetch mocked (runs under Vitest's node environment; no DOM needed).
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient, readCsrfCookie } from '../api'
+import { ApiError, createApiClient, readCsrfCookie, selectedYear, setSelectedYear } from '../api'
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
@@ -190,5 +190,60 @@ describe('CSRF and the local school', () => {
     expect(readCsrfCookie('__Host-sos_csrf=xyz')).toBe('xyz')
     expect(readCsrfCookie('sos_session=nope')).toBeNull()
     expect(readCsrfCookie(undefined)).toBeNull()
+  })
+})
+
+describe('the academic year being looked at (Prompt 34)', () => {
+  const calls = (fetchMock: ReturnType<typeof vi.fn>) =>
+    (fetchMock.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => new Headers(init.headers))
+
+  it('sends X-Academic-Year on every call while another year is selected, and nothing for the current year', async () => {
+    const fetchMock = vi.fn(async () => json(200, { ok: true }))
+    let year: string | null = null
+    const api = createApiClient({ fetch: fetchMock as unknown as typeof fetch, year: () => year })
+    await api.get('/v1/students')
+    year = '2026-27'
+    await api.get('/v1/students')
+    await api.post('/v1/students', { firstName: 'A' })
+    await api.postForFile('/v1/fees/exports', { kind: 'defaulters' })
+    year = null
+    await api.put('/v1/a', {})
+    const sent = calls(fetchMock).map((h) => h.get('x-academic-year'))
+    expect(sent).toEqual([null, '2026-27', '2026-27', '2026-27', null])
+  })
+
+  it('leaves the header off a call that is about the school, not one of its years', async () => {
+    const fetchMock = vi.fn(async () => json(200, { ok: true }))
+    const api = createApiClient({ fetch: fetchMock as unknown as typeof fetch, year: () => '2026-27' })
+    await api.get('/v1/academic-years', { currentYear: true })
+    await api.post('/v1/rollover/prepare', {}, { currentYear: true })
+    // Even when a caller named the year itself.
+    await api.get('/v1/me', { currentYear: true, headers: { 'X-Academic-Year': '2025-26' } })
+    expect(calls(fetchMock).map((h) => h.get('x-academic-year'))).toEqual([null, null, null])
+  })
+
+  it("keeps a caller's own year over the selected one", async () => {
+    const fetchMock = vi.fn(async () => json(200, { ok: true }))
+    const api = createApiClient({ fetch: fetchMock as unknown as typeof fetch, year: () => '2026-27' })
+    await api.get('/v1/students', { headers: { 'X-Academic-Year': '2025-26' } })
+    expect(calls(fetchMock)[0]!.get('x-academic-year')).toBe('2025-26')
+  })
+
+  it('reads the selected year by default, and refuses a label that is not a year', async () => {
+    const fetchMock = vi.fn(async () => json(200, { ok: true }))
+    const api = createApiClient({ fetch: fetchMock as unknown as typeof fetch })
+    try {
+      setSelectedYear('2026-27')
+      expect(selectedYear()).toBe('2026-27')
+      await api.get('/v1/students')
+      setSelectedYear('last year')
+      expect(selectedYear()).toBeNull()
+      await api.get('/v1/students')
+      setSelectedYear(null)
+      await api.get('/v1/students')
+    } finally {
+      setSelectedYear(null)
+    }
+    expect(calls(fetchMock).map((h) => h.get('x-academic-year'))).toEqual(['2026-27', null, null])
   })
 })

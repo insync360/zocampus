@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Award, Download, FileSpreadsheet, MessageSquare, UserPlus } from 'lucide-react'
+import { Award, Download, FileSpreadsheet, History, MessageSquare, UserPlus } from 'lucide-react'
 import { formatDate, formatNumber, parseISODate } from '@/lib/format'
 import { fullName, getAllStudents, getGuardian, getSection, getLastRemarkDates, getNewStudentIds, getStudentsBelow75, routes, schoolSections, STUDENTS_BELOW_75, TODAY_ISO, type Guardian, type Student } from '@/mock'
 import { useLiveData } from '@/store'
@@ -14,6 +14,7 @@ import { Avatar, DataTable, EmptyState, FilterBar, PageHeader, StatusDot, Status
 import { Button } from '@/components/ui/button'
 import { AddStudentPanel } from './AddStudentPanel'
 import { BulkCertificatesDialog } from './CertificateDialogs'
+import { FormerStudentsPanel } from './FormerStudentsPanel'
 import { ImportDialog } from './ImportDialog'
 import { MessagePanel } from './MessagePanel'
 import { attendanceVariant, FEE_STATUS, profileUrl } from './studentsUi'
@@ -57,6 +58,8 @@ function StudentsListScreen() {
   // ?filter=below75 (dashboard alert) starts with the attendance toggle on.
   const [filters, setFilters] = useState<FilterValues>(() => (params.get('filter') === 'below75' ? { below75: true } : {}))
   const [importOpen, setImportOpen] = useState(false)
+  // Prompt 34: students who have left aren't in this list; the panel is the way to their profiles.
+  const [formerOpen, setFormerOpen] = useState(false)
   const [messageTo, setMessageTo] = useState<Student[] | null>(null)
   const [certificatesFor, setCertificatesFor] = useState<Student[] | null>(null)
 
@@ -223,6 +226,12 @@ function StudentsListScreen() {
         module="stu"
         actions={
           <>
+            {fromApi && (
+              <Button variant="outline" onClick={() => setFormerOpen(true)}>
+                <History />
+                Former students
+              </Button>
+            )}
             <Button variant="outline" onClick={() => toast.success(`Exported ${formatNumber(filtered.length)} students`, { description: exportName(active ? 'filtered' : 'all') })}>
               <Download />
               Export
@@ -263,7 +272,8 @@ function StudentsListScreen() {
         pageSize={25}
         bulkActions={[
           { label: (sel) => `Send message (${sel.length})`, icon: MessageSquare, onClick: (sel) => setMessageTo(sel.map((r) => r.student)) },
-          { label: 'Generate certificates', icon: Award, variant: 'outline', onClick: (sel) => setCertificatesFor(sel.map((r) => r.student)) },
+          // The mock's bonafide, study and conduct certificates have no API: not offered to a signed-in school.
+          ...(fromApi ? [] : [{ label: 'Generate certificates', icon: Award, variant: 'outline' as const, onClick: (sel: Row[]) => setCertificatesFor(sel.map((r) => r.student)) }]),
           {
             label: 'Export selected',
             icon: Download,
@@ -295,6 +305,7 @@ function StudentsListScreen() {
         }}
       />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      {fromApi && <FormerStudentsPanel open={formerOpen} onOpenChange={setFormerOpen} />}
       <MessagePanel open={messageTo !== null} onOpenChange={(o) => !o && setMessageTo(null)} students={messageTo ?? []} />
       <BulkCertificatesDialog open={certificatesFor !== null} onOpenChange={(o) => !o && setCertificatesFor(null)} students={certificatesFor ?? []} />
     </>

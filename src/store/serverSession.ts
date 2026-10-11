@@ -12,7 +12,7 @@ import { ROLE_PROFILES, useSession } from './session'
  */
 export async function refreshServerSession(): Promise<MeResponse | null> {
   try {
-    const me = await api.get<MeResponse>('/v1/me')
+    const me = await api.get<MeResponse>('/v1/me', { currentYear: true })
     useSession.getState().applyServerSession(me)
     return me
   } catch (error) {

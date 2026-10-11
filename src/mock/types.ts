@@ -83,6 +83,11 @@ export interface Student {
   attendanceDays?: number
   /** API sessions: false when `feeStatus` isn't known (no fee account, or hidden from the role): screens print "—". */
   feeKnown?: boolean
+  /**
+   * API sessions (Prompt 34): where the student stands. A withdrawn or graduated student has no class this year
+   * (`sectionId` is '' and `rollNo` 0) and isn't in the students list. Undefined in the mock (everyone is active).
+   */
+  status?: 'active' | 'withdrawn' | 'graduated'
 }
 
 export type Language = 'en' | 'hi' | 'kn'

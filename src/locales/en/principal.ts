@@ -176,6 +176,7 @@ export default {
 
   // People
   'people.title': 'People',
+  'people.rollover': 'Year rollover',
   'people.subtitle': '{students} students and {teachers} teachers across the school · the lists show the classes on School OS',
   'people.subtitleSchool': '{students} students and {teachers} teachers across the school',
   'people.subtitlePlain': 'Students and staff across the school',

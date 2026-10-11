@@ -37,6 +37,17 @@ const kn: Translation<typeof en> = {
   viewingYear: '{year} ನೋಡುತ್ತಿದ್ದೀರಿ',
   demoYearOnly: 'ಡೆಮೊ ಡೇಟಾ {year} ಕ್ಕೆ ಮಾತ್ರ.',
 
+  'year.current': 'ಪ್ರಸ್ತುತ ವರ್ಷ',
+  'year.archived': 'ಆರ್ಕೈವ್ ಆಗಿದೆ',
+  'year.upcoming': 'ಇನ್ನೂ ಆರಂಭವಾಗಿಲ್ಲ',
+  'year.past': 'ಹಿಂದಿನ ವರ್ಷ',
+  'yearBanner.archived': 'ನೀವು {year} ನೋಡುತ್ತಿದ್ದೀರಿ. ಇದು ಆರ್ಕೈವ್ ಆಗಿದೆ: ಏನನ್ನೂ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+  'yearBanner.past': 'ನೀವು {year} ನೋಡುತ್ತಿದ್ದೀರಿ. ಇದು ಹಿಂದಿನ ವರ್ಷ: ಏನನ್ನೂ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+  'yearBanner.upcoming': 'ನೀವು {year} ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದೀರಿ. ಈ ವರ್ಷ ಇನ್ನೂ ಆರಂಭವಾಗಿಲ್ಲ.',
+  'yearBanner.other': 'ನೀವು {year} ನೋಡುತ್ತಿದ್ದೀರಿ.',
+  'yearBanner.back': '{year} ಗೆ ಹಿಂತಿರುಗಿ',
+  'yearBanner.backToCurrent': 'ಪ್ರಸ್ತುತ ವರ್ಷಕ್ಕೆ ಹಿಂತಿರುಗಿ',
+
   searchLabel: 'ಹುಡುಕಿ',
   searchParent: 'ರಸೀದಿಗಳು ಮತ್ತು ಶಿಕ್ಷಕರನ್ನು ಹುಡುಕಿ',
   searchStaff: 'ವಿದ್ಯಾರ್ಥಿಗಳು, ಸಿಬ್ಬಂದಿ, ರಸೀದಿಗಳನ್ನು ಹುಡುಕಿ',
