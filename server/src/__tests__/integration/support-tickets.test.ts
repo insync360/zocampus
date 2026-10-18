@@ -15,7 +15,7 @@ import type {
 import { Browser } from './auth-harness'
 import { pgCode } from './leak/leak-checks'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
-import { messageLog, platformPeople, type PlatformPeople } from './platform-harness'
+import { messageLog, messageLogIds, platformPeople, type PlatformPeople } from './platform-harness'
 
 let p: PeopleHarness
 let pp: PlatformPeople
@@ -617,7 +617,7 @@ describe('answering', { timeout: 120_000 }, () => {
   it('a public reply tells the raiser (bell and email, never the text); the ticket moves on; both roles can work it', async () => {
     const ticket = await raise('teacher', { subject: 'Marks page is blank' })
     p.h.runtime.deps.messaging.outbox?.clear()
-    const logBefore = (await messageLog(p.h, p.h.a.id)).length
+    const logBefore = await messageLogIds(p.h, p.h.a.id)
     const answer = await reply(pp.support, ticket.id, { body: 'Please reload: we fixed the marks page.' })
     expect(answer.status, JSON.stringify(answer.body)).toBe(201)
     expect(answer.body).toMatchObject({ status: 'in_progress', awaitingMe: false })
@@ -634,7 +634,7 @@ describe('answering', { timeout: 120_000 }, () => {
         link: `/staff/help?ticket=${ticket.id}`,
       },
     ])
-    const emails = (await messageLog(p.h, p.h.a.id)).slice(logBefore).filter((m) => m.purpose === 'support_ticket')
+    const emails = (await messageLog(p.h, p.h.a.id, logBefore)).filter((m) => m.purpose === 'support_ticket')
     expect(emails.map((m) => [m.channel, m.status])).toEqual([['email', 'delivered']])
     const sent = p.h.runtime.deps.messaging.outbox!.list('teacher@people.example').at(-1)!
     expect(sent.title).toContain(ticket.number)

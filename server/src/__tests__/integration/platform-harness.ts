@@ -87,7 +87,21 @@ export const setState = (h: Harness, schoolId: string, state: string) =>
 export const setWhitelist = (h: Harness, schoolId: string, phones: string[], emails: string[] = []) =>
   h.db.pool.query('UPDATE schools SET uat_whitelist = $2 WHERE id = $1', [schoolId, JSON.stringify({ phones, emails })])
 
-export async function messageLog(h: Harness, schoolId: string) {
+/** The ids of a school's message_log rows so far: pass them to messageLog to read only the rows written after. */
+export async function messageLogIds(h: Harness, schoolId: string): Promise<ReadonlySet<string>> {
+  const { rows } = await h.db.pool.query<{ id: string }>('SELECT id FROM message_log WHERE school_id = $1', [schoolId])
+  return new Set(rows.map((r) => r.id))
+}
+
+/**
+ * A school's message_log by time (rows of the same instant in no set order); with `since` (from messageLogIds), only
+ * the rows written after it was taken.
+ *
+ * Use `since`, never a slice at an earlier length, to find what a request sent: the rows are dated by the fixed test
+ * clock, so rows written at the same test instant tie on created_at, and their UUID v7 ids (that same millisecond plus
+ * random bits) then sort in random order. A new row can sort before old ones.
+ */
+export async function messageLog(h: Harness, schoolId: string, since?: ReadonlySet<string>) {
   const { rows } = await h.db.pool.query<{
     channel: string
     purpose: string
@@ -97,8 +111,8 @@ export async function messageLog(h: Harness, schoolId: string) {
     batch_id: string | null
   }>(
     `SELECT channel, purpose, recipient_masked, status, test_mode, batch_id::text FROM message_log
-      WHERE school_id = $1 ORDER BY created_at, id`,
-    [schoolId],
+      WHERE school_id = $1 AND NOT (id = ANY($2::uuid[])) ORDER BY created_at, id`,
+    [schoolId, [...(since ?? [])]],
   )
   return rows
 }
