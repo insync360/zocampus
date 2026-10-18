@@ -188,7 +188,15 @@ describe('retention', () => {
   })
 
   it('names what an erasure and an offboarding keep, each with its reason', () => {
-    expect(ERASURE_KEPT.map((k) => k.key)).toEqual(['fees', 'results', 'identity', 'audit', 'request'])
+    expect(ERASURE_KEPT.map((k) => k.key)).toEqual([
+      'fees',
+      'results',
+      'certificates',
+      'archived',
+      'identity',
+      'audit',
+      'request',
+    ])
     for (const kept of ERASURE_KEPT) expect(kept.why.length).toBeGreaterThan(10)
     expect(OFFBOARDING_KEPT.map((k) => k.table)).toEqual([
       'schools',
