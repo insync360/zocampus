@@ -27,7 +27,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await db?.drop()
-})
+}, 30_000)
 
 // Running every migration takes about a second on an idle machine, several when the other test files migrate their
 // own schemas at the same time. A budget for a busy run, not a retry.

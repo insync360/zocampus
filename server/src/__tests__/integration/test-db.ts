@@ -58,8 +58,8 @@ export async function createTestSchema({ migrated = true } = {}): Promise<TestDa
     } catch (error) {
       // Leave nothing behind when setup fails (afterAll never sees this schema).
       await pool.end()
-      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
-      await admin.query(`DROP SCHEMA IF EXISTS ${jobsSchema} CASCADE`)
+      await dropSchemaInBatches(admin, schema)
+      await dropSchemaInBatches(admin, jobsSchema)
       await admin.end()
       throw error
     }
@@ -77,11 +77,45 @@ export async function createTestSchema({ migrated = true } = {}): Promise<TestDa
       await appPool.end()
       await platformPool.end()
       await pool.end()
-      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
-      await admin.query(`DROP SCHEMA IF EXISTS ${jobsSchema} CASCADE`)
+      await dropSchemaInBatches(admin, schema)
+      await dropSchemaInBatches(admin, jobsSchema)
       await admin.end()
     },
   }
+}
+
+/** Tables dropped per transaction by dropSchemaInBatches. */
+export const DROP_BATCH_TABLES = 20
+
+/**
+ * Drops a test schema a few tables at a time, then the (now small) schema itself.
+ *
+ * Why not one DROP SCHEMA ... CASCADE: it takes a lock on every object it drops, and holds them all until it
+ * commits. A migrated test schema (146 tables, 609 indexes, their TOAST tables, constraints, policies, triggers and
+ * row types) needs 5,988 locks in one transaction (measured, Prompt 37). Postgres' lock table is shared by the whole
+ * server and sized max_locks_per_transaction x max_connections = 64 x 100 = 6,400 slots on the default container: one
+ * teardown fills 94% of it, so a second teardown, a migration, or any other suite's query running at that moment
+ * fails with "out of shared memory" (53200). Twenty tables a transaction, the most referred-to last, need at most about
+ * 1,000 locks (measured; ten: 500), released at every commit, whatever the server's settings. docker-compose.yml and CI also raise
+ * max_locks_per_transaction to 256 (25,600 slots) for the suites' other DDL (migrations into each new schema).
+ */
+export async function dropSchemaInBatches(admin: pg.Pool, schema: string): Promise<void> {
+  if (!/^t_[0-9a-f]{12}(_jobs)?$/.test(schema)) throw new Error(`Not a test schema: ${schema}`)
+  // Tables that others point at (schools above all) go last: by then the tables referring to them are gone, so their
+  // CASCADE has little left to lock.
+  const { rows } = await admin.query<{ name: string }>(
+    `SELECT quote_ident(c.relname) AS name
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = $1 AND c.relkind IN ('r', 'p')
+      ORDER BY (SELECT count(*) FROM pg_constraint k WHERE k.confrelid = c.oid AND k.conrelid <> c.oid), c.relname`,
+    [schema],
+  )
+  for (let i = 0; i < rows.length; i += DROP_BATCH_TABLES) {
+    const names = rows.slice(i, i + DROP_BATCH_TABLES).map((r) => `${schema}.${r.name}`)
+    // CASCADE: foreign keys from tables in later batches (and views) go with the table they point at.
+    await admin.query(`DROP TABLE IF EXISTS ${names.join(', ')} CASCADE`)
+  }
+  await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
 }
 
 export interface TestRuntime extends Runtime {

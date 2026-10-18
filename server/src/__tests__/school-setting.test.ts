@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
-const ALLOWED = new Set(['db/school-scope.ts'])
+// ops/restore/verify.ts: the restore drill's isolation probe, on a restored copy, as app_user: set_config(..., true)
+// inside its own read-only transaction, rolled back (Prompt 37). It never runs in the API.
+const ALLOWED = new Set(['db/school-scope.ts', 'ops/restore/verify.ts'])
 // SET [SESSION|LOCAL] app.school_id, quoted ("app.school_id", "app"."school_id") or not, ALTER ... SET, set_config().
 const SETS_SCHOOL =
   /\bSET\s+(SESSION\s+|LOCAL\s+)?"?app"?\s*\.\s*"?school_id\b|set_config\(\s*['"]app\.school_id['"]|\bRESET\s+"?app"?\s*\.\s*"?school_id/i

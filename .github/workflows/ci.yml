@@ -65,6 +65,18 @@ jobs:
         # checkout, so CI creates it here instead.
         run: docker exec "${{ job.services.postgres.id }}" psql -U school_os -d school_os -c 'CREATE DATABASE school_os_test'
 
+      - name: Raise the lock table for the integration suites
+        # As docker-compose.yml (Prompt 37): a service container takes no command, so set it and restart. One test
+        # schema's teardown needed 5,988 of the default 6,400 lock slots.
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U school_os -d school_os -c 'ALTER SYSTEM SET max_locks_per_transaction = 256'
+          docker restart "${{ job.services.postgres.id }}"
+          for _ in $(seq 1 30); do
+            if docker exec "${{ job.services.postgres.id }}" pg_isready -U school_os -d school_os >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "${{ job.services.postgres.id }}" psql -U school_os -d school_os -Atc 'SHOW max_locks_per_transaction' | grep -qx 256
+
       - name: Typecheck
         run: npm run typecheck
 

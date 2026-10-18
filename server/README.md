@@ -3277,6 +3277,16 @@ time. The cap is a connection budget: the local Postgres allows 100 connections 
 worktrees running `npm test` at once share it), and an integration file uses up to ~15. Run one side with
 `npx vitest run --project unit` or `--project integration`.
 
+**The lock table (Prompt 37).** Postgres's lock table is shared by every connection on the server and holds
+`max_locks_per_transaction × max_connections` locks: 64 × 100 = 6,400 on a default container. One
+`DROP SCHEMA ... CASCADE` of a migrated test schema needs **5,988** (146 tables, 609 indexes, their TOAST tables,
+constraints, policies, triggers and types, all held until commit), so two suites tearing down at once, or a teardown
+beside any other suite's migration, failed with `out of shared memory` (53200), and so did unrelated queries on the
+same server at that moment. Two fixes: `test-db.ts` drops a schema twenty tables a transaction, the most referred-to
+last (at most about 1,000 locks a batch, measured), and `docker-compose.yml` and CI raise
+`max_locks_per_transaction` to 256 (25,600 slots, about 7 MB of shared memory). The compose setting takes effect
+when the container is recreated: `npm run db:down && npm run db:up` (the data volume stays).
+
 Keeping the suite deterministic under load (a 2-vCPU CI runner, or two suites at once):
 
 - Don't assert the order of events that have no happens-before between them (for example, the client reading a

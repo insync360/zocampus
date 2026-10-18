@@ -6,6 +6,13 @@ services:
     # Debian (glibc) rather than Alpine (musl), so text sorting matches RDS. Prompt 2 pins the minor to RDS's.
     image: postgres:16-bookworm
     restart: 'no'
+    # The lock table is shared by every connection: max_locks_per_transaction x max_connections slots (64 x 100 = 6,400
+    # by default). The integration suites create and drop a ~150-table schema per test file, several files at a time,
+    # and one DROP SCHEMA ... CASCADE of it alone took 5,988 locks, so parallel suites failed with "out of shared
+    # memory" (Prompt 37; test-db.ts now drops in batches as well). 256 gives 25,600 slots for about 7 MB of shared
+    # memory. RDS keeps its own default (64); production never runs that DDL. Takes effect when the container is
+    # recreated (npm run db:down && npm run db:up; the data volume stays).
+    command: ['postgres', '-c', 'max_locks_per_transaction=256']
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-school_os}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-school_os_dev}

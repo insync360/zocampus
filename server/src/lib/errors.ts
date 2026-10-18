@@ -108,6 +108,55 @@ export interface MappedError {
   headers?: Record<string, string>
   /** True for unexpected errors: log them with the stack and report them to Sentry. */
   internal: boolean
+  /** True when the database could not be reached or had no free connection in time (503; logged as that). */
+  unavailable?: true
+}
+
+/** What a client is told to wait before retrying when the database is unreachable or the pool is full. */
+export const DB_RETRY_AFTER_SECONDS = 2
+
+const UNAVAILABLE_MESSAGE = 'The service is busy right now. Please try again in a moment.'
+
+// node-postgres' own messages (they carry no code): the pool had no free connection, or could not open one, within
+// connectionTimeoutMillis (src/db/pool.ts: 2 s), and a connection that died under a query.
+const PG_CLIENT_UNAVAILABLE = new Set([
+  'timeout exceeded when trying to connect',
+  'Connection terminated due to connection timeout',
+  'Connection terminated unexpectedly',
+])
+// The socket never opened, or closed under us.
+const NETWORK_UNAVAILABLE = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE'])
+// Postgres saying it can't take us now: out_of_memory (also "out of shared memory": the lock table was full, seen
+// during the Prompt 37 load test), too_many_connections, admin_shutdown, crash_shutdown, cannot_connect_now.
+// (Not 57014: a statement that hit its timeout is a slow query to fix, and stays a 500.)
+const SQLSTATE_UNAVAILABLE = new Set(['53200', '53300', '57P01', '57P02', '57P03'])
+
+/**
+ * True when `error`, or an error in its `cause` chain (drizzle wraps the driver's), says the database could not be
+ * reached or had no connection to give: a stopped or restarting database, a failover, a network drop, a full pool on
+ * a busy morning. These are worth retrying, so the API answers 503 with Retry-After instead of 500 (Prompt 37).
+ *
+ * Some of them (a connection reset or terminated, an administrator shutdown) can arrive after a COMMIT was sent, so
+ * whether a write committed is unknown. The answer doesn't change that: a 500 left the same doubt, and the app resends
+ * a write after any 5xx with the same Idempotency-Key (src/lib/api.ts). Routes that store their response inside the
+ * write's transaction (completeIdempotentIn: attendance, fees, ...) answer such a resend from the stored response; the
+ * routes that don't (the platform console's, sign-in) release the key on any error, so a write there whose commit
+ * was lost in transit can run twice. A known gap, older than this mapping (Prompt 37 report, open questions).
+ */
+export function isDatabaseUnavailable(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const { code, message, cause } = current as { code?: unknown; message?: unknown; cause?: unknown }
+    if (typeof code === 'string') {
+      // 08xxx: Postgres' connection-exception class.
+      if (NETWORK_UNAVAILABLE.has(code) || SQLSTATE_UNAVAILABLE.has(code) || /^08[0-9A-Z]{3}$/.test(code)) return true
+    } else if (typeof message === 'string' && PG_CLIENT_UNAVAILABLE.has(message)) {
+      return true
+    }
+    if (cause === current) return false
+    current = cause
+  }
+  return false
 }
 
 export function toErrorResponse(error: unknown): MappedError {
@@ -197,6 +246,16 @@ export function toErrorResponse(error: unknown): MappedError {
           message: 'A student who has left comes back through a reinstatement, and only an active student can leave.',
         },
       },
+    }
+  }
+  if (isDatabaseUnavailable(error)) {
+    return {
+      status: 503,
+      body: { error: { code: 'service_unavailable', message: UNAVAILABLE_MESSAGE } },
+      headers: { 'retry-after': String(DB_RETRY_AFTER_SECONDS) },
+      // Still logged and reported: an outage must be seen. handleError logs it under its own message.
+      internal: true,
+      unavailable: true,
     }
   }
   return { status: 500, body: { error: { code: 'internal_error', message: GENERIC_MESSAGE } }, internal: true }
