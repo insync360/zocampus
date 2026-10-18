@@ -17,7 +17,7 @@ import { TestModeBanner } from './TestModeBanner'
 import { YearBanner } from './YearBanner'
 import { NoticeBanner } from './NoticeBanner'
 import { PushPrompt } from './PushPrompt'
-import { InstallForAlerts } from './InstallForAlerts'
+import { InstallPrompt } from './InstallPrompt'
 
 /** Pages already opened this session: the loading skeleton only shows the first time. */
 const loadedPaths = new Set<string>()
@@ -123,6 +123,9 @@ export default function AppShell({ portal }: { portal: Portal }) {
         {t('skipToContent')}
       </a>
       <TopBar role={role} />
+      {/* The banners stack in the page's flow, most important first: the year in view (Prompt 34) right under the
+          top bar, then the school's state and notices, then the push and install asks (Prompt 38). The update card
+          (UpdatePrompt) floats at the bottom, so it never covers them. */}
       <YearBanner />
       <SuspendedBanner />
       <TestModeBanner />
@@ -130,7 +133,8 @@ export default function AppShell({ portal }: { portal: Portal }) {
       <NoticeBanner />
       {/* A support view (Prompt 33) is nobody at the school: no push, no install prompt. */}
       {!support && <PushPrompt />}
-      {!support && role === 'parent' && source === 'server' && <InstallForAlerts />}
+      {/* Prompt 38: parents and staff (not the console roles), after sign-in; the rules are in src/lib/install.ts. */}
+      {!support && source === 'server' && <InstallPrompt role={role} />}
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

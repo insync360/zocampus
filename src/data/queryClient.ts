@@ -4,6 +4,7 @@
 // academic year, or committing the year rollover, empties them too and reloads what is on screen (reloadAllData).
 import { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
+import { clearPersonalData } from '@/lib/personalData'
 import { usePeopleCache } from '@/store/peopleCache'
 import { useAttendanceCache } from '@/store/attendanceCache'
 import { useAttendanceOfficeCache } from '@/store/attendanceOfficeCache'
@@ -93,6 +94,9 @@ export function clearCachesOnSessionChange(): void {
     // Loads still in flight are cancelled; one that answers anyway can't write (the cache's generation moved on).
     void queryClient.cancelQueries()
     queryClient.clear()
+    // Prompt 38: and what the device itself holds of that person (shown notifications, the icon's count, any cache
+    // entry that isn't a static build file).
+    void clearPersonalData()
     resetModuleCaches()
   })
 }
