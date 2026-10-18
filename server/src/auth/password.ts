@@ -28,6 +28,26 @@ export const MIN_PASSWORD_LENGTH = 10
 export const MAX_PASSWORD_LENGTH = 200
 
 /**
+ * A new password checked against what is known about the account as well (the person's name and address, the
+ * school's name and subdomain): 400 validation_failed on the password field, which the sign-in screens show as
+ * "too easy to guess". For the routes whose schema can't know that context (an invite: whether the person already
+ * has a password decides whether this is a NEW password at all).
+ */
+export function assertNewPassword(password: string, context: readonly (string | null | undefined)[]): void {
+  const problem =
+    password.length < MIN_PASSWORD_LENGTH
+      ? `Use at least ${MIN_PASSWORD_LENGTH} characters.`
+      : password.length > MAX_PASSWORD_LENGTH
+        ? `Use at most ${MAX_PASSWORD_LENGTH} characters.`
+        : weakPasswordReason(password, context)
+  if (problem) {
+    throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
+      details: [{ path: 'password', message: problem, code: 'weak_password' }],
+    })
+  }
+}
+
+/**
  * A password someone is SETTING (an invite, a reset, platform enrolment): the length rules and, since Prompt 36, not
  * one of the passwords attackers try first (auth/weak-passwords.ts). Sign-in takes any stored password.
  */

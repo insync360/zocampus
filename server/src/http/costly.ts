@@ -6,18 +6,18 @@
 //
 // One table rather than a rateLimit() on each route, so the list of what is expensive is in one place, and
 // costly-routes.test.ts checks every entry names a real route. Installed on /api/v1 after sign-in (app.ts): a person
-// who isn't signed in has no counter here, and is refused by the route's own gate. A support view is never counted
-// (it has no userId), but it only reads, and only the routes on its allowlist.
+// who isn't signed in has no counter here, and is refused by the route's own gate. A support view counts against the
+// platform team member looking.
 import type { MiddlewareHandler } from 'hono'
 import { countHit, type LimitRule } from './rate-limit'
 import type { AppEnv } from './types'
 
-const EXPORTS: LimitRule = { name: 'costly-exports', limit: 20, windowSeconds: 600, by: 'user' }
+const EXPORTS: LimitRule = { name: 'costly-exports', limit: 60, windowSeconds: 600, by: 'user' }
 const ESTIMATES: LimitRule = { name: 'costly-estimates', limit: 60, windowSeconds: 60, by: 'user' }
 const REPORTS: LimitRule = { name: 'costly-reports', limit: 120, windowSeconds: 60, by: 'user' }
 const SEARCH: LimitRule = { name: 'costly-search', limit: 240, windowSeconds: 60, by: 'user' }
-const IMPORTS: LimitRule = { name: 'costly-imports', limit: 60, windowSeconds: 3600, by: 'user' }
-const UPLOADS: LimitRule = { name: 'costly-uploads', limit: 60, windowSeconds: 3600, by: 'user' }
+const IMPORTS: LimitRule = { name: 'costly-imports', limit: 300, windowSeconds: 3600, by: 'user' }
+const UPLOADS: LimitRule = { name: 'costly-uploads', limit: 300, windowSeconds: 3600, by: 'user' }
 
 const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks']
 
@@ -40,6 +40,16 @@ export const COSTLY_ROUTES: readonly { method: string; path: string; rule: Limit
   { method: 'GET', path: '/api/v1/compliance', rule: REPORTS },
   { method: 'GET', path: '/api/v1/payroll/preview', rule: REPORTS },
   { method: 'GET', path: '/api/v1/audit', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/reports/below-threshold', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/exams/:id/analysis', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/fees/summary', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/fees/defaulters', rule: REPORTS },
+  ...['collections', 'outstanding', 'concessions', 'cancelled-receipts', 'cheques', 'refunds'].map((report) => ({
+    method: 'GET',
+    path: `/api/v1/fees/reports/${report}`,
+    rule: REPORTS,
+  })),
+  { method: 'GET', path: '/api/v1/privacy/retention/preview', rule: REPORTS },
   { method: 'GET', path: '/api/v1/students', rule: SEARCH },
   { method: 'GET', path: '/api/v1/staff', rule: SEARCH },
   ...IMPORT_KINDS.flatMap((kind) => [
@@ -63,13 +73,18 @@ const matchers = COSTLY_ROUTES.map((route) => ({
   pattern: new RegExp(`^${route.path.replace(/:[A-Za-z]+/g, '[^/]+')}/?$`),
 }))
 
-/** Counts a signed-in person's request to an expensive route; 429 past its kind's limit. */
+/**
+ * Counts a signed-in person's request to an expensive route; 429 past its kind's limit. A HEAD runs the GET route's
+ * handler in full (Hono answers HEAD with the GET route), so it counts as that GET. A support view is counted by the
+ * platform team member looking.
+ */
 export function costlyRequests(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const userId = c.var.userId
-    if (userId) {
-      const hit = matchers.find((m) => m.method === c.req.method && m.pattern.test(c.req.path))
-      if (hit) await countHit(c, hit.rule, userId, { failClosed: false })
+    const subject = c.var.userId ?? (c.var.support ? `platform:${c.var.support.platformUserId}` : undefined)
+    if (subject) {
+      const method = c.req.method === 'HEAD' ? 'GET' : c.req.method
+      const hit = matchers.find((m) => m.method === method && m.pattern.test(c.req.path))
+      if (hit) await countHit(c, hit.rule, subject, { failClosed: false })
     }
     await next()
   }

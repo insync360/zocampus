@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AppError } from '../lib/errors'
-import { newPasswordSchema, PasswordHasher, SCRYPT_PARAMS, parseHash } from '../auth/password'
+import { assertNewPassword, newPasswordSchema, PasswordHasher, SCRYPT_PARAMS, parseHash } from '../auth/password'
 import { weakPasswordReason } from '../auth/weak-passwords'
 
 // Small parameters keep the unit tests fast; the production parameters are checked separately.
@@ -102,5 +102,36 @@ describe('new passwords that are too easy to guess (Prompt 36)', () => {
     expect(newPasswordSchema.safeParse('Password@123').success).toBe(false)
     expect(newPasswordSchema.safeParse('short').success).toBe(false)
     expect(newPasswordSchema.safeParse('correct horse battery').success).toBe(true)
+  })
+})
+
+describe('new passwords: the review’s cases (Prompt 36)', () => {
+  it('refuses zig-zags, a run with one extra character, and a common word twice', () => {
+    for (const weak of ['1q2w3e4r5t', '123456789a', '12345678910', 'passwordpassword', 'Welcome@Welcome1']) {
+      expect(weakPasswordReason(weak), weak).not.toBeNull()
+    }
+  })
+
+  it('refuses a password built on the person’s or the school’s own names', () => {
+    const context = ['Priya Sharma', 'priya.sharma@aarambh.edu.in', 'Sunrise Public School', 'sunrise']
+    for (const weak of ['Priya@12345', 'sharma2026!!', 'Sunrise@123', 'SunrisePublic1']) {
+      expect(weakPasswordReason(weak, context), weak).toMatch(/own or your school/)
+    }
+    expect(weakPasswordReason('tiger-lily-42-river', context)).toBeNull()
+    // Short words (under four letters) aren't context: "Ram" in a name doesn't ban "ramp".
+    expect(weakPasswordReason('a ramp to the river', ['Ram Das'])).toBeNull()
+  })
+
+  it('assertNewPassword answers 400 on the password field with the reason', () => {
+    expect(() => assertNewPassword('Priya@12345', ['Priya Sharma'])).toThrow(AppError)
+    try {
+      assertNewPassword('short', [])
+    } catch (error) {
+      expect((error as AppError).code).toBe('validation_failed')
+      expect((error as AppError & { details: unknown }).details).toEqual([
+        { path: 'password', message: 'Use at least 10 characters.', code: 'weak_password' },
+      ])
+    }
+    expect(() => assertNewPassword('correct horse battery', ['Priya Sharma'])).not.toThrow()
   })
 })

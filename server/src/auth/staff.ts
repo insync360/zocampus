@@ -32,6 +32,7 @@ import {
   setPasswordHash,
   setPendingTotp,
 } from './users'
+import { assertNewPassword } from './password'
 
 /** A user id no account has: the lookups for a sign-in name nobody has still run, and find nothing. */
 const NO_USER = '00000000-0000-0000-0000-000000000000'
@@ -204,7 +205,9 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
   await limitCodeRequest(c, subject.hash)
   await assertNotLocked(db, subject, now)
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
-  const credentials = user ? await credentialsOf(db, user.id) : undefined
+  // The same queries whether or not the person exists (Prompt 36: no timing difference to tell them apart).
+  const credentials = await credentialsOf(db, user?.id ?? NO_USER)
+  const schoolIdsAtRoot = school ? [] : await schoolsForUser(db, user?.id ?? NO_USER)
   const code = newCode()
   await db.transaction(async (tx) => {
     await tx
@@ -230,7 +233,7 @@ export async function requestPasswordReset(c: Context<AppEnv>, identifier: strin
   if (user && credentials?.passwordHash && !user.disabledAt) {
     const to = user.phone ?? user.email!
     // At the root address: the schools the person holds a role in, so a school in UAT still guards the code.
-    const schoolIds = school ? [school.id] : await schoolsForUser(db, user.id)
+    const schoolIds = school ? [school.id] : schoolIdsAtRoot
     void auth.sender
       .deliver({
         channel: user.phone ? 'sms' : 'email',
@@ -256,6 +259,9 @@ export async function resetPassword(
   if (school) assertOpen(school)
   const id = normalizeIdentifier(input.identifier)
   const subject = auth.secrets.subject(`reset:${id?.value ?? input.identifier.trim().toLowerCase()}`)
+  // Before the code is used up: a refused password leaves the code for the next try. Only what the caller typed and the
+  // school are context here (checking the account's own name before the code would tell its name to a guesser).
+  assertNewPassword(input.password, [input.identifier, school?.name, school?.subdomain])
   await checkCode(c, { purpose: 'password_reset', subject, code: input.code, schoolId: school?.id ?? null })
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
   const credentials = user ? await credentialsOf(db, user.id) : undefined

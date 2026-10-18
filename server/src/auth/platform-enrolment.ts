@@ -27,6 +27,7 @@ import { clearFailures, reserveAttempt } from './lockout'
 import { liveEnrolment } from './platform-owner'
 import { LIFETIMES } from './sessions'
 import { totpUnavailable } from './totp-keys'
+import { assertNewPassword } from './password'
 
 const plus = (now: Date, seconds: number) => new Date(now.getTime() + seconds * 1000)
 
@@ -71,6 +72,8 @@ export async function startEnrolment(
     await auditPlatform(c, db, { action: 'auth.enrolment_failed', detail: { step: 'password', reason: 'bad_link' } })
     throw badLink()
   }
+  // Not built on the team member's own name or email (Prompt 36).
+  assertNewPassword(input.password, [found.user.name, found.user.email])
   const passwordHash = await auth.hasher.hash(input.password)
   const token = newToken()
   const life = LIFETIMES.platformEnrolling

@@ -26,6 +26,7 @@ export function toValidationIssues(error: z.ZodError): ValidationIssue[] {
 }
 
 const VALIDATES = Symbol.for('school-os.route-validation')
+const SCHEMA = Symbol.for('school-os.route-validation-schema')
 
 /** The path to the first string (or key) holding a NUL character, if any. Depth-limited: input is JSON at most. */
 function nulPath(value: unknown, path: string[], depth = 0): string[] | null {
@@ -61,7 +62,12 @@ export function validate<Target extends keyof ValidationTargets, Schema extends 
     return result.data
   })
   // Tagged with what it validates, so route-inventory.test.ts can check every route's params and body (Prompt 36).
-  return Object.assign(handler, { [VALIDATES]: target })
+  return Object.assign(handler, { [VALIDATES]: target, [SCHEMA]: schema })
+}
+
+/** The schema a validate() handler checks with (the IDOR matrix builds valid bodies from it). */
+export function validatedSchema(handler: unknown): z.ZodType | undefined {
+  return (handler as Record<symbol, z.ZodType | undefined> | null)?.[SCHEMA]
 }
 
 /** The target a validate() handler checks ('json', 'param', 'query', ...), if the handler is one. */

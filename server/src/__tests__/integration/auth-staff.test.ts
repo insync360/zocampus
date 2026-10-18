@@ -302,6 +302,15 @@ describe('invites', () => {
       hasPassword: false,
     })
     expect((await teacher.post('/api/v1/auth/invites/accept', { token, password: 'short' })).status).toBe(400)
+    // A new password built on a common word or on the person's own name is refused on the password field (Prompt 36),
+    // and leaves the link usable.
+    for (const weak of ['Password@2026', 'TeacherTwo2026!']) {
+      const refused = await teacher.post('/api/v1/auth/invites/accept', { token, password: weak })
+      expect(refused.status, weak).toBe(400)
+      expect(refused.body, weak).toMatchObject({
+        error: { code: 'validation_failed', details: [{ path: 'password' }] },
+      })
+    }
     const accepted = await teacher.post('/api/v1/auth/invites/accept', { token, password: 'a brand new password' })
     expect(accepted.body).toEqual({ status: 'signed_in', activeRole: 'teacher' })
     expect((await teacher.get<MeResponse>('/api/v1/me')).body.staff).toMatchObject({ id: staffId })

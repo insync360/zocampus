@@ -142,7 +142,17 @@ export function schoolAuthRoutes() {
   r.post(
     '/invites/accept',
     permission('public'),
-    validate('json', z.object({ token, password, remember: z.boolean().default(false), device })),
+    // For someone who already has an account this is their CURRENT password (any stored one), so the new-password
+    // rules are checked by acceptInvite, on the new-account branch only.
+    validate(
+      'json',
+      z.object({
+        token,
+        password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+        remember: z.boolean().default(false),
+        device,
+      }),
+    ),
     async (c) => c.json(await acceptInvite(c, c.req.valid('json'))),
   )
 

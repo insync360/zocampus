@@ -10,11 +10,14 @@
 // The routes come from the app's own route table, so a new :id route is in the matrix the day it is added; ID_TABLES
 // says which table each parameter is a row of, and a route it can't place fails the first test. GET routes also get a
 // positive control (someone at A reads their OWN record with a 2xx), which proves the id mapping is right, so a refusal
-// in the matrix means "not yours" rather than "not found anyway". Writes are sent with an empty body: a body-less
-// action ("mark read", "publish") runs its handler for real, and the rest stop at validation, which is no leak either.
+// in the matrix means "not yours" rather than "not found anyway". Writes are sent with a body built from the route's
+// own zod schema (bodyFrom: every required field, ids in it taken from the same side as the path's), so they reach
+// the handler's own checks; the few a generated body can't satisfy (a refinement across fields) are counted and listed.
 // The database's own isolation (row-level security for every school table) is proved separately by the leak suite.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { routeRegistrations } from '../../http/route-gates'
+import { validatedSchema, validatedTarget } from '../../http/validate'
 import { loadAuthFixture } from './leak/auth-fixture'
 import { loadAttendanceFixture } from './leak/attendance-fixture'
 import { loadCircularsFixture } from './leak/circulars-fixture'
@@ -129,6 +132,115 @@ interface MatrixRoute {
   path: string // without /api/v1
   params: string[]
   tables: Record<string, string>
+  /** The JSON Schema of the route's body (from its zod schema), for writes. */
+  body?: JsonSchema
+}
+
+type JsonSchema = {
+  type?: string | string[]
+  properties?: Record<string, JsonSchema>
+  required?: string[]
+  items?: JsonSchema
+  minItems?: number
+  enum?: unknown[]
+  const?: unknown
+  anyOf?: JsonSchema[]
+  oneOf?: JsonSchema[]
+  allOf?: JsonSchema[]
+  format?: string
+  pattern?: string
+  minLength?: number
+  maxLength?: number
+  minimum?: number
+  exclusiveMinimum?: number
+  maximum?: number
+  default?: unknown
+}
+
+/** Which table an id in a body is a row of, by its field name. */
+const BODY_ID_TABLES: Record<string, string> = {
+  studentId: 'students',
+  studentIds: 'students',
+  sectionId: 'sections',
+  sectionIds: 'sections',
+  staffId: 'staff',
+  teacherId: 'staff',
+  substituteId: 'staff',
+  guardianId: 'guardians',
+  examId: 'exams',
+  paperId: 'exam_papers',
+  classId: 'classes',
+  subjectId: 'subjects',
+  leaveTypeId: 'leave_types',
+  headId: 'fee_heads',
+  feeHeadId: 'fee_heads',
+  instalmentId: 'instalments',
+  receiptId: 'fee_receipts',
+  planId: 'syllabus_plans',
+  chapterId: 'syllabus_chapters',
+  eventId: 'calendar_events',
+  threadId: 'message_threads',
+  routeId: 'route_fees',
+  homeworkId: 'homework',
+  registerId: 'attendance_registers',
+}
+
+const NIL = '00000000-0000-7000-8000-000000000000'
+
+/** A value that satisfies `schema`, with ids taken by `pick` from the table their field name names. */
+async function sampleOf(
+  schema: JsonSchema,
+  field: string,
+  pick: (table: string) => Promise<string | undefined>,
+): Promise<unknown> {
+  if (schema.const !== undefined) return schema.const
+  if (schema.enum?.length) return schema.enum[0]
+  if (schema.default !== undefined && schema.type !== 'object') return schema.default
+  const options = schema.anyOf ?? schema.oneOf
+  if (options?.length) {
+    const first = options.find((o) => o.type !== 'null') ?? options[0]!
+    return sampleOf(first, field, pick)
+  }
+  if (schema.allOf?.length) return sampleOf(Object.assign({}, ...schema.allOf), field, pick)
+  const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== 'null') : schema.type
+  switch (type) {
+    case 'object': {
+      const out: Record<string, unknown> = {}
+      for (const name of schema.required ?? []) {
+        const inner = schema.properties?.[name]
+        if (inner) out[name] = await sampleOf(inner, name, pick)
+      }
+      return out
+    }
+    case 'array': {
+      const count = Math.max(1, schema.minItems ?? 1)
+      const item = schema.items ?? {}
+      const single = field.endsWith('s') ? field.slice(0, -1) : field
+      return Promise.all(Array.from({ length: count }, () => sampleOf(item, single + 'Id', pick)))
+    }
+    case 'integer':
+    case 'number':
+      return schema.minimum ?? (schema.exclusiveMinimum !== undefined ? schema.exclusiveMinimum + 1 : 1)
+    case 'boolean':
+      return false
+    case 'null':
+      return null
+    case 'string':
+    default: {
+      if (schema.format === 'uuid' || /Id$|Ids$/.test(field)) {
+        const table = BODY_ID_TABLES[field] ?? BODY_ID_TABLES[`${field}Id`]
+        return (table ? await pick(table) : undefined) ?? NIL
+      }
+      if (schema.format === 'date' || /\\d\{4\}-\\d\{2\}-\\d\{2\}/.test(schema.pattern ?? '')) return '2026-10-01'
+      if (schema.format === 'date-time') return '2026-10-01T04:30:00.000Z'
+      if (schema.format === 'email') return 'matrix@example.invalid'
+      if (/\\d\{4\}-\\d\{2\}\$/.test(schema.pattern ?? '')) return '2026-10'
+      if (/:/.test(schema.pattern ?? '') && /\\d/.test(schema.pattern ?? '')) return '09:00'
+      if (/\^\\d\{6\}\$/.test(schema.pattern ?? '')) return '123456'
+      const length = Math.min(Math.max(schema.minLength ?? 1, 12), schema.maxLength ?? 12)
+      return 'Matrix text body'.slice(0, length).padEnd(length, 'x')
+    }
+  }
 }
 
 interface Owner {
@@ -218,7 +330,18 @@ beforeAll(async () => {
     if (ids.length === 0) continue // only names: the session's own school is the only one it can reach
     const tables = ID_TABLES.find(([pattern]) => pattern.test(path))?.[1]
     if (!tables || ids.some((name) => !tables[name])) unmapped.push(`${r.method} ${r.path}`)
-    else routes.push({ method: r.method, path, params, tables })
+    else {
+      const schema = validatedSchema(r.handlers.find((handler) => validatedTarget(handler) === 'json'))
+      let body: JsonSchema | undefined
+      if (schema) {
+        try {
+          body = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
+        } catch {
+          body = { type: 'object' }
+        }
+      }
+      routes.push({ method: r.method, path, params, tables, body })
+    }
   }
 }, 180_000)
 
@@ -247,9 +370,15 @@ async function queryFor(route: MatrixRoute, schoolId: string): Promise<string> {
   return query
 }
 
-async function send(browser: Browser, route: MatrixRoute, url: string) {
+async function send(
+  browser: Browser,
+  route: MatrixRoute,
+  url: string,
+  pick: (table: string) => Promise<string | undefined> = async () => undefined,
+) {
   const headers = { 'idempotency-key': crypto.randomUUID() }
-  const body = route.method === 'GET' || route.method === 'DELETE' ? undefined : {}
+  const write = route.method !== 'GET' && route.method !== 'DELETE'
+  const body = !write ? undefined : route.body ? await sampleOf(route.body, '', pick) : {}
   return browser.request(route.method, url, body, { headers })
 }
 
@@ -306,7 +435,7 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
       let outcome: 'proven' | 'validation' | 'role' = 'role'
       const who = [...CALLERS, 'parent']
       for (const [index, browser] of [...callers, parent].entries()) {
-        const res = await send(browser, route, url)
+        const res = await send(browser, route, url, (table) => firstId(h.b.id, table))
         if (!refused(res.status)) {
           ;(res.status >= 500 ? crashes : leaks).push(`${route.method} ${route.path} as ${who[index]} → ${res.status}`)
           break
@@ -323,13 +452,16 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
     }
     console.info(
       `IDOR class 1: ${proven} routes refused on the record, ${atValidation.length} writes stopped at body ` +
-        `validation, ${unproven.length} refused by role or with no row:\n${unproven.join('\n')}`,
+        `validation (a generated body can't satisfy them):\n${atValidation.join('\n')}\n` +
+        `${unproven.length} refused by role or with no row:\n${unproven.join('\n')}`,
     )
     expect(leaks).toEqual([])
     expect(crashes).toEqual([])
     // A GET never stops at validation (their required queries are in QUERIES), so each is refused on the record.
     expect(atValidation.filter((r) => r.startsWith('GET '))).toEqual([])
-    expect(proven).toBeGreaterThan(60)
+    expect(proven).toBeGreaterThan(110)
+    // Most writes get past validation with a generated body and are refused on the record itself.
+    expect(atValidation.length).toBeLessThan(25)
     expect(await fingerprint(h.b.id)).toEqual(before)
   })
 
@@ -389,7 +521,12 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
           continue
         }
       }
-      const res = await send(browser, route, urlFor(route, otherIds, query))
+      const res = await send(
+        browser,
+        route,
+        urlFor(route, otherIds, query),
+        async (table) => (await owner.other(table)) ?? firstId(p.h.a.id, table),
+      )
       if (!refused(res.status))
         (res.status >= 500 ? crashes : leaks).push(`${route.method} ${route.path} → ${res.status}`)
       else proven += 1
