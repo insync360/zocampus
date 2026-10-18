@@ -85,7 +85,7 @@ export async function createTestSchema({ migrated = true } = {}): Promise<TestDa
 }
 
 /** Tables dropped per transaction by dropSchemaInBatches. */
-export const DROP_BATCH_TABLES = 10
+export const DROP_BATCH_TABLES = 20
 
 /**
  * Drops a test schema a few tables at a time, then the (now small) schema itself.
@@ -95,8 +95,8 @@ export const DROP_BATCH_TABLES = 10
  * row types) needs 5,988 locks in one transaction (measured, Prompt 37). Postgres' lock table is shared by the whole
  * server and sized max_locks_per_transaction x max_connections = 64 x 100 = 6,400 slots on the default container: one
  * teardown fills 94% of it, so a second teardown, a migration, or any other suite's query running at that moment
- * fails with "out of shared memory" (53200). Ten tables a transaction, the most referred-to last, need at most about
- * 500 locks (measured), released at every commit, whatever the server's settings. docker-compose.yml and CI also raise
+ * fails with "out of shared memory" (53200). Twenty tables a transaction, the most referred-to last, need at most about
+ * 1,000 locks (measured; ten: 500), released at every commit, whatever the server's settings. docker-compose.yml and CI also raise
  * max_locks_per_transaction to 256 (25,600 slots) for the suites' other DDL (migrations into each new schema).
  */
 export async function dropSchemaInBatches(admin: pg.Pool, schema: string): Promise<void> {

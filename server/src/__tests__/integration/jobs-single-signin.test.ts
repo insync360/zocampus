@@ -15,7 +15,7 @@ let db: TestDatabase
 beforeAll(async () => {
   db = await createTestSchema() // the roles exist (migrator, app_user)
 }, 30_000)
-afterAll(() => db?.drop())
+afterAll(() => db?.drop(), 30_000)
 
 describe('installJobs signs in once', () => {
   it('installs pg-boss on the migrate connection when no further sign-in is possible', async () => {

@@ -3241,8 +3241,8 @@ worktrees running `npm test` at once share it), and an integration file uses up 
 `DROP SCHEMA ... CASCADE` of a migrated test schema needs **5,988** (146 tables, 609 indexes, their TOAST tables,
 constraints, policies, triggers and types, all held until commit), so two suites tearing down at once, or a teardown
 beside any other suite's migration, failed with `out of shared memory` (53200), and so did unrelated queries on the
-same server at that moment. Two fixes: `test-db.ts` drops a schema ten tables a transaction, the most referred-to
-last (at most about 500 locks a batch, measured), and `docker-compose.yml` and CI raise
+same server at that moment. Two fixes: `test-db.ts` drops a schema twenty tables a transaction, the most referred-to
+last (at most about 1,000 locks a batch, measured), and `docker-compose.yml` and CI raise
 `max_locks_per_transaction` to 256 (25,600 slots, about 7 MB of shared memory). The compose setting takes effect
 when the container is recreated: `npm run db:down && npm run db:up` (the data volume stays).
 
