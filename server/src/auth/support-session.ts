@@ -33,6 +33,7 @@ import type { SupportContext } from '../support/context'
 import { clearCookie, readCookie, writeCookie } from './cookies'
 import { hashToken, newToken } from './crypto'
 import { schoolOfRequest, SIGN_IN_STATES } from './school-context'
+import { firstExactOrigin, isWildcardOrigin } from '../http/origins'
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 
@@ -161,7 +162,12 @@ function schoolOrigin(c: Context<AppEnv>, subdomain: string): { origin: string; 
   }
   // One host for every school (local development, staging before it has a domain): the app itself, and the school
   // named the way sign-in names it there.
-  const origin = auth.appBaseUrl ?? c.req.header('origin') ?? ''
+  // The request's Origin only when it is one of APP_ORIGINS' exact entries (Prompt 36): a link is never built from
+  // a header someone else could have set.
+  const { appOrigins } = c.var.deps.config
+  const header = c.req.header('origin')
+  const listed = header && !isWildcardOrigin(header) && appOrigins.includes(header) ? header : undefined
+  const origin = auth.appBaseUrl ?? listed ?? firstExactOrigin(appOrigins) ?? ''
   return { origin: origin.replace(/\/$/, ''), query: `?school=${encodeURIComponent(subdomain)}` }
 }
 
