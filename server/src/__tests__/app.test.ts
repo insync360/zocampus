@@ -287,6 +287,28 @@ describe('validate()', () => {
     expect(JSON.stringify(body)).not.toContain('"A"')
   })
 
+  it('refuses a NUL character anywhere in the input with 400, before the database sees it (Prompt 36: ZAP found a 500)', async () => {
+    const { app } = validatingApp()
+    const query = await app.request('/api/v1/things?page=1&q=%00')
+    // Even in a query key the schema would drop: the raw input is checked first.
+    expect(query.status).toBe(400)
+    const body = await app.request('/api/v1/things', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Aa\u0000rav', classLevel: 10 }),
+    })
+    expect(body.status).toBe(400)
+    const parsed = (await body.json()) as { error: { code: string; details: { path: string; code: string }[] } }
+    expect(parsed.error.code).toBe('validation_failed')
+    expect(parsed.error.details).toEqual([{ path: 'name', code: 'nul_character', message: expect.any(String) }])
+    const nested = await app.request('/api/v1/things', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Aarav', classLevel: 10, extra: ['ok', { deep: 'x\u0000' }] }),
+    })
+    expect(nested.status).toBe(400)
+  })
+
   it('validates query strings too', async () => {
     const { app } = validatingApp()
     expect((await app.request('/api/v1/things?page=2')).status).toBe(200)

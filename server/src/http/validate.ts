@@ -27,11 +27,31 @@ export function toValidationIssues(error: z.ZodError): ValidationIssue[] {
 
 const VALIDATES = Symbol.for('school-os.route-validation')
 
+/** The path to the first string (or key) holding a NUL character, if any. Depth-limited: input is JSON at most. */
+function nulPath(value: unknown, path: string[], depth = 0): string[] | null {
+  if (typeof value === 'string') return value.includes('\u0000') ? path : null
+  if (depth > 32 || value === null || typeof value !== 'object') return null
+  for (const [key, inner] of Object.entries(value)) {
+    if (key.includes('\u0000')) return [...path, key.replaceAll('\u0000', '')]
+    const found = nulPath(inner, [...path, key], depth + 1)
+    if (found) return found
+  }
+  return null
+}
+
 export function validate<Target extends keyof ValidationTargets, Schema extends z.ZodType>(
   target: Target,
   schema: Schema,
 ) {
   const handler = validator(target, async (value): Promise<z.output<Schema>> => {
+    // Postgres text can't hold a NUL character: one would reach the database and fail there as a 500 (Prompt 36: ZAP
+    // found it on a search). Refused here for every route and every target, kept keys or not.
+    const nul = nulPath(value, [])
+    if (nul) {
+      throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
+        details: [{ path: nul.join('.'), message: 'Remove the NUL character.', code: 'nul_character' }],
+      })
+    }
     const result = await schema.safeParseAsync(value)
     if (!result.success) {
       throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
