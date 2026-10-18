@@ -49,6 +49,8 @@ import { hrClaimRoutes } from './routes/hr-claims'
 import { hrHolidayRoutes } from './routes/hr-holidays'
 import { hrLeaveRoutes } from './routes/hr-leave'
 import { payrollRoutes } from './routes/payroll'
+import { privacyRoutes } from './routes/privacy'
+import { privacySchoolRoutes } from './routes/privacy-school'
 import { payrollStatutoryRoutes } from './routes/payroll-statutory'
 import { payrollSetupRoutes } from './routes/payroll-setup'
 import { simGatewayRoutes } from './routes/sim-gateway'
@@ -71,6 +73,7 @@ import { platformOnboardingRoutes } from './routes/platform-onboarding'
 import { platformUatRoutes } from './routes/platform-uat'
 import { platformUsageRoutes } from './routes/platform-usage'
 import { platformBillingRoutes } from './routes/platform-billing'
+import { platformOffboardingRoutes } from './routes/platform-offboarding'
 import { handoverRoutes } from './routes/handover'
 import { staffAttendanceRoutes } from './routes/staff-attendance'
 import { timetableRoutes } from './routes/timetable'
@@ -224,6 +227,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   // Prompt 29: salary structures, payroll runs, payslips and the bank transfer sheet (shared/payroll.ts).
   v1.route('/', payrollSetupRoutes())
   v1.route('/', payrollRoutes())
+  // Prompt 35: consent, rights requests, exports and the retention schedule (shared/privacy.ts).
+  v1.route('/', privacyRoutes())
+  v1.route('/', privacySchoolRoutes())
   v1.route('/', payrollStatutoryRoutes())
   // Prompt 33: support access (the school's side: its admin grants, declines and revokes; a team member's view
   // starts and ends).
@@ -243,6 +249,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   platform.route('/', platformUsageRoutes())
   // Prompt 32: billing and GST invoices.
   platform.route('/', platformBillingRoutes())
+  // Prompt 35: an offboarded school's export, deletion date, dry run and deletion.
+  platform.route('/', platformOffboardingRoutes())
   // Prompt 33: support access requests, break-glass and opening a support view.
   platform.route('/', platformSupportRoutes())
   // Prompt 33: the platform team's ticket queue.

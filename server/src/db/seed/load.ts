@@ -58,6 +58,15 @@ import {
 import { loadExams } from './exams'
 import { loadHr } from './hr'
 import { loadPayroll } from './payroll'
+import { loadPrivacy } from './privacy'
+import {
+  consentEvents,
+  dataRequests,
+  privacyExports,
+  privacySettings,
+  retentionRules,
+  retentionRuns,
+} from '../privacy-schema'
 import type { AuthSecrets } from '../../auth/crypto'
 import {
   payrollAdjustments,
@@ -946,6 +955,9 @@ export async function loadSchool(
     // Payroll (Prompt 29): templates, structures, bank accounts, loans and the months paid before School OS.
     await loadPayroll({ tx, schoolId }, data, { id, secrets })
 
+    // Privacy (Prompt 35): the grievance officer and the seed guardians' consent answers, where missing.
+    await loadPrivacy({ tx, schoolId }, data, { id, yearStartsOn: current.startsOn })
+
     // Messages, queries and PTMs (Prompt 23). Loaded only where missing (a re-seed keeps the school's own messages,
     // replies and bookings), like the circulars above.
     {
@@ -1172,6 +1184,14 @@ const EXAM_TABLES = [reportCards, reportCardNotes, markModerations, examMarks, e
 const LIFECYCLE_TABLES = [rolloverFeeCarries, studentCertificates, studentLifecycleEvents, rolloverDecisions] as const
 
 const RESET_ORDER = [
+  // Privacy (Prompt 35) first of all: requests name their export, and all three name students and guardians. The
+  // school's privacy settings and retention periods go too, so a reset puts the seed's back.
+  dataRequests,
+  privacyExports,
+  consentEvents,
+  retentionRuns,
+  retentionRules,
+  privacySettings,
   // Prompt 34 first of all: the carried balances name the ledger entries and accounts deleted next, and the
   // lifecycle's history names the students and enrolments.
   ...LIFECYCLE_TABLES,

@@ -26,6 +26,10 @@ export const COSTLY_ROUTES: readonly { method: string; path: string; rule: Limit
   { method: 'POST', path: '/api/v1/reports/exports', rule: EXPORTS },
   { method: 'POST', path: '/api/v1/payroll/exports/bank-file', rule: EXPORTS },
   { method: 'POST', path: '/api/v1/payroll/exports/statutory', rule: EXPORTS },
+  // Prompt 35: the school's data export and a family's (each builds a file of everything held).
+  { method: 'POST', path: '/api/v1/privacy/exports', rule: EXPORTS },
+  { method: 'POST', path: '/api/v1/privacy/exports/:id/link', rule: EXPORTS },
+  { method: 'POST', path: '/api/v1/privacy/requests/:id/export', rule: EXPORTS },
   { method: 'POST', path: '/api/v1/circulars/estimate', rule: ESTIMATES },
   { method: 'POST', path: '/api/v1/fees/reminders/estimate', rule: ESTIMATES },
   { method: 'GET', path: '/api/v1/circulars/:id/recipients', rule: ESTIMATES },

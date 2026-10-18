@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, Download, Languages, LifeBuoy, LogOut, Repeat } from 'lucide-react'
+import { ChevronDown, Download, Languages, LifeBuoy, LogOut, Repeat, ShieldCheck } from 'lucide-react'
 import { isDevMode } from '@/lib/dev'
 import { APP_IDENTITY, playStoreUrl } from '@shared/appIdentity'
 import { installRoute } from '@/lib/install'
@@ -30,6 +30,7 @@ import { toast } from './Toast'
  */
 export function UserMenu() {
   const t = useT('shell')
+  const privacy = useT('privacy')
   const user = useSession((s) => s.currentUser)
   const role = useSession((s) => s.currentRole)
   const language = useSession((s) => s.language)
@@ -136,6 +137,13 @@ export function UserMenu() {
             <Repeat />
             {t('switchRole')}
             <span className="ml-auto text-[10px] font-bold tracking-wide text-ink3 uppercase">{t('dev')}</span>
+          </DropdownMenuItem>
+        )}
+        {/* Prompt 35: a parent's consent choices, requests about their data, and the grievance officer. */}
+        {role === 'parent' && (
+          <DropdownMenuItem onSelect={() => navigate('/parent/privacy')}>
+            <ShieldCheck />
+            {privacy('menu.myData')}
           </DropdownMenuItem>
         )}
         {/* Prompt 33: tickets with the School OS team, for everyone on the staff (parents ask the school). */}

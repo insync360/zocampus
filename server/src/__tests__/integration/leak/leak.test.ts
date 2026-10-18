@@ -20,6 +20,7 @@ import { loadLifecycleFixture } from './lifecycle-fixture'
 import { loadExamsFixture } from './exams-fixture'
 import { loadHrFixture } from './hr-fixture'
 import { loadPayrollFixture } from './payroll-fixture'
+import { loadPrivacyFixture } from './privacy-fixture'
 import { loadOnboardingFixture } from './onboarding-fixture'
 import { loadMessagingFixture } from './messaging-fixture'
 import { loadNotificationsFixture } from './notifications-fixture'
@@ -159,6 +160,13 @@ const KNOWN_SCHOOL_TABLES = [
   'payroll_runs',
   'payslips',
   'payslip_lines',
+  // Prompt 35: privacy.
+  'consent_events',
+  'privacy_settings',
+  'privacy_exports',
+  'data_requests',
+  'retention_rules',
+  'retention_runs',
   // Prompt 30: statutory rules, registrations, identifiers, TDS entries and each payslip's statutory record.
   'statutory_rules',
   'school_statutory_settings',
@@ -213,6 +221,8 @@ beforeAll(async () => {
   await loadHrFixture(db.pool, b.schoolId)
   await loadPayrollFixture(db.pool, a.schoolId)
   await loadPayrollFixture(db.pool, b.schoolId)
+  await loadPrivacyFixture(db.pool, a.schoolId)
+  await loadPrivacyFixture(db.pool, b.schoolId)
   await loadLifecycleFixture(db.pool, a.schoolId)
   await loadLifecycleFixture(db.pool, b.schoolId)
   const supportUser = await supportFixtureUser(db.pool)
@@ -246,6 +256,7 @@ describe('the leak suite', { timeout: 30_000 }, () => {
       'usage_daily',
       'billing_invoice_drafts',
       'billing_invoices',
+      'school_offboardings',
     ])
   })
 

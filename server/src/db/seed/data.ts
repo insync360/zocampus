@@ -752,6 +752,26 @@ export const seedDataSchema = z.object({
       }),
     )
     .default([]),
+  // Privacy (Prompt 35). Seed schools only: `consent.mode: 'granted'` writes an "agreed" answer for every guardian and
+  // optional use, except the guardians named in `unanswered` (the app asks them at sign-in); `officer` is the
+  // grievance officer parents see in Help. A file without it loads no answers and no officer.
+  privacy: z
+    .object({
+      consent: z
+        .object({ mode: z.enum(['none', 'granted']).default('none'), unanswered: z.array(key).default([]) })
+        .default({ mode: 'none', unanswered: [] }),
+      officer: z
+        .object({
+          name: z.string().min(1).max(120),
+          email: z.string().max(254).optional(),
+          phone: z
+            .string()
+            .regex(/^\+[1-9][0-9]{7,14}$/)
+            .optional(),
+        })
+        .optional(),
+    })
+    .default({ consent: { mode: 'none', unanswered: [] } }),
 })
 
 /** A seed file as written (the student-file, timetable and attendance arrays may be left out). */

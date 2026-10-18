@@ -30,6 +30,7 @@ import { loadPayrollFixture } from './leak/payroll-fixture'
 import { loadThreadsFixture } from './leak/threads-fixture'
 import { loadTimetableFixture } from './leak/timetable-fixture'
 import { loadSupportFixture, supportFixtureUser } from './leak/support-fixture'
+import { loadPrivacyFixture } from './leak/privacy-fixture'
 import { schoolTables } from './leak/leak-checks'
 import type { Browser } from './auth-harness'
 import { createPeopleHarness, type PeopleHarness, type Person } from './people-harness'
@@ -83,6 +84,9 @@ const ID_TABLES: [RegExp, Record<string, string>][] = [
   [/^\/payroll\/payslips\/:id/, { id: 'payslips' }],
   [/^\/support\/tickets\/:id\/messages\/:messageId/, { id: 'support_tickets', messageId: 'support_ticket_messages' }],
   [/^\/support\/tickets\/:id/, { id: 'support_tickets' }],
+  // Prompt 35: a family's or the office's privacy requests, and the exports they make.
+  [/^\/privacy\/(me\/)?requests\/:id/, { id: 'data_requests' }],
+  [/^\/privacy\/exports\/:id/, { id: 'privacy_exports' }],
 ]
 
 /** Parameters that name a thing every school has (a template, a step, a mode): no record to take from another. */
@@ -114,6 +118,7 @@ const NO_POSITIVE_CONTROL = new Set([
   '/support/tickets/:id/messages/:messageId/attachment', // the fixture's message has no attachment
   '/payroll/payslips/:id', // only the payslip's own person reads it (payroll.payslips.own), and none of them signs in
   '/exams/:id/analysis', // 409 until the exam is published; the fixture's isn't
+  '/privacy/requests/:id/erasure', // 409 unless the request is an erasure; the fixtures' are access requests
 ])
 
 /** Who may try a route, in order: a refusal by role (403 with a school-wide role) moves on to the next. */
@@ -158,6 +163,28 @@ beforeAll(async () => {
     await loadPayrollFixture(h.db.pool, school.id)
     await loadLifecycleFixture(h.db.pool, school.id)
     await loadSupportFixture(h.db.pool, school.id, await supportFixtureUser(h.db.pool), userId)
+    await loadPrivacyFixture(h.db.pool, school.id)
+    // Every family has a request with its own export, so another family's is always there to try (class 2).
+    await h.db.pool.query(
+      `WITH fam AS (
+         SELECT DISTINCT ON (g.id) g.id AS guardian_id, sg.student_id
+           FROM guardians g JOIN student_guardians sg ON sg.school_id = g.school_id AND sg.guardian_id = g.id
+          WHERE g.school_id = $1::uuid
+            AND NOT EXISTS (SELECT 1 FROM data_requests d WHERE d.school_id = g.school_id AND d.guardian_id = g.id)
+          ORDER BY g.id, sg.student_id
+       ), ex AS (
+         INSERT INTO privacy_exports (id, school_id, scope, guardian_id, status, requested_by, requested_by_name,
+                                      requested_at)
+         SELECT gen_random_uuid(), $1::uuid, 'family', guardian_id, 'queued', gen_random_uuid(), 'Matrix', now()
+           FROM fam RETURNING id, guardian_id
+       )
+       INSERT INTO data_requests (id, school_id, number, kind, status, guardian_id, student_id, raised_via, raised_by,
+                                  raised_by_name, raised_at, due_on, export_id)
+       SELECT gen_random_uuid(), $1::uuid, 100 + row_number() OVER (ORDER BY fam.guardian_id), 'access', 'in_progress',
+              fam.guardian_id, fam.student_id, 'app', gen_random_uuid(), 'Matrix', now(), current_date + 30, ex.id
+         FROM fam JOIN ex ON ex.guardian_id = fam.guardian_id`,
+      [school.id],
+    )
     // A holiday (the HR fixture has none), so the holiday routes are in the matrix too.
     await h.db.pool.query(
       `INSERT INTO holidays (id, school_id, academic_year_id, starts_on, ends_on, name, kind)
@@ -378,6 +405,10 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
       if (table === 'students') return { where: 'id = ANY($2::uuid[])', args: [studentIds] }
       if (table === 'sections') return { where: 'id = ANY($2::uuid[])', args: [sectionIds] }
       if (table === 'guardians') return { where: 'id = ANY($2::uuid[])', args: [guardianIds] }
+      // A family's own rows are theirs by guardian (a request about the whole family has no student).
+      if (guardianIds.length && columns.has('guardian_id')) {
+        return { where: 'guardian_id = ANY($2::uuid[])', args: [guardianIds] }
+      }
       if (columns.has('student_id')) return { where: 'student_id = ANY($2::uuid[])', args: [studentIds] }
       if (columns.has('section_id')) return { where: 'section_id = ANY($2::uuid[])', args: [sectionIds] }
       return undefined

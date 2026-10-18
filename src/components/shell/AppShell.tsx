@@ -18,6 +18,7 @@ import { YearBanner } from './YearBanner'
 import { NoticeBanner } from './NoticeBanner'
 import { PushPrompt } from './PushPrompt'
 import { InstallPrompt } from './InstallPrompt'
+import { ConsentGate } from '@/components/parent/ConsentGate'
 
 /** Pages already opened this session: the loading skeleton only shows the first time. */
 const loadedPaths = new Set<string>()
@@ -135,6 +136,8 @@ export default function AppShell({ portal }: { portal: Portal }) {
       {!support && <PushPrompt />}
       {/* Prompt 38: parents and staff (not the console roles), after sign-in; the rules are in src/lib/install.ts. */}
       {!support && source === 'server' && <InstallPrompt role={role} />}
+      {/* Prompt 35: a parent answers the consent questions before anything else (it renders nothing for anyone else). */}
+      <ConsentGate />
       <div className="flex min-h-0 flex-1">
         <Sidebar role={role} />
         <main id="main" ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">

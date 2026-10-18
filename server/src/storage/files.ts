@@ -50,7 +50,41 @@ export interface FileStore {
   getBytes(key: string, maxBytes: number): Promise<Uint8Array | null>
   /** The file's first `count` bytes (fewer for a shorter file), or null when nothing is stored there (storage/sniff.ts). */
   firstBytes(key: string, count: number): Promise<Uint8Array | null>
+  /**
+   * Stores a file the server itself made (a data export, Prompt 35) from its own disk, replacing anything under the
+   * key. Everything people upload still goes through presignPut.
+   */
+  putFile(input: { key: string; path: string; sizeBytes: number; contentType: string }): Promise<void>
+  /** Removes the file. True when something was there; a missing file is not an error. */
+  delete(key: string): Promise<boolean>
+  /** Every file under a prefix that ends with '/' (schools/<school>/), a page at a time. */
+  list(prefix: string): AsyncIterable<StoredObject>
   close?(): Promise<void>
+}
+
+export interface StoredObject {
+  key: string
+  sizeBytes: number
+}
+
+/** A prefix is a safe key followed by a slash: nothing can list or delete above a school's own folder by accident. */
+export function isSafePrefix(prefix: string): boolean {
+  return prefix.endsWith('/') && isSafeKey(prefix.slice(0, -1))
+}
+
+/** Everything a school has in the store. */
+export function schoolPrefix(schoolId: string): string {
+  return `schools/${schoolId}/`
+}
+
+/** Where a data export's zip files live: schools/<school>/exports/<export>/<file name>. */
+export function exportFileKey(schoolId: string, exportId: string, fileName: string): string {
+  return `schools/${schoolId}/exports/${exportId}/${safeFileName(fileName)}`
+}
+
+/** Where a signed paper consent form lives: schools/<school>/consents/<upload>/<file name>. */
+export function consentFormKey(schoolId: string, uploadId: string, fileName: string): string {
+  return `schools/${schoolId}/consents/${uploadId}/${safeFileName(fileName)}`
 }
 
 export class FileTooLargeError extends Error {

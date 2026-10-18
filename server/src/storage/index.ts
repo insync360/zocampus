@@ -36,6 +36,11 @@ export const unavailableFileStore: FileStore = {
   head: unavailable,
   getBytes: unavailable,
   firstBytes: unavailable,
+  putFile: unavailable,
+  delete: unavailable,
+  list: () => ({
+    [Symbol.asyncIterator]: () => ({ next: unavailable }),
+  }),
 }
 
 export type { FileStore } from './files'

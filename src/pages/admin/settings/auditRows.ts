@@ -92,6 +92,23 @@ function short(value: Record<string, unknown> | null): string | undefined {
   return text.length > 80 ? `${text.slice(0, 77)}...` : text
 }
 
+/** Privacy (Prompt 35): consent, requests, exports, erasure and retention, in the office's words. */
+const PRIVACY_ACTION: Record<string, string> = {
+  'consent.recorded': 'Consent answered by a parent',
+  'consent.paper_recorded': 'Paper consent recorded',
+  'privacy.request_raised': 'Privacy request raised',
+  'privacy.request_updated': 'Privacy request updated',
+  'privacy.request_withdrawn': 'Privacy request withdrawn',
+  'privacy.export_requested': 'Data export prepared',
+  'privacy.export_link': 'Data export download link issued',
+  'privacy.erasure_reviewed': 'Erasure reviewed',
+  'privacy.student_erased': 'Student record erased',
+  'privacy.retention_changed': 'Retention schedule changed',
+  'privacy.retention_confirmed': 'Retention period confirmed by a second approver',
+  'privacy.retention_run': 'Retention job ran',
+  'privacy.settings_changed': 'Privacy contact changed',
+}
+
 export function toAuditRow(e: AuditEntryDto): AuditEntry {
   const user = e.actor.name ?? (e.actor.type === 'system' ? 'System' : e.actor.type === 'platform' ? 'School OS support' : 'Unknown person')
   const base = { id: e.id, at: istMinute(e.occurredAt), user }
@@ -121,6 +138,8 @@ export function toAuditRow(e: AuditEntryDto): AuditEntry {
     }
   }
   if (e.action.startsWith('support.')) return supportRow(e, base)
+  if (PRIVACY_ACTION[e.action])
+    return { ...base, area: 'Privacy', action: PRIVACY_ACTION[e.action]!, entity: e.entityKey ?? e.entityType, before: short(e.before), after: short(e.after) }
   if (e.action === 'seed.load') return { ...base, area: 'Data', action: 'Demo data loaded', entity: 'School' }
   const area = e.action.split('.')[0] ?? e.action
   return { ...base, area: area[0]!.toUpperCase() + area.slice(1), action: e.action, entity: e.entityKey ?? e.entityType, before: short(e.before), after: short(e.after) }
