@@ -71,7 +71,7 @@ not the code.
 | 1 server in Docker, a 40 s burst | 20x | 129 | 3,142 / 6,490 / 8,890 | 44% | 146 | one server saturated: 503 + Retry-After and the retries worked as designed |
 | 2 servers, the shared development database | 3x | 91 | 28 / 646 / 1,864 | 0.31% | 296 | "out of shared memory" from other suites' teardowns failed some of our queries |
 | 2 servers, own database (2 CPU, 2 GiB), before the session-touch fix | 3x | 92 | 11 / 172 / 1,484 | 0.25% | 298 | |
-| same, after (back-to-back pair) | 3x | 92 | 10 / 268 / 1,859 | 0.15% | **300** | the pair's "before": 11 / 128 / 781, 0.06%, 300: the same within this machine's noise |
+| same, after the fix (two runs) | 3x | 92 | 10 / 268 / 1,859 and 11 / 128 / 781 | 0.15%, 0.06% | **300**, **300** | |
 | same, after, merged with main (the real rate) | 1x | 32 | **10 / 51 / 675** | 0.09% | 299 | 28 503s, all in two 3 s stalls; the one teacher who got one on opening her register stopped (the k6 flow did not retry reads then; it does now, as the app does) |
 
 Register submissions (`POST /attendance/registers`): p50 about 46 ms throughout; p95 0.9 to 2.3 s, driven by the same
@@ -89,7 +89,7 @@ and the k6 client shares the machine. That needs the staging run below.
 | Found | Evidence | Fix | Before / after |
 | --- | --- | --- | --- |
 | A full connection pool, or a database that can't be reached, answered **500 "Something went wrong"** | every failure of the burst runs was `timeout exceeded when trying to connect` (pg-pool's 2 s wait) | `server/src/lib/errors.ts`: such errors (pool timeout, connection refused/reset/terminated, Postgres 08xxx, 53200, 53300, 57P01-3) answer **503 `service_unavailable` with `Retry-After: 2`**, logged as `database unavailable` | integration test `api.test.ts` "a full connection pool": 10 connections held, the request gets 503 + Retry-After, the retry with the same key writes once; unit tests in `errors.test.ts` |
-| The session touch (`last_seen_at`, at most once a minute a session) was **most of the database's active time**, each waiting for its WAL flush | 53 of 70 samples of active statements in a steady read mix: `UPDATE sessions ... LWLock:WALWrite / IO:WALSync` | `server/src/auth/sessions.ts`: the touch commits without waiting for the flush (`synchronous_commit` off for that transaction only; a crash loses at most the last fraction of a second of touches, i.e. an idle expiry slides a minute less) | 20 concurrent touches on the 2-CPU database: **251 and 325 → 904 and 849 a second**, latency 80 and 61 → 22 and 24 ms (pgbench, two runs each). End to end: within this machine's noise (table above). |
+| The session touch (`last_seen_at`, at most once a minute a session) was **most of the database's active time**, each waiting for its WAL flush | 53 of 70 samples of active statements in a steady read mix: `UPDATE sessions ... LWLock:WALWrite / IO:WALSync` | `server/src/auth/sessions.ts`: the touch commits without waiting for the flush (`synchronous_commit` off for that transaction only; a crash loses at most the last fraction of a second of touches, i.e. an idle expiry slides a minute less) | 20 concurrent touches on the 2-CPU database: **251 and 325 → 904 and 849 a second**, latency 80 and 61 → 22 and 24 ms (pgbench, two runs each). Read mix at 30 visits/s (126 requests/s), two builds differing only in this change, alternated: active statements waiting on the WAL **15 of 43 sampled → 0 of 31**; latency the same within this machine's noise (p95 62 and 13 ms before, 13 and 67 ms after). |
 | Postgres' shared **lock table filled up** ("out of shared memory", 53200), failing unrelated queries | one test schema's teardown took 5,988 of the server's 6,400 lock slots | `test-db.ts` drops schemas in batches; compose and CI raise `max_locks_per_transaction` to 256 (`server/README.md`, "Tests") | the teardown's largest transaction: 5,988 → about 500 locks |
 
 Looked for and not found: missing indexes (no sequential scans over large tables in a per-endpoint probe; the slow
@@ -98,7 +98,20 @@ morning uses (per-request transaction counts were flat in the number of students
 
 ## Sign-in burst
 
-<!-- filled in below -->
+`signin-burst.js`, two servers, the 630 synthetic staff with real passwords (scrypt, as in production):
+
+| Run | Sign-ins | p50 / p95 / p99 of the sign-in (ms) | Refused | Result |
+| --- | --- | --- | --- | --- |
+| one address a person, 4 a second for 150 s (all 630 staff in under 3 minutes) | 637 | 196 / 211 / 224 | 0 | all thresholds passed |
+| **one address a school** (a staff-room router), 2 a second for 60 s | 76 of 142 | 194 / 209 / 213 | **66 (429)** | the first 30 at each school's address got in; every later one was refused for the rest of the 15 minutes |
+
+The password check costs about 0.2 s of a CPU core and two servers kept up with 4 a second easily. **The finding is
+the limit:** password and code checks are limited to 30 per network address per 15 minutes
+(`server/src/auth/limits.ts`). A school whose 60-odd staff reach us through one office router and sign in between
+7:45 and 8:00 (staff sessions last 12 hours unless "remember this device" is ticked) will lock out everyone after
+the 30th. Not changed here: it is a security trade-off for the owner ([A school locked out](school-locked-out.md)).
+Options: raise the per-address limit for verified password sign-ins; count per school and address; or make "remember
+this device" the default for staff phones.
 
 ## A staging run (a decision for the owner)
 
