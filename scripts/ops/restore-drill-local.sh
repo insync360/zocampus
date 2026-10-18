@@ -144,6 +144,7 @@ done_step
 verified_at="$(now)"
 
 summary() {
+  # shellcheck disable=SC2016 # JavaScript template literals, not shell
   node -e '
     const [start, restored, verified, bytes] = process.argv.slice(1).map(Number)
     console.log(`Dump size ${(bytes / 1048576).toFixed(1)} MiB · restored after ${((restored - start) / 1000).toFixed(1)} s · ` +

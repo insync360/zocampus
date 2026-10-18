@@ -99,6 +99,7 @@ mkdir -p "$out_dir"
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
 names=()
+# shellcheck disable=SC2329 # run by the EXIT trap
 stop_api() {
   local name
   for name in ${names[@]+"${names[@]}"}; do
