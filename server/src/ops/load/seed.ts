@@ -2,7 +2,7 @@
 //
 //   seed             loads N synthetic schools at launch size (./school.ts) through the app's own seed loader, gives
 //                    their staff and some parents accounts, opens a session for each, and writes the manifest the k6
-//                    scripts read (scripts/load/README.md). Safe to run again: the loader upserts.
+//                    scripts read (docs/runbooks/load-test.md). Safe to run again: the loader upserts.
 //   sessions         opens fresh sessions for the people already loaded and rewrites the manifest (staff sessions
 //                    last 12 hours).
 //   reset-registers  deletes one date's attendance registers in the synthetic schools, so the morning peak can be

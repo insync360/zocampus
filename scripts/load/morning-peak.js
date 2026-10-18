@@ -10,7 +10,7 @@
 // Each person has their own session, school address and network address. Writes carry an Idempotency-Key and are
 // retried with the same key when the server says "try again" (503 with Retry-After), as the app's offline queue does.
 //
-// Run:  scripts/load/run-local.sh morning-peak          (see scripts/load/README.md)
+// Run:  scripts/load/run-local.sh morning-peak          (see docs/runbooks/load-test.md)
 //   WINDOW      seconds the morning is squeezed into (default 900, the real 15 minutes; run-local.sh uses 300)
 //   VISITS      how many times each parent opens the app in the window (default 2)
 //   THINK_SCALE multiplies the pauses (default 1; use WINDOW/900 when squeezing the window)

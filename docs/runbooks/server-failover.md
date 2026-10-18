@@ -43,13 +43,23 @@ replacement that fails the same way as the lost one means the build or the confi
 ## The failover drill (Prompt 37)
 
 Target: **terminating one server during traffic causes no failed requests beyond retries.** Not run yet: it needs
-production (staging has one server) and the owner's OK. Do it before the first school, outside the blackout:
+two real servers and the owner's OK. Two ways, outside the blackout:
 
-1. Raise production to its normal 2 servers (it is) and start the load test against production's synthetic schools
-   ([load-test.md](load-test.md)), or any steady traffic.
-2. Terminate one server **without** lowering the desired count (the command above), and note the time.
-3. Watch: the k6 report's failed requests and `submit_retries`; the load balancer's `HTTPCode_ELB_5XX_Count`.
-4. Pass: k6's `http_req_failed` stays within what the retries absorbed (`submit_gave_up` = 0), and the replacement is
+- **Staging, scaled to two servers for the drill** (the load tooling's only AWS target): with the owner's OK, raise
+  the group to 2 (`aws autoscaling update-auto-scaling-group --region ap-south-1 --auto-scaling-group-name
+  school-os-staging-app --desired-capacity 2`; its maximum is 2), seed the synthetic schools and start the load test
+  ([load-test.md](load-test.md), "A staging run"), then terminate one server as below. Put it back to 1 afterwards.
+- **Production before its first school:** the load tooling refuses production on purpose. Use steady traffic of your
+  own instead, for example a loop of `curl -s -o /dev/null -w '%{http_code}
+' https://<domain>/api/health/ready`
+  every second, counting anything that isn't 200.
+
+Then:
+
+1. Terminate one server **without** lowering the desired count (the command above), and note the time.
+2. Watch: the k6 report's failed requests, `read_retries` and `submit_retries` (or your loop's non-200s); the load
+   balancer's `HTTPCode_ELB_5XX_Count` in CloudWatch.
+3. Pass: no request failed after its retry (`submit_gave_up` = 0, and no flow stopped), and the replacement is
    healthy within 15 minutes. Record it in `docs/runbooks/drill-log.md`.
 
 What to expect, from the code:

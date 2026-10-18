@@ -20,6 +20,32 @@ copy is checked, and the owner agrees, does the app move to it ([Database down](
 
 ---
 
+## A real restore (an incident)
+
+Use the drill script to make and check the copy, then **keep** it. Owner's OK first.
+
+1. Choose T: just before the damage (a bad migration's deploy time, the time a wrong bulk change started), in UTC.
+   For a lost database, the latest restorable time (leave `--restore-time` out).
+2. Make and check the copy, **without `--teardown-after`** **[not run]**:
+   ```sh
+   bash scripts/ops/restore-drill.sh production --restore-time 2026-10-19T02:40:00Z      --verify "server-$sha.tgz" --confirm --production-drill
+   ```
+   Read every check's line. If the source database is gone or unreachable, `--verify` can't compare with it and
+   fails: leave `--verify` out, and have a developer run the release's `dist/restore-verify.js` against the copy
+   alone (without the `VERIFY_SOURCE_*` settings it checks migrations, row-level security and isolation).
+3. Make the copy the keeper, so nothing treats it as a drill copy any more **[not run]**:
+   ```sh
+   copy=school-os-production-drill-<stamp>         # printed by the script
+   aws rds modify-db-instance --region ap-south-1 --db-instance-identifier "$copy" --deletion-protection --apply-immediately
+   aws rds remove-tags-from-resource --region ap-south-1 --tag-keys Purpose DrillId DeleteAfter      --resource-name "$(aws rds describe-db-instances --region ap-south-1 --db-instance-identifier "$copy"        --query 'DBInstances[0].DBInstanceArn' --output text)"
+   ```
+   Without the `Purpose` and `DrillId` tags, `--teardown` refuses to delete it. Turn on Multi-AZ or backups only
+   with the owner (cost).
+4. Point the app at it: [Database down](database-down.md), "Pointing the app at a restored instance".
+5. Keep the old instance (stopped, not deleted) until the owner says otherwise: it is the evidence.
+
+---
+
 ## The restore drill on AWS (`scripts/ops/restore-drill.sh`)
 
 Restores the environment's database to a point in time on a **new, temporary instance**, times it, runs the release's
@@ -36,8 +62,10 @@ up (09:00 to 21:00 IST): the checks tunnel through an app server.
 # 1. The plan (creates nothing) [not run]:
 bash scripts/ops/restore-drill.sh staging
 # 2. The drill, with the checks, deleting the copy at the end [not run]:
-aws s3 cp s3://school-os-staging-deploy-<account id>/server/server-<sha>.tgz .
-bash scripts/ops/restore-drill.sh staging --verify server-<sha>.tgz --teardown-after --confirm
+# the release the environment runs now (a newer one would report its own new migrations as missing):
+sha="$(aws s3 cp s3://school-os-staging-deploy-<account id>/server/current - | tr -d '[:space:]')"
+aws s3 cp "s3://school-os-staging-deploy-<account id>/server/server-$sha.tgz" .
+bash scripts/ops/restore-drill.sh staging --verify "server-$sha.tgz" --teardown-after --confirm
 # 3. From production (two flags on purpose; the source is only read) [not run]:
 bash scripts/ops/restore-drill.sh production --verify server-<sha>.tgz --confirm --production-drill
 # A point in time instead of the latest (UTC):
@@ -52,12 +80,21 @@ What it does with `--confirm`:
 2. `aws rds restore-db-instance-to-point-in-time` to `school-os-<env>-drill-<UTC stamp>`: same class and network,
    single-AZ, not public, no deletion protection, IAM sign-in on, tagged `Purpose=restore-drill`, `DrillId`,
    `Environment`, `CreatedBy=restore-drill.sh`, `DeleteAfter=<tomorrow>`.
-3. Waits until it is `available` (up to 90 minutes) and prints how long that took.
+3. Waits until it is `available` (up to 90 minutes; it stops at once if the restore fails) and prints how long it
+   took. The restore point T is the time you gave, or the latest restorable time it read just before the restore.
 4. With `--verify`: opens two tunnels through an app server (the environment's own database-only tunnel to the
    source, and an operator-only one to the copy), mints IAM tokens for `migrator` and `app_user`, and runs the
    release's `dist/restore-verify.js` (below). The release's code gets the tokens in files, never AWS credentials.
-5. Prints the times and the teardown command (or deletes the copy with `--teardown-after`). Exit 3 if the copy
-   failed a check.
+5. Prints the times and the teardown command (or deletes the copy with `--teardown-after`). On any failure after
+   the copy exists it prints the teardown command again. Exit codes: 1 a step failed, 2 refused, 3 staging is off
+   (no app server to tunnel through), 4 the copy failed a check.
+
+The tunnel to the copy uses AWS's own `AWS-StartPortForwardingSessionToRemoteHost` document: the copy has a new
+endpoint, which the environment's database-only tunnel (`school-os-<env>-db-tunnel`, its destination fixed) cannot
+reach. That document can forward to any host the app server reaches, so only an operator's role (SSO
+AdministratorAccess) may start it; the deploy role cannot, and must never be given it. The checks connect read-only
+(`default_transaction_read_only`) with a 60-second limit on each statement; on production, run the drill outside
+07:30 to 16:30 all the same.
 
 Write down: the restore point, "available after", "verified after", and every check's line, in
 `docs/runbooks/drill-log.md`.
@@ -68,11 +105,11 @@ Write down: the restore point, "available after", "verified after", and every ch
 | --- | --- |
 | migrations | every migration of this release is applied, and none was changed |
 | row-level security | RLS is enabled and forced on every school table that has policies (and always on students, guardians, staff, attendance marks, the ledger, fee accounts, the audit log); as many tables have policies as on the source |
-| isolation probe | as `app_user`: no rows without a school set; school A sees none of school B's |
+| isolation probe | as `app_user`: no rows without a school set; the school with the most students sees its own students (so a policy that denies everything fails) and none of the next school's rows |
 | reversals | every reversing ledger entry points at an entry of the same account |
 | ledger up to T | the fee ledger is append-only, so its entries created up to the restore point T must equal the source's entries up to T exactly (count, sum, newest time), school by school |
 | audit log up to T | the same for the append-only audit log |
-| recovery point | the newest write in the copy (ledger, audit log, attendance) is within 5 minutes of T |
+| recovery point | the copy's newest write up to T (ledger, audit log, attendance registers) is within 5 minutes of the source's newest write up to T: data lost, however quiet the database was |
 | row counts | per school and table, equal to the source when nothing was written since (a dump); reported otherwise |
 
 ## The local drill (`scripts/ops/restore-drill-local.sh`) [tested]

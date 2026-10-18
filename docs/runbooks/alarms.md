@@ -140,13 +140,15 @@ that means something else is connected, or connections are leaking.
 **How to check.**
 1. RDS → `school-os-production` → Performance Insights: the top statements and what they wait on.
    `IO:WALSync` / `LWLock:WALWrite` at the top means writes waiting for the disk.
-2. Who is connected: open a database session (`scripts/deploy/migrate-remote.sh` shows how the tunnel works) and run
-   `SELECT usename, application_name, state, count(*) FROM pg_stat_activity GROUP BY 1, 2, 3 ORDER BY 4 DESC;`.
-   The API's connections are named `school-os-api`, `school-os-health` and `school-os-platform`.
+2. Who is connected: Performance Insights → "Database load" sliced by **Application** (and by User). The API's
+   connections are named `school-os-api`, `school-os-health`, `school-os-platform` and `school-os-jobs` (pg-boss);
+   `school-os-migrate`, `school-os-seed` and `school-os-restore-verify` are the operators' tools. Anything else is
+   someone's manual session.
 3. In the API log, `database unavailable` lines mean people are already being asked to retry.
 
 **What to do.**
-- A long-running statement from someone's manual session: end it (`SELECT pg_cancel_backend(<pid>);`).
+- A long-running statement from someone's manual session: ask them to stop it. (Cancelling another role's query
+  needs the RDS master user; escalate rather than doing it alone.)
 - During the morning peak with no single culprit: the database is too small for the load. Short term, nothing to do
   but ride it out (requests are retried); the decision is the instance size ([load-test.md](load-test.md),
   "What a staging run needs"). Changing the instance class restarts the database: never between 7:30 and 10:00.

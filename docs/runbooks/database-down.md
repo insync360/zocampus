@@ -34,19 +34,22 @@ failover**: if the instance or its zone fails, RDS recovers it in place, or we r
 | `rebooting` / `modifying` / `backing-up` | Wait; it comes back by itself (usually under 5 minutes). Post a status notice if schools are affected. |
 | `storage-full` | See [db-free-storage](alarms.md#db-free-storage-the-database-disk-is-filling). |
 | `available`, but the API can't connect | The API's side: the security group, IAM sign-in (`28P01` in the logs: a token was refused), or the pool. Check the API log's `err` on `database unavailable` lines. If every server shows `timeout exceeded when trying to connect` and the database's CPU is pegged: [database busy](alarms.md#db-cpu-and-db-connections-the-database-is-busy). |
-| stuck: not `available` 20 minutes after an event, or `failed` | Reboot it once **[not run]**: `aws rds reboot-db-instance --region ap-south-1 --db-instance-identifier school-os-production`. If that does not bring it back within 15 minutes, **restore to a new instance** ([Restore](restore.md)) and point the app at it. |
+| stuck: not `available` 20 minutes after an event, or `failed` | Reboot it once **[not run]**: `aws rds reboot-db-instance --region ap-south-1 --db-instance-identifier school-os-production`. If that does not bring it back within 15 minutes, **restore to a new instance** ([Restore](restore.md), "A real restore") and point the app at it. |
 
 Recovery targets (PRD): at most **5 minutes of lost data**, recovery in **about 1 hour** for a database restore.
 
 ## Pointing the app at a restored instance
 
-Only after the owner agreed, and the restored copy passed every check ([Restore](restore.md), step 5):
+Only after the owner agreed, and the restored copy passed every check ([Restore](restore.md), "A real restore"):
 
 1. Set `/school-os/production/app/DB_HOST` to the copy's endpoint (Parameter Store). The servers read it at boot.
 2. Give the app servers' IAM role `rds-db:connect` on the copy (its DbiResourceId differs: `infra/modules/compute`
    `db_connect_arns`). This is a Terraform change: the proper fix is to make the copy the managed instance
    (`terraform import`, or rename: RDS → Modify → instance identifier), which a developer does with the owner.
 3. Replace the servers (an instance refresh, or roll the current release: [Deploy and rollback](deploy-and-rollback.md)).
+4. The database-only SSM tunnel (`school-os-production-db-tunnel`) has the **old** endpoint fixed in it, and so do
+   the deploy's Migrate step and the drills that use it: until Terraform manages the new instance (step 2), they
+   still reach the old one. Don't deploy until that is done.
 
 **Escalate** to the owner and the developer before step 1: changing which database production uses is the most
 consequential thing in these runbooks.

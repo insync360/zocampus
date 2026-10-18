@@ -10,7 +10,8 @@ linked from here).
 | Second on call | `<name>` | `<phone>` | if the first doesn't answer in 10 minutes |
 | Owner (decisions: rollback in the blackout, restore, money, legal) | `<name>` | `<phone>` | any time for a P1 or a suspected leak |
 | Production deploy reviewers (two, reachable before 8 am) | `<name>`, `<name>` | GitHub notifications + `<phone>` | a rollback needs one approval |
-| Grievance officer (DPDP, Prompt 35) | `<name>` | `<email>` | a suspected leak: `docs/runbooks/breach-notification.md` |
+| Each school's grievance officer (DPDP, Prompt 35) | the school's (Settings → Privacy → Contact) | | a suspected leak: [breach notification](breach-notification.md) |
+| Our lawyer (DPDP notices) | `<firm>` | `<phone>` | [breach notification](breach-notification.md) (its `LAWYER:` gaps) |
 | AWS account root / billing | `<name>` | | the account, the bill, support cases |
 | Domain registrar account (`zocampus.in`) | `<name>` | | expiry, name servers |
 | Payment gateway (each school's own account) | the school's accountant | the school | webhooks, settlements |

@@ -135,6 +135,12 @@ const SQLSTATE_UNAVAILABLE = new Set(['53200', '53300', '57P01', '57P02', '57P03
  * True when `error`, or an error in its `cause` chain (drizzle wraps the driver's), says the database could not be
  * reached or had no connection to give: a stopped or restarting database, a failover, a network drop, a full pool on
  * a busy morning. These are worth retrying, so the API answers 503 with Retry-After instead of 500 (Prompt 37).
+ *
+ * Some of them (a connection reset or terminated, an administrator shutdown) can arrive after a COMMIT was sent, so
+ * whether a write committed is unknown. A retry is still safe: the routes that change school data take an
+ * Idempotency-Key (repeating a sign-in or a sign-out is harmless), and the app
+ * sends one with every write (src/lib/api.ts), so a retry of a write that did commit is answered from the stored
+ * response, not run again. (A 500 would leave the same doubt; it just wouldn't say "try again".)
  */
 export function isDatabaseUnavailable(error: unknown): boolean {
   let current: unknown = error

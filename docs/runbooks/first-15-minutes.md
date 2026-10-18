@@ -7,15 +7,20 @@ properly: roll back first, investigate after.
 
 ## Minute 0 to 2: is it real?
 
-1. Open the app yourself: `https://<school>.zocampus.in` (staging: `https://aarambh.staging.zocampus.in`).
+1. Open the app yourself. `<domain>` below is the environment's address: staging is `staging.zocampus.in` (schools
+   at `<school>.staging.zocampus.in`, the demo school `aarambh.staging.zocampus.in`); production has no domain yet,
+   so until it does use its CloudFront address (`terraform output cloudfront_domain` in `infra/envs/production`, or
+   the GitHub production environment's `CLOUDFRONT_DOMAIN` variable).
 2. Ask the API directly:
    ```sh
    curl -s https://<domain>/api/health          # {"status":"ok","release":"<sha>",...}: the server is up
    curl -s https://<domain>/api/health/ready    # all three "ok": database, migrations, jobs
    ```
    **[tested]** against a local copy of the API (`http://127.0.0.1:3037`, see [load-test.md](load-test.md)).
-   - `/api/health` does not answer, or 502/503/504 from CloudFront: the servers are down. Go to
+   - `/api/health` does not answer, or 502/504 from CloudFront: the servers are down. Go to
      [A server lost](server-failover.md).
+   - `/api/health` answers 503 with `"reason":"auth_key_missing"`: the servers run but are missing a key (a
+     configuration problem, not a crash): [unhealthy-hosts](alarms.md#unhealthy-hosts-a-server-is-failing-its-health-check).
    - `/api/health` is ok but `/api/health/ready` says `"database":"fail"`: go to [Database down](database-down.md).
    - Both ok, but people see errors: keep going.
 3. Which alarms are firing right now? **[not run]**
