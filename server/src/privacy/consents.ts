@@ -11,7 +11,9 @@ import {
   GUARDIAN_PURPOSES,
   NO_CONSENT,
   applicablePurposes,
-  childConsentAllows,
+  childConsentEffect,
+  type ChildConsentEffect,
+  type ChildConsentView,
   consentPending,
   decisionFor,
   isChildPurpose,
@@ -148,7 +150,10 @@ export async function consentsOfPerson(
   purposes: readonly ConsentPurpose[],
 ): Promise<{
   mine: Partial<Record<ConsentPurpose, ConsentState>>
-  children: (ChildLink & { consents: Partial<Record<ConsentPurpose, ConsentState>> })[]
+  children: (ChildLink & {
+    consents: Partial<Record<ConsentPurpose, ConsentState>>
+    effect: Partial<Record<ConsentPurpose, ChildConsentView>>
+  })[]
   pending: boolean
 }> {
   const ids = guardians.map((g) => g.id)
@@ -168,10 +173,33 @@ export async function consentsOfPerson(
       }
       return { ...link, consents }
     })
+  // What is in effect for each child, from every parent's answer: this person's own answer is shown apart.
+  const mine_phones = new Set(guardians.map((g) => g.phone))
+  const effects = new Map<string, Partial<Record<ConsentPurpose, ChildConsentView>>>()
+  for (const purpose of purposes.filter(isChildPurpose)) {
+    const all = await childConsentEffects(
+      scope,
+      children.map((c) => c.studentId),
+      purpose as (typeof CHILD_PURPOSES)[number],
+    )
+    for (const child of children) {
+      const entry = all.get(child.studentId)
+      if (!entry) continue
+      const others = entry.parents.filter((p) => !mine_phones.has(p.phone))
+      const view = effects.get(child.studentId) ?? {}
+      view[purpose] = {
+        allowed: entry.effect.allowed,
+        othersAgreed: others.filter((p) => p.decision === 'granted').map((p) => p.name),
+        othersRefused: others.filter((p) => p.decision === 'declined' || p.decision === 'withdrawn').map((p) => p.name),
+        othersNotAnswered: others.filter((p) => p.decision === null).map((p) => p.name),
+      }
+      effects.set(child.studentId, view)
+    }
+  }
   const pending =
     Object.values(mine).some((s) => consentPending(s, CURRENT_NOTICE_VERSION)) ||
     children.some((c) => Object.values(c.consents).some((s) => consentPending(s, CURRENT_NOTICE_VERSION)))
-  return { mine, children, pending }
+  return { mine, children: children.map((c) => ({ ...c, effect: effects.get(c.studentId) ?? {} })), pending }
 }
 
 export interface AnswerInput {
@@ -281,24 +309,60 @@ export async function recordAnswers(
 // ── The checks other modules ask ────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The students (of these) for whom a use about the child may go ahead: at least one linked guardian agreed and none
- * said no (shared/privacy.ts childConsentAllows). No answer at all means no.
+ * Each student's linked parents (a person, by phone, counted once; erased shells left out), with their latest answer
+ * for the purpose (null: not answered), and the effect (shared/privacy.ts childConsentEffect).
  */
-export async function childPurposeAllowed(
+export async function childConsentEffects(
   { tx }: SchoolScope,
   studentIds: readonly string[],
   purpose: (typeof CHILD_PURPOSES)[number],
+): Promise<
+  Map<
+    string,
+    { parents: { phone: string; name: string; decision: ConsentDecision | null }[]; effect: ChildConsentEffect }
+  >
+> {
+  const out = new Map<
+    string,
+    { parents: { phone: string; name: string; decision: ConsentDecision | null }[]; effect: ChildConsentEffect }
+  >()
+  if (!studentIds.length) return out
+  const { rows } = await tx.execute<{
+    student_id: string
+    phone: string
+    name: string
+    decision: ConsentDecision | null
+  }>(sql`
+    SELECT DISTINCT ON (sg.student_id, g.phone) sg.student_id, g.phone, g.name,
+           (SELECT e.decision FROM consent_events e
+              JOIN guardians eg ON eg.school_id = e.school_id AND eg.id = e.guardian_id
+             WHERE e.school_id = sg.school_id AND e.student_id = sg.student_id AND e.purpose = ${purpose}
+               AND eg.phone = g.phone
+             ORDER BY e.seq DESC LIMIT 1) AS decision
+      FROM student_guardians sg
+      JOIN guardians g ON g.school_id = sg.school_id AND g.id = sg.guardian_id
+     WHERE sg.student_id = ANY(${sql.param([...studentIds])}::uuid[]) AND g.erased_at IS NULL
+     ORDER BY sg.student_id, g.phone, g.name`)
+  for (const id of studentIds) {
+    const parents = rows
+      .filter((r) => r.student_id === id)
+      .map((r) => ({ phone: r.phone, name: r.name, decision: r.decision }))
+    out.set(id, { parents, effect: childConsentEffect(parents) })
+  }
+  return out
+}
+
+/**
+ * The students (of these) for whom a use about the child may go ahead: at least one linked parent agreed and none
+ * said no (shared/privacy.ts childConsentEffect). No answer at all means no.
+ */
+export async function childPurposeAllowed(
+  scope: SchoolScope,
+  studentIds: readonly string[],
+  purpose: (typeof CHILD_PURPOSES)[number],
 ): Promise<Set<string>> {
-  if (!studentIds.length) return new Set()
-  const { rows } = await tx.execute<{ student_id: string; decision: ConsentDecision }>(sql`
-    SELECT DISTINCT ON (e.student_id, g.phone) e.student_id, e.decision
-      FROM consent_events e
-      JOIN guardians g ON g.school_id = e.school_id AND g.id = e.guardian_id
-     WHERE e.student_id = ANY(${sql.param([...studentIds])}::uuid[]) AND e.purpose = ${purpose}
-     ORDER BY e.student_id, g.phone, e.seq DESC`)
-  const byStudent = new Map<string, ConsentDecision[]>()
-  for (const r of rows) byStudent.set(r.student_id, [...(byStudent.get(r.student_id) ?? []), r.decision])
-  return new Set(studentIds.filter((id) => childConsentAllows(byStudent.get(id) ?? [])))
+  const effects = await childConsentEffects(scope, studentIds, purpose)
+  return new Set(studentIds.filter((id) => effects.get(id)?.effect.allowed === true))
 }
 
 export async function photographsAllowed(scope: SchoolScope, studentId: string): Promise<boolean> {

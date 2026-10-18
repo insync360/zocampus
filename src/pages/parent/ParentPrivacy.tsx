@@ -7,12 +7,14 @@ import {
   requestClosed,
   type ConsentPurpose,
   type ConsentState,
+  type ChildConsentView,
   type MyPrivacy,
   type PrivacyRequest,
   type RequestKind,
 } from '@shared/privacy'
 import { currentNotice, noticeLanguage } from '@shared/privacy-notice'
 import { useLang, useT } from '@/i18n'
+import { consentEffectLines } from '@/components/parent/consentEffect'
 import { ApiError, newIdempotencyKey } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { privacyApi } from '@/lib/privacyApi'
@@ -35,11 +37,14 @@ function day(iso: string, lang: 'en' | 'hi' | 'kn'): string {
 function ConsentRow({
   purpose,
   state,
+  effect,
   onChange,
   busy,
 }: {
   purpose: ConsentPurpose
   state: ConsentState | undefined
+  /** For a use about a child: whether it is on, counting every parent, and what is missing. */
+  effect?: ChildConsentView
   onChange: (granted: boolean) => void
   busy: boolean
 }) {
@@ -60,6 +65,7 @@ function ConsentRow({
           {state?.decidedAt && <span>{t('consent.since', { date: day(state.decidedAt, lang) })}</span>}
           {state?.method === 'paper' && <span>{t('consent.onPaper')}</span>}
         </p>
+        {effect && <p className="mt-1 text-xs text-ink2">{consentEffectLines(t, effect, state).join(' ')}</p>}
       </div>
       <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(!agreed)}>
         {agreed ? t('consent.withdraw') : t('consent.agree')}
@@ -394,6 +400,7 @@ export default function ParentPrivacy() {
                         key={purpose}
                         purpose={purpose}
                         state={child.consents[purpose]}
+                        effect={child.effect[purpose]}
                         busy={busy}
                         onChange={(granted) => void change(purpose, granted, child.studentId)}
                       />

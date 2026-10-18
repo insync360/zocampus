@@ -227,7 +227,7 @@ export function ConsentsPanel() {
       </div>
       <Panel
         title="Consent by student"
-        description="A photograph is shown, and a paid message sent, only where the parent has agreed. No answer counts as no. A parent answers in the app at sign-in, or on a paper form you record here."
+        description="A photograph of a child is shown only when at least one parent has agreed and no parent has said no; a paid message goes only to a parent who agreed to that channel. No answer counts as no. A parent answers in the app at sign-in, or on a paper form you record here."
       >
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-56 flex-1">

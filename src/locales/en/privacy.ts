@@ -108,7 +108,11 @@ export default {
   'help.close': 'Close',
 
   'gallery.off.title': 'Photos are off for {name}',
-  'gallery.off.description': 'Photographs of {name} are shown only if a parent agrees, and no parent has said no.',
+  'effect.on': 'On: a parent agreed and no parent said no.',
+  'effect.youNo': 'Off: you said no.',
+  'effect.otherNo': 'Off: {names} said no.',
+  'effect.nobody': 'Off until a parent agrees.',
+  'effect.waiting': '{names} hasn’t answered yet.',
   'gallery.off.action': 'Review my choices',
 
   loadFailed: 'This could not be loaded. Try again.',

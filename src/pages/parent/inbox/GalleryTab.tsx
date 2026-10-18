@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Image, Images } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useT } from '@/i18n'
-import { useChildConsent, useMyPrivacy } from '@/data/privacy'
+import { useChildConsent, useChildPrivacy, useMyPrivacy } from '@/data/privacy'
+import { consentEffectLines } from '@/components/parent/consentEffect'
 import { formatDate, parseISODate } from '@/lib/format'
 import { galleryAlbums } from '@/mock'
 import { Dialog, EmptyState, Skeleton, toast } from '@/components/app'
@@ -18,6 +19,7 @@ export function GalleryTab({ childId, childName }: { childId: string; childName:
   // turns the gallery off for that child at once.
   const photographs = useChildConsent(childId, 'photographs')
   const privacy = useMyPrivacy()
+  const childPrivacy = useChildPrivacy(childId)
   const [albumId, setAlbumId] = useState<string | null>(null)
   const [photo, setPhoto] = useState<number | null>(null)
   const album = galleryAlbums.find((a) => a.id === albumId)
@@ -53,7 +55,7 @@ export function GalleryTab({ childId, childName }: { childId: string; childName:
         module="com"
         icon={Images}
         title={p('gallery.off.title', { name: childName })}
-        description={p('gallery.off.description', { name: childName })}
+        description={consentEffectLines(p, childPrivacy?.effect.photographs, childPrivacy?.consents.photographs).join(' ')}
         action={{ label: p('gallery.off.action'), onClick: () => navigate('/parent/privacy') }}
       />
     )

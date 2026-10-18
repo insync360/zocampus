@@ -97,6 +97,37 @@ export function childConsentAllows(latestPerGuardian: readonly (ConsentDecision 
   )
 }
 
+/**
+ * Where a use about a child stands, and why, from each linked parent's latest answer (a parent is a person: their
+ * guardian rows count once). The ONE rule: the server's checks, the office's "in effect" and the parent's own screens
+ * all come from here, so they can't disagree. Names only, never a contact detail.
+ */
+export interface ChildConsentEffect {
+  allowed: boolean
+  agreedBy: string[]
+  refusedBy: string[]
+  notAnswered: string[]
+}
+
+export function childConsentEffect(
+  parents: readonly { name: string; decision: ConsentDecision | null }[],
+): ChildConsentEffect {
+  return {
+    allowed: childConsentAllows(parents.map((p) => p.decision)),
+    agreedBy: parents.filter((p) => p.decision === 'granted').map((p) => p.name),
+    refusedBy: parents.filter((p) => p.decision === 'declined' || p.decision === 'withdrawn').map((p) => p.name),
+    notAnswered: parents.filter((p) => p.decision === null).map((p) => p.name),
+  }
+}
+
+/** A parent's view of a child's use: the effect, with the other parents only (this parent's own answer is shown apart). */
+export interface ChildConsentView {
+  allowed: boolean
+  othersAgreed: string[]
+  othersRefused: string[]
+  othersNotAnswered: string[]
+}
+
 /** The decision to record when a guardian answers: a "no" after a "yes" is a withdrawal. */
 export function decisionFor(granted: boolean, previous: ConsentDecision | null): ConsentDecision {
   if (granted) return 'granted'
@@ -115,7 +146,13 @@ export interface MyPrivacy {
   purposes: ConsentPurpose[]
   /** The parent's own channels (sms, whatsapp). */
   mine: Partial<Record<ConsentPurpose, ConsentState>>
-  children: { studentId: string; name: string; consents: Partial<Record<ConsentPurpose, ConsentState>> }[]
+  children: {
+    studentId: string
+    name: string
+    consents: Partial<Record<ConsentPurpose, ConsentState>>
+    /** Whether each use is on for the child, counting every parent's answer, and what is missing. */
+    effect: Partial<Record<ConsentPurpose, ChildConsentView>>
+  }[]
   /** Something above has no answer under the current notice: the app asks before anything else. */
   pending: boolean
   officer: GrievanceOfficer | null

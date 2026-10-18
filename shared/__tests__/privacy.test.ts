@@ -11,6 +11,7 @@ import {
   RETENTION_CATEGORIES,
   applicablePurposes,
   childConsentAllows,
+  childConsentEffect,
   consentPending,
   decisionFor,
   isAutoCategory,
@@ -49,6 +50,23 @@ describe('consent', () => {
     expect(childConsentAllows(['granted', 'declined'])).toBe(false)
     expect(childConsentAllows(['granted', 'withdrawn'])).toBe(false)
     expect(childConsentAllows(['declined'])).toBe(false)
+    // One parent agreed, the other has not answered: on, and the other is named as not answered.
+    expect(
+      childConsentEffect([
+        { name: 'Suresh Sharma', decision: 'granted' },
+        { name: 'Kavita Sharma', decision: null },
+      ]),
+    ).toEqual({ allowed: true, agreedBy: ['Suresh Sharma'], refusedBy: [], notAnswered: ['Kavita Sharma'] })
+    expect(
+      childConsentEffect([
+        { name: 'A', decision: 'granted' },
+        { name: 'B', decision: 'withdrawn' },
+      ]),
+    ).toMatchObject({
+      allowed: false,
+      refusedBy: ['B'],
+    })
+    expect(childConsentEffect([{ name: 'A', decision: null }]).allowed).toBe(false)
     expect(isChildPurpose('photographs')).toBe(true)
     expect(isChildPurpose('location')).toBe(true)
     expect(isChildPurpose('sms')).toBe(false)

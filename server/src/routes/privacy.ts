@@ -78,7 +78,12 @@ async function myPrivacy(scope: SchoolScope, phone: string): Promise<MyPrivacy> 
     notice: { version: notice.version, status: notice.status },
     purposes,
     mine: state.mine,
-    children: state.children.map((c) => ({ studentId: c.studentId, name: c.name, consents: c.consents })),
+    children: state.children.map((c) => ({
+      studentId: c.studentId,
+      name: c.name,
+      consents: c.consents,
+      effect: c.effect,
+    })),
     pending: state.pending,
     officer: settings.officer,
     responseTargetDays: settings.responseTargetDays,

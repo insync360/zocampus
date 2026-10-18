@@ -104,7 +104,11 @@ const hi: Translation<typeof EN> = {
   'help.close': 'बंद करें',
 
   'gallery.off.title': '{name} के लिए तस्वीरें बंद हैं',
-  'gallery.off.description': '{name} की तस्वीरें तभी दिखाई जाती हैं जब कोई अभिभावक सहमत हो, और किसी अभिभावक ने मना न किया हो।',
+  'effect.on': 'चालू: एक अभिभावक सहमत हैं और किसी अभिभावक ने मना नहीं किया।',
+  'effect.youNo': 'बंद: आपने मना किया।',
+  'effect.otherNo': 'बंद: {names} ने मना किया।',
+  'effect.nobody': 'बंद, जब तक कोई अभिभावक सहमत न हो।',
+  'effect.waiting': '{names} ने अभी उत्तर नहीं दिया है।',
   'gallery.off.action': 'मेरे विकल्प देखें',
 
   loadFailed: 'यह लोड नहीं हो सका। फिर कोशिश करें।',

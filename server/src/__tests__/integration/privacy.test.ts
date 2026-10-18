@@ -73,10 +73,24 @@ describe('consent: asked at the first sign-in, recorded, and changed', { timeout
         studentId: p.kumar.studentId,
         name: p.kumar.studentName,
         consents: { photographs: { decision: null, decidedAt: null, method: null, noticeVersion: null } },
+        // The mother agreed already: photographs are on for the child although this parent hasn't answered.
+        effect: {
+          photographs: { allowed: true, othersAgreed: ['Mother Kumar'], othersRefused: [], othersNotAnswered: [] },
+        },
       },
     ])
     expect(r.body.mine.sms?.decision).toBeNull()
     expect(r.body.responseTargetDays).toBe(30)
+    // One parent agreed (the mother) and this one hasn't answered: on, and the office's "in effect" says the same,
+    // from the one rule (shared/privacy.ts childConsentEffect).
+    const office = await (
+      await p.as('admin')
+    ).get<ConsentOverview>(`/api/v1/privacy/consents?q=${encodeURIComponent(p.kumar.admissionNo)}`)
+    expect(office.body.rows[0]!.allowed.photographs).toBe(true)
+    expect(
+      office.body.rows[0]!.guardians.find((g) => g.guardianId === p.kumar.father.id)!.consents.photographs?.decision ??
+        null,
+    ).toBeNull()
   })
 
   it('records each answer with who, when, the notice version, the method and a hash of the address, never the address', async () => {

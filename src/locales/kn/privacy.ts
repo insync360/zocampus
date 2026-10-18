@@ -104,7 +104,11 @@ const kn: Translation<typeof EN> = {
   'help.close': 'ಮುಚ್ಚಿ',
 
   'gallery.off.title': '{name} ಅವರ ಫೋಟೋಗಳು ಆಫ್ ಆಗಿವೆ',
-  'gallery.off.description': 'ಒಬ್ಬ ಪೋಷಕರು ಒಪ್ಪಿದ್ದರೆ ಮತ್ತು ಯಾವ ಪೋಷಕರೂ ಬೇಡ ಎನ್ನದಿದ್ದರೆ ಮಾತ್ರ {name} ಅವರ ಫೋಟೋಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತದೆ.',
+  'effect.on': 'ಆನ್: ಒಬ್ಬ ಪೋಷಕರು ಒಪ್ಪಿದ್ದಾರೆ, ಯಾವ ಪೋಷಕರೂ ಬೇಡ ಎಂದಿಲ್ಲ.',
+  'effect.youNo': 'ಆಫ್: ನೀವು ಬೇಡ ಎಂದಿದ್ದೀರಿ.',
+  'effect.otherNo': 'ಆಫ್. ಬೇಡ ಎಂದವರು: {names}.',
+  'effect.nobody': 'ಒಬ್ಬ ಪೋಷಕರು ಒಪ್ಪುವವರೆಗೆ ಆಫ್.',
+  'effect.waiting': 'ಇನ್ನೂ ಉತ್ತರಿಸದವರು: {names}.',
   'gallery.off.action': 'ನನ್ನ ಆಯ್ಕೆಗಳನ್ನು ನೋಡಿ',
 
   loadFailed: 'ಇದನ್ನು ಲೋಡ್ ಮಾಡಲು ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',

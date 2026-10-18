@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ConsentPurpose, MyPrivacy } from '@shared/privacy'
 import { privacyApi } from '@/lib/privacyApi'
+import { apiIdOf } from '@/data/people/read'
 import { useSession } from '@/store'
 
 export const MY_PRIVACY_KEY = ['privacy', 'me'] as const
@@ -26,16 +27,25 @@ export function useSetMyPrivacy(): (next: MyPrivacy) => void {
   return (next) => client.setQueryData([...MY_PRIVACY_KEY, userId], next)
 }
 
+/** The child's privacy entry. `childId` is the app's id or the API's (the app's ids for real children are mapped). */
+export function useChildPrivacy(childId: string | undefined): MyPrivacy['children'][number] | undefined {
+  const { data } = useMyPrivacy()
+  if (!data || !childId) return undefined
+  const apiId = apiIdOf(childId) ?? childId
+  return data.children.find((c) => c.studentId === apiId)
+}
+
 /**
- * Whether an optional use about a child is on for THIS parent's own answer. (Another guardian's "no" also stops it;
- * the server decides that. Here the parent sees the effect of their own choice.) In a demo session: always on.
+ * Whether an optional use about a child is on: the server's answer from EVERY parent's choice (shared/privacy.ts
+ * childConsentEffect), the same as the office sees and the checks apply. In a demo session: always on.
  */
-export function useChildConsent(studentId: string | undefined, purpose: ConsentPurpose): 'on' | 'off' | 'unknown' {
+export function useChildConsent(childId: string | undefined, purpose: ConsentPurpose): 'on' | 'off' | 'unknown' {
   const real = useIsRealParent()
   const { data } = useMyPrivacy()
+  const child = useChildPrivacy(childId)
   if (!real) return 'on'
-  if (!data || !studentId) return 'unknown'
+  if (!data || !childId) return 'unknown'
   if (!data.purposes.includes(purpose)) return 'on'
-  const state = data.children.find((c) => c.studentId === studentId)?.consents[purpose]
-  return state?.decision === 'granted' ? 'on' : 'off'
+  if (!child) return 'unknown'
+  return child.effect[purpose]?.allowed ? 'on' : 'off'
 }
