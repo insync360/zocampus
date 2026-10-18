@@ -37,7 +37,7 @@ import type { SchoolScope } from '../db/school-scope'
 import { academicYearOf, istDateOf } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { uuidv7 } from '../lib/uuid'
-import { accountReading, lockAccounts } from './accounts'
+import { accountReading, liveAccountId, lockAccounts } from './accounts'
 import { feeYear, type FeeActor } from './setup'
 
 export interface CollectInput {
@@ -385,6 +385,35 @@ export async function cancelReceipt(
     .from(ledgerEntries)
     .where(and(eq(ledgerEntries.paymentId, paymentId), eq(ledgerEntries.entryType, 'payment')))
   if (!entries.length) throw new Error(`cancelReceipt: receipt ${input.receiptId} has no payment entries`)
+  // Prompt 34: the receipt's year has been rolled over since (a cheque that bounced after the rollover). Its ledger
+  // is closed and its balance was carried forward counting this money as paid, so the amount is owed again where the
+  // balance now is: one brought-forward entry on the student's account this year. The old ledger is not written to;
+  // the receipt reads as cancelled from its cancellation row, as always.
+  const liveId = await liveAccountId(scope, accountId, input.actor)
+  if (liveId !== accountId) {
+    // Only what can still bounce: any other receipt of a closed year stands as the year was closed with it.
+    if (before.mode !== 'cheque' && before.mode !== 'dd') {
+      throw new AppError(
+        'year_archived',
+        `Receipt ${before.receiptNo} belongs to a year that is archived. Only a bounced cheque or DD can still be cancelled.`,
+      )
+    }
+    await lockAccounts(scope, [liveId])
+    const owedAgain = entries.reduce((sum, e) => sum - e.amountPaise, 0)
+    await tx.insert(ledgerEntries).values({
+      id: uuidv7(input.now.getTime()),
+      schoolId,
+      accountId: liveId,
+      entryType: 'opening_balance' as const,
+      amountPaise: owedAgain,
+      effectiveOn: today,
+      description: `Receipt ${before.receiptNo} cancelled: owed again (${rupeesOfPaise(owedAgain)})`.slice(0, 200),
+      note: reason.slice(0, 500),
+      createdBy: input.actor.userId,
+      createdByName: input.actor.name,
+    })
+    return { before, after: (await readReceipt(scope, input.receiptId))! }
+  }
   await tx.insert(ledgerEntries).values(
     entries.map((e) => ({
       id: uuidv7(input.now.getTime()),

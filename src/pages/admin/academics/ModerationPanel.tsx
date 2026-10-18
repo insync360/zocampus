@@ -31,6 +31,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { gradeOf, gradeVariant, parseMark, round1 } from '@/pages/staff/marks/grading'
 import { paperTeacher, PaperPill, teacherName } from './academicsUi'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 type Entry = { kind: 'empty' } | { kind: 'absent' } | { kind: 'ok'; value: number } | { kind: 'error'; message: string }
 
@@ -56,6 +58,7 @@ const valueOf = (m: { marks: number | null; absent: boolean }): MarkValue | null
  * report cards stay as issued until they are reissued).
  */
 export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId }: { open: boolean; onOpenChange: (open: boolean) => void; exam: Exam; sectionId: string; subjectId: string }) {
+  const yearLock = useYearWriteBlock()
   const api = useDataSource() === 'api'
   const moderatePaper = useDataStore((s) => s.moderatePaper)
   const decide = useDataStore((s) => s.decideMarkSubmission)
@@ -364,7 +367,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button onClick={saveCorrection} disabled={busy || !changed}>
+            <Button onClick={saveCorrection} disabled={busy || !changed || yearLock.blocked}>
               <Save />
               Save correction
             </Button>
@@ -375,7 +378,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
               Close
             </Button>
             {api && cell.status === 'moderated' && canApprove && (
-              <Button variant="outline" onClick={reopen} disabled={busy}>
+              <Button variant="outline" onClick={reopen} disabled={busy || yearLock.blocked}>
                 <RotateCcw />
                 Reopen
               </Button>
@@ -383,17 +386,18 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
           </>
         ) : (
           <>
+            <YearLockHint lock={yearLock} />
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             {sub && sub.status !== 'approved' && canApprove && (
-              <Button variant="outline" onClick={sendBack} disabled={busy}>
+              <Button variant="outline" onClick={sendBack} disabled={busy || yearLock.blocked}>
                 <Undo2 />
                 Send back
               </Button>
             )}
             {canApprove && (
-              <Button onClick={approve} disabled={busy}>
+              <Button onClick={approve} disabled={busy || yearLock.blocked}>
                 <CheckCircle2 />
                 Approve
               </Button>
@@ -426,7 +430,7 @@ export function ModerationPanel({ open, onOpenChange, exam, sectionId, subjectId
                   Nudge teacher
                 </Button>
               )}
-              <Button variant="outline" onClick={() => void fillBlanks()} disabled={!blanks || busy}>
+              <Button variant="outline" onClick={() => void fillBlanks()} disabled={!blanks || busy || yearLock.blocked}>
                 <FileSpreadsheet />
                 Fill blanks from marks sheet
               </Button>

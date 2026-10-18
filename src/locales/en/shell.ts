@@ -37,6 +37,24 @@ export default {
   viewingYear: 'Viewing {year}',
   demoYearOnly: 'Demo data covers {year} only.',
 
+  // Prompt 34: the school's real years in the year select, and the banner while another year than the current one is
+  // in view ({year} is a label such as 2026-27).
+  'year.current': 'current',
+  'year.archived': 'archived',
+  'year.upcoming': 'not started',
+  'year.past': 'past year',
+  'yearBanner.archived': '{year} is archived: you can look, not change. Switch to {current} to collect or edit.',
+  'yearBanner.past': '{year} is a past year: you can look, not change. Switch to {current} to collect or edit.',
+  'yearBanner.upcoming': 'You are setting up {year}. It has not started yet: only its setup (new admissions and students’ classes, fee structures, timetable, holidays) can be changed.',
+  'yearBanner.other': 'You are looking at {year}.',
+  'yearBanner.back': 'Back to {year}',
+  'yearBanner.backToCurrent': 'Back to the current year',
+  'yearBanner.readOnly': 'Read only',
+  'yearLock.upcoming': '{year} has not started yet: this can be done once it starts.',
+  'yearLock.archivedNoCurrent': '{year} is archived. Switch to the current year to make changes.',
+  'yearLock.archived': '{year} is archived. Switch to {current} to make changes.',
+  'yearBanner.archivedNoCurrent': '{year} is archived: you can look, not change. Switch to the current year to collect or edit.',
+
   searchLabel: 'Search',
   searchParent: 'Search receipts and teachers',
   searchStaff: 'Search students, staff, receipts',

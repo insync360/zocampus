@@ -76,6 +76,9 @@ import { staffAttendanceRoutes } from './routes/staff-attendance'
 import { timetableRoutes } from './routes/timetable'
 import { schoolRoutes } from './routes/school'
 import { readOnlyWhenSuspended } from './http/read-only'
+import { viewYear } from './http/view-year'
+import { rolloverRoutes } from './routes/rollover'
+import { studentLifecycleRoutes } from './routes/student-lifecycle'
 import { settingsRoutes } from './routes/settings'
 import { createSchoolFactsCache, invalidateOnWrite } from './dashboards/cache'
 import { dashboardRoutes } from './routes/dashboards'
@@ -148,6 +151,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.use('*', reviewedMiddleware('supportViewGuard', supportViewGuard()))
   // Prompt 7: a suspended school is read-only (423 school_suspended on writes; src/http/read-only.ts).
   v1.use('*', reviewedMiddleware('readOnlyWhenSuspended', readOnlyWhenSuspended()))
+  // Prompt 34: X-Academic-Year reads another of the school's years (an archived one read-only; src/http/view-year.ts).
+  v1.use('*', reviewedMiddleware('viewYear', viewYear()))
   platform.use('*', reviewedMiddleware('authenticatePlatform', authenticatePlatform()))
   // Prompt 27: the dashboards' figures are kept per school for 60 seconds; a successful write by the school to a
   // module they are made of drops them (src/dashboards/cache.ts).
@@ -163,6 +168,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): App {
   v1.route('/', studentRoutes())
   v1.route('/', studentFileRoutes())
   v1.route('/', staffRoutes())
+  // Prompt 34: the student lifecycle (withdrawal, reinstatement, transfer certificates) and the year rollover.
+  v1.route('/', studentLifecycleRoutes())
+  v1.route('/', rolloverRoutes())
   // Prompt 10: data imports (students + guardians, staff).
   v1.route('/', importRoutes())
   v1.route('/', schoolRoutes())

@@ -29,7 +29,7 @@ export async function gradingSchemeOf({ tx, schoolId }: SchoolScope): Promise<Gr
 /** This year (the school's current academic year), or null before one is set up. */
 export async function currentYear({ tx }: SchoolScope): Promise<{ id: string; label: string } | null> {
   const { rows } = await tx.execute<{ id: string; label: string }>(
-    sql`SELECT id, label FROM academic_years WHERE is_current ORDER BY starts_on DESC LIMIT 1`,
+    sql`SELECT id, label FROM academic_years WHERE id = (SELECT app_year_id()) ORDER BY starts_on DESC LIMIT 1`,
   )
   return rows[0] ?? null
 }
@@ -140,7 +140,7 @@ export async function listExams(
 ): Promise<ApiExam[]> {
   const { rows: exams } = await tx.execute<ExamRow>(sql`
     SELECT e.id, e.name, e.term, e.status, e.published_on::text AS published_on
-      FROM exams e JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      FROM exams e JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
      ${onlyExamId ? sql`WHERE e.id = ${onlyExamId}` : sql``}`)
   if (!exams.length || (pairs && !pairs.length)) return []
   const scoped = pairs

@@ -14,6 +14,7 @@ import { refreshServerSession, useSession } from '@/store'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { clearCachesOnSessionChange, queryClient } from '@/data/queryClient'
 import { installAttendanceQueue } from '@/data/attendance/offline'
+import { installYearHeader } from '@/data/years/select'
 import App from './App'
 import { ErrorBoundary, Toaster } from '@/components/app'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -30,6 +31,8 @@ rememberSchoolParam()
 installSupportViewHandling()
 // Prompt 9: loaded data belongs to one person in one school; a sign-out or role switch clears it.
 clearCachesOnSessionChange()
+// Prompt 34: the academic year being looked at travels with every request (X-Academic-Year), from the first one.
+installYearHeader()
 // Not on /support/enter: that page swaps its one-time code for the view first, then asks who is signed in.
 // Not on /status: the public status page asks the API for the status and nothing else.
 const bootPath = window.location.pathname

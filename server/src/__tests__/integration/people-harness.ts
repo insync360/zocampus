@@ -21,6 +21,8 @@ export interface PeopleHarness {
   asParent(): Promise<Browser>
   /** A fresh Idempotency-Key for a write. */
   key(): string
+  /** Forgets every sign-in, so the next as() signs in again (after a test moves the clock past the sessions' life). */
+  signInAgain(): void
   close(): Promise<void>
 }
 
@@ -103,6 +105,7 @@ export async function createPeopleHarness(): Promise<PeopleHarness> {
       return browser
     },
     key: () => `00000000-0000-4000-9000-${String(++keys).padStart(12, '0')}`,
+    signInAgain: () => cookies.clear(),
     close: () => h.close(),
   }
 }

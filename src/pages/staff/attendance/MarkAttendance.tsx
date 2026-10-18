@@ -37,6 +37,8 @@ import { Avatar, DataTable, Dialog, EmptyState, PageHeader, StatusPill, toast, t
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 export type MarkStatus = Exclude<AttendanceStatus, 'holiday'>
 
@@ -106,6 +108,7 @@ function RegisterNotFound() {
 }
 
 function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; date: string; period?: number; userId: string }) {
+  const yearLock = useYearWriteBlock()
   const navigate = useNavigate()
   const t = useT('teacher')
   const c = useT('common')
@@ -417,7 +420,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
               </StatusPill>
             )}
             {submitted && !editing && isToday && !pending && (
-              <Button variant="outline" onClick={() => setReasonOpen(true)}>
+              <Button variant="outline" disabled={yearLock.blocked} onClick={() => setReasonOpen(true)}>
                 <Pencil />
                 {c('edit')}
               </Button>
@@ -456,7 +459,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
           <Input aria-label={t('mark.searchAria')} placeholder={t('mark.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} className="bg-paper pl-9" />
         </div>
         {editable && (
-          <Button variant="outline" onClick={markAllPresent}>
+          <Button variant="outline" disabled={yearLock.blocked} onClick={markAllPresent}>
             <CheckCheck />
             {t('mark.allPresent')}
           </Button>
@@ -563,8 +566,9 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-6 border-t border-line bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:-mx-7 lg:-mb-7 lg:px-7 lg:pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 text-sm text-ink2">{footerSummary}</p>
+          <YearLockHint lock={yearLock} />
           {!submitted ? (
-            <Button size="lg" disabled={saving} onClick={() => setConfirmOpen(true)}>
+            <Button size="lg" disabled={saving || yearLock.blocked} onClick={() => setConfirmOpen(true)}>
               {t('mark.submit', { count: roster.length })}
             </Button>
           ) : editing ? (
@@ -572,7 +576,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
               <Button variant="outline" onClick={cancelEdit}>
                 {c('cancel')}
               </Button>
-              <Button size="lg" disabled={saving} onClick={() => void saveCorrections()}>
+              <Button size="lg" disabled={saving || yearLock.blocked} onClick={() => void saveCorrections()}>
                 {c('saveChanges')}
               </Button>
             </div>
@@ -594,7 +598,7 @@ function MarkRegister({ sectionId, date, period, userId }: { sectionId: string; 
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>
               {c('back')}
             </Button>
-            <Button disabled={saving} onClick={() => void confirmSubmit()}>
+            <Button disabled={saving || yearLock.blocked} onClick={() => void confirmSubmit()}>
               {c('submit')}
             </Button>
           </>

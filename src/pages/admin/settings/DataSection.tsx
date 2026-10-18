@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { DatabaseBackup, FileDown, LoaderCircle, Send } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, DatabaseBackup, FileDown, LoaderCircle, Send } from 'lucide-react'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { BACKUPS, DPDP_CONSENT, NOW_TIME, RETENTION_LABEL, RETENTION_OPTIONS, TODAY_ISO, type RetentionSettings } from '@/mock'
 import { useDataStore } from '@/store'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -15,6 +18,11 @@ export function DataSection() {
   const retention = useDataStore((s) => s.retention)
   const setRetention = useDataStore((s) => s.setRetention)
   const logAudit = useDataStore((s) => s.logAudit)
+  const navigate = useNavigate()
+  // Prompt 34: the way in to the year rollover, for a role that may see it (a dev-switcher session always shows the
+  // card: the page behind it explains that the rollover runs on a signed-in school).
+  const fromApi = useDataSource() === 'api'
+  const canSeeRollover = useCan('rollover.view')
   const [progress, setProgress] = useState<number | null>(null)
   const [backingUp, setBackingUp] = useState(false)
   const [lastBackup, setLastBackup] = useState(BACKUPS.lastAt)
@@ -53,6 +61,18 @@ export function DataSection() {
     <>
       <SectionHeading title="Data" description="Your school's data belongs to the school. Export it, check backups and set how long records are kept." />
       <div className="grid grid-cols-2 items-start gap-4">
+        {(!fromApi || canSeeRollover) && (
+          <Panel
+            title="Year rollover"
+            description="Move the school to its next academic year: make the year ready, review every student's promotion and what is carried forward, then commit. The old year is archived and stays readable."
+            className="col-span-2"
+          >
+            <Button variant="outline" onClick={() => navigate('/admin/rollover')}>
+              Open year rollover
+              <ArrowRight />
+            </Button>
+          </Panel>
+        )}
         <Panel title="Export all data" description="One Excel file per area, bundled in a zip.">
           <p className="text-xs text-ink3">{EXPORT_FILES.join(' · ')}</p>
           {progress != null && (

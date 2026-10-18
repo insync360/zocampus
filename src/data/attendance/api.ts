@@ -23,7 +23,12 @@ export function createAttendanceApi(client: ApiClient = api) {
     /** Every register in the caller's scope between two dates (all pages). */
     registers: (query: Omit<RegisterListQuery, 'page' | 'limit'>) =>
       fetchAllPages((page, limit) => client.get<Page<ApiRegisterSummary>>(REGISTERS, { query: { ...query, page, limit } as Query })),
-    submit: (body: SubmitRegisterBody, idempotencyKey: string) => client.post<ApiRegister>(REGISTERS, body, { idempotencyKey }),
+    /**
+     * `currentYear`: a register saved on the phone earlier and sent now (the offline queue) belongs to the current
+     * year, whatever year the top bar is looking at when the connection returns (Prompt 34).
+     */
+    submit: (body: SubmitRegisterBody, idempotencyKey: string, options: { currentYear?: boolean } = {}) =>
+      client.post<ApiRegister>(REGISTERS, body, { idempotencyKey, ...(options.currentYear ? { currentYear: true } : {}) }),
     correct: (id: string, body: CorrectRegisterBody, idempotencyKey?: string) =>
       client.post<ApiRegister>(`${REGISTERS}/${id}/corrections`, body, { idempotencyKey }),
   }

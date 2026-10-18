@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { CHAPTER_STATUS, isOverdue, statusFor, targetRange } from './syllabus'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 interface UpdateProgressPanelProps {
   chapter?: Chapter
@@ -22,6 +24,7 @@ interface UpdateProgressPanelProps {
 
 /** Slider 0–100 in steps of 5; the status follows the value. */
 export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSave, saving = false }: UpdateProgressPanelProps) {
+  const yearLock = useYearWriteBlock()
   const t = useT('teacher')
   const c = useT('common')
   const [value, setValue] = useState(chapter?.progressPct ?? 0)
@@ -42,7 +45,8 @@ export function UpdateProgressPanel({ chapter, number, open, onOpenChange, onSav
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={() => onSave(chapter, value, note)} disabled={saving}>
+          <YearLockHint lock={yearLock} />
+          <Button onClick={() => onSave(chapter, value, note)} disabled={saving || yearLock.blocked}>
             {c('save')}
           </Button>
         </>

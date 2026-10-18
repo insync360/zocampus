@@ -31,6 +31,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DAY_NAMES, dateInWeek, gridShape, isoOf, makeSlot, planAutoFill, planCopy, planSwap, shortName, teacherName, weekStart } from './plan'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const WEEKS = [0, 1, 2, 3]
 const weekLabel = (o: number) =>
@@ -45,6 +46,7 @@ interface ClassTimetableTabProps {
 
 /** A section's week (days × periods). Click a cell to set its subject and teacher; clashes are blocked unless swapped. */
 export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenSettings }: ClassTimetableTabProps) {
+  const yearLock = useYearWriteBlock('setup')
   useLiveData()
   const navigate = useNavigate()
   const { updateTimetable } = useTimetableActions()
@@ -167,11 +169,11 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
           {inGrid} of {days.length * bells.length} periods set{gaps ? ` · ${gaps} empty` : ''}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" onClick={autoFill} disabled={saving}>
+          <Button variant="outline" onClick={autoFill} disabled={saving || yearLock.blocked}>
             <Wand2 />
             Auto-fill gaps
           </Button>
-          <Button variant="outline" onClick={() => setCopyOpen(true)} disabled={!slots.length}>
+          <Button variant="outline" onClick={() => setCopyOpen(true)} disabled={!slots.length || yearLock.blocked}>
             <Copy />
             Copy to section
           </Button>
@@ -348,7 +350,7 @@ export function ClassTimetableTab({ sectionId, onSection, onOpenTeacher, onOpenS
             <Button variant="outline" onClick={() => setCopyOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={!copyPreview || saving} onClick={copy}>
+            <Button disabled={!copyPreview || saving || yearLock.blocked} onClick={copy}>
               Copy timetable
             </Button>
           </>
@@ -396,6 +398,7 @@ interface CellEditorProps {
 
 /** The cell popover: subject, then teacher (from the subject teachers; changeable). A clash blocks Save unless swapped. */
 function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
+  const cellLock = useYearWriteBlock('setup')
   const { updateTimetable } = useTimetableActions()
   const [saving, setSaving] = useState(false)
   const period = bell.period
@@ -512,7 +515,7 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
             <p className="text-xs text-ink2">
               {teacherName(teacherId)} has {sectionLabel(clash.sectionId)} {subjectShort(clash.subjectId)} in this period. Pick a free teacher, or swap: {swap?.summary}
             </p>
-            <Button size="sm" variant="outline" className="self-start bg-paper" onClick={doSwap} disabled={saving}>
+            <Button size="sm" variant="outline" className="self-start bg-paper" onClick={doSwap} disabled={saving || cellLock.blocked}>
               Swap
             </Button>
           </div>
@@ -520,7 +523,7 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
         {slot ? (
-          <Button size="sm" variant="ghost" onClick={clear} disabled={saving}>
+          <Button size="sm" variant="ghost" onClick={clear} disabled={saving || cellLock.blocked}>
             Clear period
           </Button>
         ) : (
@@ -530,7 +533,7 @@ function CellEditor({ sectionId, day, bell, date, onDone }: CellEditorProps) {
           <Button size="sm" variant="outline" onClick={onDone}>
             Cancel
           </Button>
-          <Button size="sm" disabled={!teacherId || Boolean(clash) || unchanged || saving} onClick={save}>
+          <Button size="sm" disabled={!teacherId || Boolean(clash) || unchanged || saving || cellLock.blocked} onClick={save}>
             Save period
           </Button>
         </div>

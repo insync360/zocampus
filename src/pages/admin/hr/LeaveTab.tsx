@@ -27,6 +27,7 @@ import { Avatar, DataTable, EmptyState, FilterBar, SectionCard, StatusDot, Statu
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { dateRange } from './meta'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 type BalanceRow = ReturnType<typeof getStaffLeaveBalances>[number]
 
@@ -192,6 +193,7 @@ export function LeaveTab() {
 }
 
 function QueueItem({ request: l }: { request: LeaveRequest }) {
+  const yearLock = useYearWriteBlock()
   const { decideLeave } = useHrActions()
   const user = useSession((s) => s.currentUser)
   // A real session: only the roles that decide leave see Approve / Reject (the API refuses the rest, and their own).
@@ -245,11 +247,11 @@ function QueueItem({ request: l }: { request: LeaveRequest }) {
           onChange={(e) => setNote(e.target.value.slice(0, 200))}
           className="min-h-9"
         />
-        <Button variant="outline" disabled={saving} onClick={() => void decide('rejected')}>
+        <Button variant="outline" disabled={saving || yearLock.blocked} onClick={() => void decide('rejected')}>
           <X />
           Reject
         </Button>
-        <Button disabled={saving} onClick={() => void decide('approved')}>
+        <Button disabled={saving || yearLock.blocked} onClick={() => void decide('approved')}>
           <Check />
           Approve
         </Button>

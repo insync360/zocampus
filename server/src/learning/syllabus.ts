@@ -100,7 +100,7 @@ export async function listPlans(scope: SchoolScope, filter: PlanFilter, today: s
   const { rows: plans } = await tx.execute<PlanRow>(sql`
     SELECT ${PLAN_COLUMNS} FROM syllabus_plans p
       JOIN sections sec ON sec.school_id = p.school_id AND sec.id = p.section_id
-      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE ${where}
      ORDER BY p.id`)
   if (!plans.length) return []
@@ -141,7 +141,7 @@ export async function planTargets(
 ): Promise<{ section: boolean; subject: boolean; teacher: boolean }> {
   const { rows } = await tx.execute<{ section: boolean; subject: boolean; teacher: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM sections sec
-                     JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+                     JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
                     WHERE sec.id = ${input.sectionId}) AS section,
            EXISTS (SELECT 1 FROM subjects WHERE id = ${input.subjectId}) AS subject,
            EXISTS (SELECT 1 FROM staff WHERE id = ${input.teacherId} AND status <> 'left') AS teacher`)

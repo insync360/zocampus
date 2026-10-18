@@ -42,7 +42,7 @@ const FROM = sql`
   LEFT JOIN LATERAL (
     SELECT en.section_id, en.roll_no, sec.name AS section_name, c.name AS class_name, c.sort_order
       FROM enrolments en
-      JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.id = (SELECT app_year_id())
       JOIN sections sec ON sec.school_id = en.school_id AND sec.id = en.section_id
       JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
      WHERE en.school_id = s.school_id AND en.student_id = s.id AND en.status = 'active'

@@ -14,6 +14,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 interface PostHomeworkPanelProps {
   open: boolean
@@ -28,6 +30,7 @@ interface PostHomeworkPanelProps {
 
 /** "Post homework" form. The draft survives Cancel; a successful post clears it. */
 export function PostHomeworkPanel({ open, onOpenChange, sectionId, subjectIds, defaultSubjectId, teacherId, onPosted }: PostHomeworkPanelProps) {
+  const yearLock = useYearWriteBlock()
   const t = useT('teacher')
   const c = useT('common')
   const { addHomework } = useLearningActions()
@@ -121,7 +124,8 @@ export function PostHomeworkPanel({ open, onOpenChange, sectionId, subjectIds, d
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={post} disabled={posting}>
+          <YearLockHint lock={yearLock} />
+          <Button onClick={post} disabled={posting || yearLock.blocked}>
             {t('hw.post')}
           </Button>
         </>

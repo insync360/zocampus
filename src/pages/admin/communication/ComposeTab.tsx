@@ -43,6 +43,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Field } from '../students/studentsUi'
 import { addDaysISO } from '../academics/academicsUi'
 import { GENERIC_VALUES, LANGS, renderVars } from './commsUi'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 type Kind = 'all_parents' | 'all_staff' | 'class' | 'section' | 'route' | 'custom'
 const KINDS: { id: Kind; label: string }[] = [
@@ -129,6 +131,7 @@ export interface ComposeSeed {
 
 /** Compose: form (60%) and a live preview in English, Hindi and Kannada (40%). Send now or schedule. */
 export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; focusTitle?: boolean; onSent: (id: string) => void }) {
+  const yearLock = useYearWriteBlock()
   const data = useLiveData()
   const { sendCircular, scheduleCircular } = useCommsActions()
   const source = useDataSource()
@@ -596,18 +599,19 @@ export function ComposeTab({ seed, focusTitle, onSent }: { seed?: ComposeSeed; f
               <Button variant="outline" onClick={() => setScheduling(false)}>
                 Cancel
               </Button>
-              <Button onClick={() => void schedule()} disabled={saving}>
+              <Button onClick={() => void schedule()} disabled={saving || yearLock.blocked}>
                 <CalendarClock />
                 Schedule
               </Button>
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => setScheduling(true)}>
+              <YearLockHint lock={yearLock} />
+              <Button variant="outline" disabled={yearLock.blocked} onClick={() => setScheduling(true)}>
                 <CalendarClock />
                 Schedule
               </Button>
-              <Button onClick={openSend} disabled={saving}>
+              <Button onClick={openSend} disabled={saving || yearLock.blocked}>
                 <Send />
                 Send now
               </Button>

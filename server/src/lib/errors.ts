@@ -54,6 +54,12 @@ export const ERROR_STATUS = {
   paper_locked: 409,
   // Moderation (Prompt 26): a mark changed since the sender saw it (details name each); nothing was written.
   marks_changed: 409,
+  // The year rollover (Prompt 34): the academic year is archived (read-only), or a rollover's plan is no longer the
+  // one that was reviewed; a student's status can't move that way (the lifecycle's state machine).
+  year_archived: 409,
+  rollover_blocked: 409,
+  plan_changed: 409,
+  transition_refused: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   idempotency_key_reused: 422,
@@ -130,6 +136,65 @@ export function toErrorResponse(error: unknown): MappedError {
           code: 'conflict',
           message: 'Payroll for that month is locked, or no longer as it was. Reload and try again.',
           details: { reason: 'payroll_guard' },
+        },
+      },
+    }
+  }
+  // The year rollover's and the student lifecycle's database guards (migration 0033). The routes check first and say
+  // exactly why; these are for whatever slips past them (a write racing the rollover's commit, a path nobody thought
+  // of): a refusal the person can act on, never a 500.
+  if (pg === 'YA001') {
+    return {
+      internal: false,
+      status: 409,
+      body: {
+        error: {
+          code: 'year_archived',
+          message: 'That academic year is archived. Its records can be read, not changed.',
+        },
+      },
+    }
+  }
+  if (pg === 'YA003') {
+    return {
+      internal: false,
+      status: 409,
+      body: {
+        error: {
+          code: 'conflict',
+          message: 'This year still has students in class. Move to the next year with the year rollover.',
+          details: { reason: 'use_rollover' },
+        },
+      },
+    }
+  }
+  if (pg === 'YA002' || pg === 'SL003') {
+    return {
+      // Neither can be reached through the API as written: a bug if it fires, so it is logged and reported too.
+      internal: true,
+      status: 409,
+      body: { error: { code: 'conflict', message: 'That can’t be done as things stand. Reload and try again.' } },
+    }
+  }
+  // Two writers each waiting on the other (Postgres stopped one of them: nothing of it was written).
+  if (pg === '40P01') {
+    return {
+      internal: false,
+      status: 409,
+      headers: { 'Retry-After': '1' },
+      body: {
+        error: { code: 'conflict', message: 'Someone else was changing the same records. Please try again.' },
+      },
+    }
+  }
+  if (pg === 'SL001') {
+    return {
+      internal: false,
+      status: 409,
+      body: {
+        error: {
+          code: 'transition_refused',
+          message: 'A student who has left comes back through a reinstatement, and only an active student can leave.',
         },
       },
     }

@@ -14,6 +14,7 @@ import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { SuspendedBanner } from './SuspendedBanner'
 import { TestModeBanner } from './TestModeBanner'
+import { YearBanner } from './YearBanner'
 import { NoticeBanner } from './NoticeBanner'
 import { PushPrompt } from './PushPrompt'
 import { InstallPrompt } from './InstallPrompt'
@@ -122,6 +123,10 @@ export default function AppShell({ portal }: { portal: Portal }) {
         {t('skipToContent')}
       </a>
       <TopBar role={role} />
+      {/* The banners stack in the page's flow, most important first: the year in view (Prompt 34) right under the
+          top bar, then the school's state and notices, then the push and install asks (Prompt 38). The update card
+          (UpdatePrompt) floats at the bottom, so it never covers them. */}
+      <YearBanner />
       <SuspendedBanner />
       <TestModeBanner />
       {/* Prompt 33: incidents and planned maintenance for this school, from the platform owner. */}

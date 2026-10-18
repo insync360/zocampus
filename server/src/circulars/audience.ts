@@ -96,7 +96,7 @@ async function checkAudience(scope: SchoolScope, audience: CircularAudience): Pr
       const { rows } = await scope.tx.execute<{ n: number }>(sql`
         SELECT count(*)::int AS n FROM sections sec
           JOIN classes cl ON cl.school_id = sec.school_id AND cl.id = sec.class_id
-          JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+          JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
          WHERE cl.name = ${audience.className} AND sec.name = ${audience.sectionName}`)
       if (!rows[0]?.n) throw new AppError('not_found', 'That section is not set up this year.')
       return `${audience.className}-${audience.sectionName}`
@@ -128,7 +128,7 @@ async function parentsOf(scope: SchoolScope, audience: CircularAudience): Promis
            min(s.first_name || coalesce(' ' || s.last_name, '')) AS first_child,
            min(cl.name || '-' || sec.name) AS first_section
       FROM enrolments e
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
       JOIN sections sec ON sec.school_id = e.school_id AND sec.id = e.section_id
       JOIN classes cl ON cl.school_id = sec.school_id AND cl.id = sec.class_id
       JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id AND s.status = 'active'

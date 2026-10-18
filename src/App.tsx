@@ -80,6 +80,7 @@ import AdminReports from '@/pages/admin/reports/AdminReports'
 import ReportViewer from '@/pages/admin/reports/ReportViewer'
 import AdminSettings from '@/pages/admin/settings/AdminSettings'
 import SetupWizard from '@/pages/admin/settings/setup/SetupWizard'
+import AdminRollover from '@/pages/admin/rollover/AdminRollover'
 // #endregion track-ops imports
 import AppShell from '@/components/shell/AppShell'
 import { portalPaths, type Portal } from '@/components/shell/nav'
@@ -135,6 +136,8 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     // #region track-staff extra routes
     { path: 'students/:id', element: <TeacherStudents /> },
     // #endregion track-staff extra routes
+    // Prompt 34: the principal reads the year rollover (read-only) from People; her menu has no /admin routes.
+    { path: 'rollover', element: <AdminRollover /> },
   ],
   admin: [
     // #region track-console extra routes
@@ -148,6 +151,8 @@ const EXTRA_ROUTES: Partial<Record<Portal, { path: string; element: ReactElement
     // #region track-ops extra routes
     { path: 'reports/:id', element: <ReportViewer /> },
     // #endregion track-ops extra routes
+    // Prompt 34: the year rollover wizard, reached from Settings → Data.
+    { path: 'rollover', element: <AdminRollover /> },
     // Prompt 33: Help & support.
     { path: 'help', element: <HelpPage /> },
   ],

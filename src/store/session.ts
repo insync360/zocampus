@@ -159,6 +159,13 @@ interface SessionState {
   /** Each user's chosen language, so switching roles restores it. */
   languageByUser: Record<string, UiLanguage>
   academicYear: string
+  /**
+   * Server sessions (Prompt 34): the academic year the person is looking at when it isn't the school's current one
+   * ("2026-27"), or null for the current year. Every API call then carries X-Academic-Year (src/data/years). Reset to
+   * null when the person, role or school changes; a stored label the school doesn't have falls back to null once the
+   * school's years have loaded.
+   */
+  viewYear: string | null
   signInAs: (role: AppRole) => RoleProfile
   /** Takes the signed-in person from GET /api/v1/me. */
   applyServerSession: (me: MeResponse) => void
@@ -169,6 +176,8 @@ interface SessionState {
   /** Sets the language for the signed-in user (user menu, Settings → Templates & languages, Ask AI). */
   setLanguage: (language: UiLanguage) => void
   setAcademicYear: (year: string) => void
+  /** Use selectYear() in src/data/years/select.ts, which also reloads every screen's data for that year. */
+  setViewYear: (year: string | null) => void
 }
 
 /** Who is using the app, plus shell preferences. Persisted in localStorage so a reload keeps them. */
@@ -190,6 +199,7 @@ export const useSession = create<SessionState>()(
       language: 'en',
       languageByUser: {},
       academicYear: '2026-27',
+      viewYear: null,
       signInAs: (role) => {
         const profile = ROLE_PROFILES[role]
         const firstChild = role === 'parent' ? (students.find((s) => s.guardianIds.includes(profile.user.id))?.id ?? null) : null
@@ -200,6 +210,7 @@ export const useSession = create<SessionState>()(
           serverRoles: [],
           school: null,
           permissions: null,
+          viewYear: null,
           support: null,
           currentRole: role,
           currentUser: profile.user,
@@ -211,6 +222,8 @@ export const useSession = create<SessionState>()(
       applyServerSession: (me) => {
         const { user, firstChild } = userFromMe(me)
         const sameUser = get().currentUser?.id === user.id && get().source === 'server'
+        // The year being looked at belongs to one person in one role at one school.
+        const sameSession = sameUser && get().serverRole === me.activeRole && get().school?.subdomain === me.school.subdomain
         const language = get().languageByUser[user.id] ?? defaultLanguageFor(user)
         set({
           source: 'server',
@@ -219,6 +232,7 @@ export const useSession = create<SessionState>()(
           school: me.school,
           permissions: me.permissions ?? null,
           serverSkewMs: clockSkewFrom(me.now),
+          viewYear: sameSession ? get().viewYear : null,
           support: me.support ?? null,
           currentRole: APP_ROLE_OF[me.activeRole],
           currentUser: user,
@@ -228,20 +242,21 @@ export const useSession = create<SessionState>()(
         })
       },
       signOut: () =>
-        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, support: null, currentRole: null, currentUser: null, selectedChildId: null }),
+        set({ source: null, serverRole: null, serverRoles: [], school: null, permissions: null, support: null, currentRole: null, currentUser: null, selectedChildId: null, viewYear: null }),
       selectChild: (studentId) => set({ selectedChildId: studentId }),
       setModuleActive: (module, active) => set((s) => ({ activeModules: { ...s.activeModules, [module]: active } })),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setLanguage: (language) =>
         set((s) => ({ language, languageByUser: s.currentUser ? { ...s.languageByUser, [s.currentUser.id]: language } : s.languageByUser })),
       setAcademicYear: (academicYear) => set({ academicYear }),
+      setViewYear: (viewYear) => set({ viewYear }),
     }),
     {
       name: 'school-os-session',
       storage: createJSONStorage(() => localStorage),
       // `support` is persisted with the rest so a reload inside a support view keeps its banner from the first paint;
       // /api/v1/me replaces it on every load, and a view that ended signs this session out (serverSession.ts).
-      partialize: ({ source, serverRole, serverRoles, school, permissions, support, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear }) => ({
+      partialize: ({ source, serverRole, serverRoles, school, permissions, support, currentRole, currentUser, selectedChildId, activeModules, sidebarCollapsed, language, languageByUser, academicYear, viewYear }) => ({
         source,
         serverRole,
         serverRoles,
@@ -256,6 +271,7 @@ export const useSession = create<SessionState>()(
         language,
         languageByUser,
         academicYear,
+        viewYear,
       }),
     },
   ),

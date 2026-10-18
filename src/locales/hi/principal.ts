@@ -175,6 +175,7 @@ const hi: Translation<typeof en> = {
 
   // People
   'people.title': 'लोग',
+  'people.rollover': 'वर्ष परिवर्तन (रोलओवर)',
   'people.subtitle': 'पूरे स्कूल में {students} छात्र और {teachers} शिक्षक · सूचियों में School OS वाली कक्षाएँ हैं',
   'people.subtitleSchool': 'पूरे स्कूल में {students} छात्र और {teachers} शिक्षक',
   'people.subtitlePlain': 'पूरे स्कूल के छात्र और स्टाफ़',
