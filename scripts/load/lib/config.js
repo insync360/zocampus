@@ -5,7 +5,8 @@
 //   MANIFEST           the file `npm run load:seed -- seed --manifest <file>` wrote (required). Session tokens:
 //                      never commit it.
 //   LOAD_TARGET        local (default) or staging. There is no production target.
-//   BASE_URLS          local only: the API instances, comma-separated (default http://127.0.0.1:3037). People are
+//   BASE_URLS          local only: the API instances, comma-separated (default http://127.0.0.1:3037; run-local.sh
+//                      passes its containers, http://school-os-load-api-N:3000). People are
 //                      spread over them in turn, as the load balancer spreads them over the app servers.
 //   BASE_DOMAIN        local only: the SCHOOL_BASE_DOMAIN the API was started with (default load.test); each
 //                      request names its school as CloudFront does, X-Forwarded-Host: <school>.<BASE_DOMAIN>.
@@ -35,7 +36,10 @@ function resolveTarget() {
   if (TARGET === 'local') {
     const urls = (__ENV.BASE_URLS || 'http://127.0.0.1:3037').split(',').map((u) => u.trim().replace(/\/$/, ''))
     for (const url of urls) {
-      if (!LOCAL_HOSTS.includes(hostOf(url).host)) {
+      const { host } = hostOf(url)
+      // run-local.sh runs k6 and the API containers on the local database's Docker network, named like this.
+      const localContainer = __ENV.LOAD_DOCKER_NETWORK === '1' && /^school-os-load-api-[1-4]$/.test(host)
+      if (!LOCAL_HOSTS.includes(host) && !localContainer) {
         throw new Error(`Refusing: LOAD_TARGET=local only reaches this machine, not ${url}`)
       }
     }

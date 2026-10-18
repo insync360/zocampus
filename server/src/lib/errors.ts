@@ -120,9 +120,10 @@ const PG_CLIENT_UNAVAILABLE = new Set([
 ])
 // The socket never opened, or closed under us.
 const NETWORK_UNAVAILABLE = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE'])
-// Postgres saying it can't take us now: too_many_connections, admin_shutdown, crash_shutdown, cannot_connect_now.
+// Postgres saying it can't take us now: out_of_memory (also "out of shared memory": the lock table was full, seen
+// during the Prompt 37 load test), too_many_connections, admin_shutdown, crash_shutdown, cannot_connect_now.
 // (Not 57014: a statement that hit its timeout is a slow query to fix, and stays a 500.)
-const SQLSTATE_UNAVAILABLE = new Set(['53300', '57P01', '57P02', '57P03'])
+const SQLSTATE_UNAVAILABLE = new Set(['53200', '53300', '57P01', '57P02', '57P03'])
 
 /**
  * True when `error`, or an error in its `cause` chain (drizzle wraps the driver's), says the database could not be

@@ -83,8 +83,9 @@ describe('toErrorResponse: database unavailable', () => {
     for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE']) {
       expect(toErrorResponse(Object.assign(new Error('connect failed'), { code }))).toEqual(unavailable)
     }
-    // too_many_connections, admin_shutdown, crash_shutdown, cannot_connect_now, and the 08 connection class.
-    for (const code of ['53300', '57P01', '57P02', '57P03', '08006', '08001', '08P01']) {
+    // out of (shared) memory, too_many_connections, admin_shutdown, crash_shutdown, cannot_connect_now, and the 08
+    // connection class.
+    for (const code of ['53200', '53300', '57P01', '57P02', '57P03', '08006', '08001', '08P01']) {
       expect(toErrorResponse(Object.assign(new Error('pg'), { code }))).toEqual(unavailable)
     }
   })
