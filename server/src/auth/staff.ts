@@ -33,6 +33,9 @@ import {
   setPendingTotp,
 } from './users'
 
+/** A user id no account has: the lookups for a sign-in name nobody has still run, and find nothing. */
+const NO_USER = '00000000-0000-0000-0000-000000000000'
+
 const invalidCredentials = () =>
   new AppError('invalid_credentials', 'That sign-in name or password is wrong. Check them and try again.')
 
@@ -59,26 +62,37 @@ export async function signInWithPassword(
   const id = normalizeIdentifier(input.identifier)
   const subject = auth.secrets.subject(`login:${id?.value ?? input.identifier.trim().toLowerCase()}`)
   const user = id ? await findUserBy(db, id.kind === 'email' ? { email: id.value } : { phone: id.value }) : undefined
-  // Reserved before the check (parallel guesses can't outrun the lockout): per sign-in name and, once the person is
-  // known, per account, so the email and the phone don't each get their own 5 tries.
-  const account = user ? auth.secrets.subject(`account:${user.id}`) : null
-  const locks =
-    (await reserveAttempt(db, subject, clock.now())).locks ||
-    (account ? (await reserveAttempt(db, account, clock.now())).locks : false)
-  const credentials = user ? await credentialsOf(db, user.id) : undefined
+  // Reserved before the check (parallel guesses can't outrun the lockout): per sign-in name, and per account, so the
+  // email and the phone don't each get their own 5 tries. A name nobody has gets an "account" of its own, so both
+  // cases make the same reservations and the same queries (Prompt 36: no timing difference to tell them apart).
+  const account = auth.secrets.subject(user ? `account:${user.id}` : `account:none:${id?.value ?? input.identifier}`)
+  const { locks: nameLocks } = await reserveAttempt(db, subject, clock.now())
+  // The sign-in name's own lock answers "locked" (it is the same for a name nobody has). The ACCOUNT's lock, reached
+  // through another of its names, is answered like a wrong password: "locked" there would tell whoever locked the
+  // email that this phone is the same person's.
+  let accountLocked = false
+  let locks = nameLocks
+  try {
+    locks = (await reserveAttempt(db, account, clock.now())).locks || locks
+  } catch (error) {
+    if (!(error instanceof AppError && error.code === 'account_locked')) throw error
+    accountLocked = true
+  }
+  const credentials = await credentialsOf(db, user?.id ?? NO_USER)
   // Always one scrypt: against the stored hash, or a dummy for an unknown person (same time either way).
   const check = await auth.hasher.verify(credentials?.passwordHash ?? null, input.password)
   // Membership is read whatever the password result, so a member's wrong password is logged as one (below).
-  const held = user ? await withSchool(db, school.id, (scope) => rolesIn(scope, user.id)) : []
+  const held = await withSchool(db, school.id, (scope) => rolesIn(scope, user?.id ?? NO_USER))
   const roles = rolesAllowedFor(
     'password',
     held.map((r) => r.role),
   )
-  if (!user || !check.ok || !roles.length || user.disabledAt) {
+  if (!user || !check.ok || !roles.length || user.disabledAt || accountLocked) {
     const locked = locks
     // An account with no role here is "unknown" to this school's log: saying "wrong password" would tell the school
     // that an account exists for that email or phone elsewhere. A member's wrong password is "wrong_password".
-    const reason = !user || !roles.length ? 'unknown' : !check.ok ? 'wrong_password' : 'disabled'
+    const reason =
+      !user || !roles.length ? 'unknown' : accountLocked ? 'locked' : !check.ok ? 'wrong_password' : 'disabled'
     await auditAuth(c, {
       action: 'auth.sign_in_failed',
       schoolId: school.id,

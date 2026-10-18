@@ -241,6 +241,22 @@ describe('enrolling through the link', () => {
     token = run.token!
   })
 
+  it('every enrolment step needs the CSRF token, like sign-in (login CSRF; Prompt 36), and leaves the link unused', async () => {
+    const browser = new Browser(h.app)
+    await browser.get('/api/platform/me')
+    for (const [path, body] of [
+      ['/api/platform/enrol/preview', { token }],
+      ['/api/platform/enrol/password', { token, password: PASSWORD }],
+      ['/api/platform/enrol/totp/setup', {}],
+      ['/api/platform/enrol/totp/confirm', { code: '123456' }],
+    ] as const) {
+      const r = await browser.post(path, body, { csrf: false })
+      expect(r.status, path).toBe(403)
+      expect(r.body, path).toMatchObject({ error: { code: 'csrf_failed' } })
+    }
+    expect((await userRow())!.password_hash).toBeNull()
+  })
+
   it('refuses a short password, and leaves the link unused', async () => {
     const { set } = await usePassword(token, 'short')
     expect(set.status).toBe(400)
