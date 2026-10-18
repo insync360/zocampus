@@ -187,6 +187,10 @@ const BODY_ID_TABLES: Record<string, string> = {
 
 const NIL = '00000000-0000-7000-8000-000000000000'
 
+/** Class 1's counts when last raised (the ratchet). */
+const PROVEN_AT_LEAST = 129
+const AT_VALIDATION_AT_MOST = 11
+
 /** A value that satisfies `schema`, with ids taken by `pick` from the table their field name names. */
 async function sampleOf(
   schema: JsonSchema,
@@ -215,8 +219,9 @@ async function sampleOf(
     case 'array': {
       const count = Math.max(1, schema.minItems ?? 1)
       const item = schema.items ?? {}
+      // studentIds → studentId (each item is one of them).
       const single = field.endsWith('s') ? field.slice(0, -1) : field
-      return Promise.all(Array.from({ length: count }, () => sampleOf(item, single + 'Id', pick)))
+      return Promise.all(Array.from({ length: count }, () => sampleOf(item, single, pick)))
     }
     case 'integer':
     case 'number':
@@ -424,6 +429,8 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
     const crashes: string[] = []
     const unproven: string[] = []
     const atValidation: string[] = []
+    /** Refused with some other 4xx (a state, a module switched off, a business rule): no proof of the record check. */
+    const otherRefusals: Record<string, string[]> = {}
     let proven = 0
     for (const route of routes) {
       const bIds = await idsFor(route, (table, where) => firstId(h.b.id, table, where))
@@ -432,7 +439,8 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
         continue
       }
       const url = urlFor(route, bIds, await queryFor(route, h.b.id))
-      let outcome: 'proven' | 'validation' | 'role' = 'role'
+      let outcome: 'proven' | 'validation' | 'role' | 'other' = 'role'
+      let other = ''
       const who = [...CALLERS, 'parent']
       for (const [index, browser] of [...callers, parent].entries()) {
         const res = await send(browser, route, url, (table) => firstId(h.b.id, table))
@@ -443,25 +451,33 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
         const code = (res.body.error as { code?: string } | undefined)?.code
         // A 403 "forbidden" can be the role's (try someone else); anything else came after the gate let them in.
         if (res.status === 403 && code === 'forbidden') continue
-        outcome = code === 'validation_failed' ? 'validation' : 'proven'
+        // Only "no such record" proves the record check (row-level security makes B's rows not exist for A).
+        if (res.status === 404) outcome = 'proven'
+        else if (code === 'validation_failed') outcome = 'validation'
+        else {
+          outcome = 'other'
+          other = `${res.status} ${code}`
+        }
         break
       }
       if (outcome === 'proven') proven += 1
       else if (outcome === 'validation') atValidation.push(`${route.method} ${route.path}`)
+      else if (outcome === 'other') (otherRefusals[other] ??= []).push(`${route.method} ${route.path}`)
       else unproven.push(`${route.method} ${route.path}: every caller refused by role`)
     }
     console.info(
       `IDOR class 1: ${proven} routes refused on the record, ${atValidation.length} writes stopped at body ` +
         `validation (a generated body can't satisfy them):\n${atValidation.join('\n')}\n` +
-        `${unproven.length} refused by role or with no row:\n${unproven.join('\n')}`,
+        `${unproven.length} refused by role or with no row:\n${unproven.join('\n')}\n` +
+        `refused for other reasons: ${JSON.stringify(otherRefusals, null, 1)}`,
     )
     expect(leaks).toEqual([])
     expect(crashes).toEqual([])
     // A GET never stops at validation (their required queries are in QUERIES), so each is refused on the record.
     expect(atValidation.filter((r) => r.startsWith('GET '))).toEqual([])
-    expect(proven).toBeGreaterThan(110)
-    // Most writes get past validation with a generated body and are refused on the record itself.
-    expect(atValidation.length).toBeLessThan(25)
+    // A ratchet: these only ever go up (a fall means a route stopped proving its record check). Raise them when they do.
+    expect(proven).toBeGreaterThanOrEqual(PROVEN_AT_LEAST)
+    expect(atValidation.length).toBeLessThanOrEqual(AT_VALIDATION_AT_MOST)
     expect(await fingerprint(h.b.id)).toEqual(before)
   })
 
@@ -512,14 +528,23 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
         notApplicable += 1
         continue
       }
-      if (route.method === 'GET') {
-        // Only routes this person can use at all are proof: their own record must answer.
-        const ownIds = await idsFor(route, (table) => owner.own(table))
-        const own = ownIds ? await send(browser, route, urlFor(route, ownIds, query)) : undefined
-        if (!own || own.status >= 300) {
-          notApplicable += 1
-          continue
-        }
+      // Only routes this person can use at all are proof. A GET must answer for their own record; a write, sent for
+      // their own record, must get past the role (any answer but 403 "forbidden": it may still fail on its body).
+      const ownIds = await idsFor(route, (table) => owner.own(table))
+      const own = ownIds
+        ? await send(
+            browser,
+            route,
+            urlFor(route, ownIds, query),
+            async (table) => (await owner.own(table)) ?? firstId(p.h.a.id, table),
+          )
+        : undefined
+      const ownCode = (own?.body.error as { code?: string } | undefined)?.code
+      const usable =
+        route.method === 'GET' ? own !== undefined && own.status < 300 : own !== undefined && ownCode !== 'forbidden'
+      if (!usable) {
+        notApplicable += 1
+        continue
       }
       const res = await send(
         browser,
@@ -588,7 +613,7 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
     console.info(`IDOR class 2: ${result.proven} refusals proven, ${result.notApplicable} not applicable`)
     expect(result.leaks).toEqual([])
     expect(result.crashes).toEqual([])
-    expect(result.proven).toBeGreaterThan(5)
+    expect(result.proven).toBeGreaterThanOrEqual(12) // the ratchet: raise it when it goes up
   })
 
   it('class 3, cross-section: a teacher never reaches another section’s records', async () => {
@@ -609,7 +634,7 @@ describe('the IDOR matrix', { timeout: 600_000 }, () => {
     console.info(`IDOR class 3: ${result.proven} refusals proven, ${result.notApplicable} not applicable`)
     expect(result.leaks).toEqual([])
     expect(result.crashes).toEqual([])
-    expect(result.proven).toBeGreaterThan(5)
+    expect(result.proven).toBeGreaterThanOrEqual(8) // the ratchet: raise it when it goes up
   })
 
   it('keys are fresh per request (the matrix never replays a stored answer)', () => {

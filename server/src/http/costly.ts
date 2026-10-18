@@ -17,7 +17,7 @@ const ESTIMATES: LimitRule = { name: 'costly-estimates', limit: 60, windowSecond
 const REPORTS: LimitRule = { name: 'costly-reports', limit: 120, windowSeconds: 60, by: 'user' }
 const SEARCH: LimitRule = { name: 'costly-search', limit: 240, windowSeconds: 60, by: 'user' }
 const IMPORTS: LimitRule = { name: 'costly-imports', limit: 300, windowSeconds: 3600, by: 'user' }
-const UPLOADS: LimitRule = { name: 'costly-uploads', limit: 300, windowSeconds: 3600, by: 'user' }
+const UPLOADS: LimitRule = { name: 'costly-uploads', limit: 600, windowSeconds: 3600, by: 'user' }
 
 const IMPORT_KINDS = ['students', 'staff', 'opening_balances', 'marks']
 
@@ -50,6 +50,17 @@ export const COSTLY_ROUTES: readonly { method: string; path: string; rule: Limit
     rule: REPORTS,
   })),
   { method: 'GET', path: '/api/v1/privacy/retention/preview', rule: REPORTS },
+  // Second review: more whole-section or whole-school work.
+  { method: 'GET', path: '/api/v1/exams/:id/report-cards', rule: REPORTS },
+  { method: 'POST', path: '/api/v1/exams/:id/report-cards/reissue', rule: REPORTS },
+  { method: 'POST', path: '/api/v1/fees/accounts/generate', rule: REPORTS },
+  { method: 'POST', path: '/api/v1/fees/late-fees/run', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/attendance/overview', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/payroll/statutory', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/payroll/statutory/tds', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/payroll/statutory/form16', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/fees/online/reconciliation', rule: REPORTS },
+  { method: 'GET', path: '/api/v1/privacy/consents', rule: SEARCH },
   { method: 'GET', path: '/api/v1/students', rule: SEARCH },
   { method: 'GET', path: '/api/v1/staff', rule: SEARCH },
   ...IMPORT_KINDS.flatMap((kind) => [

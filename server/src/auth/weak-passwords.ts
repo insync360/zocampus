@@ -28,10 +28,28 @@ const RUNS = [
   '1q2w3e4r5t6y7u8i9o0p', 'q1w2e3r4t5y6u7i8o9p0', '1qaz2wsx3edc4rfv', 'zaq12wsxcde3',
 ]
 
-/** Lowercase words of four letters or more in the person's or the school's own names, emails and addresses. */
+/** Words in schools' names and email addresses that say nothing about one school or one person. */
+// prettier-ignore
+const GENERIC_CONTEXT = new Set([
+  'school', 'schools', 'public', 'high', 'higher', 'model', 'central', 'english', 'medium', 'convent', 'academy',
+  'international', 'senior', 'secondary', 'primary', 'vidyalaya', 'vidyalayam', 'vidya', 'mandir', 'college',
+  'institute', 'trust', 'education', 'educational', 'info', 'mail', 'gmail', 'yahoo', 'outlook', 'hotmail',
+  'rediffmail', 'office', 'admin', 'main', 'road', 'nagar', 'city', 'school', 'staging', 'zocampus',
+])
+
+/** The person's or the school's own words (four letters or more, generic ones left out). */
 function contextWords(context: readonly (string | null | undefined)[]): string[] {
-  return context.flatMap((value) => (value ?? '').toLowerCase().split(/[^a-z]+/)).filter((word) => word.length >= 4)
+  return [
+    ...new Set(
+      context
+        .flatMap((value) => (value ?? '').toLowerCase().split(/[^a-z]+/))
+        .filter((word) => word.length >= 4 && !GENERIC_CONTEXT.has(word)),
+    ),
+  ]
 }
+
+/** The reason given for a password built on the person's or the school's own names (its own error code). */
+export const CONTEXT_REASON = 'Don’t build your password on your own or your school’s name.'
 
 /**
  * Why a new password is refused, or null when it is fine. `context` holds what an attacker knows about the account
@@ -48,19 +66,38 @@ export function weakPasswordReason(
   const core = lower.replace(/^[^a-z]+|[^a-z]+$/g, '')
   const leet = core.replace(/@/g, 'a').replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/\$/g, 's')
   const common = (word: string) => COMMON_WORDS.has(word) || [2, 3].some((n) => repeats(word, n))
-  // Its letters alone too: "Welcome@Welcome1" is "welcomewelcome", "pass-word 99" is "password".
+  // Its letters alone too ("Welcome@Welcome1" is "welcomewelcome", "pass-word 99" is "password"), when they are most
+  // of it: a random "7R#o9!o2$T" spells "rot" by chance, which says nothing.
   const letters = lower.replace(/[^a-z]/g, '')
-  if (common(core) || common(leet) || common(letters)) return 'That password is too common. Choose another.'
+  const lettersMatter = letters.length * 2 >= [...password].length
+  if (common(core) || common(leet) || (lettersMatter && common(letters))) {
+    return 'That password is too common. Choose another.'
+  }
   const plain = lower.replace(/[^a-z0-9]/g, '')
   // A run, with or without one extra character at either end ("123456789a", "12345678910").
   const trims = [plain, plain.slice(1), plain.slice(0, -1)]
   if (plain.length >= 6 && trims.some((t) => t.length >= 6 && RUNS.some((run) => run.includes(t)))) {
     return 'That password is too easy to guess.'
   }
-  if (/^\d+$/.test(plain) && RUNS.some((run) => run.includes(plain.slice(0, 8))))
+  // A password of digits only, starting with a run ("12345678910"). Only when digits are all there is: "मेरापासवर्ड12"
+  // keeps no Latin letters, and its "12" says nothing.
+  if (/^\d{6,}$/.test(password) && RUNS.some((run) => run.includes(plain.slice(0, 8)))) {
     return 'That password is too easy to guess.'
-  if (contextWords(context).some((word) => letters.includes(word) || leet.includes(word))) {
-    return 'Don’t build your password on your own or your school’s name.'
+  }
+  // Built on the person's or the school's own words: what is left of its letters once those words are taken out is
+  // too little to guess ("Priya@12345", "SunriseVidya2026"). A word inside another word doesn't count ("gravity" holds
+  // "ravi", but plenty is left).
+  const words = contextWords(context)
+  if (words.length) {
+    const longestFirst = [...words].sort((a, b) => b.length - a.length)
+    const leftOver = (text: string) => longestFirst.reduce((rest, word) => rest.split(word).join(''), text)
+    // As typed, and with the usual swaps undone ("Pr1ya" is "priya").
+    const unleet = lower.replace(/@/g, 'a').replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/\$/g, 's')
+    for (const text of [letters, unleet.replace(/[^a-z]/g, '')]) {
+      if (text.length >= 4 && text.length - leftOver(text).length >= 4 && leftOver(text).length < 4) {
+        return CONTEXT_REASON
+      }
+    }
   }
   return null
 }

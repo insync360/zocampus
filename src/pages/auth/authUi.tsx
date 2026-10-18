@@ -91,8 +91,11 @@ const KNOWN = new Set([
   'school_unavailable',
 ])
 
-function passwordProblem(details: unknown): boolean {
-  return Array.isArray(details) && details.some((d) => (d as { path?: unknown } | null)?.path === 'password')
+/** The code of the server's refusal of the password field, if that is what it refused. */
+function passwordProblem(details: unknown): string | undefined {
+  if (!Array.isArray(details)) return undefined
+  const found = details.find((d) => (d as { path?: unknown } | null)?.path === 'password') as { code?: unknown } | undefined
+  return found ? String(found.code ?? 'weak_password') : undefined
 }
 
 /** A sign-in failure in the person's language. Server wording is never shown raw. */
@@ -102,7 +105,9 @@ export function authErrorText(t: TFunction<'auth'>, error: unknown): string {
     if (error.code === 'network_error' || error.code === 'timeout') return t('error.network')
     if (error.code === 'school_required') return t('staff.needSchool')
     // A new password the server refused as too easy to guess (Prompt 36).
-    if (error.code === 'validation_failed' && passwordProblem(error.details)) return t('error.weakPassword')
+    if (error.code === 'validation_failed' && passwordProblem(error.details)) {
+      return passwordProblem(error.details) === 'context_password' ? t('error.contextPassword') : t('error.weakPassword')
+    }
   }
   return t('error.generic')
 }

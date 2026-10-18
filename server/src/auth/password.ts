@@ -11,7 +11,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { AppError } from '../lib/errors'
 import { z } from 'zod'
-import { weakPasswordReason } from './weak-passwords'
+import { CONTEXT_REASON, weakPasswordReason } from './weak-passwords'
 
 export interface ScryptParams {
   /** log2 of N */
@@ -42,7 +42,10 @@ export function assertNewPassword(password: string, context: readonly (string | 
         : weakPasswordReason(password, context)
   if (problem) {
     throw new AppError('validation_failed', 'Some fields are missing or invalid.', {
-      details: [{ path: 'password', message: problem, code: 'weak_password' }],
+      // Its own code when it is about the person's or the school's name, so the screen can say so.
+      details: [
+        { path: 'password', message: problem, code: problem === CONTEXT_REASON ? 'context_password' : 'weak_password' },
+      ],
     })
   }
 }
