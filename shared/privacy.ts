@@ -357,10 +357,22 @@ export const ERASURE_KEPT = [
     why: 'Published results are frozen (PRD ACA-3, ACA-4).',
   },
   {
+    key: 'certificates',
+    label: 'Certificates and the student’s history at the school',
+    what: 'Transfer certificates issued, and the record of admission, section changes, withdrawal, promotion and leaving',
+    why: 'A transfer certificate is an issued document from the school’s gapless series, and the student’s history is append-only (PRD CORE-5).',
+  },
+  {
+    key: 'archived',
+    label: 'Records of a closed school year',
+    what: 'Attendance, report-card remarks and class records of a year the school has closed with its year rollover',
+    why: 'A closed (archived) year is read-only (PRD CORE-6).',
+  },
+  {
     key: 'identity',
     label: 'Name and admission record',
     what: 'The student’s name, admission number, date of birth, gender and class history',
-    why: 'The fee and exam records above refer to them: without them those records could not be read.',
+    why: 'The fee, exam, certificate and closed-year records above refer to them: without them those records could not be read.',
   },
   {
     key: 'audit',
@@ -387,6 +399,8 @@ export interface ErasurePlan {
   kept: { key: ErasureKeptKey | 'guardian'; label: string; what: string; why: string; count: number }[]
   /** Guardians linked only to this student: deleted, or kept with the reason. */
   guardians: { id: string; name: string; action: 'delete' | 'anonymise' | 'keep'; why: string }[]
+  /** GET …/erasure only: the person asking reviewed it, so may not run it (two people). */
+  reviewedByYou?: boolean
 }
 
 export interface ErasureProgress {

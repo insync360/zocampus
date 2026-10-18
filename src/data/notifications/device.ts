@@ -9,11 +9,25 @@
 import { create } from 'zustand'
 import { notificationsApi, type NotificationsApi } from './api'
 
-/** Set by a successful sign-in, cleared once the shell has offered (or synced) notifications. */
-export const usePushPrompt = create<{ pending: boolean; markSignedIn(): void; clear(): void }>()((set) => ({
+/**
+ * `pending`: set by a successful sign-in, cleared once the shell has offered (or synced) notifications.
+ * `signedInThisLoad` (Prompt 38) stays set for the page's life: the install banner may appear right after a sign-in.
+ * `offerOpen`: the "Get alerts on this device" offer is on screen, so the install banner waits its turn.
+ */
+export const usePushPrompt = create<{
+  pending: boolean
+  signedInThisLoad: boolean
+  offerOpen: boolean
+  markSignedIn(): void
+  clear(): void
+  setOfferOpen(open: boolean): void
+}>()((set) => ({
   pending: false,
-  markSignedIn: () => set({ pending: true }),
+  signedInThisLoad: false,
+  offerOpen: false,
+  markSignedIn: () => set({ pending: true, signedInThisLoad: true }),
   clear: () => set({ pending: false }),
+  setOfferOpen: (offerOpen) => set({ offerOpen }),
 }))
 
 /** The browser can do web push (on iOS only once the app is installed to the home screen). */

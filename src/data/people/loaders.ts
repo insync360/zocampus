@@ -20,6 +20,8 @@ export const peopleKeys = {
   sections: ['people', 'sections'] as const,
   roster: ['people', 'students', 'roster'] as const,
   children: ['people', 'students', 'children'] as const,
+  /** Prompt 34: students who have left (withdrawn, graduated). Under `students`, so a people write refreshes it. */
+  former: ['people', 'students', 'former'] as const,
   staffList: ['people', 'staff'] as const,
   student: (apiId: string) => ['people', 'student', apiId] as const,
   staff: (apiId: string) => ['people', 'staff', apiId] as const,
@@ -79,6 +81,36 @@ export async function loadChildren(api: PeopleApi = peopleApi): Promise<number> 
   const list = await api.allStudents()
   cache().ingestStudents(studentBundle(list, bridge()), { children: true })
   return list.length
+}
+
+/** Prompt 34: one row of the "Former students" list. */
+export interface FormerStudent {
+  /** The app's id (the profile's address). */
+  id: string
+  name: string
+  admissionNo: string
+  status: 'withdrawn' | 'graduated'
+}
+
+/**
+ * Students who have left: withdrawn, or graduated at a year rollover (Prompt 34). They aren't in the school's list
+ * of students, so they are put in the cache beside it (found by id, never listed), which is how the profile of someone
+ * who left still opens (their history, the transfer certificate, a reinstatement).
+ */
+export async function loadFormerStudents(api: PeopleApi = peopleApi): Promise<FormerStudent[]> {
+  const cache = loadCache()
+  const [withdrawn, graduated] = await Promise.all([api.allStudents({ status: 'withdrawn' }), api.allStudents({ status: 'graduated' })])
+  const list = [...withdrawn, ...graduated]
+  const bundle = studentBundle(list, bridge())
+  cache().ingestStudents(bundle)
+  return list
+    .map((s, i) => ({
+      id: bundle.students[i]!.id,
+      name: [s.firstName, s.lastName ?? ''].join(' ').trim(),
+      admissionNo: s.admissionNo,
+      status: s.status === 'graduated' ? ('graduated' as const) : ('withdrawn' as const),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.admissionNo.localeCompare(b.admissionNo))
 }
 
 /** Everyone on the staff. */
@@ -156,10 +188,22 @@ export function useStudentsListLoader(): Loader {
 export function useStudentProfileLoader(appId: string): Loader {
   const source = useDataSource()
   const list = useApiQuery(peopleKeys.students, () => loadStudents())
-  const resolved = list.isSuccess ? apiIdOf(appId) : undefined
+  const listed = list.isSuccess ? apiIdOf(appId) : undefined
+  // Prompt 34: an id the list doesn't know may be a student who has left (the demo's bridged ids after a reload).
+  const lookFurther = list.isSuccess && !listed
+  const former = useApiQuery(peopleKeys.former, () => loadFormerStudents(), lookFurther)
+  const resolved = listed ?? (lookFurther && former.isSuccess ? apiIdOf(appId) : undefined)
   const file = useApiQuery(peopleKeys.student(resolved ?? appId), () => loadStudentFile(appId), Boolean(resolved))
   if (source !== 'api') return READY
-  return combineLoaders(fromQuery(list), resolved ? fromQuery(file) : READY)
+  return combineLoaders(fromQuery(list), lookFurther ? fromQuery(former) : READY, resolved ? fromQuery(file) : READY)
+}
+
+/** Prompt 34: the students list's "Former students" panel (asked for when it opens). */
+export function useFormerStudents(enabled: boolean): { data: FormerStudent[] | undefined; loading: boolean; failed: boolean; retry: () => void } {
+  const source = useDataSource()
+  const query = useApiQuery(peopleKeys.former, () => loadFormerStudents(), enabled)
+  if (source !== 'api') return { data: undefined, loading: false, failed: false, retry: () => undefined }
+  return { data: query.data, loading: enabled && query.isPending, failed: query.isError && query.data === undefined, retry: () => void query.refetch() }
 }
 
 /** /staff/students: the teacher's sections and students; with an id, that student's file too. */
@@ -195,4 +239,15 @@ export function useStaffProfileLoader(appId: string): Loader {
   const file = useApiQuery(peopleKeys.staff(resolved ?? appId), () => loadStaffFile(appId), Boolean(resolved))
   if (source !== 'api') return READY
   return combineLoaders(fromQuery(list), resolved ? fromQuery(file) : READY)
+}
+
+/**
+ * Prompt 34: the sections of the year being worked in, for a form that offers them outside the students list (the
+ * profile's "Reinstate student"). Not a gate: the form shows them when they arrive (getScopedSectionIds).
+ */
+export function useSectionsStatus(enabled = true): { loading: boolean; failed: boolean; retry: () => void } {
+  const source = useDataSource()
+  const query = useApiQuery(peopleKeys.sections, () => loadSections(), enabled)
+  if (source !== 'api') return { loading: false, failed: false, retry: () => undefined }
+  return { loading: enabled && query.isPending, failed: query.isError && query.data === undefined, retry: () => void query.refetch() }
 }

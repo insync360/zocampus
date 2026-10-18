@@ -1,22 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { DatabaseBackup, LoaderCircle, ShieldCheck } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, DatabaseBackup, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { formatDateTime } from '@/lib/format'
 import { BACKUPS, NOW_TIME, TODAY_ISO } from '@/mock'
 import { useDataStore } from '@/store'
+import { useDataSource } from '@/data/source'
+import { useCan } from '@/lib/permissions'
 import { StatusPill, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Panel, SectionHeading } from './shared'
 
-/** Backups. Exports, consent and retention moved to Privacy (Prompt 35), where they are real. */
+/** Backups and the year rollover. Exports, consent and retention moved to Privacy (Prompt 35), where they are real. */
 export function DataSection() {
   const logAudit = useDataStore((s) => s.logAudit)
+  const navigate = useNavigate()
+  // Prompt 34: the way in to the year rollover, for a role that may see it (a dev-switcher session always shows the
+  // card: the page behind it explains that the rollover runs on a signed-in school).
+  const fromApi = useDataSource() === 'api'
+  const canSeeRollover = useCan('rollover.view')
   const [backingUp, setBackingUp] = useState(false)
   const [lastBackup, setLastBackup] = useState(BACKUPS.lastAt)
   const timer = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
-
   function backUpNow() {
     setBackingUp(true)
     timer.current = window.setTimeout(() => {
@@ -29,8 +35,20 @@ export function DataSection() {
 
   return (
     <>
-      <SectionHeading title="Data" description="Your school's data belongs to the school. Check backups here; export it and set how long records are kept in Privacy." />
+      <SectionHeading title="Data" description="Your school's data belongs to the school. Export it, check backups and set how long records are kept." />
       <div className="grid grid-cols-2 items-start gap-4">
+        {(!fromApi || canSeeRollover) && (
+          <Panel
+            title="Year rollover"
+            description="Move the school to its next academic year: make the year ready, review every student's promotion and what is carried forward, then commit. The old year is archived and stays readable."
+            className="col-span-2"
+          >
+            <Button variant="outline" onClick={() => navigate('/admin/rollover')}>
+              Open year rollover
+              <ArrowRight />
+            </Button>
+          </Panel>
+        )}
         <Panel title="Backups">
           <div className="flex items-center gap-2">
             <StatusPill variant="good" size="sm">
@@ -48,11 +66,9 @@ export function DataSection() {
         </Panel>
 
         <Panel title="Exports, consent and retention" description="Data exports, parents' consent, privacy requests and how long records are kept are in Privacy.">
-          <Button asChild variant="outline">
-            <Link to="/admin/settings?section=privacy">
-              <ShieldCheck />
-              Open Privacy
-            </Link>
+          <Button variant="outline" onClick={() => navigate('/admin/settings?section=privacy')}>
+            <ShieldCheck />
+            Open Privacy
           </Button>
         </Panel>
       </div>

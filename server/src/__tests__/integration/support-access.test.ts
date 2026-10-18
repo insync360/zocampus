@@ -427,6 +427,14 @@ describe('the support view', { timeout: 180_000 }, () => {
         'POST /api/v1/fees/refunds',
         'POST /api/v1/support/access/grant',
         'POST /api/v1/support/access/revoke',
+        // Prompt 34: the student lifecycle and the year rollover are the school's own to do, never a view's.
+        'POST /api/v1/students/:id/withdraw',
+        'POST /api/v1/students/:id/reinstate',
+        'POST /api/v1/students/:id/certificates',
+        'POST /api/v1/rollover/prepare',
+        'POST /api/v1/rollover/fee-structures/copy',
+        'PUT /api/v1/rollover/decisions',
+        'POST /api/v1/rollover/commit',
       ]),
     )
     const tables = ['students', 'audit_log', 'notifications', 'message_log', 'idempotency_keys', 'sessions']

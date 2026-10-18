@@ -68,7 +68,10 @@ const mergedStudents = memo((c, students) => {
   const siblings = siblingsOf(c)
   const list = c.studentOrder.map((id) => c.students[id]).filter((s): s is StudentCore => Boolean(s))
   const merged = list.map((core) => mergeStudent(core, c, mock, siblings))
-  return { list: merged, byId: new Map(merged.map((s) => [s.id, s] as const)) }
+  const byId = new Map(merged.map((s) => [s.id, s] as const))
+  // Prompt 34: students who have left aren't listed, but are still found by id (the profile, a reinstatement).
+  for (const core of Object.values(c.students)) if (!byId.has(core.id)) byId.set(core.id, mergeStudent(core, c, mock, siblings))
+  return { list: merged, byId }
 })
 
 function mergeStaff(core: StaffCore, c: PeopleCacheState, extraStaff: Staff[]): Staff {

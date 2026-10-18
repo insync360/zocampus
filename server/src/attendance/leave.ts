@@ -65,7 +65,7 @@ const SELECT_LEAVE = sql`
     JOIN students st ON st.school_id = l.school_id AND st.id = l.student_id
     LEFT JOIN LATERAL (
       SELECT en.section_id, en.roll_no FROM enrolments en
-        JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.is_current
+        JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.id = (SELECT app_year_id())
        WHERE en.school_id = l.school_id AND en.student_id = l.student_id AND en.status = 'active'
        ORDER BY en.starts_on DESC LIMIT 1
     ) e ON true
@@ -150,7 +150,7 @@ export async function leaveStudent(
     SELECT st.id, e.section_id FROM students st
       LEFT JOIN LATERAL (
         SELECT en.section_id FROM enrolments en
-          JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.is_current
+          JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.id = (SELECT app_year_id())
          WHERE en.school_id = st.school_id AND en.student_id = st.id AND en.status = 'active'
          ORDER BY en.starts_on DESC LIMIT 1
       ) e ON true

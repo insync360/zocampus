@@ -49,7 +49,7 @@ export function refreshSchoolStatus(): Promise<void> {
   if (!userId) return Promise.resolve()
   if (inFlight?.userId === userId) return inFlight.promise
   const promise = api
-    .get<SchoolStatus>('/v1/school')
+    .get<SchoolStatus>('/v1/school', { currentYear: true })
     .then((status) => {
       if (currentUserId() === userId) applySchoolStatus(status)
     })

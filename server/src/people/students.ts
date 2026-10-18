@@ -16,7 +16,7 @@ import type {
   SortOrder,
 } from '@shared/people'
 import type { SchoolScope } from '../db/school-scope'
-import { currentYear, uuidArray, likeEscape, sectionRef } from './common'
+import { currentYear, uuidArray, likeEscape, sectionRef, type CurrentYear } from './common'
 
 /** What a list may show: everything, or only some sections or children (authorizeList). */
 export type StudentFilterScope =
@@ -63,10 +63,23 @@ const ORDER: Record<StudentSort, SQL[]> = {
   createdAt: [sql`s.created_at`],
 }
 
-function fromStudents(yearId: string | null): SQL {
-  const year = yearId ? sql`AND e.academic_year_id = ${yearId}` : sql`AND false`
+/**
+ * Students with their place in class in the year the request works in. This year: the active enrolment (at most one).
+ * An archived year (Prompt 34), whose enrolments the rollover closed: the place each student held when the year
+ * ended (their last one that year), so the year's class lists read as they stood.
+ */
+function fromStudents(year: Pick<CurrentYear, 'id' | 'archived'> | null): SQL {
+  const places = !year
+    ? sql`LEFT JOIN enrolments e ON false`
+    : year.archived
+      ? sql`LEFT JOIN LATERAL (
+          SELECT en.* FROM enrolments en
+           WHERE en.school_id = s.school_id AND en.student_id = s.id AND en.academic_year_id = ${year.id}
+           ORDER BY en.starts_on DESC, en.created_at DESC, en.id DESC LIMIT 1) e ON true`
+      : sql`LEFT JOIN enrolments e ON e.school_id = s.school_id AND e.student_id = s.id AND e.status = 'active'
+          AND e.academic_year_id = ${year.id}`
   return sql`FROM students s
-    LEFT JOIN enrolments e ON e.school_id = s.school_id AND e.student_id = s.id AND e.status = 'active' ${year}
+    ${places}
     LEFT JOIN sections sec ON sec.school_id = e.school_id AND sec.id = e.section_id
     LEFT JOIN classes cl ON cl.school_id = sec.school_id AND cl.id = sec.class_id`
 }
@@ -87,7 +100,10 @@ function scopeCondition(scope: StudentFilterScope): SQL {
 export async function listStudents(scope: SchoolScope, options: StudentListOptions): Promise<Page<ApiStudent>> {
   const year = await currentYear(scope)
   const where: SQL[] = [scopeCondition(options.scope)]
-  if (options.status !== 'all') where.push(sql`s.status = ${options.status}`)
+  // An archived year's list is everyone who had a class that year, whatever became of them since: "active" there
+  // means "in a class then", not the student's status today.
+  if (year?.archived && options.status === 'active') where.push(sql`e.id IS NOT NULL`)
+  else if (options.status !== 'all') where.push(sql`s.status = ${options.status}`)
   if (options.sectionId) where.push(sql`e.section_id = ${options.sectionId}`)
   if (options.className) where.push(sql`cl.name = ${options.className}`)
   const q = options.q?.trim()
@@ -108,7 +124,7 @@ export async function listStudents(scope: SchoolScope, options: StudentListOptio
   const condition = sql.join(where, sql` AND `)
   const direction = options.order === 'desc' ? sql`DESC NULLS LAST` : sql`ASC NULLS LAST`
   const orderBy = sql.join([...ORDER[options.sort].map((column) => sql`${column} ${direction}`), sql`s.id`], sql`, `)
-  const from = fromStudents(year?.id ?? null)
+  const from = fromStudents(year)
   const { rows: totals } = await scope.tx.execute<{ n: number }>(
     sql`SELECT count(*)::int AS n ${from} WHERE ${condition}`,
   )
@@ -122,9 +138,7 @@ export async function listStudents(scope: SchoolScope, options: StudentListOptio
 /** One student (any status), or null. */
 export async function getStudent(scope: SchoolScope, id: string): Promise<ApiStudent | null> {
   const year = await currentYear(scope)
-  const { rows } = await scope.tx.execute<StudentRow>(
-    sql`${SELECT_STUDENT} ${fromStudents(year?.id ?? null)} WHERE s.id = ${id}`,
-  )
+  const { rows } = await scope.tx.execute<StudentRow>(sql`${SELECT_STUDENT} ${fromStudents(year)} WHERE s.id = ${id}`)
   const [student] = await toApiStudents(scope, rows)
   return student ?? null
 }
@@ -133,7 +147,7 @@ export async function getStudent(scope: SchoolScope, id: string): Promise<ApiStu
 export async function studentRef(scope: SchoolScope, id: string): Promise<{ sectionId: string | null } | null> {
   const year = await currentYear(scope)
   const { rows } = await scope.tx.execute<{ section_id: string | null }>(
-    sql`SELECT e.section_id ${fromStudents(year?.id ?? null)} WHERE s.id = ${id}`,
+    sql`SELECT e.section_id ${fromStudents(year)} WHERE s.id = ${id}`,
   )
   return rows[0] ? { sectionId: rows[0].section_id } : null
 }

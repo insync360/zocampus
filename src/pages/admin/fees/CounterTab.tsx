@@ -37,6 +37,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cashierOf, ReceiptDialog } from './ReceiptDialog'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 const SEARCH_ID = 'fee-student-search'
 
@@ -527,6 +529,7 @@ function AccountPanel({ student, onClear, onViewReceipt }: { student: Student; o
 }
 
 function CollectForm({ student, account, onCollected }: { student: Student; account: FeeAccount; onCollected: (p: Payment) => void }) {
+  const yearLock = useYearWriteBlock()
   const user = useSession((s) => s.currentUser)
   const { collectAtCounter } = useCounterActions()
   // One key per opening of the form: a retried submit (a double click, a dropped answer) never takes the money twice.
@@ -731,8 +734,9 @@ function CollectForm({ student, account, onCollected }: { student: Student; acco
         </div>
       </div>
 
-      <footer className="border-t border-line px-5 py-4">
-        <Button type="submit" size="lg" className="w-full" disabled={saving || overDue}>
+      <footer className="flex flex-col gap-2 border-t border-line px-5 py-4">
+        <YearLockHint lock={yearLock} />
+        <Button type="submit" size="lg" className="w-full" disabled={saving || overDue || yearLock.blocked}>
           Collect {amount ? formatINR(amount) : ''}
         </Button>
       </footer>

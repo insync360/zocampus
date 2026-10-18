@@ -526,7 +526,7 @@ async function childIn({ tx }: SchoolScope, sectionId: string, childIds: readonl
   if (!childIds.length) return null
   const { rows } = await tx.execute<{ student_id: string }>(sql`
     SELECT e.student_id FROM enrolments e
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE e.section_id = ${sectionId} AND e.status = 'active' AND e.student_id = ANY(${uuidArray(childIds)})
      LIMIT 1`)
   return rows[0]?.student_id ?? null

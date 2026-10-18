@@ -88,6 +88,8 @@ export const academicYears = pgTable('academic_years', {
   startsOn: date('starts_on').notNull(),
   endsOn: date('ends_on').notNull(),
   isCurrent: boolean('is_current').notNull().default(false),
+  /** Set by the year rollover (migration 0033): the year is read-only from then on. */
+  archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'date' }),
   ...audit,
 })
 

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { setAppBadge } from '@/lib/pwa'
 import { MODULES } from '@/lib/design'
 import { formatDateTime, formatDayMonth, formatMonthYear, parseISODate } from '@/lib/format'
 import { getNotifications, TODAY_ISO, type NotificationItem } from '@/mock'
@@ -51,6 +52,11 @@ export function Notifications({ role }: { role: AppRole }) {
   const items = server ? server.items : getNotifications(role, user?.id).map((n) => ({ ...n, unread: n.unread && !seen.has(n.id) }))
   const latest = items.slice(0, 5)
   const unread = server ? server.unread : items.filter((n) => n.unread).length
+  // Prompt 38: the installed app's icon carries the unread count where the platform shows one (real sessions only).
+  const badge = server ? unread : null
+  useEffect(() => {
+    if (badge !== null) setAppBadge(badge)
+  }, [badge])
   // Server items are real times: "Today" is today in IST; the mock lives on its fixed day.
   const today = server ? istToday() : TODAY_ISO
   const paths = NAV[role].flatMap((g) => g.items.map((i) => i.to))

@@ -245,13 +245,22 @@ function RequestDetail({ request, onChanged }: { request: PrivacyRequest; onChan
                   <Field
                     id="erasure-confirm"
                     label={`Step 2: type the admission number ${plan.student.admissionNo} to run the erasure`}
-                    hint="The person who reviewed it can’t run it. This can’t be undone."
+                    hint={
+                      plan.reviewedByYou
+                        ? 'You reviewed it, so you can’t run it: another admin or the principal does.'
+                        : 'The person who reviewed it can’t run it. This can’t be undone.'
+                    }
                   >
                     <Input id="erasure-confirm" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
                   </Field>
                   <Button
                     variant="destructive"
-                    disabled={busy || plan.blockers.length > 0 || confirm.trim().toLowerCase() !== plan.student.admissionNo.toLowerCase()}
+                    disabled={
+                      busy ||
+                      plan.reviewedByYou === true ||
+                      plan.blockers.length > 0 ||
+                      confirm.trim().toLowerCase() !== plan.student.admissionNo.toLowerCase()
+                    }
                     onClick={() => void act(() => privacyApi.runErasure(request.id, confirm.trim(), runKey), 'Student’s data erased')}
                   >
                     Erase this student’s data

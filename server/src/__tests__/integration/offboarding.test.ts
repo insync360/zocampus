@@ -301,6 +301,24 @@ describe('the deletion', { timeout: 120_000 }, () => {
   let certificate: DeletionCertificate
 
   it('runs for the owner, with the subdomain typed', async () => {
+    // A school that has closed a year (Prompt 34): the archived year is read-only to everything else, and still goes.
+    const [run] = await one<{ id: string; from_year_id: string }>(
+      `SELECT id, from_year_id FROM rollover_runs WHERE school_id = $1 LIMIT 1`,
+      [A()],
+    )
+    await h.db.pool.query(
+      `UPDATE rollover_runs SET status = 'committed', committed_at = now(), committed_by = $2, committed_by_name = 'Admin',
+              plan_hash = repeat('a', 64), summary = '{}'::jsonb
+        WHERE id = $1`,
+      [run!.id, adminUserId],
+    )
+    await h.db.pool.query(`UPDATE academic_years SET is_current = false, archived_at = now() WHERE id = $1`, [
+      run!.from_year_id,
+    ])
+    const archivedWrite = await h.db.pool
+      .query(`DELETE FROM enrolments WHERE school_id = $1 AND academic_year_id = $2`, [A(), run!.from_year_id])
+      .catch((e: unknown) => e)
+    expect(pgCode(archivedWrite)).toBe('YA001')
     beforeB = await rowsPerTable(h, h.b.id)
     const wrong = await people.owner.post(`${base()}/delete`, { confirm: 'not-the-school' }, idem())
     expect(wrong.status).toBe(400)

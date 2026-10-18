@@ -26,6 +26,11 @@ const kn: Translation<typeof EN> = {
   'picker.title': 'ಶಾಲೆಯನ್ನು ಆರಿಸಿ',
   'picker.subtitle': 'ನಿಮ್ಮ ಸಂಖ್ಯೆ ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಶಾಲೆಗಳಲ್ಲಿ ನೋಂದಾಯಿತವಾಗಿದೆ. ತೆರೆಯಬೇಕಾದ ಶಾಲೆಯನ್ನು ಆರಿಸಿ.',
   'picker.continue': 'ಮುಂದುವರಿಯಿರಿ',
+  'school.label': 'ನಿಮ್ಮ ಶಾಲೆಯ ವಿಳಾಸ',
+  'school.hint': 'ಶಾಲೆ ಕಳುಹಿಸಿದ ಲಿಂಕ್‌ನ ಮೊದಲ ಭಾಗ, ಉದಾಹರಣೆಗೆ “aarambh”.',
+  'school.continue': 'ಮುಂದುವರಿಯಿರಿ',
+  'school.invalid': 'ಶಾಲೆಯ ವಿಳಾಸದ ಹೆಸರನ್ನು ನಮೂದಿಸಿ: ಅಕ್ಷರಗಳು, ಅಂಕಿಗಳು ಮತ್ತು ಹೈಫನ್ ಮಾತ್ರ.',
+  'school.another': 'ಇದು ನಿಮ್ಮ ಶಾಲೆ ಅಲ್ಲವೇ? ಬೇರೆ ಶಾಲೆ ಆರಿಸಿ',
 
   'staff.identifierLabel': 'ಇಮೇಲ್ ಅಥವಾ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ',
   'staff.passwordLabel': 'ಪಾಸ್‌ವರ್ಡ್',

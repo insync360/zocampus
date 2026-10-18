@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { dateRange, daysText, hrErrorMessage, leaveDays, REQUEST_STATUS } from './leave'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 type TypeOption = ReturnType<typeof getLeaveTypeOptions>[number]
 
@@ -23,6 +25,7 @@ const LEAVE_NAME = { CL: 'leaveType.CL', SL: 'leaveType.SL', EL: 'leaveType.EL',
 
 /** Balance tiles, "Apply leave" and the requests table. New requests go to the principal (pending). */
 export function LeaveTab({ staffId }: { staffId: string }) {
+  const yearLock = useYearWriteBlock()
   const t = useT('me')
   const c = useT('common')
   const { cancelLeaveRequest } = useHrActions()
@@ -97,7 +100,7 @@ export function LeaveTab({ staffId }: { staffId: string }) {
       hideable: false,
       cell: (r) =>
         canCancel(r) ? (
-          <Button size="sm" variant="ghost" disabled={busy} aria-label={t('leave.cancel.aria', { type: r.type, range: dateRange(r.from, r.to) })} onClick={() => setCancelling(r)}>
+          <Button size="sm" variant="ghost" disabled={busy || yearLock.blocked} aria-label={t('leave.cancel.aria', { type: r.type, range: dateRange(r.from, r.to) })} onClick={() => setCancelling(r)}>
             {t('leave.cancel')}
           </Button>
         ) : null,
@@ -120,7 +123,8 @@ export function LeaveTab({ staffId }: { staffId: string }) {
             />
           )
         })}
-        <Button onClick={openPanel}>
+        <YearLockHint lock={yearLock} />
+        <Button onClick={openPanel} disabled={yearLock.blocked}>
           <CalendarPlus />
           {t('leave.apply')}
         </Button>
@@ -167,6 +171,7 @@ interface PanelProps {
 }
 
 function StaffLeavePanel({ open, onOpenChange, staffId, options, today, waiting, typeName }: PanelProps) {
+  const panelLock = useYearWriteBlock()
   const t = useT('me')
   const c = useT('common')
   const { addLeaveRequest } = useHrActions()
@@ -226,7 +231,7 @@ function StaffLeavePanel({ open, onOpenChange, staffId, options, today, waiting,
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {c('cancel')}
           </Button>
-          <Button onClick={() => void submit()} disabled={saving}>
+          <Button onClick={() => void submit()} disabled={saving || panelLock.blocked}>
             {t('leave.apply')}
           </Button>
         </>

@@ -15,7 +15,7 @@ import { chunked } from './util'
 export async function pastMarksContext(scope: SchoolScope): Promise<PastMarksContext> {
   const { tx } = scope
   const { rows: years } = await tx.execute<{ label: string }>(
-    sql`SELECT label FROM academic_years WHERE is_current ORDER BY starts_on DESC LIMIT 1`,
+    sql`SELECT label FROM academic_years WHERE id = (SELECT app_year_id()) ORDER BY starts_on DESC LIMIT 1`,
   )
   const year = years[0]
   if (!year) throw new AppError('conflict', 'Set up the current academic year before importing last year’s marks.')

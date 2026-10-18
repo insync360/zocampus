@@ -6,6 +6,7 @@ import { isDevMode } from '@/lib/dev'
 import { useT, type TFunction } from '@/i18n'
 import { homeForCurrentRole, refreshServerSession, useSession } from '@/store'
 import { usePushPrompt } from '@/data/notifications/device'
+import { chooseAnotherSchoolUrl, isSchoolLabel, openedFromApp, rememberSchool, rootDomainOf, schoolHome } from '@/lib/appHome'
 import { Tabs, TabsList, TabsTrigger, toast, useRoleAccent } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -60,7 +61,65 @@ export default function SignIn() {
           {tab === 'parent' ? <ParentSignIn t={t} /> : <StaffSignIn t={t} school={school} />}
         </Tabs>
       )}
+      <AnotherSchoolLink t={t} />
     </AuthLayout>
+  )
+}
+
+/**
+ * Prompt 38: in the Play app the root address sends a returning person to the school it remembers. From that school's
+ * sign-in page (also when the address turned out to be wrong) this goes back and forgets it. Nothing in a browser.
+ */
+function AnotherSchoolLink({ t }: { t: TFunction<'auth'> }) {
+  const href = chooseAnotherSchoolUrl()
+  if (!href) return null
+  return (
+    <p className="mt-6 text-center text-sm">
+      <a href={href} className="font-semibold text-role hover:underline">
+        {t('school.another')}
+      </a>
+    </p>
+  )
+}
+
+/** Prompt 38: at the app's root address a staff member names their school once; this device remembers it. */
+function SchoolAddressForm({ t, domain }: { t: TFunction<'auth'>; domain: string }) {
+  const [value, setValue] = useState('')
+  const [error, setError] = useState<string>()
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        // People paste the whole link: keep its first label.
+        const label = value.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[./]/)[0] ?? ''
+        if (!isSchoolLabel(label)) {
+          setError(t('school.invalid'))
+          return
+        }
+        rememberSchool(label)
+        window.location.assign(schoolHome(label, domain, '/sign-in', openedFromApp()))
+      }}
+    >
+      <p className="text-sm text-ink2">{t('staff.needSchool')}</p>
+      <Field
+        id="school-address"
+        label={t('school.label')}
+        hint={t('school.hint')}
+        error={error}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        inputMode="url"
+        placeholder="aarambh" // i18n-ignore: an example address
+      />
+      <Button type="submit" className="w-full">
+        {t('school.continue')}
+      </Button>
+    </form>
   )
 }
 
@@ -125,8 +184,11 @@ function ParentSignIn({ t }: { t: TFunction<'auth'> }) {
       const result: SignInResult = await authApi.verifyCode(phone, code)
       if (result.status === 'choose_school') {
         // One school: straight to its address (the session starts there); several: the picker.
-        if (result.schools.length === 1) window.location.assign(schoolAddress(result.schools[0]!.subdomain, result.ticket))
-        else {
+        if (result.schools.length === 1) {
+          // Prompt 38: the root address remembers the school, so the Play app opens it directly next time.
+          rememberSchool(result.schools[0]!.subdomain)
+          window.location.assign(schoolAddress(result.schools[0]!.subdomain, result.ticket))
+        } else {
           setChoices({ ticket: result.ticket, schools: result.schools })
           setStep('pick')
         }
@@ -148,6 +210,7 @@ function ParentSignIn({ t }: { t: TFunction<'auth'> }) {
             <li key={s.subdomain}>
               <a
                 href={schoolAddress(s.subdomain, choices.ticket)}
+                onClick={() => rememberSchool(s.subdomain)}
                 className="flex items-center justify-between rounded-card border border-line px-4 py-3 font-semibold text-ink hover:border-role hover:bg-role-tint"
               >
                 {s.name}
@@ -234,6 +297,9 @@ function StaffSignIn({ t, school }: { t: TFunction<'auth'>; school: SchoolContex
   const [totp, setTotp] = useState<'verify' | 'setup'>()
 
   if (!school) {
+    // Prompt 38: at the app's root address (app.<domain>, which the Play app opens) staff name their school.
+    const domain = rootDomainOf(window.location.hostname)
+    if (domain) return <SchoolAddressForm t={t} domain={domain} />
     return (
       <p className="rounded-control bg-paper2 px-3 py-3 text-sm text-ink2">
         {t('staff.needSchool')}

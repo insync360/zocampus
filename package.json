@@ -24,6 +24,7 @@
     "db:seed": "npm run db:seed -w @school-os/server --",
     "platform:owner": "npm run platform:owner -w @school-os/server --",
     "seed:export": "tsx --tsconfig scripts/seed/tsconfig.json scripts/seed/export-mock.ts",
+    "twa:manifest": "tsx scripts/pwa/write-twa-manifest.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint shared server scripts vitest.config.ts",

@@ -64,7 +64,7 @@ async function teacherInfo({ tx }: SchoolScope, ids: readonly string[]): Promise
   }>(sql`
     SELECT st.id, st.employee_id, st.name, st.designation,
            (SELECT c.name || '-' || sec.name FROM sections sec
-              JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+              JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
               JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
              WHERE sec.class_teacher_id = st.id ORDER BY c.sort_order, sec.name LIMIT 1) AS class_label
       FROM staff st WHERE st.id = ANY(${sql.param([...ids])}::uuid[])`)
@@ -204,7 +204,7 @@ export async function familyPtms(scope: SchoolScope, childIds: readonly string[]
 async function currentSectionIds({ tx }: SchoolScope): Promise<string[]> {
   const { rows } = await tx.execute<{ id: string }>(sql`
     SELECT sec.id FROM sections sec
-      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current`)
+      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())`)
   return rows.map((r) => r.id)
 }
 

@@ -37,6 +37,24 @@ export default {
   viewingYear: 'Viewing {year}',
   demoYearOnly: 'Demo data covers {year} only.',
 
+  // Prompt 34: the school's real years in the year select, and the banner while another year than the current one is
+  // in view ({year} is a label such as 2026-27).
+  'year.current': 'current',
+  'year.archived': 'archived',
+  'year.upcoming': 'not started',
+  'year.past': 'past year',
+  'yearBanner.archived': '{year} is archived: you can look, not change. Switch to {current} to collect or edit.',
+  'yearBanner.past': '{year} is a past year: you can look, not change. Switch to {current} to collect or edit.',
+  'yearBanner.upcoming': 'You are setting up {year}. It has not started yet: only its setup (new admissions and students’ classes, fee structures, timetable, holidays) can be changed.',
+  'yearBanner.other': 'You are looking at {year}.',
+  'yearBanner.back': 'Back to {year}',
+  'yearBanner.backToCurrent': 'Back to the current year',
+  'yearBanner.readOnly': 'Read only',
+  'yearLock.upcoming': '{year} has not started yet: this can be done once it starts.',
+  'yearLock.archivedNoCurrent': '{year} is archived. Switch to the current year to make changes.',
+  'yearLock.archived': '{year} is archived. Switch to {current} to make changes.',
+  'yearBanner.archivedNoCurrent': '{year} is archived: you can look, not change. Switch to the current year to collect or edit.',
+
   searchLabel: 'Search',
   searchParent: 'Search receipts and teachers',
   searchStaff: 'Search students, staff, receipts',
@@ -119,10 +137,19 @@ export default {
   'push.blocked': 'Notifications are blocked for this site. You can allow them in your browser settings.',
   'push.failed': 'Couldn’t turn on notifications. Try again later.',
   'install.title': 'Install the app for alerts',
-  'install.body': 'Get absence alerts and notices on your phone, even when the app is closed.',
+  'install.body': 'Get absence alerts and notices on this device, even when the app is closed.',
   'install.button': 'Install app',
-  'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Open School OS from your home screen to get alerts.',
+  'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Then open the app from your home screen to get alerts.',
   'install.dismiss': 'Dismiss',
+  // Prompt 38: staff get the banner too; the Play listing once the app is public; moving to a new version.
+  'install.staffBody': 'Get school notices on this device, even when the app is closed.',
+  'install.playBody': 'Get the {app} app from Google Play for alerts on your phone, even when the app is closed.',
+  'install.playButton': 'Open Google Play',
+  'install.iosHint': 'On iPhone: tap Share, then “Add to Home Screen”.',
+  'update.title': 'Update available',
+  'update.body': 'A newer version of the app is ready. Updating takes a moment.',
+  'update.action': 'Update',
+  'update.updating': 'Updating…',
 
   skipToContent: 'Skip to content',
 

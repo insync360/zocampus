@@ -50,7 +50,14 @@ export function PushPrompt() {
     }
   }, [pending, source, userId, granted])
 
-  if (!visible || source !== 'server') return null
+  // Prompt 38: the install banner waits while this offer is on screen (one question at a time).
+  const showing = visible && source === 'server'
+  useEffect(() => {
+    usePushPrompt.getState().setOfferOpen(showing)
+    return () => usePushPrompt.getState().setOfferOpen(false)
+  }, [showing])
+
+  if (!showing) return null
 
   async function allow() {
     // This click subscribes; the granted-permission sync above must not do it a second time.

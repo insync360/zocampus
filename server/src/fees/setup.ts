@@ -56,7 +56,7 @@ export async function feeYear({ tx }: SchoolScope, label?: string): Promise<FeeY
   const { rows } = await tx.execute<{ id: string; label: string; starts_on: string }>(
     label
       ? sql`SELECT id, label, starts_on::text AS starts_on FROM academic_years WHERE label = ${label}`
-      : sql`SELECT id, label, starts_on::text AS starts_on FROM academic_years WHERE is_current
+      : sql`SELECT id, label, starts_on::text AS starts_on FROM academic_years WHERE id = (SELECT app_year_id())
              ORDER BY starts_on DESC LIMIT 1`,
   )
   const row = rows[0]

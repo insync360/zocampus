@@ -44,6 +44,10 @@ never appears in the workflows: every AWS value comes from GitHub environment va
       - The settings are `MinHealthyPercentage` 100 and `MaxHealthyPercentage` 200 in both environments. Replacements must pass the load balancer's health check before the old instances terminate, so capacity never drops. Staging's group has max size 2 to make room for its one replacement.
       - If the group has no instances, there is nothing to refresh. This happens to staging outside 09:00–21:00 IST, and the next scale-out boots the new build anyway.
    8. **Switch the app**: upload every unhashed file (`sw.js`, the manifest, icons) and then `index.html` last, all with `no-cache`. This happens only after the servers rolled, so users never get a new app talking to the old API, and a failed rollout leaves the old app live.
+      The unhashed files include `/.well-known/assetlinks.json` (Digital Asset Links for the Play app, written by the
+      build; `aws s3 cp` gives it `application/json`) and the manifest, both generated from `shared/appIdentity.ts`.
+      The new `sw.js` refuses to install while the old `index.html` is still served, so the order is safe
+      (`docs/backend/play-store.md`).
    9. Invalidate `/index.html` and `/` in CloudFront and wait for it (`scripts/deploy/invalidate-app.sh`). An empty invalidation id fails the step at once with a clear message rather than leaving the wait to hang.
    10. Delete app-bucket files that neither this build nor the previous one has (`publish-app.sh prune`). Keeping the previous build's files lets a tab that loaded it a moment ago still lazy-load its chunks; they go at the next deploy. It never deletes `index.html` or a file either build has, and it deletes nothing if the bucket listing lacks any file of this build, or if the previous build's archive can't be checked (only a 404 means there is nothing to keep). See "Running the deploy scripts from Windows".
    11. Keep the last 10 releases in the deploy bucket (see below) and delete older archives (`release.sh prune`).

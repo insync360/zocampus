@@ -28,6 +28,8 @@
 --     0031's support records (requests to look, sessions, tickets and their messages) go with the school through
 --     the same window (their statement-level guard plus a new row-level one), and a support view is shown no
 --     consent answer, privacy request or export.
+--     0033's archive guards, rollover records, lifecycle history and certificates take their bypass from
+--     app_year_purge, which gains the same window (and nothing else).
 --  9. offboarding_dry_run(school, platform user): what a deletion would remove and keep, as counts. Read-only.
 -- 10. offboard_delete_school(school, platform owner, typed subdomain, request id, now): deletes every row the school
 --     has in every table with a school_id (found from the catalogue, so a table added later is covered), except the
@@ -36,7 +38,7 @@
 -- 11. retention_schools(): the schools the nightly retention job works (ids only), like late_fee_schools().
 --     delete_unlinked_account(user): removes a sign-in account that is tied to nothing any more (an erased guardian's).
 -- 12. message_log.status gains 'suppressed_consent' (a paid message to a guardian who has not agreed to the channel).
--- 13. reset_training_sandbox: the latest function (0032), word for word, plus this migration's rows.
+-- 13. reset_training_sandbox: the latest function (0033), word for word, plus this migration's rows.
 SET LOCAL ROLE migrator;
 
 -- ── 1. What an erasure leaves behind ────────────────────────────────────────────────────────────────────────────────
@@ -813,12 +815,25 @@ EXCEPTION WHEN foreign_key_violation THEN
 END
 $$;
 
+-- 0033's archive guards, the rollover's records, the lifecycle history and the certificates all take their one bypass
+-- from app_year_purge: 0033's text, word for word, plus the offboarding window (the same shape as the guards above).
+CREATE OR REPLACE FUNCTION app_year_purge(p_school_id uuid) RETURNS boolean
+LANGUAGE sql STABLE
+AS $$
+  SELECT (coalesce(current_setting('app.year_purge', true), '') = p_school_id::text
+     AND EXISTS (
+       SELECT 1 FROM schools s
+        WHERE s.id = p_school_id AND (s.is_demo OR s.is_training OR s.lifecycle_state = 'draft')
+     ))
+      OR offboarding_purge_allowed(p_school_id)
+$$;
+
 DO $$
 DECLARE
   f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY[
-    'offboarding_purge_allowed(uuid)', 'fee_records_guard_delete()', 'exam_purge_allowed(uuid)',
+    'offboarding_purge_allowed(uuid)', 'fee_records_guard_delete()', 'exam_purge_allowed(uuid)', 'app_year_purge(uuid)',
     'payroll_purge_allowed(uuid)', 'hr_records_guard_delete()', 'offboarding_tables()', 'offboarding_kept_tables()',
     'support_records_are_kept()', 'offboarding_rows_only()',
     'offboarding_accounts(uuid)', 'offboarding_dry_run(uuid, uuid)',
@@ -867,9 +882,9 @@ END
 $$;
 
 -- ── 13. The training sandbox's reset deletes the privacy records too ────────────────────────────────────────────────
--- 0032's function (the latest), word for word, plus the block marked 0034 (after push_subscriptions, before anything
--- that names a student or a guardian). The app.exam_purge, app.ledger_purge and app.payroll_purge sections are
--- untouched. CREATE OR REPLACE keeps the owner and the grants; the search_path setting is set again below (a replaced
+-- 0033's function (the latest), word for word, plus the block marked 0034 (after push_subscriptions, before anything
+-- that names a student or a guardian). The app.year_purge, app.exam_purge, app.ledger_purge and app.payroll_purge
+-- sections are untouched. CREATE OR REPLACE keeps the owner and the grants; the search_path setting is set again below (a replaced
 -- function loses its SET clauses).
 
 CREATE OR REPLACE FUNCTION reset_training_sandbox(
@@ -904,6 +919,10 @@ BEGIN
               AND b.status IN ('uploading', 'inspecting', 'validating', 'committing')) THEN
     RAISE EXCEPTION 'reset_training_sandbox: an import is running' USING ERRCODE = 'TS005';
   END IF;
+
+  -- 0033: a sandbox that was rolled over has an archived year, whose rows (and the lifecycle's permanent records) are
+  -- deleted under their own documented bypass (this is a training sandbox, whose records are not real).
+  PERFORM set_config('app.year_purge', p_school_id::text, true);
 
   -- 0014: the bell's items are about the people deleted below, and the devices subscribe again at the next sign-in.
   DELETE FROM notifications WHERE school_id = p_school_id;
@@ -977,6 +996,10 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_setups', n);
   DELETE FROM calendar_events WHERE school_id = p_school_id AND id = ANY(coalesce(v_ptm_events, '{}'::uuid[]));
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('ptm_calendar_events', n);
+
+  -- 0033: the balances a rollover carried forward name the ledger entries and accounts deleted next.
+  DELETE FROM rollover_fee_carries WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('rollover_fee_carries', n);
 
   -- Fees (0017) refer to the students, the import batches and the year: the ledger first, deleted wholesale under the
   -- documented bypass (this is a training sandbox, whose fee data is not real money), then what it refers to.
@@ -1120,6 +1143,14 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_leave_requests', n);
   DELETE FROM staff_claims WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff_claims', n);
+  -- 0033: certificates, the lifecycle's history and a rollover's exceptions name the students and enrolments deleted
+  -- below (a certificate names its event). The rollover's own row stays with the years it names (structure).
+  DELETE FROM student_certificates WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('student_certificates', n);
+  DELETE FROM student_lifecycle_events WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('student_lifecycle_events', n);
+  DELETE FROM rollover_decisions WHERE school_id = p_school_id;
+  GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('rollover_decisions', n);
   DELETE FROM student_notes WHERE school_id = p_school_id;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('student_notes', n);
   DELETE FROM student_health WHERE school_id = p_school_id;
@@ -1154,6 +1185,8 @@ BEGIN
      AND reporting_to_id IN (SELECT st.id FROM staff st WHERE st.school_id = p_school_id AND st.user_id IS NULL);
   DELETE FROM staff WHERE school_id = p_school_id AND user_id IS NULL;
   GET DIAGNOSTICS n = ROW_COUNT; v_deleted := v_deleted || jsonb_build_object('staff', n);
+
+  PERFORM set_config('app.year_purge', '', true);
 
   v_counts := training_people_insert(p_school_id, p_people);
 

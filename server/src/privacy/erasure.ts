@@ -52,7 +52,12 @@ function steps(studentId: string) {
     { key: 'student_health', label: 'Health record', where: sql`student_health WHERE student_id = ${s}` },
     { key: 'student_notes', label: 'Office notes and remarks', where: sql`student_notes WHERE student_id = ${s}` },
     { key: 'student_documents', label: 'Documents', where: sql`student_documents WHERE student_id = ${s}` },
-    { key: 'attendance_marks', label: 'Attendance marks', where: sql`attendance_marks WHERE student_id = ${s}` },
+    {
+      // A closed (archived) year is read-only (0033): its marks stay, and are counted as kept.
+      key: 'attendance_marks',
+      label: 'Attendance marks',
+      where: sql`attendance_marks WHERE student_id = ${s} AND register_id NOT IN (SELECT r.id FROM attendance_registers r JOIN sections c ON c.school_id = r.school_id AND c.id = r.section_id JOIN academic_years y ON y.school_id = c.school_id AND y.id = c.academic_year_id WHERE y.archived_at IS NOT NULL)`,
+    },
     {
       key: 'student_leave_requests',
       label: 'Leave requests',
@@ -73,7 +78,11 @@ function steps(studentId: string) {
     },
     { key: 'parent_queries', label: 'Queries', where: sql`parent_queries WHERE student_id = ${s}` },
     { key: 'ptm_bookings', label: 'PTM bookings', where: sql`ptm_bookings WHERE student_id = ${s}` },
-    { key: 'report_card_notes', label: 'Report card remarks', where: sql`report_card_notes WHERE student_id = ${s}` },
+    {
+      key: 'report_card_notes',
+      label: 'Report card remarks',
+      where: sql`report_card_notes WHERE student_id = ${s} AND exam_id NOT IN (SELECT x.id FROM exams x JOIN academic_years y ON y.school_id = x.school_id AND y.id = x.academic_year_id WHERE y.archived_at IS NOT NULL)`,
+    },
     { key: 'past_marks', label: 'Last year’s imported marks', where: sql`past_marks WHERE student_id = ${s}` },
     {
       // Marks on a paper still being entered are working data; a submitted paper's marks are results (kept).
@@ -81,7 +90,8 @@ function steps(studentId: string) {
       label: 'Marks still being entered',
       where: sql`marks WHERE student_id = ${s} AND paper_id IN (
         SELECT p.id FROM exam_papers p JOIN exams x ON x.school_id = p.school_id AND x.id = p.exam_id
-         WHERE p.status = 'draft' AND x.status = 'marks_entry')`,
+         WHERE p.status = 'draft' AND x.status = 'marks_entry'
+           AND x.academic_year_id NOT IN (SELECT y.id FROM academic_years y WHERE y.archived_at IS NOT NULL))`,
     },
     { key: 'consent_events', label: 'Consent answers', where: sql`consent_events WHERE student_id = ${s}` },
     {
@@ -96,7 +106,14 @@ function steps(studentId: string) {
 
 /** Counts of what is kept for the student. */
 async function keptCounts({ tx }: SchoolScope, studentId: string) {
-  const { rows } = await tx.execute<{ fees: number; results: number; routes: number; enrolments: number }>(sql`
+  const { rows } = await tx.execute<{
+    fees: number
+    results: number
+    routes: number
+    enrolments: number
+    archived: number
+    lifecycle: number
+  }>(sql`
     SELECT (SELECT count(*) FROM fee_accounts a WHERE a.student_id = ${studentId}::uuid)::int
            + (SELECT count(*) FROM ledger_entries l JOIN fee_accounts a ON a.school_id = l.school_id AND a.id = l.account_id
                WHERE a.student_id = ${studentId}::uuid)::int
@@ -108,8 +125,16 @@ async function keptCounts({ tx }: SchoolScope, studentId: string) {
            + (SELECT count(*) FROM mark_moderations mm WHERE mm.student_id = ${studentId}::uuid)::int
            + (SELECT count(*) FROM report_cards rc WHERE rc.student_id = ${studentId}::uuid)::int AS results,
            (SELECT count(*) FROM student_routes sr WHERE sr.student_id = ${studentId}::uuid)::int AS routes,
-           (SELECT count(*) FROM enrolments e WHERE e.student_id = ${studentId}::uuid)::int AS enrolments`)
-  return rows[0] ?? { fees: 0, results: 0, routes: 0, enrolments: 0 }
+           (SELECT count(*) FROM enrolments e WHERE e.student_id = ${studentId}::uuid)::int AS enrolments,
+           -- What a closed year holds of the student: read-only (0033), so kept.
+           (SELECT count(*) FROM attendance_marks m WHERE m.student_id = ${studentId}::uuid AND NOT (m.register_id NOT IN (SELECT r.id FROM attendance_registers r JOIN sections c ON c.school_id = r.school_id AND c.id = r.section_id JOIN academic_years y ON y.school_id = c.school_id AND y.id = c.academic_year_id WHERE y.archived_at IS NOT NULL)))::int
+           + (SELECT count(*) FROM report_card_notes n WHERE n.student_id = ${studentId}::uuid AND NOT (n.exam_id NOT IN (SELECT x.id FROM exams x JOIN academic_years y ON y.school_id = x.school_id AND y.id = x.academic_year_id WHERE y.archived_at IS NOT NULL)))::int
+           + (SELECT count(*) FROM enrolments e JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id
+               WHERE e.student_id = ${studentId}::uuid AND y.archived_at IS NOT NULL)::int AS archived,
+           -- The lifecycle history and the certificates issued: append-only (0033), so kept.
+           (SELECT count(*) FROM student_lifecycle_events l WHERE l.student_id = ${studentId}::uuid)::int
+           + (SELECT count(*) FROM student_certificates c WHERE c.student_id = ${studentId}::uuid)::int AS lifecycle`)
+  return rows[0] ?? { fees: 0, results: 0, routes: 0, enrolments: 0, archived: 0, lifecycle: 0 }
 }
 
 interface GuardianFate {
@@ -262,10 +287,12 @@ export async function prepareErasure(
     fees: counts.fees + counts.routes,
     results: counts.results,
     identity: 1 + counts.enrolments,
+    certificates: counts.lifecycle,
+    archived: counts.archived,
     audit: audits[0]?.n ?? 0,
     request: requestId ? 1 : 0,
   }
-  const nothingRefers = counts.fees + counts.routes + counts.results === 0
+  const nothingRefers = counts.fees + counts.routes + counts.results + counts.archived + counts.lifecycle === 0
   // The audit log is kept whether or not an entry names the student (its count is of the entries that do).
   const kept: ErasurePlan['kept'] = ERASURE_KEPT.filter(
     (k) => (k.key === 'audit' || keptCount[k.key]! > 0) && !(k.key === 'identity' && nothingRefers),
@@ -404,7 +431,7 @@ export async function eraseStudentRows(
 
   // The student: gone altogether when nothing kept refers to them, else the shell.
   const counts = await keptCounts(scope, studentId)
-  const refers = counts.fees + counts.routes + counts.results > 0
+  const refers = counts.fees + counts.routes + counts.results + counts.archived + counts.lifecycle > 0
   if (refers) {
     await tx.execute(sql`
       UPDATE students SET house = NULL, apaar_id = NULL, erased_at = ${options.now.toISOString()}::timestamptz

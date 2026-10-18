@@ -223,6 +223,13 @@ describe('an erasure request', { timeout: 60_000 }, () => {
     expect(reviewed.status, JSON.stringify(reviewed.body)).toBe(200)
     expect(reviewed.body).toMatchObject({ status: 'in_progress' })
     expect(reviewed.body.erasure?.reviewedByName).toContain('admin')
+    // The reviewer is told they can't run it (the console disables the button); the other approver may.
+    expect((await admin.get<ErasurePlan>(`/api/v1/privacy/requests/${request.id}/erasure`)).body.reviewedByYou).toBe(
+      true,
+    )
+    expect(
+      (await principal.get<ErasurePlan>(`/api/v1/privacy/requests/${request.id}/erasure`)).body.reviewedByYou,
+    ).toBe(false)
     // Two steps, two people.
     const same = await p.write(admin, 'POST', `/api/v1/privacy/requests/${request.id}/erasure/run`, {
       confirm: admissionNo,
@@ -395,7 +402,11 @@ describe('an erasure request', { timeout: 60_000 }, () => {
     expect(outcome.deleted).toMatchObject({ student_health: 1, guardians: 1, guardians_anonymised: 1 })
     expect(outcome.deleted.student_documents).toBe(before.student_documents)
     expect(outcome.deleted.student_notes).toBe(before.student_notes)
-    expect(outcome.kept.map((k) => k.key)).toEqual(['fees', 'results', 'identity', 'audit', 'request'])
+    // The student's history at the school (Prompt 34) is append-only: kept, and said so.
+    expect(outcome.kept.map((k) => k.key)).toEqual(['fees', 'results', 'certificates', 'identity', 'audit', 'request'])
+    expect(
+      (await p.one('SELECT 1 FROM student_lifecycle_events WHERE student_id = $1', [target.studentId])).length,
+    ).toBeGreaterThan(0)
     expect(outcome.kept.find((k) => k.key === 'fees')!.why).toMatch(/Financial records are never edited or deleted/)
     expect(outcome.consents.length).toBeGreaterThan(0)
 

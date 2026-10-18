@@ -429,9 +429,11 @@ export function privacySchoolRoutes() {
     async (c) => {
       const { id } = c.req.valid('param')
       const { files } = c.var.deps
+      const actor = await actorOf(c)
       const plan: ErasurePlan = await readSchool(c, async (scope) => {
         const row = await erasureRequest(scope, id, false)
-        return (await prepareErasure(scope, files, row.student_id, id)).plan
+        const prepared = (await prepareErasure(scope, files, row.student_id, id)).plan
+        return { ...prepared, reviewedByYou: row.reviewed_by === actor.userId }
       })
       return c.json(plan)
     },

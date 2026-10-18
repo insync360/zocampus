@@ -324,6 +324,21 @@ export async function buildFamilyExport(input: FamilyExportInput): Promise<Recor
          ORDER BY number`,
   )
 
+  // Prompt 34: the transfer certificates issued to the children, and their history at the school.
+  await file(
+    'certificates.csv',
+    ['student_id', 'certificate', 'certificate_no', 'issued_on', 'issued_by', 'details'],
+    sql`SELECT c.student_id, c.kind AS certificate, c.certificate_no, c.issued_on, c.issued_by_name AS issued_by,
+               c.data::text AS details
+          FROM student_certificates c WHERE c.student_id = ANY(${students}::uuid[]) ORDER BY c.issued_on, c.seq`,
+  )
+  await file(
+    'history.csv',
+    ['student_id', 'event', 'effective_on', 'from_status', 'to_status', 'reason', 'note'],
+    sql`SELECT l.student_id, l.kind AS event, l.effective_on, l.from_status, l.to_status, l.reason_code AS reason, l.note
+          FROM student_lifecycle_events l WHERE l.student_id = ANY(${students}::uuid[]) ORDER BY l.effective_on, l.event_no`,
+  )
+
   // The children's documents, and the list of them.
   const documents = await file(
     'documents.csv',
