@@ -53,7 +53,7 @@ None of the 12 failures found in review is critical or high. All 12 are fixed in
 | F7 | 5.3.10 / 5.2.x | The CSV formula guard missed `" =…"` and full-width `＝＋－＠`; the teacher's marks template had no guard | One guard (`shared/csv.ts`) for every CSV | `fee-reports.test.ts`, `import-rules.test.ts` |
 | F8 | 14.4.3 | The app had no CSP beyond `frame-ancestors` | A strict CSP in every build (no inline script, no eval; only Google Fonts and Razorpay), plus a header version in Terraform (needs OK) | `scripts/security/__tests__/csp.test.ts`, `infra-csp.test.ts`; 0 violations in a browser run (`zap-local.md` §2) |
 | F9 | 5.1.4 / 7.4.1 | `?q=%00` returned a 500 from Postgres (found by ZAP) | `validate()` refuses a NUL in any input with 400 | `app.test.ts` |
-| F10 | 11.1.4 | Exports, estimates, heavy reports, imports, searches and upload links had no per-person limit | `http/costly.ts`, a per-person limit for each kind | `costly-routes.test.ts` |
+| F10 | 11.1.4 | Exports, estimates, heavy reports, imports, searches and upload links had no per-person limit | `http/costly.ts`, a per-person limit for each kind:<br>• 60 exports per 10 minutes;<br>• 60 estimates and 120 reports a minute;<br>• 240 searches a minute;<br>• 300 import steps and 300 upload links an hour.<br>HEAD counts as GET; a support view counts against the team member | `costly-routes.test.ts` |
 | F11 | 7.1.1 | Tokens, tickets, links and S3 signatures were not on the log redaction list | Key and pattern redaction | `redact.test.ts` |
 | F12 | 14.2.1 | npm audit: proxy-addr (critical) and source-map-js (high). Neither was reachable | Patch bumps in the lockfile; `npm audit` reports 0 | §14 |
 
@@ -135,7 +135,7 @@ Defence-in-depth hardening that wasn't an ASVS failure:
 | 4.1.2 | Attributes not changeable by users | Pass | `school_id` from the session; mass assignment: strict or stripping zod schemas, server fields set after the spread |
 | 4.1.3 | Least privilege | Pass | Role × module levels, field rules (`shared/permissions.ts`) |
 | 4.1.5 | Fail securely | Pass | A scope check missing refuses the response and rolls back writes (`withSchoolFor`) |
-| 4.2.1 | IDOR protection | Pass / **Fixed** (F1) | `idor-matrix.test.ts`: 146 `:id` routes. Class 1 cross-school (91 refused on the record, 55 writes stopped at validation, school B unchanged); class 2 cross-family (47 refused); class 3 cross-section (39 refused) |
+| 4.2.1 | IDOR protection | Pass / **Fixed** (F1) | `idor-matrix.test.ts`, 146 `:id` routes. Writes get a body generated from their own zod schema. Class 1, cross-school: 130 refused on the record itself, 11 writes stopped at body validation (listed in the test output), and school B's rows unchanged. Class 2, cross-family: 47 refused. Class 3, cross-section: 39 refused. Ids in query strings and bodies are checked by the module tests and were reviewed by hand (§17) |
 | 4.2.2 | CSRF | Pass / **Fixed** (F3) | `auth/middleware.ts` csrfProtection |
 | 4.3.1 | Admin interfaces need MFA | Pass | Platform: password + TOTP always; schools may require TOTP for admin and accountant (AUTH-4) |
 | 4.3.2 | No directory browsing or metadata exposure | Pass | ZAP 10033 pass; S3 private |
@@ -330,3 +330,20 @@ Nothing has been applied. Items R1 and R2 are in this branch as Terraform behind
 6. **Q6: HSTS preload** for `zocampus.in`. Once submitted it is hard to undo.
 7. **Q7: first authenticator enrolment.** A school that requires TOTP lets a person enrol their first authenticator with the password alone. Should first enrolment need an emailed code too, and should admins be able to reset a staff member's authenticator?
 8. Approve **R1 and R2** (and decide on R3–R9) before the VAPT window, so the firm tests what goes live.
+
+## 17. Independent reviews
+
+**First review** (a separate agent working as an attacker, against this branch and the running local servers):
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | Medium | A HEAD request skipped every costly-route limit on the GET entries (Hono runs the GET handler for HEAD) | Fixed: HEAD counts as GET; tested |
+| 2 | Low | The IDOR matrix sent writes an empty body, so most writes stopped at validation; ids in query strings and bodies were not covered | Fixed for path ids: bodies are generated from the route's zod schema (130 refused on the record, was 84). The reviewer checked the body and query ids by hand (PTM booking, threads, homework seen/done, online fee orders, leave, privacy requests and consents, marks, report cards, registers): all scoped. Nothing was exploitable |
+| 3 | Low | The upload link can be reused after completion to swap the bytes (same type and size) | Accepted for now: downloads stay attachments with the recorded type. Recommended for v1.1: pin downloads to the S3 version id, or copy to a server-owned key on completion (threat-model §7) |
+| 4 | Low | An existing person's *current* password was put through the new-password rules on invite acceptance | Fixed: only a new account's password is checked |
+| 5 | Low | The common-password check ignored context and some patterns | Fixed: the person's and the school's own names, zig-zags, a run with one extra character, a repeated word |
+| 6 | Low | Password reset made one more query for a known name | Fixed: the same queries either way |
+| 7 | Low/info | Costly-route gaps (fee reports, analysis, retention preview); support views not counted | Fixed |
+| 8 | Info | The build's CSP allows uploads to any S3 bucket in the region (one build serves staging and production) | Accepted until R1 (the header naming the environment's bucket) is applied; §16 Q8 |
+| 9 | Info | "support/enter has no login-CSRF token check" | Not an issue: its path is `/api/v1/auth/support/enter`, which the `/auth/` rule covers (`enumeration.test.ts` sends it with the token) |
+| 10 | Info | Platform SECURITY DEFINER functions trust a platform user id the caller passes; `delete_unlinked_account` is not tied to a school | Accepted: this is the existing design for every platform function (the API's role check is the control). `delete_unlinked_account` removes only an account tied to nothing, which can sign in to nothing. A `withPlatform` actor setting is recommended for v1.1 |
