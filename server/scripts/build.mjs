@@ -3,6 +3,7 @@
 //   dist/migrate.js  the migration runner (`node dist/migrate.js`)
 //   dist/seed.js     the demo-school seed (`node dist/seed.js --demo-school-only`; scripts/ops/seed-remote.sh)
 //   dist/platform-owner.js  the first platform owner's enrolment link (scripts/ops/create-platform-owner.sh)
+//   dist/restore-verify.js  the restore drill's checks on a restored database (scripts/ops/restore-drill.sh)
 // Dependencies stay external (--packages=external): the release archive ships them in node_modules.
 //
 // The SQL migrations and the demo school's seed data are embedded in the bundle, because the release archive holds
@@ -75,6 +76,7 @@ export function serverBuildOptions(overrides = {}) {
       migrate: 'src/db/migrate-cli.ts',
       seed: 'src/db/seed/seed-cli.ts',
       'platform-owner': 'src/ops/platform-owner-cli.ts',
+      'restore-verify': 'src/ops/restore/verify-cli.ts',
     },
     outdir: 'dist',
     bundle: true,
