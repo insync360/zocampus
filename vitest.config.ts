@@ -40,6 +40,7 @@ export default defineConfig({
             'src/lib/__tests__/sw-deep-link.test.ts',
             // The install experience (Prompt 38): pure rules with no DOM and no @/ imports.
             'src/lib/__tests__/sw-routing.test.ts',
+            'src/lib/__tests__/sw-runtime.test.ts',
             'src/lib/__tests__/sw-update.test.ts',
             'src/lib/__tests__/install.test.ts',
             'src/lib/__tests__/personal-data.test.ts',

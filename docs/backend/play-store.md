@@ -56,14 +56,16 @@ last path segment has a dot. **No Terraform change is needed.**
 |---|---|---|
 | Play title / home-screen name | "Zocampus", "School OS", "Zocampus School" | **Zocampus** (the agreed product name; the screens still say School OS until `dec-brand`) |
 | Package id | `in.zocampus.app`, `in.zocampus.parent`, `com.zocampus.app` | **`in.zocampus.app`** (reverse of zocampus.in; one app for parents and staff). Permanent once published. |
-| Host the app opens | `app.zocampus.in`, `zocampus.in` | **`app.zocampus.in`** (reserved name, already the root address; leaves the bare domain free for a website) |
+| Host the app opens | `app.zocampus.in`, `zocampus.in` | **`app.zocampus.in`** (reserved name, already the root address, covered by the wildcard certificate and alias; works whether the bare domain later serves the app or a website) |
 | Play shown on Android | `playStoreLive` false / true | **false** until the listing is public |
 
 ## 4. What the owner does
 
 1. **Decide** the name, the package id and the app host above (or confirm them).
-2. **Publish a privacy policy** at a public URL (placeholder: `https://zocampus.in/privacy`, in `shared/appIdentity.ts`
-   and `apps/android-twa/store/listing.json`). Play requires one; it must cover the data in section 5. It is a legal
+2. **Publish a privacy policy** at a public URL (placeholder: `https://zocampus.in/privacy.html`, in `shared/appIdentity.ts`
+   and `apps/android-twa/store/listing.json`). Use a real file name such as `privacy.html`: the CloudFront function
+   serves the app's `index.html` for any path without a dot, so `/privacy` on an address the app serves would show the
+   app, not the policy. A static `public/privacy.html` would go out with the app; a separate site works too. Play requires one; it must cover the data in section 5. It is a legal
    text for you (and your lawyer) to write; nothing here drafts it.
 3. **Create a Google Play developer account** (organisation account; one-time USD 25 fee; D-U-N-S number for an
    organisation; identity verification can take days). Not done here.
@@ -73,20 +75,27 @@ last path segment has a dot. **No Terraform change is needed.**
 6. **Build** the bundle (`bubblewrap build`) and upload it to **Internal testing** first. Install it on a test phone
    from the internal-testing link, then check: it opens without an address bar, a parent signs in and lands on their
    school, the next launch goes straight to the school, a staff member can type their school's address, Turn on
-   notifications shows Android's permission dialog, marking Ananya absent brings a push within a minute, and tapping
-   it opens her attendance in the app.
+   notifications shows Android's permission dialog, marking a test child absent (at the production demo school, or
+   staging with a staging build of the app: `apps/android-twa/README.md`) brings a push within a minute, and tapping
+   it opens that child's attendance in the app.
 7. **Fill in the listing** from `apps/android-twa/store/listing.json` (English, Hindi, Kannada), upload
    `store/icon-512.png`, `store/feature-graphic-1024x500.png` and the phone screenshots in `store/screenshots/`
    (taken from the demo school, invented people). Have a native speaker check the Hindi and Kannada.
 8. **App content**: privacy policy URL; ads: **No**; app access: **all functionality is behind a sign-in** — give the
-   reviewers a demo parent and a demo teacher on staging (and instructions: the root address, the school "aarambh");
+   reviewers working credentials **in production**, because the app only opens `app.zocampus.in` (it cannot reach
+   staging). Parents sign in with a one-time code to their phone, which a reviewer can't receive, so give a **staff**
+   account with a password at a demo school that exists in production (create a "demo" school through the platform
+   console, with invented people, and a teacher login), plus the steps: open the app → Staff → school address "demo" →
+   email and password. Never give a real school's account. A reviewer parent login would need a fixed code for one
+   number at the demo school, which the server does not offer today: a separate decision;
    data safety (section 5); content rating questionnaire (section 6); target audience (section 7); news app: No;
    government app: No; financial features: none of the listed ones (the app shows school fees and passes payment to the
    school's own gateway; it is not a payments app).
 9. **Release** to production (staged rollout), then switch `playStoreLive` to `true` in `shared/appIdentity.ts`
    (and its test), deploy: Android browsers now point to the Play listing.
 10. **Each new school**: add it to `apps/android-twa/schools.json`, bump `versionCode`, `npm run twa:manifest`,
-    build and upload.
+    build and upload. Do this before the school goes live (make it a go-live checklist item): until the release
+    reaches phones, that school's pages show Chrome's small address bar inside the app.
 
 ## 5. Data safety answers (from what the app really stores)
 
@@ -99,19 +108,26 @@ in India (AWS Mumbai)):
 |---|---|---|---|
 | Personal info | Name | App functionality, account management | `users`, `guardians`, `staff`, `students` |
 | Personal info | Phone number | Sign-in codes (parents), contact | `guardians.phone`, `staff.phone`, `otp_challenges` (hashed codes) |
-| Personal info | Email address | Staff sign-in and contact | `staff.email` |
-| Personal info | Other info (date of birth, gender, admission number, APAAR id, PAN/Aadhaar/UAN of staff) | App functionality (school records, statutory filings) | `students`, `staff_statutory_ids` |
+| Personal info | Email address | Staff sign-in; parents' contact where the school has it | `staff.email`, `guardians.email`, `users.email` |
+| Personal info | Other info (date of birth, gender, admission number, APAAR id; staff PAN, UAN and ESI insurance number, stored sealed) | App functionality (school records, statutory filings) | `students`, `staff_statutory_ids` |
 | Financial info | Other financial info (fees due and paid, receipts; staff salary, payslips, bank account) | App functionality | `fee_*`, `payslips`, `staff_bank_accounts` |
 | Financial info | Purchase history | Fee payments made online through the school's gateway (no card or UPI details are seen or stored by the app) | `gateway_payments`, `fee_receipts` |
 | Health and fitness | Health info (student blood group, allergies, emergency contact) | App functionality (school nurse, emergencies) | `student_health` |
 | Messages | Other in-app messages (parent–teacher messages, queries) | App functionality | `thread_messages`, `query_messages` |
 | Photos and videos / Files and docs | Documents uploaded by the school (certificates, staff documents) | App functionality | `student_documents`, `staff_documents` (private S3, signed links) |
 | App activity | Other user-generated content (leave requests, homework done, remarks) | App functionality | various |
-| App info and performance | Crash logs, diagnostics | Server-side error reports only (Sentry on the API when configured; no SDK in the app) | server |
+| App info and performance | Diagnostics | Support tickets carry the browser's user agent, screen size, page, language and app release; server-side error reports (Sentry on the API when configured; no SDK in the app) | `support_tickets`, server |
+| Messages | Other in-app messages (support tickets) | Help from the school or the platform team | `support_ticket_messages` |
+| App activity | App interactions (the audit log of sensitive actions: who changed what, when) | Security, school records | `audit_log` |
 | Device or other IDs | Push subscription endpoint (per browser/app install) | Notifications | `push_subscriptions` |
 
-Not collected: location, contacts, calendar, photos from the device's gallery (only files the user picks to upload),
+IP addresses are used for rate limits only as keyed hashes (`server/src/http/client-ip.ts`), not stored as addresses.
+Aadhaar numbers are not stored. Not collected: location, contacts, calendar, photos from the device's gallery (only files the user picks to upload),
 audio, web browsing history, installed apps, advertising ID.
+
+Accounts: users **cannot create an account in the app**; the school creates every parent and staff account (Play's
+"Does your app allow users to create an account?" → No, accounts are created by the organisation; give the deletion
+route below).
 
 Deletion: people can ask their school; the school (the data controller under DPDP) deletes or offboards through the
 platform. State that in the form ("Users can request that data be deleted") and in the privacy policy, and give the

@@ -7,6 +7,7 @@ import {
   decideTakeover,
   decideWaiting,
   pageEntryOf,
+  resetUpdateStateForTests,
   subscribeUpdate,
   updateState,
   watchForUpdates,
@@ -81,6 +82,7 @@ describe('asking a worker which build it is', () => {
   })
 
   it('returns null for a worker that never answers (the first version had no such message)', async () => {
+    vi.useRealTimers()
     expect(await askBuild({ postMessage: () => undefined } as unknown as ServiceWorker, 20)).toBeNull()
   })
 
@@ -151,11 +153,24 @@ function browser(pageEntry: string | null, controller: FakeWorker | null) {
   return { container, registration, document, reload, watch, takeOver }
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10))
+// MessageChannel answers arrive as macrotasks; waiting on a message of our own is never faked by the timer mocks.
+const tick = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => {
+      channel.port1.close()
+      resolve()
+    }
+    channel.port2.postMessage(0)
+  })
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await tick()
+}
 
 // The hourly check is an interval: faked, so no test leaves one running.
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] })
+  resetUpdateStateForTests()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -190,26 +205,24 @@ describe('watching a registration (quiet paths)', () => {
     const b = browser('/assets/index-new.js', new FakeWorker(OLD))
     const waiting = new FakeWorker(NEW, () => b.takeOver(waiting))
     b.registration.waiting = waiting
-    const before = updateState()
     b.watch()
     await settle()
     expect(waiting.messages).toContain('SKIP_WAITING')
     expect(b.reload).not.toHaveBeenCalled()
-    expect(updateState()).toBe(before)
+    expect(updateState()).toBe('none')
   })
 
   it('does nothing on a first install (no worker controlled the page)', async () => {
     const b = browser('/assets/index-new.js', null)
     const first = new FakeWorker(NEW)
     b.registration.waiting = first
-    const before = updateState()
     b.watch()
     await settle()
     expect(first.messages).toEqual([])
     b.takeOver(first)
     await settle()
     expect(b.reload).not.toHaveBeenCalled()
-    expect(updateState()).toBe(before)
+    expect(updateState()).toBe('none')
   })
 
   it('notices a worker that finishes installing later', async () => {
@@ -224,5 +237,82 @@ describe('watching a registration (quiet paths)', () => {
     installing.fire('statechange')
     await settle()
     expect(installing.messages).toEqual(['GET_BUILD', 'SKIP_WAITING'])
+  })
+})
+
+describe('watching a registration (edges)', () => {
+  it('reloads anyway if the new worker never takes over after "Update"', async () => {
+    const b = browser('/assets/index-old.js', new FakeWorker(OLD))
+    b.registration.waiting = new FakeWorker(NEW) // never takes control
+    b.watch()
+    await settle()
+    applyUpdate()
+    expect(b.reload).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(4_000)
+    expect(b.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers a reload when another window switched this page to a build it does not run', async () => {
+    const b = browser('/assets/index-old.js', new FakeWorker(OLD))
+    b.watch()
+    b.takeOver(new FakeWorker(NEW))
+    await settle()
+    expect(updateState()).toBe('available')
+    expect(b.reload).not.toHaveBeenCalled()
+    applyUpdate()
+    expect(b.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays quiet when another window switched this page to its own build', async () => {
+    const b = browser('/assets/index-new.js', new FakeWorker(OLD))
+    b.watch()
+    b.takeOver(new FakeWorker(NEW))
+    await settle()
+    expect(updateState()).toBe('none')
+  })
+
+  it('replaces an offer when a newer worker arrives, so "Update" talks to the live one', async () => {
+    const b = browser('/assets/index-old.js', new FakeWorker(OLD))
+    const first = new FakeWorker(NEW)
+    b.registration.waiting = first
+    b.watch()
+    await settle()
+    const newer = new FakeWorker({ version: 'cccc', entry: ['/assets/index-newer.js'] }, () => b.takeOver(newer))
+    newer.state = 'installing'
+    b.registration.installing = newer
+    b.registration.fire('updatefound')
+    newer.state = 'installed'
+    b.registration.waiting = newer
+    newer.fire('statechange')
+    await settle()
+    applyUpdate()
+    expect(first.messages).not.toContain('SKIP_WAITING')
+    expect(newer.messages).toContain('SKIP_WAITING')
+    expect(b.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows a worker that was already installing when the watch began', async () => {
+    const b = browser('/assets/index-new.js', new FakeWorker(OLD))
+    const installing = new FakeWorker(NEW)
+    installing.state = 'installing'
+    b.registration.installing = installing
+    b.watch()
+    installing.state = 'installed'
+    b.registration.waiting = installing
+    installing.fire('statechange')
+    await settle()
+    expect(installing.messages).toEqual(['GET_BUILD', 'SKIP_WAITING'])
+  })
+
+  it('looks for a new build when the app comes back to the front (at most once a minute) and hourly', async () => {
+    const b = browser('/assets/index-new.js', new FakeWorker(OLD))
+    b.watch()
+    b.document.fire('visibilitychange')
+    expect(b.registration.update).not.toHaveBeenCalled() // just loaded
+    vi.advanceTimersByTime(61_000)
+    b.document.fire('visibilitychange')
+    expect(b.registration.update).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(60 * 60 * 1000)
+    expect(b.registration.update).toHaveBeenCalledTimes(2)
   })
 })

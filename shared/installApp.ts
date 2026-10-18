@@ -240,7 +240,8 @@ export function buildTwaManifest(
     isChromeOSOnly: false,
     isMetaQuest: false,
     fullScopeUrl: at('/'),
-    // Android 6. Chrome, which shows the pages, no longer updates on anything older.
+    // Android 6 and up can install it. Phones on old Android keep an old Chrome (current Chrome needs a newer
+    // Android), but a Trusted Web Activity still runs there; raise this if Play's target-API rules or testing say so.
     minSdkVersion: 23,
     // Filled by the owner from Play Console (README.md); the website's copy is apps/android-twa/signing-fingerprints.json.
     fingerprints: [],

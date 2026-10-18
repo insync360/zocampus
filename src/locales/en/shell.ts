@@ -121,10 +121,10 @@ export default {
   'install.title': 'Install the app for alerts',
   'install.body': 'Get absence alerts and notices on your phone, even when the app is closed.',
   'install.button': 'Install app',
-  'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Open School OS from your home screen to get alerts.',
+  'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Then open the app from your home screen to get alerts.',
   'install.dismiss': 'Dismiss',
   // Prompt 38: staff get the banner too; the Play listing once the app is public; moving to a new version.
-  'install.staffBody': 'Open the app from your home screen and get school notices on your phone, even when it is closed.',
+  'install.staffBody': 'Get school notices on this device, even when the app is closed.',
   'install.playBody': 'Get the {app} app from Google Play for alerts on your phone, even when the app is closed.',
   'install.playButton': 'Open Google Play',
   'install.iosHint': 'On iPhone: tap Share, then “Add to Home Screen”.',

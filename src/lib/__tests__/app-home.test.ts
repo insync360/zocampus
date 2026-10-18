@@ -52,8 +52,9 @@ describe('opening the app', () => {
     expect(launch({ hostname: 'app.staging.zocampus.in' })).toEqual({ kind: 'open', to: 'https://aarambh.staging.zocampus.in/?source=twa' })
   })
 
-  it('goes on in a browser too, without claiming to be the app', () => {
-    expect(launch({ fromApp: false, search: '' })).toEqual({ kind: 'open', to: 'https://aarambh.zocampus.in/' })
+  it('never moves on in a browser: the root address stays the school picker there', () => {
+    expect(launch({ fromApp: false, search: '' })).toEqual({ kind: 'stay' })
+    expect(launch({ fromApp: false, search: '?forget=1' })).toEqual({ kind: 'forget' })
   })
 
   it('stays at the root sign-in when nothing is remembered', () => {

@@ -65,6 +65,14 @@ function isShellResponse(status, type, redirected, contentType) {
   return status === 200 && type === 'basic' && !redirected && /^text\/html\b/i.test(contentType || '')
 }
 
+/**
+ * The page is the app's own index.html (its root element and an entry script from /assets/), not some other 200 HTML
+ * answer such as an edge maintenance page, which must never become the kept shell.
+ */
+function isAppShellHtml(html) {
+  return typeof html === 'string' && html.indexOf('<div id="root">') !== -1 && /<script[^>]+src="\/assets\//.test(html)
+}
+
 /** index.html belongs to this build when it loads this build's entry files (their names carry content hashes). */
 function shellMatchesBuild(html, entry) {
   if (typeof html !== 'string' || entry.length === 0) return false
@@ -132,7 +140,8 @@ async function shellFor(event) {
   const kept = await cache.match(SHELL_KEY)
   const fromNetwork = fetch(event.request).then(async (response) => {
     if (isShell(response)) {
-      await cache.put(SHELL_KEY, response.clone())
+      // Only the app's own page is kept; any other HTML is shown once and forgotten.
+      if (isAppShellHtml(await response.clone().text())) await cache.put(SHELL_KEY, response.clone())
       return response
     }
     // The edge is failing (5xx): the shell we hold is better than its error page.

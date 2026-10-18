@@ -33,7 +33,7 @@ export const APP_IDENTITY = {
   /** paper2: the splash screen behind the icon. */
   backgroundColor: '#F4F6FB',
   /** PLACEHOLDER until the owner publishes the policy (docs/backend/play-store.md, "What the owner does"). */
-  privacyPolicyUrl: 'https://zocampus.in/privacy',
+  privacyPolicyUrl: 'https://zocampus.in/privacy.html',
   supportEmail: 'support@zocampus.in',
 } as const
 

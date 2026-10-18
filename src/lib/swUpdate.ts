@@ -99,6 +99,11 @@ export function subscribeUpdate(onChange: () => void): () => void {
 
 export const updateState = (): UpdateState => state
 
+/** Tests only: back to "no update", as on a fresh page load. */
+export function resetUpdateStateForTests(): void {
+  setState('none', null)
+}
+
 /** "Update" was pressed: hand over to the new build and reload. */
 export function applyUpdate(): void {
   if (state !== 'available' || !apply) return
@@ -141,7 +146,8 @@ export function watchForUpdates(
     const decision = decideWaiting(pageEntryOf(env.document), await askBuild(waiting))
     if (registration.waiting !== waiting) return
     if (decision === 'activate') waiting.postMessage({ type: 'SKIP_WAITING' })
-    else if (state === 'none') {
+    // A newer worker replaces an offer made for an older one, so "Update" never talks to a worker that is gone.
+    else if (state === 'none' || state === 'available') {
       setState('available', () => {
         requested = true
         waiting.postMessage({ type: 'SKIP_WAITING' })
@@ -150,13 +156,15 @@ export function watchForUpdates(
     }
   }
 
-  void consider(registration.waiting)
-  registration.addEventListener('updatefound', () => {
-    const installing = registration.installing
+  const followInstall = (installing: ServiceWorker | null) => {
     installing?.addEventListener('statechange', () => {
       if (installing.state === 'installed') void consider(registration.waiting)
     })
-  })
+  }
+  void consider(registration.waiting)
+  // A worker that started installing before this watch began (its updatefound has already fired).
+  followInstall(registration.installing)
+  registration.addEventListener('updatefound', () => followInstall(registration.installing))
 
   container.addEventListener('controllerchange', () => {
     const before = hadController

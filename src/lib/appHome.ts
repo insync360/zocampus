@@ -15,6 +15,12 @@ import { APP_IDENTITY } from '@shared/appIdentity'
 export const LAST_SCHOOL_KEY = 'zocampus-last-school'
 /** Set for the tab once a page was opened from the Play app's launch (so the sign-in page can offer the way back). */
 export const VIA_APP_KEY = 'zocampus-via-app'
+/**
+ * Kept on the origin once a page there was opened by the Play app while running as an app (display standalone), so
+ * a later window the app opens without ?source=twa (a notification tap) still knows. A crafted link in a browser
+ * can't set it: a browser tab is not standalone.
+ */
+export const IN_APP_KEY = 'zocampus-in-app'
 export const APP_SOURCE = 'twa'
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
@@ -87,8 +93,11 @@ export function launchAction(input: {
   if (params.get('forget') === '1') return { kind: 'forget' }
   // Only the app's front door moves on: /platform, an invite link and the rest of the root address stay put.
   if (input.pathname !== '/' && input.pathname !== '/sign-in') return { kind: 'stay' }
+  // Only the Play app's launch moves on by itself. In a browser the root address stays the root address, so a
+  // remembered label (perhaps a typo) can never keep someone from the school picker.
+  if (!input.fromApp) return { kind: 'stay' }
   if (!isSchoolLabel(input.remembered, input.appLabel)) return { kind: 'stay' }
-  return { kind: 'open', to: schoolHome(input.remembered, domain, '/', input.fromApp) }
+  return { kind: 'open', to: schoolHome(input.remembered, domain, '/', true) }
 }
 
 // ── Browser wiring ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -117,7 +126,7 @@ export function rememberSchool(school: string): void {
 
 /** Whether this tab was opened from the Play app's launch (the root address passed it on, or the app opened it). */
 export function openedFromApp(): boolean {
-  return read('sessionStorage', VIA_APP_KEY) === '1'
+  return read('sessionStorage', VIA_APP_KEY) === '1' || read('localStorage', IN_APP_KEY) === '1'
 }
 
 /**
@@ -129,6 +138,7 @@ export function runLaunch(): boolean {
   const params = new URLSearchParams(search)
   if (params.get('source') === APP_SOURCE || document.referrer.startsWith(`android-app://${APP_IDENTITY.packageId}`)) {
     write('sessionStorage', VIA_APP_KEY, '1')
+    if (window.matchMedia?.('(display-mode: standalone)').matches) write('localStorage', IN_APP_KEY, '1')
   }
   const action = launchAction({
     hostname,
