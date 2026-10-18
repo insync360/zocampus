@@ -53,7 +53,7 @@ describe('touchSession', () => {
 
     // set_config(..., true) is transaction-local: the flush wait is skipped for the touch's own commit only.
     const setting = logged.findIndex((q) => /set_config\('synchronous_commit', 'off', true\)/.test(q))
-    const update = logged.findIndex((q) => /^update "sessions" set "last_seen_at"/.test(q))
+    const update = logged.findIndex((q) => q.startsWith('update "sessions" set "last_seen_at"'))
     expect(setting).toBeGreaterThanOrEqual(0)
     expect(update).toBeGreaterThan(setting)
     const { rows } = await single.query<{ synchronous_commit: string }>('SHOW synchronous_commit')
