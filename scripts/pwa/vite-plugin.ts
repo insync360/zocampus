@@ -8,9 +8,9 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import { APP_IDENTITY } from '../../shared/appIdentity'
-import { buildAssetLinks, buildWebManifest } from '../../shared/installApp'
-import { buildVersion, entryOf, fillServiceWorker, SHELL_FILES } from './sw-build'
+import { APP_IDENTITY } from '../../shared/appIdentity.ts'
+import { buildAssetLinks, buildWebManifest } from '../../shared/installApp.ts'
+import { buildVersion, entryOf, fillServiceWorker, SHELL_FILES } from './sw-build.ts'
 
 export const MANIFEST_PATH = 'manifest.webmanifest'
 export const ASSET_LINKS_PATH = '.well-known/assetlinks.json'

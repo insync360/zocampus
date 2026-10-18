@@ -2,7 +2,7 @@
 // between its two markers get this build's facts: a version (a hash of everything the build serves), the entry files
 // index.html loads, and the files to keep for offline use. Pure functions, so tests can run them on text.
 import { createHash } from 'node:crypto'
-import { SHELL_FILES } from '../../shared/installApp'
+import { SHELL_FILES } from '../../shared/installApp.ts'
 
 export { SHELL_FILES }
 

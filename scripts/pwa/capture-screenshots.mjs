@@ -38,8 +38,13 @@ async function signIn(page) {
   await page.getByLabel('Mobile number').fill(PHONE)
   await page.getByRole('button', { name: 'Send code' }).click()
   await page.getByLabel(/code/i).waitFor()
-  const { messages } = await (await fetch(`${API}/api/dev/outbox?to=%2B91${PHONE}`)).json()
-  const code = /\b(\d{6})\b/.exec(JSON.stringify(messages.at(-1)))?.[1]
+  // The code reaches the outbox a moment after the screen moves on.
+  let code
+  for (let i = 0; i < 20 && !code; i++) {
+    const { messages } = await (await fetch(`${API}/api/dev/outbox?to=%2B91${PHONE}`)).json()
+    code = messages.findLast((m) => m.purpose === 'sign_in_code')?.code
+    if (!code) await page.waitForTimeout(250)
+  }
   if (!code) throw new Error('No sign-in code in the development outbox')
   await page.getByLabel(/code/i).fill(code)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -83,7 +88,11 @@ try {
   const state = await phone.storageState()
   await phone.close()
 
-  const laptop = await browser.newContext({ viewport: { width: 1280, height: 800 }, storageState: state, serviceWorkers: 'block' })
+  const laptop = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    storageState: state,
+    serviceWorkers: 'block',
+  })
   mkdirSync(join(root, 'public/screenshots'), { recursive: true })
   await shoot(laptop, '/parent', join(root, 'public/screenshots/wide-1-home.png'))
   await laptop.close()

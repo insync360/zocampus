@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildTwaManifest, type TwaRelease } from '../../shared/installApp'
+import { buildTwaManifest, type TwaRelease } from '../../shared/installApp.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 export const TWA_DIR = join(ROOT, 'apps/android-twa')

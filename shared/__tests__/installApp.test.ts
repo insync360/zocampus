@@ -52,7 +52,8 @@ describe('the web app manifest', () => {
     expect(manifest.theme_color).toBe(APP_IDENTITY.themeColor)
     expect(manifest.background_color).toBe(APP_IDENTITY.backgroundColor)
     for (const colour of [manifest.theme_color, manifest.background_color]) expect(colour).toMatch(/^#[0-9A-F]{6}$/)
-    const sizes = (purpose: string) => manifest.icons.filter((i) => i.purpose === purpose && i.type === 'image/png').map((i) => i.sizes)
+    const sizes = (purpose: string) =>
+      manifest.icons.filter((i) => i.purpose === purpose && i.type === 'image/png').map((i) => i.sizes)
     expect(sizes('any')).toEqual(expect.arrayContaining(['192x192', '512x512']))
     expect(sizes('maskable')).toEqual(expect.arrayContaining(['192x192', '512x512']))
     expect(sizes('monochrome').length).toBeGreaterThan(0)
@@ -62,7 +63,13 @@ describe('the web app manifest', () => {
     expect(manifest.id).toBe('/')
     expect(manifest.scope).toBe('/')
     expect(manifest.start_url.startsWith('/')).toBe(true)
-    const addresses = [manifest.id, manifest.start_url, manifest.scope, ...manifest.icons.map((i) => i.src), ...manifest.screenshots.map((s) => s.src)]
+    const addresses = [
+      manifest.id,
+      manifest.start_url,
+      manifest.scope,
+      ...manifest.icons.map((i) => i.src),
+      ...manifest.screenshots.map((s) => s.src),
+    ]
     for (const address of addresses) {
       expect(address, address).toMatch(/^\/(?!\/)/)
       expect(address).not.toContain('zocampus.in')
@@ -196,7 +203,9 @@ describe('the Android wrapper definition', () => {
   })
 
   it('refuses a school list that is not subdomain labels', () => {
-    expect(() => buildTwaManifest(['aarambh.zocampus.in'], { versionCode: 1, versionName: '1.0.0' })).toThrow(/subdomains/)
+    expect(() => buildTwaManifest(['aarambh.zocampus.in'], { versionCode: 1, versionName: '1.0.0' })).toThrow(
+      /subdomains/,
+    )
     expect(() => buildTwaManifest(['https://x'], { versionCode: 1, versionName: '1.0.0' })).toThrow()
     expect(() => buildTwaManifest(['a', 'a'], { versionCode: 1, versionName: '1.0.0' })).toThrow(/twice/)
     expect(() => buildTwaManifest(['a'], { versionCode: 0, versionName: '1.0.0' })).toThrow(/versionCode/)

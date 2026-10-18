@@ -2,7 +2,7 @@
 // the web app manifest, Digital Asset Links (which lets the Play app show our pages without a browser bar), and the
 // Bubblewrap project definition for the Android wrapper. Pure builders: the Vite plugin (scripts/pwa/vite-plugin.ts)
 // writes the first two into every build, `npm run twa:manifest` writes the third, and tests check all three.
-import { APP_IDENTITY, appHost, type AppIdentity } from './appIdentity'
+import { APP_IDENTITY, appHost, type AppIdentity } from './appIdentity.ts'
 
 export interface InstallIcon {
   src: string
@@ -200,7 +200,8 @@ export function buildTwaManifest(
   const bad = schools.filter((s) => !SUBDOMAIN.test(s))
   if (bad.length > 0) throw new Error(`Not school subdomains: ${bad.join(', ')}`)
   if (new Set(schools).size !== schools.length) throw new Error('A school is listed twice.')
-  if (!Number.isInteger(release.versionCode) || release.versionCode < 1) throw new Error('versionCode must be 1 or more.')
+  if (!Number.isInteger(release.versionCode) || release.versionCode < 1)
+    throw new Error('versionCode must be 1 or more.')
   const host = appHost(identity)
   const at = (path: string) => `https://${host}${path}`
   return {

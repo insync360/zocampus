@@ -75,7 +75,9 @@ describe('index.html', () => {
   it('links the manifest the build writes, and a PNG home-screen icon for iOS', () => {
     expect(html).toContain(`<link rel="manifest" href="/${MANIFEST_PATH}" />`)
     expect(html).toContain(`href="${APPLE_TOUCH_ICON.src}"`)
-    expect(existsSync(join(ROOT, 'public', MANIFEST_PATH)), 'the manifest is generated, not a file in public/').toBe(false)
+    expect(existsSync(join(ROOT, 'public', MANIFEST_PATH)), 'the manifest is generated, not a file in public/').toBe(
+      false,
+    )
   })
 
   it('names the installed app as the manifest does', () => {
@@ -116,7 +118,12 @@ describe('the service worker’s build facts', () => {
   })
 
   it('fills the block between the markers and nothing else', () => {
-    const build = { version: 'abc123', entry: entryOf(html), precache: [...SHELL_FILES, ...entryOf(html)], appName: 'Zocampus' }
+    const build = {
+      version: 'abc123',
+      entry: entryOf(html),
+      precache: [...SHELL_FILES, ...entryOf(html)],
+      appName: 'Zocampus',
+    }
     const filled = fillServiceWorker(source, build)
     expect(filled).toContain(`const BUILD = ${JSON.stringify(build)}`)
     expect(filled).not.toContain("version: 'dev'")
@@ -146,7 +153,12 @@ describe('the service worker’s build facts', () => {
     expect(buildVersion(new Map([...files, ['index.html', '<html>2</html>']]), source)).not.toBe(version)
     expect(buildVersion(files, `${source}\n// changed`)).not.toBe(version)
     // The block the build fills in is not part of the worker's own identity.
-    expect(buildVersion(files, fillServiceWorker(source, { version: 'x', entry: ['/assets/a.js'], precache: [], appName: 'Z' }))).toBe(version)
+    expect(
+      buildVersion(
+        files,
+        fillServiceWorker(source, { version: 'x', entry: ['/assets/a.js'], precache: [], appName: 'Z' }),
+      ),
+    ).toBe(version)
   })
 
   it('keeps for offline use only files that exist in public/ (or that the build writes)', () => {
@@ -183,7 +195,8 @@ describe('the Android project definition', () => {
 
   it('keeps signing keys and build output out of git', () => {
     const ignore = read('apps/android-twa/.gitignore')
-    for (const pattern of ['*.jks', '*.keystore', '*.aab', '*.apk', 'keystore.properties']) expect(ignore).toContain(pattern)
+    for (const pattern of ['*.jks', '*.keystore', '*.aab', '*.apk', 'keystore.properties'])
+      expect(ignore).toContain(pattern)
     const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n')
     const keys = tracked.filter((f) => /\.(jks|keystore|p12|pfx|aab|apk)$/i.test(f) || /keystore\.properties$/i.test(f))
     expect(keys).toEqual([])

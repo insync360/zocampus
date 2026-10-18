@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { installFiles } from './scripts/pwa/vite-plugin'
+import { installFiles } from './scripts/pwa/vite-plugin.ts'
 
 export default defineConfig({
   // installFiles (Prompt 38): the web app manifest, Digital Asset Links and the service worker's build facts.
