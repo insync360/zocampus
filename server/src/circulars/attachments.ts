@@ -10,6 +10,7 @@ import type { Clock } from '../lib/clock'
 import { AppError } from '../lib/errors'
 import { orderedUuidv7 } from '../lib/uuid'
 import { DOWNLOAD_LINK_SECONDS, safeFileName, UPLOAD_LINK_SECONDS, type FileStore } from '../storage/files'
+import { assertUploadedType } from '../storage/sniff'
 
 /** Where one upload of a circular's attachment lives. */
 export function attachmentKey(schoolId: string, uploadId: string, fileName: string): string {
@@ -49,6 +50,7 @@ export async function verifiedAttachment(
   if (stored.sizeBytes !== input.sizeBytes || (stored.contentType && stored.contentType !== input.contentType)) {
     throw new AppError('bad_request', 'The uploaded attachment does not match what was described.')
   }
+  await assertUploadedType(files, key, input.contentType)
   return { key, name: input.fileName, type: input.contentType, size: input.sizeBytes }
 }
 

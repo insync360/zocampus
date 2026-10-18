@@ -307,6 +307,34 @@ describe('documents', () => {
     expect(rows).toEqual([{ action: 'student_document.upload' }, { action: 'student_document.upload' }])
   })
 
+  it('refuses to complete an upload whose bytes are not its declared type (an SVG sent as a PNG), and keeps the file it had (Prompt 36)', async () => {
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')
+    const disguised = { ...describeFile, docType: 'Aadhaar card', fileName: 'aadhaar.png', contentType: 'image/png' }
+    const ticket = await write<DocumentUploadTicket>('admin', 'POST', `/api/v1/students/${ownStudent.id}/documents`, {
+      ...disguised,
+      sizeBytes: svg.byteLength,
+    })
+    expect(ticket.status, JSON.stringify(ticket.body)).toBe(201)
+    // The signed link takes it (it checks only the declared type and size, like S3)...
+    expect((await put(ticket.body.upload.url, ticket.body.upload.headers, svg)).status).toBe(200)
+    const before = await p.h.db.pool.query('SELECT file_key FROM student_documents WHERE id = $1', [
+      ticket.body.document.id,
+    ])
+    // ...but completing it reads the bytes, and they are no PNG.
+    const done = await write(
+      'admin',
+      'POST',
+      `/api/v1/students/${ownStudent.id}/documents/${ticket.body.document.id}/complete`,
+      { ...disguised, sizeBytes: svg.byteLength, uploadId: ticket.body.upload.uploadId },
+    )
+    expect(done.status).toBe(400)
+    expect(done.body).toMatchObject({ error: { code: 'bad_request' } })
+    const after = await p.h.db.pool.query('SELECT file_key FROM student_documents WHERE id = $1', [
+      ticket.body.document.id,
+    ])
+    expect(after.rows).toEqual(before.rows)
+  })
+
   it('refuses a tampered or expired link, the wrong method, and files we don’t take', async () => {
     const ticket = await write<DocumentUploadTicket>('admin', 'POST', `/api/v1/students/${ownStudent.id}/documents`, {
       ...describeFile,
@@ -492,7 +520,8 @@ describe('staff', () => {
   })
 
   it('staff documents: upload, complete and list', async () => {
-    const bytes = new TextEncoder().encode('png bytes')
+    // A PNG's signature, then anything (the bytes are checked on completion: storage/sniff.ts).
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
     const ticket = await write<DocumentUploadTicket>('admin', 'POST', `/api/v1/staff/${p.staffIds.teacher}/documents`, {
       docType: 'PAN card',
       fileName: 'pan.png',

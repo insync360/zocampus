@@ -22,6 +22,7 @@ import type { MessageGateway } from '../messaging'
 import { pushNotifications, type PushOutcome } from '../notifications/push'
 import { DOWNLOAD_LINK_SECONDS, safeFileName, UPLOAD_LINK_SECONDS, type FileStore } from '../storage/files'
 import { unpushedHomeworkItems } from './homework'
+import { assertUploadedType } from '../storage/sniff'
 
 // ── Attachments ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -62,6 +63,7 @@ export async function verifiedHomeworkAttachment(
   if (stored.sizeBytes !== input.sizeBytes || (stored.contentType && stored.contentType !== input.contentType)) {
     throw new AppError('bad_request', 'The uploaded attachment does not match what was described.')
   }
+  await assertUploadedType(files, key, input.contentType)
   return { key, name: input.fileName, type: input.contentType, size: input.sizeBytes }
 }
 

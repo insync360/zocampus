@@ -34,6 +34,7 @@ import { orderedUuidv7, uuidv7 } from '../lib/uuid'
 import { lockSeries } from '../people/common'
 import { DOWNLOAD_LINK_SECONDS, safeFileName, UPLOAD_LINK_SECONDS, type FileStore } from '../storage/files'
 import { toHrStaff, type HrActor } from './common'
+import { assertUploadedType } from '../storage/sniff'
 
 // ── The bill ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -81,6 +82,7 @@ async function verifiedReceipt(
   if (stored.sizeBytes !== input.sizeBytes || (stored.contentType && stored.contentType !== input.contentType)) {
     throw new AppError('bad_request', 'The uploaded bill does not match what was described.')
   }
+  await assertUploadedType(files, key, input.contentType)
   return { key, name: safeFileName(input.fileName), type: input.contentType, size: input.sizeBytes }
 }
 

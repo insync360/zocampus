@@ -48,6 +48,8 @@ export interface FileStore {
    * Refuses (FileTooLargeError) a file over maxBytes without reading more than that.
    */
   getBytes(key: string, maxBytes: number): Promise<Uint8Array | null>
+  /** The file's first `count` bytes (fewer for a shorter file), or null when nothing is stored there (storage/sniff.ts). */
+  firstBytes(key: string, count: number): Promise<Uint8Array | null>
   close?(): Promise<void>
 }
 

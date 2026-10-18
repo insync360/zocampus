@@ -152,6 +152,11 @@ export class LocalFileStore implements FileStore {
     return (await this.read(key))?.data ?? null
   }
 
+  async firstBytes(key: string, count: number): Promise<Uint8Array | null> {
+    const file = await this.read(key)
+    return file ? new Uint8Array(file.data.subarray(0, count)) : null
+  }
+
   async head(key: string): Promise<StoredFile | null> {
     const path = this.pathOf(key)
     try {
