@@ -74,7 +74,7 @@ describe('verifyRestore', () => {
   it('passes every check on a faithful copy', async () => {
     const report = await run()
     expect(report.checks.filter((c) => !c.ok)).toEqual([])
-    expect(byName(report)['ledger up to T']!.detail).toMatch(/12 rows in 2 school\(s\), identical/)
+    expect(byName(report)['ledger up to T']!.detail).toMatch(/24 rows in 2 school\(s\), identical/)
     expect(byName(report)['isolation probe']!.ok).toBe(true)
     expect(report.ok).toBe(true)
   })
