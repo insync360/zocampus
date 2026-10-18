@@ -23,9 +23,13 @@ export async function loadLifecycleFixture(admin: pg.Pool, schoolId: string): Pr
      VALUES ($1, $2, $3, $4, 'draft', 'Leak Fixture')`,
     [runId, schoolId, from.id, toId],
   )
+  // The student is picked by student id, never by account id: the fees fixture makes the accounts in one burst, and
+  // uuidv7 ids made in the same millisecond sort by their random bits, so "the first account" was a different student
+  // on each run. The last student, not the first: the privacy suites erase the first student (privacy-harness
+  // loadEverything) and expect it to have no lifecycle history until it is withdrawn.
   const account = await one<{ id: string; student_id: string; class_id: string }>(
     `SELECT a.id, a.student_id, f.class_id FROM fee_accounts a JOIN fee_structures f ON f.id = a.structure_id
-      WHERE a.school_id = $1 AND a.academic_year_id = $2 ORDER BY a.id LIMIT 1`,
+      WHERE a.school_id = $1 AND a.academic_year_id = $2 ORDER BY a.student_id DESC, a.id LIMIT 1`,
     [schoolId, from.id],
   )
   await admin.query(
