@@ -50,9 +50,10 @@ two real servers and the owner's OK. Two ways, outside the blackout:
   school-os-staging-app --desired-capacity 2`; its maximum is 2), seed the synthetic schools and start the load test
   ([load-test.md](load-test.md), "A staging run"), then terminate one server as below. Put it back to 1 afterwards.
 - **Production before its first school:** the load tooling refuses production on purpose. Use steady traffic of your
-  own instead, for example a loop of `curl -s -o /dev/null -w '%{http_code}
-' https://<domain>/api/health/ready`
-  every second, counting anything that isn't 200.
+  own instead, and count anything that isn't 200:
+  ```sh
+  while sleep 1; do curl -s -o /dev/null -w '%{http_code} ' https://<domain>/api/health/ready; done
+  ```
 
 Then:
 

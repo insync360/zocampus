@@ -58,6 +58,12 @@ async function main(): Promise<number> {
     console.error((error as Error).message)
     return 2
   }
+  // On AWS the drill always passes T: without it the copy's own newest write would stand in for T, and a copy restored
+  // hours behind would compare equal with the source up to that point.
+  if (settings.remote && !env.VERIFY_RESTORE_POINT) {
+    console.error('VERIFY_RESTORE_POINT is required with VERIFY_DB_AUTH=password (the time the copy was restored to)')
+    return 2
+  }
   const restorePoint = env.VERIFY_RESTORE_POINT ? new Date(env.VERIFY_RESTORE_POINT) : undefined
   if (restorePoint && Number.isNaN(restorePoint.getTime())) {
     console.error('VERIFY_RESTORE_POINT must be an ISO time')

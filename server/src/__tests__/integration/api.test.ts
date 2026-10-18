@@ -346,8 +346,10 @@ describe('a full connection pool', () => {
     expect(await busy.json()).toEqual({
       error: { code: 'service_unavailable', message: 'The service is busy right now. Please try again in a moment.' },
     })
-    expect(runtime.logs.some((line) => line.msg === 'database unavailable' && line.level === 'error')).toBe(true)
-    expect(runtime.logs.some((line) => line.msg === 'unhandled error')).toBe(false)
+    // This request's own log lines (other work of the shared runtime may log meanwhile).
+    const mine = runtime.logs.filter((line) => line.requestId === busy.headers.get('x-request-id'))
+    expect(mine.some((line) => line.msg === 'database unavailable' && line.level === 'error')).toBe(true)
+    expect(mine.some((line) => line.msg === 'unhandled error')).toBe(false)
     await Promise.all(holders)
     expect(await paymentCount()).toBe(before)
 

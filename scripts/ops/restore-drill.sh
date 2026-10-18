@@ -36,7 +36,7 @@ lib_dir="$(dirname "$lib_dir")/../deploy/lib"
 source "$lib_dir/tunnel.sh"
 
 usage() {
-  sed -n '10,26p' "$0" >&2
+  sed -n '10,31p' "$0" >&2
   exit 2
 }
 
@@ -54,14 +54,14 @@ teardown_id=""
 while (($#)); do
   case "$1" in
     --restore-time)
-      (($# >= 2)) || usage
+      (($# >= 2)) && [[ "$2" != --* ]] || usage
       restore_time="$2"
       latest=false
       shift
       ;;
     --latest) latest_given=true ;;
     --verify)
-      (($# >= 2)) || usage
+      (($# >= 2)) && [[ "$2" != --* ]] || usage
       verify_archive="$2"
       shift
       ;;
@@ -69,7 +69,7 @@ while (($#)); do
     --confirm) confirm=true ;;
     --production-drill) production_drill=true ;;
     --teardown)
-      (($# >= 2)) || usage
+      (($# >= 2)) && [[ "$2" != --* ]] || usage
       teardown_id="$2"
       shift
       ;;
@@ -151,8 +151,11 @@ teardown() {
     echo "Run again with --confirm to delete it."
     return 0
   fi
-  aws rds delete-db-instance --region "$region" --db-instance-identifier "$id" \
-    --skip-final-snapshot --delete-automated-backups >/dev/null
+  if ! aws rds delete-db-instance --region "$region" --db-instance-identifier "$id" \
+    --skip-final-snapshot --delete-automated-backups >/dev/null; then
+    echo "the delete of $id failed: it still exists (and costs money); try the teardown again" >&2
+    return 1
+  fi
   echo "Deleting $id (it disappears from the console within about 10 minutes)."
 }
 
@@ -206,6 +209,20 @@ Restore drill for $env_name: $mode
 PLAN
 # shellcheck disable=SC2145 # printed for the operator, one line
 echo "  restore command  aws ${restore_args[@]}"
+# What --verify needs, checked before anything is created: the restore takes long and costs money.
+if [[ -n "$verify_archive" ]]; then
+  if [[ ! -f "$verify_archive" ]]; then
+    echo "no such archive: $verify_archive" >&2
+    exit 2
+  fi
+  require_tools
+  find_instance # exit 3 when the environment is off: start it, or run the drill while it is up
+  echo "  verify through   $instance (InService), with $verify_archive"
+fi
+if [[ -n "$restore_time" ]] && node -e 'process.exit(new Date(process.argv[1]) > new Date(process.argv[2]) ? 0 : 1)'   "$restore_time" "$latest_restorable"; then
+  echo "--restore-time $restore_time is after the latest restorable time ($latest_restorable): RDS would refuse it" >&2
+  exit 2
+fi
 if [[ "$confirm" != true ]]; then
   echo "DRY RUN: nothing was created."
   exit 0
@@ -261,12 +278,18 @@ created=true
 aws "${restore_args[@]}" >/dev/null
 deadline=$(($(date +%s) + ${WAIT_MINUTES:-90} * 60))
 state=""
+unknown=0
 while :; do
   state="$(aws_out rds describe-db-instances --region "$region" --db-instance-identifier "$drill_id" \
     --query 'DBInstances[0].DBInstanceStatus' --output text 2>/dev/null || echo unknown)"
   [[ "$state" == "available" ]] && break
+  if [[ "$state" == unknown ]]; then unknown=$((unknown + 1)); else unknown=0; fi
+  if ((unknown >= 10)); then
+    echo "the copy $drill_id could not be described 10 times in a row: did the restore start?" >&2
+    exit 1
+  fi
   case "$state" in
-    failed | incompatible-* | storage-full | inaccessible-encryption-credentials*)
+    failed | restore-error | incompatible-* | storage-full | inaccessible-encryption-credentials* | deleting | stopped | stopping)
       echo "the restore ended in state $state: the copy will not become available" >&2
       exit 1
       ;;
@@ -286,11 +309,6 @@ echo "Available after $available_minutes min at $drill_host"
 verify_status=0
 verify_minutes="-"
 if [[ -n "$verify_archive" ]]; then
-  [[ -f "$verify_archive" ]] || {
-    echo "no such archive: $verify_archive" >&2
-    exit 2
-  }
-  require_tools
   tunnel_init
   trap drill_exit EXIT # tunnel_init set its own; ours calls it
   extract_release "$verify_archive" dist/restore-verify.js certs/rds-global-bundle.pem package.json
@@ -358,7 +376,11 @@ echo
 echo "Drill $drill_id: restored to $restore_point; available after $available_minutes min, verified after" \
   "$verify_minutes min (PRD target: about 60)."
 if [[ "$teardown_after" == true ]]; then
-  teardown "$drill_id" && torn_down=true
+  if teardown "$drill_id"; then
+    torn_down=true
+  else
+    exit 1
+  fi
 else
   echo "Tear the copy down when you are done (it costs money while it runs):"
   echo "  $teardown_cmd"

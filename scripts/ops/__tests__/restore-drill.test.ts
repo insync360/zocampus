@@ -45,7 +45,8 @@ case "$1 $2" in
       none) ;;
     esac
     ;;
-  "rds restore-db-instance-to-point-in-time" | "rds delete-db-instance") echo '{}' ;;
+  "rds restore-db-instance-to-point-in-time") echo '{}' ;;
+  "rds delete-db-instance") if [[ -n "\${FAKE_DELETE_FAILS:-}" ]]; then echo 'InvalidDBInstanceState' >&2; exit 254; fi; echo '{}' ;;
   "rds generate-db-auth-token")
     host="" user=""
     while [[ $# -gt 0 ]]; do
@@ -293,19 +294,37 @@ describe.skipIf(!canRun)('restore-drill.sh', { timeout: 120_000 }, () => {
     expect(result.stderr).toContain('FAILED verification')
     expect(result.stdout).toMatch(/--teardown school-os-staging-drill-\d{8}t\d{6}z --confirm/)
   })
-  it('prints the teardown when a step fails after the copy exists (staging off: exit 3)', () => {
+  it('checks what --verify needs before creating anything (staging off: exit 3, no restore)', () => {
     const result = run(setup(), ['staging', '--confirm', '--verify', `server-${SHA}.tgz`], { FAKE_INSTANCE: 'None' })
     expect(result.status).toBe(3)
-    expect(result.stderr).toMatch(
-      /may still be running[\s\S]*--teardown school-os-staging-drill-\d{8}t\d{6}z --confirm/,
-    )
+    expect(result.calls.some((c) => c.includes('restore-db-instance'))).toBe(false)
+    const missing = run(setup(), ['staging', '--confirm', '--verify', 'server-nope.tgz'])
+    expect(missing.status).toBe(2)
+    expect(missing.calls.some((c) => c.includes('restore-db-instance'))).toBe(false)
+    expect(run(setup(), ['staging', '--verify', '--confirm']).status).toBe(2)
+  })
+
+  it('refuses a restore time after the latest restorable time, before creating anything', () => {
+    const result = run(setup(), ['staging', '--restore-time', '2026-10-18T04:30:00Z', '--confirm'])
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('after the latest restorable time')
+    expect(result.calls.some((c) => c.includes('restore-db-instance'))).toBe(false)
+  })
+
+  it('reports a failed delete as a failure, and keeps the teardown reminder', () => {
+    const result = run(setup(), ['staging', '--confirm', '--teardown-after'], { FAKE_DELETE_FAILS: '1' })
+    expect(result.status, result.stdout + result.stderr + result.calls.join(' | ')).toBe(1)
+    expect(result.stderr).toContain('the delete of school-os-staging-drill-')
+    expect(result.stderr).toMatch(/may still be running[\s\S]*--teardown school-os-staging-drill-/)
   })
 
   it('stops waiting when the restore fails, and prints the teardown', () => {
-    const result = run(setup(), ['staging', '--confirm'], { FAKE_STATE: 'incompatible-restore' })
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('ended in state incompatible-restore')
-    expect(result.stderr).toMatch(/--teardown school-os-staging-drill-/)
+    for (const state of ['incompatible-restore', 'restore-error', 'failed']) {
+      const result = run(setup(), ['staging', '--confirm'], { FAKE_STATE: state })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(`ended in state ${state}`)
+      expect(result.stderr).toMatch(/--teardown school-os-staging-drill-/)
+    }
   })
 
   it('compares up to the latest restorable time it read before restoring', () => {

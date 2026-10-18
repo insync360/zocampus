@@ -42,11 +42,14 @@ Recovery targets (PRD): at most **5 minutes of lost data**, recovery in **about 
 
 Only after the owner agreed, and the restored copy passed every check ([Restore](restore.md), "A real restore"):
 
-1. Set `/school-os/production/app/DB_HOST` to the copy's endpoint (Parameter Store). The servers read it at boot.
-2. Give the app servers' IAM role `rds-db:connect` on the copy (its DbiResourceId differs: `infra/modules/compute`
-   `db_connect_arns`). This is a Terraform change: the proper fix is to make the copy the managed instance
-   (`terraform import`, or rename: RDS → Modify → instance identifier), which a developer does with the owner.
-3. Replace the servers (an instance refresh, or roll the current release: [Deploy and rollback](deploy-and-rollback.md)).
+1. Make the copy the managed instance (a developer with the owner): either rename the old instance out of the way
+   and the copy to `school-os-production` (RDS → Modify → instance identifier; a rename changes the endpoint), or
+   `terraform import` the copy. Either way the app servers' IAM role then needs `rds-db:connect` on the copy (its
+   DbiResourceId differs: `infra/modules/compute` `db_connect_arns`): a Terraform change.
+2. Set `/school-os/production/app/DB_HOST` to the copy's endpoint **as it is after step 1** (Parameter Store). The
+   servers read it at boot.
+3. Replace the servers with an instance refresh only, not a deploy (see step 4) **[not run]**:
+   `aws autoscaling start-instance-refresh --region ap-south-1 --auto-scaling-group-name school-os-production-app`.
 4. The database-only SSM tunnel (`school-os-production-db-tunnel`) has the **old** endpoint fixed in it, and so do
    the deploy's Migrate step and the drills that use it: until Terraform manages the new instance (step 2), they
    still reach the old one. Don't deploy until that is done.

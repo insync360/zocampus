@@ -38,9 +38,14 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 export const LOCAL_DATABASE = /^school_os(_[a-z0-9]+)*_load$/
 const STAGING_HOST = /^school-os-staging\.[a-z0-9]+\.ap-south-1\.rds\.amazonaws\.com$/
 
-function urlParts(url: string): { host: string; database: string } {
+function urlParts(url: string): { host: string; database: string; port: string } {
   const parsed = new URL(url)
-  return { host: parsed.hostname.toLowerCase(), database: decodeURIComponent(parsed.pathname.slice(1)) }
+  if (parsed.searchParams.has('host')) throw new LoadGuardError('Refusing: a ?host= in the URL overrides its server.')
+  return {
+    host: parsed.hostname.toLowerCase(),
+    database: decodeURIComponent(parsed.pathname.slice(1)),
+    port: parsed.port || '5432',
+  }
 }
 
 /**
@@ -50,10 +55,17 @@ function urlParts(url: string): { host: string; database: string } {
 export function assertTargetAllowed({ target, app, platform, remote, onRds, env }: TargetFacts): void {
   const appEnv = (env.APP_ENV ?? '').toLowerCase()
   const describe = (s: DbSettings) =>
-    s.kind === 'url' ? urlParts(s.url) : { host: s.host.toLowerCase(), database: s.database }
+    s.kind === 'url'
+      ? urlParts(s.url)
+      : { host: s.host.toLowerCase(), database: s.database, port: String(s.tunnel?.port ?? s.port) }
   const described = describe(app)
   const other = describe(platform)
-  if (other.host !== described.host || other.database !== described.database || platform.kind !== app.kind) {
+  if (
+    other.host !== described.host ||
+    other.database !== described.database ||
+    other.port !== described.port ||
+    platform.kind !== app.kind
+  ) {
     throw new LoadGuardError(
       'Refusing: the app_user and platform_app connections must name the same server and database ' +
         `(${described.host}/${described.database} and ${other.host}/${other.database}).`,

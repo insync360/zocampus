@@ -92,6 +92,13 @@ describe('assertTargetAllowed: both connections', () => {
       /same server and database/,
     )
     expect(() => assertTargetAllowed(staging({ platform: rds(PRODUCTION) }))).toThrow(/same server and database/)
+    const otherPort: DbSettings = { kind: 'url', url: 'postgres://platform_app:pw@localhost:5433/school_os_p37_load' }
+    expect(() => assertTargetAllowed(local({ platform: otherPort }))).toThrow(/same server and database/)
+    const hostOverride: DbSettings = {
+      kind: 'url',
+      url: 'postgres://app_user:pw@localhost/school_os_load?host=10.0.0.5',
+    }
+    expect(() => assertTargetAllowed(local({ app: hostOverride, platform: hostOverride }))).toThrow(/overrides/)
   })
 })
 

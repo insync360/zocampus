@@ -22,27 +22,43 @@ copy is checked, and the owner agrees, does the app move to it ([Database down](
 
 ## A real restore (an incident)
 
-Use the drill script to make and check the copy, then **keep** it. Owner's OK first.
+Use the drill script to make and check the copy, then **keep** it. Owner's OK first. **[not run]** throughout.
 
 1. Choose T: just before the damage (a bad migration's deploy time, the time a wrong bulk change started), in UTC.
-   For a lost database, the latest restorable time (leave `--restore-time` out).
-2. Make and check the copy, **without `--teardown-after`** **[not run]**:
+   For a database that is broken but still there, the latest restorable time (leave `--restore-time` out).
+2. Choose the release to check with: **the one that was live at T** (a later one reports its own newer migrations
+   as missing). `server/history` in the deploy bucket lists each deploy's time and sha.
+3. Make and check the copy, **without `--teardown-after`**:
    ```sh
-   bash scripts/ops/restore-drill.sh production --restore-time 2026-10-19T02:40:00Z      --verify "server-$sha.tgz" --confirm --production-drill
+   bash scripts/ops/restore-drill.sh production --restore-time 2026-10-19T02:40:00Z \
+     --verify "server-$sha.tgz" --confirm --production-drill
    ```
-   Read every check's line. If the source database is gone or unreachable, `--verify` can't compare with it and
-   fails: leave `--verify` out, and have a developer run the release's `dist/restore-verify.js` against the copy
-   alone (without the `VERIFY_SOURCE_*` settings it checks migrations, row-level security and isolation).
-3. Make the copy the keeper, so nothing treats it as a drill copy any more **[not run]**:
+   Read every check's line ("The checks", below).
+4. Make the copy the keeper, so nothing treats it as a drill copy any more:
    ```sh
    copy=school-os-production-drill-<stamp>         # printed by the script
-   aws rds modify-db-instance --region ap-south-1 --db-instance-identifier "$copy" --deletion-protection --apply-immediately
-   aws rds remove-tags-from-resource --region ap-south-1 --tag-keys Purpose DrillId DeleteAfter      --resource-name "$(aws rds describe-db-instances --region ap-south-1 --db-instance-identifier "$copy"        --query 'DBInstances[0].DBInstanceArn' --output text)"
+   aws rds modify-db-instance --region ap-south-1 --db-instance-identifier "$copy" \
+     --deletion-protection --apply-immediately
+   arn="$(aws rds describe-db-instances --region ap-south-1 --db-instance-identifier "$copy" \
+     --query 'DBInstances[0].DBInstanceArn' --output text)"
+   aws rds remove-tags-from-resource --region ap-south-1 --resource-name "$arn" --tag-keys Purpose DrillId DeleteAfter
    ```
    Without the `Purpose` and `DrillId` tags, `--teardown` refuses to delete it. Turn on Multi-AZ or backups only
    with the owner (cost).
-4. Point the app at it: [Database down](database-down.md), "Pointing the app at a restored instance".
-5. Keep the old instance (stopped, not deleted) until the owner says otherwise: it is the evidence.
+5. Point the app at it: [Database down](database-down.md), "Pointing the app at a restored instance".
+6. Keep the old instance (stopped, not deleted) until the owner says otherwise: it is the evidence.
+
+**Not covered by the script (a developer and the owner, by hand):**
+
+- **The database instance itself was deleted.** The script describes `school-os-<env>` first and stops when it is
+  gone. Restore from its retained automated backups with `aws rds restore-db-instance-to-point-in-time
+  --source-dbi-resource-id <the old instance's resource id> ...` (`aws rds describe-db-instance-automated-backups
+  --region ap-south-1` lists them; production keeps them because `delete_automated_backups` is off while deletion
+  protection is on), or from the latest snapshot in the AWS Backup vaults (`school-os-production-primary`, or
+  `school-os-production-dr` in ap-south-2).
+- **Checking a copy with no source to compare against.** `dist/restore-verify.js` runs without the `VERIFY_SOURCE_*`
+  settings (migrations, row-level security, isolation, reversals), but the script always compares with the source;
+  a copy-only mode is an open item. Until then a developer runs it through the same tunnels by hand.
 
 ---
 

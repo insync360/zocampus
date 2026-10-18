@@ -78,9 +78,12 @@ Register submissions (`POST /attendance/registers`): p50 about 46 ms throughout;
 stalls (a submission is the one request that waits for two disk flushes: its idempotency claim and its transaction).
 
 **What this shows:** at the real rate, the API on two t4g.small-sized containers and a 2-CPU database serves the
-morning with medians around 10 ms and p95 around 50 ms, every register goes in once (33 duplicate sends made no
-second register), and the failures that remain come back as "try again" (503 with Retry-After), which the app and the
-attendance queue retry. **What it does not show:** what the AWS stack carries. The database here is not a db.t4g.small
+morning with medians around 10 ms and p95 around 50 ms; no register was ever made twice (33 duplicate sends made no
+second register); and the failures that remain come back as "try again" (503 with Retry-After). **Not every threshold
+was met:** the real-rate run got 299 of 300 registers (the one teacher whose register page got a 503 stopped, because
+the k6 flow did not then retry reads as the app does; it does now, not yet re-run), and register submissions' p95
+(0.9 to 2.3 s across the runs) is over the 1 s budget; both come from this shared machine's multi-second stalls, but
+that is an explanation, not a pass. **What it does not show:** what the AWS stack carries. The database here is not a db.t4g.small
 (it has a laptop's disk, not gp3; burstable CPU credits are not modelled), the network is not CloudFront and an ALB,
 and the k6 client shares the machine. That needs the staging run below.
 
@@ -103,7 +106,7 @@ morning uses (per-request transaction counts were flat in the number of students
 | Run | Sign-ins | p50 / p95 / p99 of the sign-in (ms) | Refused | Result |
 | --- | --- | --- | --- | --- |
 | one address a person, 4 a second for 150 s (all 630 staff in under 3 minutes) | 637 | 196 / 211 / 224 | 0 | all thresholds passed |
-| **one address a school** (a staff-room router), 2 a second for 60 s | 76 of 142 | 194 / 209 / 213 | **66 (429)** | the first 30 at each school's address got in; every later one was refused for the rest of the 15 minutes |
+| **one address a school** (a staff-room router), 2 a second for 60 s | 76 of 142 | 194 / 209 / 213 | **66 (429)** | the staff were taken in order, so three schools were reached (63, 63 and 16 people): the first 30 at each address got in (30 + 30 + 16), every later one was refused for the rest of the 15 minutes |
 
 The password check costs about 0.2 s of a CPU core and two servers kept up with 4 a second easily. **The finding is
 the limit:** password and code checks are limited to 30 per network address per 15 minutes

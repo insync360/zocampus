@@ -17,7 +17,8 @@ properly: roll back first, investigate after.
    curl -s https://<domain>/api/health/ready    # all three "ok": database, migrations, jobs
    ```
    **[tested]** against a local copy of the API (`http://127.0.0.1:3037`, see [load-test.md](load-test.md)).
-   - `/api/health` does not answer, or 502/504 from CloudFront: the servers are down. Go to
+   - `/api/health` does not answer, or 502/504, or a 503 error page from CloudFront or the load balancer (not our
+     JSON): the servers are down. Go to
      [A server lost](server-failover.md).
    - `/api/health` answers 503 with `"reason":"auth_key_missing"`: the servers run but are missing a key (a
      configuration problem, not a crash): [unhealthy-hosts](alarms.md#unhealthy-hosts-a-server-is-failing-its-health-check).

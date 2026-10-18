@@ -51,6 +51,8 @@ export const options = {
     // Nobody who typed the right password is turned away.
     sign_in_refused_429: ['count==0'],
     sign_in_busy_503: ['count==0'],
+    // A sign-in page or /me that needed its retry (a 5xx) counts too: nobody should have to try twice.
+    read_retries: ['count==0'],
   }),
 }
 

@@ -49,6 +49,9 @@ export interface VerifyReport {
   newestWrite: string | null
 }
 
+/** How long before T the append-only tables are compared up to (see check 6). */
+export const COMMIT_MARGIN_MS = 2 * 60_000
+
 /** School data that must always sit behind RLS, whatever else the copy says. */
 const MUST_BE_GUARDED = [
   'students',
@@ -306,21 +309,25 @@ export async function verifyRestore(options: VerifyOptions): Promise<VerifyRepor
       : pass('reversals', 'every reversing entry points at an entry of the same account'),
   )
 
-  // 6. Against the source.
+  // 6. Against the source. The ledger and the audit log are compared up to T minus a margin: a row is stamped with
+  // its transaction's start (now()), so a transaction that began just before T and committed after the copy's real
+  // restore point is in the source, stamped before T, but not in the copy. No write transaction runs anywhere near
+  // this long (statements stop at 30 s).
   const counts = await countsBySchool(owner, tables)
+  const settled = new Date(restorePoint.getTime() - COMMIT_MARGIN_MS)
   if (source) {
     checks.push(
       compareFingerprints(
         'ledger up to T',
-        await fingerprint(owner, 'ledger_entries', restorePoint),
-        await fingerprint(source, 'ledger_entries', restorePoint),
+        await fingerprint(owner, 'ledger_entries', settled),
+        await fingerprint(source, 'ledger_entries', settled),
       ),
     )
     checks.push(
       compareFingerprints(
         'audit log up to T',
-        await fingerprint(owner, 'audit_log', restorePoint),
-        await fingerprint(source, 'audit_log', restorePoint),
+        await fingerprint(owner, 'audit_log', settled),
+        await fingerprint(source, 'audit_log', settled),
       ),
     )
     const sourceCounts = await countsBySchool(source, tables)

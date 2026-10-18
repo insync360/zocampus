@@ -142,7 +142,8 @@ that means something else is connected, or connections are leaking.
    `IO:WALSync` / `LWLock:WALWrite` at the top means writes waiting for the disk.
 2. Who is connected: Performance Insights → "Database load" sliced by **Application** (and by User). The API's
    connections are named `school-os-api`, `school-os-health`, `school-os-platform` and `school-os-jobs` (pg-boss);
-   `school-os-migrate`, `school-os-seed` and `school-os-restore-verify` are the operators' tools. Anything else is
+   `school-os-migrate`, `school-os-seed`, `school-os-platform-owner`, `school-os-load-seed` and
+   `school-os-restore-verify` are the operators' tools. Anything else is
    someone's manual session.
 3. In the API log, `database unavailable` lines mean people are already being asked to retry.
 

@@ -64,8 +64,18 @@ afterAll(async () => {
   await db?.drop()
 }, 60_000)
 
+// T a few minutes ahead: the fixtures were written moments ago, and the append-only tables are compared up to T minus
+// COMMIT_MARGIN_MS (2 minutes).
 const run = (over: Partial<Parameters<typeof verifyRestore>[0]> = {}) =>
-  verifyRestore({ owner: db.pool, app: db.appPool, source, migrations, exactCounts: true, ...over })
+  verifyRestore({
+    owner: db.pool,
+    app: db.appPool,
+    source,
+    migrations,
+    exactCounts: true,
+    restorePoint: new Date(Date.now() + 3 * 60_000),
+    ...over,
+  })
 
 const byName = (report: Awaited<ReturnType<typeof verifyRestore>>) =>
   Object.fromEntries(report.checks.map((c) => [c.name, c]))
@@ -186,6 +196,12 @@ describe('verifyRestore', () => {
     // T before that write: the copy is complete up to T.
     const before = byName(await run({ restorePoint: new Date(at.getTime() - 9 * 60_000) }))
     expect(before['recovery point']!.ok).toBe(true)
+  })
+
+  it('compares the append-only tables only up to two minutes before T (transactions in flight at T)', async () => {
+    const report = byName(await run({ restorePoint: new Date(Date.now() - 60_000) }))
+    // Everything was written within the last minute or so: nothing is old enough to compare yet, on either side.
+    expect(report['ledger up to T']).toMatchObject({ ok: true, detail: expect.stringContaining('0 rows') })
   })
 
   it('has no recovery-point check without a source to measure against', async () => {

@@ -137,10 +137,11 @@ const SQLSTATE_UNAVAILABLE = new Set(['53200', '53300', '57P01', '57P02', '57P03
  * a busy morning. These are worth retrying, so the API answers 503 with Retry-After instead of 500 (Prompt 37).
  *
  * Some of them (a connection reset or terminated, an administrator shutdown) can arrive after a COMMIT was sent, so
- * whether a write committed is unknown. A retry is still safe: the routes that change school data take an
- * Idempotency-Key (repeating a sign-in or a sign-out is harmless), and the app
- * sends one with every write (src/lib/api.ts), so a retry of a write that did commit is answered from the stored
- * response, not run again. (A 500 would leave the same doubt; it just wouldn't say "try again".)
+ * whether a write committed is unknown. The answer doesn't change that: a 500 left the same doubt, and the app resends
+ * a write after any 5xx with the same Idempotency-Key (src/lib/api.ts). Routes that store their response inside the
+ * write's transaction (completeIdempotentIn: attendance, fees, ...) answer such a resend from the stored response; the
+ * routes that don't (the platform console's, sign-in) release the key on any error, so a write there whose commit
+ * was lost in transit can run twice. A known gap, older than this mapping (Prompt 37 report, open questions).
  */
 export function isDatabaseUnavailable(error: unknown): boolean {
   let current: unknown = error
