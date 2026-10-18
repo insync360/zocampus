@@ -35,6 +35,8 @@ Who to call: **[On-call contacts](contacts.md)** (fill these in before the first
 | The AWS bill jumped | [Cost spike](cost-spike.md) |
 | The app shows an old version, or "Update" does nothing | [Old version / update stuck](app-old-version.md) |
 | Staging is off, or stayed on overnight | [Staging office hours](staging-office-hours.md) |
+| The year rollover went wrong, or a school rolled over too early | [Year rollover](year-rollover.md) |
+| A school is leaving (export, deletion, certificate) | [Offboarding](offboarding.md) (Prompt 35) |
 
 ## Drills (Prompt 37)
 
@@ -49,8 +51,8 @@ Run the restore drill every quarter (PRD), and the load test before each new sch
 
 ## Related
 
-- DPDP breach notification and offboarding (Prompt 35): `docs/runbooks/breach-notification.md`,
-  `docs/runbooks/offboarding.md`.
+- DPDP (Prompt 35): [Breach notification](breach-notification.md) (the legal steps after a suspected leak; start
+  with [Suspected data leak](data-leak.md)) and [Offboarding](offboarding.md).
 - How deploys work: `docs/backend/deploy.md`. Infrastructure: `infra/README.md`.
 
 ## About the commands here
