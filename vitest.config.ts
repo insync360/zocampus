@@ -38,6 +38,12 @@ export default defineConfig({
             'src/lib/__tests__/api.test.ts',
             // The service worker's click-link check, cut from public/sw.js (Prompt 15).
             'src/lib/__tests__/sw-deep-link.test.ts',
+            // The install experience (Prompt 38): pure rules with no DOM and no @/ imports.
+            'src/lib/__tests__/sw-routing.test.ts',
+            'src/lib/__tests__/sw-update.test.ts',
+            'src/lib/__tests__/install.test.ts',
+            'src/lib/__tests__/personal-data.test.ts',
+            'src/lib/__tests__/app-home.test.ts',
           ],
           exclude: ['**/node_modules/**', '**/dist/**', INTEGRATION],
           sequence: { groupOrder: 0 },

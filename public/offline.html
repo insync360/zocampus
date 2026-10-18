@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  Shown by the service worker (public/sw.js, Prompt 38) when a page can't be loaded and there is no kept copy of the
+  app to open instead. It is answered at the address the person asked for, so "Try again" (a link to the same
+  address) and the automatic retry load that page once the connection is back. No script and no network: system
+  fonts, and the three app languages together, because this page can't know who is reading it.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#4338CA" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content="20" />
+    <title>No connection</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+        background: #f4f6fb;
+        color: #14213d;
+        font-family:
+          'Plus Jakarta Sans', 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Kannada', system-ui, -apple-system,
+          'Segoe UI', Roboto, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        background: #fff;
+        border: 1px solid #e3e7f0;
+        border-radius: 16px;
+        padding: 28px 24px;
+        text-align: center;
+      }
+      img {
+        width: 56px;
+        height: 56px;
+      }
+      h1 {
+        margin: 16px 0 6px;
+        font-size: 20px;
+        font-weight: 800;
+      }
+      p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #3d4663;
+      }
+      section + section {
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid #e3e7f0;
+      }
+      section h2 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+      a.retry {
+        display: block;
+        margin-top: 24px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        background: #4338ca;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a.retry:focus-visible {
+        outline: 3px solid #14213d;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/logo.svg" alt="" />
+      <h1>You’re offline</h1>
+      <p>This page needs a connection. Check your mobile data or Wi-Fi, then try again.</p>
+      <section lang="hi">
+        <h2>आप ऑफ़लाइन हैं</h2>
+        <p>इस पेज के लिए इंटरनेट चाहिए। अपना मोबाइल डेटा या वाई-फ़ाई जाँचें, फिर दोबारा कोशिश करें।</p>
+      </section>
+      <section lang="kn">
+        <h2>ನೀವು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ</h2>
+        <p>ಈ ಪುಟಕ್ಕೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ನಿಮ್ಮ ಮೊಬೈಲ್ ಡೇಟಾ ಅಥವಾ ವೈ-ಫೈ ಪರಿಶೀಲಿಸಿ, ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</p>
+      </section>
+      <!-- An empty address is this same page: the worker answers it from the network once there is one. -->
+      <a class="retry" href="">Try again · दोबारा कोशिश करें · ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ</a>
+    </main>
+  </body>
+</html>

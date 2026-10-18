@@ -123,6 +123,15 @@ export default {
   'install.button': 'Install app',
   'install.iosBody': 'On iPhone: tap Share, then “Add to Home Screen”. Open School OS from your home screen to get alerts.',
   'install.dismiss': 'Dismiss',
+  // Prompt 38: staff get the banner too; the Play listing once the app is public; moving to a new version.
+  'install.staffBody': 'Open the app from your home screen and get school notices on your phone, even when it is closed.',
+  'install.playBody': 'Get the {app} app from Google Play for alerts on your phone, even when the app is closed.',
+  'install.playButton': 'Open Google Play',
+  'install.iosHint': 'On iPhone: tap Share, then “Add to Home Screen”.',
+  'update.title': 'Update available',
+  'update.body': 'A newer version of the app is ready. Updating takes a moment.',
+  'update.action': 'Update',
+  'update.updating': 'Updating…',
 
   skipToContent: 'Skip to content',
 

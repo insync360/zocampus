@@ -26,6 +26,11 @@ const hi: Translation<typeof EN> = {
   'picker.title': 'स्कूल चुनें',
   'picker.subtitle': 'आपका नंबर एक से ज़्यादा स्कूलों में पंजीकृत है। जिसे खोलना है, उसे चुनें।',
   'picker.continue': 'आगे बढ़ें',
+  'school.label': 'आपके स्कूल का पता',
+  'school.hint': 'स्कूल के भेजे हुए लिंक का पहला हिस्सा, जैसे “aarambh”।',
+  'school.continue': 'आगे बढ़ें',
+  'school.invalid': 'स्कूल के पते का नाम लिखें: केवल अक्षर, अंक और हाइफ़न।',
+  'school.another': 'यह आपका स्कूल नहीं है? दूसरा चुनें',
 
   'staff.identifierLabel': 'ईमेल या मोबाइल नंबर',
   'staff.passwordLabel': 'पासवर्ड',
