@@ -13,7 +13,7 @@
 import { create } from 'zustand'
 import type { Guardian, Section, Staff, StaffDocumentFile, StaffProfile, Student, StudentDocument, StudentHealth, StudentNote } from '@/mock/types'
 
-export type StudentCore = Pick<Student, 'id' | 'admissionNo' | 'firstName' | 'lastName' | 'sectionId' | 'rollNo' | 'dob' | 'gender' | 'house' | 'guardianIds' | 'apaarId'> & {
+export type StudentCore = Pick<Student, 'id' | 'admissionNo' | 'firstName' | 'lastName' | 'sectionId' | 'rollNo' | 'dob' | 'gender' | 'house' | 'guardianIds' | 'apaarId' | 'status'> & {
   /** The latest office note's date, for the list's "Last remark" column. */
   lastNoteOn?: string
 }
@@ -160,9 +160,23 @@ export const usePeopleCache = create<PeopleCacheState>()((set) => ({
     set((s) => {
       const listed = bundle.students.map((x) => x.id)
       // A whole list replaces the order (and drops students the API no longer lists in scope); a part adds to it.
-      const studentOrder = loaded.all ? mergeOrder(listed, s.newStudentIds.filter((id) => !listed.includes(id) && s.students[id])) : mergeOrder(s.studentOrder, listed)
+      // Prompt 34: a student who has left (withdrawn, graduated) isn't in the school's list of students, but the
+      // profile still opens them (their history, a reinstatement): they stay in `students` and out of the order.
+      // (An archived year's list names them with the class they ended it in, so there they are listed like anyone.)
+      const left = (x: StudentCore) => Boolean(x.status && x.status !== 'active')
+      const listedIds = new Set(listed)
+      const gone = new Set(bundle.students.filter((x) => left(x) && !x.sectionId).map((x) => x.id))
+      const studentOrder = loaded.all
+        ? mergeOrder(listed, s.newStudentIds.filter((id) => !listedIds.has(id) && s.students[id] && !left(s.students[id]!)))
+        : mergeOrder(
+            s.studentOrder.filter((id) => !gone.has(id)),
+            listed.filter((id) => !gone.has(id)),
+          )
       const students = loaded.all
-        ? Object.fromEntries(studentOrder.map((id) => [id, bundle.students.find((x) => x.id === id) ?? s.students[id]!] as const))
+        ? {
+            ...Object.fromEntries(Object.values(s.students).filter((x) => left(x) && !listedIds.has(x.id)).map((x) => [x.id, x] as const)),
+            ...Object.fromEntries(studentOrder.map((id) => [id, bundle.students.find((x) => x.id === id) ?? s.students[id]!] as const)),
+          }
         : byId(s.students, bundle.students)
       return {
         students,

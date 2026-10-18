@@ -80,7 +80,7 @@ const isOnline = () => globalThis.navigator?.onLine !== false
 let sharedQueue: SubmissionQueue | null = null
 /** The phone's queue (IndexedDB), made on first use. */
 export function submissionQueue(): SubmissionQueue {
-  sharedQueue ??= createSubmissionQueue({ store: defaultQueueStore(), send: (body, key) => attendanceApi.submit(body, key) })
+  sharedQueue ??= createSubmissionQueue({ store: defaultQueueStore(), send: (body, key) => attendanceApi.submit(body, key, { currentYear: true }) })
   return sharedQueue
 }
 
@@ -90,7 +90,7 @@ export function submissionQueue(): SubmissionQueue {
  */
 export async function serverSeesSamePerson(item: Pick<QueuedSubmission, 'userId' | 'school' | 'role'>): Promise<boolean> {
   try {
-    const me = await api.get<MeResponse>('/v1/me')
+    const me = await api.get<MeResponse>('/v1/me', { currentYear: true })
     return (
       me.school.subdomain === item.school &&
       userFromMe(me).user.id === item.userId &&

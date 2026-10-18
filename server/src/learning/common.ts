@@ -89,11 +89,11 @@ export async function teachesClassSubject(
   const { rows } = await tx.execute<{ yes: number }>(sql`
     SELECT 1 AS yes FROM subject_teachers st
       JOIN sections sec ON sec.school_id = st.school_id AND sec.id = st.section_id
-      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE st.section_id = ${sectionId} AND st.subject_id = ${subjectId} AND st.teacher_id = ${staffId}
     UNION ALL
     SELECT 1 FROM timetable_slots t
-      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE t.section_id = ${sectionId} AND t.subject_id = ${subjectId} AND t.teacher_id = ${staffId}
     LIMIT 1`)
   return rows.length > 0
@@ -107,11 +107,11 @@ export async function taughtClassSubjects(
   const { rows } = await tx.execute<{ section_id: string; subject_id: string }>(sql`
     SELECT st.section_id, st.subject_id FROM subject_teachers st
       JOIN sections sec ON sec.school_id = st.school_id AND sec.id = st.section_id
-      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE st.teacher_id = ${staffId}
     UNION
     SELECT t.section_id, t.subject_id FROM timetable_slots t
-      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = t.school_id AND y.id = t.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE t.teacher_id = ${staffId}`)
   return rows.map((r) => ({ sectionId: r.section_id, subjectId: r.subject_id }))
 }

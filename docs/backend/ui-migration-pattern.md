@@ -732,7 +732,8 @@ empty or "not available yet" state. "Demo only" = shown for the demo school (its
 | --- | --- | --- |
 | Top bar date | the school's day | Real |
 | Global search | the API's students and staff loaded this session | Real (receipts aren't searchable for a real school yet) |
-| Academic-year select, school logo | mock list and profile | Open: still the demo's (not a figure; listed for the shell's own prompt) |
+| Academic-year select | `GET /academic-years` (Prompt 34): the school's own years, with their state in words | Real |
+| School logo | mock profile | Open: still the demo's (not a figure; listed for the shell's own prompt) |
 
 Known gaps after Prompt 27: the dashboards' figures (not the fee tiles) can be up to 60 seconds old when the change
 came through the other API server, a job or a gateway webhook (the school's own writes to attendance, fees, people,
@@ -786,3 +787,90 @@ Known gaps after Prompt 29: loans and adjustments have no screen (API only: `POS
 changes the template and the month; the API takes both); the bank sheet's toast counts from the cached rows (the
 export's own `x-export-*` headers aren't read); the print page's letterhead is still the store's school profile; the
 Statutory tab is Prompt 30's (a real school sees "Not available yet").
+
+## Student lifecycle and year rollover (Prompt 34)
+
+`src/data/years/*`, `src/data/lifecycle/*` and `src/data/rollover/*`, on the contracts in `shared/rollover.ts` and
+`shared/student-lifecycle.ts` (whose pure rules the app uses too: `withdrawalDateProblem`, `WITHDRAWAL_REASON_LABEL`,
+`confirmationPhrase`). These are new screens with no mock behind them, so there are no `'@/mock'` selectors and no
+zustand cache of their own: the API's answers stay in the query cache as they came, and pure helpers
+(`lifecycle/read.ts`, `rollover/read.ts`) word them. Money arrives as paise (`moneyOfPaise`), leave as half days
+(`daysOfHalfDays`).
+
+- **The year in view is one header.** The session store holds `viewYear` (null = the school's current year;
+  persisted; reset on sign-out, a role switch or another school). `selectYear(label | null)`
+  (`src/data/years/select.ts`) stores it, moves the API client's year (`setSelectedYear` in `src/lib/api.ts`) and
+  calls `reloadAllData()` (`src/data/queryClient.ts`): every module cache is reset and every query on screen is asked
+  again (`resetQueries`, not `clear`: the page stays mounted and goes back to its loading state). From then on **every**
+  call carries `X-Academic-Year`, so each module's loaders, selectors and screens answer for that year without
+  knowing about it. `installYearHeader()` (from `main.tsx`) keeps the client in step with the session after a reload.
+- **Calls that are about the school, not one of its years, opt out** with the request option `currentYear: true`:
+  `GET /me`, `GET /school`, `GET /academic-years`, every `/rollover` call, and the offline attendance queue's resend
+  (a register saved on the phone belongs to the current year whatever year is in view when the connection returns).
+  A new module's call that must never follow the year select does the same.
+- **Other years are the office's.** For roles other than admin, principal and accountant the API lists only the
+  current year (the top bar then shows it as plain text, with no menu) and answers 403 to another year's header. A
+  stored choice that isn't in the list falls back to the current year; a 403 or 404 on any load while another year is
+  in view asks for the list again (`installYearHeader`), so a stale choice can't leave every screen in error.
+- **A year that has not started takes only its setup**: any other write answers `409 conflict` with
+  `details.reason === 'year_not_started'` and a sentence, shown by the same error toasts. The student profile doesn't offer
+  Withdraw, Reinstate or Issue certificate while such a year is in view. A student's events arrive newest recorded
+  first: `certificateForLeaving` takes the first leaving in that order and nothing re-sorts them; `currentEnrolment`
+  takes the active place that has begun by the school's day (not next year's).
+- **An enrolment's `endsOn` is exclusive** (the first day off the register): the profile prints the day before
+  (`lastDayOf`), and "Present" for an open place. A certificate of the present leaving is the one whose `eventId` is
+  the latest leaving event's (`certificateForLeaving`). The wizard takes classes from the plan rows' `fromClassName`
+  / `toClassName` (`targetClassName`), never from a label.
+- **Write controls follow the year in view** (`src/data/years/mode.ts`): `useViewYear()` / `useViewYearMode()`
+  (`current`, `archived` for an archived or past year or a stored choice not confirmed yet, `upcoming`; a mock session
+  is always `current`), `useYearIsArchived()`, `useYearNotStarted()`, and `useYearWriteBlock(kind)` →
+  `{ blocked, reason }` (`kind` `setup` is what a year that has not started still takes: admissions and students'
+  classes, the timetable, fee structures, holidays, the calendar; `operation`, the default, is everything else).
+  Screens put `|| lock.blocked` on the control and `<YearLockHint lock={lock} />` beside it (a disabled button shows
+  no tooltip). Wired so far: the fee counter (collect, refund, cancel receipt, close day, bank deposit), attendance
+  (the teacher's register and its corrections, the console register and head counts), marks entry and the exam cell
+  (moderation, Approve all, Publish), students (add, import, edit, withdraw, reinstate, certificate), the timetable
+  (cell edits, auto-fill, copy) and substitutions, homework and syllabus progress, circular compose, staff leave
+  (apply, cancel, HR's decisions), claims, payroll and the principal's "Waiting for you". `YearBanner` says "you can
+  look, not change" with a Read only pill and the switch back. A new screen with writes uses the same hook.
+- **The API stays the guard.** A write in an archived year answers `409 year_archived` with the server's sentence,
+  which reaches the screen through the action's own error toast (`actionErrorMessage`), for any control a screen
+  hasn't wired to `useYearWriteBlock` yet.
+- **Loaders:** `useAcademicYears()` (the top bar's select and `YearBanner`; a stored year the school doesn't have, or
+  that has become the current one, falls back to the current year once the list answers; the list is kept out of
+  `reloadAllData`, so the select doesn't blink), `useStudentLifecycle(appId)` (`{ data, loading, failed, retry }`, not
+  a gate: the admin profile's status pill, actions and History fill in), `useCertificateLoader(id)` (gates
+  `/print/certificate/:id`), `useRolloverStatusLoader()` (gates the wizard) and `useRolloverPlan(enabled)` (the dry
+  run, read again at every opening; `409 not_prepared` loads as no plan). A 403 or 404 loads as nothing. Query keys:
+  `['years', ...]`, `['lifecycle', ...]`, `['rollover', ...]`.
+- **Actions:** `useLifecycleActions()`: `withdrawStudent` (optionally with the transfer certificate in the same
+  write), `reinstateStudent`, `issueTransferCertificate`. Each puts the student the API answers with into the people
+  cache and invalidates the students list, the student's file and history, and the figures that count enrolled
+  students (fees, dashboards, attendance). `duesRefusal(error)` reads the "fees are still due" refusal (nothing was
+  written; the form shows the amount and an "issue anyway" tick). `useRolloverActions()`: `prepare`,
+  `copyFeeStructures`, `saveDecisions` (500 a call) and `commit`, which ends like a session change: back to the
+  current year, both caches emptied, the years asked for again. `commitRefusal(error)` reads `plan_changed`,
+  `rollover_blocked` and a wrong confirmation. In a mock session all of them refuse and nothing is fetched.
+- **Idempotency keys:** one per opening of a form, sent again only when no answer came (`isRetryableWrite` in
+  `src/lib/api.ts`), and replaced after any final answer, because the next attempt is a different request (a ticked
+  "issue even though fees are due", a plan that was reloaded). The commit dialog's "Try again" after a lost answer
+  sends the same key, so the rollover can't run twice.
+- **Students who have left** (withdrawn, graduated) aren't in the school's students list. The people cache keeps them
+  in `students` but out of `studentOrder` (`StudentCore.status`; `Student.status` on the app's type), so
+  `getAllStudents()` never lists them and `getStudent(id)` still finds them. `loadFormerStudents()`
+  (`GET /students?status=withdrawn|graduated`) fills them in for the students list's "Former students" panel and for
+  a profile whose id the list doesn't know. In an archived year the API's own list names them with the class they
+  ended the year in, and they are listed like anyone.
+- **Screens:** the admin student profile (status pill, Withdraw / Reinstate / Issue or Print transfer certificate in
+  the header, a History section under the Overview tab, the Certificates tab on the API's certificates);
+  `/print/certificate/:id` prints the certificate's frozen `data` only; `/admin/rollover` (and `/staff/rollover`,
+  read-only, for the principal) is the wizard, reached from Settings → Data and from the principal's People.
+- **Permissions in the UI:** `useCan('students.lifecycle.manage' | 'students.certificates.view' |
+  'students.certificates.issue' | 'rollover.view' | 'rollover.manage' | 'rollover.commit')`.
+
+Known gaps after Prompt 34: the mock's bonafide, study and conduct certificates have no API and aren't offered in a
+signed-in session (the demo school included); a student who has left shows "—"
+for class and roll, and the profile's other tabs show what the current year has for them (usually nothing); the
+wizard is English for the principal too (a console tool, read-only for her); screens don't disable their write
+buttons in an archived year (the banner and the API's refusal say it); the year select is hidden on phones (the
+banner's "Back to …" is there on every width); the top bar's logo is still the demo's.

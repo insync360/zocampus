@@ -175,6 +175,7 @@ const kn: Translation<typeof en> = {
 
   // People
   'people.title': 'ಜನರು',
+  'people.rollover': 'ವರ್ಷ ಬದಲಾವಣೆ (ರೋಲ್‌ಓವರ್)',
   'people.subtitle': 'ಇಡೀ ಶಾಲೆಯಲ್ಲಿ {students} ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು {teachers} ಶಿಕ್ಷಕರು · ಪಟ್ಟಿಗಳಲ್ಲಿ School OS ನಲ್ಲಿರುವ ತರಗತಿಗಳು ಮಾತ್ರ',
   'people.subtitleSchool': 'ಇಡೀ ಶಾಲೆಯಲ್ಲಿ {students} ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು {teachers} ಶಿಕ್ಷಕರು',
   'people.subtitlePlain': 'ಇಡೀ ಶಾಲೆಯ ವಿದ್ಯಾರ್ಥಿಗಳು ಮತ್ತು ಸಿಬ್ಬಂದಿ',

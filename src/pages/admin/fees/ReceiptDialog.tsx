@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const REFERENCE_LABEL: Partial<Record<Payment['mode'], string>> = { cheque: 'Cheque no.', dd: 'DD no.', upi: 'UPI ref.', card: 'Approval code' }
 
@@ -68,6 +69,7 @@ interface ReceiptDialogProps {
  * closed), and Finance approve approves or rejects it; an approved refund is a ledger entry naming this receipt.
  */
 export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDialogProps) {
+  const yearLock = useYearWriteBlock()
   useLiveData()
   const navigate = useNavigate()
   const source = useDataSource()
@@ -217,7 +219,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
         ) : (
           <>
             {/* Not against a cheque or DD: it may still bounce (the API refuses it too). */}
-            {canAskRefund && !payment.cancelled && refundable > 0 && payment.mode !== 'cheque' && payment.mode !== 'dd' && (
+            {canAskRefund && !yearLock.blocked && !payment.cancelled && refundable > 0 && payment.mode !== 'cheque' && payment.mode !== 'dd' && (
               <Button
                 variant="outline"
                 onClick={() =>
@@ -228,7 +230,7 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                 Refund
               </Button>
             )}
-            {canCancel && !paidOnline && !payment.cancelled && standing.length === 0 && (
+            {canCancel && !yearLock.blocked && !paidOnline && !payment.cancelled && standing.length === 0 && (
               <Button variant="outline" onClick={() => setCancelling({ reason: '', key: newIdempotencyKey(), touched: false })}>
                 <Ban />
                 Cancel receipt
@@ -299,11 +301,11 @@ export function ReceiptDialog({ open, onOpenChange, payment: given }: ReceiptDia
                   </span>
                   {f.status === 'pending' && canDecideRefund && (
                     <span className="ml-auto flex gap-2">
-                      <Button size="sm" variant="outline" disabled={saving} onClick={() => void decide(f.id, 'rejected')}>
+                      <Button size="sm" variant="outline" disabled={saving || yearLock.blocked} onClick={() => void decide(f.id, 'rejected')}>
                         <X />
                         Reject
                       </Button>
-                      <Button size="sm" disabled={saving} onClick={() => void decide(f.id, 'approved')}>
+                      <Button size="sm" disabled={saving || yearLock.blocked} onClick={() => void decide(f.id, 'approved')}>
                         <Check />
                         Approve refund
                       </Button>

@@ -38,6 +38,7 @@ import { planReportExport, type Transaction } from '../dashboards/exports'
 import { computeSchoolFacts, scopedStudentFigures, type SchoolFacts } from '../dashboards/facts'
 import { schoolDay } from '../learning/common'
 import { belowThresholdReport, dataGapsReport } from '../dashboards/reports'
+import { viewYearLabel } from '../db/view-year'
 import { withSchool } from '../db/school-scope'
 import { authorizeList, hideFields, permission, withSchoolFor, schoolIdOf } from '../http/permission'
 import type { AppEnv } from '../http/types'
@@ -80,10 +81,13 @@ export function dashboardRoutes(cache: SchoolFactsCache) {
   const factsOf = (c: Context<AppEnv>): Promise<SchoolFacts> => {
     const { db, clock } = c.var.deps
     const schoolId = schoolIdOf(c)
+    const compute = () => withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock))
     // A support view (Prompt 33) works its own figures out and keeps nothing: its transactions see less than the
-    // school's (the private tables show it no rows), and what it computed must never be served to the school.
-    if (c.var.support) return withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock))
-    return cache.get(schoolId, clock, () => withSchool(db, schoolId, (scope) => computeSchoolFacts(scope, clock)))
+    // school's (the private tables show it no rows), and what it computed must never be served to the school. The
+    // kept figures are also the current year's: someone looking at another year (Prompt 34) gets that year's, worked
+    // out for them and never kept.
+    if (c.var.support || viewYearLabel()) return compute()
+    return cache.get(schoolId, clock, compute)
   }
 
   r.get('/dashboard/school', permission('dashboard.view', SCHOOL_ONLY), async (c) => {

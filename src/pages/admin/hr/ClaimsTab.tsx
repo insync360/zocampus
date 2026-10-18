@@ -16,11 +16,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CLAIM_STATUS, OPEN_MONTH } from './meta'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const day = (iso: string) => formatDate(parseISODate(iso))
 
 /** Reimbursement claims from every staff member: approve or reject, then pay in the September payroll or separately. */
 export function ClaimsTab() {
+  const yearLock = useYearWriteBlock()
   const { decideClaim, payClaimInPayroll, payClaimSeparately, claimReceiptLink } = useHrActions()
   const user = useSession((s) => s.currentUser)
   const apiSession = useDataSource() === 'api'
@@ -156,7 +158,7 @@ export function ClaimsTab() {
             <Button
               size="sm"
               variant="outline"
-              disabled={busy}
+              disabled={busy || yearLock.blocked}
               onClick={() => {
                 setReason('')
                 setReasonMissing(false)
@@ -168,7 +170,7 @@ export function ClaimsTab() {
             </Button>
             <Button
               size="sm"
-              disabled={busy}
+              disabled={busy || yearLock.blocked}
               onClick={() =>
                 void run(
                   () => decideClaim(c.id, 'approved', { by: user?.id }),
@@ -187,7 +189,7 @@ export function ClaimsTab() {
           <Button
             size="sm"
             variant="outline"
-            disabled={busy}
+            disabled={busy || yearLock.blocked}
             onClick={() =>
               void run(
                 () => payClaimSeparately(c.id),
@@ -203,7 +205,7 @@ export function ClaimsTab() {
             <Button
               size="sm"
               variant="outline"
-              disabled={payrollLocked || busy}
+              disabled={payrollLocked || busy || yearLock.blocked}
               title={payrollLocked ? `${monthName} payroll is locked` : undefined}
               onClick={() =>
                 void run(
@@ -218,7 +220,7 @@ export function ClaimsTab() {
             <Button
               size="sm"
               variant="outline"
-              disabled={busy}
+              disabled={busy || yearLock.blocked}
               onClick={() =>
                 void run(
                   () => payClaimSeparately(c.id),
@@ -283,7 +285,7 @@ export function ClaimsTab() {
             </Button>
             <Button
               variant="destructive"
-              disabled={busy}
+              disabled={busy || yearLock.blocked}
               onClick={() => {
                 if (!rejecting) return
                 // A real record carries exactly what was typed: the reason is required. The mock keeps its default.

@@ -26,6 +26,7 @@
     "load:seed": "npm run load:seed -w @school-os/server --",
     "restore:verify": "npm run restore:verify -w @school-os/server --",
     "seed:export": "tsx --tsconfig scripts/seed/tsconfig.json scripts/seed/export-mock.ts",
+    "twa:manifest": "tsx scripts/pwa/write-twa-manifest.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint shared server scripts vitest.config.ts",

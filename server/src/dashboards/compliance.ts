@@ -65,7 +65,7 @@ async function counts({ tx, schoolId }: SchoolScope, feeFrom: string, feeTo: str
   const enrolled = sql`
     FROM students s
     JOIN enrolments en ON en.school_id = s.school_id AND en.student_id = s.id AND en.status = 'active'
-    JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.is_current
+    JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.id = (SELECT app_year_id())
     JOIN sections sec ON sec.school_id = en.school_id AND sec.id = en.section_id
     JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
    WHERE s.status = 'active'`
@@ -74,11 +74,11 @@ async function counts({ tx, schoolId }: SchoolScope, feeFrom: string, feeTo: str
     SELECT 1 FROM student_guardians sg WHERE sg.school_id = s.school_id AND sg.student_id = s.id)`
   const { rows } = await tx.execute<Counts & Record<string, unknown>>(sql`
     SELECT sch.board, sch.address,
-           (SELECT label FROM academic_years WHERE is_current ORDER BY starts_on DESC LIMIT 1) AS year_label,
+           (SELECT label FROM academic_years WHERE id = (SELECT app_year_id()) ORDER BY starts_on DESC LIMIT 1) AS year_label,
            (SELECT count(*)::int ${enrolled}) AS students,
            (SELECT count(DISTINCT c.id)::int ${enrolled}) AS classes,
            (SELECT count(*)::int FROM sections sec
-              JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.is_current
+              JOIN academic_years y ON y.school_id = sec.school_id AND y.id = sec.academic_year_id AND y.id = (SELECT app_year_id())
            ) AS sections,
            (SELECT count(*)::int ${enrolled} AND ${noApaar}) AS no_apaar,
            (SELECT count(*)::int ${enrolled} AND ${noGuardian}) AS no_guardian,
@@ -100,10 +100,10 @@ async function counts({ tx, schoolId }: SchoolScope, feeFrom: string, feeTo: str
            (SELECT count(*)::int FROM day_closings d
              WHERE d.closed_on BETWEEN ${feeFrom}::date AND ${feeTo}::date) AS days_closed,
            (SELECT count(*)::int FROM exams e
-              JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+              JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
            ) AS exams,
            (SELECT count(*)::int FROM exams e
-              JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+              JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
              WHERE e.status = 'published') AS exams_published
       FROM schools sch WHERE sch.id = ${schoolId}`)
   return rows[0]!

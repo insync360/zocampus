@@ -81,7 +81,7 @@ export async function classSize({ tx }: SchoolScope, sectionId: string): Promise
   const { rows } = await tx.execute<{ n: number }>(sql`
     SELECT count(DISTINCT e.student_id)::int AS n
       FROM enrolments e
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
       JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id AND s.status = 'active'
      WHERE e.section_id = ${sectionId} AND e.status = 'active'`)
   return rows[0]?.n ?? 0
@@ -101,7 +101,7 @@ export async function sectionHomework(
     WITH class AS (
       SELECT DISTINCT e.student_id
         FROM enrolments e
-        JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+        JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
         JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id AND s.status = 'active'
        WHERE e.section_id = ${sectionId} AND e.status = 'active'
     )
@@ -126,7 +126,7 @@ export async function sectionHomework(
 export async function studentSection({ tx }: SchoolScope, studentId: string): Promise<string | null> {
   const { rows } = await tx.execute<{ section_id: string }>(sql`
     SELECT e.section_id FROM enrolments e
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
       JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id AND s.status = 'active'
      WHERE e.student_id = ${studentId} AND e.status = 'active'
      LIMIT 1`)
@@ -199,7 +199,7 @@ export async function createHomework(
   const { rows: links } = await scope.tx.execute<{ student_id: string; phone: string; language: string }>(sql`
     SELECT s.id AS student_id, g.phone, g.language
       FROM enrolments e
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
       JOIN students s ON s.school_id = e.school_id AND s.id = e.student_id AND s.status = 'active'
       JOIN student_guardians sg ON sg.school_id = s.school_id AND sg.student_id = s.id
       JOIN guardians g ON g.school_id = sg.school_id AND g.id = sg.guardian_id

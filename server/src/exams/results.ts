@@ -26,7 +26,7 @@ export async function resultStudent(
       FROM students st
       LEFT JOIN LATERAL (
         SELECT en.section_id FROM enrolments en
-          JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.is_current
+          JOIN academic_years y ON y.school_id = en.school_id AND y.id = en.academic_year_id AND y.id = (SELECT app_year_id())
          WHERE en.school_id = st.school_id AND en.student_id = st.id AND en.status = 'active'
          ORDER BY en.starts_on DESC LIMIT 1
       ) e ON true
@@ -60,7 +60,7 @@ export async function sectionExams(
            p.paper_on::text AS paper_on
       FROM exam_papers p
       JOIN exams e ON e.school_id = p.school_id AND e.id = p.exam_id
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
      WHERE p.section_id = ${sectionId} AND e.status <> 'draft'
      ORDER BY p.paper_on, p.subject_id`)
   const byExam = new Map<string, ResultExam & { status: string }>()

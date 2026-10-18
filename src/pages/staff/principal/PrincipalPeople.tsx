@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useCan } from '@/lib/permissions'
 import { LoadGate } from '@/data/LoadGate'
 import { useOverviewLoader, useSchoolLeaveLoader } from '@/data/attendance/office-loaders'
 import { useChildAttendanceLoader, useStaffTodayLoader } from '@/data/attendance/office-loaders'
@@ -140,6 +142,8 @@ function PeoplePage() {
   const tab: Tab = (TABS as readonly string[]).includes(rawTab) ? rawTab : 'students'
   const pendingLeave = getAllLeaveRequests().filter((l) => l.status === 'pending').length
   const fromApi = useDataSource() === 'api'
+  const navigate = useNavigate()
+  const canSeeRollover = useCan('rollover.view') && fromApi
   const figures = getSchoolFigures()
   // The school's own counts in a signed-in session; a count this role may not see is left out, not printed as 0.
   const subtitle = !fromApi
@@ -150,7 +154,18 @@ function PeoplePage() {
 
   return (
     <>
-      <PageHeader title={t('people.title')} subtitle={subtitle} />
+      <PageHeader
+        title={t('people.title')}
+        subtitle={subtitle}
+        actions={
+          canSeeRollover ? (
+            // Prompt 34: the principal reads the year rollover (the office runs it).
+            <Button variant="outline" onClick={() => navigate('/staff/rollover')}>
+              {t('people.rollover')}
+            </Button>
+          ) : undefined
+        }
+      />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="students">{t('people.tab.students')}</TabsTrigger>

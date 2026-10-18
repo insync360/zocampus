@@ -36,6 +36,8 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HOTKEYS, META, StatusControl, STATUSES, type MarkStatus } from '@/pages/staff/attendance/MarkAttendance'
 import { Field, useStaffName } from '../students/studentsUi'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 const REASONS = ['Marked wrongly', 'Student arrived late', 'Other']
 const asMark = (s: AttendanceStatus): MarkStatus => (s === 'holiday' ? 'present' : s)
@@ -102,6 +104,7 @@ function OpenedRegister({ sectionId, period, onClose }: { sectionId: string; per
 }
 
 function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: string; period?: number; roster: Student[]; onClose: () => void }) {
+  const yearLock = useYearWriteBlock()
   const { submitAttendance, correctAttendance } = useAttendanceActions()
   const logAudit = useDataStore((s) => s.logAttendanceAudit)
   const source = useDataSource()
@@ -280,8 +283,9 @@ function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: str
           <p className="text-sm text-ink2" aria-live="polite">
             {roster.length} students · {count('absent')} absent · {count('late')} late{count('leave') ? ` · ${count('leave')} on leave` : ''}
           </p>
+          <YearLockHint lock={yearLock} />
           {!submitted ? (
-            <Button disabled={saving} onClick={() => void submit()}>
+            <Button disabled={saving || yearLock.blocked} onClick={() => void submit()}>
               Submit attendance ({roster.length})
             </Button>
           ) : editing ? (
@@ -296,12 +300,12 @@ function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: str
               >
                 Cancel
               </Button>
-              <Button disabled={saving} onClick={() => void saveChanges()}>
+              <Button disabled={saving || yearLock.blocked} onClick={() => void saveChanges()}>
                 Save changes
               </Button>
             </span>
           ) : (
-            <Button variant="outline" onClick={() => setAskReason(true)}>
+            <Button variant="outline" disabled={yearLock.blocked} onClick={() => setAskReason(true)}>
               <Pencil />
               Edit
             </Button>
@@ -403,6 +407,7 @@ function RosterRegister({ sectionId, period, roster, onClose }: { sectionId: str
 
 /** Sections whose students aren't on School OS yet: record today's head count from the paper register. */
 function HeadcountForm({ sectionId, onClose }: { sectionId: string; onClose: () => void }) {
+  const countLock = useYearWriteBlock()
   const { recordSectionHeadcount } = useAttendanceOfficeActions()
   const userId = useSession((s) => s.currentUser?.id ?? '')
   const section = getSchoolRegisters().find((s) => s.sectionId === sectionId)!
@@ -447,7 +452,8 @@ function HeadcountForm({ sectionId, onClose }: { sectionId: string; onClose: () 
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={saving} onClick={() => void save()}>
+          <YearLockHint lock={countLock} />
+          <Button disabled={saving || countLock.blocked} onClick={() => void save()}>
             Save head count
           </Button>
         </>

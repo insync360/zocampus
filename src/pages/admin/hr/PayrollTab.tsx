@@ -17,6 +17,7 @@ import { useStatutoryActions } from '@/data/statutory/hooks'
 import { asCachedRow, cachedNotOnPayroll, cachedPayrollRun, formatPay, payrollRefused, payrollRowsLoaded } from '@/data/payroll/read'
 import type { CachedNotOnPayroll } from '@/store/payrollCache'
 import { ApiPayslipPanel } from './PayrollRowPanel'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const money = (n: number) => (n ? <MoneyText amount={n} className="font-medium" /> : <span className="text-ink3">—</span>)
 
@@ -25,6 +26,7 @@ const money = (n: number) => (n ? <MoneyText amount={n} className="font-medium" 
  * Preview → "Approve and lock", "Generate payslips", the bank transfer sheet and the Tally export. Processed months are read-only.
  */
 export function PayrollTab() {
+  const yearLock = useYearWriteBlock()
   useLiveData()
   const navigate = useNavigate()
   const user = useSession((s) => s.currentUser)
@@ -302,13 +304,13 @@ export function PayrollTab() {
           {processed ? (
             <>
               {!run?.payslipsOn && canLock && (
-                <Button disabled={busy} onClick={() => void generatePayslips()}>
+                <Button disabled={busy || yearLock.blocked} onClick={() => void generatePayslips()}>
                   <FileText />
                   Generate payslips
                 </Button>
               )}
               {canExport && (
-                <Button variant="outline" disabled={busy} onClick={() => void bankSheet()}>
+                <Button variant="outline" disabled={busy || yearLock.blocked} onClick={() => void bankSheet()}>
                   <FileSpreadsheet />
                   Bank transfer sheet (Excel)
                 </Button>
@@ -317,7 +319,7 @@ export function PayrollTab() {
               {apiSession ? (
                 canExport &&
                 apiRun?.apiId && (
-                  <Button variant="outline" disabled={busy} onClick={() => void tallyExport(apiRun.apiId!)}>
+                  <Button variant="outline" disabled={busy || yearLock.blocked} onClick={() => void tallyExport(apiRun.apiId!)}>
                     <FileDown />
                     Export to Tally
                   </Button>
@@ -333,11 +335,11 @@ export function PayrollTab() {
             canManage && (
               <>
                 {calculated && (
-                  <Button variant="outline" disabled={busy} onClick={() => setDiscarding(true)}>
+                  <Button variant="outline" disabled={busy || yearLock.blocked} onClick={() => setDiscarding(true)}>
                     Discard run
                   </Button>
                 )}
-                <Button disabled={busy || (apiSession && (monthStatus.loading || rows.length === 0))} onClick={() => void openPreview()}>
+                <Button disabled={busy || yearLock.blocked || (apiSession && (monthStatus.loading || rows.length === 0))} onClick={() => void openPreview()}>
                   Preview
                 </Button>
               </>
@@ -414,7 +416,7 @@ export function PayrollTab() {
               Cancel
             </Button>
             {canLock && (
-              <Button disabled={busy} onClick={() => void approveAndLock()}>
+              <Button disabled={busy || yearLock.blocked} onClick={() => void approveAndLock()}>
                 <Lock />
                 Approve and lock
               </Button>

@@ -10,16 +10,29 @@ export interface CurrentYear {
   label: string
   startsOn: string
   endsOn: string
+  /** True for a year that was rolled over: the request is looking at it, read-only (Prompt 34). */
+  archived: boolean
 }
 
-/** The school's current academic year (academic_years.is_current), or null before one is set up. */
+/**
+ * The academic year the request works in: the school's current year (academic_years.is_current), or the year its
+ * X-Academic-Year header names (Postgres's app_year_id(), migration 0033). Null before a year is set up.
+ */
 export async function currentYear({ tx }: SchoolScope): Promise<CurrentYear | null> {
-  const { rows } = await tx.execute<{ id: string; label: string; starts_on: string; ends_on: string }>(
-    sql`SELECT id, label, starts_on::text AS starts_on, ends_on::text AS ends_on
-          FROM academic_years WHERE is_current ORDER BY starts_on DESC LIMIT 1`,
+  const { rows } = await tx.execute<{
+    id: string
+    label: string
+    starts_on: string
+    ends_on: string
+    archived: boolean
+  }>(
+    sql`SELECT id, label, starts_on::text AS starts_on, ends_on::text AS ends_on, archived_at IS NOT NULL AS archived
+          FROM academic_years WHERE id = (SELECT app_year_id()) ORDER BY starts_on DESC LIMIT 1`,
   )
   const row = rows[0]
-  return row ? { id: row.id, label: row.label, startsOn: row.starts_on, endsOn: row.ends_on } : null
+  return row
+    ? { id: row.id, label: row.label, startsOn: row.starts_on, endsOn: row.ends_on, archived: row.archived }
+    : null
 }
 
 /**

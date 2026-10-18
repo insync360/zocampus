@@ -12,6 +12,7 @@ import type { Pool } from 'pg'
 import { createDatabase, type Database, type Transaction } from './pool'
 import type { SchoolRole } from '@shared/auth'
 import { isUuid } from '../lib/uuid'
+import { viewYearLabel } from './view-year'
 import { currentSupport } from '../support/context'
 
 declare const schoolTxBrand: unique symbol
@@ -77,13 +78,15 @@ export function withSchool<T>(
     return Promise.reject(new SchoolScopeError('a support view never acts as a person of the school'))
   }
   return db.transaction(async (tx) => {
-    // Always all four, transaction-locally: an actor or a support view never carries over from an earlier
-    // transaction. app.support_grant marks a support view: the database then refuses every write to a school table
-    // and shows no row of the secret tables (migration 0031).
+    // Always all five, transaction-locally: an actor, a support view or another year than the current one never
+    // carries over from an earlier transaction. app.support_grant marks a support view: the database then refuses
+    // every write to a school table and shows no row of the secret tables (migration 0031). app.view_year is the
+    // request's X-Academic-Year (src/db/view-year.ts): every "this year" query resolves through app_year_id().
     await tx.execute(
       sql`SELECT set_config('app.school_id', ${schoolId}, true), set_config('app.actor_id', ${actor?.userId ?? ''}, true),
                  set_config('app.actor_role', ${actor?.role ?? ''}, true),
-                 set_config('app.support_grant', ${support?.grantId ?? ''}, true)`,
+                 set_config('app.support_grant', ${support?.grantId ?? ''}, true),
+                 set_config('app.view_year', ${viewYearLabel()}, true)`,
     )
     return fn({ schoolId, tx: tx as SchoolTx })
   })

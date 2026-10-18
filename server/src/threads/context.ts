@@ -47,7 +47,7 @@ export async function studentsById({ tx }: SchoolScope, ids: readonly string[]):
       FROM students s
       LEFT JOIN LATERAL (
         SELECT e.section_id FROM enrolments e
-          JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+          JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
          WHERE e.student_id = s.id AND e.status = 'active'
          ORDER BY e.starts_on DESC LIMIT 1
       ) en ON TRUE
@@ -104,7 +104,7 @@ export async function teachesStudent({ tx }: SchoolScope, staffId: string, stude
   const { rows } = await tx.execute<{ ok: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM enrolments e
-        JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+        JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
         JOIN sections sec ON sec.school_id = e.school_id AND sec.id = e.section_id
         JOIN staff st ON st.school_id = e.school_id AND st.id = ${staffId}::uuid AND st.status <> 'left'
        WHERE e.student_id = ${studentId}::uuid AND e.status = 'active'
@@ -123,7 +123,7 @@ export async function teachersOf(
   const { rows } = await tx.execute<{ student_id: string; staff_id: string; class_teacher: boolean }>(sql`
     SELECT DISTINCT e.student_id, x.staff_id, x.class_teacher
       FROM enrolments e
-      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.is_current
+      JOIN academic_years y ON y.school_id = e.school_id AND y.id = e.academic_year_id AND y.id = (SELECT app_year_id())
       JOIN sections sec ON sec.school_id = e.school_id AND sec.id = e.section_id
       CROSS JOIN LATERAL (
         SELECT sec.class_teacher_id AS staff_id, TRUE AS class_teacher WHERE sec.class_teacher_id IS NOT NULL

@@ -2,6 +2,7 @@
 // and routes/platform-auth.ts. Plain fetch through src/lib/api.ts (TanStack Query arrives in Prompt 9).
 import type { PlatformMeResponse, SchoolContext, SchoolRole, SignInResult } from '@shared/auth'
 import { api, ApiError, readCsrfCookie } from './api'
+import { APP_SOURCE, openedFromApp } from './appHome'
 
 export type Device = 'phone' | 'desktop'
 
@@ -76,5 +77,7 @@ export function schoolAddress(subdomain: string, ticket: string): string {
   const local = hostname === 'localhost' || /^[\d.]+$/.test(hostname)
   if (local) return `/sign-in?school=${subdomain}#ticket=${ticket}`
   const base = hostname.replace(/^(www|app)\./, '')
-  return `${protocol}//${subdomain}.${base}${port ? `:${port}` : ''}/sign-in#ticket=${ticket}`
+  // Prompt 38: a tab opened from the Play app says so at the school's address too (src/lib/appHome.ts).
+  const from = openedFromApp() ? `?source=${APP_SOURCE}` : ''
+  return `${protocol}//${subdomain}.${base}${port ? `:${port}` : ''}/sign-in${from}#ticket=${ticket}`
 }

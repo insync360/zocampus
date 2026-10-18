@@ -5,6 +5,9 @@ import { formatDate } from '@/lib/format'
 import { useServerSchoolName } from '@/lib/schoolStatus'
 import { academicYears, school } from '@/mock'
 import { schoolTodayDate } from '@/data/attendance/today'
+import { useDataSource } from '@/data/source'
+import { useAcademicYears } from '@/data/years/loaders'
+import { selectYear } from '@/data/years/select'
 import { ROLE_PROFILES, useDataStore, useSession, type AppRole } from '@/store'
 import { isConsoleRole, useT } from '@/i18n'
 import { toast, UserMenu } from '@/components/app'
@@ -27,6 +30,10 @@ export function TopBar({ role }: { role: AppRole }) {
   const c = useT('common')
   const year = useSession((s) => s.academicYear)
   const setYear = useSession((s) => s.setAcademicYear)
+  // Prompt 34: signed in, the select lists the school's own years (never the mock's) and choosing one reloads every
+  // screen for that year; the dev switcher keeps the mock's list and its toast.
+  const fromApi = useDataSource() === 'api'
+  const schoolYears = useAcademicYears()
   const activeModules = useSession((s) => s.activeModules)
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -80,26 +87,58 @@ export function TopBar({ role }: { role: AppRole }) {
           <img src={profile.logoUrl} alt="" className="size-8 object-contain" />
           <span className="hidden text-sm font-bold whitespace-nowrap text-ink md:inline">{schoolName}</span>
         </Link>
-        <div className="hidden md:block">
-          <Select
-            value={year}
-            onValueChange={(v) => {
-              setYear(v)
-              toast.info(t('viewingYear', { year: v }), v === school.academicYear ? undefined : { description: t('demoYearOnly', { year: school.academicYear }) })
-            }}
-          >
-            <SelectTrigger size="sm" aria-label={t('academicYear')} className="bg-paper font-semibold text-ink2">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {academicYears.map((y) => (
-                <SelectItem key={y} value={y}>
-                  {y}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {fromApi ? (
+          schoolYears.loaded &&
+          schoolYears.current &&
+          (schoolYears.years.length < 2 ? (
+            // One year to look at (other years are the office's): nothing to choose, so no menu to open.
+            <span aria-label={t('academicYear')} className="hidden rounded-control border border-line px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-ink2 md:inline">
+              {schoolYears.current}
+            </span>
+          ) : (
+            <div className="hidden md:block">
+              <Select
+                value={schoolYears.viewing?.label ?? schoolYears.current}
+                onValueChange={(v) => {
+                  selectYear(v === schoolYears.current ? null : v)
+                  toast.info(t('viewingYear', { year: v }))
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={t('academicYear')} className="bg-paper font-semibold text-ink2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {schoolYears.years.map((y) => (
+                    <SelectItem key={y.id} value={y.label}>
+                      {y.label} · {t(`year.${y.state}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ))
+        ) : (
+          <div className="hidden md:block">
+            <Select
+              value={year}
+              onValueChange={(v) => {
+                setYear(v)
+                toast.info(t('viewingYear', { year: v }), v === school.academicYear ? undefined : { description: t('demoYearOnly', { year: school.academicYear }) })
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={t('academicYear')} className="bg-paper font-semibold text-ink2">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {academicYears.map((y) => (
+                  <SelectItem key={y} value={y}>
+                    {y}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       {/* Phones: the child switcher for parents, otherwise the page name. */}

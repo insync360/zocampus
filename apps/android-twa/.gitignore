@@ -1,0 +1,24 @@
+# Signing keys and their passwords never enter the repo (README.md, "Signing").
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env
+
+# Everything Bubblewrap and Gradle generate from twa-manifest.json: rebuilt by `bubblewrap update`.
+/app/
+/build/
+/gradle/
+/.gradle/
+/gradlew
+/gradlew.bat
+/build.gradle
+/settings.gradle
+/gradle.properties
+/manifest-checksum.txt
+/store_icon.png
+/local.properties
+*.aab
+*.apk
+*.idsig
