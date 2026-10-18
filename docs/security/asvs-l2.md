@@ -135,7 +135,7 @@ Defence-in-depth hardening that wasn't an ASVS failure:
 | 4.1.2 | Attributes not changeable by users | Pass | `school_id` from the session; mass assignment: strict or stripping zod schemas, server fields set after the spread |
 | 4.1.3 | Least privilege | Pass | Role × module levels, field rules (`shared/permissions.ts`) |
 | 4.1.5 | Fail securely | Pass | A scope check missing refuses the response and rolls back writes (`withSchoolFor`) |
-| 4.2.1 | IDOR protection | Pass / **Fixed** (F1) | `idor-matrix.test.ts`, 146 `:id` routes. Writes get a body generated from their own zod schema. Class 1, cross-school: 130 refused on the record itself, 11 writes stopped at body validation (listed in the test output), and school B's rows unchanged. Class 2, cross-family: 47 refused. Class 3, cross-section: 39 refused. Ids in query strings and bodies are checked by the module tests and were reviewed by hand (§17) |
+| 4.2.1 | IDOR protection | Pass / **Fixed** (F1) | `idor-matrix.test.ts`, 146 `:id` routes. Writes get a body generated from their own zod schema. Only a 404 counts as proof. Class 1, cross-school: 129 refused on the record itself, 11 writes stopped at body validation, 1 refused for another reason (all listed in the test output), and school B's rows unchanged. Class 2, cross-family: 12 proven refusals. Class 3, cross-section: 8. In classes 2 and 3 a route counts only if the caller's own record gets past the role. The counts are a ratchet in the test. Ids in query strings and bodies are checked by the module tests and were reviewed by hand (§17) |
 | 4.2.2 | CSRF | Pass / **Fixed** (F3) | `auth/middleware.ts` csrfProtection |
 | 4.3.1 | Admin interfaces need MFA | Pass | Platform: password + TOTP always; schools may require TOTP for admin and accountant (AUTH-4) |
 | 4.3.2 | No directory browsing or metadata exposure | Pass | ZAP 10033 pass; S3 private |
@@ -347,3 +347,17 @@ Nothing has been applied. Items R1 and R2 are in this branch as Terraform behind
 | 8 | Info | The build's CSP allows uploads to any S3 bucket in the region (one build serves staging and production) | Accepted until R1 (the header naming the environment's bucket) is applied; §16 Q8 |
 | 9 | Info | "support/enter has no login-CSRF token check" | Not an issue: its path is `/api/v1/auth/support/enter`, which the `/auth/` rule covers (`enumeration.test.ts` sends it with the token) |
 | 10 | Info | Platform SECURITY DEFINER functions trust a platform user id the caller passes; `delete_unlinked_account` is not tied to a school | Accepted: this is the existing design for every platform function (the API's role check is the control). `delete_unlinked_account` removes only an account tied to nothing, which can sign in to nothing. A `withPlatform` actor setting is recommended for v1.1 |
+
+**Second review** (a fresh agent, of the fixes above):
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | Medium | The name check refused strong passwords that merely contained a name or a school word inside another word ("Republican-Horse-42", "gravity Falls 2019!") | Fixed:<br>• a password counts as built on a name only when fewer than 4 of its letters are left once the name words are taken out;<br>• generic school and email words never count;<br>• a distinct message on screen (en/hi/kn) |
+| 2 | Medium | A Hindi or Kannada password with a digit was refused as a "run" | Fixed: the digits-only rule applies only to all-digit passwords |
+| 3 | Medium | The IDOR matrix counted any refusal as proof; arrays of ids in bodies got a made-up id; scoped classes counted a role's refusal | Fixed:<br>• only 404 is proof (others are listed by code);<br>• arrays take real ids;<br>• a write's own-record control;<br>• ratcheted counts |
+| 4 | Medium-low | More expensive routes had no limit | Fixed: report cards, reissue, account generation, the late-fee run, the attendance overview, statutory views, reconciliation, the consent search |
+| 5 | Low | 300 upload links an hour could be tight at onboarding | Raised to 600 |
+| 6 | Low | A random password whose few letters spell "root" was refused | Fixed: the common-word rule applies to the letters only when they are most of the password |
+| 7 | Low | Reset checks less context than invites (the account's name isn't checked before the code is used) | Accepted, deliberately: checking the name before the code would leak it |
+| 8 | Low | Upload re-PUT after completion; a PDF whose header isn't at byte 0 is refused | Accepted (threat-model §7). The strict header position is deliberate |
+| 9 | Low | `img-src` will need the files origin once photos or logos are served from S3 | Noted: today `photoUrl`/`logoUrl` are null on the server. Add the bucket to `img-src` in `scripts/security/csp.ts` and the edge policy when that ships |

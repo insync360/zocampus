@@ -3133,7 +3133,7 @@ are in `docs/security/`. What the code adds, and the test that keeps each part h
   - a parent with another family's ids;
   - a teacher with another section's ids.
 
-  GET routes get a positive control on the caller's own record. A new `:id` route fails the first test until its
+  Writes get a body generated from their own zod schema. Only a 404 counts as proof of the record check. GET routes get a positive control on the caller's own record; in the scoped classes, a write counts only when the caller's own record gets past the role. The counts are a ratchet. A new `:id` route fails the first test until its
   table is added to `ID_TABLES`.
 
 - **Enumeration** (`integration/enumeration.test.ts`): every pre-sign-in path answers a person who exists exactly
