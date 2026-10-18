@@ -114,14 +114,26 @@ export async function findSession(db: Database, token: string, now: Date): Promi
   return row?.session
 }
 
-/** Slides the idle expiry with use, never past the absolute end. */
+/**
+ * Slides the idle expiry with use, never past the absolute end.
+ *
+ * This is the one write nearly every signed-in request makes (at most once a minute per session), so on a school
+ * morning it is most of the database's work: in the Prompt 37 load test these UPDATEs were the bulk of the active
+ * queries, each waiting for its own WAL flush. Its transaction therefore commits without waiting for the flush
+ * (synchronous_commit off, for this transaction only). A crash can lose the last fraction of a second of touches; the
+ * cost is a session's idle expiry sliding a minute less. Revocation, sign-in and every other write still wait for
+ * their flush as usual.
+ */
 export async function touchSession(db: Database, row: SessionRow, now: Date): Promise<SessionRow> {
   if (now.getTime() - row.lastSeenAt.getTime() < SLIDE_EVERY_MS) return row
   const idle = new Date(Math.min(now.getTime() + row.idleSeconds * 1000, row.expiresAt.getTime()))
-  await db
-    .update(sessions)
-    .set({ lastSeenAt: now, idleExpiresAt: idle })
-    .where(and(eq(sessions.id, row.id), isNull(sessions.revokedAt)))
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config('synchronous_commit', 'off', true)`)
+    await tx
+      .update(sessions)
+      .set({ lastSeenAt: now, idleExpiresAt: idle })
+      .where(and(eq(sessions.id, row.id), isNull(sessions.revokedAt)))
+  })
   return { ...row, lastSeenAt: now, idleExpiresAt: idle }
 }
 

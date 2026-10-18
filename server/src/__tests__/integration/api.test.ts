@@ -328,6 +328,37 @@ describe('rate limiting against Postgres', () => {
   })
 })
 
+// Prompt 37: every connection busy for longer than the pool waits (2 s) is "try again shortly", not a 500, and the
+// write is not lost: the key is free, so the client's retry (the offline attendance queue does this) goes through.
+describe('a full connection pool', () => {
+  it('answers 503 with Retry-After, logs it as database unavailable, and the retry writes once', async () => {
+    const before = await paymentCount()
+    const key = '0192f3a4-5b6c-7d8e-9f01-2345678937aa'
+    // The app pool holds 10 connections (src/db/pool.ts): occupy them all for longer than two 2 s waits (the route's
+    // rate limit gives up after the first and lets the request through; the write's own wait is the second).
+    const holders = Array.from({ length: 10 }, () =>
+      withTransaction(runtime.deps.db, (tx) => tx.execute(sql`SELECT pg_sleep(5.5)`)),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const busy = await pay(700, key)
+    expect(busy.status).toBe(503)
+    expect(busy.headers.get('retry-after')).toBe('2')
+    expect(await busy.json()).toEqual({
+      error: { code: 'service_unavailable', message: 'The service is busy right now. Please try again in a moment.' },
+    })
+    // This request's own log lines (other work of the shared runtime may log meanwhile).
+    const mine = runtime.logs.filter((line) => line.requestId === busy.headers.get('x-request-id'))
+    expect(mine.some((line) => line.msg === 'database unavailable' && line.level === 'error')).toBe(true)
+    expect(mine.some((line) => line.msg === 'unhandled error')).toBe(false)
+    await Promise.all(holders)
+    expect(await paymentCount()).toBe(before)
+
+    const retry = await pay(700, key)
+    expect(retry.status).toBe(201)
+    expect(await paymentCount()).toBe(before + 1)
+  }, 20_000)
+})
+
 describe('routing and request ids', () => {
   it('404s unknown routes with the typed shape and echoes the request id', async () => {
     const res = await app.request('/api/platform/nope', { headers: { 'x-request-id': 'trace-12345678' } })

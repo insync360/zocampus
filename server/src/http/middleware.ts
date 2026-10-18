@@ -88,7 +88,9 @@ export function handleError(error: Error, c: Context<AppEnv>): Response {
   const mapped = toErrorResponse(error)
   if (mapped.internal) {
     const log = c.var.log ?? c.var.deps?.log
-    log?.error({ err: error, method: c.req.method, path: loggedPath(c) }, 'unhandled error')
+    // "database unavailable" (503 + Retry-After) is searchable on its own: the runbooks look for it.
+    const message = mapped.unavailable ? 'database unavailable' : 'unhandled error'
+    log?.error({ err: error, method: c.req.method, path: loggedPath(c) }, message)
     c.var.deps?.reporter.capture(error, { request_id: c.var.requestId, method: c.req.method, path: loggedPath(c) })
   }
   return c.json(mapped.body, mapped.status, mapped.headers)

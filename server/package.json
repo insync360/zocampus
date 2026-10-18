@@ -13,6 +13,8 @@
     "db:migrate": "tsx --env-file-if-exists=../.env src/db/migrate-cli.ts",
     "db:seed": "tsx --env-file-if-exists=../.env src/db/seed/seed-cli.ts",
     "platform:owner": "tsx --env-file-if-exists=../.env src/ops/platform-owner-cli.ts",
+    "load:seed": "tsx --env-file-if-exists=../.env src/ops/load/seed-cli.ts",
+    "restore:verify": "tsx src/ops/restore/verify-cli.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

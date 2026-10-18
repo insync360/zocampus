@@ -889,7 +889,10 @@ describe('the API creates schools only through create_school', () => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name)
         if (statSync(path).isDirectory()) {
-          if (name !== '__tests__' && !path.replace(/\\/g, '/').endsWith('db/seed')) walk(path)
+          // The seeds: db/seed (the demo school) and ops/load (the load test's synthetic schools, Prompt 37): tooling
+          // that never runs in the API.
+          const dirPath = path.replace(/\\/g, '/')
+          if (name !== '__tests__' && !dirPath.endsWith('db/seed') && !dirPath.endsWith('ops/load')) walk(path)
         } else if (name.endsWith('.ts')) {
           const text = readFileSync(path, 'utf8')
           if (/insert\(\s*(t\.)?schools\b|INSERT\s+INTO\s+schools\b/i.test(text)) offenders.push(path)
