@@ -108,6 +108,14 @@ describe('the sign-off (school)', () => {
       tx.execute(`SELECT * FROM sign_off_handover('${h.a.id}', '${principal.userId}', 'r', now())` as never),
     ).catch((e: unknown) => e)
     expect(pgCode(refused)).toBe('42501')
+    // And only as the transaction's own actor (Prompt 36, migration 0036): the admin's id while the principal acts.
+    const asSomeoneElse = await withSchool(
+      h.appDb,
+      h.a.id,
+      ({ tx }) => tx.execute(`SELECT * FROM sign_off_handover('${h.a.id}', '${admin.userId}', 'r', now())` as never),
+      { userId: principal.userId, role: 'principal' },
+    ).catch((e: unknown) => e)
+    expect(pgCode(asSomeoneElse)).toBe('42501')
     // And never for another school than the transaction's.
     const elsewhere = await withSchool(h.appDb, h.b.id, ({ tx }) =>
       tx.execute(`SELECT * FROM sign_off_handover('${h.a.id}', '${admin.userId}', 'r', now())` as never),

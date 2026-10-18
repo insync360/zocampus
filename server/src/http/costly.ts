@@ -55,6 +55,7 @@ export const COSTLY_ROUTES: readonly { method: string; path: string; rule: Limit
   { method: 'POST', path: '/api/v1/circulars/attachments', rule: UPLOADS },
   { method: 'POST', path: '/api/v1/homework/attachments', rule: UPLOADS },
   { method: 'POST', path: '/api/v1/hr/claims/receipt-uploads', rule: UPLOADS },
+  { method: 'POST', path: '/api/v1/privacy/paper-forms', rule: UPLOADS },
 ]
 
 const matchers = COSTLY_ROUTES.map((route) => ({

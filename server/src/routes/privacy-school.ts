@@ -69,6 +69,7 @@ import {
   schoolRaiseRequestBody,
 } from './privacy-schemas'
 import { readSchool } from './students'
+import { assertUploadedType } from '../storage/sniff'
 
 const SCHOOL_ONLY = { scope: 'school-only' } as const
 
@@ -176,6 +177,7 @@ export function privacySchoolRoutes() {
       if (!stored || stored.sizeBytes !== input.form.sizeBytes || stored.contentType !== input.form.contentType) {
         throw new AppError('conflict', 'Upload the signed form first.')
       }
+      await assertUploadedType(files, key, input.form.contentType)
       const body = await withSchoolFor(c, async (scope) => {
         const guardians = await guardianPerson(scope, input.guardianId)
         if (!guardians.length) throw new AppError('not_found', 'No such guardian.')

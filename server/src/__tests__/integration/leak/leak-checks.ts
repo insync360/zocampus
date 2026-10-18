@@ -517,6 +517,35 @@ export const SECURITY_DEFINER_ALLOWLIST = new Set<string>([
 ])
 
 /**
+ * Who may call each allowlisted function (Prompt 36): a platform-only function granted to app_user by mistake, or the
+ * other way round, fails rlsBypasses even though the function is on the list.
+ */
+export const SECURITY_DEFINER_CALLERS: Readonly<Record<string, readonly ('app_user' | 'platform_app')[]>> = {
+  'school_by_subdomain(text)': ['app_user'],
+  'schools_for_phone(text)': ['app_user'],
+  'write_default_permissions(uuid,boolean,uuid)': ['platform_app'],
+  'transition_school(uuid,text,text,uuid,text,text,timestamp with time zone)': ['platform_app'],
+  'school_activity(timestamp with time zone,uuid)': ['platform_app'],
+  'create_school(uuid,uuid,text,jsonb,jsonb)': ['platform_app'],
+  'invite_school_admin(uuid,uuid,text,uuid,text,text,text,text,uuid,text,bytea,timestamp with time zone,timestamp with time zone)':
+    ['platform_app'],
+  'platform_user_enabled(uuid)': ['app_user'],
+  'set_handover_item(uuid,text,boolean,text,uuid,text,timestamp with time zone)': ['platform_app'],
+  'sign_off_handover(uuid,uuid,text,timestamp with time zone)': ['app_user'],
+  'create_training_sandbox(uuid,uuid,uuid,text,jsonb,jsonb)': ['platform_app'],
+  'reset_training_sandbox(uuid,uuid,text,jsonb,timestamp with time zone)': ['platform_app'],
+  'schools_for_user(uuid)': ['app_user'],
+  'late_fee_schools()': ['app_user'],
+  'gateway_webhook_account(text,text)': ['app_user'],
+  'gateway_schools()': ['app_user'],
+  'record_message_delivery(text,text,text,timestamp with time zone)': ['app_user'],
+  'retention_schools()': ['app_user'],
+  'delete_unlinked_account(uuid)': ['app_user'],
+  'offboarding_dry_run(uuid,uuid)': ['platform_app'],
+  'offboard_delete_school(uuid,uuid,text,text,timestamp with time zone)': ['platform_app'],
+}
+
+/**
  * Things that run with their owner's rights and so skip RLS: views without security_invoker, materialized views
  * (always computed by the owner), and SECURITY DEFINER functions. None may be reachable by app_user or platform_app,
  * apart from allowlisted functions with a fixed search_path.
@@ -546,8 +575,13 @@ export async function rlsBypasses(admin: pg.Pool, schemas: string[]): Promise<st
       problems.push(`${r.name}: a view ${r.role} can use without security_invoker = true (it bypasses RLS)`)
     }
   }
-  const { rows: functions } = await admin.query<{ name: string; role: string; config: string[] | null }>(
-    `SELECT p.oid::regprocedure::text AS name, r.role, p.proconfig AS config
+  const { rows: functions } = await admin.query<{
+    name: string
+    role: string
+    config: string[] | null
+    schema: string
+  }>(
+    `SELECT p.oid::regprocedure::text AS name, r.role, p.proconfig AS config, n.nspname AS schema
        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
        CROSS JOIN unnest(ARRAY['app_user', 'platform_app']) AS r(role)
       WHERE n.nspname = ANY($1::text[]) AND p.prosecdef AND has_function_privilege(r.role, p.oid, 'EXECUTE')
@@ -560,6 +594,12 @@ export async function rlsBypasses(admin: pg.Pool, schemas: string[]): Promise<st
       problems.push(`${f.name}: a SECURITY DEFINER function ${f.role} can call (not on the allowlist)`)
     } else if (!(f.config ?? []).some((c) => c.startsWith('search_path='))) {
       problems.push(`${f.name}: a SECURITY DEFINER function without a fixed search_path`)
+    } else if (!(f.config ?? []).includes(`search_path=pg_catalog, ${f.schema}, pg_temp`)) {
+      // Prompt 36: exactly the system catalog, the function's own schema (owned by migrator, no CREATE for the app's
+      // roles) and pg_temp last, so nothing the caller can create shadows a name the function uses.
+      problems.push(`${f.name}: search_path is ${f.config?.join(' ')}, not pg_catalog, ${f.schema}, pg_temp`)
+    } else if (!(SECURITY_DEFINER_CALLERS[bare] ?? []).includes(f.role as 'app_user' | 'platform_app')) {
+      problems.push(`${f.name}: ${f.role} may call it, but only ${SECURITY_DEFINER_CALLERS[bare]?.join(', ')} should`)
     }
   }
   return problems
