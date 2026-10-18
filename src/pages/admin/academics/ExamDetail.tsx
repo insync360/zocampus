@@ -19,6 +19,7 @@ import { AdminOnly, EXAM_STATUS, examDates, Facts, PAPER_ORDER, PAPER_STATUS, pa
 import { ExamAnalysis } from './ExamAnalysis'
 import { ModerationPanel } from './ModerationPanel'
 import { ReportCardDialog } from './ReportCardDialog'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 type Tab = 'status' | 'analysis'
 
@@ -39,6 +40,7 @@ function ExamsGate({ children }: { children: ReactNode }) {
 }
 
 function ExamPage() {
+  const yearLock = useYearWriteBlock()
   useLiveData()
   const { examId = '' } = useParams()
   const navigate = useNavigate()
@@ -159,7 +161,7 @@ function ExamPage() {
             </Button>
           ) : (
             !published && (
-              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish || !mayPublish || busy} aria-describedby="publish-note">
+              <Button onClick={() => setPublishOpen(true)} disabled={!readyToPublish || !mayPublish || busy || yearLock.blocked} aria-describedby="publish-note">
                 <Send />
                 Publish results
               </Button>
@@ -182,7 +184,7 @@ function ExamPage() {
             aside={published ? `Published${publishedOn ? ` on ${formatDate(parseISODate(publishedOn))}` : ''}` : `${counts.moderated} of ${cells.length} moderated`}
             action={
               submitted.length > 0 && !published && mayApprove ? (
-                <Button variant="outline" onClick={() => setApproveAllOpen(true)} disabled={busy}>
+                <Button variant="outline" onClick={() => setApproveAllOpen(true)} disabled={busy || yearLock.blocked}>
                   <CheckCheck />
                   Approve all submitted ({submitted.length})
                 </Button>

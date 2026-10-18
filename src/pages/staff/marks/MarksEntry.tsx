@@ -33,6 +33,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { computeStats, EXAM_STATUS_LABEL, gradeOf, gradeVariant, parseMark, round1, type ParsedMark } from './grading'
 import { MarksImportDialog } from './MarksImportDialog'
 import { SubmitMarksDialog } from './SubmitMarksDialog'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 const keyOf = (c: ClassSubject) => `${c.sectionId}|${c.subjectId}`
 /** "10-A Maths" */
@@ -53,6 +55,7 @@ interface MarksEntryProps {
 
 /** Spreadsheet-like marks entry for one exam, class and subject. Read-only once submitted or published. */
 export function MarksEntry({ exam, exams, classSubject, options, teacherId, onExamChange, onClassChange }: MarksEntryProps) {
+  const yearLock = useYearWriteBlock()
   const t = useT('marks')
   const c = useT('common')
   // Prompt 25: in an API session these save through the API (the server checks every mark and locks the paper on submit).
@@ -331,8 +334,10 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
   ) : (
     <>
       {statusPill}
+      <YearLockHint lock={yearLock} />
       <Button
         variant="outline"
+        disabled={yearLock.blocked}
         onClick={() => {
           setImportRun((n) => n + 1)
           setImportOpen(true)
@@ -341,12 +346,12 @@ export function MarksEntry({ exam, exams, classSubject, options, teacherId, onEx
         <FileSpreadsheet />
         {t('action.import')}
       </Button>
-      <Button variant="outline" onClick={saveDraft} disabled={saving}>
+      <Button variant="outline" onClick={saveDraft} disabled={saving || yearLock.blocked}>
         <Save />
         {t('action.saveDraft')}
       </Button>
       <Button
-        disabled={!complete || saving}
+        disabled={!complete || saving || yearLock.blocked}
         onClick={() => {
           if (blockOnErrors()) return
           setConfirmOpen(true)

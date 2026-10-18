@@ -821,9 +821,21 @@ zustand cache of their own: the API's answers stay in the query cache as they ca
   (`lastDayOf`), and "Present" for an open place. A certificate of the present leaving is the one whose `eventId` is
   the latest leaving event's (`certificateForLeaving`). The wizard takes classes from the plan rows' `fromClassName`
   / `toClassName` (`targetClassName`), never from a label.
-- **Read-only years need no code in a module.** A write in an archived year answers `409 year_archived` with the
-  server's sentence, which reaches the screen through the action's own error toast (`actionErrorMessage`). Screens
-  don't hide their buttons in an archived year; the banner says nothing can be changed and the API refuses.
+- **Write controls follow the year in view** (`src/data/years/mode.ts`): `useViewYear()` / `useViewYearMode()`
+  (`current`, `archived` for an archived or past year or a stored choice not confirmed yet, `upcoming`; a mock session
+  is always `current`), `useYearIsArchived()`, `useYearNotStarted()`, and `useYearWriteBlock(kind)` →
+  `{ blocked, reason }` (`kind` `setup` is what a year that has not started still takes: admissions and students'
+  classes, the timetable, fee structures, holidays, the calendar; `operation`, the default, is everything else).
+  Screens put `|| lock.blocked` on the control and `<YearLockHint lock={lock} />` beside it (a disabled button shows
+  no tooltip). Wired so far: the fee counter (collect, refund, cancel receipt, close day, bank deposit), attendance
+  (the teacher's register and its corrections, the console register and head counts), marks entry and the exam cell
+  (moderation, Approve all, Publish), students (add, import, edit, withdraw, reinstate, certificate), the timetable
+  (cell edits, auto-fill, copy) and substitutions, homework and syllabus progress, circular compose, staff leave
+  (apply, cancel, HR's decisions), claims, payroll and the principal's "Waiting for you". `YearBanner` says "you can
+  look, not change" with a Read only pill and the switch back. A new screen with writes uses the same hook.
+- **The API stays the guard.** A write in an archived year answers `409 year_archived` with the server's sentence,
+  which reaches the screen through the action's own error toast (`actionErrorMessage`), for any control a screen
+  hasn't wired to `useYearWriteBlock` yet.
 - **Loaders:** `useAcademicYears()` (the top bar's select and `YearBanner`; a stored year the school doesn't have, or
   that has become the current one, falls back to the current year once the list answers; the list is kept out of
   `reloadAllData`, so the select doesn't blink), `useStudentLifecycle(appId)` (`{ data, loading, failed, retry }`, not

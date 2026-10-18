@@ -12,7 +12,6 @@ import { actionErrorMessage, usePeopleActions } from '@/data/people/actions'
 import { useDataSource } from '@/data/source'
 import { useCan } from '@/lib/permissions'
 import { useStudentLifecycle } from '@/data/lifecycle/loaders'
-import { useAcademicYears } from '@/data/years/loaders'
 import { feesToday } from '@/data/fees/counter-read'
 import { certificateForLeaving, currentEnrolment, STATUS_LABEL, STATUS_VARIANT } from '@/data/lifecycle/read'
 import { Avatar, EmptyState, PageHeader, SidePanel, StatusPill, Tabs, TabsContent, TabsList, TabsTrigger, toast, useTabParam } from '@/components/app'
@@ -25,6 +24,7 @@ import { certificatePrintUrl, IssueCertificateDialog, ReinstatePanel, WithdrawPa
 import { AcademicsTab, AttendanceTab, GuardiansTab, OverviewTab } from './ProfileTabsA'
 import { CertificatesTab, DocumentsTab, FeesTab, HealthTab, RemarksTab } from './ProfileTabsB'
 import { Field, FEE_STATUS } from './studentsUi'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const TABS = [
   ['overview', 'Overview'],
@@ -56,6 +56,7 @@ export default function StudentProfile() {
 }
 
 function StudentProfileScreen({ id }: { id: string }) {
+  const editLock = useYearWriteBlock('setup')
   useLiveData()
   const navigate = useNavigate()
   const [tab, setTab] = useTabParam('overview')
@@ -68,9 +69,9 @@ function StudentProfileScreen({ id }: { id: string }) {
   const lifecycle = useStudentLifecycle(id, Boolean(student))
   // A year that has not started takes only its setup (the API refuses a withdrawal, a reinstatement and a
   // certificate there): those actions aren't offered while it is in view. Printing an issued certificate still is.
-  const settingUp = useAcademicYears().viewing?.state === 'upcoming'
-  const canManage = useCan('students.lifecycle.manage') && !settingUp
-  const canIssue = useCan('students.certificates.issue') && !settingUp
+  const lifecycleLock = useYearWriteBlock()
+  const canManage = useCan('students.lifecycle.manage') && !lifecycleLock.blocked
+  const canIssue = useCan('students.certificates.issue') && !lifecycleLock.blocked
   const canViewCertificates = useCan('students.certificates.view')
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [reinstateOpen, setReinstateOpen] = useState(false)
@@ -164,7 +165,7 @@ function StudentProfileScreen({ id }: { id: string }) {
               Reinstate student
             </Button>
           )}
-          <Button onClick={() => setEditOpen(true)}>
+          <Button disabled={editLock.blocked} title={editLock.reason || undefined} onClick={() => setEditOpen(true)}>
             <Pencil />
             Edit
           </Button>

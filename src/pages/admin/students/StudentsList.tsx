@@ -18,6 +18,7 @@ import { FormerStudentsPanel } from './FormerStudentsPanel'
 import { ImportDialog } from './ImportDialog'
 import { MessagePanel } from './MessagePanel'
 import { attendanceVariant, FEE_STATUS, profileUrl } from './studentsUi'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 interface Row {
   student: Student
@@ -43,6 +44,7 @@ export default function StudentsList() {
 }
 
 function StudentsListScreen() {
+  const yearLock = useYearWriteBlock('setup')
   const data = useLiveData()
   // Prompt 27: each student's attendance this year and fee status from the API (they fill in when they arrive), and the
   // school's count for the below-75% note.
@@ -236,11 +238,11 @@ function StudentsListScreen() {
               <Download />
               Export
             </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Button variant="outline" disabled={yearLock.blocked} title={yearLock.reason || undefined} onClick={() => setImportOpen(true)}>
               <FileSpreadsheet />
               Import from Excel
             </Button>
-            <Button onClick={() => setAddOpen(true)}>
+            <Button disabled={yearLock.blocked} title={yearLock.reason || undefined} onClick={() => setAddOpen(true)}>
               <UserPlus />
               Add student
             </Button>

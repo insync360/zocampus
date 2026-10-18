@@ -27,6 +27,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { isoOf, teacherName } from './plan'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 const dayLabel = (iso: string) => (iso === getTimetableToday() ? 'Today' : formatDate(parseISODate(iso)))
 
@@ -39,6 +41,7 @@ function schoolDays(from: string, to: string) {
 
 /** Cover for teachers who are away: who's away and their periods · free teachers for a period · the day's substitutions. */
 export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: string) => void }) {
+  const yearLock = useYearWriteBlock()
   // The demo's fixed day, or a real school's real date.
   const today = getTimetableToday()
   useLiveData()
@@ -247,7 +250,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                         ))}
                     </SelectContent>
                   </Select>
-                  <Button variant="outline" disabled={!absentPick} onClick={markAbsent}>
+                  <Button variant="outline" disabled={!absentPick || yearLock.blocked} onClick={markAbsent}>
                     Mark absent
                   </Button>
                 </div>
@@ -272,7 +275,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={busy}
+                      disabled={busy || yearLock.blocked}
                       onClick={async () => {
                         if (!(await run(() => removeSubstitute(currentSub.id), 'Substitute not removed'))) return
                         toast.success('Substitute removed', { description: `${sectionLabel(currentSub.sectionId)} · Period ${currentSub.period} needs cover again` })
@@ -303,7 +306,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                               Same subject
                             </StatusPill>
                           )}
-                          <Button size="sm" variant="outline" disabled={busy} onClick={() => assign(f.teacher.id)} aria-label={`Assign ${f.teacher.name}`}>
+                          <Button size="sm" variant="outline" disabled={busy || yearLock.blocked} onClick={() => assign(f.teacher.id)} aria-label={`Assign ${f.teacher.name}`}>
                             Assign
                           </Button>
                         </span>
@@ -345,7 +348,7 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
                         size="icon"
                         variant="ghost"
                         className="size-7"
-                        disabled={busy}
+                        disabled={busy || yearLock.blocked}
                         aria-label={`Remove ${teacherName(s.substituteId)} from period ${s.period}`}
                         onClick={async () => {
                           if (!(await run(() => removeSubstitute(s.id), 'Substitute not removed'))) return
@@ -363,8 +366,9 @@ export function SubstitutionsTab({ onOpenClass }: { onOpenClass: (sectionId: str
             )}
             <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
               <span className="text-xs text-ink3">{unsent.length ? `${unsent.length} not sent yet` : subs.length ? 'Everyone has been told' : ''}</span>
+              <YearLockHint lock={yearLock} />
               <Button
-                disabled={!unsent.length || busy}
+                disabled={!unsent.length || busy || yearLock.blocked}
                 onClick={async () => {
                   let sent: NotifyResult | null = null
                   if (!(await run(async () => (sent = await notifySubstitutes(date)), 'Teachers not notified'))) return

@@ -31,6 +31,8 @@ import { Button } from '@/components/ui/button'
 import { DepositDialog } from './DepositDialog'
 import { OnlinePaymentsCard } from './OnlinePaymentsCard'
 import { cashierOf, ReceiptDialog } from './ReceiptDialog'
+import { useYearWriteBlock } from '@/data/years/mode'
+import { YearLockHint } from '@/components/app'
 
 type ClosingRow = ReturnType<typeof getDayClosings>[number]
 
@@ -52,6 +54,7 @@ export function DayEndTab() {
 }
 
 function DayEndScreen() {
+  const yearLock = useYearWriteBlock()
   const user = useSession((s) => s.currentUser)
   const source = useDataSource()
   const { closeDay } = useCounterActions()
@@ -276,7 +279,8 @@ function DayEndScreen() {
                   </li>
                   <li>Close the day. Today's counter entries lock and the deposit slip is prepared.</li>
                 </ol>
-                <Button size="lg" className="w-full" onClick={() => setConfirmOpen(true)}>
+                <YearLockHint lock={yearLock} />
+                <Button size="lg" className="w-full" disabled={yearLock.blocked} onClick={() => setConfirmOpen(true)}>
                   <Lock />
                   Close day
                 </Button>
@@ -350,7 +354,7 @@ function DayEndScreen() {
                       Deposited {formatINR(closing.deposited ?? 0)} of {formatINR(closing.toDeposit)}
                     </span>
                     {(closing.deposited ?? 0) < closing.toDeposit && (
-                      <Button variant="outline" size="sm" onClick={() => setDepositFor(closing)}>
+                      <Button variant="outline" size="sm" disabled={yearLock.blocked} onClick={() => setDepositFor(closing)}>
                         <Landmark />
                         Record bank deposit
                       </Button>
@@ -391,7 +395,7 @@ function DayEndScreen() {
               module="fin"
               title="No closings yet"
               description="Each day you close appears here with its deposit."
-              action={closing ? undefined : { label: 'Close day', onClick: () => setConfirmOpen(true) }}
+              action={closing || yearLock.blocked ? undefined : { label: 'Close day', onClick: () => setConfirmOpen(true) }}
             />
           }
         />

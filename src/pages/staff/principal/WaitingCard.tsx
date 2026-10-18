@@ -15,6 +15,7 @@ import { Avatar, ConfirmDialog, ModuleChip, toast } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { dateRange, leaveDays } from '../me/leave'
 import { daysLabel } from './labels'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const CLAIM_TYPE: Record<ReimbursementClaim['type'], Key<'principal'>> = { Travel: 'claimType.Travel', Other: 'claimType.Other' }
 
@@ -36,6 +37,7 @@ interface CardView {
 
 /** One request in the principal's "Waiting for you", with Approve / Reject that update the store and toast. */
 export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; principalId: string }) {
+  const yearLock = useYearWriteBlock()
   const t = useT('principal')
   const tc = useT('common')
   // Prompt 28: leave and claim decisions go through the API in a signed-in session (the server refuses a person's
@@ -83,12 +85,12 @@ export function WaitingCard({ item, principalId }: { item: PrincipalQueueItem; p
       </div>
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {view.onReject && (
-          <Button size="sm" variant="outline" onClick={() => void run(view.onReject)} disabled={busy}>
+          <Button size="sm" variant="outline" onClick={() => void run(view.onReject)} disabled={busy || yearLock.blocked}>
             <X />
             {view.rejectLabel}
           </Button>
         )}
-        <Button size="sm" onClick={() => (view.confirm ? setConfirmOpen(true) : void run(view.onApprove))} disabled={busy}>
+        <Button size="sm" onClick={() => (view.confirm ? setConfirmOpen(true) : void run(view.onApprove))} disabled={busy || yearLock.blocked}>
           <Check />
           {view.approveLabel}
         </Button>

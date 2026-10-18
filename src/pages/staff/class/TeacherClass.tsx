@@ -25,6 +25,7 @@ import { learningAppIdOf } from '@/data/learning/read'
 import { SyllabusTab } from './SyllabusTab'
 import { ClassHomeworkTab } from './ClassHomeworkTab'
 import { PostHomeworkPanel } from './PostHomeworkPanel'
+import { useYearWriteBlock } from '@/data/years/mode'
 
 const TABS = ['syllabus', 'homework'] as const
 type Tab = (typeof TABS)[number]
@@ -50,6 +51,7 @@ function ClassPageGate() {
 }
 
 function ClassPage() {
+  const yearLock = useYearWriteBlock()
   useLiveData()
   const navigate = useNavigate()
   const t = useT('teacher')
@@ -115,7 +117,7 @@ function ClassPage() {
         title={c('class')}
         subtitle={t('class.subtitle')}
         actions={
-          <Button onClick={openCompose}>
+          <Button onClick={openCompose} disabled={yearLock.blocked} title={yearLock.reason || undefined}>
             <NotebookPen />
             {t('postHomework')}
           </Button>
