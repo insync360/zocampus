@@ -18,23 +18,25 @@ Evidence paths are relative to the repo. Tests run in CI (`npm test`).
 
 ## Summary
 
+Each row of the chapter tables below is one requirement, or a group of related ones. Counts are by row; a row that failed in review and is now fixed counts as **Fixed**.
+
 | Chapter | Pass | Fixed | Partial | Accepted | N/A |
 |---|---|---|---|---|---|
-| V1 Architecture | 9 | 0 | 1 | 0 | 2 |
-| V2 Authentication | 21 | 2 | 1 | 1 | 9 |
-| V3 Session management | 12 | 1 | 0 | 1 | 2 |
-| V4 Access control | 8 | 1 | 0 | 0 | 0 |
-| V5 Validation, sanitisation, encoding | 20 | 3 | 0 | 0 | 6 |
-| V6 Stored cryptography | 8 | 0 | 0 | 0 | 2 |
-| V7 Errors and logging | 11 | 1 | 1 | 0 | 0 |
-| V8 Data protection | 11 | 0 | 1 | 0 | 1 |
+| V1 Architecture | 11 | 0 | 1 | 0 | 0 |
+| V2 Authentication | 15 | 2 | 2 | 1 | 4 |
+| V3 Session management | 7 | 1 | 0 | 3 | 1 |
+| V4 Access control | 7 | 2 | 0 | 0 | 0 |
+| V5 Validation, sanitisation, encoding | 12 | 2 | 0 | 0 | 3 |
+| V6 Stored cryptography | 4 | 0 | 0 | 0 | 0 |
+| V7 Errors and logging | 6 | 2 | 1 | 0 | 0 |
+| V8 Data protection | 10 | 0 | 1 | 0 | 1 |
 | V9 Communication | 4 | 0 | 1 | 0 | 0 |
-| V10 Malicious code | 5 | 0 | 0 | 1 | 0 |
+| V10 Malicious code | 3 | 0 | 0 | 1 | 0 |
 | V11 Business logic | 5 | 1 | 0 | 0 | 0 |
-| V12 Files and resources | 9 | 1 | 1 | 0 | 2 |
-| V13 API and web service | 7 | 0 | 0 | 0 | 3 |
+| V12 Files and resources | 7 | 1 | 1 | 0 | 1 |
+| V13 API and web service | 7 | 1 | 0 | 0 | 1 |
 | V14 Configuration | 14 | 2 | 1 | 1 | 0 |
-| **Total** | **144** | **12** | **7** | **4** | **27** |
+| **Total** | **112** | **14** | **8** | **6** | **11** |
 
 None of the 12 failures found in review is critical or high. All 12 are fixed in this branch, each with a test. Nothing is open in code at critical or high severity. The Partial and Accepted items are listed in §16 for the owner.
 
