@@ -2,7 +2,7 @@
 // and routes/platform-auth.ts. Plain fetch through src/lib/api.ts (TanStack Query arrives in Prompt 9).
 import type { PlatformMeResponse, SchoolContext, SchoolRole, SignInResult } from '@shared/auth'
 import { api, ApiError, readCsrfCookie } from './api'
-import { APP_SOURCE, openedFromApp } from './appHome'
+import { APP_SOURCE, isSchoolLabel, openedFromApp } from './appHome'
 
 export type Device = 'phone' | 'desktop'
 
@@ -73,11 +73,15 @@ export const authApi = {
  * the fragment (never sent to a server). Locally, the same origin with ?school=.
  */
 export function schoolAddress(subdomain: string, ticket: string): string {
+  // The school's label is one DNS label, never a host or a path (Prompt 36): an answer that said "evil.com/" must not
+  // send the ticket anywhere but a school of ours.
+  if (!isSchoolLabel(subdomain)) throw new Error('not a school label')
+  const fragment = `#ticket=${encodeURIComponent(ticket)}`
   const { protocol, hostname, port } = window.location
   const local = hostname === 'localhost' || /^[\d.]+$/.test(hostname)
-  if (local) return `/sign-in?school=${subdomain}#ticket=${ticket}`
+  if (local) return `/sign-in?school=${subdomain}${fragment}`
   const base = hostname.replace(/^(www|app)\./, '')
   // Prompt 38: a tab opened from the Play app says so at the school's address too (src/lib/appHome.ts).
   const from = openedFromApp() ? `?source=${APP_SOURCE}` : ''
-  return `${protocol}//${subdomain}.${base}${port ? `:${port}` : ''}/sign-in${from}#ticket=${ticket}`
+  return `${protocol}//${subdomain}.${base}${port ? `:${port}` : ''}/sign-in${from}${fragment}`
 }
