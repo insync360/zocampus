@@ -103,6 +103,12 @@ variable "files_documents_only" {
   default     = false
 }
 
+variable "files_school_deletion" {
+  description = "With files_documents_only: also s3:DeleteObject on schools/* and s3:ListBucket limited to the schools/ prefix, so offboarding (Prompt 35) can delete a school's files. Needs the owner's OK (Prompt 36). false adds nothing."
+  type        = bool
+  default     = false
+}
+
 variable "app_log_group_name" {
   type = string
 }

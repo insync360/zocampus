@@ -328,3 +328,23 @@ variable "vapid_key_version" {
   type        = number
   default     = 1
 }
+
+variable "enable_app_csp_header" {
+  description = <<-EOT
+    Prompt 36 (needs the owner's OK): send the app's full Content-Security-Policy, Permissions-Policy and
+    Cross-Origin-Opener-Policy as CloudFront headers on the app's pages (modules/edge app_csp_files_origin). The build
+    already carries the same CSP as a meta tag. false (the default) leaves the distribution as it is.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "enable_school_file_deletion" {
+  description = <<-EOT
+    Prompt 35's school offboarding deletes the school's files: with enable_document_store, this adds s3:DeleteObject on
+    schools/* and s3:ListBucket for the schools/ prefix to the instance role (modules/compute files_school_deletion).
+    Needs the owner's OK (Prompt 36 report). false (the default) changes nothing.
+  EOT
+  type        = bool
+  default     = false
+}

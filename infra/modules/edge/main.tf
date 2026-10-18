@@ -243,6 +243,88 @@ resource "aws_cloudfront_response_headers_policy" "security" {
   }
 }
 
+# Prompt 36 (applied only with the owner's OK, and only once app_csp_files_origin is set): the app's pages get the
+# full Content-Security-Policy as a header (the build already carries it as a meta tag; a header adds frame-ancestors,
+# applies to the offline page and the service worker's files, and names this environment's own files bucket). The
+# policy text is scripts/security/csp.ts appCsp({ form: 'header' }); infra-csp.test.ts fails if the two drift. The
+# /api/* behaviour keeps the shared policy above, so the API's own default-src 'none' still wins there.
+locals {
+  app_csp = var.app_csp_files_origin == null ? null : join("; ", [
+    "default-src 'self'",
+    "script-src 'self' https://checkout.razorpay.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://cdn.razorpay.com",
+    "connect-src 'self' ${coalesce(var.app_csp_files_origin, "-")} https://api.razorpay.com https://lumberjack.razorpay.com",
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "media-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ])
+  app_permissions_policy = "camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), interest-cohort=(), payment=(self \"https://api.razorpay.com\")"
+}
+
+resource "aws_cloudfront_response_headers_policy" "app" {
+  count   = local.app_csp == null ? 0 : 1
+  name    = "${local.name}-app-headers"
+  comment = "The app's pages: CSP, HSTS, framing, nosniff, referrer, permissions"
+
+  security_headers_config {
+    strict_transport_security {
+      access_control_max_age_sec = 63072000
+      include_subdomains         = true
+      preload                    = false
+      override                   = true
+    }
+
+    content_security_policy {
+      content_security_policy = local.app_csp
+      override                = true
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = local.app_permissions_policy
+      override = true
+    }
+
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = "same-origin-allow-popups"
+      override = true
+    }
+
+    dynamic "items" {
+      for_each = var.noindex ? [1] : []
+      content {
+        header   = "X-Robots-Tag"
+        value    = "noindex, nofollow"
+        override = true
+      }
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "this" {
   enabled             = true
   comment             = "School OS ${var.environment}"
@@ -279,7 +361,7 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+    response_headers_policy_id = local.app_csp == null ? aws_cloudfront_response_headers_policy.security.id : aws_cloudfront_response_headers_policy.app[0].id
 
     function_association {
       event_type   = "viewer-request"

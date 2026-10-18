@@ -116,6 +116,8 @@ module "edge" {
   alb_deletion_protection         = var.alb_deletion_protection
   domain_name                     = var.domain_name
   attach_domain                   = var.attach_domain
+  # Prompt 36 (needs the owner's OK): the app's full CSP as a CloudFront header, naming this environment's files bucket.
+  app_csp_files_origin = var.enable_app_csp_header ? "https://${module.storage.files_bucket_name}.s3.${var.region}.amazonaws.com" : null
 }
 
 module "observability" {
@@ -152,6 +154,8 @@ module "compute" {
   deploy_bucket_arn     = module.storage.deploy_bucket_arn
   files_bucket_arn      = module.storage.files_bucket_arn
   files_documents_only  = var.enable_document_store
+  # Prompt 35's offboarding deletes a school's files (needs the owner's OK; Prompt 36 report).
+  files_school_deletion = var.enable_document_store && var.enable_school_file_deletion
   app_log_group_name    = module.observability.app_log_group_name
   system_log_group_name = module.observability.system_log_group_name
   tags                  = local.tags

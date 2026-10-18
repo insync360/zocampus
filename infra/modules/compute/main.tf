@@ -101,6 +101,33 @@ data "aws_iam_policy_document" "app" {
     }
   }
 
+  # Prompt 35's offboarding deletes every file of a school (schools/<school>/...), page by page from a listing
+  # (server/src/storage/s3.ts list and delete). Only with files_school_deletion, which needs the owner's OK: deleting
+  # stays limited to schools/*, and listing to keys under schools/. (The bucket is versioned: a delete leaves a delete
+  # marker, and the noncurrent version goes with the bucket's lifecycle rule.)
+  dynamic "statement" {
+    for_each = var.files_documents_only && var.files_school_deletion ? [1] : []
+    content {
+      sid       = "FilesBucketSchoolDeletion"
+      actions   = ["s3:DeleteObject"]
+      resources = ["${var.files_bucket_arn}/schools/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.files_documents_only && var.files_school_deletion ? [1] : []
+    content {
+      sid       = "FilesBucketListSchools"
+      actions   = ["s3:ListBucket"]
+      resources = [var.files_bucket_arn]
+      condition {
+        test     = "StringLike"
+        variable = "s3:prefix"
+        values   = ["schools/*"]
+      }
+    }
+  }
+
   # Before documents: read, write and delete anywhere in the files bucket.
   dynamic "statement" {
     for_each = var.files_documents_only ? [] : [1]
